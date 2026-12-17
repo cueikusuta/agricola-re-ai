@@ -1001,6 +1001,29 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        CardDefinition {
+            use_limit: None,
+            id: "B103".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Wood,
+                    amount: 1,
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Reed,
+                    amount: 1,
+                },
+                CardEffect::Passive {
+                    rule: super::PassiveRule::DeclineImprovementGrant(
+                        crate::card_special_ops::DeclineImprovementGrantRule::field_merchant_b103(),
+                    ),
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
@@ -1396,25 +1419,19 @@ pub fn verified_b_afterworker_simple_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B109 紙すき (Paper Maker): whenever you play another occupation, may
+        // pay 1 wood to gain 1 food per occupation already in play.
         CardDefinition {
             use_limit: None,
-            id: "B103".to_owned(),
+            id: "B109".to_owned(),
             kind: CardKind::Occupation,
             cost: vec![],
             points: 0,
             effects: vec![
-                CardEffect::OnPlayGain {
-                    good: Good::Wood,
-                    amount: 1,
-                },
-                CardEffect::OnPlayGain {
-                    good: Good::Reed,
-                    amount: 1,
-                },
-                CardEffect::Passive {
-                    rule: super::PassiveRule::DeclineImprovementGrant(
-                        crate::card_special_ops::DeclineImprovementGrantRule::field_merchant_b103(),
-                    ),
+                CardEffect::AfterOccupationPlayOptionalPayForFoodPerOccupation {
+                    give: Good::Wood,
+                    give_amount: 1,
+                    food_per_occupation: 1,
                 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
@@ -3362,5 +3379,105 @@ mod verified_b_afterworker_simple_tests {
             "unexpected error: {err}"
         );
         assert_eq!(game.public.players[0].house, crate::model::House::Clay);
+    }
+
+    #[test]
+    fn b109_paper_maker_offers_wood_for_food_per_existing_occupation() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game};
+        let mut set = verified_basic_card_set(2).unwrap();
+        let b109 = verified_b_afterworker_simple_cards()
+            .into_iter()
+            .find(|c| c.id == "B109")
+            .unwrap();
+        let replace_idx = set
+            .definitions
+            .iter()
+            .position(|c| c.kind == CardKind::Occupation)
+            .unwrap();
+        set.definitions[replace_idx] = b109;
+        let minors: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::MinorImprovement)
+            .map(|c| c.id.clone())
+            .collect();
+        let occs: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation && c.id != "B109")
+            .map(|c| c.id.clone())
+            .collect();
+        let occ1 = occs[0].clone();
+        let mut p0_hand = Vec::new();
+        p0_hand.extend(minors.iter().take(7).cloned());
+        p0_hand.push("B109".to_owned());
+        p0_hand.extend(occs.iter().take(6).cloned());
+        let mut p1_hand = Vec::new();
+        p1_hand.extend(minors.iter().skip(7).take(7).cloned());
+        p1_hand.extend(occs.iter().skip(6).take(7).cloned());
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config::default(),
+            set,
+            vec![p0_hand, p1_hand],
+            0,
+        )
+        .unwrap();
+        game.public.players[0].supply.set(Good::Food, 5);
+        game.public.players[0].supply.set(Good::Wood, 1);
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "B109".into(),
+            },
+        })
+        .expect("playing B109 as 1st occupation succeeds");
+        assert!(game.pending.is_none());
+        // Finish round 1
+        game.apply(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .unwrap();
+        game.apply(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .unwrap();
+        game.apply(Action {
+            space: Space::ClayPit,
+            detail: Detail::None,
+        })
+        .unwrap();
+        // Round 2: play 2nd occupation -> B109 pauses for 1 wood -> 1 food
+        let food_before = game.public.players[0].supply.get(Good::Food);
+        let wood_before = game.public.players[0].supply.get(Good::Wood);
+        game.apply_with_plans(
+            Action {
+                space: Space::Lessons,
+                detail: Detail::PlayOccupation { card_id: occ1 },
+            },
+            None,
+            None,
+            &crate::harvest::SimpleHarvestDetails,
+        )
+        .expect("2nd occupation triggers B109 pending decision");
+        assert!(game.pending.is_some());
+        let pending = game.pending.clone().unwrap();
+        crate::card_events::apply_after_worker_optional_decision(
+            &pending,
+            &mut game.public.players[0],
+            &mut game.delayed_well,
+            &mut game.public.well_food_schedule,
+            None,
+            game.public.round,
+            true,
+        )
+        .expect("confirming B109 succeeds");
+        assert_eq!(
+            game.public.players[0].supply.get(Good::Wood),
+            wood_before - 1
+        );
+        assert_eq!(game.public.players[0].supply.get(Good::Food), food_before);
     }
 }
