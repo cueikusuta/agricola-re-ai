@@ -664,6 +664,29 @@ pub(super) fn resolve_effect(
             *amount,
             trigger_data,
         )?,
+        // B067's mandatory gain is applied directly by
+        // `apply_before_bake_gains` on the engine path (the generic
+        // dispatcher has no accumulation-owner snapshot here), so resolving
+        // it as a no-op keeps direct dispatch harmless. D066's PR-shaped
+        // exchange goes through the shared bake-bread exchange handler so
+        // `dispatch_before_bake_bread` surfaces the same decision shape as
+        // the main `BeforeBakeBreadOptionalExchange` variant.
+        CardEffect::BeforeBakeGainPerAccumulationWorker { .. } => EffectResult::Resolved,
+        CardEffect::BeforeBakeOptionalExchange {
+            pay_good,
+            pay_amount,
+            gain_good,
+            gain_amount,
+        } => handle_bake_bread_optional_exchange(
+            ctx,
+            card_id,
+            pay_good,
+            *pay_amount,
+            gain_good,
+            *gain_amount,
+            0,
+            trigger_data,
+        )?,
         CardEffect::AfterSowGain { good, amount } => {
             handle_after_sow_gain(ctx, player, good, *amount, trigger_data)?
         }

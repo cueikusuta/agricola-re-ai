@@ -829,6 +829,21 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B067 手押し台車 (Hand Truck): cost 1 wood, 0 VP.
+        // Before each Bake Bread action, gain 1 grain for each of your family
+        // members currently occupying an accumulation space.
+        CardDefinition {
+            id: "B067".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![CardEffect::BeforeBakeGainPerAccumulationWorker {
+                good: Good::Grain,
+                amount: 1,
+            }],
+            use_limit: None,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // B040 醸造所の池 (Brewery Pond): no cost, -1 printed point.
         // Prerequisite: 2+ occupations played. Each use of the Fishing or
         // Reed Bank accumulation space grants 1 grain and 1 wood in addition
@@ -1367,18 +1382,6 @@ pub fn verified_b_afterworker_simple_cards() -> Vec<CardDefinition> {
                     rule: crate::cards::PassiveRule::SpecialFoodFirstAccumulationLivestock,
                 },
             ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
-        CardDefinition {
-            use_limit: None,
-            id: "B067".to_owned(),
-            kind: minor,
-            cost: vec![(Good::Wood, 1)],
-            points: 0,
-            effects: vec![CardEffect::BeforeBakeBreadGainPerAccumulationWorker {
-                good: Good::Grain,
-                amount: 1,
-            }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         CardDefinition {
@@ -2929,7 +2932,7 @@ mod verified_b_afterworker_simple_tests {
 
         let mut set = verified_basic_card_set(2).unwrap();
         set.definitions.extend(
-            verified_b_afterworker_simple_cards()
+            verified_band_b_cards()
                 .into_iter()
                 .filter(|c| c.id == "B067"),
         );

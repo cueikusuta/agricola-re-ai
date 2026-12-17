@@ -701,6 +701,10 @@ impl CardRegistryBuilder {
                                 | crate::cards::CardEffect::WorkPhaseStartGainPointsIfResources { .. } => {
                                     EventKind::WorkPhaseStart
                                 }
+                                crate::cards::CardEffect::BeforeBakeGainPerAccumulationWorker { .. }
+                                | crate::cards::CardEffect::BeforeBakeOptionalExchange { .. } => {
+                                    EventKind::BeforeBakeBread
+                                }
                                 crate::cards::CardEffect::BeforeBakeBreadOptionalExchange { .. } => {
                                     EventKind::BeforeBakeBread
                                 }
@@ -1053,6 +1057,14 @@ impl CardRegistryBuilder {
                         // resource-amount sanity check reports the neutral unit.
                         crate::cards::CardEffect::AfterRenovationBuildStable { .. }
                         | crate::cards::CardEffect::HarvestStartGainAnimalByFencedStables => 1,
+                        crate::cards::CardEffect::BeforeBakeGainPerAccumulationWorker {
+                            amount,
+                            ..
+                        } => *amount,
+                        crate::cards::CardEffect::BeforeBakeOptionalExchange {
+                            gain_amount,
+                            ..
+                        } => *gain_amount,
                         // C084 / B053 / D064: non-harvest round-end effects.
                         crate::cards::CardEffect::SpecialBreed { .. }
                         | crate::cards::CardEffect::NonHarvestRoundEndChooseExchange { .. }
