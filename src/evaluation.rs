@@ -444,13 +444,19 @@ fn project_play_card(
     };
     let mut hand = obs.hand.clone();
     crate::cards::play(&set, &mut hand, player, id, kind, obs.public.round, fee).ok()?;
+    crate::cards::apply_player_count_play_gains(&set, player, id, obs.public.players.len()).ok()?;
     Some(())
 }
 
 /// Approximate only the immediate *public* effects of an action.
 /// No hidden deck, RNG, or future round information is sampled.
 fn project_action(obs: &Observation, action: &Action) -> Option<Player> {
-    let mut p = obs.public.players.get(obs.player_id)?.clone();
+    let mut p = crate::engine::placement_payer(
+        &obs.card_definitions,
+        obs.public.players.get(obs.player_id)?,
+        &obs.public,
+    )
+    .into_owned();
     match (&action.space, &action.detail) {
         (
             Space::Forest
@@ -999,6 +1005,125 @@ mod projection_tests {
             },
         )
         .is_none());
+    }
+
+    #[test]
+    fn occupation_bonus_projection_matches_game_and_keeps_the_play_restriction() {
+        use crate::cards::{card_set_for_game, CardKind};
+
+        let cards = card_set_for_game(2, true);
+        let mut hands = vec![vec![], vec![]];
+        let chosen = ["E098", "E101", "D100", "B062"];
+        hands[0].extend(chosen.map(String::from));
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut remaining = cards
+                .definitions
+                .iter()
+                .filter(|c| c.kind == kind && !chosen.contains(&c.id.as_str()));
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                hand.extend(
+                    remaining
+                        .by_ref()
+                        .take(match (seat, kind) {
+                            (0, CardKind::Occupation) => 4,
+                            (0, CardKind::MinorImprovement) => 6,
+                            _ => 7,
+                        })
+                        .map(|c| c.id.clone()),
+                );
+            }
+        }
+        let take = |g: &mut Game, space, detail| g.apply(Action { space, detail }).unwrap();
+        let game = (0..32)
+            .find_map(|seed| {
+                let game = Game::with_cards_and_hands_with_start_player(
+                    Config {
+                        seed,
+                        ..Config::default()
+                    },
+                    cards.clone(),
+                    hands.clone(),
+                    0,
+                )
+                .unwrap();
+                let mut probe = game.clone();
+                for space in [
+                    Space::Forest,
+                    Space::ReedBank,
+                    Space::ClayPit,
+                    Space::Fishing,
+                ] {
+                    take(&mut probe, space, Detail::None);
+                }
+                probe
+                    .public
+                    .revealed
+                    .contains(&RoundCard::MajorImprovement)
+                    .then_some(game)
+            })
+            .expect("a seed that reveals the improvement market by round 2");
+
+        for (round, card_id, improvements, expected) in [
+            (1, "E098", false, 0),
+            (3, "E098", true, 2),
+            (1, "E101", false, 5),
+            (5, "E101", false, 4),
+            (14, "E101", false, 0),
+        ] {
+            let mut real = game.clone();
+            if improvements {
+                take(&mut real, Space::Forest, Detail::None);
+                take(&mut real, Space::ReedBank, Detail::None);
+                take(
+                    &mut real,
+                    Space::MeetingPlace,
+                    Detail::PlayMinor {
+                        card_id: "B062".into(),
+                    },
+                );
+                take(&mut real, Space::GrainSeeds, Detail::None);
+                take(&mut real, Space::ClayPit, Detail::None);
+                take(&mut real, Space::Forest, Detail::None);
+                take(
+                    &mut real,
+                    Space::MajorImprovement,
+                    Detail::Buy {
+                        improvement: Improvement::Fireplace2,
+                        instant_bake: 0,
+                    },
+                );
+                take(&mut real, Space::Fishing, Detail::None);
+            }
+            while real.public.round < round {
+                let space = [
+                    Space::Fishing,
+                    Space::Forest,
+                    Space::ClayPit,
+                    Space::ReedBank,
+                ]
+                .into_iter()
+                .find(|space| real.legal_spaces().contains(space))
+                .unwrap();
+                take(&mut real, space, Detail::None);
+            }
+            assert_eq!(real.public.active_player, 0);
+            let work = |id: &str| Action {
+                space: Space::Lessons,
+                detail: Detail::PlayOccupation { card_id: id.into() },
+            };
+            let obs = real.observation(0).unwrap();
+            let projected = project_action(&obs, &work(card_id)).unwrap();
+            real.apply(work(card_id)).unwrap();
+            assert_eq!(projected.bonus_points, expected);
+            assert_eq!(real.public.players[0].bonus_points, expected);
+            assert_eq!(score(&projected).categories["bonus_points"], expected);
+            assert_eq!(obs.public.players[0].bonus_points, 0);
+            if card_id == "E101" {
+                let mut projected_next = obs.clone();
+                projected_next.public.players[0] = projected;
+                assert!(project_action(&projected_next, &work("D100")).is_none());
+            }
+        }
     }
 
     #[test]

@@ -6622,3 +6622,56 @@ fn c066_grain_five_capped() {
     );
     assert!(pending.is_none());
 }
+
+#[test]
+fn d064_round_end_bakes_only_when_possible_within_oven_capacity() {
+    let (set, mut players, mut cards) = setup_game();
+    let mut set = set;
+    set.definitions.push(
+        crate::cards::card_set_for_game(2, true)
+            .definition("D064")
+            .expect("D064 is available in two-player games")
+            .clone(),
+    );
+    let cases = [
+        (1, None, 3, 3, 0, 0),
+        (1, Some(Improvement::ClayOven), 0, 0, 0, 0),
+        (1, Some(Improvement::ClayOven), 3, 2, 5, 1),
+        (1, Some(Improvement::StoneOven), 3, 1, 8, 1),
+        (1, Some(Improvement::Hearth4), 3, 0, 9, 1),
+        (4, Some(Improvement::ClayOven), 3, 3, 0, 0),
+    ];
+    for (round, oven, grain, grain_left, food_gained, uses) in cases {
+        let mut player = Player::new(0, 0);
+        player.played_cards.push("D064".into());
+        player.improvements.extend(oven);
+        player.supply.grain = grain;
+        let initial_food = player.supply.food;
+        players[0] = player;
+
+        let mut budget = 8;
+        let mut card_uses = BTreeMap::new();
+        let mut game_uses = BTreeMap::new();
+        assert_eq!(
+            dispatch_round_end(
+                &set,
+                &mut cards,
+                &mut players,
+                &mut vec![],
+                &mut BTreeMap::new(),
+                round,
+                &BTreeSet::new(),
+                &mut budget,
+                &mut card_uses,
+                &mut game_uses,
+                &BTreeMap::new(),
+                &mut None,
+            )
+            .unwrap(),
+            Transition::Completed
+        );
+        assert_eq!(players[0].supply.grain, grain_left);
+        assert_eq!(players[0].supply.food, initial_food + food_gained);
+        assert_eq!(card_uses.values().sum::<u32>(), uses);
+    }
+}
