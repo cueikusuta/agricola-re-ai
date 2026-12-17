@@ -2047,6 +2047,25 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// C082 General Store: after using `space`, optionally pay `give_amount`
+    /// of `give` to gain every `(good, amount)` in `gains`.
+    AfterWorkerOptionalMultiExchange {
+        space: Space,
+        give: Good,
+        give_amount: u32,
+        gains: Vec<(Good, u32)>,
+    },
+    /// A138 Harpooner: after using `space`, optionally pay `give_amount` of
+    /// `give` to gain `food_per_person` food per family member plus
+    /// `bonus_amount` of `bonus_good`.
+    AfterWorkerOptionalPayForFoodPerPersonAndGood {
+        space: Space,
+        give: Good,
+        give_amount: u32,
+        food_per_person: u32,
+        bonus_good: Good,
+        bonus_amount: u32,
+    },
     /// A095 釣り師 (Angler): after the owner uses `space` (printed: the Fishing
     /// accumulation space), if that space held AT MOST `max_food` food in its
     /// PRE-placement snapshot (printed: 食料2以下しかない — the accumulation is
@@ -2853,6 +2872,12 @@ impl CardEffect {
             }
             CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { .. } => {
                 "after_worker_space_place_on_round_spaces"
+            }
+            CardEffect::AfterWorkerOptionalMultiExchange { .. } => {
+                "after_worker_optional_multi_exchange"
+            }
+            CardEffect::AfterWorkerOptionalPayForFoodPerPersonAndGood { .. } => {
+                "after_worker_optional_pay_for_food_per_person_and_good"
             }
             // A095 釣り師: a granted "Major or Minor Improvement" action.
             CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction { .. } => {
@@ -3803,6 +3828,8 @@ impl CardSet {
                         | CardEffect::OnPlayGainPerOtherOccupationIfFirstOwn { .. }
                         | CardEffect::HarvestFieldBonusExchange { .. }
                         | CardEffect::HarvestFinalBonusExchange { .. }
+                        | CardEffect::AfterWorkerOptionalMultiExchange { .. }
+                        | CardEffect::AfterWorkerOptionalPayForFoodPerPersonAndGood { .. }
                         | CardEffect::AnimalHolding { .. }
                         | CardEffect::HarvestStartBuyAnimalPerPasture { .. }
                         | CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse { .. } => 1,
