@@ -55,7 +55,7 @@ fn filler_card(kind: CardKind, index: usize) -> CardDefinition {
 /// from the default registry, filtered to only include cards eligible for the player count.
 fn valid_card_set_for_players(players: usize) -> CardSet {
     let registry = build_default_registry().expect("default registry builds");
-    let pool = CardPool::new(&registry, players, true); // experimental_mode = true
+    let pool = CardPool::new(&registry, players); // experimental_mode = true
     let mut full_set = card_set_from_pool(&registry, &pool);
 
     // Filter out cards that have MinimumPlayers > players
@@ -304,18 +304,18 @@ fn ch03_cards_are_implemented_but_not_officially_verified() {
 }
 
 #[test]
-fn pool_excludes_all_ch03_cards_due_to_unverified_status() {
+fn pool_deals_ch03_cards() {
     let registry = build_default_registry().expect("default registry builds");
 
     for players in [2usize, 3, 4] {
-        let pool = CardPool::new(&registry, players, false);
+        let pool = CardPool::new(&registry, players);
         for id in ["A015", "A018", "A021", "A023", "A024"] {
             let card_id = registry
                 .card_id(id)
                 .unwrap_or_else(|| panic!("{id} in registry"));
             assert!(
-                !pool.contains(card_id),
-                "{id} must not be in official pool at {players} players (unverified)"
+                pool.contains(card_id),
+                "{id} must be in the shared pool at {players} players (unverified)"
             );
         }
     }
@@ -1287,8 +1287,27 @@ fn resolution_events(game: &Game) -> usize {
 /// The deal is engine-generated for the seed, so no card-state edit happens
 /// before the first logged action and the log stays replayable.
 fn dealt_game_with_card(card_id: &str) -> Option<(Game, usize)> {
+    let mut card_set = ch03_card_set();
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let count = card_set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == kind)
+            .count();
+        for i in count..14 {
+            card_set.definitions.push(filler_card(kind, i));
+        }
+    }
     for seed in 0..128u64 {
-        let game = game_with_valid_cards(2, seed);
+        let game = Game::with_cards(
+            Config {
+                players: 2,
+                seed,
+                additional_action_space_enabled: false,
+            },
+            card_set.clone(),
+        )
+        .unwrap();
         let player = game.public.active_player;
         if game.cards.hands[player].iter().any(|id| id == card_id) {
             return Some((game, player));
@@ -1311,6 +1330,60 @@ fn forest_action() -> Action {
 fn logged_game_with_card_played(card_id: &str) -> (Game, usize) {
     let (mut game, owner) =
         dealt_game_with_card(card_id).expect("card is dealt to a start player within 128 seeds");
+    let required_occupations = game
+        .card_set
+        .definition(card_id)
+        .map(|def| {
+            def.effects
+                .iter()
+                .filter_map(|effect| match effect {
+                    CardEffect::Prerequisite {
+                        rule: CardRequirement::MinimumOccupations(min),
+                    } => Some(*min as usize),
+                    _ => None,
+                })
+                .max()
+                .unwrap_or(0)
+        })
+        .unwrap_or(0);
+    for _ in 0..required_occupations {
+        let occ_id = game.cards.hands[owner]
+            .iter()
+            .filter(|id| {
+                game.card_set
+                    .definition(id)
+                    .map(|c| c.kind == CardKind::Occupation)
+                    .unwrap_or(false)
+            })
+            .min_by_key(|id| {
+                game.card_set
+                    .definition(id)
+                    .map(|c| c.effects.len())
+                    .unwrap_or(usize::MAX)
+            })
+            .cloned()
+            .expect("owner must hold enough occupations to satisfy prerequisite");
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation { card_id: occ_id },
+        })
+        .unwrap(); // start player worker 1: play occupation
+        game.apply(Action {
+            space: Space::GrainSeeds,
+            detail: Detail::None,
+        })
+        .unwrap(); // opponent worker 1
+        game.apply(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .unwrap(); // start player worker 2: +2 food
+        game.apply(Action {
+            space: Space::ClayPit,
+            detail: Detail::None,
+        })
+        .unwrap(); // opponent worker 2 -> round advances
+    }
     game.apply(forest_action()).unwrap(); // start player worker 1: +3 wood
     game.apply(Action {
         space: Space::GrainSeeds,
@@ -1755,4 +1828,63 @@ mod mutation_verification {
             "a non-starter trigger must not consume the once-per-game use"
         );
     }
+}
+
+#[test]
+fn c026_play_cost_and_food_gain() {
+    use agricola_re_ai::cards::{play, verified_band_c_cards};
+    use agricola_re_ai::model::Player;
+    let set = CardSet {
+        definitions: verified_band_c_cards(),
+    };
+    let mut hand = vec!["C026".to_owned()];
+    let mut player = Player::new(0, 0);
+    player.supply.wood = 1;
+    let food = player.supply.food;
+    play(
+        &set,
+        &mut hand,
+        &mut player,
+        "C026",
+        CardKind::MinorImprovement,
+        1,
+        0,
+    )
+    .unwrap();
+    assert_eq!(player.supply.wood, 0);
+    assert_eq!(player.supply.food, food + 2);
+    assert!(hand.is_empty());
+    assert!(player.played_cards.contains(&"C026".to_owned()));
+}
+
+#[test]
+fn c026_bakes_after_both_field_spaces_and_not_other_spaces() {
+    for space in [Space::Farmland, Space::Cultivation] {
+        let (mut game, owner) = dispatch_setup("C026", 2);
+        game.public.players[owner]
+            .improvements
+            .push(Improvement::Fireplace2);
+        game.public.players[owner].supply.grain = 1;
+        let food = game.public.players[owner].supply.food;
+        assert!(matches!(
+            dispatch_aw(&mut game, owner, space, 0).unwrap(),
+            Transition::Paused(_)
+        ));
+        assert_eq!(
+            stamp_and_resolve(&mut game, PendingResolution::BakeBread { confirmed: true }).unwrap(),
+            Transition::Completed
+        );
+        assert_eq!(game.public.players[owner].supply.grain, 0);
+        assert_eq!(game.public.players[owner].supply.food, food + 2);
+    }
+    let (mut game, owner) = dispatch_setup("C026", 2);
+    game.public.players[owner]
+        .improvements
+        .push(Improvement::Fireplace2);
+    game.public.players[owner].supply.grain = 1;
+    assert_eq!(
+        dispatch_aw(&mut game, owner, Space::Forest, 0).unwrap(),
+        Transition::Completed
+    );
+    assert!(game.pending.is_none());
 }

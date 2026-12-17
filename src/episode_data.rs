@@ -76,6 +76,21 @@ pub struct TurnRecord {
     pub reward: f64,
 }
 
+impl TurnRecord {
+    fn committed(index: usize, observation: Observation, event: &Event) -> Self {
+        Self {
+            index,
+            player: observation.player_id,
+            round: observation.public.round,
+            observation,
+            action: event.payload.clone(),
+            before: event.before.clone(),
+            after: event.after.clone(),
+            reward: 0.0,
+        }
+    }
+}
+
 /// A completed draft's per-seat legitimate observations.
 ///
 /// `views[seat]` is exactly what seat `seat` legally observed: its own picks and
@@ -256,7 +271,12 @@ impl EpisodeRecord {
                     turn.index
                 ));
             }
-            game.apply_recorded(event)?;
+            if event.kind == "pending_resolution"
+                && game.pending().map(|pending| pending.player) != event.player
+            {
+                return Err("resolution does not belong to the recorded player".into());
+            }
+            game.apply_recorded_at(&self.events, expected_index, false)?;
         }
         if game.state_hash() != self.final_state_hash {
             return Err("replay does not reproduce the recorded final state".into());
@@ -560,13 +580,14 @@ pub fn record_from_episode(
         return Err("recording requires a fresh episode with no committed events".into());
     }
     let mut turns = Vec::new();
-    for index in 0..MAX_RECORDED_TURNS {
+    for _ in 0..MAX_RECORDED_TURNS {
         if episode.is_terminal() {
             break;
         }
         let player = episode.active_player();
         let input = episode.policy_input(player)?;
-        let decision_index = episode.events().len() as u64;
+        let start = episode.events().len();
+        let decision_index = start as u64;
         let mut choice_rng = ChaCha8Rng::seed_from_u64(
             episode.game().log.action_seed ^ decision_index.wrapping_mul(0x9E37_79B9_7F4A_7C15),
         );
@@ -576,22 +597,26 @@ pub fn record_from_episode(
         let action = detail_policy
             .produce(&input.observation, space)
             .ok_or("policy refused details")?;
+        // One policy step may commit work and several automatic decisions.
+        // Keep a position without the growing log to recover each respondent's
+        // actual view at the pause, not the worker's view or the final state.
+        let mut before = episode.game().search_clone();
         episode.step(player, action)?;
-        let event = episode
-            .events()
-            .last()
-            .ok_or("applying an action produced no event")?
-            .clone();
-        turns.push(TurnRecord {
-            index,
-            player,
-            round: input.observation.public.round,
-            observation: input.observation,
-            action: event.payload.clone(),
-            before: event.before.clone(),
-            after: event.after.clone(),
-            reward: 0.0,
-        });
+        let events = episode.events();
+        let first = events
+            .get(start)
+            .ok_or("applying an action produced no event")?;
+        turns.push(TurnRecord::committed(start, input.observation, first));
+        for index in start + 1..events.len() {
+            before.apply_recorded_at(events, index - 1, false)?;
+            let event = &events[index];
+            let owner = event.player.ok_or("missing decision owner")?;
+            turns.push(TurnRecord::committed(
+                index,
+                before.observation(owner)?,
+                event,
+            ));
+        }
     }
     if !episode.is_terminal() {
         return Err("recording did not reach the end of the game".into());

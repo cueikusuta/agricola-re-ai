@@ -74,7 +74,7 @@
     "test_case_ids": ["B159-normal", "B159-round14"],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Other player places adjacent field: gain food 1 (round 14: grain 1 instead). bga_checked is third-party BGA wiki cross-check, not official Lookout verification."
   }
 }

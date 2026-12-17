@@ -109,12 +109,8 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: 語彙・基盤不足（V07） — 個人ストックからカード上への食料1移動（add_to_card_storage）およびカード上の食料1破棄（take_from_card_storage）のカード付属保管基盤が語彙提案段階・エンジン未実装",
-      "effects: 語彙・基盤不足（V02） — 所持数0の建築資材（wood/clay/reed/stone）のみを選択肢に絞る述語（resource_at_most: 0）が語彙提案段階・エンジン未実装",
-      "effects: エンジン基盤不足 — round_start における移動／破棄／不発動および獲得資材選択を受け付けるプレイヤー決定チャネル（PendingDecision）が未実装"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "E162-move",
       "E162-discard",
@@ -124,7 +120,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "implemented",
+    "implementation_status": "tested",
     "notes": "解釈確定（Compendium v4.1 p.44 / BGA wiki ?p=2591）: 各ラウンド開始時（round_start、任意・1回）、所有者の個人ストックから食料1をカード上へ移動するか、カード上の食料1を一般ストックへ破棄できる。どちらかを行った場合、現在所持数0の建築資材（木・レンガ・葦・石）から1種を選んで1個得る（4種すべて所持している場合も移動・破棄自体は実行可能で獲得0）。カード上の食料は個人ストック外であり給餌等には使えない。残課題は V07・V02・round_start 決定チャネルの語彙・基盤不足のみ。"
   }
 }
