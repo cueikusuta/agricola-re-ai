@@ -260,6 +260,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction { .. } => {
             TriggerPhase::After
         }
+        // A115 森林官: the granted one-field sow follows the ordinary space action.
+        CardEffect::AfterWorkerSpaceSowOneField { .. } => TriggerPhase::After,
         CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => TriggerPhase::After,
         // Harvest start field check — After phase (fired by dispatch_harvest_field)
         CardEffect::HarvestStartGainIfFields { .. }

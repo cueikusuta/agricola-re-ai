@@ -2223,6 +2223,20 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// A115 森林官 (Chief Forester): after the owner uses one of `spaces`
+    /// (printed: a wood accumulation space — Forest / Copse / Grove), grant
+    /// ONE additional "Sow" action limited to exactly one field (printed:
+    /// 畑1つにだけ「種をまく」アクション, spec `grant_action { sow, fields: 1 }`,
+    /// `optional: false`, frequency `every_use`). The granted action is a
+    /// normal sow: it needs an empty plowed field and a grain/vegetable in
+    /// supply, so the handler offers every payable (field, crop) planting and
+    /// resolves without pausing when no candidate exists (A023/A095
+    /// precedent). See `docs/bga-card-effect-vocabulary.md`'s `grant_action`
+    /// row (`sow`). Appended at the enum tail so existing serde variants,
+    /// saved-game bytes and `CardSet::content_hash` stay byte-identical.
+    AfterWorkerSpaceSowOneField {
+        spaces: Vec<Space>,
+    },
 }
 
 /// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
@@ -3081,6 +3095,8 @@ impl CardEffect {
             CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction { .. } => {
                 "after_worker_accumulation_at_most_grant_improvement_action"
             }
+            // A115 森林官: a granted one-field Sow action.
+            CardEffect::AfterWorkerSpaceSowOneField { .. } => "after_worker_space_sow_one_field",
             CardEffect::OnPlayPlaceFoodOnChosenFutureRound => {
                 "on_play_place_food_on_chosen_future_round"
             }
@@ -4393,7 +4409,10 @@ impl CardSet {
                         // nothing to measure and reports the neutral unit.
                         CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction {
                             ..
-                        } => 1,
+                        }
+                        // A115 森林官: the granted sow grants no good either;
+                        // the same neutral unit applies.
+                        | CardEffect::AfterWorkerSpaceSowOneField { .. } => 1,
                         CardEffect::HarvestFeedingGain { amount, .. }
                         | CardEffect::AfterRoomBuildPlaceOnRoundSpaces { amount, .. }
                         | CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { amount, .. }

@@ -2,15 +2,15 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 448,
-    "default_registry_cards": 436,
-    "code_definitions": 454,
+    "code_cards": 449,
+    "default_registry_cards": 437,
+    "code_definitions": 455,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 417,
+    "cards_with_findings": 418,
     "cards_with_hard_findings": 18,
-    "cards_with_informational_findings_only": 398,
+    "cards_with_informational_findings_only": 399,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 9,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 12,
       "player-count-variants": 1,
       "points-differ-from-spec": 5,
-      "preliminary-says-unimplemented": 396,
+      "preliminary-says-unimplemented": 397,
       "spec-cost-not-comparable": 4
     },
     "hard_finding_counts": {
@@ -106,6 +106,7 @@
       "A111",
       "A112",
       "A114",
+      "A115",
       "A117",
       "A118",
       "A120",
@@ -4973,6 +4974,58 @@
       "card_id": "A114",
       "name_ja": "季節労働者",
       "name_en": "Seasonal Worker",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "after_worker_space"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_worker_space"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_a_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_a.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "A115",
+      "name_ja": "森林官",
+      "name_en": "Chief Forester",
       "kind_code": "occupation",
       "kind_ledger": "occupation",
       "kind_spec": "occupation",
