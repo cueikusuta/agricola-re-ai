@@ -3633,7 +3633,9 @@ mod verified_band_a_tests {
             "seat 1 simply takes the Forest pile"
         );
         // Turn rotation: seats 2 and 3 place their first workers before seat
-        // 0's second worker is up again.
+        // 0's second worker is up again. (One placement advances the active
+        // seat by one, so exactly two filler placements leave the turn with
+        // seat 0's second worker.)
         game.apply(Action {
             space: Space::ClayPit,
             detail: Detail::None,
@@ -3641,16 +3643,6 @@ mod verified_band_a_tests {
         .expect("seat 2 filler");
         game.apply(Action {
             space: Space::Fishing,
-            detail: Detail::None,
-        })
-        .expect("seat 2 filler");
-        game.apply(Action {
-            space: Space::ReedBank,
-            detail: Detail::None,
-        })
-        .expect("seat 3 filler");
-        game.apply(Action {
-            space: Space::TravelingPlayers,
             detail: Detail::None,
         })
         .expect("seat 3 filler");
