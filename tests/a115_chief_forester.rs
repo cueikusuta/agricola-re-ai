@@ -591,8 +591,7 @@ fn a115_granted_sow_fires_the_after_sow_trigger() {
     });
     opponent_places(&mut game);
     // Seat 0's second worker takes Fishing (harmless food), then seat 1
-    // empties its quota with its remaining worker; round 2 starts with
-    // seat 1 as start player.
+    // empties its quota with its remaining worker and the round advances.
     game.apply(Action {
         space: Space::Fishing,
         detail: Detail::None,
@@ -600,11 +599,13 @@ fn a115_granted_sow_fires_the_after_sow_trigger() {
     .expect("Fishing must be legal for seat 0");
     seat1_takes(&mut game, Space::GrainSeeds);
     assert_eq!(game.public.round, 2, "the round advances without a harvest");
-    assert_eq!(game.public.active_player, 1, "seat 1 starts round 2");
-    seat1_takes(&mut game, Space::DayLaborer);
-    seat1_takes(&mut game, Space::Fishing);
-    assert_eq!(game.public.active_player, 0, "seat 0 decides round 2");
-    // Round 2: play the after-sow probe occupation, then trigger A115.
+    // Nobody chose the Meeting Place, so the starting player marker stays
+    // with seat 0: the marker is not passed on automatically at the end of
+    // a round (2016 revised rulebook, Starting player;
+    // docs/base-rules-spec.md §4.3).
+    assert_eq!(game.public.active_player, 0, "seat 0 starts round 2");
+    // Round 2: play the after-sow probe occupation, let seat 1 place its
+    // worker, then trigger A115 on Forest.
     game.apply(Action {
         space: Space::Lessons,
         detail: Detail::PlayOccupation {
@@ -612,6 +613,7 @@ fn a115_granted_sow_fires_the_after_sow_trigger() {
         },
     })
     .expect("the probe occupation must be playable at Lessons");
+    opponent_places(&mut game);
     let Transition::Paused(_) = game
         .apply_with_decisions(Action {
             space: Space::Forest,
@@ -648,21 +650,20 @@ fn a115_paused_decision_survives_save_load_and_resolves_once() {
         detail: Detail::Plow { cell: 1 },
     })
     .expect("Farmland must be legal for seat 0");
-    // Seat 1 empties its quota (Day Laborer, then Fishing); round 2 starts
-    // with seat 1 as start player.
+    // Seat 1 empties its quota (Day Laborer, then Fishing) and the round
+    // advances; the marker stays with seat 0, who opens round 2.
     seat1_takes(&mut game, Space::DayLaborer);
     seat1_takes(&mut game, Space::Fishing);
     assert_eq!(game.public.round, 2);
-    assert_eq!(game.public.active_player, 1, "seat 1 starts round 2");
-    seat1_takes(&mut game, Space::DayLaborer);
-    seat1_takes(&mut game, Space::Fishing);
-    assert_eq!(game.public.active_player, 0, "seat 0 decides round 2");
-    // Round 2: seat 0 buys grain, then triggers A115 on Forest.
+    assert_eq!(game.public.active_player, 0, "seat 0 starts round 2");
+    // Round 2: seat 0 buys grain, seat 1 places its worker, then seat 0
+    // triggers A115 on Forest.
     game.apply(Action {
         space: Space::GrainSeeds,
         detail: Detail::None,
     })
     .expect("Grain Seeds must be legal for seat 0");
+    opponent_places(&mut game);
     let Transition::Paused(_) = game
         .apply_with_decisions(Action {
             space: Space::Forest,
