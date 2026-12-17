@@ -1970,6 +1970,11 @@ impl DetailPolicy for CardChoiceDetails {
                     if priority >= 12 {
                         let detail = match card_play_detail(obs, card_id.clone(), false, 0) {
                             Some(chosen @ Detail::PlayMinorWithPlow { .. }) => chosen,
+                            Some(Detail::PlayMinorChoice { card_id, option })
+                                if card_id == "C044" =>
+                            {
+                                Detail::PlayMinorChoice { card_id, option }
+                            }
                             Some(Detail::PlayMinor { .. }) => Detail::GrowWithMinor { card_id },
                             _ => Detail::None,
                         };
