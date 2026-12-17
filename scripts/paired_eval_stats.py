@@ -132,7 +132,7 @@ def _draft_summary(rows: list[dict], draft: str, cards: str, players: int) -> di
         events = row.get("draft_timeouts")
         if (
             row["card_set_count"] < 20 * players
-            or row.get("draft_ruleset_id") != "paired-2p-10-7-right-v1"
+            or row.get("draft_ruleset_id") != f"paired-{players}p-10-7-right-v1"
             or row.get("draft_policy_id") != "card_value@draft-ai-v1"
             or row.get("draft_replay_verified") is not True
             or type(limit) is not int or not 1 <= limit <= 60000
@@ -209,8 +209,6 @@ def validate_and_report(
     # it exists for two players only.
     if cards not in ("none", "verified_basic_2p"):
         raise ValueError("unsupported card condition")
-    if cards != "none" and players != 2:
-        raise ValueError("the verified card pool supports two players only")
     if search_mode not in SEARCH_MODES:
         raise ValueError("unsupported search mode")
     expected = {
@@ -964,7 +962,7 @@ def main() -> int:
     p.add_argument("--baseline", choices=POLICY_CHOICES, required=True)
     p.add_argument("--opponent", choices=POLICY_CHOICES, required=True)
     p.add_argument("--extra", action="store_true")
-    p.add_argument("--cards", choices=("none", "verified_basic_2p"), default="none")
+    p.add_argument("--cards", choices=("none", "implemented", "verified_basic_2p"), default="none")
     p.add_argument("--draft", choices=("none", "10_7"), default="none")
     p.add_argument("--search-mode", choices=SEARCH_MODES, default="simulation-capped")
     p.add_argument("--output", type=Path, required=True)
@@ -975,7 +973,8 @@ def main() -> int:
             seed_start=args.seed_start, first_block=args.first_block,
             blocks=args.blocks, candidate=args.candidate,
             baseline=args.baseline, opponent=args.opponent,
-            extra=args.extra, cards=args.cards, draft=args.draft, search_mode=args.search_mode,
+            extra=args.extra, cards=("verified_basic_2p" if args.cards == "implemented" else args.cards),
+            draft=args.draft, search_mode=args.search_mode,
         )
         args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
         print(json.dumps(report, ensure_ascii=False, indent=2))
