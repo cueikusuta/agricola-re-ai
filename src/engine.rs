@@ -932,6 +932,120 @@ impl Game {
         outcomes
     }
 
+    /// D019 粉砕鋤 (Crusher Plow): after using a clay accumulation space
+    /// (`ClayPit` or `Hollow`), pay 1 clay (placed onto that space) to plow 1
+    /// field atomically.
+    pub fn apply_d019_crusher_plow(&mut self, player_id: usize, space: Space) -> Result<()> {
+        if !matches!(
+            space.accumulation_for(self.config.players),
+            Some((Good::Clay, _))
+        ) {
+            return Err("D019 requires a clay accumulation space".into());
+        }
+        let owns_d019 = self.public.players.get(player_id).is_some_and(|p| {
+            p.played_cards.iter().any(|card_id| {
+                self.card_set.definition(card_id).is_some_and(|def| {
+                    def.effects.iter().any(|eff| {
+                        matches!(eff, crate::cards::CardEffect::AfterClaySpacePlaceClayToPlow)
+                    })
+                })
+            })
+        });
+        if !owns_d019 {
+            return Err("player does not own D019".into());
+        }
+        let snapshot_public = self.public.clone();
+        if let Err(err) = crate::accum_hetero_ops::place_good_on_space(
+            &mut self.public,
+            self.config.players,
+            space,
+            Good::Clay,
+            1,
+            crate::accum_hetero_ops::ItemSource::PlayerSupply(player_id),
+        ) {
+            self.public = snapshot_public;
+            return Err(err);
+        }
+        if let Err(err) = self.public.players[player_id].plow_field() {
+            self.public = snapshot_public;
+            return Err(err);
+        }
+        Ok(())
+    }
+
+    /// D068 小さなかご (Small Basket): after using `ReedBank`, pay 1 reed to
+    /// gain 1 vegetable. In 4+ player games, the paid reed is placed onto
+    /// `ReedBank`; in 1–3 player games, it is paid to the general supply.
+    pub fn apply_d068_small_basket(&mut self, player_id: usize, space: Space) -> Result<()> {
+        if space != Space::ReedBank {
+            return Err("D068 requires ReedBank".into());
+        }
+        let owns_d068 = self.public.players.get(player_id).is_some_and(|p| {
+            p.played_cards.iter().any(|card_id| {
+                self.card_set.definition(card_id).is_some_and(|def| {
+                    def.effects.iter().any(|eff| {
+                        matches!(
+                            eff,
+                            crate::cards::CardEffect::AfterReedBankExchangeReedForVegetable
+                        )
+                    })
+                })
+            })
+        });
+        if !owns_d068 {
+            return Err("player does not own D068".into());
+        }
+        if self.config.players >= 4 {
+            crate::accum_hetero_ops::place_good_on_space(
+                &mut self.public,
+                self.config.players,
+                Space::ReedBank,
+                Good::Reed,
+                1,
+                crate::accum_hetero_ops::ItemSource::PlayerSupply(player_id),
+            )?;
+        } else {
+            self.public.players[player_id].supply.pay(Good::Reed, 1)?;
+        }
+        self.public.players[player_id]
+            .supply
+            .gain(Good::Vegetable, 1);
+        Ok(())
+    }
+
+    /// D101 菓子職人 (Confectioner): after using `GrainUtilization`, pay 1 food
+    /// (placed onto `GrainUtilization` for the next user) to gain 1 bonus point.
+    pub fn apply_d101_confectioner(&mut self, player_id: usize, space: Space) -> Result<()> {
+        if space != Space::GrainUtilization {
+            return Err("D101 requires GrainUtilization".into());
+        }
+        let owns_d101 = self.public.players.get(player_id).is_some_and(|p| {
+            p.played_cards.iter().any(|card_id| {
+                self.card_set.definition(card_id).is_some_and(|def| {
+                    def.effects.iter().any(|eff| {
+                        matches!(
+                            eff,
+                            crate::cards::CardEffect::AfterGrainUtilizationPlaceFoodForBonusPoint
+                        )
+                    })
+                })
+            })
+        });
+        if !owns_d101 {
+            return Err("player does not own D101".into());
+        }
+        crate::accum_hetero_ops::place_good_on_space(
+            &mut self.public,
+            self.config.players,
+            Space::GrainUtilization,
+            Good::Food,
+            1,
+            crate::accum_hetero_ops::ItemSource::PlayerSupply(player_id),
+        )?;
+        self.public.players[player_id].bonus_points += 1;
+        Ok(())
+    }
+
     /// Plow up to `max_fields` legal farmyard tiles for `player_id` and dispatch
     /// `after_field_gained` rewards (Issue #1015: A020/A105).
     pub fn plow_up_to_fields_with_rewards(
@@ -1344,6 +1458,24 @@ impl Game {
             )?;
             if let Transition::Paused(_) = result {
                 return Ok((result, Some(crate::pending::ChainStep::AfterHarvestBake)));
+            }
+            let result = crate::card_events::dispatch_after_bake_bread(
+                &self.card_set,
+                player,
+                &mut self.cards,
+                &mut self.public.players,
+                &mut self.public.improvement_market,
+                &mut self.delayed_well,
+                self.public.round,
+                &self.public.used,
+                &mut self.event_budget,
+                &mut self.public.card_uses,
+                &self.card_use_limits,
+                &mut self.pending,
+                allow_pause,
+            )?;
+            if let Transition::Paused(_) = result {
+                return Ok((result, Some(crate::pending::ChainStep::AfterBakeBread)));
             }
         }
         // Clay-construction trigger: `previous` is the pre-action player, so a
@@ -5316,6 +5448,14 @@ impl Game {
                             via_minor: false,
                         },
                     )?;
+                    crate::card_events::trigger_wares_salesman_for_building_resources(
+                        &mut self.public.players,
+                        &self.card_set,
+                        crate::card_events::building_resources_converted_to_food_by_improvement(
+                            *improvement,
+                        ),
+                        None,
+                    );
                 }
                 Detail::BuyDetailed {
                     improvement,
@@ -5990,6 +6130,29 @@ fn selected_round_space_card_set(
         .ok_or("unknown selected card")?;
     let mut selections = 0;
     for effect in &mut card.effects {
+        // E139 ウサギ飼い (Bunny Breeder): the food amount is the chosen
+        // round's offset from the current round, so materialize the
+        // placement here (payload amount = `target - current`) instead of
+        // converting a `Choose*` target set. In round 14 no future round
+        // exists, so an empty selection converts to an empty placement.
+        if let CardEffect::OnPlayPlaceFoodOnChosenFutureRound = effect {
+            let amount = match rounds {
+                [] if current >= 14 => 0,
+                [round] if *round > current && *round <= 14 => u32::from(*round - current),
+                _ => return Err("invalid E139 future-round selection".into()),
+            };
+            *effect = CardEffect::OnPlayPlaceOnRoundSpaces {
+                targets: RoundSpaceTargets::Absolute(rounds.to_vec()),
+                payloads: vec![RoundSpacePayload::Good {
+                    good: Good::Food,
+                    amount,
+                }],
+                action: None,
+                from_supply: false,
+            };
+            selections += 1;
+            continue;
+        }
         if let CardEffect::OnPlayPlaceOnRoundSpaces { targets, .. } = effect {
             if matches!(
                 targets,
@@ -6426,6 +6589,12 @@ pub(crate) fn buy_major_for_on_play(
     } else {
         None
     };
+    crate::card_events::trigger_wares_salesman_for_building_resources(
+        &mut game.public.players,
+        &game.card_set,
+        crate::card_events::building_resources_converted_to_food_by_improvement(item),
+        None,
+    );
     Ok(exchanged)
 }
 
