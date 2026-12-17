@@ -1322,31 +1322,6 @@ pub fn verified_b_afterworker_simple_cards() -> Vec<CardDefinition> {
         },
         CardDefinition {
             use_limit: None,
-            id: "B103".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![
-                CardEffect::OnPlayGain {
-                    good: Good::Wood,
-                    amount: 1,
-                },
-                CardEffect::OnPlayGain {
-                    good: Good::Reed,
-                    amount: 1,
-                },
-                CardEffect::Passive {
-                    rule: super::PassiveRule::DeclineImprovementGrant(
-                        crate::card_special_ops::DeclineImprovementGrantRule::field_merchant_b103(),
-                    ),
-                },
-            ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
-        // B067 手押し台車 (Hand Truck): minor improvement, cost 1 wood,
-        // 0 VP. Gain 1 grain per accumulated worker just before baking bread.
-        CardDefinition {
-            use_limit: None,
             id: "B067".to_owned(),
             kind: minor,
             cost: vec![(Good::Wood, 1)],
@@ -1381,6 +1356,29 @@ pub fn verified_b_afterworker_simple_cards() -> Vec<CardDefinition> {
                     (Good::Stone, 1, Good::Food, 4),
                 ],
             }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "B103".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Wood,
+                    amount: 1,
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Reed,
+                    amount: 1,
+                },
+                CardEffect::Passive {
+                    rule: super::PassiveRule::DeclineImprovementGrant(
+                        crate::card_special_ops::DeclineImprovementGrantRule::field_merchant_b103(),
+                    ),
+                },
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
     ]
