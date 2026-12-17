@@ -950,6 +950,10 @@ pub(super) fn effect_condition_holds(
         }
         CardEffect::ReplantLastCropAfterHarvest | CardEffect::StableFertilizerExtraHarvest => false,
         CardEffect::HarvestFinalBonusExchange { .. } => trigger.site == EventKind::CardPlayed,
+        CardEffect::AfterWorkerOptionalMultiExchange { space, .. }
+        | CardEffect::AfterWorkerOptionalPayForFoodPerPersonAndGood { space, .. } => {
+            trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
+        }
         CardEffect::OtherPlayerReactionCard { .. } => false,
         CardEffect::OnPlayGainPerRemainingRound { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::AfterOccupationPlayOrderReward { .. } => false,
