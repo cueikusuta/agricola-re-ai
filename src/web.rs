@@ -520,6 +520,30 @@ impl HarvestWork {
     }
 }
 
+type StockProtectorOrder<'a> = (&'a [(String, usize, String)], u64);
+
+// Canonical committed order decisions can be saved and restored without
+// a separate frontend staging record.
+fn stock_protector_order<'a>(
+    game: &Game,
+    decision: &'a crate::pending::PendingDecision,
+) -> Option<StockProtectorOrder<'a>> {
+    let PendingKind::ChooseTriggerOrder { triggers, .. } = &decision.kind else {
+        return None;
+    };
+    let crate::pending::Continuation::PostWork {
+        completion, resume, ..
+    } = &decision.continuation
+    else {
+        return None;
+    };
+    (decision.player == 0
+        && game
+            .stock_protector_offer(0, completion.action.space, resume.space_applied)
+            .is_some())
+    .then_some((triggers.as_slice(), decision.id))
+}
+
 /// Show the engine's complete order whenever B166 shares the Grain Seeds
 /// window. Mandatory effects need no separate response; unsupported later
 /// prompts are never silently answered.
@@ -1042,6 +1066,12 @@ impl Session {
                 offer_id, offer, ..
             }) => offer_id.map(|id| offer.decision(id)),
             _ => self.game.pending().map(|pending| match &pending.kind {
+                PendingKind::ChooseTriggerOrder { .. } if stock_protector_order(&self.game, pending).is_some() => {
+                    let (triggers, id) = stock_protector_order(&self.game, pending).unwrap();
+                    json!({"type":"b094_trigger_order","decision_id":id,"cards":triggers.iter().map(|(source, _, _)| source).collect::<Vec<_>>()})
+                },
+                PendingKind::Custom { .. } if pending.player == 0 && pending.is_stock_protector_offer() =>
+                    json!({"type":"b094_followup","decision_id":pending.id}),
                 PendingKind::Custom { source_card, .. } if source_card == "E102" && pending.player == 0 => {
                     use crate::round_boundary::{acquirer_offer, RoundBoundaryOfferKind};
                     match acquirer_offer(pending).map(|offer| offer.kind) {
@@ -1158,6 +1188,18 @@ impl Session {
         } else {
             Value::Null
         };
+        let farm_redevelopment_fence_hints = if human_turn
+            && self
+                .game
+                .public
+                .revealed
+                .contains(&crate::model::RoundCard::FarmRedevelopment)
+        {
+            serde_json::to_value(self.game.fence_hints_for(Space::FarmRedevelopment))
+                .unwrap_or(Value::Null)
+        } else {
+            Value::Null
+        };
         let feeding_hints = match &self.pending {
             Some(PendingHarvest::CubeCutter(stage)) if stage.phase() == Some("feeding") => {
                 serde_json::to_value(crate::hints::feeding_hints(&stage.staged.public.players[0]))
@@ -1202,6 +1244,7 @@ impl Session {
             "detail_hints": detail_hints,
             "free_action_hints": free_action_hints,
             "fence_hints": fence_hints,
+            "farm_redevelopment_fence_hints": farm_redevelopment_fence_hints,
             "feeding_hints": feeding_hints,
             "breeding_hints": breeding_hints,
             "standings": standings_with_cards(&self.game.public.players, &self.game.card_set),
@@ -1659,6 +1702,23 @@ impl Session {
             return Ok(());
         }
         if let Transition::Paused(pending) = probe {
+            if pending.player == 0
+                && (pending.is_stock_protector_offer()
+                    || (matches!(&pending.kind, PendingKind::ChooseTriggerOrder { .. })
+                        && self.game.stock_protector_offer(0, space, false).is_some()))
+            {
+                let mut staged = self.game.clone();
+                let Transition::Paused(committed) = staged.apply_with_decisions(action)? else {
+                    return Err("家畜警護の追加配置を確認できません。".into());
+                };
+                if !committed.is_stock_protector_offer()
+                    && stock_protector_order(&staged, &committed).is_none()
+                {
+                    return Err("家畜警護の追加配置を確認できません。".into());
+                }
+                self.game = staged;
+                return Ok(());
+            }
             if plow_sites(&pending).is_some() && pending.player == 0 {
                 self.pending =
                     PaidPlowOffer::from_pending(&pending, Some(HarvestWork::Ordinary(action)))
@@ -2054,6 +2114,46 @@ impl Session {
     /// Resolve a supported card decision belonging to the human player.
     /// The engine remains the authority for legal choices and continuation.
     pub fn resolve_decision(&mut self, input: &Value) -> Result<(), String> {
+        if let Some((_, id)) = self
+            .game
+            .pending()
+            .and_then(|p| stock_protector_order(&self.game, p))
+        {
+            if input["decision_id"].as_u64() != Some(id) {
+                return Err("現在のカード順の選択ではありません。".into());
+            }
+            let chosen_order = serde_json::from_value::<Vec<usize>>(input["order"].clone())
+                .map_err(|_| "すべてのカードの順番を選んでください。")?;
+            let mut next = self.clone();
+            next.game
+                .resolve_pending_and_resume(PendingResolution::ChooseTriggerOrder {
+                    chosen_order,
+                })?;
+            if !next.game.has_pending() {
+                next.advance_cpu()?;
+            }
+            *self = next;
+            return Ok(());
+        }
+        if let Some(pending) = self.game.pending().filter(|p| p.is_stock_protector_offer()) {
+            if pending.player != 0 || input["decision_id"].as_u64() != Some(pending.id) {
+                return Err("現在の家畜警護の選択ではありません。".into());
+            }
+            let extra = input["b094_continue"]
+                .as_bool()
+                .ok_or("追加配置するか辞退してください。")?;
+            let mut next = self.clone();
+            next.game
+                .resolve_pending_and_resume(PendingResolution::Custom {
+                    payload: json!({"confirmed":extra}),
+                })?;
+            if !next.game.has_pending() {
+                next.advance_cpu()?;
+            }
+            *self = next;
+            return Ok(());
+        }
+
         if matches!(self.pending, Some(PendingHarvest::CattleSequence { .. })) {
             return self.resolve_cattle_sequence(input);
         }
