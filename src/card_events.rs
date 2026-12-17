@@ -415,7 +415,10 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::BeforeCookingImprovementMoveFromCard { .. } => TriggerPhase::After,
         CardEffect::AfterAnyImprovementPlaceOnCard { .. }
         | CardEffect::AfterImprovementGainAnimalIfMajor { .. }
-        | CardEffect::AfterBakeBreadGainIfAnimal { .. } => TriggerPhase::After,
+        // C053 三つ足やかん: engine-fired after the conversion; the generic
+        // scan never resolves it (registry index keeps it dormant).
+        | CardEffect::AfterBakeBreadGainIfAnimal { .. }
+        | CardEffect::AfterCookingConversionBatchGain { .. } => TriggerPhase::After,
         CardEffect::FeedingPhaseGainPerCardCounter { .. } => TriggerPhase::After,
         CardEffect::GrowFamilyNoRoom => TriggerPhase::After,
         CardEffect::MoveAllCardCounterToSupply { .. } => TriggerPhase::After,

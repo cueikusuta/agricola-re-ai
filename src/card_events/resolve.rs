@@ -1658,7 +1658,10 @@ pub(super) fn resolve_effect(
             )?
         }
         CardEffect::AfterImprovementGainAnimalIfMajor { .. }
-        | CardEffect::AfterBakeBreadGainIfAnimal { .. } => EffectResult::Resolved,
+        // C053 三つ足やかん: engine-fired at the cooking-conversion sites
+        // (`crate::c053_gypsys_crock_ops`); the scan itself resolves nothing.
+        | CardEffect::AfterBakeBreadGainIfAnimal { .. }
+        | CardEffect::AfterCookingConversionBatchGain { .. } => EffectResult::Resolved,
         CardEffect::AfterAnyImprovementPlaceOnCard { good, amount, .. } => {
             handle_after_any_improvement_place_on_card(
                 ctx,

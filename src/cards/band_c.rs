@@ -1151,6 +1151,25 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // C053 三つ足やかん (Gypsy's Crock): 2 clay, 1 printed point, no
+        // prerequisite. Each time a cooking improvement (bowl icon; the same
+        // `Improvement::is_cooking()` family the C052 prerequisite reads)
+        // converts 2 goods into food at the same time, gain 1 additional
+        // food (ledger card_text + spec `data/bga-card-specs/C053.json`).
+        // The engine pays the bonus at the cooking-conversion sites via
+        // `crate::c053_gypsys_crock_ops`.
+        CardDefinition {
+            use_limit: None,
+            id: "C053".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Clay, 2)],
+            points: 1,
+            effects: vec![CardEffect::AfterCookingConversionBatchGain {
+                goods: crate::c053_gypsys_crock_ops::GOODS_PER_BATCH,
+                amount: crate::c053_gypsys_crock_ops::FOOD_PER_BATCH,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // C014 わら葺き屋根 (Straw-Thatched Roof): prereq 3 grain fields; waives reed on room building & renovation.
         CardDefinition {
             use_limit: None,
@@ -1819,6 +1838,32 @@ mod verified_band_c_tests {
                 amount: 1,
             }]
         );
+    }
+    #[test]
+    fn c053_costs_two_clay_one_point_and_is_playable_without_prerequisite() {
+        let set = set();
+        let card = set.definition("C053").unwrap();
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![(Good::Clay, 2)]);
+        assert_eq!(card.points, 1);
+        assert_eq!(
+            card.effects,
+            vec![CardEffect::AfterCookingConversionBatchGain {
+                goods: crate::c053_gypsys_crock_ops::GOODS_PER_BATCH,
+                amount: crate::c053_gypsys_crock_ops::FOOD_PER_BATCH,
+            }]
+        );
+        // No prerequisite: playable with exactly the printed 2 clay.
+        let mut p = Player::new(0, 0);
+        p.supply.clay = 2;
+        assert!(can_play(&set, card, &p, 1, 0));
+        p.supply.clay = 1;
+        assert!(!can_play(&set, card, &p, 1, 0));
+    }
+    #[test]
+    fn c053_stays_out_of_the_two_player_preset() {
+        let preset = verified_basic_card_set(2).unwrap();
+        assert!(preset.definition("C053").is_none());
     }
     #[test]
     fn c017_requires_exactly_three_fields() {

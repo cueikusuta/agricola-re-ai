@@ -2248,6 +2248,24 @@ pub enum CardEffect {
         animal: Animal,
         food_cost: u32,
     },
+    /// C053 三つ足やかん (Gypsy's Crock): each time the owner converts
+    /// `goods` goods into food AT THE SAME TIME with a cooking improvement
+    /// (`Improvement::is_cooking()`, the same bowl-icon family the C052
+    /// prerequisite `HasCookingImprovement` reads), gain `amount` food per
+    /// full `goods`-item group of that simultaneous batch (printed: 2 goods
+    /// -> 1 food). Fired directly from the engine's cooking-conversion sites
+    /// (harvest feeding, baking on a cooking improvement, market-time animal
+    /// cooking, and the CookAnimal free action); the dispatcher scan stays
+    /// dormant (`AfterBakeBreadGainIfAnimal` pattern) and the rule lives in
+    /// `crate::c053_gypsys_crock_ops`. Appended at the enum tail so existing
+    /// serde variants, saved-game bytes and `CardSet::content_hash` stay
+    /// byte-identical.
+    AfterCookingConversionBatchGain {
+        /// Goods that must be converted simultaneously per batch (品物2つ).
+        goods: u32,
+        /// Food granted per qualifying batch (食料1).
+        amount: u32,
+    },
 }
 
 /// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
@@ -3036,6 +3054,9 @@ impl CardEffect {
             }
             CardEffect::AfterImprovementGainAnimalIfMajor { .. } => {
                 "after_improvement_gain_animal_if_major"
+            }
+            CardEffect::AfterCookingConversionBatchGain { .. } => {
+                "after_cooking_conversion_batch_gain"
             }
             CardEffect::AfterAnyImprovementPlaceOnCard { .. } => {
                 "after_any_improvement_place_on_card"
@@ -4103,6 +4124,9 @@ impl CardSet {
                         | CardEffect::AfterWorkerGain { amount, .. }
                         | CardEffect::AfterImprovementGainAnimalIfMajor { amount, .. }
                         | CardEffect::AfterBakeBreadGainIfAnimal { amount, .. }
+                        // C053 三つ足やかん: one printed batch is 2 goods -> 1
+                        // food, so the effect ceiling is the printed food.
+                        | CardEffect::AfterCookingConversionBatchGain { amount, .. }
                         | CardEffect::OnPlayGainAnimal { amount, .. }
                         | CardEffect::AfterWorkerGainAnimal { amount, .. }
                         | CardEffect::AfterWorkerSpendPlowField { amount, .. }

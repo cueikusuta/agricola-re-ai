@@ -901,6 +901,9 @@ fn card_priority(
                                 | CardEffect::AfterImprovementGainAnimalIfMajor { .. }
                                 // This static estimate does not predict whether a player bakes.
                                 | CardEffect::AfterBakeBreadGainIfAnimal { .. }
+                                // This static estimate does not predict when the
+                                // player cooks/bakes goods into food (C053).
+                                | CardEffect::AfterCookingConversionBatchGain { .. }
                                 // t_45273004: conditional before/after-worker
                                 // gains are not simulated by the projection
                                 // (the round-card condition needs game state

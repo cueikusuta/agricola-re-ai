@@ -755,6 +755,13 @@ impl CardRegistryBuilder {
                                 }
                                 // Paid in the canonical bake settlement, including granted bakes.
                                 crate::cards::CardEffect::AfterBakeBreadGainIfAnimal { .. } => continue,
+                                // C053 三つ足やかん: paid directly at the engine's
+                                // cooking-conversion sites (harvest feeding, baking,
+                                // market-time/free-action animal cooking) via
+                                // `crate::c053_gypsys_crock_ops`, not by a phase scan.
+                                crate::cards::CardEffect::AfterCookingConversionBatchGain { .. } => {
+                                    continue
+                                }
                 crate::cards::CardEffect::AfterSowGain { .. } => EventKind::WorkerPlaced,
                 crate::cards::CardEffect::AfterSowGainPerDistinctCrop { .. } => {
                     EventKind::WorkerPlaced
@@ -949,7 +956,11 @@ impl CardRegistryBuilder {
                             tiers.iter().map(|rule| rule.reward_amount).max().unwrap_or(0),
                         crate::cards::CardEffect::OnPlayGainAnimal { .. } => 1,
                         crate::cards::CardEffect::AfterImprovementGainAnimalIfMajor { amount, .. }
-                        | crate::cards::CardEffect::AfterBakeBreadGainIfAnimal { amount, .. } => *amount,
+                        | crate::cards::CardEffect::AfterBakeBreadGainIfAnimal { amount, .. }
+                        // C053 三つ足やかん: one printed batch grants the printed food.
+                        | crate::cards::CardEffect::AfterCookingConversionBatchGain {
+                            amount, ..
+                        } => *amount,
                         crate::cards::CardEffect::OnPlayGainChoice { .. } => 1,
                         crate::cards::CardEffect::AfterWorkerOptionalBuySpecificAnimal { food_cost, .. } => *food_cost,
                         crate::cards::CardEffect::AfterWorkerOptionalBuyAnimalFromTable {

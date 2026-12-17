@@ -14,6 +14,7 @@ pub mod bonus_point_decision_ops;
 pub mod bonus_scoring_ops;
 pub mod breeding;
 pub mod bureaucrat_scoring_ops;
+pub mod c053_gypsys_crock_ops;
 pub mod card_animal_hold;
 pub mod card_counter_ops;
 pub mod card_effect_special_ops;
