@@ -517,6 +517,10 @@ pub(super) fn effect_condition_holds(
         CardEffect::OnPlayExchange { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::OnPlayGainAnimal { .. } => true,
         CardEffect::OnPlayPlowField { .. } => true,
+        CardEffect::OnPlayPlaceOnRoundSpaces {
+            targets: crate::cards::RoundSpaceTargets::AbsoluteIfPlayedBy { last_play_round, .. },
+            ..
+        } => trigger.site == EventKind::CardPlayed && round <= *last_play_round,
         // A019/A044/A047/B020/D043: the placement writes the owner's
         // round-space schedule, which is always possible (target rounds past
         // 14 are dropped by the schedule helper), so the scan reports it

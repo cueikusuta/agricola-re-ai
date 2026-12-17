@@ -2432,6 +2432,11 @@ pub enum RoundSpaceTargets {
     NextOdd { count: u8 },
     /// Every remaining even-numbered round after the current round (up to 14).
     RemainingEven,
+    /// Explicit future rounds, only when the card is played by the inclusive cutoff.
+    AbsoluteIfPlayedBy {
+        rounds: Vec<u8>,
+        last_play_round: u8,
+    },
 }
 
 impl RoundSpaceTargets {
@@ -2452,6 +2457,19 @@ impl RoundSpaceTargets {
             Self::Absolute(rounds) => rounds
                 .iter()
                 .map(|round| future(u32::from(*round)))
+                .collect(),
+            Self::AbsoluteIfPlayedBy {
+                rounds,
+                last_play_round,
+            } => rounds
+                .iter()
+                .map(|round| {
+                    if current <= *last_play_round {
+                        future(u32::from(*round))
+                    } else {
+                        None
+                    }
+                })
                 .collect(),
             Self::ConstructionMaterialsInStock => {
                 let supply = &player.supply;

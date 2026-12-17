@@ -449,6 +449,31 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E104 スパイス商人 (Spice Trader): play by round 4 to get 3 vegetables
+        // from the common supply at the start of round 11. Late play is legal.
+        CardDefinition {
+            use_limit: None,
+            id: "E104".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayPlaceOnRoundSpaces {
+                    targets: crate::cards::RoundSpaceTargets::AbsoluteIfPlayedBy {
+                        rounds: vec![11],
+                        last_play_round: 4,
+                    },
+                    payloads: vec![crate::model::RoundSpacePayload::Good {
+                        good: Good::Vegetable,
+                        amount: 3,
+                    }],
+                    action: None,
+                    from_supply: false,
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // E100 博物館の館長 (Museum Caretaker): at the start of each work phase,
         // if your supply holds at least 1 each of wood, clay, reed, stone,
         // grain and vegetable, gain 1 bonus point (agricola.cloudfree.jp
