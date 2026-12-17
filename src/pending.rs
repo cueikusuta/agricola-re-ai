@@ -729,9 +729,10 @@ impl PendingKind {
     /// and the re-run hash stay exact.
     ///
     /// Returns `None` for decisions that genuinely need a player choice
-    /// (gain selection, payment selection, trigger order, animal
-    /// placement): those keep the precise "cannot represent an interrupt"
-    /// error on the one-shot path.
+    /// (payment selection, trigger order, animal placement): those keep the
+    /// precise "cannot represent an interrupt" error on the one-shot path.
+    /// Choose-gain decisions have a default since PR #1892: their options are
+    /// the printed free gains, so the first one is always a legal answer.
     pub fn default_resolution(&self) -> Option<PendingResolution> {
         match self {
             // A015: the handler only lists legal stable sites; take the first.
@@ -750,6 +751,25 @@ impl PendingKind {
             Self::ImprovementAction { .. } => Some(PendingResolution::ImprovementAction {
                 improvement_index: 0,
             }),
+            // Mandatory choose-one-of-the-offered-gains decisions (E122 小作農
+            // after playing or building an improvement, E105, B156, and the
+            // clay-construction window of AfterImprovementChooseGain): the
+            // queued options are the printed free gains, so every offered
+            // option is legal and the ONE-SHOT headless path (batch runs, the
+            // AI policies and the m7 seeded benchmark) takes the first one —
+            // the same "choose the first offered candidate" precedent as
+            // ImprovementAction/BuildStable above. A decline is not the
+            // headless default: the printed effect is not optional, so a
+            // legal gain must be taken. Regression (PR #1892 m7-off, seed
+            // 901): the A108 pool addition only shifted the benchmark
+            // trajectories so a policy first reached "E122 owner plays an
+            // improvement via the MajorImprovement space" while the one-shot
+            // apply contract had no default for this decision shape.
+            Self::ChooseGain { options, .. } if !options.is_empty() => {
+                Some(PendingResolution::ChooseGain {
+                    chosen: options[0].clone(),
+                })
+            }
             Self::SiteManagerPurchase { options } if !options.is_empty() => {
                 Some(PendingResolution::SiteManagerPurchase {
                     option_index: 0,
@@ -1287,6 +1307,61 @@ mod tests {
                 }
             })
             .is_err());
+    }
+
+    // Regression (PR #1892 m7 seeded benchmark, m7-off wave seed 901): the
+    // one-shot `apply` contract aborted a whole game with "action paused on a
+    // pending decision" when a policy reached "E122 owner plays an improvement
+    // via the MajorImprovement space" — the queued ChooseGain decision had no
+    // headless default. The default must take the first offered (always legal,
+    // printed) gain and validate against the offered options; an empty option
+    // list keeps returning None instead of panicking.
+    #[test]
+    fn choose_gain_headless_default_takes_the_first_offered_option() {
+        let decision = PendingDecision::new(
+            1,
+            0,
+            PendingKind::ChooseGain {
+                source_card: "E122".into(),
+                options: vec![
+                    GainOption {
+                        good: Good::Wood,
+                        amount: 1,
+                    },
+                    GainOption {
+                        good: Good::Clay,
+                        amount: 1,
+                    },
+                ],
+            },
+            "hash".into(),
+            serde_json::json!({}),
+        );
+        let default = decision
+            .headless_default_resolution()
+            .expect("ChooseGain offers only legal gains, so a default must exist");
+        let expected = PendingResolution::ChooseGain {
+            chosen: GainOption {
+                good: Good::Wood,
+                amount: 1,
+            },
+        };
+        assert_eq!(default, expected);
+        decision
+            .validate_resolution(&default)
+            .expect("the headless default must be a legal resolution");
+
+        let empty = PendingDecision::new(
+            2,
+            0,
+            PendingKind::ChooseGain {
+                source_card: "TEST".into(),
+                options: Vec::new(),
+            },
+            "hash".into(),
+            serde_json::json!({}),
+        );
+        assert!(empty.headless_default_resolution().is_none());
     }
 
     #[test]

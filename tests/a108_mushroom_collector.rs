@@ -359,6 +359,19 @@ fn a108_played_via_lessons_then_forest_exchange_replays_exactly() {
         .iter()
         .any(|id| id == "A108"));
 
+    // Round 1 continues round-robin: seat 1 must place before seat 0's second
+    // worker. Otherwise the Forest action below executes as the ACTIVE player
+    // (seat 1), A108's owner-only offer never fires, and the pause assertion
+    // fails (the A095 `opponent_places` precedent). Grain Seeds pays no food,
+    // so seat 0's supplies and the Forest pile stay exact.
+    assert_eq!(game.public.active_player, 1);
+    game.apply(Action {
+        space: Space::GrainSeeds,
+        detail: Detail::None,
+    })
+    .expect("Grain Seeds must be legal for seat 1");
+    assert_eq!(game.public.active_player, 0);
+
     // Round 1, worker 2: use Forest; the exchange offer pauses the chain.
     let wood_before = game.public.players[0].supply.wood;
     let food_before = game.public.players[0].supply.food;
