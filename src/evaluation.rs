@@ -451,7 +451,12 @@ fn project_play_card(
 /// Approximate only the immediate *public* effects of an action.
 /// No hidden deck, RNG, or future round information is sampled.
 fn project_action(obs: &Observation, action: &Action) -> Option<Player> {
-    let mut p = obs.public.players.get(obs.player_id)?.clone();
+    let mut p = crate::engine::placement_payer(
+        &obs.card_definitions,
+        obs.public.players.get(obs.player_id)?,
+        &obs.public,
+    )
+    .into_owned();
     match (&action.space, &action.detail) {
         (
             Space::Forest

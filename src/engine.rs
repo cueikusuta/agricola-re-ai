@@ -510,6 +510,64 @@ pub(crate) fn can_buy_major_item(p: &Player, item: Improvement, market: &[Improv
                     .any(|c| matches!(c, Improvement::Fireplace2 | Improvement::Fireplace3)))
 }
 
+/// C158 reads the board as it stands before this placement, including wood
+/// tokens placed on a different kind of accumulation space by an effect.
+pub(crate) fn campaigner_income(
+    defs: &[crate::cards::CardDefinition],
+    p: &Player,
+    public: &PublicState,
+) -> u32 {
+    if !p.played_cards.iter().any(|id| id == "C158") {
+        return 0;
+    }
+    let Some((minimum, food)) = defs.iter().find(|card| card.id == "C158").and_then(|card| {
+        card.effects.iter().find_map(|effect| match effect {
+            crate::cards::CardEffect::BeforeWorkerGainIfAccumulatedWood { minimum, food } => {
+                Some((*minimum, *food))
+            }
+            _ => None,
+        })
+    }) else {
+        return 0;
+    };
+    let seats = public.players.len();
+    let native = public
+        .accumulations
+        .iter()
+        .filter(|(space, _)| {
+            space
+                .accumulation_for(seats)
+                .is_some_and(|(good, _)| good == Good::Wood)
+        })
+        .map(|(_, amount)| u64::from(*amount));
+    let extra = public
+        .space_extra_goods
+        .iter()
+        .filter(|(space, _)| space.is_accumulation_space(seats, true))
+        .map(|(_, tokens)| u64::from(tokens.get(&Good::Wood).copied().unwrap_or_default()));
+    if native.chain(extra).sum::<u64>() >= u64::from(minimum) {
+        food
+    } else {
+        0
+    }
+}
+
+pub(crate) fn placement_payer<'a>(
+    defs: &[crate::cards::CardDefinition],
+    p: &'a Player,
+    public: &PublicState,
+) -> std::borrow::Cow<'a, Player> {
+    let food = campaigner_income(defs, p, public);
+    if food > 0 {
+        if let Some(total) = p.supply.food.checked_add(food) {
+            let mut credited = p.clone();
+            credited.supply.food = total;
+            return std::borrow::Cow::Owned(credited);
+        }
+    }
+    std::borrow::Cow::Borrowed(p)
+}
+
 /// Wrapper for `construction::can_renovate_with_cost` with a distinct name
 /// used by the `on_play_real_actions` module.
 pub(crate) fn can_renovate_player_with_cost(
@@ -1700,7 +1758,12 @@ impl Game {
         if self.public.finished {
             return vec![];
         }
-        let me = &self.public.players[self.public.active_player];
+        let payer = placement_payer(
+            &self.card_set.definitions,
+            &self.public.players[self.public.active_player],
+            &self.public,
+        );
+        let me = payer.as_ref();
         let players = self.config.players;
         let mut list = self.available_spaces();
         let hand = &self.cards.hands[self.public.active_player];
@@ -2324,7 +2387,12 @@ impl Game {
     pub fn detail_hints(&self, space: Space) -> DetailHints {
         use crate::cards::CardKind;
         let active = self.public.active_player;
-        let me = &self.public.players[active];
+        let payer = placement_payer(
+            &self.card_set.definitions,
+            &self.public.players[active],
+            &self.public,
+        );
+        let me = payer.as_ref();
         let mut hints = DetailHints::default();
         let plow_legal = |i: usize| {
             matches!(me.farm[i].tile, Tile::Empty)
@@ -4540,6 +4608,13 @@ impl Game {
         action: &Action,
     ) -> Result<()> {
         use crate::field_sow_occ_ops::{settle_field_gains, FieldGainSource};
+        crate::card_events::grant_placement_income(
+            &self.card_set,
+            &mut self.public,
+            before.id,
+            &mut self.event_budget,
+            &self.card_use_limits,
+        )?;
         self.execute_work(before.id, action)?;
         crate::card_events::settle_family_growth(self, before.id, before.family)?;
         let source = match action.space {
