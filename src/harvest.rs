@@ -314,6 +314,53 @@ pub(crate) fn final_bonus_exchange_rule<'a>(
         })
 }
 
+/// Take only native and extra building resources; preserve food, crops,
+/// livestock and any unmapped counters. Validate totals before removing anything.
+fn collect_final_harvest_building_resources(
+    public: &mut crate::model::PublicState,
+    players: usize,
+    owner: usize,
+) -> Result<()> {
+    use crate::accum_space_ops::is_building_resource;
+    let native = |space: Space| {
+        space
+            .accumulation_for(players)
+            .map(|(good, _)| good)
+            .filter(|&good| is_building_resource(good))
+    };
+    let mut paid = public.players[owner].supply.clone();
+    let mut collect = |good, count| -> Result<()> {
+        let total = paid
+            .get(good)
+            .checked_add(count)
+            .ok_or("final harvest building resource overflow")?;
+        paid.set(good, total);
+        Ok(())
+    };
+    for (&space, &count) in &public.accumulations {
+        if let Some(good) = native(space) {
+            collect(good, count)?;
+        }
+    }
+    for goods in public.space_extra_goods.values() {
+        for (&good, &count) in goods {
+            if is_building_resource(good) {
+                collect(good, count)?;
+            }
+        }
+    }
+
+    public
+        .accumulations
+        .retain(|space, _| native(*space).is_none());
+    public.space_extra_goods.retain(|_, goods| {
+        goods.retain(|&good, _| !is_building_resource(good));
+        !goods.is_empty()
+    });
+    public.players[owner].supply = paid;
+    Ok(())
+}
+
 impl Game {
     /// Pre-field payments must see the same supply and standing crops in
     /// committed play, replay, and any preview with an explicit feeding plan.
@@ -707,37 +754,23 @@ impl Game {
             {
                 return Ok(());
             }
-            // D098 交渉使節 (Negotiating Envoy): immediately before the final
-            // harvest (round 14), the owner collects all goods on the game board.
+            // D098 takes building materials only, before field harvest.
             if self.card_set.enabled() && self.public.round == 14 {
-                let d098_owner = self.public.players.iter().position(|player| {
+                let owner = self.public.players.iter().position(|player| {
                     player.played_cards.iter().any(|card_id| {
                         self.card_set.definition(card_id).is_some_and(|def| {
-                            def.effects.iter().any(|eff| {
-                                matches!(eff, CardEffect::BeforeFinalHarvestCollectAllBoardGoods)
+                            def.effects.iter().any(|effect| {
+                                matches!(effect, CardEffect::BeforeFinalHarvestCollectAllBoardGoods)
                             })
                         })
                     })
                 });
-                if let Some(owner_id) = d098_owner {
-                    let prev_accum = std::mem::take(&mut self.public.accumulations);
-                    for (space, amount) in prev_accum {
-                        if amount > 0 {
-                            if let Some((good, _)) = space.accumulation_for(self.config.players) {
-                                self.public.players[owner_id].supply.gain(good, amount);
-                            } else {
-                                self.public.accumulations.insert(space, amount);
-                            }
-                        }
-                    }
-                    let prev_extras = std::mem::take(&mut self.public.space_extra_goods);
-                    for goods_map in prev_extras.into_values() {
-                        for (good, amount) in goods_map {
-                            if amount > 0 {
-                                self.public.players[owner_id].supply.gain(good, amount);
-                            }
-                        }
-                    }
+                if let Some(owner) = owner {
+                    collect_final_harvest_building_resources(
+                        &mut self.public,
+                        self.config.players,
+                        owner,
+                    )?;
                 }
             }
             // A166 草干し (Haydryer): immediately before each harvest (`harvest_start`),
