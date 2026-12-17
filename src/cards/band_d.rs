@@ -1039,6 +1039,43 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
+        // D082 狩りの記念品 (Hunting Trophy): cost return/cook 1 boar, 1 VP;
+        // -1 building resource on HouseRedevelopment improvements, -3 wood on FarmRedevelopment fences.
+        CardDefinition {
+            use_limit: None,
+            id: "D082".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 1,
+            effects: vec![CardEffect::Passive {
+                rule: PassiveRule::HuntingTrophy,
+            }],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
+        // D088 石臼職人 (Millwright): on play +1 grain; substitute up to 2 building resources with 1 grain each.
+        card(
+            "D088",
+            CardKind::Occupation,
+            vec![],
+            vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Grain,
+                    amount: 1,
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::Millwright,
+                },
+            ],
+        ),
+        // D121 左官 (Clay Plasterer): clay renovation costs 1 clay + 1 reed, clay room costs 3 clay + 2 reed.
+        card(
+            "D121",
+            CardKind::Occupation,
+            vec![],
+            vec![CardEffect::Passive {
+                rule: PassiveRule::ClayPlasterer,
+            }],
+        ),
         // D092 児童相談員 (Child Ombudsman): from round 5 onward, after any own
         // worker action, if you have an empty room, you may grow your family at
         // the cost of -2 bonus points.
@@ -1229,6 +1266,23 @@ pub fn verified_band_d_three_plus_player_cards() -> Vec<CardDefinition> {
                     rule: PassiveRule::BeforeOccupationCost(
                         crate::field_sow_occ_ops::BeforePayOccupationCostRule::d152_patron(),
                     ),
+                },
+            ],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
+        // D154 煙突掃除人 (Chimney Sweep, 4+): stone renovation -2 stone, +1 VP per other player in stone house.
+        CardDefinition {
+            use_limit: None,
+            id: "D154".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::ChimneySweep,
                 },
             ],
             post_play: super::PostPlayDestination::PlayedArea,

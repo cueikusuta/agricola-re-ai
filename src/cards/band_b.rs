@@ -3090,7 +3090,7 @@ mod verified_b_afterworker_simple_tests {
     #[test]
     fn b033_prerequisite_requires_clay_or_stone_house() {
         let set = CardSet {
-            definitions: verified_band_b_cards(),
+            definitions: verified_b_afterworker_simple_cards(),
         };
         let b033 = set.definition("B033").expect("B033");
         // Wooden house: the printed 「レンガか石の家」 prerequisite blocks play.
