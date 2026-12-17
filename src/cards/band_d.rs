@@ -4294,7 +4294,7 @@ mod verified_band_d_tests {
 
         // Contract D163-other-player-clay-renovation-no-trigger: wood -> clay
         // fires nothing (the printed target is the stone house).
-        let mut prev_wood = Player::new(1, 0);
+        let prev_wood = Player::new(1, 0);
         let mut after_clay = prev_wood.clone();
         after_clay.house = House::Clay;
         let players = run_clay_construction(&set, &owner, &prev_wood, after_clay);

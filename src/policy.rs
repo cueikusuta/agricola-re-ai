@@ -1341,8 +1341,8 @@ fn card_priority(
                                 // player's stone construction; the estimate is the
                                 // same conservative horizon share as the generic
                                 // other-player renovation reward above.
-                                CardEffect::AfterOtherPlayerRenovationToHouseGain { good, amount }
-                                | CardEffect::AfterOtherPlayerRoomBuildGain { good, amount } => {
+                                CardEffect::AfterOtherPlayerRenovationToHouseGain { good, amount, .. }
+                                | CardEffect::AfterOtherPlayerRoomBuildGain { good, amount, .. } => {
                                     card_good_value(*good) * i64::from(*amount) * horizon / 3
                                 }
                                 CardEffect::AfterAnyWorkerGain { good, amount, .. }
