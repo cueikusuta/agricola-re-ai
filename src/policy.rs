@@ -624,6 +624,11 @@ impl DetailPolicy for SimpleDetails {
                         rooms: vec![cell],
                         stables: vec![],
                     }
+                } else if let Some(rooms) = crate::engine::affordable_room_bundle(p, 0, None) {
+                    Detail::Build {
+                        rooms,
+                        stables: vec![],
+                    }
                 } else if p.supply.wood >= 2
                     || (p.supply.clay >= 1 && p.played_cards.iter().any(|id| id == "C056"))
                 {
