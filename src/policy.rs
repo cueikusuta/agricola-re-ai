@@ -858,6 +858,7 @@ fn card_priority(
                                 | CardEffect::OnPlayGainEachWithAtLeast { .. }
                                 | CardEffect::OnPlayGainAmountEqualRound { .. }
                                 | CardEffect::OnPlayGainIfRound { .. }
+                                | CardEffect::OnPlayGainIfPlayerCount { .. }
                                 // The single-player projection cannot update the opponents.
                                 | CardEffect::OnPlayGainEachOtherPlayer { .. }
                                 // This projection has no improvement market;
@@ -1319,6 +1320,7 @@ fn card_priority(
                                     (gain - cost) * horizon / 4
                                 }
                                 CardEffect::AfterOtherPlayerFifthPersonGain { good, amount } => card_good_value(*good) * i64::from(*amount),
+                                CardEffect::AfterOtherPlayerRenovationGain { good, amount } => card_good_value(*good) * i64::from(*amount) * horizon / 3,
                                 CardEffect::AfterAnyWorkerGain { good, amount, .. }
                                 | CardEffect::AfterAnyWorkerOthersGain { good, amount, .. }
                                 | CardEffect::AfterOtherPlayerWorkerGain { good, amount, .. }
