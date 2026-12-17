@@ -34,6 +34,26 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
     let minor = CardKind::MinorImprovement;
     let occupation = CardKind::Occupation;
     vec![
+        // C144 葦屋根の改装業者 (Reed Roof Renovator), 3+.
+        card(
+            "C144",
+            occupation,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::OnPlayGainIfPlayerCount {
+                    players: 3,
+                    good: Good::Reed,
+                    amount: 1,
+                },
+                CardEffect::AfterOtherPlayerRenovationGain {
+                    good: Good::Reed,
+                    amount: 1,
+                },
+            ],
+        ),
         // C040 ズタ袋 (Canvas Sack): 1 VP, prereq 0 occupations; pay 1 grain ->
         // +1 vegetable or pay 1 reed -> +4 wood.
         CardDefinition {
