@@ -125,6 +125,8 @@ impl RegisteredCard {
                 OtherPlayerInterruptCard { .. }
                     | OtherPlayerReactionCard { .. }
                     | OnPlayCarriageTrip
+                    // D127's helper is not an actual worker placement yet.
+                    | Passive { rule: crate::cards::PassiveRule::HardworkingManPersonalSpace }
                     // Round-start handlers explicitly keep these dormant until
                     // a real decision and resume window exists.
                     | StartRoundPlowFieldIfHouse { .. }
