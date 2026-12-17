@@ -4135,7 +4135,6 @@ mod a137_riverside_shepherd_tests {
             players,
             seed: 0xA137,
             additional_action_space_enabled: false,
-            ..Config::default()
         };
         Game::with_cards_and_hands_with_start_player(config, set, hands, 0)
             .expect("valid explicit A137 game")
