@@ -144,6 +144,8 @@ pub enum Continuation {
         next_owner: usize,
         completion: Box<WorkCompletion>,
     },
+    /// Resume after a work-phase-end offer resolves (e.g. D130 日曜大工).
+    WorkPhaseEnd { player: usize },
 }
 
 /// The kind of decision pending.

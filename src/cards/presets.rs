@@ -2692,8 +2692,10 @@ mod simple_occupation_tests {
         // A025/A026 (minors) + A085/A087 (occupations) join via
         // verified_passive_cards (PR #472): 51 -> 55 total (occupations
         // 19 -> 21, minors 32 -> 34).
-        assert_eq!(total, 55);
-        assert_eq!(occ, 21);
+        // A126 熟練職人 (Occupation) joins via verified_band_a_cards:
+        // 55 -> 56 total (occupations 21 -> 22, minors 34 -> 34).
+        assert_eq!(total, 56);
+        assert_eq!(occ, 22);
         assert_eq!(minor, 34);
         assert!(verified_basic_card_set(3).is_err());
     }

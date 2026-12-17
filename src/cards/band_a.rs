@@ -91,6 +91,40 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A126 熟練職人 (Master Workman): immediately before using an action
+        // space in rounds 1-4, gain 1 of a round-specific resource
+        // (1=wood, 2=clay, 3=reed, 4=stone). One `BeforeWorkerSpaceGain`
+        // effect per round reuses the existing pre-action gain foundation.
+        CardDefinition {
+            use_limit: None,
+            id: "A126".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::BeforeWorkerSpaceGain {
+                    rounds: vec![1],
+                    good: Good::Wood,
+                    amount: 1,
+                },
+                CardEffect::BeforeWorkerSpaceGain {
+                    rounds: vec![2],
+                    good: Good::Clay,
+                    amount: 1,
+                },
+                CardEffect::BeforeWorkerSpaceGain {
+                    rounds: vec![3],
+                    good: Good::Reed,
+                    amount: 1,
+                },
+                CardEffect::BeforeWorkerSpaceGain {
+                    rounds: vec![4],
+                    good: Good::Stone,
+                    amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A101 調理器具商 (Cookery Outfitter): 1 bonus point per cooking
         // improvement at scoring time.
         CardDefinition {

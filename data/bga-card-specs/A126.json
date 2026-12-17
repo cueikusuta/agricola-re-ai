@@ -95,7 +95,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "Before using an action space card on rounds 1/2/3/4: 1 wood/clay/reed/stone."
   }
 }

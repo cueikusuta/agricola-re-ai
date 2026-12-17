@@ -1213,8 +1213,11 @@ mod tests {
         // verified_passive_cards — they enter the two-player preset for all
         // player counts (51 -> 55 total); digest re-measured on the merge
         // tree.
+        // Updated (A126 熟練職人 Occupation): A126 joins via verified_band_a_cards,
+        // entering the two-player preset for all player counts (55 -> 56 total);
+        // digest re-measured.
         assert_eq!(
-            digest, "987e0ce09fe362f27afc36c4e387870cc66d51991130b535357a0092fcaa841b",
+            digest, "f78ad75ba92dd0c41ed1e4dfb6cf2b8e2ffde005aec086053dc2e3573c50d0a8",
             "sample_game distribution changed — update this test only if intentional"
         );
     }
