@@ -230,6 +230,7 @@ pub mod counting {
 
 pub mod c_cooking_and_bundle_ops;
 pub mod c_harvest_and_round_ops;
+pub mod d_harvest_and_fence_ops;
 pub mod d_round_and_cooking_ops;
 pub mod d_stone_and_trigger_ops;
 pub mod d_well_and_truffle_ops;

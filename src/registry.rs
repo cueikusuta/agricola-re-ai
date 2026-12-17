@@ -570,6 +570,12 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { .. } => {
                     EventKind::WorkerPlaced
                 }
+                crate::cards::CardEffect::AfterWorkerOptionalFamilyGrowthForPenalty { .. } => {
+                    EventKind::WorkerPlaced
+                }
+                crate::cards::CardEffect::OnAnyPlayerBuildingResourceConverterPlayed => {
+                    EventKind::CardPlayed
+                }
                 crate::cards::CardEffect::AfterWorkerSpendPlowField { .. } => {
                     EventKind::WorkerPlaced
                 }
@@ -923,7 +929,9 @@ impl CardRegistryBuilder {
                                                 | crate::cards::CardEffect::AfterWorkerChoiceGain { .. } => 1,
                                                 #[cfg(test)]
                                                 crate::cards::CardEffect::PendingProbe { .. } => 1,
-                        | crate::cards::CardEffect::AnimalHolding { .. } => 1,
+                        | crate::cards::CardEffect::AnimalHolding { .. }
+                        | crate::cards::CardEffect::AfterWorkerOptionalFamilyGrowthForPenalty { .. }
+                        | crate::cards::CardEffect::OnAnyPlayerBuildingResourceConverterPlayed => 1,
                         crate::cards::CardEffect::OnPlayGainPerStored { amount, .. }
 | crate::cards::CardEffect::OnPlayGainIfHouse { amount, .. }
                         | crate::cards::CardEffect::OnPlayGainIfRoomCount { amount, .. }
