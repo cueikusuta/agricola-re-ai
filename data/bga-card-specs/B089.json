@@ -51,7 +51,7 @@
         }
       ],
       "optional": false,
-      "frequency": "once_per_play",
+      "frequency": "once",
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
@@ -72,7 +72,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "When you play this card, immediately gain 1 wood. Once you live in a stone house, at the start of each round you may build 1 stable (only) for 1 wood."
+    "implementation_status": "implemented",
+    "notes": "When you play this card, immediately gain 1 wood. Once you live in a stone house, at the start of each round you may build 1 stable (only) for 1 wood. (Implemented: on-play wood 1 + stone-house round-start one-stable build (StartRoundBuildStableIfStoneHouse). tests/ch07_round_start_phase_cards.rs)"
   }
 }

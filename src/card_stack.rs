@@ -9,83 +9,18 @@
 //! any game token (goods, animals, etc.) and the mode determines access patterns.
 
 use crate::model::{Animal, Good};
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 /// A single token that can be placed on a card.
-/// Covers all token types used by the stacking cards.
-///
-/// Serde representation is a stable flat string (`good_wood`, `animal_sheep`,
-/// `marker`), NOT the derived externally-tagged enum shape: multiset `counts`
-/// uses `CardStackToken` as a map key, and serde_json rejects map keys that
-/// serialize as objects. The flat string keeps the same type usable both as a
-/// map key and as a list element (`items`).
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+/// Covers all token types used by the 14 stacking cards.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum CardStackToken {
     Good(Good),
     Animal(Animal),
-    /// Generic marker token for cards that just need a placeholder
+    /// Generic marker token for cards that just need a placeholder (e.g., E134 variety counting)
     Marker,
-}
-
-impl CardStackToken {
-    /// Stable string form, used as the serialized value and as the
-    /// `counts` map key.
-    pub fn key(&self) -> String {
-        match self {
-            CardStackToken::Good(good) => format!("good_{}", format!("{good:?}").to_lowercase()),
-            CardStackToken::Animal(animal) => {
-                format!("animal_{}", format!("{animal:?}").to_lowercase())
-            }
-            CardStackToken::Marker => "marker".to_string(),
-        }
-    }
-
-    /// Inverse of [`CardStackToken::key`]. Unknown keys are a hard error so a
-    /// typo can never silently turn into a different token (the
-    /// `good_from_debug_name` pattern in model.rs).
-    pub fn from_key(key: &str) -> Result<Self, String> {
-        if key == "marker" {
-            return Ok(CardStackToken::Marker);
-        }
-        let (kind, name) = key
-            .split_once('_')
-            .ok_or_else(|| format!("invalid card stack token key '{key}'"))?;
-        match kind {
-            "good" => match name {
-                "wood" => Ok(CardStackToken::Good(Good::Wood)),
-                "clay" => Ok(CardStackToken::Good(Good::Clay)),
-                "reed" => Ok(CardStackToken::Good(Good::Reed)),
-                "stone" => Ok(CardStackToken::Good(Good::Stone)),
-                "food" => Ok(CardStackToken::Good(Good::Food)),
-                "grain" => Ok(CardStackToken::Good(Good::Grain)),
-                "vegetable" => Ok(CardStackToken::Good(Good::Vegetable)),
-                other => Err(format!("unknown good '{other}' in card stack token key")),
-            },
-            "animal" => match name {
-                "sheep" => Ok(CardStackToken::Animal(Animal::Sheep)),
-                "boar" => Ok(CardStackToken::Animal(Animal::Boar)),
-                "cattle" => Ok(CardStackToken::Animal(Animal::Cattle)),
-                other => Err(format!("unknown animal '{other}' in card stack token key")),
-            },
-            other => Err(format!(
-                "unknown token kind '{other}' in card stack token key"
-            )),
-        }
-    }
-}
-
-impl Serialize for CardStackToken {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.serialize_str(&self.key())
-    }
-}
-
-impl<'de> Deserialize<'de> for CardStackToken {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let key = String::deserialize(deserializer)?;
-        CardStackToken::from_key(&key).map_err(serde::de::Error::custom)
-    }
 }
 
 /// How the tokens on a card are organized and accessed.
@@ -102,20 +37,133 @@ pub enum CardStackMode {
 }
 
 /// The tokens stored on a single played card, with a mode determining access semantics.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CardStack {
     /// Access mode for this stack.
-    #[serde(default)]
     pub mode: CardStackMode,
     /// For `Stack` mode: items in bottom-to-top order (last = top).
     /// For `Multiset` mode: count per token type.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub items: Vec<CardStackToken>,
     /// For `Multiset` mode: count per token type (more efficient for lookups).
     /// Kept in sync with `items` when mode is Multiset.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub counts: BTreeMap<CardStackToken, u32>,
+}
+
+impl Serialize for CardStack {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        use serde::ser::SerializeMap;
+        let mut map_serializer = serializer.serialize_map(None)?;
+        map_serializer.serialize_entry("mode", &self.mode)?;
+        if !self.items.is_empty() {
+            map_serializer.serialize_entry("items", &self.items)?;
+        }
+        if !self.counts.is_empty() {
+            // Convert counts to a map with string keys for JSON compatibility
+            let counts_with_string_keys: BTreeMap<String, u32> = self
+                .counts
+                .iter()
+                .map(|(token, count)| {
+                    let key = match token {
+                        CardStackToken::Good(g) => format!("good:{}", good_to_string(*g)),
+                        CardStackToken::Animal(a) => format!("animal:{}", animal_to_string(*a)),
+                        CardStackToken::Marker => "marker".to_string(),
+                    };
+                    (key, *count)
+                })
+                .collect();
+            map_serializer.serialize_entry("counts", &counts_with_string_keys)?;
+        }
+        map_serializer.end()
+    }
+}
+
+/// Convert a Good enum to its snake_case string representation.
+fn good_to_string(g: Good) -> &'static str {
+    match g {
+        Good::Wood => "wood",
+        Good::Clay => "clay",
+        Good::Reed => "reed",
+        Good::Stone => "stone",
+        Good::Food => "food",
+        Good::Grain => "grain",
+        Good::Vegetable => "vegetable",
+    }
+}
+
+/// Convert an Animal enum to its snake_case string representation.
+fn animal_to_string(a: Animal) -> &'static str {
+    match a {
+        Animal::Sheep => "sheep",
+        Animal::Boar => "boar",
+        Animal::Cattle => "cattle",
+    }
+}
+
+/// Parse a Good enum from its snake_case string representation.
+fn good_from_string(s: &str) -> Result<Good, String> {
+    match s {
+        "wood" => Ok(Good::Wood),
+        "clay" => Ok(Good::Clay),
+        "reed" => Ok(Good::Reed),
+        "stone" => Ok(Good::Stone),
+        "food" => Ok(Good::Food),
+        "grain" => Ok(Good::Grain),
+        "vegetable" => Ok(Good::Vegetable),
+        other => Err(format!("unknown good: {}", other)),
+    }
+}
+
+/// Parse an Animal enum from its snake_case string representation.
+fn animal_from_string(s: &str) -> Result<Animal, String> {
+    match s {
+        "sheep" => Ok(Animal::Sheep),
+        "boar" => Ok(Animal::Boar),
+        "cattle" => Ok(Animal::Cattle),
+        other => Err(format!("unknown animal: {}", other)),
+    }
+}
+
+impl<'de> Deserialize<'de> for CardStack {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "snake_case")]
+        struct CardStackHelper {
+            mode: CardStackMode,
+            #[serde(default)]
+            items: Vec<CardStackToken>,
+            #[serde(default)]
+            counts: BTreeMap<String, u32>,
+        }
+
+        let helper = CardStackHelper::deserialize(deserializer)?;
+        let mut counts = BTreeMap::new();
+        for (key, count) in helper.counts {
+            let token = if key == "marker" {
+                CardStackToken::Marker
+            } else if let Some(rest) = key.strip_prefix("good:") {
+                CardStackToken::Good(good_from_string(rest).map_err(serde::de::Error::custom)?)
+            } else if let Some(rest) = key.strip_prefix("animal:") {
+                CardStackToken::Animal(animal_from_string(rest).map_err(serde::de::Error::custom)?)
+            } else {
+                return Err(serde::de::Error::custom(format!(
+                    "invalid token key: {}",
+                    key
+                )));
+            };
+            counts.insert(token, count);
+        }
+        Ok(Self {
+            mode: helper.mode,
+            items: helper.items,
+            counts,
+        })
+    }
 }
 
 impl CardStack {
@@ -292,7 +340,7 @@ impl CardStack {
         self.counts.len()
     }
 
-    // ===== Common operations ====
+    // ===== Common operations =====
 
     /// Clear all tokens.
     pub fn clear(&mut self) {
@@ -311,54 +359,138 @@ impl CardStack {
 
 /// Key for identifying a card stack: (player_index, card_id).
 /// Used in the global `PublicState::card_stacks` map.
-///
-/// Serde representation is a flat `"player:card_id"` string, NOT the derived
-/// struct shape: the registry is a map keyed by this type, and serde_json
-/// rejects map keys that serialize as objects. Card ids (`A001`..`E168` and
-/// engine test ids) never contain `:`, so the composite form round-trips.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub struct CardStackKey {
     pub player: usize,
     pub card_id: String,
 }
 
 impl CardStackKey {
-    /// Flat string form used as the serialized map key.
-    fn composite(&self) -> String {
+    /// Convert to a string key for JSON serialization.
+    pub fn to_string_key(&self) -> String {
         format!("{}:{}", self.player, self.card_id)
     }
-}
 
-impl Serialize for CardStackKey {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.serialize_str(&self.composite())
-    }
-}
-
-impl<'de> Deserialize<'de> for CardStackKey {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let raw = String::deserialize(deserializer)?;
-        let (player, card_id) = raw
-            .split_once(':')
-            .ok_or_else(|| serde::de::Error::custom(format!("invalid card stack key '{raw}'")))?;
-        let player: usize = player
-            .parse()
-            .map_err(|_| serde::de::Error::custom(format!("invalid player index in '{raw}'")))?;
-        if card_id.is_empty() {
-            return Err(serde::de::Error::custom(format!(
-                "empty card id in '{raw}'"
-            )));
-        }
-        Ok(CardStackKey {
-            player,
-            card_id: card_id.to_string(),
-        })
+    /// Parse from a string key.
+    pub fn from_string_key(s: &str) -> Option<Self> {
+        let mut parts = s.splitn(2, ':');
+        let player = parts.next()?.parse().ok()?;
+        let card_id = parts.next()?.to_string();
+        Some(Self { player, card_id })
     }
 }
 
 /// Global registry of all card stacks in the game.
 /// Keyed by (player, card_id) so each played card can have its own stack.
-pub type CardStackRegistry = BTreeMap<CardStackKey, CardStack>;
+/// Uses custom serialization to convert CardStackKey to/from string keys.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CardStackRegistry {
+    inner: BTreeMap<CardStackKey, CardStack>,
+}
+
+impl Serialize for CardStackRegistry {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        use serde::ser::SerializeMap;
+        let mut map_serializer = serializer.serialize_map(Some(self.inner.len()))?;
+        for (key, value) in &self.inner {
+            map_serializer.serialize_entry(&key.to_string_key(), value)?;
+        }
+        map_serializer.end()
+    }
+}
+
+impl<'de> Deserialize<'de> for CardStackRegistry {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        use serde::de::{MapAccess, Visitor};
+        use std::fmt;
+
+        struct RegistryVisitor;
+
+        impl<'de> Visitor<'de> for RegistryVisitor {
+            type Value = BTreeMap<CardStackKey, CardStack>;
+
+            fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+                formatter.write_str("a map with string keys in format 'player:card_id'")
+            }
+
+            fn visit_map<M>(self, mut access: M) -> Result<Self::Value, M::Error>
+            where
+                M: MapAccess<'de>,
+            {
+                let mut map = BTreeMap::new();
+                while let Some((key_str, value)) = access.next_entry::<String, CardStack>()? {
+                    if let Some(key) = CardStackKey::from_string_key(&key_str) {
+                        map.insert(key, value);
+                    } else {
+                        return Err(serde::de::Error::custom(format!(
+                            "invalid card stack key format: {}",
+                            key_str
+                        )));
+                    }
+                }
+                Ok(map)
+            }
+        }
+
+        let inner = deserializer.deserialize_map(RegistryVisitor)?;
+        Ok(Self { inner })
+    }
+}
+
+impl CardStackRegistry {
+    pub fn new() -> Self {
+        Self {
+            inner: BTreeMap::new(),
+        }
+    }
+
+    pub fn get(&self, key: &CardStackKey) -> Option<&CardStack> {
+        self.inner.get(key)
+    }
+
+    pub fn get_mut(&mut self, key: &CardStackKey) -> Option<&mut CardStack> {
+        self.inner.get_mut(key)
+    }
+
+    pub fn insert(&mut self, key: CardStackKey, value: CardStack) -> Option<CardStack> {
+        self.inner.insert(key, value)
+    }
+
+    pub fn remove(&mut self, key: &CardStackKey) -> Option<CardStack> {
+        self.inner.remove(key)
+    }
+
+    pub fn entry(
+        &mut self,
+        key: CardStackKey,
+    ) -> std::collections::btree_map::Entry<'_, CardStackKey, CardStack> {
+        self.inner.entry(key)
+    }
+
+    pub fn iter(&self) -> std::collections::btree_map::Iter<'_, CardStackKey, CardStack> {
+        self.inner.iter()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.inner.is_empty()
+    }
+}
+
+impl<'a> IntoIterator for &'a CardStackRegistry {
+    type Item = (&'a CardStackKey, &'a CardStack);
+    type IntoIter = std::collections::btree_map::Iter<'a, CardStackKey, CardStack>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.inner.iter()
+    }
+}
 
 /// Helper to get or create a stack for a card.
 pub fn get_or_create_stack<'a>(

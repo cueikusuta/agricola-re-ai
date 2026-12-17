@@ -20,14 +20,26 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2732",
         "language": "ja",
-        "checked_on": "2026-11-14",
-        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+        "checked_on": "2026-12-14",
+        "note": "third-party BGA wiki card page; cost (1 sheep), prerequisite (4 sheep), 1 VP, effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Agricola Revised Edition Unofficial Compendium v4.1; confirms 1VP, Req 4 Sheep, Cost 1 Sheep, and Wish for Children occupancy exception"
+      },
+      {
+        "url": "https://forum.boardgamearena.com/viewtopic.php?t=38971",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "BGA forum thread confirming Sheep Rug modifies Wish for Children occupancy for spaces occupied by other players"
       }
     ]
   },
@@ -36,7 +48,7 @@
     "cost": null,
     "prerequisites": [
       {
-        "predicate": "at_least_animals",
+        "predicate": "animal_count_at_least",
         "params": {
           "animal": "sheep",
           "n": 4
@@ -44,7 +56,15 @@
       }
     ],
     "printed_points": 1,
-    "alternative_cost_notes": "1 羊"
+    "alternative_cost_notes": null,
+    "cost_expr": {
+      "type": "item",
+      "item": {
+        "kind": "animal",
+        "animal": "sheep",
+        "amount": 1
+      }
+    }
   },
   "effects": [
     {
@@ -73,17 +93,18 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "play.cost: the wiki shows only the alternative cost (1 sheep); the base resource cost is not stated"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "E021-occupied",
-      "E021-other-space"
+      "E021-other-space",
+      "E021-prereq-and-cost-ok",
+      "E021-prereq-rejected",
+      "E021-own-person-rejected"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "All Wish for Children action spaces can be used even when occupied by another player's person."
+    "notes": "Cost confirmed as 1 sheep via play.cost_expr kind=animal (no additional resource cost; same contract pattern as D009). Prereq: animal_count_at_least(sheep, 4), checked before paying 1 sheep per Official Appendix p.3. Passive effect matches A026 (ignore_occupation on wish_for_children when occupied_by_others=true). Verified against BGA wiki (?p=2732) and Compendium v4.1."
   }
 }

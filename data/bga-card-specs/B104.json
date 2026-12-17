@@ -39,7 +39,7 @@
   },
   "effects": [
     {
-      "trigger": "any_time",
+      "trigger": "anytime",
       "conditions": [
         {
           "predicate": "has_sheep_on_farm",

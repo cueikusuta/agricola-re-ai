@@ -20,8 +20,8 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=3126",
         "language": "ja",
-        "checked_on": "2026-12-06",
-        "note": "BGA wiki card page; cost, prerequisite, points and effect ('木材の累積スペースを使うたびに、その直後に小さい進歩を1枚出せる。')"
+        "checked_on": "2026-12-13",
+        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
@@ -32,20 +32,20 @@
       {
         "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
         "language": "en",
-        "checked_on": "2026-12-06",
-        "note": "Unofficial Compendium v4.1 B131 entry; explicitly rules: 'This effect is not a \"Minor Improvement\" action.'"
+        "checked_on": "2026-12-13",
+        "note": "Unofficial Compendium v4.1 B131 entry; explicitly rules that this effect is NOT a 'Minor Improvement' action"
       },
       {
-        "url": "https://hu.boardgamearena.com/forum/viewtopic.php?t=30446",
+        "url": "https://br.boardgamearena.com/bug?id=73640",
         "language": "en",
-        "checked_on": "2026-12-06",
-        "note": "BGA forum gameplay verification confirming Equipper does not trigger Blueprint (C027) because it is not a 'Minor Improvement' action"
+        "checked_on": "2026-12-13",
+        "note": "BGA bug #73640; developer confirms Equipper lets you play a minor improvement but does NOT grant a 'Minor Improvement' action (does not combo with Craftsmanship Promoter)"
       },
       {
-        "url": "https://hu.boardgamearena.com/forum/viewtopic.php?t=26857",
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf",
         "language": "en",
-        "checked_on": "2026-12-06",
-        "note": "BGA forum thread confirming Equipper allows playing a minor improvement from hand only, not taking a quoted Minor Improvement action"
+        "checked_on": "2026-12-13",
+        "note": "Lookout Official Appendix p.4 ('The Card Text') distinguishing named quoted actions from direct card plays"
       }
     ]
   },
@@ -76,7 +76,7 @@
           "target": "owner",
           "params": {
             "action": "minor_improvement",
-            "counts_as_action": false
+            "counts_as_minor_improvement_action": false
           }
         }
       ],
@@ -86,23 +86,26 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "Immediately after using a wood accumulation space (Forest, Copse, Grove), owner may play 1 minor improvement from hand paying normal cost. Confirmed per Compendium v4.1 and BGA behavior: this is NOT a quoted 'Minor Improvement' action (counts_as_action=false) and does not chain with Minor-Improvement-action modifiers such as C027 Blueprint."
+      "notes": "Immediately after using a wood accumulation space (Forest, Copse, Grove), owner may play 1 minor improvement from hand (paying normal cost and meeting prerequisites). Per Compendium v4.1 and BGA #73640, this is NOT a 'Minor Improvement' action."
     }
   ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "bga_checked",
-    "unresolved_fields": [],
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "effects.0.steps.0 (vocabulary/engine blocker): rule semantics are fully resolved across Compendium v4.1, Official Appendix p.4, and BGA #73640 (playing a minor improvement here is NOT a 'Minor Improvement' action and does not trigger Minor-Improvement-action hooks such as allow_major_via_minor / Craftsmanship Promoter or after_improvement_declined), but docs/bga-card-effect-vocabulary.md currently lacks a non-action play_minor_improvement operation or counts_as_minor_improvement_action=false contract."
+    ],
     "test_case_ids": [
       "B131-forest",
       "B131-declined",
-      "B131-other-space"
+      "B131-other-space",
+      "B131-not-minor-improvement-action"
     ],
-    "checked_by": "BGA wiki + Unofficial Compendium v4.1 + BGA forum cross-check",
-    "checked_on": "2026-12-06",
+    "checked_by": "Lane-C C1-2 primary-source cross-check (Appendix p.4, Compendium v4.1, BGA #73640)",
+    "checked_on": "2026-12-13",
     "implementation_status": "not_started",
-    "notes": "Confirmed (BGA wiki, Compendium v4.1, BGA forum t=30446/t=26857): immediately after using a wood accumulation space (Forest/Copse/Grove), owner may optionally play 1 minor improvement from hand paying normal cost. This effect is NOT a quoted 'Minor Improvement' action (counts_as_action: false) and does not trigger cards that modify or react to a Minor Improvement action (e.g. C027 Blueprint). See docs/rule-decisions.md (2026-12-06)."
+    "notes": "Rule semantics fully resolved: Compendium v4.1 and BGA #73640 agree that Equipper lets you play 1 minor improvement from hand (normal cost/prereqs) immediately after using a wood accumulation space, and does NOT grant a 'Minor Improvement' action. Kept needs_resolution strictly because established vocabulary only has grant_action(minor_improvement) without a non-action distinction."
   }
 }

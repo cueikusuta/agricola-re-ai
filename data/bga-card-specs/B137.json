@@ -20,7 +20,7 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=3120",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-13",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
@@ -32,14 +32,14 @@
       {
         "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
         "language": "en",
-        "checked_on": "2026-12-04",
+        "checked_on": "2026-12-13",
         "note": "Unofficial Compendium v4.1 B137 entry; goods correspond to the 4 action space cards revealed in rounds 8-11"
       },
       {
         "url": "https://br.boardgamearena.com/bug?id=72146",
         "language": "en",
-        "checked_on": "2026-12-04",
-        "note": "BGA bug #72146; developer Tisaac confirms matching by the 4 revealed action space types (Vegetable Seeds, Pig Market, Western Quarry, Cattle Market) usable in any round once revealed"
+        "checked_on": "2026-12-13",
+        "note": "BGA bug #72146; confirms matching by the 4 revealed action space types (Vegetable Seeds, Pig Market, Western Quarry, Cattle Market) usable in any round once revealed (e.g., round 14)"
       }
     ]
   },
@@ -65,7 +65,7 @@
                 "amount": 1
               },
               {
-                "good": "wild_boar",
+                "good": "boar",
                 "amount": 1
               },
               {
@@ -85,7 +85,8 @@
       "duration": "instant",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "none"
+      "decision_owner": "none",
+      "notes": "Places an unordered set of 4 distinct goods (1 vegetable, 1 boar, 1 stone, 1 cattle) on this card; encoded with stack_goods_on_card pending V07 add_to_card_storage vocabulary."
     },
     {
       "trigger": "after_worker_space",
@@ -114,7 +115,7 @@
       "snapshot": "after_event",
       "order": 1,
       "decision_owner": "none",
-      "notes": "When using vegetable_seeds (one of the round 8-11 action space cards), take the vegetable from this card."
+      "notes": "When using vegetable_seeds (one of the round 8-11 action space cards) in any round, take the vegetable from this card if still present."
     },
     {
       "trigger": "after_worker_space",
@@ -131,7 +132,7 @@
           "operation": "gain_resource",
           "target": "owner",
           "params": {
-            "good": "wild_boar",
+            "good": "boar",
             "amount": 1,
             "source": "card"
           }
@@ -143,7 +144,7 @@
       "snapshot": "after_event",
       "order": 2,
       "decision_owner": "none",
-      "notes": "When using pig_market (one of the round 8-11 action space cards), take the wild_boar from this card."
+      "notes": "When using pig_market (one of the round 8-11 action space cards) in any round, take the boar from this card if still present."
     },
     {
       "trigger": "after_worker_space",
@@ -172,7 +173,7 @@
       "snapshot": "after_event",
       "order": 3,
       "decision_owner": "none",
-      "notes": "When using western_quarry (one of the round 8-11 action space cards), take the stone from this card."
+      "notes": "When using western_quarry (one of the round 8-11 action space cards) in any round, take the stone from this card if still present."
     },
     {
       "trigger": "after_worker_space",
@@ -201,7 +202,7 @@
       "snapshot": "after_event",
       "order": 4,
       "decision_owner": "none",
-      "notes": "When using cattle_market (one of the round 8-11 action space cards), take the cattle from this card."
+      "notes": "When using cattle_market (one of the round 8-11 action space cards) in any round, take the cattle from this card if still present."
     }
   ],
   "post_play": {
@@ -210,16 +211,18 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects.1-4.steps: removing a specific named good (rather than top-of-stack) from goods placed on this card has no dedicated operation kind in docs/bga-card-effect-vocabulary.md (space-type mapping resolved in docs/rule-decisions.md)"
+      "effects.0-4.steps (vocabulary/engine blocker V07): rule semantics are fully resolved (unordered set of 4 distinct goods placed on card; each corresponds to one of the 4 Stage 3-4 action space cards revealed in rounds 8-11 and is taken once in any round once revealed), but unordered card storage and named-good removal (add_to_card_storage / take_from_card_storage) are only V07 proposals in docs/bga-card-effect-vocabulary.md (established stack_goods_on_card / take_top_good_from_card are LIFO-ordered)."
     ],
     "test_case_ids": [
       "B137-r8",
       "B137-r11",
+      "B137-later-round-use",
+      "B137-repeat-use-empty",
       "B137-other-round"
     ],
-    "checked_by": "Unofficial Compendium v4.1 + BGA bug report cross-check",
-    "checked_on": "2026-12-04",
+    "checked_by": "Lane-C C1-2 primary-source cross-check (Compendium v4.1, BGA #72146, BGA wiki)",
+    "checked_on": "2026-12-13",
     "implementation_status": "not_started",
-    "notes": "Mapping confirmed (Compendium v4.1 & BGA #72146): goods correspond to the 4 action space card types revealed in rounds 8-11 (Vegetable Seeds, Pig Market, Western Quarry, Cattle Market), not fixed round numbers. Kept needs_resolution only for specific-good-from-card removal vocabulary."
+    "notes": "Rule semantics fully resolved (Compendium v4.1 & BGA #72146): goods map to the 4 action space cards revealed on round spaces 8-11 (Vegetable Seeds, Pig Market, Western Quarry, Cattle Market) and can be claimed once each in any round once revealed. Kept needs_resolution strictly due to V07 vocabulary/engine blocker for unordered named-good card storage."
   }
 }

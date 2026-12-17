@@ -2,15 +2,11 @@
 //!
 //! This module enforces the invariant that every implemented card ID exists in
 //! exactly one zone at all times. All direct `Vec` mutations on
-//! `CardState.hands`, `CardState.undealt`, `Player.played_cards`,
-//! `Game.improvement_market` must route through `move_card`.
-//!
-//! The module operates on existing storage (no struct layout changes) to
-//! preserve `LOG_VERSION=5` save format.
+//! `CardState.hands`, `CardState.undealt`, `CardState.discarded`, and
+//! `Player.played_cards` must route through `move_card`.
 
 use crate::cards::{CardSet, CardState};
 use crate::model::{Improvement, Player};
-use std::collections::BTreeMap;
 
 /// Logical zone a card can occupy. No hidden state; purely a classification.
 #[derive(
@@ -134,16 +130,30 @@ pub fn move_card(
         }
     }
 
-    // ImprovementMarket and Discard are not backed by card storage.
-    if matches!(from, CardZone::ImprovementMarket | CardZone::Discard { .. }) {
+    // Improvements are a separate domain, and discarding is irreversible.
+    if matches!(from, CardZone::ImprovementMarket | CardZone::Discard { .. })
+        || matches!(to, CardZone::ImprovementMarket)
+    {
         return Err(CardZoneError::InvalidMove(
-            "source zone is not backed by card storage".into(),
+            "this card transfer is not allowed".into(),
         ));
     }
-    if matches!(to, CardZone::ImprovementMarket | CardZone::Discard { .. }) {
-        return Err(CardZoneError::InvalidMove(
-            "destination zone is not backed by card storage".into(),
-        ));
+    if let CardZone::Discard { player } = to {
+        if from != (CardZone::Hand { player }) {
+            return Err(CardZoneError::InvalidMove(
+                "only cards in the same player's hand can be discarded".into(),
+            ));
+        }
+        if ctx.players[player].prohibit_hand_discard {
+            return Err(CardZoneError::PrerequisiteFailed(
+                "player cannot discard cards from hand".into(),
+            ));
+        }
+        if card_in_zone(ctx, id, to) {
+            return Err(CardZoneError::InvalidMove(
+                "card is already in the discard zone".into(),
+            ));
+        }
     }
 
     // Pre-validate: the card must currently occupy the source zone.
@@ -165,6 +175,20 @@ pub fn move_card(
     Ok(())
 }
 
+/// Move an unplayed card to this player's private discard history.
+pub fn discard_from_hand(
+    ctx: &mut CardMoveCtx<'_>,
+    player: usize,
+    id: &str,
+) -> Result<(), CardZoneError> {
+    move_card(
+        ctx,
+        id,
+        CardZone::Hand { player },
+        CardZone::Discard { player },
+    )
+}
+
 /// Returns `true` if `id` currently occupies `zone`.
 fn card_in_zone(ctx: &CardMoveCtx<'_>, id: &str, zone: CardZone) -> bool {
     match zone {
@@ -184,7 +208,8 @@ fn card_in_zone(ctx: &CardMoveCtx<'_>, id: &str, zone: CardZone) -> bool {
                     .get(player)
                     .is_some_and(|p| p.played_cards.iter().any(|x| x == id))
         }
-        CardZone::ImprovementMarket | CardZone::Discard { .. } => false,
+        CardZone::Discard { player } => ctx.cards.discarded_for(player).iter().any(|x| x == id),
+        CardZone::ImprovementMarket => false,
     }
 }
 
@@ -200,6 +225,7 @@ fn remove_from_zone(ctx: &mut CardMoveCtx<'_>, id: &str, zone: CardZone) {
         CardZone::Hand { player } => {
             if let Some(pos) = ctx.cards.hands[player].iter().position(|x| x == id) {
                 ctx.cards.hands[player].remove(pos);
+                ctx.players[player].hand_size = ctx.cards.hands[player].len() as u32;
             }
         }
         CardZone::Played { player } => {
@@ -211,7 +237,9 @@ fn remove_from_zone(ctx: &mut CardMoveCtx<'_>, id: &str, zone: CardZone) {
                 ctx.players[player].played_cards.remove(pos);
             }
         }
-        CardZone::ImprovementMarket | CardZone::Discard { .. } => {}
+        CardZone::ImprovementMarket | CardZone::Discard { .. } => {
+            unreachable!("move_card pre-validates restricted sources")
+        }
     }
 }
 
@@ -220,7 +248,10 @@ fn remove_from_zone(ctx: &mut CardMoveCtx<'_>, id: &str, zone: CardZone) {
 fn add_to_zone(ctx: &mut CardMoveCtx<'_>, id: &str, zone: CardZone) {
     match zone {
         CardZone::Undealt => ctx.cards.undealt.push(id.to_string()),
-        CardZone::Hand { player } => ctx.cards.hands[player].push(id.to_string()),
+        CardZone::Hand { player } => {
+            ctx.cards.hands[player].push(id.to_string());
+            ctx.players[player].hand_size = ctx.cards.hands[player].len() as u32;
+        }
         CardZone::Played { player } => {
             let played = &mut ctx.players[player].played_cards;
             debug_assert!(
@@ -229,68 +260,27 @@ fn add_to_zone(ctx: &mut CardMoveCtx<'_>, id: &str, zone: CardZone) {
             );
             played.push(id.to_string());
         }
-        CardZone::ImprovementMarket | CardZone::Discard { .. } => {
-            debug_assert!(false, "move_card pre-validates zone backing");
+        CardZone::Discard { player } => {
+            ctx.cards
+                .discarded
+                .entry(player)
+                .or_default()
+                .push(id.to_owned());
+            ctx.players[player].has_discarded_from_hand = true;
+        }
+        CardZone::ImprovementMarket => {
+            unreachable!("move_card pre-validates restricted destinations")
         }
     }
 }
 
-/// Validate the global card partition invariant:
-/// Every implemented card ID exists in exactly one zone (undealt ∪ all hands ∪ all played_cards).
-/// Also validates no duplicates in any player's played_cards.
+/// Validate the same whole-deck partition as a running Game.
 pub fn validate_card_partition(
     card_set: &CardSet,
     cards: &CardState,
     players: &[Player],
 ) -> Result<(), String> {
-    let mut seen = BTreeMap::new();
-
-    // Collect all card IDs from all zones
-    for id in &cards.undealt {
-        *seen.entry(id.clone()).or_insert(0usize) += 1;
-    }
-    for hand in &cards.hands {
-        for id in hand {
-            *seen.entry(id.clone()).or_insert(0usize) += 1;
-        }
-    }
-    for player in players {
-        for id in &player.played_cards {
-            *seen.entry(id.clone()).or_insert(0usize) += 1;
-        }
-    }
-
-    // Check for duplicates
-    for (id, count) in &seen {
-        if *count > 1 {
-            return Err(format!("card {id} appears in {count} zones (duplicate)"));
-        }
-    }
-
-    // Check that all implemented cards are accounted for
-    for card in &card_set.definitions {
-        if !seen.contains_key(&card.id) {
-            return Err(format!("card {} is missing from all zones", card.id));
-        }
-    }
-
-    // Check played_cards for duplicates per player
-    for player in players {
-        let mut played_seen = BTreeMap::new();
-        for id in &player.played_cards {
-            *played_seen.entry(id.clone()).or_insert(0usize) += 1;
-        }
-        for (id, count) in played_seen {
-            if count > 1 {
-                return Err(format!(
-                    "player {} has duplicate played card: {}",
-                    player.id, id
-                ));
-            }
-        }
-    }
-
-    Ok(())
+    cards.validate_location_invariant(card_set, players)
 }
 
 /// Single canonical implementation of the hand -> played transfer.
@@ -385,45 +375,14 @@ pub fn deal_initial_hands(
     Ok(())
 }
 
-/// Seat index of `seat`'s left neighbour, or `None` when there is no
-/// neighbour (one-player game).
-///
-/// "Left" is the seat that plays immediately before `seat` in turn order,
-/// which is the convention the draft already uses (`draft::Direction::Left`
-/// steps with `(seat + players - 1) % players`). Keeping the arithmetic in
-/// one helper stops the two post-play encodings from disagreeing in 3- and
-/// 4-player games.
-pub fn left_neighbor_seat(seat: usize, num_players: usize) -> Option<usize> {
-    if num_players < 2 {
-        None
-    } else {
-        Some((seat + num_players - 1) % num_players)
-    }
-}
-
-/// True when a card prints "pass this card to the left neighbour after play".
-///
-/// Two encodings exist for historical reasons: the declarative
-/// `CardDefinition::post_play` destination (B002/B003/B005/B008/B009 and the
-/// cards wired after that field was introduced) and the
-/// `CardEffect::PostPlayPassLeft` effect (the older C006/C007/D007/E006 encoding). Both must be honoured by one
-/// predicate so a definition can never pass left through one path but not the
-/// other.
-pub fn card_passes_left(card: &crate::cards::CardDefinition) -> bool {
-    matches!(
-        card.post_play,
-        crate::cards::PostPlayDestination::LeftNeighborHand
-    ) || card
-        .effects
-        .iter()
-        .any(|effect| matches!(effect, crate::cards::CardEffect::PostPlayPassLeft))
-}
-
 /// Single implementation of the printed post-play destination.
 ///
 /// Called once per play, from `card_events::dispatch_play` after the card's
-/// own on-play effects resolved. Both encodings (`post_play` field and
-/// `PostPlayPassLeft` effect) land here via `card_passes_left`, so there is
+/// own on-play effects resolved. Both encodings (`CardDefinition::post_play`
+/// and the legacy `CardEffect::PostPlayPassLeft`) land here through
+/// [`crate::post_play_destination::effective_post_play_target`], and the
+/// destination seat comes from the canonical clockwise
+/// [`crate::post_play_destination::left_neighbor_seat`] helper, so there is
 /// exactly one code path that moves a pass-left card to a neighbour's hand and
 /// exactly one place that keeps `card_points` in step with `played_cards`.
 ///
@@ -439,13 +398,20 @@ pub fn handle_post_play_destination(
     card_id: &str,
     num_players: usize,
 ) -> Result<(), CardZoneError> {
+    use crate::post_play_destination::{
+        effective_post_play_target, left_neighbor_seat, PostPlayTarget,
+    };
     let Some(card) = card_set.definition(card_id) else {
         return Ok(());
     };
-    if !card_passes_left(card) {
+    if effective_post_play_target(card) != PostPlayTarget::LeftNeighborHand {
         return Ok(());
     }
-    if num_players == 0 || num_players > ctx.players.len() || player >= num_players {
+    if num_players == 0
+        || num_players > ctx.players.len()
+        || num_players > ctx.cards.hands.len()
+        || player >= num_players
+    {
         return Err(CardZoneError::InvalidMove(format!(
             "post-play pass of {card_id}: player {player} outside {num_players} seats"
         )));
@@ -470,14 +436,14 @@ pub fn handle_post_play_destination(
     // Points leave the owner together with the card (the printed points of a
     // played card are cached in `Player::card_points`; the card leaves the
     // played area here). Pre-check so a failed subtraction cannot leave the
-    // card half-moved.
+    // card half-moved; `checked_sub` also handles negative printed points.
     let points = card.points;
     let card_points = ctx.players[player].card_points;
-    if points > 0 && card_points < points {
-        return Err(CardZoneError::InvalidMove(format!(
-            "post-play pass of {card_id}: card_points {card_points} does not cover {points}"
-        )));
-    }
+    let new_card_points = card_points.checked_sub(points).ok_or_else(|| {
+        CardZoneError::InvalidMove(format!(
+            "post-play pass of {card_id}: card_points {card_points} cannot remove {points}"
+        ))
+    })?;
     move_card(
         ctx,
         card_id,
@@ -486,11 +452,7 @@ pub fn handle_post_play_destination(
             player: left_neighbor,
         },
     )?;
-    let owner = &mut ctx.players[player];
-    owner.card_points = owner
-        .card_points
-        .checked_sub(points)
-        .expect("card_points pre-checked");
+    ctx.players[player].card_points = new_card_points;
     Ok(())
 }
 
@@ -524,6 +486,7 @@ mod tests {
             ],
         };
         let cards = CardState {
+            discarded: Default::default(),
             hands: vec![vec!["A001".into()], vec!["A002".into()]],
             undealt: vec![],
         };
@@ -609,6 +572,7 @@ mod tests {
             ],
         };
         let mut cards = CardState {
+            discarded: Default::default(),
             hands: vec![vec![], vec![]],
             undealt: vec!["A001".into(), "A002".into()],
         };
@@ -800,6 +764,7 @@ mod tests {
             }],
         };
         let mut cards = CardState {
+            discarded: Default::default(),
             hands: vec![vec![]],
             undealt: vec!["A001".into()],
         };
@@ -819,10 +784,8 @@ mod tests {
 
     #[test]
     fn handle_post_play_destination_pass_left_three_players() {
-        // C006/C007 D007: 3 players, pass-left goes to (p + n - 1) % n = (p + 2) % 3
-        // Player 0 plays -> passes to player 2 (left neighbor)
-        // Player 1 plays -> passes to player 0
-        // Player 2 plays -> passes to player 1
+        // C006/C007/D007/E006: 3 players, the canonical clockwise left seat is
+        // (p + 1) % 3, so seat 0 passes to seat 1 (not seat 2).
         let set = CardSet {
             definitions: vec![CardDefinition {
                 use_limit: None,
@@ -835,6 +798,7 @@ mod tests {
             }],
         };
         let mut cards = CardState {
+            discarded: Default::default(),
             hands: vec![vec!["D007".into()], vec![], vec![]],
             undealt: vec![],
         };
@@ -851,7 +815,7 @@ mod tests {
         // Dispatch play (Before phase) - in real engine this runs before pass-left
         // Now call the canonical pass-left handler
         crate::card_zones::handle_post_play_destination(&mut ctx, &set, 0, "D007", 3).unwrap();
-        // Card should be in player 2's hand (left of player 0 in 3p)
+        // Card should be in player 1's hand (clockwise left of player 0 in 3p)
         assert!(
             ctx.cards.hands[0].is_empty(),
             "player 0 hand should be empty"
@@ -861,14 +825,14 @@ mod tests {
             Vec::<String>::new(),
             "player 0 played should be empty"
         );
-        assert!(
-            ctx.cards.hands[1].is_empty(),
-            "player 1 hand should be empty"
-        );
         assert_eq!(
-            ctx.cards.hands[2],
+            ctx.cards.hands[1],
             vec!["D007"],
-            "card should be in player 2's hand"
+            "card should be in player 1's hand"
+        );
+        assert!(
+            ctx.cards.hands[2].is_empty(),
+            "player 2 hand should be empty"
         );
         validate_card_partition(&set, ctx.cards, ctx.players).unwrap();
     }
@@ -891,6 +855,7 @@ mod tests {
             }],
         };
         let mut cards = CardState {
+            discarded: Default::default(),
             hands: vec![vec!["A001".into()], vec![]],
             undealt: vec![],
         };
@@ -928,6 +893,7 @@ mod tests {
             }],
         };
         let mut cards = CardState {
+            discarded: Default::default(),
             hands: vec![vec!["D007".into()]],
             undealt: vec![],
         };
@@ -950,10 +916,10 @@ mod tests {
     }
 
     /// The declarative `post_play` destination and the `PostPlayPassLeft`
-    /// effect must resolve to the same seat as the draft in 2/3/4-player
-    /// games. Two-player games cannot tell left from right, so this loops.
+    /// effect must resolve to the same canonical clockwise left seat in
+    /// 2/3/4-player games.
     #[test]
-    fn post_play_encodings_agree_with_draft_left() {
+    fn post_play_encodings_agree_with_canonical_left() {
         for players in 2..=4usize {
             for seat in 0..players {
                 for effect_encoded in [false, true] {
@@ -977,6 +943,7 @@ mod tests {
                         }],
                     };
                     let mut cards = CardState {
+                        discarded: Default::default(),
                         hands: (0..players)
                             .map(|p| {
                                 if p == seat {
@@ -998,7 +965,8 @@ mod tests {
                     };
                     play_from_hand(&mut ctx, seat, "PASS").unwrap();
                     handle_post_play_destination(&mut ctx, &set, seat, "PASS", players).unwrap();
-                    let expected = left_neighbor_seat(seat, players).unwrap();
+                    let expected = crate::post_play_destination::left_neighbor_seat(seat, players)
+                        .expect("multiplayer game has a left neighbor");
                     for (p, hand) in ctx.cards.hands.iter().enumerate().take(players) {
                         if p == expected {
                             assert_eq!(
@@ -1035,6 +1003,7 @@ mod tests {
             }],
         };
         let mut cards = CardState {
+            discarded: Default::default(),
             hands: vec![vec!["SCORE".into()], vec![], vec![]],
             undealt: vec![],
         };
@@ -1048,13 +1017,48 @@ mod tests {
         };
         play_from_hand(&mut ctx, 0, "SCORE").unwrap();
         handle_post_play_destination(&mut ctx, &set, 0, "SCORE", 3).unwrap();
-        assert_eq!(ctx.cards.hands[2], vec!["SCORE".to_string()]);
+        assert_eq!(ctx.cards.hands[1], vec!["SCORE".to_string()]);
         assert_eq!(ctx.players[0].card_points, 0);
         // A second call (e.g. a caller that retries the destination step) must
         // neither move the card again nor subtract the points twice.
         handle_post_play_destination(&mut ctx, &set, 0, "SCORE", 3).unwrap();
         assert_eq!(ctx.players[0].card_points, 0);
-        assert_eq!(ctx.cards.hands[2].len(), 1);
+        assert_eq!(ctx.cards.hands[1].len(), 1);
+        validate_card_partition(&set, ctx.cards, ctx.players).unwrap();
+    }
+
+    /// Negative printed points are removed with the card too: subtracting a
+    /// negative card cost restores the owner's cache instead of rejecting it.
+    #[test]
+    fn post_play_pass_left_handles_negative_points() {
+        let set = CardSet {
+            definitions: vec![CardDefinition {
+                use_limit: None,
+                id: "PENALTY".into(),
+                kind: CardKind::MinorImprovement,
+                cost: vec![],
+                points: -2,
+                effects: vec![],
+                post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
+            }],
+        };
+        let mut cards = CardState {
+            discarded: Default::default(),
+            hands: vec![vec!["PENALTY".into()], vec![]],
+            undealt: vec![],
+        };
+        let mut players = vec![Player::new(0, 0), Player::new(1, 0)];
+        players[0].card_points = -2;
+        let mut market = vec![];
+        let mut ctx = CardMoveCtx {
+            cards: &mut cards,
+            players: &mut players,
+            improvement_market: &mut market,
+        };
+        play_from_hand(&mut ctx, 0, "PENALTY").unwrap();
+        handle_post_play_destination(&mut ctx, &set, 0, "PENALTY", 2).unwrap();
+        assert_eq!(ctx.cards.hands[1], vec!["PENALTY".to_string()]);
+        assert_eq!(ctx.players[0].card_points, 0);
         validate_card_partition(&set, ctx.cards, ctx.players).unwrap();
     }
 
@@ -1067,16 +1071,18 @@ mod tests {
                 id: "SCORE".into(),
                 kind: CardKind::MinorImprovement,
                 cost: vec![],
-                points: 2,
+                points: 1,
                 effects: vec![],
                 post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
             }],
         };
         let mut cards = CardState {
+            discarded: Default::default(),
             hands: vec![vec!["SCORE".into()], vec![], vec![]],
             undealt: vec![],
         };
         let mut players = vec![Player::new(0, 0), Player::new(1, 0), Player::new(2, 0)];
+        players[0].card_points = i32::MIN;
         let mut market = vec![];
         let mut ctx = CardMoveCtx {
             cards: &mut cards,
@@ -1088,7 +1094,8 @@ mod tests {
             .expect_err("pass-left must fail when card_points do not cover the card");
         assert!(err.to_string().contains("card_points"), "{err}");
         assert_eq!(ctx.players[0].played_cards, vec!["SCORE".to_string()]);
-        assert!(ctx.cards.hands[2].is_empty());
+        assert!(ctx.cards.hands[1].is_empty());
+        validate_card_partition(&set, ctx.cards, ctx.players).unwrap();
     }
 
     /// Single-player games have no left neighbour: the field encoding stays in
@@ -1107,6 +1114,7 @@ mod tests {
             }],
         };
         let mut cards = CardState {
+            discarded: Default::default(),
             hands: vec![vec!["SOLO".into()]],
             undealt: vec![],
         };

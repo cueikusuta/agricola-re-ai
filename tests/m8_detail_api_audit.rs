@@ -162,10 +162,12 @@ fn sow_accepts_partial_and_crop_mixed_allocations_the_default_policy_skips() {
             Plant {
                 cell: 1,
                 crop: Crop::Vegetable,
+                extra: false,
             },
             Plant {
                 cell: 2,
                 crop: Crop::Grain,
+                extra: false,
             },
         ],
         bake: 0,
@@ -220,10 +222,12 @@ fn sow_rejects_missing_seed_and_duplicate_targets_atomically() {
                 Plant {
                     cell: 1,
                     crop: Crop::Grain,
+                    extra: false,
                 },
                 Plant {
                     cell: 1,
                     crop: Crop::Grain,
+                    extra: false,
                 },
             ],
             bake: 0,
@@ -237,10 +241,12 @@ fn sow_rejects_missing_seed_and_duplicate_targets_atomically() {
                 Plant {
                     cell: 1,
                     crop: Crop::Grain,
+                    extra: false,
                 },
                 Plant {
                     cell: 2,
                     crop: Crop::Grain,
+                    extra: false,
                 },
             ],
             bake: 0,
@@ -260,14 +266,12 @@ fn fencing_accepts_two_separate_new_pastures_in_one_action() {
     reveal(&mut game, RoundCard::Fencing);
     game.public.players[owner].supply.wood = 15;
     let proposed = proposal(&game, Space::Fencing).unwrap();
-    let Detail::Fence { pastures, .. } = &proposed.detail else {
+    let Detail::Fence { pastures } = &proposed.detail else {
         panic!("expected a fence detail, got {:?}", proposed.detail);
     };
     assert_eq!(pastures.len(), 1, "default policy builds one pasture");
     let human = Detail::Fence {
         pastures: vec![vec![1, 2], vec![7, 8]],
-
-        clay_segments: 0,
     };
     assert_ne!(proposed.detail, human);
     game.apply(Action {
@@ -297,8 +301,6 @@ fn fencing_rejects_overlapping_or_unaffordable_regions_atomically() {
         space: Space::Fencing,
         detail: Detail::Fence {
             pastures: vec![vec![1, 2], vec![2, 3]],
-
-            clay_segments: 0,
         },
     };
     assert!(game.apply(overlapping).is_err());
@@ -306,8 +308,6 @@ fn fencing_rejects_overlapping_or_unaffordable_regions_atomically() {
         space: Space::Fencing,
         detail: Detail::Fence {
             pastures: vec![vec![1, 2]],
-
-            clay_segments: 0,
         },
     };
     assert!(
@@ -388,8 +388,6 @@ fn farm_with_pasture_and_stable() -> (Game, usize) {
         space: Space::Fencing,
         detail: Detail::Fence {
             pastures: vec![vec![13]],
-
-            clay_segments: 0,
         },
     })
     .unwrap();
@@ -431,6 +429,7 @@ fn animal_plan_accepts_pasture_stable_pet_cooking_and_discard_together() {
         pet: true,
         cook: 1,
         discard: 1,
+        to_cards: vec![],
     };
     // Without a cooking improvement the market cannot be cooked.
     let before = game.state_hash();
@@ -486,6 +485,7 @@ fn animal_plan_rejects_mixed_species_and_quantity_mismatches_atomically() {
             pet: false,
             cook: 0,
             discard: 0,
+            to_cards: vec![],
         }),
     };
     assert!(game.validate_action(&mixed).is_err());
@@ -498,6 +498,7 @@ fn animal_plan_rejects_mixed_species_and_quantity_mismatches_atomically() {
             pet: false,
             cook: 0,
             discard: 0,
+            to_cards: vec![],
         }),
     };
     assert!(game.validate_action(&short).is_err());
@@ -791,7 +792,9 @@ fn free_actions_accept_cooking_conversion_and_rearrangement() {
         FreeAction::RearrangeAnimals {
             pasture: vec![(0, Some(Animal::Sheep), 2)],
             stables: vec![],
+            stable_extras: vec![],
             pet: None,
+            cards: vec![],
         },
     )
     .unwrap();
@@ -810,7 +813,9 @@ fn free_actions_accept_cooking_conversion_and_rearrangement() {
             FreeAction::RearrangeAnimals {
                 pasture: vec![(0, Some(Animal::Sheep), 3)],
                 stables: vec![],
+                stable_extras: vec![],
                 pet: Some(Animal::Sheep),
+                cards: vec![],
             },
         )
         .is_err());
@@ -858,8 +863,6 @@ fn non_default_details_survive_save_load_and_action_only_replay() {
                 space: Space::Fencing,
                 detail: Detail::Fence {
                     pastures: vec![vec![1], vec![6]],
-
-                    clay_segments: 0,
                 },
             };
             game.apply(action).unwrap();
@@ -951,6 +954,7 @@ fn cultivation_accepts_sowing_without_plowing_and_planting_the_new_field() {
                 plantings: vec![Plant {
                     cell: 1,
                     crop: Crop::Grain,
+                    extra: false,
                 }],
             },
         })
@@ -984,6 +988,7 @@ fn cultivation_accepts_sowing_without_plowing_and_planting_the_new_field() {
             plantings: vec![Plant {
                 cell: 2,
                 crop: Crop::Grain,
+                extra: false,
             }],
         },
     })

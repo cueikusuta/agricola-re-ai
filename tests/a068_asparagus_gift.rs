@@ -91,6 +91,7 @@ fn dispatch(
         None,
         None,
         0,
+        Vec::new(),
     )
     .expect("dispatch_after_worker_with_previous must succeed");
     players
@@ -377,8 +378,6 @@ fn a068_engine_post_action_fence_count_triggers_and_replays_once() {
         Space::Fencing,
         Detail::Fence {
             pastures: vec![vec![14]],
-
-            clay_segments: 0,
         },
     );
     assert_eq!(

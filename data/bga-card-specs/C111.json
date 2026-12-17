@@ -20,13 +20,13 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2978",
         "language": "ja",
-        "checked_on": "2026-11-23",
+        "checked_on": "2026-12-14",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-23",
+        "checked_on": "2026-12-14",
         "note": "English list page row used to cross-check the card id, name and effect text"
       }
     ]
@@ -61,9 +61,10 @@
       "optional": false,
       "frequency": "every_round",
       "duration": "permanent",
-      "snapshot": "after_event",
+      "snapshot": "before_event",
       "order": 0,
-      "decision_owner": "none"
+      "decision_owner": "none",
+      "notes": "Evaluated before round-start delayed food distribution (e.g., Well): 7 food + 1 Well food arriving at round 8 does not trigger."
     }
   ],
   "post_play": {
@@ -72,15 +73,16 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects.0.conditions: 「食料 >= 現在のラウンド番号」を満たす既存 predicate がない（resource_greater_than の than は資源名または整数、resource_at_least の n は整数）。語彙運用規則に従い raw_text で保持し未解決"
+      "effects.0.conditions (V02): rule semantics and Rust implementation (StartRoundGainIfFoodAtLeastRound, tests/c111_well_food_timing.rs) are resolved, but predicate resource_at_least_expr and count source current_round are still V02 proposals not yet registered in the canonical predicate table of docs/bga-card-effect-vocabulary.md; raw_text retained fail-closed."
     ],
     "test_case_ids": [
       "C111-normal",
-      "C111-edge"
+      "C111-edge",
+      "C111-pre-well-boundary"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-23",
-    "implementation_status": "implemented",
-    "notes": "Before the start of each round, if you have food equal to or higher than the current round number (e.g., 8+ food in round 8), you get 1 food."
+    "checked_on": "2026-12-14",
+    "implementation_status": "tested",
+    "notes": "Rule semantics confirmed by Compendium v4.1 and BGA wiki (?p=2978): before the start of each round (evaluated before round-start delayed food such as Well), if you have food >= current round number (e.g., 8+ food in round 8), gain 1 food. Held at needs_resolution solely until V02 predicate resource_at_least_expr + current_round are formally registered in the canonical vocabulary table."
   }
 }

@@ -20,3 +20,16 @@ thiserror = "1.0"
 perf-count-alloc = []
 
 [dev-dependencies]
+
+[profile.ci-test]
+# Fast CI test build profile: keep dependencies fully optimized (cached once),
+# while compiling workspace + 100+ integration test binaries at opt-level=1
+# with high codegen-units to slash LLVM compilation time without hurting test
+# runtime. Benchmarks keep the standard [profile.release].
+inherits = "release"
+opt-level = 1
+debug = 0
+codegen-units = 32
+
+[profile.ci-test.package."*"]
+opt-level = 3

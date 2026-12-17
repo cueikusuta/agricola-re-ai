@@ -20,7 +20,7 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2691",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-14",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Unofficial Compendium v4.1 E062 entry: confirms 1VP, free cost, 3 occupations + 1 baking improvement prerequisites, all-players unplaced person condition, and skipping person placement for a Bake Bread action"
       }
     ]
   },
@@ -42,40 +48,46 @@
         }
       },
       {
-        "predicate": "has_improvement",
+        "predicate": "improvement_matches",
         "params": {
-          "type": "bake_bread"
+          "kind": "baking"
         }
       }
     ],
     "printed_points": 1,
-    "alternative_cost_notes": "ー"
+    "alternative_cost_notes": null
   },
   "effects": [
     {
-      "trigger": "your_turn_in_work_phase",
+      "trigger": "before_worker_placement",
       "conditions": [
         {
-          "predicate": "all_other_players_have_unplaced_people",
-          "params": {}
+          "predicate": "has_unplaced_person",
+          "params": {
+            "scope": "all_players",
+            "min": 1
+          }
         }
       ],
       "steps": [
         {
-          "operation": "grant_action",
+          "operation": "other",
           "target": "owner",
           "params": {
-            "action": "bake_bread"
+            "kind": "replace_action",
+            "from_action": "place_person_turn",
+            "to_action": "bake_bread",
+            "consumes_person": false
           }
         }
       ],
       "optional": true,
       "frequency": "once_per_round",
-      "duration": "instant",
-      "snapshot": "after_event",
+      "duration": "permanent",
+      "snapshot": "before_event",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "Once per round, if all other players have at least 1 unplaced person, may skip your placement to take a Bake Bread action."
+      "notes": "Once per round on owner's work-phase turn before placing a person, if all players (including owner) have at least 1 unplaced person remaining, owner may skip placing a person (retaining all unplaced people for later turns in the round) and take a Bake Bread action instead."
     }
   ],
   "post_play": {
@@ -84,18 +96,19 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "trigger 'your_turn_in_work_phase' needs formal definition",
-      "predicate 'all_other_players_have_unplaced_people' needs formal definition - 'すべてのプレイヤーが配置していない人物を1人以上残している'",
-      "effect: skip placement to get bake bread action - needs engine support for this turn structure change",
-      "prerequisite '職業3とパン焼き進歩1' = 3 occupations + 1 bake bread improvement"
+      "V01 vocabulary/engine blocker: trigger 'before_worker_placement' is not yet formalized in core vocabulary/engine",
+      "V02 vocabulary/engine blocker: predicates 'has_unplaced_person(scope=all_players, min=1)' and 'improvement_matches(kind=baking)' are not yet formalized in core vocabulary",
+      "V05 vocabulary/engine blocker: turn-flow action replacement (skipping person placement without consuming an unplaced person to take a Bake Bread action instead) is not yet supported in core vocabulary/engine"
     ],
     "test_case_ids": [
       "E062-use",
-      "E062-not-all"
+      "E062-not-all",
+      "E062-once-per-round",
+      "E062-prereq"
     ],
-    "checked_by": "AI source comparison vs BGA wiki",
-    "checked_on": "2026-11-14",
+    "checked_by": "AI source comparison vs Compendium v4.1 and BGA wiki",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "Third-party BGA wiki cross-check only; not official Lookout verification."
+    "notes": "Rule semantics resolved via Compendium v4.1 and BGA wiki (3 occupations + 1 baking improvement prerequisite; all players must have >=1 unplaced person; skips placement without consuming a person to take a Bake Bread action once per round). Remains needs_resolution due to V01/V02/V05 vocabulary and turn-flow blockers; not official Lookout verification."
   }
 }

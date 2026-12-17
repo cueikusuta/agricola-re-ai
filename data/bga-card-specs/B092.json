@@ -43,11 +43,15 @@
       "conditions": [
         {
           "predicate": "is_cumulative_space",
-          "params": { "space_name": "sheep_market" }
+          "params": {
+            "space": "sheep_market"
+          }
         },
         {
           "predicate": "round_at_least",
-          "params": { "round": 5 }
+          "params": {
+            "round": 5
+          }
         }
       ],
       "steps": [
@@ -60,7 +64,7 @@
         }
       ],
       "optional": false,
-      "frequency": "every_use",
+      "frequency": "per_use",
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
@@ -75,11 +79,12 @@
     "status": "bga_checked",
     "unresolved_fields": [],
     "test_case_ids": [
-      "B092-sheep-market-family-growth"
+      "B092-sheep-market-family-growth",
+      "B092-before-round-5"
     ],
     "checked_by": "AI source comparison vs BGA wiki",
     "checked_on": "2026-11-14",
-    "implementation_status": "implemented",
+    "implementation_status": "not_started",
     "notes": "Verified against BGA wiki card page. Effect: Round 5+, each Sheep Market use grants extra Family Growth if room."
   }
 }

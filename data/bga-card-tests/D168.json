@@ -6,15 +6,56 @@
       "id": "D168-2nd-3rd-4th-stable",
       "scope": "effect_only",
       "setup": {
-        "card_played": true
+        "card_played": true,
+        "stables_built_before": 1
       },
       "action": {
-        "verify_effect": "D168-2nd-3rd-4th-stable"
+        "build_stables_sequence": [
+          2,
+          3,
+          4
+        ]
       },
       "expected": {
-        "effect_verified": true
+        "cattle_delta": 1,
+        "boar_delta": 1,
+        "sheep_delta": 1
       },
-      "notes": "Test case for D168: D168-2nd-3rd-4th-stable"
+      "notes": "Building the 2nd, 3rd, and 4th stables after D168 is in play immediately grants 1 cattle, 1 boar, and 1 sheep respectively."
+    },
+    {
+      "id": "D168-non-retroactive",
+      "scope": "effect_only",
+      "setup": {
+        "stables_built_before": 2
+      },
+      "action": {
+        "play": "D168",
+        "then_build_stable_ordinal": 3
+      },
+      "expected": {
+        "cattle_delta": 0,
+        "boar_delta": 1,
+        "sheep_delta": 0
+      },
+      "notes": "D168 is not retroactive: already owning 2 stables when playing D168 grants no cattle, while subsequently building the 3rd stable grants 1 boar."
+    },
+    {
+      "id": "D168-same-turn-multiple",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "stables_built_before": 1
+      },
+      "action": {
+        "build_stables_in_same_turn": 2
+      },
+      "expected": {
+        "cattle_delta": 1,
+        "boar_delta": 1,
+        "sheep_delta": 0
+      },
+      "notes": "Building the 2nd and 3rd stables on the same turn triggers both the 2nd-stable (1 cattle) and 3rd-stable (1 boar) rewards."
     }
   ]
 }

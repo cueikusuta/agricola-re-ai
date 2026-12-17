@@ -67,7 +67,7 @@
           "operation": "grant_action",
           "target": "owner",
           "params": {
-            "action_type": "build_fence"
+            "action": "build_fence"
           }
         }
       ],
@@ -101,7 +101,7 @@
           "operation": "grant_action",
           "target": "owner",
           "params": {
-            "action_type": "build_fence"
+            "action": "build_fence"
           }
         }
       ],
@@ -135,7 +135,7 @@
           "operation": "grant_action",
           "target": "owner",
           "params": {
-            "action_type": "build_fence"
+            "action": "build_fence"
           }
         }
       ],

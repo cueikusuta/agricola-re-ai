@@ -20,7 +20,7 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2694",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-14",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Unofficial Compendium v4.1 E059 entry: confirms 0VP, 1 wood cost, no prerequisite, Day Laborer trigger, and +1 food per sheep on Sheep Market (max 4)"
       }
     ]
   },
@@ -41,12 +47,19 @@
     ],
     "prerequisites": [],
     "printed_points": 0,
-    "alternative_cost_notes": "1 木"
+    "alternative_cost_notes": null
   },
   "effects": [
     {
-      "trigger": "on_use_day_laborer",
-      "conditions": [],
+      "trigger": "after_worker_space",
+      "conditions": [
+        {
+          "predicate": "worker_space_used",
+          "params": {
+            "space": "day_laborer"
+          }
+        }
+      ],
       "steps": [
         {
           "operation": "gain_resource",
@@ -57,11 +70,11 @@
               "op": "min",
               "args": [
                 {
-                  "op": "resource_count",
+                  "op": "custom",
                   "args": [
-                    "sheep",
-                    "on_space",
-                    "sheep_market"
+                    "accumulation_resource_count",
+                    "sheep_market",
+                    "sheep"
                   ]
                 },
                 4
@@ -76,7 +89,7 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "Each time you use Day Laborer action space, gain 1 food per sheep on Sheep Market accumulation space, max 4 food."
+      "notes": "Each time owner uses Day Laborer, gain 1 additional food per sheep currently on the Sheep Market accumulation space (up to 4 food; 0 if unrevealed or empty). Does not count sheep on the player's farm."
     }
   ],
   "post_play": {
@@ -85,18 +98,18 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "trigger 'on_use_day_laborer' needs formal definition",
-      "operation references 'sheep_on_sheep_market' - needs engine support for querying accumulation space contents",
-      "wiki prerequisite shows '日雇い' - this appears to be a role/type tag, not a play prerequisite"
+      "V03 vocabulary/expression blocker: core expression.op lacks accumulation_resource_count to query sheep currently on the sheep_market accumulation space (distinct from owner supply resource_count)"
     ],
     "test_case_ids": [
+      "E059-0-sheep",
       "E059-1-sheep",
       "E059-4-sheep",
-      "E059-5-sheep"
+      "E059-5-sheep",
+      "E059-ignores-farm-sheep"
     ],
-    "checked_by": "AI source comparison vs BGA wiki",
-    "checked_on": "2026-11-14",
-    "implementation_status": "implemented",
-    "notes": "Third-party BGA wiki cross-check only; not official Lookout verification."
+    "checked_by": "AI source comparison vs Compendium v4.1 and BGA wiki",
+    "checked_on": "2026-12-14",
+    "implementation_status": "not_started",
+    "notes": "Rule semantics resolved via Compendium v4.1 and BGA wiki (no prerequisite; Day Laborer trigger normalized to after_worker_space + worker_space_used; counts sheep on Sheep Market capped at 4). Remains needs_resolution solely due to V03 expression vocabulary gap; not official Lookout verification."
   }
 }

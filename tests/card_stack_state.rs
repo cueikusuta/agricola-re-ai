@@ -1,10 +1,12 @@
-//! Tests for the card stacking mechanism (`card_stacks` field in `PublicState`).
+//! Tests for the card stacking mechanism (card_stacks field in PublicState).
 //!
 //! This test verifies that the new `card_stacks` field in `PublicState`
 //! functions correctly: save/load round-trip, integrity_hash inclusion,
 //! state_hash exclusion (v5 compatibility), and validation.
 
-use agricola_re_ai::card_stack::{get_or_create_stack, CardStack, CardStackMode, CardStackToken};
+use agricola_re_ai::card_stack::{
+    get_or_create_stack, CardStack, CardStackMode, CardStackRegistry, CardStackToken,
+};
 use agricola_re_ai::cards::verified_basic_card_set;
 use agricola_re_ai::cards::CardKind;
 use agricola_re_ai::engine::{Action, Detail};
@@ -20,13 +22,17 @@ fn card_stacks_field_exists_and_serializes() {
         active_player: 0,
         start_player: 0,
         used: std::collections::BTreeSet::new(),
+        used_by_player: vec![
+            std::collections::BTreeSet::new(),
+            std::collections::BTreeSet::new(),
+        ],
         revealed: vec![],
         accumulations: std::collections::BTreeMap::new(),
         animal_accumulations: std::collections::BTreeMap::new(),
         space_occupants: std::collections::BTreeMap::new(),
         first_non_accum_space_used: None,
         space_occupant_owner: std::collections::BTreeMap::new(),
-        space_occupant_players: std::collections::BTreeMap::new(),
+        c129_urgent_wish_first_worker: None,
         players: vec![],
         improvement_market: vec![],
         work_quota: vec![2, 2],
@@ -37,7 +43,10 @@ fn card_stacks_field_exists_and_serializes() {
         card_uses: std::collections::BTreeMap::new(),
         card_uses_game: std::collections::BTreeMap::new(),
         card_accumulations: std::collections::BTreeMap::new(),
-        card_stacks: std::collections::BTreeMap::new(),
+        card_storage: std::collections::BTreeMap::new(),
+        card_stacks: CardStackRegistry::new(),
+        space_extra_goods: std::collections::BTreeMap::new(),
+        round_placement_history: Default::default(),
     };
 
     // Test serde round-trip

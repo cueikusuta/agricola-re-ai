@@ -20,20 +20,20 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=3209",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-13",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-13",
         "note": "English list page row used to cross-check the card id, name and effect text"
       },
       {
         "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
         "language": "en",
-        "checked_on": "2026-12-04",
-        "note": "Unofficial Compendium v4.1 B048 entry; 'a stone accumulation space' includes both Western Quarry and Eastern Quarry"
+        "checked_on": "2026-12-13",
+        "note": "Unofficial Compendium v4.1 B048 entry; confirms OR cost (2W/1S), wood accumulation spaces (Forest/Copse/Grove), and stone accumulation spaces (Western Quarry/Eastern Quarry)"
       }
     ]
   },
@@ -49,7 +49,28 @@
       }
     ],
     "printed_points": 1,
-    "alternative_cost_notes": "2 木/1 石"
+    "alternative_cost_notes": "2 木/1 石",
+    "cost_expr": {
+      "type": "one_of",
+      "options": [
+        {
+          "type": "item",
+          "item": {
+            "kind": "good",
+            "good": "wood",
+            "amount": 2
+          }
+        },
+        {
+          "type": "item",
+          "item": {
+            "kind": "good",
+            "good": "stone",
+            "amount": 1
+          }
+        }
+      ]
+    }
   },
   "effects": [
     {
@@ -61,7 +82,8 @@
           "target": "owner",
           "params": {
             "kind": "place_food_on_card",
-            "amount": 2
+            "amount": 2,
+            "source": "supply"
           }
         }
       ],
@@ -70,7 +92,8 @@
       "duration": "instant",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "none"
+      "decision_owner": "none",
+      "notes": "Place 2 food from the general supply onto this card when played."
     },
     {
       "trigger": "after_worker_space",
@@ -101,9 +124,9 @@
       "frequency": "every_use",
       "duration": "permanent",
       "snapshot": "after_event",
-      "order": 0,
+      "order": 1,
       "decision_owner": "none",
-      "notes": "Each time you use a wood accumulation space (Forest, Copse, Grove), move 1 food from this card to your supply."
+      "notes": "Each time you use a wood accumulation space (Forest, Copse, Grove), move 1 food from this card to your supply (no-op if 0 food remains on the card)."
     },
     {
       "trigger": "after_worker_space",
@@ -124,7 +147,8 @@
           "target": "owner",
           "params": {
             "kind": "place_food_on_card",
-            "amount": 2
+            "amount": 2,
+            "source": "supply"
           }
         }
       ],
@@ -132,9 +156,9 @@
       "frequency": "every_use",
       "duration": "permanent",
       "snapshot": "after_event",
-      "order": 0,
+      "order": 2,
       "decision_owner": "none",
-      "notes": "Each time you use the stone accumulation space (Western Quarry), add 2 food to this card."
+      "notes": "Each time you use a stone accumulation space (Western Quarry or Eastern Quarry), add 2 food from the general supply to this card."
     }
   ],
   "post_play": {
@@ -143,16 +167,19 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "play.cost: OR-choice cost (2 wood OR 1 stone) cannot be expressed in play.cost schema (stone space scope resolved in docs/rule-decisions.md)"
+      "play.cost: base ledger keeps cost=unknown with alternative_cost_notes '2 木/1 石'; V08 play.cost_expr (2 wood OR 1 stone) is recorded as a data contract but lacks Rust engine support",
+      "effects: V07 card-local food storage (place_food_on_card / move 1 food from card to supply, Issue #595) lacks Rust engine support"
     ],
     "test_case_ids": [
       "B048-normal",
       "B048-wood",
-      "B048-stone"
+      "B048-wood-empty-card",
+      "B048-stone",
+      "B048-eastern-quarry"
     ],
     "checked_by": "Unofficial Compendium v4.1 cross-check",
-    "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
-    "notes": "Stone accumulation space scope resolved (Compendium v4.1): includes both Western Quarry and Eastern Quarry. Kept needs_resolution only because OR-choice play.cost (2W/1S) lacks schema/vocabulary support."
+    "checked_on": "2026-12-13",
+    "implementation_status": "in_progress",
+    "notes": "Semantics resolved (Compendium v4.1, BGA wiki ?p=3209): 1 VP, prerequisite 1 occupation, OR cost 2 wood / 1 stone (recorded via V08 play.cost_expr). Places 2 food from supply on card on play; each wood accumulation space (Forest/Copse/Grove) moves 1 food from card to supply (0 if empty); each stone accumulation space (Western Quarry/Eastern Quarry) adds 2 food from supply to card. Kept needs_resolution pending V08 OR-cost and V07 card-storage engine support."
   }
 }
