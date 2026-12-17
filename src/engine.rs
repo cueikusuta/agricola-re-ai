@@ -2143,7 +2143,7 @@ impl Game {
     /// `next_worker_or_round` after the harvest (if any) resolved and before
     /// the round counter advances; each card's own condition (non-harvest
     /// rounds only) gates whether anything happens.
-    pub(crate) fn dispatch_round_end(&mut self) -> Result<()> {
+    pub fn dispatch_round_end(&mut self) -> Result<()> {
         crate::card_events::dispatch_round_end_with_accumulations(
             &self.card_set,
             &mut self.cards,

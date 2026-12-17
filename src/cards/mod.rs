@@ -1934,6 +1934,15 @@ pub enum CardEffect {
         good: Good,
         cap: u32,
     },
+    /// B053 彫刻学科 (Sculpture Course): at the end of each round without a
+    /// harvest, the owner may perform at most one exchange from `options`
+    /// (`(give, give_amount, receive, receive_amount)`).
+    NonHarvestRoundEndChooseExchange {
+        options: Vec<(Good, u32, Good, u32)>,
+    },
+    /// D064 焼き菓子教室 (Baking Course): at the end of each round without a
+    /// harvest, the owner may take one Bake Bread action.
+    NonHarvestRoundEndBakeBread,
     /// Offer one optional exchange after field effects and before feeding.
     HarvestFieldBonusExchange {
         rule: crate::bonus_scoring_ops::HarvestBonusExchangeRule,
@@ -2022,6 +2031,9 @@ pub enum CardEffect {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         sites: Option<Vec<usize>>,
     },
+    /// C003 馬車旅行 (Carriage Trip): when played during the work phase with at least 1 unplaced
+    /// person, immediately place another unplaced person before passing this card to the left.
+    OnPlayCarriageTrip,
     /// D095: mandatory immediate major purchase when payable, with each
     /// building material replaceable by one food once for this purchase.
     OnPlaySiteManagerPurchase,
@@ -2702,6 +2714,7 @@ impl CardEffect {
             CardEffect::OnPlayBuildFireplace => "on_play_build_fireplace",
             CardEffect::OnPlaySiteManagerPurchase => "on_play_site_manager_purchase",
             CardEffect::OnPlayFurrows => "on_play_furrows",
+            CardEffect::OnPlayCarriageTrip => "on_play_carriage_trip",
             CardEffect::OnPlayRenovate { .. } => "on_play_renovate",
             CardEffect::AfterWorkerGainIfOwnsAnimal { .. } => "after_worker_gain_if_owns_animal",
             CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => {
@@ -2856,6 +2869,10 @@ impl CardEffect {
                 "after_renovation_place_on_round_spaces"
             }
             CardEffect::SpecialBreed { .. } => "special_breed",
+            CardEffect::NonHarvestRoundEndChooseExchange { .. } => {
+                "non_harvest_round_end_choose_exchange"
+            }
+            CardEffect::NonHarvestRoundEndBakeBread => "non_harvest_round_end_bake_bread",
             CardEffect::AfterFireplaceUpgradeGain { .. } => "after_fireplace_upgrade_gain",
             CardEffect::OnPlayPlaceOnCard { .. } => "on_play_place_on_card",
             CardEffect::AfterWorkerPlaceOnCard { .. } => "after_worker_place_on_card",
@@ -4030,6 +4047,7 @@ impl CardSet {
                         CardEffect::OnPlayBuildFireplace
                         | CardEffect::OnPlaySiteManagerPurchase
                         | CardEffect::OnPlayFurrows
+                        | CardEffect::OnPlayCarriageTrip
                         | CardEffect::OnPlayRenovate { .. } => 1,
                         CardEffect::OnPlayGainEachWithAtLeast { amount, .. } => *amount,
                         // A006 納屋: every matching pair grants one unit, so
@@ -4192,6 +4210,13 @@ impl CardSet {
                         // grant; bound it like any other amount (0 is valid
                         // for D167 純血種の育成者, so map to a neutral 1).
                         CardEffect::SpecialBreed { grain, .. } => (*grain).clamp(1, 30),
+                        CardEffect::NonHarvestRoundEndChooseExchange { options } => options
+                            .iter()
+                            .map(|(_, _, _, receive)| *receive)
+                            .max()
+                            .unwrap_or(1)
+                            .clamp(1, 30),
+                        CardEffect::NonHarvestRoundEndBakeBread => 1,
                         // A041 キッチンスライサー: two goods are granted per
                         // upgrade; the larger printed amount bounds the check.
                         CardEffect::AfterFireplaceUpgradeGain { wood, vegetable } => {

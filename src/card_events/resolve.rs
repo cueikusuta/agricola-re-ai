@@ -214,7 +214,8 @@ pub(super) fn resolve_effect(
         } => handle_on_play_build_stable(ctx, player, *amount, *wood_cost, *scope)?,
         CardEffect::OnPlayBuildFireplace
         | CardEffect::OnPlaySiteManagerPurchase
-        | CardEffect::OnPlayFurrows => EffectResult::Resolved,
+        | CardEffect::OnPlayFurrows
+        | CardEffect::OnPlayCarriageTrip => EffectResult::Resolved,
         CardEffect::OnPlayRenovate {
             cost,
             optional,
@@ -1363,6 +1364,12 @@ pub(super) fn resolve_effect(
         CardEffect::NonHarvestRoundEndMoveFieldCropToSupply { crop, amount } => {
             crate::field_crop_ops::move_first_field_crop_to_supply(ctx.player, *crop, *amount)?;
             EffectResult::Resolved
+        }
+        CardEffect::NonHarvestRoundEndChooseExchange { options } => {
+            handle_non_harvest_round_end_choose_exchange(ctx, options, trigger_data)?
+        }
+        CardEffect::NonHarvestRoundEndBakeBread => {
+            handle_non_harvest_round_end_bake_bread(ctx, trigger_data)?
         }
         CardEffect::AfterFireplaceUpgradeGain { wood, vegetable } => {
             handle_after_fireplace_upgrade_gain(ctx, *wood, *vegetable, trigger_data)?
