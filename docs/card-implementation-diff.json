@@ -2,15 +2,15 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 446,
-    "default_registry_cards": 434,
-    "code_definitions": 452,
+    "code_cards": 447,
+    "default_registry_cards": 435,
+    "code_definitions": 453,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 415,
+    "cards_with_findings": 416,
     "cards_with_hard_findings": 19,
-    "cards_with_informational_findings_only": 395,
+    "cards_with_informational_findings_only": 396,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 10,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 12,
       "player-count-variants": 1,
       "points-differ-from-spec": 5,
-      "preliminary-says-unimplemented": 394,
+      "preliminary-says-unimplemented": 395,
       "spec-cost-not-comparable": 4
     },
     "hard_finding_counts": {
@@ -135,6 +135,7 @@
       "A160",
       "A161",
       "A163",
+      "A164",
       "A166",
       "A167",
       "A168",
@@ -6847,6 +6848,61 @@
         4
       ],
       "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_a_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_a.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "A164",
+      "name_ja": "柴刈り",
+      "name_en": "Wood Worker",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "after_worker_space",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_worker_space"
+      ],
+      "players_code": [
+        4
+      ],
+      "players_spec": [
+        4
+      ],
+      "requirements": [
+        "MinimumPlayers"
+      ],
       "registered_pools": [
         "verified_band_a_cards"
       ],
