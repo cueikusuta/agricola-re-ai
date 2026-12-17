@@ -634,7 +634,13 @@ pub(super) fn effect_condition_holds(
         }
         // On-play effects always trigger when played — condition holds immediately.
         CardEffect::OnPlayChoiceGain { .. } => true,
-        CardEffect::OnPlayAddStoneToEmptyFields { .. } => true,
+        CardEffect::OnPlayRebuildPasturesWithFreeFences { .. }
+        | CardEffect::OnPlayAddGoodToSingleRemainingFields
+        | CardEffect::OnPlayPlowZigzagField
+        | CardEffect::OnPlayReturnWorkerFromSpace { .. }
+        | CardEffect::OnPlayDiscardGrainFieldForWood { .. }
+        | CardEffect::OnPlayTakeDistinctBuildingResourcesFromAccumulations { .. }
+        | CardEffect::OnPlayAddStoneToEmptyFields { .. } => true,
         CardEffect::OnPlayGainEachWithAtLeast { .. } => true,
         // A006 納屋: whether any pair matches needs the owner's built majors,
         // which this scan does not carry; the handler performs the owned-pair
@@ -978,6 +984,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AfterWorkerOptionalPayForFoodPerPersonAndGood { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
+        CardEffect::AfterOccupationPlayOptionalPayForFoodPerOccupation { .. } => false,
         CardEffect::OtherPlayerReactionCard { .. } => false,
         CardEffect::OnPlayGainPerRemainingRound { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::AfterOccupationPlayOrderReward { .. } => false,

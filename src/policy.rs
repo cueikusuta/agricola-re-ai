@@ -1454,6 +1454,12 @@ fn card_priority(
                                 // are resolved at play time; heuristic assigns neutral value.
                                 CardEffect::OnPlayChoiceGain { .. }
                                 | CardEffect::OnPlayReturnStablesForGood { .. } => 0,
+                                CardEffect::OnPlayRebuildPasturesWithFreeFences { .. }
+                                | CardEffect::OnPlayAddGoodToSingleRemainingFields
+                                | CardEffect::OnPlayPlowZigzagField
+                                | CardEffect::OnPlayReturnWorkerFromSpace { .. }
+                                | CardEffect::OnPlayDiscardGrainFieldForWood { .. }
+                                | CardEffect::OnPlayTakeDistinctBuildingResourcesFromAccumulations { .. } => 0,
                                 CardEffect::OnPlayAddStoneToEmptyFields { .. }
                                 | CardEffect::OnPlayPayAlternativeCost { .. }
                                 | CardEffect::OnPlayGainWoodPerRoomPlusExtraIfRoomsExceedPeople
@@ -1810,6 +1816,9 @@ fn card_priority(
                                 CardEffect::AfterWorkerOptionalPayForFoodPerPersonAndGood {
                                     ..
                                 } => 3,
+                                CardEffect::AfterOccupationPlayOptionalPayForFoodPerOccupation {
+                                    ..
+                                } => 2,
                                 CardEffect::EndScoringGainVegetablesByCardSets => {
                                     card_good_value(crate::model::Good::Vegetable)
                                 }

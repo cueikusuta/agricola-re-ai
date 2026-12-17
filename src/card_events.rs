@@ -289,7 +289,13 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // On-play choice gain / stone placement — instantaneous at play time — Before phase
         CardEffect::OnPlayChoiceGain { .. } => TriggerPhase::Before,
         CardEffect::OnPlayReturnStablesForGood { .. } => TriggerPhase::Before,
-        CardEffect::OnPlayAddStoneToEmptyFields { .. } => TriggerPhase::Before,
+        CardEffect::OnPlayRebuildPasturesWithFreeFences { .. }
+        | CardEffect::OnPlayAddGoodToSingleRemainingFields
+        | CardEffect::OnPlayPlowZigzagField
+        | CardEffect::OnPlayReturnWorkerFromSpace { .. }
+        | CardEffect::OnPlayDiscardGrainFieldForWood { .. }
+        | CardEffect::OnPlayTakeDistinctBuildingResourcesFromAccumulations { .. }
+        | CardEffect::OnPlayAddStoneToEmptyFields { .. } => TriggerPhase::Before,
         // PostPlayPassLeft is zone-move metadata; classify as Before so the
         // play-time scan sees it, but the handler is a no-op (the engine arm
         // performs the move).
@@ -441,6 +447,9 @@ CardEffect::Anytime(_) => TriggerPhase::After,
         CardEffect::HarvestFinalBonusExchange { .. } => TriggerPhase::Before,
         CardEffect::AfterWorkerOptionalMultiExchange { .. }
         | CardEffect::AfterWorkerOptionalPayForFoodPerPersonAndGood { .. } => TriggerPhase::After,
+        CardEffect::AfterOccupationPlayOptionalPayForFoodPerOccupation { .. } => {
+            TriggerPhase::After
+        }
     }
 }
 
@@ -1441,6 +1450,12 @@ fn handle_prerequisite(
 ) -> Result<EffectResult, String> {
     let p = &mut ctx.player;
     let ok = match rule {
+        crate::cards::CardRequirement::HasLShapedFields(_) => {
+            crate::pass_left_special_ops::has_l_shaped_three_fields(p)
+        }
+        crate::cards::CardRequirement::MinimumGrainFields(min) => {
+            crate::pass_left_special_ops::sown_grain_field_count(p) >= usize::from(*min)
+        }
         crate::cards::CardRequirement::MinimumFences(min) => p.fences.len() >= usize::from(*min),
         crate::cards::CardRequirement::HasCookingImprovement => {
             crate::vocab_ext_ops::has_cooking_improvement(p)
@@ -1521,6 +1536,7 @@ fn handle_prerequisite(
         // the global used spaces, which cannot establish who is there.
         crate::cards::CardRequirement::WorkerOnSpace(_) => true,
         crate::cards::CardRequirement::ExactFieldCount(n) => p.fields() == usize::from(*n),
+        crate::cards::CardRequirement::MaxGood { good, max } => p.supply.get(*good) <= *max,
         crate::cards::CardRequirement::MinimumFields(min) => p.fields() >= usize::from(*min),
         crate::cards::CardRequirement::MinimumUnusedFarmSpaces(min) => {
             crate::cards::unused_farm_spaces(p) >= usize::from(*min)

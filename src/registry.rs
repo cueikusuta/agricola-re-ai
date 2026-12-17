@@ -429,6 +429,12 @@ impl CardRegistryBuilder {
                                 | crate::cards::CardEffect::OnPlayGainAmountEqualRound { .. }
                                 | crate::cards::CardEffect::OnPlayGainEachOtherPlayer { .. }
                                 | crate::cards::CardEffect::OnPlayChoiceGain { .. }
+                                | crate::cards::CardEffect::OnPlayRebuildPasturesWithFreeFences { .. }
+                                | crate::cards::CardEffect::OnPlayAddGoodToSingleRemainingFields
+                                | crate::cards::CardEffect::OnPlayPlowZigzagField
+                                | crate::cards::CardEffect::OnPlayReturnWorkerFromSpace { .. }
+                                | crate::cards::CardEffect::OnPlayDiscardGrainFieldForWood { .. }
+                                | crate::cards::CardEffect::OnPlayTakeDistinctBuildingResourcesFromAccumulations { .. }
                                 | crate::cards::CardEffect::OnPlayAddStoneToEmptyFields { .. }
                                 | crate::cards::CardEffect::PostPlayPassLeft
                                 | crate::cards::CardEffect::OnPlayPayAlternativeCost { .. }
@@ -811,6 +817,9 @@ impl CardRegistryBuilder {
                 }
                 crate::cards::CardEffect::HarvestFieldOptionalAddCrop { .. }
                 | crate::cards::CardEffect::HarvestFieldBonusExchange { .. } => EventKind::Harvest,
+                crate::cards::CardEffect::AfterOccupationPlayOptionalPayForFoodPerOccupation {
+                    ..
+                } => EventKind::CardPlayed,
                 crate::cards::CardEffect::SkipNextHarvest
                 | crate::cards::CardEffect::SowYieldDelta { .. } => EventKind::CardPlayed,
                 crate::cards::CardEffect::ReplantLastCropAfterHarvest
@@ -934,6 +943,9 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::HarvestFinalBonusExchange { .. } => 1,
                         | crate::cards::CardEffect::AfterWorkerOptionalMultiExchange { .. }
                         | crate::cards::CardEffect::AfterWorkerOptionalPayForFoodPerPersonAndGood {
+                            ..
+                        }
+                        | crate::cards::CardEffect::AfterOccupationPlayOptionalPayForFoodPerOccupation {
                             ..
                         } => 1,
                                                 // t_128d1f02 action-space trigger chapter: every tier row
@@ -1156,6 +1168,18 @@ impl CardRegistryBuilder {
                             pay_amount,
                             ..
                         } => (*gain_amount).max(*pay_amount),
+                        crate::cards::CardEffect::OnPlayDiscardGrainFieldForWood {
+                            wood_per_grain,
+                        } => *wood_per_grain,
+                        crate::cards::CardEffect::OnPlayRebuildPasturesWithFreeFences {
+                            free_fences,
+                        } => u32::from(*free_fences),
+                        crate::cards::CardEffect::OnPlayTakeDistinctBuildingResourcesFromAccumulations {
+                            count,
+                        } => u32::from(*count),
+                        crate::cards::CardEffect::OnPlayAddGoodToSingleRemainingFields
+                        | crate::cards::CardEffect::OnPlayPlowZigzagField
+                        | crate::cards::CardEffect::OnPlayReturnWorkerFromSpace { .. } => 1,
                         crate::cards::CardEffect::OnPlayAddStoneToEmptyFields {
                             amount, ..
                         } => *amount,

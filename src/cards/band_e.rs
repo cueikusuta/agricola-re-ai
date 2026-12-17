@@ -972,6 +972,56 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E003 脱穀棒 (Flail): cost food1, prereq worker on Grain Utilization;
+        // return that worker home so it can be placed again this round. Pass left.
+        CardDefinition {
+            use_limit: None,
+            id: "E003".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Food, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::WorkerOnSpace(Space::GrainUtilization),
+                },
+                CardEffect::OnPlayReturnWorkerFromSpace {
+                    space: Space::GrainUtilization,
+                },
+                CardEffect::PostPlayPassLeft,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E004 落雷 (Lightning Strike): cost 0, prereq >= 1 sown grain field;
+        // discard all grain from one grain field to gain 2 wood per grain. Pass left.
+        CardDefinition {
+            use_limit: None,
+            id: "E004".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumGrainFields(1),
+                },
+                CardEffect::OnPlayDiscardGrainFieldForWood { wood_per_grain: 2 },
+                CardEffect::PostPlayPassLeft,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E005 夜の戦利品 (Night Loot): cost food2; take 1 each of 2 distinct
+        // building resources from accumulation spaces with stock >= 1. Pass left.
+        CardDefinition {
+            use_limit: None,
+            id: "E005".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Food, 2)],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayTakeDistinctBuildingResourcesFromAccumulations { count: 2 },
+                CardEffect::PostPlayPassLeft,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
