@@ -59,7 +59,7 @@
           "operation": "discount_cost",
           "target": "owner",
           "params": {
-            "scope": "brick_room",
+            "scope": "clay_room",
             "cost_override": [
               {
                 "good": "clay",
@@ -97,7 +97,7 @@
       "snapshot": "before_effect",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "The printed text says 「支払ってもよい」 (may pay), so the replacement is optional and applies to each clay-room build. The standard clay-room cost (clay 5 + reed 2) is replaced entirely — not discounted — because the replacement also swaps a reed for a wood."
+      "notes": "The printed text says the owner may pay the substitute cost, so the replacement is optional and applies to each clay-room build. The standard clay-room cost (clay 5 + reed 2) is replaced entirely, not discounted."
     }
   ],
   "post_play": {
@@ -115,6 +115,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Cost wood 2. Ledger card_text 「レンガの部屋を建設するたび、レンガ5葦2の代わりにレンガ2木材1葦1を支払ってもよい。」 Each time a clay (brick) room is built the owner may pay clay 2 + wood 1 + reed 1 instead of clay 5 + reed 2. The 2026-12-06 batch changes the trigger to when_buying (payment-time cost substitution), makes the substitution optional (「〜してもよい」), replaces the derived-table discount with the documented discount_cost cost_override for scope brick_room (docs/bga-card-effect-vocabulary.md V04), records the D121 左官 non-stacking rule the vocabulary lists for this card, and standardizes brick -> clay."
+    "notes": "Cost wood 2. Each time a clay (brick) room is built the owner may pay clay 2 + wood 1 + reed 1 instead of clay 5 + reed 2. The trigger is when_buying (payment-time cost substitution), the substitution is optional, and the documented discount_cost cost_override for scope clay_room (brick_room in the V04 proposal table, renamed under the Issue #423 brick -> clay unification) (docs/bga-card-effect-vocabulary.md) replaces the derived-table discount; the D121 non-stacking rule listed there for this card is recorded. Resource name standardized brick -> clay."
   }
 }

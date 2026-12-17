@@ -7,21 +7,22 @@
       "scope": "effect_only",
       "setup": {
         "empty_fields": 3,
-        "baby_animals_gained": 2,
+        "accommodated_newborns": 2,
         "grain": 1,
         "vegetable": 1
       },
       "action": {
-        "trigger": "harvest_start",
-        "phase": "breeding",
+        "trigger": "harvest_breeding_phase",
         "sow_fields": [0, 1],
         "sow_crops": ["grain", "vegetable"]
       },
       "expected": {
         "field_0_crop": "grain",
         "field_1_crop": "vegetable",
+        "grain_delta": -1,
+        "vegetable_delta": -1,
         "sow_count": 2,
-        "notes": "2 baby animals gained, sow on 2 empty fields"
+        "notes": "2 accommodated newborn animals gained -> may sow up to 2 empty fields using seeds from personal supply"
       }
     },
     {
@@ -29,33 +30,54 @@
       "scope": "effect_only",
       "setup": {
         "empty_fields": 3,
-        "baby_animals_gained": 0
+        "accommodated_newborns": 0,
+        "grain": 1
       },
       "action": {
-        "trigger": "harvest_start",
-        "phase": "breeding"
+        "trigger": "harvest_breeding_phase"
       },
       "expected": {
         "sow_count": 0,
         "effect_not_triggered": true
       },
-      "notes": "No baby animals gained, no sow actions granted"
+      "notes": "No newborn animals gained -> no sow actions granted"
     },
     {
       "id": "D115-no-empty-fields",
       "scope": "effect_only",
       "setup": {
         "empty_fields": 0,
-        "baby_animals_gained": 2
+        "accommodated_newborns": 2,
+        "grain": 2
       },
       "action": {
-        "trigger": "harvest_start",
-        "phase": "breeding"
+        "trigger": "harvest_breeding_phase"
       },
       "expected": {
         "sow_count": 0,
         "effect_not_triggered": true,
-        "notes": "No empty fields, cannot sow"
+        "notes": "No empty fields -> cannot sow"
+      }
+    },
+    {
+      "id": "D115-unaccommodated-newborn-excluded",
+      "scope": "effect_only",
+      "setup": {
+        "empty_fields": 2,
+        "breeding_pairs": 2,
+        "accommodated_newborns": 1,
+        "discarded_newborns": 1,
+        "grain": 2
+      },
+      "action": {
+        "trigger": "harvest_breeding_phase",
+        "sow_fields": [0],
+        "sow_crops": ["grain"]
+      },
+      "expected": {
+        "max_sow_fields": 1,
+        "sow_count": 1,
+        "notes": "Per Official Rules p.9 and BGA #56462, unaccommodated/discarded newborns are not obtained and do not grant a sow"
       }
     }
   ]

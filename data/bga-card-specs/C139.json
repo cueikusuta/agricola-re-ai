@@ -20,14 +20,20 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2950",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-14",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-14",
         "note": "English list page row used to cross-check the card id, name and effect text"
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Official 2016 Revised Edition Rules PDF p.9-10 (at-any-time free food conversion rules)"
       }
     ]
   },
@@ -67,7 +73,7 @@
       "decision_owner": "none"
     },
     {
-      "trigger": "any_time",
+      "trigger": "anytime",
       "conditions": [],
       "steps": [
         {
@@ -95,7 +101,7 @@
       "snapshot": "live_state",
       "order": 1,
       "decision_owner": "owner",
-      "notes": "At any time, turn 1 reed into 2 food (trigger timing flagged in unresolved)."
+      "notes": "At any time (repeatable, no once-per-harvest limit), turn 1 reed into 2 food."
     }
   ],
   "post_play": {
@@ -104,16 +110,17 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects.1.timing: the at-any-time reed-to-food conversion exceeds the established trigger vocabulary; execution windows and replay ordering are not specified (same class as C018/C057/A071/E022)"
+      "effects.1.trigger (V10): rule semantics are resolved (3-4p occupation; on play gain 1 reed and 1 food; at any time repeatedly exchange 1 reed for 2 food), but the V10 anytime free-action window contract (allowed_windows, repeatable execution, undo boundary, deterministic replay) is not finalized in vocabulary/engine (same class as A071/B069/C018/C057/E022)."
     ],
     "test_case_ids": [
       "C139-on-play",
       "C139-exchange",
+      "C139-multiple-exchange",
       "C139-timing-pending"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "Gain 1 reed and 1 food on play; at any time you can turn 1 reed into 2 food."
+    "notes": "Rule semantics confirmed by Compendium v4.1, BGA wiki (?p=2950), and Official Rules PDF p.9-10: 3-4p occupation; on play immediately gain 1 reed and 1 food; at any time (repeatable) turn 1 reed into 2 food. Held at needs_resolution solely for V10 anytime free-action window and deterministic replay contract."
   }
 }

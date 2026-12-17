@@ -2,10 +2,13 @@
 
 1. ルールの正本は2016年改訂版Lookout公式ルール。基本設計・既存仕様の正本は `docs/design.md`、**M7-C以降の工程・AI評価・受け入れ基準の正本は `docs/roadmap-m7-onward.md`**。相違があれば報告する。
 2. 1 Issue = 1 ブランチ = 1 PR。全PRに実装内容・テスト結果・曖昧なルール・公式典拠を記す。
-3. ルール解釈不明時は推測しない。該当規則のページ・選択肢・影響をIssueに残し、人間の決定待ち。
+3. **仕様詳細の確定（Issue #647）**：人間の判断を求めず、実行側が2016年改訂版Lookout公式ルール、印刷カード、公式正誤表等の一次出典を確認し、アグリコラDB等の調査資料も照合して、出典で確定できる項目から実装する。出典の種類・参照先（ページ等）と根拠を自分の言葉で記録し、二次資料を一次出典と偽らない。出典間の不一致は既存のプロジェクト決定（`docs/rule-decisions.md`）も確認する。
+   - 確定できない項目は推測せず、対象の `data/bga-card-specs/{ID}.json` の `review.unresolved_fields` に論点・確認済み出典・影響を記録する。未解決のまま `bga_checked` にしない。仕様JSONがない対象は対応する仕様記録に同等の情報を残す。
+   - 未解決を人間への判断依頼や作業全体の停止理由にせず、確定済みで既存語彙で正確に表せる範囲の仕様・実装・テストを進める。未完成部分を完成済みと扱わず、語彙・基盤不足は分離して追跡する。レーンBでのカード採用条件は [`docs/agents/card-worker.md`](docs/agents/card-worker.md) に従う。
+   - 旧文書の「人間の判断待ち」という仕様詳細の手順は本項に置き換える。過去の判断や調査記録自体は履歴として保持する。
 4. 履歴上のM1では職業・小改善カード、Side Job、3人以上、UI、MCTS、高度な評価関数・定石ライブラリを作らない方針だった。**現在はM7が統合済み**であり、M1の段階制約を現在の機能禁止と誤解しない。Side Jobの非実装方針は継続。
 5. 追加スペースは初期OFF、ONで2人用4択を排他処理、林の貯蓄は非選択時も維持する。
-6. 公式PDF・カード画像・公式カード原文データは入れない。自作コードと自分の言葉による説明のみ。ただし、台帳 `data/bga-card-base-ledger.csv` の `card_text` 列に限り、第三者のBGA向けWikiの日本語参照文を `source_url` 付きで原文どおり転記してよい（台帳層の例外。転記規則は `docs/card-text-transcription.md`）。
+6. 公式PDF・カード画像・カード原文データを入れない。ただし、カード台帳（`docs/card-catalog-ae-preliminary.csv` 等）の原文転記フィールドへのカード原文の収録は例外として許可する。この例外を除き、自作コードと自分の言葉による説明のみとする。
 7. ルールエンジンからAI・細部決定ポリシーを独立させ、AI観測から未公開カードと内部シードを排除する。
 8. テストを各PRに添え、Cargo fmt/clippy/testと固定シード再現をゲートにする。通常PRの軽量CIは60秒以内を目標（ホスト変動は絶対保証しない）。長時間の1,000試合評価・Playwright完走・学習は別ジョブで実施する。**大量シミュレーション・自己対戦・AI比較は原則GitHub ActionsのGitHub-hosted標準CPUランナーで実行**し、ローカルは小規模デバッグ用とする。
 9. ライセンスファイルは作成しない。
@@ -21,12 +24,16 @@
     - アプリ・サンドボックス・GitHubが承認を要求した場合は正規の承認フローに従う。本項を理由に要求を無視しない。承認が拒否された場合は回避・迂回せず、その事実と理由をPRまたは最終報告に記録して独立して実行可能な作業へ進む。
     - 引き続き禁止: `main` への直接コミット、force push、`git reset --hard`、`git clean -fd`、他セッションの作業ブランチの変更・上書き、外部サービスへの無断送信、秘密情報の読み出し・掲載。
 
-18. **PR検証のActions逃がし（2026-11-17）**：PR作成時の検証はGitHub Actionsを主体とし、ローカル実行は対象を絞る。ワーカーは `cargo fmt --check` / `cargo clippy --all-targets --all-features --locked -- -D warnings` と、自分が追加・変更したテスト（`cargo test --lib <カードID または 変更モジュール>`）のみをローカルで実行する。プール数・MCTSダイジェストを動かした場合に限り `cargo test --test m6_verified_pool` と `cargo test --lib mcts::tests::sample_game_distribution_digest_is_stable` を追加で実行する。**`cargo test --locked` の全件実行はローカルの必須手順としない** — `ci.yml` の `cargo test` ジョブ（nextest `--release --locked --all-targets`）が全PRで全件を実行し、`pipeline-gates.yml` が仕様・台帳・ブロッカーのPythonゲート3本を全PRで実行する。PR本文のゲート欄にはローカル測定値ではなく**Actionsのチェック名・結論・run URL**を記録する。レビューとマージの判断も同じくActionsのチェック状態（review対象HEAD SHAの check-runs）を根拠とし、レビュー時のローカル全件再実行は行わない。Actionsが赤い場合は失敗ジョブのログをrun URLから読んで原因を直し、pushする。詳細は `docs/ci-performance.md` の「PR検証のActions逃がし」節。`Mode-wide Simulator Verification` / `G0 gate` などmain統合時の大量検証の扱いは第13項（[`docs/agents/ai-experiments.md`](docs/agents/ai-experiments.md)）のまま変更しない。
+18. **PR検証はGitHub Actionsを主体とする**。実行条件と混雑時の対応は [CIの運用手順](docs/ci-performance.md) を参照。
+    - ローカルでは `cargo fmt --all -- --check`、`cargo clippy --locked --all-targets --all-features -- -D warnings` と変更対象のテストを実行する。統合テストは `cargo test --locked --test <ファイル名から.rsを除いた名前>`、ライブラリは `cargo test --locked --lib <フィルター>`。対象が実際に通ったことを確認する。0件は合格に含めない。
+    - プール数・MCTSダイジェスト変更時のみ `cargo test --test m6_verified_pool` と `cargo test --lib mcts::tests::sample_game_distribution_digest_is_stable` を追加する。通常はローカル全件再実行を求めない。
+    - PR本文にレビュー対象HEADのActionsチェック名・結論・run URLを記録する。Rustジョブは変更パスにより省略・限定される。レビュー・マージ時は同じSHAの必須チェック成功を確認し、失敗時はログを調べて修正・pushする。main統合時の大量検証は[第13項](docs/agents/ai-experiments.md)に従う。
 
 19. **カード実装供給・レビュー・作業単位の運用方針（Issue #530）**：詳細は [`docs/agents/operations-policy.md`](docs/agents/operations-policy.md) を参照。新規のカード実装 Issue・Kanban カードは仕組み単位の複数カードバッチを既定とし、**1枚だけの実装カードを新規に切らない**（即時適用）。補充・優先順位・復帰の決定スクリプト化と、仕様・テスト契約・CI を主役にするレビューへの移行は別セッションで実施する。移行が統合されるまでは現行の独立レビューとマージゲートを維持する。
 
 ## 役割別規約
 
+- Issue作成・PRの重複確認・競合解消・AI間の引き継ぎは [作業手順](docs/agents/ai-tasks.md) を参照。まず `python scripts/ai_tasks.py queue --summary` で件数を確認し、`queue --next check_overlap` や `queue --issue <Issue番号>` で候補を絞る。個別確認は `python scripts/ai_tasks.py review <PR番号>`。GitHub CLIなしでの手順も同文書に記載。
 - AI実験・大量試合運用（第10〜13項）：[`docs/agents/ai-experiments.md`](docs/agents/ai-experiments.md)
 - 独立レビュー・再レビュー（第14〜16項）：[`docs/agents/reviewer.md`](docs/agents/reviewer.md)
 - レーンBカード量産ワーカー最小規則：[`docs/agents/card-worker.md`](docs/agents/card-worker.md)

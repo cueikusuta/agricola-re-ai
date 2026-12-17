@@ -43,7 +43,9 @@
       "conditions": [
         {
           "predicate": "is_action_space",
-          "params": { "space_name": "fencing" }
+          "params": {
+            "space": "fencing"
+          }
         }
       ],
       "steps": [
@@ -65,7 +67,7 @@
         }
       ],
       "optional": false,
-      "frequency": "every_use",
+      "frequency": "per_use",
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
@@ -80,7 +82,8 @@
     "status": "bga_checked",
     "unresolved_fields": [],
     "test_case_ids": [
-      "B094-build-fences-wood-and-extra-worker"
+      "B094-build-fences-wood-and-extra-worker",
+      "B094-not-triggered"
     ],
     "checked_by": "AI source comparison vs BGA wiki",
     "checked_on": "2026-11-14",

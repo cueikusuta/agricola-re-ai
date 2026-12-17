@@ -28,6 +28,18 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Unofficial Compendium v4.1: exact English text ('Each time you take at least 4 building resources or 4 animals from an accumulation space, you also get 1 food.') and definitions of building resources (wood/clay/reed/stone) and animals (sheep/wild boar/cattle)"
+      },
+      {
+        "url": "https://en.doc.boardgamearena.com/Gamehelpagricola",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "BGA Agricola help: confirms D140 Loudmouth is on the weak banlist (3+)"
       }
     ]
   },
@@ -38,85 +50,28 @@
     "printed_points": 0,
     "alternative_cost_notes": null
   },
-  "effects": [
-    {
-      "trigger": "on_take_from_accumulation",
-      "conditions": [
-        {
-          "predicate": "accumulation_resource_count_at_least",
-          "params": {
-            "resource_category": "building_material",
-            "count": 4
-          }
-        }
-      ],
-      "steps": [
-        {
-          "operation": "gain_resource",
-          "target": "owner",
-          "params": {
-            "good": "food",
-            "amount": 1
-          }
-        }
-      ],
-      "optional": false,
-      "frequency": "every_use",
-      "duration": "permanent",
-      "snapshot": "after_event",
-      "order": 0,
-      "decision_owner": "none",
-      "notes": "When taking 4 or more building materials (wood, clay, reed, stone) from an accumulation space, gain 1 food."
-    },
-    {
-      "trigger": "on_take_from_accumulation",
-      "conditions": [
-        {
-          "predicate": "accumulation_resource_count_at_least",
-          "params": {
-            "resource_category": "livestock",
-            "count": 4
-          }
-        }
-      ],
-      "steps": [
-        {
-          "operation": "gain_resource",
-          "target": "owner",
-          "params": {
-            "good": "food",
-            "amount": 1
-          }
-        }
-      ],
-      "optional": false,
-      "frequency": "every_use",
-      "duration": "permanent",
-      "snapshot": "after_event",
-      "order": 1,
-      "decision_owner": "none",
-      "notes": "When taking 4 or more livestock (sheep, boar, cattle) from an accumulation space, gain 1 food."
-    }
-  ],
+  "effects": null,
   "post_play": {
-    "destination": "played_area"
+    "destination": "played_area",
+    "notes": "Occupation stays in play area"
   },
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects[0].conditions: accumulation_resource_count_at_least predicate with resource_category needs formalization",
-      "effects[0].trigger: on_take_from_accumulation needs to be in vocabulary and distinguish from on_action_use",
-      "effects[0].steps: whether this triggers once per action or per resource type taken"
+      "vocabulary_gap: trigger after_take_from_accumulation (proposed V01, snapshot=before_event) is not yet registered/implemented in core vocabulary/engine",
+      "vocabulary_gap: category-aggregated taken-amount predicate (building_resources = wood+clay+reed+stone >= 4 OR animals = sheep+boar+cattle >= 4 from an accumulation space) is not yet registered/implemented in core vocabulary/engine (V02/V03)",
+      "rule_edge_case: single-trigger vs double-trigger if a single accumulation space ever provides both >=4 building resources and >=4 animals simultaneously (via card-placed goods), and whether non-worker card effects that take goods from an accumulation space trigger Loudmouth"
     ],
     "test_case_ids": [
       "D140-take-4-wood",
       "D140-take-4-sheep",
       "D140-take-3-wood",
-      "D140-take-mixed"
+      "D140-take-mixed",
+      "D140-take-4-food-no-effect"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "implemented",
-    "notes": "Cost 0, no prereqs, 0 VP. Effect: When taking 4+ building materials OR 4+ livestock from an accumulation space, gain 1 food. Weak ban. Effect formalization needs resolution."
+    "checked_on": "2026-12-14",
+    "implementation_status": "not_started",
+    "notes": "Occupation. Cost 0, no prereqs, 0 VP, weak ban. Resolved semantics (2026-12-14): Mandatory (optional=false, decision_owner=none), permanent, frequency=every_use. Each time the owner takes >=4 building resources (wood, clay, reed, stone; excludes food/grain/vegetable) OR >=4 animals (sheep, boar, cattle) from an accumulation space, gain 1 food. Removed non-standard placeholder trigger/predicate (on_take_from_accumulation / per_use / snapshot=after_event) and set effects=null pending V01/V02/V03 vocabulary and engine support."
   }
 }

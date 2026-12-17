@@ -153,6 +153,7 @@ fn dispatch_chapter_card(set: &CardSet, player: &mut Player, id: &str) {
     }
 
     let mut cards = agricola_re_ai::cards::CardState {
+        discarded: Default::default(),
         hands: vec![vec![id.to_owned()], vec![]],
         ..Default::default()
     };
@@ -369,7 +370,7 @@ fn b151_and_b160_player_count_guard_boundary() {
             .card_id(id)
             .unwrap_or_else(|| panic!("{id} must have a CardId"));
         for (players, expected) in [(2usize, false), (3, false), (4, true)] {
-            let pool = CardPool::new(&registry, players, true);
+            let pool = CardPool::new(&registry, players);
             assert_eq!(
                 pool.contains(card_id),
                 expected,

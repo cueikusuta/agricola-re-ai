@@ -6,7 +6,7 @@
 
 - **両カード種別の受け渡しは右回り（時計回り）固定**。表示上の1P→2P→3P→4P→1Pは内部seat 0→1→2→3→0を指す。2人・3人も同一循環。左回り・職業と小進歩の逆方向指定は本プロジェクトのパス式ドラフトで拒否する。
 - **ドラフト開始より前に初回スタートプレイヤーをランダムに選び、公開する**。抽選はドラフトseedから独立した乱数ストリームで公平に選び、同一seedなら再現する。ゲーム開始時の別のseedで再抽選しない。初期食料、手番、初期ログ、保存・再演に同じ席を引き継ぐ。
-- **時計回り（`1P→2P→3P→4P→1P`）はユーザー指定のプロジェクトルールであり、物理卓上の「左隣渡し」と同方向**。公式Appendix p.8の「左隣へ渡す（pass to the left）」は、時計回り手番順における次の手番のプレイヤーへ渡す意味であり、本プロジェクトの `Direction::Right`（`(seat + 1) % players`）と方向自体は一致する（`docs/rule-decisions.md` 2026-12-04 整理済み）。なお 7-7 のフェーズ順や 10-7 の時間切れ規定など未決事項は引き続き #155・`docs/rule-decisions.md` で管理し、推測固定しない。
+- **右回りはユーザー指定のプロジェクトルール**。公式Appendixの7-7左パス紹介例とは異なる。7-7の職業/小進歩のフェーズ順や10-7の同時ピック/時間切れなどは引き続き#155の未決定事項で、右回りの確定を理由に推測固定しない。
 - `DraftState` schema v2で従来v1の方向意味の保存データを無言で再解釈しない。ゲームセーブではドラフトで決めた`start_player`を`GameLog.initial_start_player_override`で復元する。**ドラフト由来のブラウザセーブ自体は観測履歴未保存のため引き続き拒否**（PR #195）。ここでの保存・再演とはエンジン層の検証を意味する。
 
 ## 1. 典拠と分類
@@ -32,7 +32,7 @@
 - `draft_7_7`: `phase=occupation` の7回選択完了後、`phase=minor` の7回。職業→小進歩・左回しは公式Appendix p.8のplay-agricola.com紹介例に沿うが、**本プロジェクトでの採用は#155の未決定事項**。逆順・同時進行を許す場合は別 `ruleset_id` とし、同一モード内で無言変更しない。公式付録のapp方式（職業＋小進歩を各ピックで同時選択）とも混同しない。
 - `draft_10_7_simultaneous`: `phase=both`、7ピック。プレイヤーは各ピックで職業1＋小進歩1をまとめて送る。束が移動するのは全プレイヤーのコミットが揃った後だけ。未入力・重複コミット・時間超過はエラー/明示再試行。AIの10秒制限は**職業・小進歩を選ぶ一回のピック単位**。
 - `choose_10_7`: 各人が自分の職業10中7、小進歩10中7を一括選択。選択順には戦略的効果なし。すべて確定してからゲームへ。3枚ずつの未選択カードは `discarded_private` として内部管理し、公開しない。
-- `packet_id` と `owner_seat` を区別し、各ラウンドでパケットが席順方向に1席移動する。 `direction_occupation`、`direction_minor` はプロジェクト採用値の **right/right**（`(seat + 1) % players`＝時計回り・次手番へ）に固定。2人戦でも明示記録。旧 left/right・left/left はドラフトschema v1の履歴であり、v2の既定として使わない。なお公式Appendix p.8の「左隣へ渡す（pass to the left）」は物理卓上では時計回り（次手番へ）を指し、方向としては本プロジェクトの `right/right` と一致する（列挙子名 `Direction::Right` はコード上の時計回り表現）。
+- `packet_id` と `owner_seat` を区別し、各ラウンドでパケットが席順方向に1席移動する。 `direction_occupation`、`direction_minor` はプロジェクト採用値の **right/right** に固定。2人戦でも明示記録。旧 left/right・left/left はドラフトschema v1の履歴であり、v2の既定として使わない。公式Appendix p.8の紹介例は left/left で、本プロジェクトの採用ルールとは異なる。
 - パス方向と初回スタートプレイヤーは確定済み。フェーズ順、開始プレイヤー基準のピック順（同時/順次）、2人戦・3人戦の方式別例外、ドラフト中の時間切れ方針は **open rule decision** として残す。7-7の未決フェーズ順はUIで明示指定する。
 
 ### 数量・保存不変条件
@@ -131,3 +131,22 @@
 - 10節の旧E2E条件「職業left・小進歩right」は**2026-11-08時点の履歴**であり、新しいルールの受け入れ記録ではない。最新E2Eはright/rightを要求し、ドラフト前に公開された初回プレイヤーがゲーム開始の`public.start_player`と一致することを検証する。
 - 旧API/構造体の`Direction::Right`が減算方向だった問題を修正し、今後は席番号が増える順序を時計回りとする。意味を変更したため、過去のv1ドラフト状態との機械的互換は保証しない。
 - 新ルールの試験はテスト用フィクスチャを使用可能。ただし4人の正式カードプール40+40は#105/#115が完了するまで受け入れ済みとしない。
+
+## 12. #676: 検証済み2人用プールでの対戦比較
+
+`paired_eval --cards verified --draft 10_7` は、ゲーム中の方策だけを比較する。両席のドラフト方策は `card_value` に固定する。1シードにつき1回、開始前に先手を決め、職業10枚と小進歩10枚を各席に配る。各巡で両方を1枚ずつ選び、全員の確定後に右回りで渡す。7巡で各席が7+7枚を確保し、両方の残り3枚ずつは非公開で除外する。同じ手札・先手の初期局面から、候補と基準をそれぞれ両席で測る。通常配布のまま比較する場合は `--draft` を省略する。
+
+```sh
+mkdir -p target/paired-107/shard-0
+cargo run --locked --bin paired_eval -- \
+  --players 2 --cards verified --draft 10_7 --draft-pick-budget-ms 10000 \
+  --seed-start 778 --block-start 0 --blocks 1 --candidate greedy --baseline random \
+  --opponent random --additional-action-space false --output target/paired-107/shard-0/matches.jsonl
+python3 scripts/paired_eval_stats.py --root target/paired-107 --players 2 \
+  --cards verified_basic_2p --draft 10_7 --seed-start 778 --blocks 1 \
+  --candidate greedy --baseline random --opponent random --output target/paired-107/report.json
+```
+
+- `--draft-pick-budget-ms` は1席の1巡分（職業＋小進歩）の選択期限。既定10,000ms、1〜60,000ms。対戦中の `--decision-budget-ms` とは別。選択が返った時点で期限を超えていた場合、返答を破棄し、本人の各提示束からIDの辞書順最小の1枚ずつを選ぶ。処理の強制中断や実時間上限を保証するものではない。
+- `draft_timeouts` は席・巡・期限のみを記録する。再演時は時計を参照せず、同じ提示束から代行選択を復元する。集計では同一ブロックの両陣営・両席でドラフト記録と初期局面ハッシュの一致を求め、時間切れをブロックごとに一度だけ数える。通常配布や異なる期限の結果とは混ぜない。
+- [Lookout 2016 基本ルール p.3](https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf#page=3) の人数適格・初期手札・先手と食料に従う。[公式付録 pp.8–9](https://lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf#page=8) の変則例と、[プロジェクト決定 #155](rule-decisions.md) の同時ドラフトを区別する。右回りと期限超過時の代行はプロジェクトの仕様で、後者は暫定。4人戦の正式な強さの計測や非パス式の10枚中7枚選択は対象外。

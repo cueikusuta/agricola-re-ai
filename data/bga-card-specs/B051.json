@@ -84,7 +84,7 @@
                 {
                   "op": "count",
                   "args": [
-                    "wild_boar"
+                    "boar"
                   ]
                 },
                 1
@@ -99,7 +99,7 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "Each time you use a brick (clay) accumulation space (Clay Pit, Hollow), gain food equal to the number of wild boars on your farm. Ledger card_text: 「レンガの累積スペースを使うたびに、農場に飼っている猪の数だけ食料を追加で得る。」 — plural accumulation spaces, so Hollow is included."
+      "notes": "Each time you use a brick (clay) accumulation space (Clay Pit, Hollow), gain food equal to the number of wild boars on your farm."
     }
   ],
   "post_play": {
@@ -117,7 +117,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "implemented",
-    "notes": "Cost 1 wood; playable only from round 7 onward. Each use of a brick (clay) accumulation space (clay_pit and hollow) grants food equal to the wild boar count. The 2026-12-06 batch adds hollow to the condition: the ledger card_text says 「レンガの累積スペースを使うたびに」 (plural), and the engine treats both Space::ClayPit and Space::Hollow as brick (clay) accumulation spaces (cf. B122/B144). bga_checked reflects the third-party BGA wiki comparison, not official Lookout verification."
+    "implementation_status": "tested",
+    "notes": "Cost 1 wood; playable only from round 7 onward. Each use of a brick (clay) accumulation space (clay_pit and hollow) grants food equal to the wild boar count. The ledger card_text names the brick accumulation spaces in the plural, so Hollow is included (spaces selector, cf. B122/B144 on current main). bga_checked reflects the third-party BGA wiki comparison, not official Lookout verification."
   }
 }

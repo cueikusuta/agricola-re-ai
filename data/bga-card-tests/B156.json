@@ -14,21 +14,22 @@
       "expected": {
         "clay_delta": 1
       },
-      "notes": "Using the Resource Market (「資材市場」): gain clay 1 or grain 1 (choosing clay)."
+      "notes": "Using the Resource Market: gain clay 1 or grain 1 (choosing clay)."
     },
     {
-      "id": "B156-grain-choice",
+      "id": "B156-choose-grain",
       "scope": "effect_only",
-      "setup": {},
+      "setup": {
+        "card_played": true
+      },
       "action": {
-        "play": "B156",
         "event": "use_resource_market",
         "choose": "grain"
       },
       "expected": {
-        "grain_delta": 1
-      },
-      "notes": "Using the Resource Market: gain clay 1 or grain 1 (choosing grain)."
+        "grain_delta": 1,
+        "clay_delta": 0
+      }
     },
     {
       "id": "B156-other-space-no-effect",
@@ -43,7 +44,7 @@
         "clay_delta": 0,
         "grain_delta": 0
       },
-      "notes": "Only the Resource Market triggers the bonus, not 小劇場 (Traveling Players)."
+      "notes": "Only the Resource Market triggers the bonus, not Traveling Players."
     }
   ]
 }

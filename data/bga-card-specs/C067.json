@@ -92,7 +92,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-13",
-    "implementation_status": "implemented",
+    "implementation_status": "tested",
     "notes": "At the start of each round that does not end with a harvest, if you have at least 1 sheep in a pasture, gain 1 grain."
   }
 }

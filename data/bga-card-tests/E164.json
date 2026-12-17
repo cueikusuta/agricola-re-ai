@@ -34,6 +34,18 @@
       "expected": {
         "sheep_delta": 0
       }
+    },
+    {
+      "id": "E164-non-plow-field-excluded",
+      "scope": "effect_only",
+      "setup": {},
+      "action": {
+        "gain_field_without_plowing": 1
+      },
+      "expected": {
+        "sheep_delta": 0
+      },
+      "notes": "Non-plow field acquisition (e.g. a card that counts as a field) does not trigger Mountain Plowman."
     }
   ]
 }

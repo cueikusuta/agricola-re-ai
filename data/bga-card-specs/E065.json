@@ -20,14 +20,20 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2688",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-14",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Agricola Revised Edition Unofficial Compendium v4.1 cross-check: Req No Occs., 1 grain for every 2 completed rounds"
       }
     ]
   },
@@ -59,7 +65,10 @@
               "op": "floor_div",
               "args": [
                 {
-                  "op": "round_number"
+                  "op": "custom",
+                  "args": [
+                    "completed_rounds"
+                  ]
                 },
                 2
               ]
@@ -70,10 +79,10 @@
       "optional": false,
       "frequency": "once_per_play",
       "duration": "instant",
-      "snapshot": "after_event",
+      "snapshot": "before_effect",
       "order": 0,
       "decision_owner": "none",
-      "notes": "On play, gain 1 grain per 2 completed rounds (floor(current_round / 2))."
+      "notes": "On play, immediately gain 1 grain for every 2 completed rounds: floor((current_round - 1) / 2). In Round 1-2 gain 0, Round 3-4 gain 1, Round 5-6 gain 2, ..., Round 13-14 gain 6."
     }
   ],
   "post_play": {
@@ -82,18 +91,19 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "operation uses 'round_number' expression - needs engine support for current round query",
-      "prerequisite '職業なし' = 0 occupations - using occupation_count with n=0",
-      "effect: '完了したラウンド2つごとに小麦1' - per 2 completed rounds, gain 1 grain"
+      "effects[0].steps[0].params.amount: count source 'completed_rounds' (= current_round - 1) is only a V02 vocabulary proposal in docs/bga-card-effect-vocabulary.md and lacks active vocabulary registration and engine support (rule semantics are settled: floor((current_round - 1) / 2), prerequisite occupation_count n=0 is in active vocabulary)"
     ],
     "test_case_ids": [
       "E065-round-1",
+      "E065-round-3",
       "E065-round-4",
-      "E065-round-7"
+      "E065-round-5",
+      "E065-round-7",
+      "E065-round-14"
     ],
-    "checked_by": "AI source comparison vs BGA wiki",
-    "checked_on": "2026-11-14",
+    "checked_by": "Lane-C Batch C2-8 primary source check",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "Third-party BGA wiki cross-check only; not official Lookout verification."
+    "notes": "Rule semantics settled against BGA wiki (?p=2688) and Compendium v4.1: prerequisite 0 occupations (occupation_count n=0), free cost, 0 VP, on play immediately gain floor((current_round - 1) / 2) grain. Fixed prior off-by-one error that used floor(current_round / 2). Kept needs_resolution fail-closed due to V02 'completed_rounds' vocabulary/engine blocker."
   }
 }

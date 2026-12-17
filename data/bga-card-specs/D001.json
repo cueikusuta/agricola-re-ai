@@ -28,6 +28,24 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Unofficial Compendium v4.1 D001 entry; confirmed Req 3 Fields in an L Shape, Cost 1W, optional immediate plow completing zigzag pattern"
+      },
+      {
+        "url": "http://playagricola.com/Agricola/Cards/index.php?id=9936",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "PlayAgricola card entry id=9936 cross-checking Cost=1W, VPs=0, Prereq=3 Fields in an L Shape, and optional plow wording"
+      },
+      {
+        "url": "https://zh.boardgamearena.com/bug?id=169917",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "BGA bug #169917 (closed Not a bug after reporter withdrew) raising 4-field L-shape subset edge case"
       }
     ]
   },
@@ -43,7 +61,7 @@
       {
         "predicate": "raw_text",
         "params": {
-          "text": "L字型の畑3: プレイ中の畑タイルがL字型（テトリスのSまたはZ）を形成する3つの畑があること"
+          "text": "L字型の畑3: プレイ中の畑タイルがL字型（テトリスのSまたはZの3マス部分＝Lトロミノ）を形成する3つの畑があること"
         }
       }
     ],
@@ -59,37 +77,39 @@
           "operation": "plow_field",
           "target": "board",
           "params": {
-            "amount": 1
+            "amount": 1,
+            "shape": "zigzag_s_z"
           },
-          "notes": "Plow exactly 1 field so that the farm fields form an L/Z (tetris S/Z) shape"
+          "notes": "Optionally plow 1 empty farmyard space so that it completes a 4-field zigzag (S/Z tetromino) pattern with an L-shaped 3-field group"
         }
       ],
-      "optional": false,
+      "optional": true,
       "frequency": "once_per_play",
       "duration": "instant",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "none"
+      "decision_owner": "owner"
     }
   ],
   "post_play": {
     "destination": "left_neighbor_hand",
-    "notes": "回る進歩: use once then pass to left neighbor"
+    "notes": "回る進歩: pass to left neighbor's hand after playing"
   },
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: zigzag/L-shape field-placement condition (テトリスS/Z形) needs precise geometry formalization",
-      "effects[0].steps: plow_field amount and adjacency/scope params for zigzag shape need definition",
-      "play.prerequisites: predicate uses raw_text; formal field-shape predicate not in vocabulary"
+      "play.prerequisites: uses raw_text; V11 farmyard geometry predicate for 3 fields forming an L-tromino (any of 4 rotations) is not registered in the core vocabulary",
+      "effects[0].steps: V11 geometry constraint for plow_field completing an S/Z tetromino ('zigzag' pattern, any of 4 rotations/reflections) is not registered in the core vocabulary",
+      "geometry_edge_case: whether the L-tromino prerequisite and resulting S/Z tetromino may be a subset of 4+ existing fields (with extra adjacent fields) or must be isolated is unverified in primary text (Compendium v4.1 clarification text and BGA bug #169917 lacked an explicit developer ruling)"
     ],
     "test_case_ids": [
       "D001-normal",
+      "D001-declined-plow",
       "D001-not-zigzag"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_by": "Lane-C Batch C2-2 primary source audit (Compendium v4.1 / PlayAgricola #9936 / BGA wiki / BGA bug #169917)",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "Cost 1 wood. Prereq: L-shaped 3 fields (テトリスS/Z). Effect: immediately plow 1 field in a zigzag shape; pass to left neighbor. Zigzag geometry needs formalization. [2026-12-05 人間判断A（旧t_0ed2a41c comment #2154）: C008 のみ PR #597 で実装・マージ済み。本カードは必要なエンジン能力が main に無いため後続カード t_aa4168b2 へ分割。]"
+    "notes": "Cost 1 wood, 0 VP, passes to left neighbor hand. Confirmed via Compendium v4.1, PlayAgricola #9936, and BGA wiki (?p=2920): requires 3 fields in an L-shape and allows optionally plowing 1 field to complete a zigzag (S/Z tetromino) pattern (fixed optional:false -> true, decision_owner:none -> owner). Kept needs_resolution pending V11 geometry predicates and subset-vs-isolated edge-case verification."
   }
 }

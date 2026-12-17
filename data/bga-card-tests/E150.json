@@ -17,6 +17,40 @@
         "printed_points": 0
       },
       "notes": "Verify occupation can be played for free with no prerequisites."
+    },
+    {
+      "id": "E150-stone-room-discount",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "house": "stone",
+        "stone": 3,
+        "reed": 2
+      },
+      "action": {
+        "build_room": 1
+      },
+      "expected": {
+        "rooms_delta": 1,
+        "stone_delta": -3,
+        "reed_delta": -2
+      },
+      "notes": "Each stone room costs 2 stone less (3 stone + 2 reed instead of 5 stone + 2 reed)"
+    },
+    {
+      "id": "E150-occupied-resource-market",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "resource_market_occupied_by": "other_player"
+      },
+      "action": {
+        "use_action_space": "resource_market"
+      },
+      "expected": {
+        "action_legal": true
+      },
+      "notes": "May use an action space providing both stone and another building resource (such as Resource Market) even if occupied by another player"
     }
   ]
 }

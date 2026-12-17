@@ -7,15 +7,29 @@
       "scope": "effect_only",
       "setup": {
         "card_played": true,
-        "wild_boar": 0,
+        "boar": 0,
         "current_round": 3
       },
       "action": {},
       "expected": {
-        "wild_boar_gained_round_4": 1,
-        "wild_boar_gained_round_5": 1
+        "boar_gained_round_4": 1,
+        "boar_gained_round_5": 1
+      }
+    },
+    {
+      "id": "B084-prereq-fail",
+      "scope": "legal_play",
+      "setup": {
+        "occupations": 2,
+        "reed": 1
       },
-      "notes": "Place 1 wild boar on each of the next 2 round spaces; gain it at the start of each round."
+      "action": {
+        "play": "B084"
+      },
+      "expected": {
+        "play_legal": false
+      },
+      "notes": "Prerequisite requires at least 3 occupations."
     }
   ]
 }

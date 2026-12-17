@@ -94,7 +94,7 @@
         "reed_paid": 2,
         "wood_paid_for_rooms": 0
       },
-      "notes": "The printed text says 「支払ってもよい」 (may pay), so the owner may also pay the standard clay5 reed2."
+      "notes": "The owner may also pay the standard clay5 reed2 instead of the substitute cost."
     }
   ]
 }

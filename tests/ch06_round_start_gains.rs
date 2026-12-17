@@ -248,33 +248,17 @@ fn c064_corn_schnapps_distillery_handler_integration() {
 }
 
 #[test]
-fn round_start_dispatch_integration_2_players() {
-    // Test that round-start dispatch works with 2 players (only eligible cards trigger)
+fn round_start_live_pool_keeps_b106_and_excludes_dormant_cards() {
     let registry = build_default_registry().expect("registry build failed");
-    let pool = CardPool::new(&registry, 2, true); // experimental_mode = true
-
-    // Create a 2-player game with the default pool
-    let mut game = Game::new(Config {
-        players: 2,
-        seed: 42,
-        additional_action_space_enabled: false,
-    });
-
-    // Get the card set from the pool
-    let card_set = card_set_from_pool(&registry, &pool);
-
-    // Add the 4 eligible cards to player 0's hand
-    for id in ["A090", "B097", "B106", "C064"] {
-        if let Some(card_def) = card_set.definition(id) {
-            game.cards.hands[0].push(card_def.id.clone());
+    for players in 2..=4 {
+        let pool = CardPool::new(&registry, players);
+        let cards = card_set_from_pool(&registry, &pool);
+        assert!(cards.definition("B106").is_some());
+        for id in ["A090", "A151", "A152", "B097", "B135", "C064"] {
+            assert!(registry.get_by_external(id).is_some());
+            assert!(cards.definition(id).is_none());
         }
     }
-
-    // Verify the cards are in hand
-    assert!(game.cards.hands[0].iter().any(|id| id == "A090"));
-    assert!(game.cards.hands[0].iter().any(|id| id == "B097"));
-    assert!(game.cards.hands[0].iter().any(|id| id == "B106"));
-    assert!(game.cards.hands[0].iter().any(|id| id == "C064"));
 }
 
 #[test]
@@ -291,6 +275,8 @@ fn round_start_trigger_data_structure() {
         revealed_round_cards: vec![],
         c066_take_food_instead: false,
         sow_detail: None,
+        worker_gain: None,
+        all_accumulated_animals_accommodated: false,
     };
 
     // These fields are used by the handlers:
@@ -367,6 +353,14 @@ fn b106_applies_food_gain_from_round_space_goods_only() {
 #[test]
 fn optional_round_start_effects_stay_dormant_no_pending_brick() {
     let mut game = ch06_game_2p(42);
+    // The dormant handlers are tested with explicit definitions, not a live
+    // deal or a weakened eligibility rule.
+    let defs = verified_round_start_cards();
+    let set = std::sync::Arc::make_mut(&mut game.card_set);
+    set.definitions.extend(
+        defs.into_iter()
+            .filter(|card| matches!(card.id.as_str(), "A090" | "B097" | "C064")),
+    );
     for id in ["A090", "B097", "C064"] {
         game.public.players[0].played_cards.push(id.to_string());
     }
