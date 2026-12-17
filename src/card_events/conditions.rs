@@ -983,6 +983,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AfterWorkerOptionalPayForFoodPerPersonAndGood { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
+        CardEffect::AfterOccupationPlayOptionalPayForFoodPerOccupation { .. } => false,
         CardEffect::OtherPlayerReactionCard { .. } => false,
         CardEffect::OnPlayGainPerRemainingRound { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::HardCluster6Card => false,
