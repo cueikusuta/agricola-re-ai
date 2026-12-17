@@ -2729,3 +2729,23 @@ E帯の職業4枚（`E152` / `E162` / `E164` / `E166`）について、Unofficia
 ## A016 踏み粘土：柵の支払いを所有者が選ぶ（#550）
 
 [印刷カードの画像](https://agricola.cloudfree.jp/wp-content/uploads/A016.jpg)は木材の代わりにレンガを使ってよいとし、[Lookout 2016年改訂版付録 p.7](https://lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf#page=7)では新しい柵を1本ずつ木材1で数える。したがって無料分・割引を先に反映し、残った柵の支払いを木だけ、レンガだけ、または混合から選べる。両方を合わせても足りなければ支払いも配置も行わない。既存の支払未指定の棋譜は従来どおり再演する。農場の再開発では追加の柵だけが対象で、改築本体は含めない（#1647と既存の実盤・評価回帰）。BGA実配布や対局の個別挙動は未確認。
+
+## 2026-12-06 90件一覧バッチ（B051/B068/B072/B074/B076/B078/B083/B084/B104/B156/B163/D015/E015）
+
+90件一覧のうち #424 が塞いでいた13枚について、#739 マージ後の `main` を再点検し、残存項目のみを反映した。以下は仕様JSONだけでは決まらない解釈の記録。`origin/main` の取り込み（2026-12-17）では、既に現在の `main` が取り込んだ同内容（B068/B072/B074/B076/B078/B083/B084 の `played_area` 化など）は現在の `main` を正とし、B084/B104 の動物名は現行語彙の `boar`（Issue #423 統一）に合わせて旧 `wild_boar` 表記は採用しない。
+
+1. **E015 釘入れかご — 木材累積スペースのカテゴリセレクタ**
+   - 台帳 `card_text`「木材の累積スペースを使うたびに」はスペース名を列挙しない。カテゴリセレクタ `any_wood_accumulation` を採用した。
+   - 根拠：`docs/bga-card-effect-vocabulary.md` のカテゴリセレクタ表（`any_wood_accumulation`）に加え、B017（森林鋤）が同一効果形を `spaces: [forest, copse, grove]` と列挙していること。ゲーム内に木材累積スペースはこの3つだけなので両表記は同値。
+   - 影響：E015 は未実装（`implementation_status: not_started`）なので Rust 変更なし。
+
+2. **B163 牧師 — プレイ後に条件を満たした時点での1度だけの発動**
+   - 台帳 `card_text`「部屋2つだけの家に住んでいるのが自分だけなら、木材3、レンガ2、葦1、石材1を得る（ただし一度だけ）。」にはプレイ時という発動条件がない。`on_play` + `once_per_play` は原文より狭い。
+   - 対応：`trigger: passive`、`frequency: once_per_game`、`snapshot: live_state` とし、「プレイ時すでに条件を満たしていれば即座に、そうでなければゲーム中に初めて満たした時点で1度だけ」解決する形にした。同型の前例は D087（`once_per_game` の継続効果）。
+   - 未対応部分：`only_owner_with_two_room_house` 述語（「部屋ちょうど2の家に住むのが自分だけ」）に対応するエンジン述語はまだない。B163 は `implementation_status: not_started` のままで、実装時に述語を追加する必要がある（本PRでは設計変更として実装しない）。
+
+3. **D015 レンガの柱 — 任意のコスト置換**
+   - 台帳 `card_text`「レンガの部屋を建設するたび、レンガ5葦2の代わりにレンガ2木材1葦1を支払ってもよい。」
+   - 対応：`trigger: when_buying`（支払い時の置換）、`optional: true`（「〜してもよい」）、`decision_owner: owner`。コスト式は語彙ドキュメントの `discount_cost` 拡張にある `scope: clay_room` + `cost_override`（V04提案表の `brick_room` は Issue #423 の統一で `clay_room` とする） で表現し、`standard_cost`（レンガ5+葦2）と置換後コスト（レンガ2+木材1+葦1）を併記した。従来の `good/amount` テーブル形は「レンガ5→2の割引」しか表せず、葦1→木材1の入れ替えを表現できなかった。
+   - 併用不可：語彙ドキュメントの `discount_cost` 拡張が D121 左官の `non_stacking_with` として本カードを名指ししているため `non_stacking_with: ["D121"]` を記録した。
+   - 影響：D015 は `main` に未実装（`implementation_status: not_started`）なので本PRでは Rust を触らない。
