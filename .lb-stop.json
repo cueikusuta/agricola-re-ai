@@ -1,0 +1,12 @@
+{
+  "stop_reason": "ops_issue",
+  "recommended_action": "archive_self",
+  "canonical_card": "",
+  "duplicate_prs": [
+    {
+      "repo": "cueikusuta/agricola-re-ai",
+      "number": 1846
+    }
+  ],
+  "summary": "B036 ガラスビン (Bottles) は既に実装済み。PR #1846 'Implement Bottles (B036) with family-sized payment' (branch astra/b036-family-cost-1839, 本カードと同一Issue #1839 由来) が 2026-12-17T13:45:45Z に main へマージ済み (commit 76ef9ded1 / 83463b6bf)。実装: src/cards/band_b.rs:30-40 CardEffect::PlayCostPerFamilyMember { goods: [(Clay,1),(Food,1)] }, MinorImprovement, 4点, PlayedArea。テスト: src/engine/grow_with_minor_regression_tests.rs:1489 'b036_counts_the_newborn_before_checking_and_charging_its_price' + data/bga-card-tests/B036.json (2p/4pコスト契約)。仕様: data/bga-card-specs/B036.json review.status=bga_checked, unresolved_fields=[], implementation_status=tested。台帳: B036 implementation_status=tested。PR #1846 のCI全チェック (cargo test/clippy/rustfmt/bga-spec-contract/Pipeline gates/browser) pass。完了条件 'B036がmainの仕組みで動き、テストが成功しPRが開かれること' は既に達成されており、再実装は重複コンフリクトを生むため本カードは重複として整理推奨。変更はコミットなし (作業ツリークリーン)。"
+}
