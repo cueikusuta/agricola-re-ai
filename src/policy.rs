@@ -891,6 +891,7 @@ fn card_priority(
                                 | CardEffect::Prerequisite { .. }
                                 | CardEffect::AdditionalPlayCostInRounds { .. } | CardEffect::PlayCostPerFamilyMember { .. }
                                 | CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
+                                | CardEffect::AfterImprovementGainAnimalIfMajor { .. }
                                 // t_45273004: conditional before/after-worker
                                 // gains are not simulated by the projection
                                 // (the round-card condition needs game state
