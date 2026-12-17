@@ -96,7 +96,83 @@ pub fn check_full(game: &Game) -> Result<(), String> {
 /// validator arbitrates. A `Pass` is never reachable from a post state that
 /// `check_full` rejects.
 pub fn check_incremental(post: &Game, pre: &Game) -> Verdict {
+    if pre.public.round == post.public.round && flail_passed_left(pre, post) {
+        return check_flail_placement(pre, post);
+    }
     check_incremental_impl(post, pre, PLAIN_MOVE)
+}
+
+// E003 passes to the next seat. A zero worker delta, possession alone
+// or the disappearance of a used space is not evidence of a return.
+fn flail_passed_left(pre: &Game, post: &Game) -> bool {
+    let actor = pre.public.active_player;
+    let holds = |game: &Game, seat: usize| {
+        game.cards
+            .hands
+            .get(seat)
+            .is_some_and(|h| h.iter().any(|id| id == "E003"))
+    };
+    let Some(left) =
+        crate::post_play_destination::left_neighbor_seat(actor, pre.public.players.len())
+    else {
+        return false;
+    };
+    holds(pre, actor)
+        && !holds(post, actor)
+        && !holds(pre, left)
+        && holds(post, left)
+        && pre.card_set.definition("E003").is_some_and(|card| {
+            card.effects
+                .contains(&crate::cards::CardEffect::OnPlayReturnWorkerFromSpace {
+                    space: crate::model::Space::GrainUtilization,
+                })
+        })
+}
+
+fn check_flail_placement(pre: &Game, post: &Game) -> Verdict {
+    use crate::model::Space;
+    use crate::worker_relocation::{retrieve_worker_mid_round, ReturnHomeSpacePolicy};
+
+    let actor = pre.public.active_player;
+    let Some(placement) = post.public.round_placement_history.records.last() else {
+        return Verdict::Fail("missing placement for Flail".into());
+    };
+    if placement.player != actor
+        || !matches!(
+            placement.space,
+            Space::MeetingPlace
+                | Space::MajorImprovement
+                | Space::FamilyGrowthWithRoom
+                | Space::ModestFamilyGrowth
+        )
+    {
+        return Verdict::Fail("invalid placement for Flail".into());
+    }
+
+    // Reproduce the return before running the ordinary one-placement
+    // checks. The retrieved space can still hold a different player's worker.
+    let mut returned = pre.search_clone();
+    if let Err(e) = retrieve_worker_mid_round(
+        &mut returned.public,
+        actor,
+        Space::GrainUtilization,
+        ReturnHomeSpacePolicy::VacateSpace,
+    ) {
+        return Verdict::Fail(e);
+    }
+    let mut expected = returned.search_clone();
+    expected.commit_worker_placement(actor, placement.space);
+    let (want, got) = (&expected.public, &post.public);
+    if want.workers_placed != got.workers_placed
+        || want.used != got.used
+        || want.used_by_player != got.used_by_player
+        || want.space_occupants != got.space_occupants
+        || want.space_occupant_owner != got.space_occupant_owner
+        || want.round_placement_history != got.round_placement_history
+    {
+        return Verdict::Fail("Flail worker return and placement disagree".into());
+    }
+    check_incremental_impl(post, &returned, PLAIN_MOVE)
 }
 
 /// Incremental validation for the completion segment of a resumed work
