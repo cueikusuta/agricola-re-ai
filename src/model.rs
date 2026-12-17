@@ -4198,6 +4198,8 @@ impl Game {
                         resume,
                         completion,
                         matches!(room_source, RoomEventSource::GrainSequenceBeforeHarvest),
+                        pending.is_stock_protector_offer()
+                            && matches!(&resolution, PendingResolution::Custom { payload } if payload["confirmed"] == true),
                     ) {
                         Err(err) => {
                             // Restore all state on error
@@ -4235,6 +4237,7 @@ impl Game {
         resume: crate::pending::PostWorkResume,
         completion: crate::pending::WorkCompletion,
         stop_before_harvest: bool,
+        keep_fencing_actor: bool,
     ) -> Result<Transition, String> {
         // The paused space must still be legal at resume time: a stale save (or
         // a tampered one) must not smuggle a space that is no longer revealed /
@@ -4959,6 +4962,36 @@ impl Game {
             return Ok(Transition::Completed);
         }
 
+        if resume.step != crate::pending::ChainStep::FinishPlacement
+            && !will_harvest
+            && next.pending.is_none()
+        {
+            if let Some(mut offer) = next.stock_protector_offer(player, space, true) {
+                offer.id = next.next_decision_id;
+                next.next_decision_id = offer.id.checked_add(1).ok_or("decision ID overflow")?;
+                return self.commit_second_pause(
+                    next,
+                    &offer,
+                    player,
+                    crate::pending::ChainStep::FinishPlacement,
+                    &completion,
+                );
+            }
+        }
+        if keep_fencing_actor {
+            if will_harvest || next.pending.is_some() {
+                return Err("cannot continue this fencing turn".into());
+            }
+            next.public.active_player = player;
+            next.free_actions_this_turn = 0;
+            next.card_uses_turn.clear();
+            if next.legal_spaces().is_empty() {
+                return Err("there is no legal placement for your remaining person".into());
+            }
+            crate::validation::check_stock_protector_followup(&next, self, resume.space_applied)?;
+            *self = next;
+            return Ok(Transition::Completed);
+        }
         // Feeding/breeding plans from the original action (or generated now)
         let policy = crate::harvest::SimpleHarvestDetails;
         let harvest_plans = if will_harvest {
@@ -5233,10 +5266,7 @@ impl Game {
     ) -> Result<(), String> {
         use crate::field_sow_occ_ops::{settle_field_gains, FieldGainSource};
         self.apply_pending_resolution(pending, resolution)?;
-        self.dispatch_wood_room_build_rewards(
-            pending.player,
-            &previous.public.players[pending.player],
-        )?;
+        self.dispatch_room_build_rewards(pending.player, &previous.public.players[pending.player])?;
         let mut chosen = Vec::new();
         let source = match (&pending.kind, resolution) {
             (
@@ -5460,6 +5490,31 @@ impl Game {
                 )
             }
             (PendingKind::Custom { .. }, PendingResolution::Custom { payload }) => {
+                if pending.is_stock_protector_offer() {
+                    let crate::pending::Continuation::PostWork {
+                        player,
+                        completion,
+                        resume,
+                    } = &pending.continuation
+                    else {
+                        return Err("B094 requires a real fencing work action".into());
+                    };
+                    if *player != pending.player
+                        || completion.action.space != Space::Fencing
+                        || resume.step != crate::pending::ChainStep::FinishPlacement
+                        || self
+                            .stock_protector_offer(*player, Space::Fencing, resume.space_applied)
+                            .is_none()
+                        || payload
+                            .get("confirmed")
+                            .and_then(serde_json::Value::as_bool)
+                            .is_none()
+                    {
+                        return Err("invalid fencing follow-up".into());
+                    }
+                    return Ok(());
+                }
+
                 if let Some((cost, options)) = pending.b166_purchase() {
                     let choice = payload
                         .get("option")
