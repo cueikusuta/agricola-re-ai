@@ -1144,6 +1144,29 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        CardDefinition {
+            use_limit: None,
+            id: "C149".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OtherPlayerInterruptCard {
+                kind: crate::other_player_interrupt_t3_ops::OtherPlayerInterruptCardKind::C149MaterialRecycler,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "C151".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OtherPlayerInterruptCard {
+                kind: crate::other_player_interrupt_t3_ops::OtherPlayerInterruptCardKind::C151SowInstructor,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+
     ];
     // C129 二人目の配偶者 (Second Spouse) is registered by
     // `verified_multiplayer_passive_cards` (src/cards/presets.rs, #948): the
