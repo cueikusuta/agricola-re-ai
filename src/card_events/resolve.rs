@@ -994,7 +994,8 @@ pub(super) fn resolve_effect(
         // AfterAnyWorkerGain / AfterAnyWorkerOthersGain are handled in
         // dispatch_after_worker_any_player, not the generic phase scan.
         // HarvestStartGainIfFields is handled in dispatch_harvest_field via the generic scan.
-        CardEffect::AfterAnyWorkerGain { .. }
+        CardEffect::BeforeWorkerGainIfAccumulatedWood { .. }
+        | CardEffect::AfterAnyWorkerGain { .. }
         | CardEffect::AfterAnyWorkerPigMarketGain { .. }
         | CardEffect::AfterAnyWorkerOthersGain { .. }
         | CardEffect::AfterOtherPlayerFifthPersonGain { .. }
