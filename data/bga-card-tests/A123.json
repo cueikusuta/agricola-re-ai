@@ -3,42 +3,231 @@
   "card_id": "A123",
   "cases": [
     {
-      "id": "A123-room-clay",
+      "id": "A123-normal",
       "scope": "effect_only",
       "setup": {
-        "house": "clay",
-        "clay": 3,
+        "room_cost": {
+          "clay": 5,
+          "reed": 2
+        },
+        "clay": 5,
         "wood": 1,
         "reed": 2
       },
       "action": {
         "build_rooms": 1,
-        "use_card": true
+        "substitute_rooms": [
+          0
+        ]
       },
       "expected": {
-        "clay_delta": -3,
-        "wood_delta": -1,
-        "reed_delta": -2
+        "clay_spent": 3,
+        "wood_spent": 1,
+        "reed_spent": 2
+      },
+      "notes": "The owner may choose wood even with enough clay."
+    },
+    {
+      "id": "A123-once-per-room",
+      "scope": "effect_only",
+      "setup": {
+        "room_cost": {
+          "stone": 5,
+          "reed": 2
+        },
+        "stone": 6,
+        "wood": 2,
+        "reed": 4
+      },
+      "action": {
+        "build_rooms": 2,
+        "substitute_rooms": [
+          0,
+          1
+        ]
+      },
+      "expected": {
+        "stone_spent": 6,
+        "wood_spent": 2,
+        "reed_spent": 4
       }
     },
     {
-      "id": "A123-renovate-stone",
+      "id": "A123-one-room-only",
       "scope": "effect_only",
       "setup": {
-        "house": "clay",
-        "rooms": 3,
-        "stone": 1,
+        "room_cost": {
+          "clay": 5,
+          "reed": 2
+        },
+        "clay": 10,
+        "wood": 2,
+        "reed": 4
+      },
+      "action": {
+        "build_rooms": 2,
+        "substitute_rooms": [
+          1
+        ]
+      },
+      "expected": {
+        "clay_spent": 8,
+        "wood_spent": 1,
+        "reed_spent": 4
+      }
+    },
+    {
+      "id": "A123-no-double-in-one-room",
+      "scope": "effect_only",
+      "setup": {
+        "room_cost": {
+          "clay": 5,
+          "reed": 2
+        },
+        "wood": 2,
+        "clay": 5,
+        "reed": 2
+      },
+      "action": {
+        "build_rooms": 1,
+        "substitute_rooms": [
+          0,
+          0
+        ]
+      },
+      "expected": {
+        "payment_allowed": false,
+        "supply_unchanged": true
+      }
+    },
+    {
+      "id": "A123-renovate-to-clay",
+      "scope": "effect_only",
+      "setup": {
+        "renovation_cost": {
+          "clay": 2,
+          "reed": 1
+        },
+        "clay": 0,
         "wood": 1,
         "reed": 1
       },
       "action": {
-        "renovate": true,
-        "use_card": true
+        "renovate_to": "clay",
+        "substitutions": 1
       },
       "expected": {
-        "stone_delta": -1,
-        "wood_delta": -1,
-        "reed_delta": -1
+        "clay_spent": 0,
+        "wood_spent": 1,
+        "reed_spent": 1
+      }
+    },
+    {
+      "id": "A123-renovate-to-stone",
+      "scope": "effect_only",
+      "setup": {
+        "renovation_cost": {
+          "stone": 4,
+          "reed": 1
+        },
+        "stone": 4,
+        "wood": 2,
+        "reed": 1
+      },
+      "action": {
+        "renovate_to": "stone",
+        "substitutions": 1
+      },
+      "expected": {
+        "stone_spent": 2,
+        "wood_spent": 1,
+        "reed_spent": 1
+      }
+    },
+    {
+      "id": "A123-no-double-renovation",
+      "scope": "effect_only",
+      "setup": {
+        "renovation_cost": {
+          "stone": 4,
+          "reed": 1
+        },
+        "stone": 4,
+        "wood": 2,
+        "reed": 1
+      },
+      "action": {
+        "renovate_to": "stone",
+        "substitutions": 2
+      },
+      "expected": {
+        "payment_allowed": false,
+        "supply_unchanged": true
+      }
+    },
+    {
+      "id": "A123-needs-two",
+      "scope": "effect_only",
+      "setup": {
+        "renovation_cost": {
+          "clay": 1,
+          "reed": 1
+        },
+        "clay": 1,
+        "wood": 1,
+        "reed": 1
+      },
+      "action": {
+        "renovate_to": "clay",
+        "substitutions": 1
+      },
+      "expected": {
+        "payment_allowed": false,
+        "supply_unchanged": true
+      }
+    },
+    {
+      "id": "A123-no-wooden-room",
+      "scope": "effect_only",
+      "setup": {
+        "room_cost": {
+          "wood": 5,
+          "reed": 2
+        },
+        "wood": 5,
+        "reed": 2
+      },
+      "action": {
+        "build_rooms": 1,
+        "substitute_rooms": [
+          0
+        ]
+      },
+      "expected": {
+        "payment_allowed": false,
+        "supply_unchanged": true
+      }
+    },
+    {
+      "id": "A123-decline",
+      "scope": "effect_only",
+      "setup": {
+        "room_cost": {
+          "stone": 5,
+          "reed": 2
+        },
+        "stone": 5,
+        "wood": 1,
+        "reed": 2
+      },
+      "action": {
+        "build_rooms": 1,
+        "substitute_rooms": []
+      },
+      "expected": {
+        "stone_spent": 5,
+        "wood_spent": 0,
+        "reed_spent": 2
       }
     }
   ]
