@@ -325,6 +325,69 @@ pub(super) fn handle_after_worker_optional_buy_animal_from_table(
     Ok(EffectResult::Pending(decision))
 }
 
+/// Legal ways to use the acquired animal, in farm/card order, followed by
+/// immediate cooking. Never display a payment that can only discard it.
+pub(super) fn fixed_animal_purchase_options(
+    player: &Player,
+    animal: Animal,
+    food_cost: u32,
+    cards: &CardSet,
+) -> Vec<crate::engine::AnimalPlan> {
+    use crate::engine::{AnimalPlan, CardAnimalMove};
+    let mut after_payment = player.clone();
+    if after_payment.supply.pay(Good::Food, food_cost).is_err() {
+        return Vec::new();
+    }
+    let empty = AnimalPlan::discard_all(animal, 0);
+    let mut plans = vec![AnimalPlan {
+        pet: true,
+        ..empty.clone()
+    }];
+    plans.extend(
+        player
+            .pastures
+            .iter()
+            .filter(|pasture| pasture.quantity < player.pasture_capacity(pasture))
+            .map(|p| AnimalPlan {
+                to_pastures: vec![(p.id, 1)],
+                ..empty.clone()
+            }),
+    );
+    plans.extend(
+        player
+            .farm
+            .iter()
+            .enumerate()
+            .filter(|(_, cell)| cell.stable)
+            .map(|(cell, _)| AnimalPlan {
+                to_stables: vec![cell],
+                ..empty.clone()
+            }),
+    );
+    plans.extend(
+        player
+            .card_animal_holdings
+            .iter()
+            .map(|holding| AnimalPlan {
+                to_cards: vec![CardAnimalMove {
+                    card_id: holding.card_id.clone(),
+                    quantity: 1,
+                }],
+                ..empty.clone()
+            }),
+    );
+    if crate::future_delivery_ops::cook_value_for_player(player, animal)
+        .is_some_and(|food| after_payment.supply.food.checked_add(food).is_some())
+    {
+        plans.push(AnimalPlan { cook: 1, ..empty });
+    }
+    plans.retain(|plan| {
+        crate::engine::place_animals(&mut after_payment.clone(), plan, 1, &cards.definitions)
+            .is_ok()
+    });
+    plans
+}
+
 pub(super) fn handle_after_animal_market_optional_buy_same_animal(
     ctx: &mut DispatchContext<'_>,
     card_id: &str,

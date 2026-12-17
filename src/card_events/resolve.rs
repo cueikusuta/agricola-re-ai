@@ -433,6 +433,36 @@ pub(super) fn resolve_effect(
             *bonus_point_delta,
         )?,
         CardEffect::OnAnyPlayerBuildingResourceConverterPlayed => EffectResult::Resolved,
+        CardEffect::AfterWorkerOptionalBuySpecificAnimal {
+            space,
+            animal,
+            food_cost,
+        } => {
+            let options = worker::fixed_animal_purchase_options(
+                ctx.player,
+                *animal,
+                *food_cost,
+                ctx.card_set,
+            );
+            if trigger_data.space != Some(*space) || options.is_empty() {
+                EffectResult::Resolved
+            } else {
+                let payload = serde_json::json!({
+                    "type": "b166_cattle_purchase", "cost": food_cost, "options": options,
+                });
+                let kind = PendingKind::Custom {
+                    source_card: card_id.to_owned(),
+                    payload: payload.clone(),
+                };
+                EffectResult::Pending(PendingDecision::new(
+                    0,
+                    ctx.card_owner,
+                    kind,
+                    String::new(),
+                    payload,
+                ))
+            }
+        }
         CardEffect::AfterWorkerOptionalBuyAnimalFromTable {
             space,
             sheep_food,
@@ -1025,6 +1055,8 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterAnyWorkerPigMarketGain { .. }
         | CardEffect::AfterAnyWorkerOthersGain { .. }
         | CardEffect::AfterOtherPlayerFifthPersonGain { .. }
+        | CardEffect::AfterRoomBuildPerRoomFoodPoints { .. }
+        | CardEffect::StockProtectorFencing { .. }
         | CardEffect::AfterAnyWoodRoomBuildGain { .. }
         | CardEffect::AfterOtherPlayerRenovationGain { .. }
         | CardEffect::AfterOtherPlayerWorkerGain { .. }
@@ -1634,7 +1666,8 @@ pub(super) fn resolve_effect(
                 trigger_data,
             )?
         }
-        CardEffect::AfterImprovementGainAnimalIfMajor { .. } => EffectResult::Resolved,
+        CardEffect::AfterImprovementGainAnimalIfMajor { .. }
+        | CardEffect::AfterBakeBreadGainIfAnimal { .. } => EffectResult::Resolved,
         CardEffect::AfterAnyImprovementPlaceOnCard { good, amount, .. } => {
             handle_after_any_improvement_place_on_card(
                 ctx,

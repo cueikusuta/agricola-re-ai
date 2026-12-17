@@ -2237,18 +2237,26 @@ pub enum CardEffect {
         spaces: Vec<Space>,
         goods: Vec<(Good, u32)>,
     },
-    /// E057 チーズフォンデュ (Cheese Fondue): each time the owner takes a Bake
-    /// Bread action that converts at least 1 grain into bread (BGA bug #76854:
-    /// converting 0 grain is not a Bake Bread action), gain `amount` of `good`
-    /// while the owner keeps at least one `animal`. One instance per animal
-    /// (printed: +1 food for sheep, +1 food for cattle), so one qualifying
-    /// animal never multiplies and both stack to +2 food per bake action.
-    /// Appended at the enum tail so existing serde variants, saved-game bytes
-    /// and `CardSet::content_hash` stay byte-identical.
-    AfterBakeBreadGainIfOwnsAnimal {
+    /// On a completed Bake Bread action, gain food if the owner keeps this animal.
+    AfterBakeBreadGainIfAnimal {
         animal: Animal,
-        good: Good,
         amount: u32,
+    },
+    /// Food and points for each room the owner builds in this material.
+    AfterRoomBuildPerRoomFoodPoints {
+        house: House,
+        food: u32,
+        points: u32,
+    },
+    /// Optional purchase of this one livestock species after using this space.
+    AfterWorkerOptionalBuySpecificAnimal {
+        space: Space,
+        animal: Animal,
+        food_cost: u32,
+    },
+    /// B094: wood before the Fencing space, then optionally keep this turn.
+    StockProtectorFencing {
+        wood: u32,
     },
 }
 
@@ -2648,6 +2656,10 @@ impl CardEffect {
             CardEffect::Passive { .. } => "passive",
             CardEffect::AfterClayConstructionGain { .. } => "after_clay_construction_gain",
             CardEffect::AfterRoomBuildGain { .. } => "after_room_build_gain",
+            CardEffect::StockProtectorFencing { .. } => "stock_protector_fencing",
+            CardEffect::AfterRoomBuildPerRoomFoodPoints { .. } => {
+                "after_room_build_per_room_food_points"
+            }
             CardEffect::AfterRenovationInRounds { .. } => "after_renovation_in_rounds",
             CardEffect::OnPlayGainInRounds { .. } => "on_play_gain_in_rounds",
             CardEffect::StartRoundGainInRounds { .. } => "start_round_gain_in_rounds",
@@ -2733,6 +2745,9 @@ impl CardEffect {
             CardEffect::AfterWorkerGainAnimal { .. } => "after_worker_gain_animal",
             CardEffect::AfterWorkerSpendPlowField { .. } => "after_worker_spend_plow_field",
             CardEffect::AfterWorkerScheduleFood { .. } => "after_worker_schedule_food",
+            CardEffect::AfterWorkerOptionalBuySpecificAnimal { .. } => {
+                "after_worker_optional_buy_specific_animal"
+            }
             CardEffect::AfterWorkerOptionalBuyAnimalFromTable { .. } => {
                 "after_worker_optional_buy_animal_from_table"
             }
@@ -2988,9 +3003,7 @@ impl CardEffect {
             CardEffect::AfterBakeBreadOptionalExchange { .. } => {
                 "after_bake_bread_optional_exchange"
             }
-            CardEffect::AfterBakeBreadGainIfOwnsAnimal { .. } => {
-                "after_bake_bread_gain_if_owns_animal"
-            }
+            CardEffect::AfterBakeBreadGainIfAnimal { .. } => "after_bake_bread_gain_if_animal",
             CardEffect::WorkPhaseStartGain { .. } => "work_phase_start_gain",
             CardEffect::WorkPhaseStartGainPointsIfResources { .. } => {
                 "work_phase_start_gain_points_if_resources"
@@ -4103,6 +4116,7 @@ impl CardSet {
                         CardEffect::OnPlayGain { amount, .. }
                         | CardEffect::AfterWorkerGain { amount, .. }
                         | CardEffect::AfterImprovementGainAnimalIfMajor { amount, .. }
+                        | CardEffect::AfterBakeBreadGainIfAnimal { amount, .. }
                         | CardEffect::OnPlayGainAnimal { amount, .. }
                         | CardEffect::AfterWorkerGainAnimal { amount, .. }
                         | CardEffect::AfterWorkerSpendPlowField { amount, .. }
@@ -4114,6 +4128,9 @@ impl CardSet {
                             give_amount: amount,
                             ..
                         } => *amount,
+                        CardEffect::AfterWorkerOptionalBuySpecificAnimal { food_cost, .. } => {
+                            *food_cost
+                        }
                         CardEffect::EndGameBonus { .. }
                         | CardEffect::Prerequisite { .. }
                         | CardEffect::Passive { .. }
@@ -4186,7 +4203,9 @@ impl CardSet {
                             amount, ..
                         }
                         | CardEffect::AfterClayConstructionGain { amount, .. }
+                        | CardEffect::AfterRoomBuildPerRoomFoodPoints { food: amount, .. }
                         | CardEffect::AfterRoomBuildGain { amount, .. }
+                        | CardEffect::StockProtectorFencing { wood: amount }
                         | CardEffect::AfterHarvestBakeGain { amount }
                         | CardEffect::OnPlayGainPerCount { amount, .. }
                         | CardEffect::OnPlayGainIfHarvestsEqualOccupations { amount, .. }
@@ -4446,7 +4465,6 @@ impl CardSet {
                         CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction {
                             ..
                         } => 1,
-                        CardEffect::AfterBakeBreadGainIfOwnsAnimal { amount, .. } => *amount,
                         CardEffect::HarvestFeedingGain { amount, .. }
                         | CardEffect::AfterRoomBuildPlaceOnRoundSpaces { amount, .. }
                         | CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { amount, .. }
@@ -7619,7 +7637,7 @@ pub fn start_round_rewards(set: &CardSet, player: &mut Player) -> Result<(), Str
 /// Read pre-harvest state, before any crops are removed. Shared by
 /// C106 じゃがいも収穫者 and B132 地主 (`vegetable_taken_from_field`).
 pub fn vegetable_yield(player: &Player) -> u32 {
-    player
+    let farm_fields = player
         .farm
         .iter()
         .filter(|cell| {
@@ -7631,7 +7649,16 @@ pub fn vegetable_yield(player: &Player) -> u32 {
                 }
             )
         })
-        .count() as u32
+        .count();
+    let card_fields = player
+        .card_fields
+        .iter()
+        .flat_map(|field| field.slots.iter().flatten())
+        .filter(|planting| {
+            planting.crop == crate::card_field::CardFieldCrop::Vegetable && planting.remaining > 0
+        })
+        .count();
+    (farm_fields + card_fields) as u32
 }
 
 /// Grain fields the field phase is about to harvest: fields planted with
