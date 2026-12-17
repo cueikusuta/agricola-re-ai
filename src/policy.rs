@@ -3,6 +3,7 @@ use crate::decision_budget::{DecisionBudget, DecisionBudgetSpec, DecisionOutcome
 use crate::engine::{Action, AnimalPlan, BakeAllocation, Detail, Plant};
 use crate::harvest::{HarvestDetailPolicy, SimpleHarvestDetails};
 use crate::model::*;
+use crate::pending::{PendingKind, PendingResolution, Transition};
 use rand::{seq::SliceRandom, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 use std::time::Instant;
@@ -2123,8 +2124,45 @@ pub fn play_to_end_with_budget(
         )?;
         on_decision(outcome);
         let chosen = action.space;
-        game.apply_with_harvest_policy(action, harvest_policy)
+        // Use apply_with_plans to support card-effect interrupts (e.g., PlowFields from B091).
+        // Handle Transition::Paused for PlowFields by auto-resolving with the first valid site(s).
+        let mut transition = game
+            .apply_with_plans(action, None, None, harvest_policy)
             .map_err(|e| format!("policy action {:?} failed: {}", chosen, e))?;
+        loop {
+            match transition {
+                Transition::Completed => break,
+                Transition::Paused(pending) => {
+                    match &pending.kind {
+                        PendingKind::PlowFields {
+                            valid_sites,
+                            amount,
+                            cost,
+                            ..
+                        } => {
+                            // Auto-resolve: pick the first `amount` valid sites, or decline if optional (empty valid_sites or no cost).
+                            // For optional effects with cost, decline if we can't afford the cost.
+                            let site_indices = if valid_sites.len() >= *amount as usize {
+                                valid_sites[..*amount as usize].to_vec()
+                            } else {
+                                vec![]
+                            };
+                            // If there's a cost and we're declining (empty site_indices), that's fine.
+                            // If there's a cost and we have sites, the resolution will handle payment.
+                            transition = game
+                                .resolve_pending_and_resume(PendingResolution::PlowFields { site_indices })
+                                .map_err(|e| format!("resolve PlowFields pending: {}", e))?;
+                        }
+                        other => {
+                            return Err(format!(
+                                "policy encountered unexpected pending decision: {:?}",
+                                other
+                            ));
+                        }
+                    }
+                }
+            }
+        }
     }
     if game.public.finished {
         Ok(())
