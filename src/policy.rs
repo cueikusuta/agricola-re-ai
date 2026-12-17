@@ -2223,7 +2223,29 @@ pub(crate) fn apply_policy_action(
             .iter()
             .any(|id| id == "E122")
         {
-            return game.apply_with_harvest_policy(action, harvest_policy);
+            match game.apply_with_harvest_policy(action.clone(), harvest_policy) {
+                Ok(()) => return Ok(()),
+                Err(error) if !error.contains("action paused on a pending decision") => {
+                    return Err(error);
+                }
+                Err(_) => {}
+            }
+            // A card effect interrupted the action and the strict one-shot
+            // apply path cannot pause. Retry from a clone and resolve each
+            // interrupt with the headless default before committing.
+            let mut next = game.clone();
+            let mut step = next.apply_with_plans(action, None, None, harvest_policy)?;
+            for _ in 0..DEFAULT_EVENT_BUDGET {
+                let Transition::Paused(ref decision) = step else {
+                    *game = next;
+                    return Ok(());
+                };
+                let answer = decision
+                    .headless_default_resolution()
+                    .ok_or("policy action needs a player decision")?;
+                step = next.resolve_pending_and_resume(answer)?;
+            }
+            return Err("policy action did not converge".into());
         }
         let mut first = game.clone();
         let original_error = match first.apply_with_harvest_policy(action.clone(), harvest_policy) {
