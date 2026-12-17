@@ -801,7 +801,8 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::OnPlayGainPerRemainingRound { .. } => {
                     EventKind::CardPlayed
                 }
-                crate::cards::CardEffect::OtherPlayerReactionCard { .. } => {
+                crate::cards::CardEffect::OtherPlayerReactionCard { .. }
+                | crate::cards::CardEffect::OtherPlayerInterruptCard { .. } => {
                     EventKind::WorkerPlaced
                 }
                 crate::cards::CardEffect::AfterOccupationPlayOrderReward { .. } => {
@@ -820,6 +821,9 @@ impl CardRegistryBuilder {
                 }
                 crate::cards::CardEffect::HarvestFieldOptionalAddCrop { .. }
                 | crate::cards::CardEffect::HarvestFieldBonusExchange { .. } => EventKind::Harvest,
+                crate::cards::CardEffect::AfterOccupationPlayOptionalPayForFoodPerOccupation {
+                    ..
+                } => EventKind::CardPlayed,
                 crate::cards::CardEffect::SkipNextHarvest
                 | crate::cards::CardEffect::SowYieldDelta { .. } => EventKind::CardPlayed,
                 crate::cards::CardEffect::ReplantLastCropAfterHarvest
@@ -942,6 +946,9 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::HarvestFinalBonusExchange { .. } => 1,
                         | crate::cards::CardEffect::AfterWorkerOptionalMultiExchange { .. }
                         | crate::cards::CardEffect::AfterWorkerOptionalPayForFoodPerPersonAndGood {
+                            ..
+                        }
+                        | crate::cards::CardEffect::AfterOccupationPlayOptionalPayForFoodPerOccupation {
                             ..
                         } => 1,
                                                 // t_128d1f02 action-space trigger chapter: every tier row
@@ -1423,6 +1430,7 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::ReplantLastCropAfterHarvest
                         | crate::cards::CardEffect::StableFertilizerExtraHarvest => 1,
                         crate::cards::CardEffect::SowYieldDelta { delta } => delta.unsigned_abs(),
+                        crate::cards::CardEffect::OtherPlayerInterruptCard { .. } => 1,
                         crate::cards::CardEffect::OnPlayGainPerRemainingRound {
                             amount,
                             bonus_points,

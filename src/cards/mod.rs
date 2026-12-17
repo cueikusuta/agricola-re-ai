@@ -1796,6 +1796,11 @@ pub enum CardEffect {
     OtherPlayerReactionCard {
         kind: crate::other_player_reactions::OtherPlayerReactionCardKind,
     },
+    /// Tier-3 optional other-player action interrupts, trades, and reactions
+    /// (Kanban `t_bcf3ae94` / `other_player_interrupt_t3_ops`).
+    OtherPlayerInterruptCard {
+        kind: crate::other_player_interrupt_t3_ops::OtherPlayerInterruptCardKind,
+    },
     /// D066 陶磁器 (Potter Ceramics): immediately before a Bake Bread
     /// action, the owner may exchange `give_amount` of `give` for
     /// `receive_amount` of `receive` and `bonus_points` bonus points.
@@ -2197,6 +2202,14 @@ pub enum CardEffect {
         food_per_person: u32,
         bonus_good: Good,
         bonus_amount: u32,
+    },
+    /// B109 Paper Maker: whenever you play another occupation, optionally pay
+    /// `give_amount` of `give` to gain `food_per_occupation` food per
+    /// occupation already in play.
+    AfterOccupationPlayOptionalPayForFoodPerOccupation {
+        give: Good,
+        give_amount: u32,
+        food_per_occupation: u32,
     },
     /// A095 釣り師 (Angler): after the owner uses `space` (printed: the Fishing
     /// accumulation space), if that space held AT MOST `max_food` food in its
@@ -3011,6 +3024,7 @@ impl CardEffect {
             CardEffect::AfterStableOrdinalGain { .. } => "after_stable_ordinal_gain",
             CardEffect::OnPlayGainPerRemainingRound { .. } => "on_play_gain_per_remaining_round",
             CardEffect::OtherPlayerReactionCard { .. } => "other_player_reaction_card",
+            CardEffect::OtherPlayerInterruptCard { .. } => "other_player_interrupt_card",
             CardEffect::AfterOccupationPlayOrderReward { .. } => {
                 "after_occupation_play_order_reward"
             }
@@ -3056,6 +3070,9 @@ impl CardEffect {
             }
             CardEffect::AfterWorkerOptionalPayForFoodPerPersonAndGood { .. } => {
                 "after_worker_optional_pay_for_food_per_person_and_good"
+            }
+            CardEffect::AfterOccupationPlayOptionalPayForFoodPerOccupation { .. } => {
+                "after_occupation_play_optional_pay_for_food_per_occupation"
             }
             // A095 釣り師: a granted "Major or Minor Improvement" action.
             CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction { .. } => {
@@ -3622,6 +3639,12 @@ pub enum CardRequirement {
     /// field tiles, so a minimum would let the card fire one field early or
     /// late). Field tiles only; sown and unsown both count.
     ExactFieldCount(u8),
+    /// Owner must have at most `max` units of `good` in stock (e.g. C029 Beer
+    /// Table requires 0 grain in stock).
+    MaxGood {
+        good: Good,
+        max: u32,
+    },
     /// A068 アスパラガスの贈り物 (Asparagus Gift): the player must have at
     /// least `n` EMPTY fields — plowed `Tile::Field { crop: None }` cells with
     /// no C006 stone planted on them (`field_stones == 0`; a stone field
@@ -4052,6 +4075,9 @@ impl CardSet {
                         | CardEffect::HarvestFinalBonusExchange { .. }
                         | CardEffect::AfterWorkerOptionalMultiExchange { .. }
                         | CardEffect::AfterWorkerOptionalPayForFoodPerPersonAndGood { .. }
+                        | CardEffect::AfterOccupationPlayOptionalPayForFoodPerOccupation {
+                            ..
+                        }
                         | CardEffect::AnimalHolding { .. }
                         | CardEffect::HarvestStartBuyAnimalPerPasture { .. }
                         | CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse { .. } => 1,
@@ -4459,6 +4485,7 @@ impl CardSet {
                         | CardEffect::ReplantLastCropAfterHarvest
                         | CardEffect::StableFertilizerExtraHarvest => 1,
                         CardEffect::SowYieldDelta { delta } => delta.unsigned_abs(),
+                        CardEffect::OtherPlayerInterruptCard { .. } => 1,
                         CardEffect::OnPlayGainPerRemainingRound {
                             amount,
                             bonus_points,
@@ -5737,6 +5764,7 @@ fn prerequisites_met_in_context(
                 sown_field_count(player) >= usize::from(*min)
             }
             CardRequirement::ExactFieldCount(n) => player.fields() == usize::from(*n),
+            CardRequirement::MaxGood { good, max } => player.supply.get(*good) <= *max,
             CardRequirement::MinimumFields(min) => player.fields() >= usize::from(*min),
             CardRequirement::HasLShapedFields(_) => {
                 crate::pass_left_special_ops::has_l_shaped_three_fields(player)

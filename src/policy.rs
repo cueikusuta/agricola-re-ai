@@ -1768,6 +1768,7 @@ fn card_priority(
                                 } => card_animal_value(*animal) * i64::from(*amount),
                                 CardEffect::AfterStableOrdinalGain { .. } => 6,
                                 CardEffect::OtherPlayerReactionCard { .. } => 10,
+                                CardEffect::OtherPlayerInterruptCard { .. } => 10,
                                 CardEffect::OnPlayGainPerRemainingRound {
                                     good,
                                     amount,
@@ -1835,6 +1836,9 @@ fn card_priority(
                                 CardEffect::AfterWorkerOptionalPayForFoodPerPersonAndGood {
                                     ..
                                 } => 3,
+                                CardEffect::AfterOccupationPlayOptionalPayForFoodPerOccupation {
+                                    ..
+                                } => 2,
                                 CardEffect::EndScoringGainVegetablesByCardSets => {
                                     card_good_value(crate::model::Good::Vegetable)
                                 }
