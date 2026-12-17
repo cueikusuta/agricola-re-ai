@@ -4226,25 +4226,6 @@ impl Game {
                     }
                 }
             }
-            crate::pending::Continuation::BeforeWork {
-                player,
-                stage,
-                next_owner,
-                next_card_index,
-                completion,
-            } => match self.resume_before_work(
-                player,
-                stage,
-                next_owner,
-                next_card_index,
-                *completion,
-            ) {
-                Err(err) => {
-                    *self = state_snapshot;
-                    return Err(err);
-                }
-                Ok(t) => t,
-            },
             crate::pending::Continuation::ReturningHome(cont) => {
                 match crate::returning_home::resume_returning_home_continuation(self, *cont) {
                     Err(err) => {
