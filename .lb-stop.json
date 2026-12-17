@@ -1,0 +1,6 @@
+{
+  "stop_reason": "state_mismatch",
+  "mismatch_kind": "other",
+  "target_card": "GitHub issue #1867 (branch atelier/issue-1867, Atelier-direct run, no kanban card)",
+  "summary": "Issue #1867 (A080 石ばさみ/Stone Tongs の実装依頼) は、対象カードがすでに main に実装済み・テスト済みであるため未着手のまま作業不要と判明。実装・仕様・テスト・CI の証拠: (1) 台帳 data/bga-card-base-ledger.csv:81 の implementation_status=implemented、bga_implemented_at=2026/01 以前。(2) 実装は src/cards/presets.rs の verified_minor_worker_cards()（費用木材1・0点・WesternQuarry/EasternQuarry 使用時に石材+1）で、main の after-worker gain 机制そのもの。仕様書 data/bga-card-specs/A080.json（review.status=bga_checked、unresolved_fields 空で一致）。(3) 配布: verified_minor_worker_cards は src/cards/mod.rs:8089（verified_basic_card_set）と mod.rs:8739（2/3/4人カタログ）に登録済み。(4) テスト: tests/card_scenarios/band_a.rs a080_western_eastern_quarry_and_non_quarry、tests/card_scenarios/preset_gain_and_scoring_cards.rs a080_both_quarries_grant_one_stone / a080_clay_pit_and_other_actor_do_not_trigger（実エンジン経由で採石場2 spaces の発動・ClayPit 不発・他プレイヤー不発を検証）。(5) main HEAD 9f82811961659075880f6d609324725340b91d7a の Actions は Rust CI / BGA Card Spec Contract / Card Japanese Effect Labels / G0 gate / Mode-wide Simulator Verification すべて success。(6) A080 を対象とする open PR は存在しない。完了条件のうち「A080がmainの仕組みで動き、テストが成功」は main がすでに満たしており、差分ゼロのため PR を開く対象が存在しない。推奨処置: Issue #1867 を「既に実装済み (main)」として閉じる（実装カード/既実装カードの重複片付け）。"
+}
