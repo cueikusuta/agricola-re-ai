@@ -582,6 +582,32 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
         ),
         // C006 石取り作業 (Stone Clearing): cost food1, prerequisite 1 occupation
         // played; on play place 1 stone on each empty field, harvested at next
+        // C001 オーバーホール (Overhaul): cost wood1, prereq 2 occupations;
+        // raze all fences, add up to 3 free fences (max 15 total), rebuild
+        // pastures while keeping animals. Pass left.
+        card(
+            "C001",
+            CardKind::MinorImprovement,
+            vec![(Good::Wood, 1)],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::OnPlayRebuildPasturesWithFreeFences { free_fences: 3 },
+                CardEffect::PostPlayPassLeft,
+            ],
+        ),
+        // C008 植物性肥料 (Plant Fertilizer): cost 0; add 1 good of the same
+        // crop to each field with exactly 1 good remaining. Pass left.
+        card(
+            "C008",
+            CardKind::MinorImprovement,
+            vec![],
+            vec![
+                CardEffect::OnPlayAddGoodToSingleRemainingFields,
+                CardEffect::PostPlayPassLeft,
+            ],
+        ),
         // field phase (fields count as cultivated until then). Pass left.
         card(
             "C006",
