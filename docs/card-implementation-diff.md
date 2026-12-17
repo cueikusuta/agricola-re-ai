@@ -19,12 +19,12 @@ python3 scripts/card_impl_diff.py \
 | 台帳の行数 | 840 |
 | 一次台帳の行数 | 840 |
 | `src/cards/*.rs` が定義するカードID | 424 |
-| 同・定義の総数（人数別バリアントを含む） | 431 |
+| 同・定義の総数（人数別バリアントを含む） | 430 |
 | 既定レジストリに登録されたID | 408 |
 | 一次台帳が「実装済み」と主張するID | 52 |
 | 差分が1件以上あるカード | 393 |
-| うち**重い差分**（下記3節） | 20 |
-| 情報提供の差分だけのカード | 372 |
+| うち**重い差分**（下記3節） | 19 |
+| 情報提供の差分だけのカード | 373 |
 | パーサ限界だけのカード（効果を判定していない） | 1 |
 
 定義数はコードにある `CardDefinition` を数える。**配布可能でも公式照合済みでもない。**
@@ -66,7 +66,7 @@ Issue #115 が名指しした高リスクカードの在処:
 |---|---|---:|
 | `cost-differs-from-spec` | **重い** | 10 |
 | `cost-modelled-as-requirement` | 情報提供 | 2 |
-| `duplicate-id-across-builders` | **重い** | 5 |
+| `duplicate-id-across-builders` | **重い** | 4 |
 | `effect-hook-differs-from-spec` | 情報提供 | 132 |
 | `effect-hook-not-modelled-in-parser` | パーサ限界 | 1 |
 | `effect-hook-unresolved-in-code` | **重い** | 1 |
@@ -94,7 +94,6 @@ Issue #115 が名指しした高リスクカードの在処:
 | C075 | 薪 | `cost-differs-from-spec` | counter_cards.rs / pool=verified_band_c_counter_cards |
 | C117 | 補助作業員 | `kind-differs-from-audit-ledger`, `kind-differs-from-preliminary-ledger`, `kind-differs-from-spec` | mod.rs / 未登録=new_mechanism_card_definitions |
 | C120 | 農作業従事者 | `cost-differs-from-spec` | counter_cards.rs / pool=verified_band_c_counter_cards |
-| C129 | 二人目の配偶者 | `duplicate-id-across-builders` | band_c.rs, presets.rs / pool=verified_band_c_cards |
 | D020 | 折り返し鋤 | `cost-differs-from-spec` | counter_cards.rs / pool=verified_band_d_counter_cards |
 | D043 | ウサギ小屋 | `points-differ-from-spec` | band_d.rs / pool=verified_band_d_cards |
 | D082 | 狩りの記念品 | `cost-differs-from-spec` | band_d.rs / pool=verified_band_d_cards |
@@ -377,7 +376,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | C123 | フリーメイソン | Freemason | occupation/occupation/occupation | 0/0 | 0/0 | work_phase_start/round_start | 未記録/2, 3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | C126 | 発掘者 | Excavator | occupation/occupation/occupation | 0/0 | 0/0 | after_worker_space/after_worker_space | 未記録/2, 3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
 | C128 | 木の家増築士 | Wooden Hut Extender | occupation/occupation/occupation | 0/0 | 0/0 | passive, prerequisite/未記録 | 3, 4/3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
-| C129 | 二人目の配偶者 | Second Spouse | occupation/occupation/occupation | 0/0 | 0/0 | passive, prerequisite/passive | 未記録/3, 4 | resolved | band_c.rs, presets.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented`, `duplicate-id-across-builders` |
+| C129 | 二人目の配偶者 | Second Spouse | occupation/occupation/occupation | 0/0 | 0/0 | passive, prerequisite/passive | 3, 4/3, 4 | resolved | presets.rs; pool=verified_multiplayer_passive_cards | `preliminary-says-unimplemented` |
 | C132 | こけら葺き職人 | Timber Shingle Maker | occupation/occupation/occupation | 0/0 | 0/0 | end_scoring, passive/end_scoring, passive | 未記録/3, 4 | resolved | mod.rs; 未登録=new_mechanism_card_definitions | `preliminary-says-unimplemented`, `not-in-default-registry` |
 | C136 | 牧場長 | Ranch Provost | occupation/occupation/occupation | 0/0 | 0/0 | end_scoring, on_play, prerequisite/end_scoring, on_play | 3, 4/3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
 | C139 | 籠造りの妻 | Basketmaker's Wife | occupation/occupation/occupation | 0/0 | 0/0 | harvest_feeding, on_play, prerequisite/on_play, passive | 3, 4/3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |

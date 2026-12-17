@@ -824,21 +824,6 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // C129 二人目の配偶者 (Second Spouse): occupation, 0 points.
-        // Ignore occupation on Urgent Wish for Children if occupied only by other
-        // players' first person placed this round and owner is not already present.
-        // Spec: data/bga-card-specs/C129.json.
-        CardDefinition {
-            use_limit: None,
-            id: "C129".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![CardEffect::Passive {
-                rule: crate::cards::PassiveRule::IgnoreOccupationUrgentWishFirstPerson,
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
         // C143 石買い付け人 (Stone Buyer): 3-4p occupation, no cost, 0 points.
         // On play, may immediately pay 1 food for exactly 2 stone. Starting
         // from the next round, once per round may pay 2 food to buy 1 stone.
