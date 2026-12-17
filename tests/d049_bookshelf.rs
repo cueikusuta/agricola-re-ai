@@ -88,10 +88,11 @@ fn before_bookshelf(players: usize, patron: bool, wood: bool, marker: bool) -> G
         ids
     };
     let third = if patron { "D152" } else { "D144" };
+    let fourth = if players == 2 { "E098" } else { "D141" };
     let occupations = deal(
         CardKind::Occupation,
         &[
-            "D143", "D164", third, "D141", "D146", "E107", "E117", "D100",
+            "D143", "D164", third, fourth, "D146", "E107", "E117", "D100",
         ],
     );
     let minors = deal(
