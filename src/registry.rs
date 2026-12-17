@@ -755,6 +755,8 @@ impl CardRegistryBuilder {
                                 crate::cards::CardEffect::AfterBakeBreadOptionalExchange { .. } => {
                                     EventKind::AfterBakeBread
                                 }
+                                // Paid in the canonical bake settlement, including granted bakes.
+                                crate::cards::CardEffect::AfterBakeBreadGainIfAnimal { .. } => continue,
                 crate::cards::CardEffect::AfterSowGain { .. } => EventKind::WorkerPlaced,
                 crate::cards::CardEffect::AfterSowGainPerDistinctCrop { .. } => {
                     EventKind::WorkerPlaced
@@ -948,7 +950,8 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::AfterWorkerGainByOtherAccumulation { tiers } =>
                             tiers.iter().map(|rule| rule.reward_amount).max().unwrap_or(0),
                         crate::cards::CardEffect::OnPlayGainAnimal { .. } => 1,
-                        crate::cards::CardEffect::AfterImprovementGainAnimalIfMajor { amount, .. } => *amount,
+                        crate::cards::CardEffect::AfterImprovementGainAnimalIfMajor { amount, .. }
+                        | crate::cards::CardEffect::AfterBakeBreadGainIfAnimal { amount, .. } => *amount,
                         crate::cards::CardEffect::OnPlayGainChoice { .. } => 1,
                         crate::cards::CardEffect::AfterWorkerOptionalBuyAnimalFromTable {
                             ..
