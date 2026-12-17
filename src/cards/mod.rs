@@ -2269,6 +2269,10 @@ pub enum CardEffect {
         animal: Animal,
         food_cost: u32,
     },
+    /// B094: wood before the Fencing space, then optionally keep this turn.
+    StockProtectorFencing {
+        wood: u32,
+    },
 }
 
 /// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
@@ -2667,6 +2671,7 @@ impl CardEffect {
             CardEffect::Passive { .. } => "passive",
             CardEffect::AfterClayConstructionGain { .. } => "after_clay_construction_gain",
             CardEffect::AfterRoomBuildGain { .. } => "after_room_build_gain",
+            CardEffect::StockProtectorFencing { .. } => "stock_protector_fencing",
             CardEffect::AfterRoomBuildPerRoomFoodPoints { .. } => {
                 "after_room_build_per_room_food_points"
             }
@@ -4218,6 +4223,7 @@ impl CardSet {
                         | CardEffect::AfterClayConstructionGain { amount, .. }
                         | CardEffect::AfterRoomBuildPerRoomFoodPoints { food: amount, .. }
                         | CardEffect::AfterRoomBuildGain { amount, .. }
+                        | CardEffect::StockProtectorFencing { wood: amount }
                         | CardEffect::AfterHarvestBakeGain { amount }
                         | CardEffect::OnPlayGainPerCount { amount, .. }
                         | CardEffect::OnPlayGainIfHarvestsEqualOccupations { amount, .. }
