@@ -348,7 +348,7 @@ fn a069_registry_preserves_two_to_four_player_eligibility() {
             Some(Eligibility::Yes),
             "A069 eligibility at {players} players"
         );
-        let pool = CardPool::new(&registry, players, true);
+        let pool = CardPool::new(&registry, players);
         assert!(
             pool.contains(registered.id),
             "A069 must remain available in the {players}-player experimental pool"
