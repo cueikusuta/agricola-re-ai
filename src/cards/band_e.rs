@@ -16,6 +16,56 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        CardDefinition {
+            use_limit: None,
+            id: "E165".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGainAnimal {
+                    animal: Animal::Boar,
+                    amount: 1,
+                },
+                CardEffect::AfterImprovementGainAnimalIfMajor {
+                    animal: Animal::Boar,
+                    amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "E049".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Stone, 1)],
+            points: 1,
+            effects: vec![CardEffect::AfterAnyWoodRoomBuildGain {
+                good: Good::Food,
+                amount: 1,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E057 Cheese Fondue: once per actual bake, add 1 food for
+        // each of the two listed species kept by the owner.
+        CardDefinition {
+            use_limit: None,
+            id: "E057".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Clay, 1)],
+            points: 1,
+            effects: vec![
+                CardEffect::AfterBakeBreadGainIfAnimal {
+                    animal: Animal::Sheep,
+                    amount: 1,
+                },
+                CardEffect::AfterBakeBreadGainIfAnimal {
+                    animal: Animal::Cattle,
+                    amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // E046 睡蓮の池 (Water Lily Pond): place 1 food on each of the next 2 round spaces.
         CardDefinition {
             use_limit: None,
@@ -867,7 +917,12 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             kind: CardKind::Occupation,
             cost: vec![],
             points: 0,
-            effects: vec![CardEffect::HarvestStartGainAnimalByFencedStables],
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::HarvestStartGainAnimalByFencedStables,
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         CardDefinition {
@@ -2612,44 +2667,35 @@ mod verified_band_e_tests {
         use crate::engine::{Action, Detail};
         use crate::model::{Config, Game, Pasture, Tile};
 
-        let mut set = verified_basic_card_set(2).unwrap();
-        let e147 = verified_band_e_cards()
-            .into_iter()
-            .find(|c| c.id == "E147")
-            .unwrap();
-        let replace_idx = set
-            .definitions
-            .iter()
-            .position(|c| c.kind == CardKind::Occupation)
-            .unwrap();
-        set.definitions[replace_idx] = e147;
-        let mut minors: Vec<String> = set
-            .definitions
-            .iter()
-            .filter(|c| c.kind == CardKind::MinorImprovement)
-            .map(|c| c.id.clone())
-            .collect();
-        let mut occs: Vec<String> = set
-            .definitions
-            .iter()
-            .filter(|c| c.kind == CardKind::Occupation && c.id != "E147")
-            .map(|c| c.id.clone())
-            .collect();
-        minors.sort();
-        occs.sort();
-        let mut p0_hand = Vec::new();
-        p0_hand.extend(minors.iter().take(7).cloned());
-        p0_hand.push("E147".to_owned());
-        p0_hand.extend(occs.iter().take(6).cloned());
-        let mut p1_hand = Vec::new();
-        p1_hand.extend(minors.iter().skip(7).take(7).cloned());
-        p1_hand.extend(occs.iter().skip(6).take(7).cloned());
+        for seats in 2..=4 {
+            assert_eq!(
+                crate::cards::card_set_for_game(seats, true)
+                    .definition("E147")
+                    .is_some(),
+                seats >= 3,
+            );
+        }
+        let set = crate::cards::card_set_for_game(3, true);
+        let mut hands = vec![vec!["E147".into()], vec![], vec![]];
+        for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
+            let mut available = set
+                .definitions
+                .iter()
+                .filter(|c| c.id != "E147" && c.kind == kind);
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                let occupied = usize::from(seat == 0 && kind == CardKind::Occupation);
+                hand.extend(available.by_ref().take(7 - occupied).map(|c| c.id.clone()));
+            }
+        }
 
         let run_harvest = |fenced_stables: usize, unfenced_stable: bool| -> (u32, u32, u32) {
             let mut game = Game::with_cards_and_hands_with_start_player(
-                Config::default(),
+                Config {
+                    players: 3,
+                    ..Config::default()
+                },
                 set.clone(),
-                vec![p0_hand.clone(), p1_hand.clone()],
+                hands.clone(),
                 0,
             )
             .unwrap();
@@ -2685,7 +2731,13 @@ mod verified_band_e_tests {
                 },
             })
             .expect("playing E147 succeeds");
-            for sp in [Space::ClayPit, Space::Forest, Space::Fishing] {
+            for sp in [
+                Space::ClayPit,
+                Space::Forest,
+                Space::Fishing,
+                Space::ReedBank,
+                Space::DayLaborer,
+            ] {
                 game.apply(Action {
                     space: sp,
                     detail: Detail::None,
