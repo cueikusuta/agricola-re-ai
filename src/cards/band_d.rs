@@ -1857,6 +1857,52 @@ mod verified_band_d_tests {
     }
 
     #[test]
+    fn d032_final_harvest_counts_goods_on_owners_card_fields() {
+        use crate::card_field::{
+            register_card_field, resow_card_field_free, CardFieldCrop, CardFieldSpec,
+        };
+        use crate::model::{Config, Game};
+
+        let card_set = set();
+        for (round, farm_goods, expected_snapshot, expected_bonus) in
+            [(13, 5, None, 0), (14, 4, Some(6), 0), (14, 5, Some(7), 2)]
+        {
+            let mut game = Game::new(Config::default());
+            game.public.round = round;
+            for (seat, player) in game.public.players.iter_mut().enumerate() {
+                player.played_cards.push("D032".into());
+                register_card_field(player, CardFieldSpec::vegetable_only("C070")).unwrap();
+                resow_card_field_free(player, "C070", 0, CardFieldCrop::Vegetable).unwrap();
+                if seat == 0 {
+                    player.farm[2].tile = Tile::Field {
+                        crop: Some(Crop::Grain),
+                        remaining: 3,
+                    };
+                    player.farm[3].tile = Tile::Field {
+                        crop: Some(Crop::Grain),
+                        remaining: farm_goods - 3,
+                    };
+                    // Stock is deliberately above the scoring threshold, but it is not standing in fields.
+                    player.supply.grain = 10;
+                }
+            }
+
+            game.harvest_fields().unwrap();
+
+            let owner = &game.public.players[0];
+            assert_eq!(owner.field_goods_before_final_harvest, expected_snapshot);
+            assert_eq!(owner.total_card_field_goods(), 1);
+            assert_eq!(end_game_bonus(&card_set, owner), expected_bonus);
+            let other = &game.public.players[1];
+            assert_eq!(
+                other.field_goods_before_final_harvest,
+                (round == 14).then_some(2)
+            );
+            assert_eq!(end_game_bonus(&card_set, other), 0);
+        }
+    }
+
+    #[test]
     fn d032_cost_is_one_wood_and_absent_from_two_player_preset() {
         let set = set();
         let card = set.definition("D032").unwrap();
