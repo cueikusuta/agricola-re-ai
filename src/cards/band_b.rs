@@ -3787,5 +3787,5 @@ mod verified_b_afterworker_simple_tests {
     fn b056_without_a_revealed_list_the_round1_row_stays_silent() {
         let p = b056_after_worker_dispatch(Space::Fencing, &[], 1);
         assert_eq!(p.supply.food, 0);
-}
+    }
 }
