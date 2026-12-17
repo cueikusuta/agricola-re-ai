@@ -76,6 +76,7 @@ KIND_EXPRESSIONS = {
 # all listen to a worker placement).
 VARIANT_FAMILIES = (
     ("AfterRenovation", "after_renovation"),
+    ("AfterOtherPlayerRenovation", "after_renovation"),
     ("AfterClayConstruction", "after_clay_construction"),
     ("AfterImprovement", "after_improvement"),
     ("AfterOccupation", "after_occupation"),
