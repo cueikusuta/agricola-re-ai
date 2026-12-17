@@ -4,7 +4,7 @@
   "counts": {
     "code_cards": 406,
     "default_registry_cards": 390,
-    "code_definitions": 420,
+    "code_definitions": 417,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
@@ -18105,7 +18105,7 @@
       "files": [
         "src/cards/band_d.rs"
       ],
-      "definitions": 2,
+      "definitions": 1,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
@@ -19956,7 +19956,7 @@
       "files": [
         "src/cards/band_d.rs"
       ],
-      "definitions": 3,
+      "definitions": 1,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
