@@ -1285,23 +1285,6 @@ pub fn verified_b_afterworker_simple_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // B109 紙すき (Paper Maker): whenever you play another occupation, may
-        // pay 1 wood to gain 1 food per occupation already in play.
-        CardDefinition {
-            use_limit: None,
-            id: "B109".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![
-                CardEffect::AfterOccupationPlayOptionalPayForFoodPerOccupation {
-                    give: Good::Wood,
-                    give_amount: 1,
-                    food_per_occupation: 1,
-                },
-            ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
         // B034 特別な餌 (Special Food): free minor improvement, 0 VP, prerequisite: no livestock.
         // First time all livestock gained from an accumulation space are accommodated on the farm,
         // gain bonus points equal to the number of animals (modeled in
@@ -1339,6 +1322,18 @@ pub fn verified_b_afterworker_simple_cards() -> Vec<CardDefinition> {
         },
         CardDefinition {
             use_limit: None,
+            id: "B067".to_owned(),
+            kind: minor,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![CardEffect::BeforeBakeBreadGainPerAccumulationWorker {
+                good: Good::Grain,
+                amount: 1,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
             id: "B133".to_owned(),
             kind: CardKind::Occupation,
             cost: vec![],
@@ -1361,6 +1356,23 @@ pub fn verified_b_afterworker_simple_cards() -> Vec<CardDefinition> {
                     (Good::Stone, 1, Good::Food, 4),
                 ],
             }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B109 紙すき (Paper Maker): whenever you play another occupation, may
+        // pay 1 wood to gain 1 food per occupation already in play.
+        CardDefinition {
+            use_limit: None,
+            id: "B109".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::AfterOccupationPlayOptionalPayForFoodPerOccupation {
+                    give: Good::Wood,
+                    give_amount: 1,
+                    food_per_occupation: 1,
+                },
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
     ]
@@ -2868,12 +2880,211 @@ mod verified_b_afterworker_simple_tests {
     #[test]
     fn afterworker_simple_cards_absent_from_two_player_preset() {
         let preset = verified_basic_card_set(2).unwrap();
-        for id in ["B017", "B047", "B051", "B060", "B063", "B133"] {
+        for id in [
+            "B017", "B047", "B051", "B060", "B063", "B067", "B075", "B133",
+        ] {
             assert!(
                 preset.definition(id).is_none(),
                 "{id} must stay out of the A/B two-player preset"
             );
         }
+    }
+
+    #[test]
+    fn b067_handcart_grants_grain_per_accumulation_worker_before_bake_bread() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game, Improvement};
+
+        let mut set = verified_basic_card_set(2).unwrap();
+        set.definitions.extend(
+            verified_b_afterworker_simple_cards()
+                .into_iter()
+                .filter(|c| c.id == "B067"),
+        );
+        let mut minors: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::MinorImprovement && c.id != "B067")
+            .map(|c| c.id.clone())
+            .collect();
+        let mut occs: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation)
+            .map(|c| c.id.clone())
+            .collect();
+        minors.sort();
+        occs.sort();
+        let mut p0_hand = vec!["B067".to_owned()];
+        p0_hand.extend(minors.iter().take(6).cloned());
+        p0_hand.extend(occs.iter().take(7).cloned());
+        let mut p1_hand = Vec::new();
+        p1_hand.extend(minors.iter().skip(6).take(7).cloned());
+        p1_hand.extend(occs.iter().skip(7).take(7).cloned());
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config::default(),
+            set,
+            vec![p0_hand, p1_hand],
+            0,
+        )
+        .unwrap();
+
+        game.public.players[0].supply.set(Good::Wood, 1);
+        game.public
+            .improvement_market
+            .retain(|&imp| imp != Improvement::Fireplace2);
+        game.public.players[0]
+            .improvements
+            .push(Improvement::Fireplace2);
+        game.public.players[0].supply.set(Good::Grain, 0);
+
+        // Round 1: Seat 0 plays B067 via MeetingPlace and advances cleanly to Round 2.
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "B067".into(),
+            },
+        })
+        .expect("playing B067 succeeds");
+        game.apply(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .unwrap();
+        game.apply(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .unwrap();
+        game.apply(Action {
+            space: Space::ClayPit,
+            detail: Detail::None,
+        })
+        .unwrap();
+
+        // Round 2: Seat 0 (start player) places 1 worker on an accumulation space (Forest),
+        // then takes GrainUtilization and bakes the 1 grain granted by B067.
+        if !game
+            .public
+            .revealed
+            .contains(&crate::model::RoundCard::GrainUtilization)
+        {
+            game.public
+                .revealed
+                .push(crate::model::RoundCard::GrainUtilization);
+        }
+        let food_before = game.public.players[0].supply.get(Good::Food);
+        game.apply(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .unwrap();
+        game.apply(Action {
+            space: Space::ClayPit,
+            detail: Detail::None,
+        })
+        .unwrap();
+        game.apply(Action {
+            space: Space::GrainUtilization,
+            detail: Detail::Sow {
+                plantings: vec![],
+                bake: 1,
+            },
+        })
+        .expect("B067 grants 1 grain before baking bread");
+        assert_eq!(game.public.players[0].supply.get(Good::Grain), 0);
+        assert_eq!(
+            game.public.players[0].supply.get(Good::Food),
+            food_before + 2
+        );
+    }
+
+    #[test]
+    fn b034_reachable_and_requires_no_livestock() {
+        let s = set();
+        let def = s
+            .definition("B034")
+            .expect("B034 must be in verified_band_b_cards");
+        assert_eq!(def.kind, CardKind::MinorImprovement);
+        assert!(def.cost.is_empty());
+        assert_eq!(def.points, 0);
+
+        let mut p = Player::new(0, 0);
+        assert!(prerequisites_met(&s, def, &p, 1));
+
+        p.pastures.push(crate::model::Pasture {
+            id: 1,
+            cells: vec![1],
+            animal: Some(Animal::Sheep),
+            quantity: 1,
+        });
+        assert!(!prerequisites_met(&s, def, &p, 1));
+    }
+
+    #[test]
+    fn b034_special_food_awards_bonus_once_when_all_accommodated() {
+        use crate::anytime_free_action_ops::SpecialFoodState;
+
+        let mut state = SpecialFoodState::default();
+        let mut bp = 0i32;
+
+        // Partial accommodation (e.g. 1 cooked) does not fire and keeps the card armed.
+        assert_eq!(state.on_accumulation_livestock_taken(3, 2, &mut bp), 0);
+        assert!(!state.triggered);
+        assert_eq!(bp, 0);
+
+        // First full accommodation awards bonus points equal to the number of animals taken.
+        assert_eq!(state.on_accumulation_livestock_taken(4, 4, &mut bp), 4);
+        assert!(state.triggered);
+        assert_eq!(bp, 4);
+
+        // Subsequent full accommodations do not fire a second time.
+        assert_eq!(state.on_accumulation_livestock_taken(2, 2, &mut bp), 0);
+        assert_eq!(bp, 4);
+    }
+
+    #[test]
+    fn b133_village_peasant_woman_grants_end_scoring_vegetables_by_card_sets() {
+        use crate::model::{Improvement, Player};
+        use crate::score::score_with_cards;
+
+        let mut set = verified_basic_card_set(2).unwrap();
+        set.definitions.extend(
+            verified_b_afterworker_simple_cards()
+                .into_iter()
+                .filter(|c| c.id == "B133"),
+        );
+
+        let minors: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::MinorImprovement)
+            .map(|c| c.id.clone())
+            .collect();
+        let occs: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation && c.id != "B133")
+            .map(|c| c.id.clone())
+            .collect();
+
+        let mut p = Player::new(0, 2);
+        p.played_cards.push("B133".into());
+        // 0 majors, 0 minors, 1 occupation => 0 sets => 0 vegetables (-1 pt)
+        assert_eq!(score_with_cards(&p, &set).categories["vegetables"], -1);
+
+        // 1 major, 1 minor, 1 occupation (B133) => 1 set => +1 vegetable (+1 pt)
+        p.improvements.push(Improvement::Fireplace2);
+        p.played_cards.push(minors[0].clone());
+        let s1 = score_with_cards(&p, &set);
+        assert_eq!(s1.categories["vegetables"], 1);
+
+        // 2 majors, 2 minors, 2 occupations => 2 sets => +2 vegetables (+2 pts)
+        p.improvements.push(Improvement::Well);
+        p.played_cards.push(minors[1].clone());
+        p.played_cards.push(occs[0].clone());
+        let s2 = score_with_cards(&p, &set);
+        assert_eq!(s2.categories["vegetables"], 2);
     }
 
     #[test]
@@ -2974,93 +3185,5 @@ mod verified_b_afterworker_simple_tests {
             wood_before - 1
         );
         assert_eq!(game.public.players[0].supply.get(Good::Food), food_before);
-    }
-
-    #[test]
-    fn b034_reachable_and_requires_no_livestock() {
-        let s = set();
-        let def = s
-            .definition("B034")
-            .expect("B034 must be in verified_band_b_cards");
-        assert_eq!(def.kind, CardKind::MinorImprovement);
-        assert!(def.cost.is_empty());
-        assert_eq!(def.points, 0);
-
-        let mut p = Player::new(0, 0);
-        assert!(prerequisites_met(&s, def, &p, 1));
-
-        p.pastures.push(crate::model::Pasture {
-            id: 1,
-            cells: vec![1],
-            animal: Some(Animal::Sheep),
-            quantity: 1,
-        });
-        assert!(!prerequisites_met(&s, def, &p, 1));
-    }
-
-    #[test]
-    fn b034_special_food_awards_bonus_once_when_all_accommodated() {
-        use crate::anytime_free_action_ops::SpecialFoodState;
-
-        let mut state = SpecialFoodState::default();
-        let mut bp = 0i32;
-
-        // Partial accommodation (e.g. 1 cooked) does not fire and keeps the card armed.
-        assert_eq!(state.on_accumulation_livestock_taken(3, 2, &mut bp), 0);
-        assert!(!state.triggered);
-        assert_eq!(bp, 0);
-
-        // First full accommodation awards bonus points equal to the number of animals taken.
-        assert_eq!(state.on_accumulation_livestock_taken(4, 4, &mut bp), 4);
-        assert!(state.triggered);
-        assert_eq!(bp, 4);
-
-        // Subsequent full accommodations do not fire a second time.
-        assert_eq!(state.on_accumulation_livestock_taken(2, 2, &mut bp), 0);
-        assert_eq!(bp, 4);
-    }
-
-    #[test]
-    fn b133_village_peasant_woman_grants_end_scoring_vegetables_by_card_sets() {
-        use crate::model::{Improvement, Player};
-        use crate::score::score_with_cards;
-
-        let mut set = verified_basic_card_set(2).unwrap();
-        set.definitions.extend(
-            verified_b_afterworker_simple_cards()
-                .into_iter()
-                .filter(|c| c.id == "B133"),
-        );
-
-        let minors: Vec<String> = set
-            .definitions
-            .iter()
-            .filter(|c| c.kind == CardKind::MinorImprovement)
-            .map(|c| c.id.clone())
-            .collect();
-        let occs: Vec<String> = set
-            .definitions
-            .iter()
-            .filter(|c| c.kind == CardKind::Occupation && c.id != "B133")
-            .map(|c| c.id.clone())
-            .collect();
-
-        let mut p = Player::new(0, 2);
-        p.played_cards.push("B133".into());
-        // 0 majors, 0 minors, 1 occupation => 0 sets => 0 vegetables (-1 pt)
-        assert_eq!(score_with_cards(&p, &set).categories["vegetables"], -1);
-
-        // 1 major, 1 minor, 1 occupation (B133) => 1 set => +1 vegetable (+1 pt)
-        p.improvements.push(Improvement::Fireplace2);
-        p.played_cards.push(minors[0].clone());
-        let s1 = score_with_cards(&p, &set);
-        assert_eq!(s1.categories["vegetables"], 1);
-
-        // 2 majors, 2 minors, 2 occupations => 2 sets => +2 vegetables (+2 pts)
-        p.improvements.push(Improvement::Well);
-        p.played_cards.push(minors[1].clone());
-        p.played_cards.push(occs[0].clone());
-        let s2 = score_with_cards(&p, &set);
-        assert_eq!(s2.categories["vegetables"], 2);
     }
 }
