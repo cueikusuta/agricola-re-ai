@@ -325,6 +325,69 @@ pub(super) fn handle_after_worker_optional_buy_animal_from_table(
     Ok(EffectResult::Pending(decision))
 }
 
+/// Legal ways to use the acquired animal, in farm/card order, followed by
+/// immediate cooking. Never display a payment that can only discard it.
+pub(super) fn fixed_animal_purchase_options(
+    player: &Player,
+    animal: Animal,
+    food_cost: u32,
+    cards: &CardSet,
+) -> Vec<crate::engine::AnimalPlan> {
+    use crate::engine::{AnimalPlan, CardAnimalMove};
+    let mut after_payment = player.clone();
+    if after_payment.supply.pay(Good::Food, food_cost).is_err() {
+        return Vec::new();
+    }
+    let empty = AnimalPlan::discard_all(animal, 0);
+    let mut plans = vec![AnimalPlan {
+        pet: true,
+        ..empty.clone()
+    }];
+    plans.extend(
+        player
+            .pastures
+            .iter()
+            .filter(|pasture| pasture.quantity < player.pasture_capacity(pasture))
+            .map(|p| AnimalPlan {
+                to_pastures: vec![(p.id, 1)],
+                ..empty.clone()
+            }),
+    );
+    plans.extend(
+        player
+            .farm
+            .iter()
+            .enumerate()
+            .filter(|(_, cell)| cell.stable)
+            .map(|(cell, _)| AnimalPlan {
+                to_stables: vec![cell],
+                ..empty.clone()
+            }),
+    );
+    plans.extend(
+        player
+            .card_animal_holdings
+            .iter()
+            .map(|holding| AnimalPlan {
+                to_cards: vec![CardAnimalMove {
+                    card_id: holding.card_id.clone(),
+                    quantity: 1,
+                }],
+                ..empty.clone()
+            }),
+    );
+    if crate::future_delivery_ops::cook_value_for_player(player, animal)
+        .is_some_and(|food| after_payment.supply.food.checked_add(food).is_some())
+    {
+        plans.push(AnimalPlan { cook: 1, ..empty });
+    }
+    plans.retain(|plan| {
+        crate::engine::place_animals(&mut after_payment.clone(), plan, 1, &cards.definitions)
+            .is_ok()
+    });
+    plans
+}
+
 pub(super) fn handle_after_animal_market_optional_buy_same_animal(
     ctx: &mut DispatchContext<'_>,
     card_id: &str,
@@ -1335,7 +1398,11 @@ pub(super) fn handle_after_worker_space_build_rooms(
     }
 
     let valid_sites = crate::engine::room_build_candidates(ctx.player);
-    let default_sites = crate::engine::default_room_build_sites(ctx.player, reed_discount_per_room);
+    let default_sites = crate::engine::default_room_build_sites(
+        ctx.player,
+        reed_discount_per_room,
+        Some(ctx.round),
+    );
     if default_sites.is_empty()
         && !crate::engine::can_pay_room_with_wood(ctx.player, reed_discount_per_room, ctx.card_set)
     {
@@ -1529,6 +1596,14 @@ pub(super) fn handle_plow_field(
             return Ok(EffectResult::Resolved);
         }
     }
+    // B090-style gate: the trigger space must already have been used this
+    // round (e.g. Grain Seeds occupied) for the extra plow to be offered.
+    let required_space_used = match plow_trigger {
+        crate::cards::PlowFieldTrigger::AfterWorkerSpacesIfUsed { required_space, .. } => {
+            trigger.used_spaces.contains(required_space)
+        }
+        _ => true,
+    };
     match plow_trigger {
         crate::cards::PlowFieldTrigger::OnPlay => {
             if trigger.site != EventKind::CardPlayed {
@@ -1550,8 +1625,9 @@ pub(super) fn handle_plow_field(
             let _placed = crate::engine::auto_plow_fields(ctx.player, amount, true, false)?;
             Ok(EffectResult::Resolved)
         }
-        crate::cards::PlowFieldTrigger::AfterWorkerSpaces { spaces } => {
-            if trigger.site != EventKind::WorkerPlaced {
+        crate::cards::PlowFieldTrigger::AfterWorkerSpaces { spaces }
+        | crate::cards::PlowFieldTrigger::AfterWorkerSpacesIfUsed { spaces, .. } => {
+            if !required_space_used || trigger.site != EventKind::WorkerPlaced {
                 return Ok(EffectResult::Resolved);
             }
             let Some(space) = trigger.space else {
