@@ -64,4 +64,12 @@ assert.equal(
   label({ AfterAnimalAcquisitionBonusPoints: { animal: "sheep", threshold: 7, points: 3, food: 2 } }),
   "家畜取得後：羊7頭以上で3点・食料2個"
 );
-console.log("Japanese card effect labels: all 11 serialization cases passed");
+assert.equal(
+  label({ OnPlayGainIfPlayerCount: { players: 3, good: "reed", amount: 1 } }),
+  "3人対戦で出したとき：葦1個"
+);
+assert.equal(
+  label({ AfterOtherPlayerRenovationGain: { good: "reed", amount: 1 } }),
+  "ほかのプレイヤーが改築するたび：葦1個"
+);
+console.log("Japanese card effect labels: all 13 serialization cases passed");
