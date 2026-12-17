@@ -2755,34 +2755,21 @@ impl Game {
             }
         }
         next.execute_worker_with_field_gains(&self.public.players[player], &action)?;
-        if let Some(play_pending) = next.pending.take() {
-            if !allow_pause {
-                return Err(
-                    "action paused on a pending decision; apply cannot represent an \
-                     interrupt — use apply_with_plans and Game::resolve_pending_and_resume"
-                        .into(),
-                );
-            }
-            return self.commit_pause_decision(
-                next,
-                Box::new(play_pending),
+        let (card_transition, pause_step) = if let Some(play_pending) = next.pending.take() {
+            (
+                Transition::Paused(Box::new(play_pending)),
+                Some(crate::pending::ChainStep::AfterWorker),
+            )
+        } else {
+            next.apply_post_work_card_effects(
                 player,
                 &action,
-                &forced,
-                &forced_breeding,
-                Some(crate::pending::ChainStep::AfterWorker),
-                before,
-                record,
-            );
-        }
-        let (card_transition, pause_step) = next.apply_post_work_card_effects(
-            player,
-            &action,
-            &self.public.players[player],
-            PostWorkMode::Commit(allow_pause),
-            &self.public.accumulations,
-            &self.public.animal_accumulations,
-        )?;
+                &self.public.players[player],
+                PostWorkMode::Commit(allow_pause),
+                &self.public.accumulations,
+                &self.public.animal_accumulations,
+            )?
+        };
         match card_transition {
             Transition::Completed => {}
             Transition::Paused(pending) if !allow_pause => {
