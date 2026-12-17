@@ -1820,6 +1820,9 @@ fn card_priority(
                                 CardEffect::AfterWorkerOptionalPayForFoodPerPersonAndGood {
                                     ..
                                 } => 3,
+                                CardEffect::AfterOccupationPlayOptionalPayForFoodPerOccupation {
+                                    ..
+                                } => 2,
                                 CardEffect::EndScoringGainVegetablesByCardSets => {
                                     card_good_value(crate::model::Good::Vegetable)
                                 }
