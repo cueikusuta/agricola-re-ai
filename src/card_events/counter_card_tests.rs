@@ -220,6 +220,30 @@ fn b021_empty_food_trigger_grows_family_once_without_a_room() {
     );
 }
 
+/// B021 干し草小屋 with a full family: emptying the pot during a worker action
+/// resolves the action (the no-room growth is a no-op at the printed maximum of
+/// 5 family members), never an error that aborts the action.
+#[test]
+fn b021_empty_food_trigger_at_family_cap_resolves_without_an_error() {
+    let mut c = counter_ctx(&[]);
+    c.players[0].supply.grain = 4;
+    play_card(&mut c, "B021");
+    c.players[0].family = 5;
+    let family_before = c.players[0].family;
+
+    // Four grain utilisations drain the card's four food while the family is
+    // already at the printed maximum: the action must succeed and the family
+    // must stay at 5.
+    for _ in 0..4 {
+        worker_action(&mut c, Space::GrainUtilization, None, 5);
+    }
+    assert_eq!(counter_of(&c, "B021", Good::Food), 0);
+    assert_eq!(
+        c.players[0].family, family_before,
+        "the growth is a no-op at the family cap, not an action failure"
+    );
+}
+
 /// C148 泥だらけの入居者: the four clay on the card are forced-exchanged for
 /// one boar kept on the card (the clay counter drops to zero).
 #[test]

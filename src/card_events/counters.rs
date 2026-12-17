@@ -243,13 +243,18 @@ pub(super) fn handle_card_empty_trigger(
                 }
                 CardEffect::GrowFamilyNoRoom => {
                     // "家族を増やす。住む場所がなくてもよい" — the family cap (5)
-                    // still applies; only the room requirement is waived.
-                    let p = &mut ctx.player;
-                    if p.family >= 5 {
-                        return Err(format!(
-                            "card {card_id}: family is already at the maximum of 5"
-                        ));
+                    // still applies; only the room requirement is waived. At the
+                    // cap the growth resolves as a no-op, never an error: a card
+                    // trigger that cannot apply (5 family members is the printed
+                    // maximum) must not abort the whole worker action (the same
+                    // convention as the family-growth space handler in
+                    // `card_events/worker.rs`, which returns Resolved at the cap;
+                    // surfaced by the m7 seeded benchmark when B021's pot emptied
+                    // during GrainUtilization with a full family).
+                    if ctx.player.family >= 5 {
+                        return Ok(EffectResult::Resolved);
                     }
+                    let p = &mut ctx.player;
                     p.family += 1;
                     p.newborns += 1;
                 }
