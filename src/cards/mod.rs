@@ -2212,6 +2212,10 @@ pub enum CardEffect {
         minimum: u32,
         food: u32,
     },
+    /// Each listed good is charged once per family member, including newborns.
+    PlayCostPerFamilyMember {
+        goods: Vec<(Good, u32)>,
+    },
     /// Schedule deliveries when played by a player already in a non-wood house.
     OnPlayScheduleNonWoodHouse {
         good: Good,
@@ -2614,6 +2618,7 @@ impl CardEffect {
             CardEffect::EndGameBonus { .. } => "end_game_bonus",
             CardEffect::Prerequisite { .. } => "prerequisite",
             CardEffect::AdditionalPlayCostInRounds { .. } => "additional_play_cost_in_rounds",
+            CardEffect::PlayCostPerFamilyMember { .. } => "play_cost_per_family_member",
             CardEffect::OnPlayPlowUpTo { .. } => "on_play_plow_up_to",
             CardEffect::OnPlayGainPerStored { .. } => "on_play_gain_per_stored",
             CardEffect::OnPlayGainIfHouse { .. } => "on_play_gain_if_house",
@@ -4050,6 +4055,12 @@ impl CardSet {
                     .any(|(_, quantity)| *quantity == 0 || *quantity > 30)
                 || card.effects.iter().any(|effect| {
                     let amount = match effect {
+                        CardEffect::PlayCostPerFamilyMember { goods } => {
+                            if goods.is_empty() || goods.iter().any(|(_, n)| *n == 0 || *n > 30) {
+                                return true;
+                            }
+                            1
+                        }
                         CardEffect::AdditionalPlayCostInRounds { rounds, goods } => {
                             if rounds.rounds.is_empty()
                                 || rounds.rounds.iter().any(|r| !(1..=14).contains(r))
@@ -5022,13 +5033,16 @@ pub(crate) fn card_costs(
         *total = total.checked_add(u64::from(amount))?;
     }
     for effect in &card.effects {
-        if let CardEffect::AdditionalPlayCostInRounds { rounds, goods } = effect {
-            if rounds.matches(round?) {
-                for &(good, amount) in goods {
-                    let total = amounts.entry(good).or_default();
-                    *total = total.checked_add(u64::from(amount))?;
-                }
+        let (goods, multiplier) = match effect {
+            CardEffect::AdditionalPlayCostInRounds { rounds, goods } if rounds.matches(round?) => {
+                (goods, 1)
             }
+            CardEffect::PlayCostPerFamilyMember { goods } => (goods, u64::from(player.family)),
+            _ => continue,
+        };
+        for &(good, amount) in goods {
+            let total = amounts.entry(good).or_default();
+            *total = total.checked_add(u64::from(amount).checked_mul(multiplier)?)?;
         }
     }
     if card.kind == CardKind::MinorImprovement {
