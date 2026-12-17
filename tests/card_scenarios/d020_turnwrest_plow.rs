@@ -113,8 +113,11 @@ fn d020_owner_farmland_use_consumes_the_parked_field_tiles() {
 
     assert_eq!(
         tiles_on_card(&s, 0),
-        Some(0),
-        "the Farmland use consumes min(2 tiles, max 2) from the card"
+        None,
+        "the Farmland use consumes min(2 tiles, max 2) from the card; \
+         the ledger drops a zeroed counter entry entirely \
+         (`set_card_counter` removes zero entries), so the lookup is None, \
+         not Some(0)"
     );
     assert_eq!(
         s.player(0).fields(),
