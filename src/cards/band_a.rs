@@ -1098,6 +1098,11 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                     amount: 2,
                     rounds: 5,
                 },
+                CardEffect::OnPlayScheduleNonWoodHouse {
+                    good: Good::Clay,
+                    amount: 2,
+                    rounds: 5,
+                },
                 CardEffect::StartRoundCollectOwnRoundSpace,
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,

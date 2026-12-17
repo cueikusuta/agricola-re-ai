@@ -5233,6 +5233,7 @@
       "points_spec": 0,
       "hooks_code": [
         "after_renovation",
+        "on_play",
         "round_start"
       ],
       "effects_state": [
@@ -5240,6 +5241,7 @@
       ],
       "hooks_spec": [
         "after_renovation",
+        "on_play",
         "round_start"
       ],
       "players_code": null,
