@@ -2212,6 +2212,11 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// C158: receive food before placement if enough timber is on the action board.
+    BeforeWorkerGainIfAccumulatedWood {
+        minimum: u32,
+        food: u32,
+    },
 }
 
 /// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
@@ -2306,6 +2311,8 @@ pub enum AnytimeActionKind {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         extra_cost: Vec<(Good, u32)>,
     },
+    /// Trade an animal kept on the farm, with explicit housing for any replacement.
+    ExchangeFarmAnimal(crate::action_timing_ops::FarmAnimalExchangeRule),
 }
 
 /// V10 anytime free-action specification attached to a card via
@@ -2875,6 +2882,9 @@ impl CardEffect {
             }
             CardEffect::StartRoundCollectOwnRoundSpace => "start_round_collect_own_round_space",
             CardEffect::AfterWorkerSpaceBuildRooms { .. } => "after_worker_space_build_rooms",
+            CardEffect::BeforeWorkerGainIfAccumulatedWood { .. } => {
+                "before_worker_gain_if_accumulated_wood"
+            }
             CardEffect::BeforeWorkerGainIfRevealedInRounds { .. } => {
                 "before_worker_gain_if_revealed_in_rounds"
             }
@@ -4132,6 +4142,7 @@ impl CardSet {
                             *food_amount
                         }
                         CardEffect::BeforeWorkerGainIfRevealedInRounds { amount, .. }
+                        | CardEffect::BeforeWorkerGainIfAccumulatedWood { food: amount, .. }
                         | CardEffect::AfterWorkerGainIfRevealedInRounds { amount, .. }
                         | CardEffect::BeforeWorkerGainIfMostRecentRoundCard { amount, .. }
                         | CardEffect::AfterWorkerGainIfPreHarvestRevealedCard { amount, .. } => {
@@ -6781,11 +6792,15 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                 }
                 ScoreBonusRule::CategoriesAtMaxFour => {
                     let categories = &crate::score::score(player).categories;
+                    // B133 receives vegetables before scoring, including D100's
+                    // count of categories at their four-point maximum.
+                    let vegetables = player
+                        .total_crop(Crop::Vegetable)
+                        .saturating_add(end_scoring_bonus_vegetables_from(definitions, player));
                     [
                         "fields",
                         "pastures",
                         "grain",
-                        "vegetables",
                         "sheep",
                         "boar",
                         "cattle",
@@ -6794,6 +6809,7 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                     .iter()
                     .filter(|name| categories.get(**name).copied().unwrap_or(0) >= 4)
                     .count() as i32
+                        + i32::from(vegetables >= 4)
                 }
                 ScoreBonusRule::LargePastures => (player
                     .pastures

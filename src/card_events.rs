@@ -169,7 +169,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::Passive { .. } => TriggerPhase::Before,
         // Worker completion triggers — After phase
         // Before-worker triggers — BeforeWorker phase (scanned by dispatch_before_worker)
-        CardEffect::BeforeWorkerGainIfRevealedInRounds { .. }
+        CardEffect::BeforeWorkerGainIfAccumulatedWood { .. }
+        | CardEffect::BeforeWorkerGainIfRevealedInRounds { .. }
         | CardEffect::BeforeWorkerGainIfMostRecentRoundCard { .. }
         | CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard { .. } => {
             TriggerPhase::BeforeWorker
@@ -664,6 +665,34 @@ fn check_card_use(
         ));
     }
     *count += 1;
+    Ok(())
+}
+
+/// Commit C158's income before payment and before the action can empty the board.
+pub(crate) fn grant_placement_income(
+    set: &CardSet,
+    public: &mut crate::model::PublicState,
+    actor: usize,
+    budget: &mut u32,
+    limits: &BTreeMap<String, u32>,
+) -> Result<(), String> {
+    let food = crate::engine::campaigner_income(&set.definitions, &public.players[actor], public);
+    if food == 0 {
+        return Ok(());
+    }
+    let total = public.players[actor]
+        .supply
+        .food
+        .checked_add(food)
+        .ok_or("resource overflow")?;
+    consume_budget(budget)?;
+    check_card_use(
+        &mut public.card_uses,
+        "C158",
+        EventKind::WorkerPlaced,
+        limits.get("C158").copied().unwrap_or(u32::MAX),
+    )?;
+    public.players[actor].supply.food = total;
     Ok(())
 }
 
