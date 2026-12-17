@@ -209,6 +209,7 @@ pub fn apply_on_play_effects_legacy(
                 | crate::cards::PassiveRule::OtherFieldGain(_)
                 | crate::cards::PassiveRule::OwnFieldGain(_)
                 | crate::cards::PassiveRule::BeforeOccupationCost(_)
+                | crate::cards::PassiveRule::BeforeOccupationCostCopyFoodCounter
                 | crate::cards::PassiveRule::BeforeImprovementCostGain { .. }
                 | crate::cards::PassiveRule::ForbidOccupationPlay
                 | crate::cards::PassiveRule::ConstructionReedForWood

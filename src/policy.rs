@@ -352,7 +352,7 @@ fn card_play_detail(
         card,
         player,
         fee,
-        obs.public.round,
+        crate::cards::CardPlayContext::for_seat(&obs.public, obs.player_id),
         None,
     )
     .ok()?;
@@ -1340,7 +1340,7 @@ fn card_priority(
                                     (gain - cost) * horizon / 4
                                 }
                                 CardEffect::AfterOtherPlayerFifthPersonGain { good, amount } => card_good_value(*good) * i64::from(*amount),
-                                CardEffect::AfterOtherPlayerRenovationGain { good, amount } => card_good_value(*good) * i64::from(*amount) * horizon / 3,
+                                CardEffect::AfterAnyWoodRoomBuildGain { good, amount } | CardEffect::AfterOtherPlayerRenovationGain { good, amount } => card_good_value(*good) * i64::from(*amount) * horizon / 3,
                                 CardEffect::AfterAnyWorkerGain { good, amount, .. }
                                 | CardEffect::AfterAnyWorkerOthersGain { good, amount, .. }
                                 | CardEffect::AfterOtherPlayerWorkerGain { good, amount, .. }

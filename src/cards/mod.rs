@@ -2222,6 +2222,11 @@ pub enum CardEffect {
         amount: u32,
         rounds: u8,
     },
+    /// Once per construction action that adds one or more wooden rooms, by any seat.
+    AfterAnyWoodRoomBuildGain {
+        good: Good,
+        amount: u32,
+    },
 }
 
 /// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
@@ -2837,6 +2842,7 @@ impl CardEffect {
             CardEffect::OpenAirFarmer => "open_air_farmer",
             CardEffect::OnPlayGainIfRound { .. } => "on_play_gain_if_round",
             CardEffect::OnPlayGainIfPlayerCount { .. } => "on_play_gain_if_player_count",
+            CardEffect::AfterAnyWoodRoomBuildGain { .. } => "after_any_wood_room_build_gain",
             CardEffect::AfterOtherPlayerRenovationGain { .. } => {
                 "after_other_player_renovation_gain"
             }
@@ -3363,6 +3369,8 @@ pub enum PassiveRule {
     /// player has strictly more rooms; grants Day Laborer (+2 food, no Day Laborer combos),
     /// optional Build Room, and optional Major Improvement.
     HardworkingManPersonalSpace,
+    /// Credit the amount of food on the played card without consuming markers.
+    BeforeOccupationCostCopyFoodCounter,
 }
 
 /// Single shared constant for the major improvements on the bottom row of the
@@ -4144,6 +4152,7 @@ impl CardSet {
                         | CardEffect::AfterImprovementPlayedGain { amount, .. }
                         | CardEffect::OnPlayGainIfRound { amount, .. }
                         | CardEffect::OnPlayGainIfPlayerCount { amount, .. }
+                        | CardEffect::AfterAnyWoodRoomBuildGain { amount, .. }
                         | CardEffect::AfterOtherPlayerRenovationGain { amount, .. }
                         | CardEffect::OnPlayGainEachOtherPlayer { amount, .. } => *amount,
                         CardEffect::OnPlayGainAmountEqualRound { .. } => 1,
@@ -5115,6 +5124,7 @@ pub(crate) fn payer_before_card_cost<'a>(
     definitions: &[CardDefinition],
     card: &CardDefinition,
     player: &'a Player,
+    card_counters: Option<&BTreeMap<String, BTreeMap<Good, u32>>>,
 ) -> Result<std::borrow::Cow<'a, Player>, BeforeCardCostError> {
     use std::borrow::Cow;
     if card.kind != CardKind::Occupation {
@@ -5141,6 +5151,16 @@ pub(crate) fn payer_before_card_cost<'a>(
                     );
                     food = food.and_then(|total| total.checked_add(credit));
                 }
+                CardEffect::Passive {
+                    rule: PassiveRule::BeforeOccupationCostCopyFoodCounter,
+                } => {
+                    let credit = card_counters
+                        .and_then(|cards| cards.get(&source.id))
+                        .and_then(|goods| goods.get(&Good::Food))
+                        .copied()
+                        .unwrap_or_default();
+                    food = food.and_then(|total| total.checked_add(credit));
+                }
                 _ => {}
             }
         }
@@ -5161,12 +5181,14 @@ pub(crate) fn projected_card_supply(
     card: &CardDefinition,
     player: &Player,
     extra_food: u32,
-    round: u8,
+    context: CardPlayContext<'_>,
     plan: Option<&crate::model::CostSubstitutionPlan>,
 ) -> Result<crate::model::Supply, String> {
     let payer = match card.kind {
         CardKind::MinorImprovement => payer_before_improvement_cost(definitions, player)?,
-        CardKind::Occupation => payer_before_card_cost(definitions, card, player)?,
+        CardKind::Occupation => {
+            payer_before_card_cost(definitions, card, player, context.card_counters)?
+        }
     };
     if card.id == "D082" {
         let animal_cost = crate::field_sow_occ_ops::AnimalPlayCost::d082_hunting_trophy();
@@ -5185,7 +5207,9 @@ pub(crate) fn projected_card_supply(
         }
     }
     let mut supply = payer.supply.clone();
-    for (good, amount) in payable_costs_with_plan(card, &payer, extra_food, Some(round), plan)? {
+    for (good, amount) in
+        payable_costs_with_plan(card, &payer, extra_food, Some(context.round()), plan)?
+    {
         supply.pay(good, amount)?;
     }
     for effect in &card.effects {
@@ -5642,6 +5666,7 @@ pub(crate) struct CardPlayContext<'a> {
     round: u8,
     worker_spaces: Option<&'a BTreeSet<Space>>,
     player_count: Option<usize>,
+    card_counters: Option<&'a BTreeMap<String, BTreeMap<Good, u32>>>,
 }
 
 impl<'a> CardPlayContext<'a> {
@@ -5657,14 +5682,24 @@ impl<'a> CardPlayContext<'a> {
             round,
             worker_spaces,
             player_count: None,
+            card_counters: None,
         }
     }
 
     pub(crate) fn for_seat(public: &'a crate::model::PublicState, seat: usize) -> Self {
         Self {
             player_count: Some(public.players.len()),
+            card_counters: public.card_accumulations.get(&seat),
             ..Self::with_worker_spaces(public.round, public.used_by_player.get(seat))
         }
+    }
+
+    pub(crate) fn with_card_counters(
+        mut self,
+        card_counters: Option<&'a BTreeMap<String, BTreeMap<Good, u32>>>,
+    ) -> Self {
+        self.card_counters = card_counters;
+        self
     }
 
     pub(crate) fn round(self) -> u8 {
@@ -5695,15 +5730,7 @@ pub(crate) fn can_play_in_context(
     context: CardPlayContext<'_>,
     extra_food: u32,
 ) -> bool {
-    projected_card_supply(
-        &set.definitions,
-        card,
-        player,
-        extra_food,
-        context.round(),
-        None,
-    )
-    .is_ok()
+    projected_card_supply(&set.definitions, card, player, extra_food, context, None).is_ok()
         && prerequisites_met_in_context(set, card, player, context)
 }
 
@@ -5978,7 +6005,7 @@ pub(crate) fn play_validate_pay_with_plan(args: PlayValidatePayArgs<'_>) -> Resu
         card,
         player,
         extra_food,
-        context.round(),
+        context,
         substitution_plan,
     )?;
     if card.id == "D082" {
@@ -6385,6 +6412,7 @@ pub(crate) fn apply_on_play_effects_at_round(
                 | PassiveRule::OtherFieldGain(_)
                 | PassiveRule::OwnFieldGain(_)
                 | PassiveRule::BeforeOccupationCost(_)
+                | PassiveRule::BeforeOccupationCostCopyFoodCounter
                 | PassiveRule::BeforeImprovementCostGain { .. }
                 | PassiveRule::ForbidOccupationPlay
                 | PassiveRule::ConstructionReedForWood

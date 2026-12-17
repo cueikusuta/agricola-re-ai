@@ -806,6 +806,45 @@ pub(crate) enum PostWorkMode<'a> {
     },
 }
 
+#[derive(Clone, Copy)]
+enum WorkResolution {
+    Live { allow_pause: bool },
+    ReplayPaused { offer_trigger_order: bool },
+    ReplayComplete,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PostWorkStamp {
+    None,
+    B060,
+    Default,
+}
+
+impl PostWorkStamp {
+    fn from_headless(space: Space, pending: &crate::pending::PendingDecision) -> Self {
+        if space == Space::Fishing && pending.is_b060_fishing_offer() {
+            Self::B060
+        } else if pending
+            .context
+            .get(crate::card_events::BYPASSED_TRIGGER_ORDER)
+            == Some(&serde_json::Value::Bool(true))
+            && pending.headless_default_resolution().is_some()
+        {
+            Self::Default
+        } else {
+            Self::None
+        }
+    }
+
+    fn marker(self) -> Option<&'static str> {
+        match self {
+            Self::None => None,
+            Self::B060 => Some("headless_b060_fishing"),
+            Self::Default => Some("headless_post_work"),
+        }
+    }
+}
+
 impl Game {
     /// List currently executable alternative-action options for `player_id` when
     /// gaining `trigger` (e.g. C140 Minor Improvement -> Bake Bread).
@@ -1258,6 +1297,22 @@ impl Game {
         crate::field_sow_special_ops::resolve_next_paid_plow_offer(player, decision)
     }
 
+    pub(crate) fn dispatch_wood_room_build_rewards(
+        &mut self,
+        actor: usize,
+        previous: &Player,
+    ) -> Result<()> {
+        crate::card_events::dispatch_any_wood_room_build(
+            &self.card_set,
+            actor,
+            previous,
+            &mut self.public.players,
+            &mut self.event_budget,
+            &mut self.public.card_uses,
+            &self.card_use_limits,
+        )
+    }
+
     /// Apply post-placement card rewards identically in committed moves and
     /// harvest previews, before the space becomes occupied.
     ///
@@ -1308,6 +1363,7 @@ impl Game {
         {
             return Ok((Transition::Completed, None));
         }
+        self.dispatch_wood_room_build_rewards(player, previous)?;
         // Immediate purchases and optional renovations from newly played cards
         // run before the remaining post-work effects.
         // Optional `operation: renovate` on a card played by this action
@@ -2726,20 +2782,28 @@ impl Game {
             forced,
             forced_breeding,
             policy,
-            allow_pause,
-            allow_pause,
+            WorkResolution::Live { allow_pause },
         )
     }
 
+    // Work effects can change the actual final placement (for example E003
+    // returns one of the workers). Strict replay checks the recorded plan
+    // shape only after the work and its effects have run.
     fn apply_work_with_pause_options(
         &mut self,
         action: Action,
         forced: Option<Vec<FeedingPlan>>,
         forced_breeding: Option<Vec<BreedingPlan>>,
         policy: &dyn HarvestDetailPolicy,
-        allow_pause: bool,
-        offer_trigger_order: bool,
+        resolution: WorkResolution,
     ) -> std::result::Result<Transition, String> {
+        let (allow_pause, offer_trigger_order) = match resolution {
+            WorkResolution::Live { allow_pause } => (allow_pause, allow_pause),
+            WorkResolution::ReplayPaused {
+                offer_trigger_order,
+            } => (true, offer_trigger_order),
+            WorkResolution::ReplayComplete => (false, false),
+        };
         let player = self.public.active_player;
         if !self.available_spaces().contains(&action.space)
             && !self.passive_shared_space_allowed(player, action.space)
@@ -2864,7 +2928,7 @@ impl Game {
                             .into(),
                     );
                 };
-                let headless_b060 = pending.is_b060_fishing_offer();
+                let post_work_stamp = PostWorkStamp::from_headless(action.space, &pending);
                 self.commit_pause_decision(
                     next,
                     pending,
@@ -2875,7 +2939,7 @@ impl Game {
                     pause_step,
                     before,
                     record,
-                    headless_b060,
+                    post_work_stamp,
                 )?;
                 // Resolve the default and run its continuation. The resumed
                 // chain may pause again on another default-resolvable decision
@@ -2899,9 +2963,15 @@ impl Game {
                 return Err("headless default resolution did not converge".into());
             }
             Transition::Paused(pending) => {
-                // Replaying a recorded automatic B060 pause must reconstruct
-                // the same log if the resulting game is saved again.
-                let headless_b060 = !offer_trigger_order && pending.is_b060_fishing_offer();
+                // Preserve the original headless post-work entry in replayed saves.
+                let post_work_stamp = if offer_trigger_order {
+                    PostWorkStamp::None
+                } else {
+                    PostWorkStamp::from_headless(action.space, &pending)
+                };
+                if !offer_trigger_order && post_work_stamp == PostWorkStamp::None {
+                    return Err("recorded automatic post-work mode did not bypass an order".into());
+                }
                 let transition = self.commit_pause_decision(
                     next,
                     pending,
@@ -2912,7 +2982,7 @@ impl Game {
                     pause_step,
                     before,
                     record,
-                    headless_b060,
+                    post_work_stamp,
                 )?;
                 return Ok(transition);
             }
@@ -2925,6 +2995,11 @@ impl Game {
         next.commit_worker_placement(player, action.space);
         let will_harvest = next.public.workers_placed == next.public.work_quota
             && HARVEST_ROUNDS.contains(&next.public.round);
+        if matches!(resolution, WorkResolution::ReplayComplete)
+            && (forced.is_some() != will_harvest || forced_breeding.is_some() != will_harvest)
+        {
+            return Err("replay harvest decisions missing or unexpected".into());
+        }
         if !will_harvest && (forced.is_some() || forced_breeding.is_some()) {
             return Err("harvest plans supplied on non-harvest move".into());
         }
@@ -3123,8 +3198,11 @@ impl Game {
         pause_step: Option<crate::pending::ChainStep>,
         before: String,
         record: bool,
-        headless_b060: bool,
+        post_work_stamp: PostWorkStamp,
     ) -> Result<Transition> {
+        if let Some(context) = pending.context.as_object_mut() {
+            context.remove(crate::card_events::BYPASSED_TRIGGER_ORDER);
+        }
         // P1-3 FIX (origin/main): capture the pre-action player BEFORE the
         // commit, so the ClayConstruction trigger on resume sees the player
         // without the improvement this action bought.
@@ -3218,8 +3296,8 @@ impl Game {
                 breeding_plans: forced_breeding.clone(),
             })
             .map_err(|e| e.to_string())?;
-            if headless_b060 {
-                payload["Work"]["headless_b060_fishing"] = serde_json::Value::Bool(true);
+            if let Some(marker) = post_work_stamp.marker() {
+                payload["Work"][marker] = serde_json::Value::Bool(true);
             }
             self.log.events.push(Event {
                 player: Some(player),
@@ -3956,6 +4034,9 @@ impl Game {
         next.event_budget = crate::model::DEFAULT_EVENT_BUDGET;
         let is_card_anytime = matches!(free, FreeAction::CardAnytime { .. });
         next.execute_free(player, &free)?;
+        if is_card_anytime {
+            next.dispatch_wood_room_build_rewards(player, &self.public.players[player])?;
+        }
         next.free_actions_this_turn = next
             .free_actions_this_turn
             .checked_add(1)
@@ -4096,8 +4177,26 @@ impl Game {
                 return Err("recorded B060 decline is required".into());
             }
         }
+        let next = events.get(index + 1);
+        let headless_post_work = match event
+            .payload
+            .get("Work")
+            .and_then(|work| work.get("headless_post_work"))
+        {
+            None => false,
+            Some(serde_json::Value::Bool(true)) => true,
+            Some(_) => return Err("invalid recorded automatic post-work mode".into()),
+        };
+        let stamp = match (headless_b060, headless_post_work) {
+            (true, false) => PostWorkStamp::B060,
+            (false, true) if next.is_some_and(|event| event.kind == "pending_resolution") => {
+                PostWorkStamp::Default
+            }
+            (false, false) => PostWorkStamp::None,
+            _ => return Err("invalid recorded automatic post-work continuation".into()),
+        };
         if paused {
-            self.apply_recorded_with_pause(event, headless_b060)
+            self.apply_recorded_with_pause(event, stamp, next)
         } else {
             self.apply_recorded_no_pause(event)
         }
@@ -4230,7 +4329,12 @@ impl Game {
     /// original game. Uses `apply_with_plans` (allow_pause=true) to match
     /// the pausing behavior, and expects the next event to be a
     /// `pending_resolution` that will resolve the pause.
-    fn apply_recorded_with_pause(&mut self, event: &Event, headless_b060: bool) -> Result<()> {
+    fn apply_recorded_with_pause(
+        &mut self,
+        event: &Event,
+        stamp: PostWorkStamp,
+        next: Option<&Event>,
+    ) -> Result<()> {
         if self.state_hash() != event.before {
             return Err("replay prestate hash mismatch".into());
         }
@@ -4250,7 +4354,7 @@ impl Game {
                     return Err("replay work metadata/player mismatch".into());
                 }
                 // Preserve the submitted detail and original pause contract.
-                if headless_b060 && action.space != Space::Fishing {
+                if stamp == PostWorkStamp::B060 && action.space != Space::Fishing {
                     return Err("recorded B060 decision requires Fishing".into());
                 }
                 let transition = self.apply_work_with_pause_options(
@@ -4258,13 +4362,40 @@ impl Game {
                     harvest_plans.clone(),
                     breeding_plans.clone(),
                     &SimpleHarvestDetails,
-                    true,
-                    !headless_b060,
+                    WorkResolution::ReplayPaused {
+                        offer_trigger_order: stamp == PostWorkStamp::None,
+                    },
                 )?;
-                if headless_b060
+                if stamp == PostWorkStamp::B060
                     && !matches!(&transition, Transition::Paused(pending) if pending.is_b060_fishing_offer())
                 {
                     return Err("recorded B060 decision does not match Fishing".into());
+                }
+                if stamp == PostWorkStamp::Default {
+                    let Transition::Paused(pending) = &transition else {
+                        return Err("recorded automatic post-work mode did not pause".into());
+                    };
+                    if !matches!(
+                        pending.continuation,
+                        crate::pending::Continuation::PostWork { .. }
+                    ) {
+                        return Err("recorded automatic decision is not post-work".into());
+                    }
+                    let expected = pending
+                        .headless_default_resolution()
+                        .filter(|_| !pending.is_b060_fishing_offer())
+                        .ok_or("recorded post-work choice has no supported default")?;
+                    let following =
+                        next.ok_or("recorded default post-work resolution is required")?;
+                    let decoded: RecordedAction = serde_json::from_value(following.payload.clone())
+                        .map_err(|err| err.to_string())?;
+                    if following.player != Some(pending.player)
+                        || !matches!(decoded, RecordedAction::PendingResolution {
+                            player, decision_id, resolution, from_resume: true, ..
+                        } if player == pending.player && decision_id == pending.id && resolution == expected)
+                    {
+                        return Err("recorded default post-work resolution is required".into());
+                    }
                 }
                 // The work event's `after` hash should be the paused state (if paused)
                 // or the final state (if completed). Since we detected a pending_resolution
@@ -4314,48 +4445,13 @@ impl Game {
                 {
                     return Err("replay work metadata/player mismatch".into());
                 }
-                // Determine if this is a harvest turn by checking the state
-                // before the action (current replay state).
-                let is_harvest_turn = self.will_harvest_after_work();
-                // The recorded plans must match the turn shape: a harvest turn
-                // carries both feeding and breeding plans; a non-harvest turn
-                // carries none. A missing/unexpected set is a tampered or
-                // truncated log and must be rejected (replay_integrity).
-                if is_harvest_turn {
-                    if harvest_plans.is_none() || breeding_plans.is_none() {
-                        return Err("replay harvest decisions missing or unexpected".into());
-                    }
-                } else if harvest_plans.is_some() || breeding_plans.is_some() {
-                    return Err("replay harvest decisions missing or unexpected".into());
-                }
-                if is_harvest_turn {
-                    // Harvest turn: the original game used apply_with_harvest_policy
-                    // with the recorded feeding/breeding plans.
-                    struct ReplayHarvestPolicy {
-                        feeding: Vec<FeedingPlan>,
-                        breeding: Vec<BreedingPlan>,
-                    }
-                    impl HarvestDetailPolicy for ReplayHarvestPolicy {
-                        fn plan_feeding(&self, obs: &Observation) -> FeedingPlan {
-                            self.feeding[obs.player_id].clone()
-                        }
-                        fn plan_breeding(&self, obs: &Observation) -> BreedingPlan {
-                            self.breeding[obs.player_id].clone()
-                        }
-                    }
-                    let feeding = harvest_plans
-                        .unwrap_or_else(|| vec![FeedingPlan::default(); self.config.players]);
-                    let breeding = breeding_plans.unwrap_or_else(|| {
-                        (0..self.config.players)
-                            .map(|i| BreedingPlan::simple(&self.public.players[i]))
-                            .collect()
-                    });
-                    let policy = ReplayHarvestPolicy { feeding, breeding };
-                    self.apply_with_plans_impl(action, None, None, &policy, false)?;
-                } else {
-                    // Replay the original one-shot detail, including pre-fix v5 wrappers.
-                    self.apply_with_plans_impl(action, None, None, &SimpleHarvestDetails, false)?;
-                }
+                self.apply_work_with_pause_options(
+                    action,
+                    harvest_plans,
+                    breeding_plans,
+                    &SimpleHarvestDetails,
+                    WorkResolution::ReplayComplete,
+                )?;
             }
             RecordedAction::Free { player, action } => {
                 if event.kind != "free" || event.player != Some(player) {
@@ -4833,7 +4929,8 @@ impl Game {
         let context = crate::cards::CardPlayContext::with_worker_spaces(
             self.public.round,
             self.public.used_by_player.get(player),
-        );
+        )
+        .with_card_counters(self.public.card_accumulations.get(&player));
         crate::cards::play_validate_pay_with_plan(crate::cards::PlayValidatePayArgs {
             set: &self.card_set,
             hand: &mut self.cards.hands[player],
