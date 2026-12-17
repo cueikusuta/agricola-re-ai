@@ -244,6 +244,22 @@ pub struct HarvestReplanContinuation {
     c063_field_cell: Vec<Option<usize>>,
 }
 
+pub(crate) fn owns_winter_caretaker(set: &crate::cards::CardSet, player: &Player) -> bool {
+    player.played_cards.iter().any(|id| id == "C113")
+        && set.definition("C113").is_some_and(|card| {
+            card.effects.contains(&CardEffect::Passive {
+                rule: crate::cards::PassiveRule::WinterCaretaker,
+            })
+        })
+}
+
+fn can_buy_winter_vegetable(set: &crate::cards::CardSet, player: &Player) -> bool {
+    owns_winter_caretaker(set, player)
+        && !player.c108_next_harvest_skip.armed
+        && player.supply.food >= 2
+        && player.supply.vegetable < u32::MAX
+}
+
 /// Find the playable one-exchange field rule on this specific source card.
 pub(crate) fn field_bonus_exchange_rule<'a>(
     set: &'a crate::cards::CardSet,
@@ -530,22 +546,41 @@ impl Game {
         use crate::harvest_window_and_adjacency::{
             HarvestDecisionOffer, HarvestFollowUpAction, HarvestSubStage, QueuedHarvestOffer,
         };
-        // Bonus exchanges are derived from the actual seated owners in
+        // Card exchanges are derived from the actual seated owners in
         // the appropriate window. Never accept externally queued copies.
-        let is_bonus = |action: &HarvestFollowUpAction| {
+        let from_owner = |action: &HarvestFollowUpAction| {
             matches!(
                 action,
                 HarvestFollowUpAction::BonusPointExchange
                     | HarvestFollowUpAction::FinalBonusPointExchange
+                    | HarvestFollowUpAction::WinterCaretaker
             )
         };
         if due.iter().any(|offer| {
-            offer.offer.follow_up.as_ref().is_some_and(is_bonus)
-                || offer.follow_up_choices.iter().any(is_bonus)
+            offer.offer.follow_up.as_ref().is_some_and(from_owner)
+                || offer.follow_up_choices.iter().any(from_owner)
         }) {
             return Err("bonus-point offers must come from played cards".into());
         }
         let round = self.public.round;
+        if stage == HarvestSubStage::EndOfHarvest {
+            for p in &self.public.players {
+                if can_buy_winter_vegetable(&self.card_set, p) {
+                    due.push(QueuedHarvestOffer {
+                        offer: HarvestDecisionOffer {
+                            offer_id: format!("C113:{round}:{}", p.id),
+                            card_id: "C113".into(),
+                            player: p.id,
+                            stage,
+                            discard_down_to: vec![],
+                            follow_up: Some(HarvestFollowUpAction::WinterCaretaker),
+                            optional: true,
+                        },
+                        follow_up_choices: vec![],
+                    });
+                }
+            }
+        }
         if stage == HarvestSubStage::FieldPhaseAfterFields
             || (stage == HarvestSubStage::EndOfHarvest && round == 14)
         {
@@ -594,9 +629,10 @@ impl Game {
         );
         let first = due.remove(0);
         let decision_id = if stage == HarvestSubStage::FieldPhaseAfterFields
-            || std::iter::once(&first).chain(&due).any(|queued| {
-                queued.offer.follow_up == Some(HarvestFollowUpAction::FinalBonusPointExchange)
-            }) {
+            || std::iter::once(&first)
+                .chain(&due)
+                .any(|queued| queued.offer.follow_up.as_ref().is_some_and(from_owner))
+        {
             let next = self.next_decision_id.max(1);
             self.next_decision_id = next.saturating_add(1);
             next
@@ -1050,6 +1086,42 @@ impl Game {
         }
     }
 
+    pub(crate) fn resolve_winter_caretaker(
+        &mut self,
+        pending: &crate::pending::PendingDecision,
+        payload: &crate::harvest_window_and_adjacency::HarvestDecisionWindowPayload,
+        choice: crate::harvest_window_and_adjacency::HarvestDecisionChoice,
+        sites: &[usize],
+    ) -> Result<()> {
+        use crate::harvest_window_and_adjacency::{HarvestDecisionChoice, HarvestSubStage};
+        let round = self.public.round;
+        let player = &mut self.public.players[pending.player];
+        let offer = &payload.offer;
+        if !HARVEST_ROUNDS.contains(&round)
+            || self.public.finished
+            || !matches!(&pending.continuation, crate::pending::Continuation::HarvestWindow(cont)
+                if cont.round == round && cont.paused_stage == HarvestSubStage::EndOfHarvest)
+            || offer.stage != HarvestSubStage::EndOfHarvest
+            || offer.player != pending.player
+            || offer.card_id != "C113"
+            || offer.offer_id != format!("C113:{round}:{}", player.id)
+            || !offer.optional
+            || !offer.discard_down_to.is_empty()
+            || !payload.follow_up_choices.is_empty()
+            || !sites.is_empty()
+            || !can_buy_winter_vegetable(&self.card_set, player)
+        {
+            return Err(
+                "Winter Caretaker requires the owner's current end-of-harvest offer".into(),
+            );
+        }
+        crate::cd_special_and_renovate_ops::apply_winter_caretaker_harvest_end(
+            &mut player.supply,
+            choice == HarvestDecisionChoice::Accept,
+        )?;
+        Ok(())
+    }
+
     pub(crate) fn resume_harvest_window(
         &mut self,
         mut cont: crate::harvest_window_and_adjacency::HarvestWindowContinuation,
@@ -1060,9 +1132,10 @@ impl Game {
             cont.next_decision_id = decision_id.saturating_add(1);
             if cont.paused_stage
                 == crate::harvest_window_and_adjacency::HarvestSubStage::FieldPhaseAfterFields
-                || next_offer.offer.follow_up == Some(
+                || matches!(next_offer.offer.follow_up, Some(
                     crate::harvest_window_and_adjacency::HarvestFollowUpAction::FinalBonusPointExchange
-                )
+                    | crate::harvest_window_and_adjacency::HarvestFollowUpAction::WinterCaretaker
+                ))
             {
                 self.next_decision_id = cont.next_decision_id;
             }

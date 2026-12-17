@@ -559,7 +559,7 @@ const animals={sheep:"羊",boar:"猪",cattle:"牛"};
 function animalId(label){return Object.entries(animals).find(([,ja])=>ja===label)?.[0]||label;}
 const improvements={fireplace2:"かまど2",fireplace3:"かまど3",hearth4:"調理場4",hearth5:"調理場5",clay_oven:"レンガ暖炉",stone_oven:"石の暖炉",well:"井戸",joinery:"製材所",pottery:"製陶所",basketry:"かご製作所"};
 
-const cardNames={"B104":"夢羊病者","B080":"硬磁器","C144":"葦屋根の改装業者","D099":"土器作り","A005":"粘土積み場","A149":"塗装美術家","B145":"柴結び","A012":"水飲み場","A032":"かいば桶","A038":"羊の毛布","A063":"オランダ式風車","A067":"穀物スコップ","A075":"木挽水車","A078":"カヌー","A080":"石ばさみ","A088":"生け垣管理人","A098":"厩建築士","A110":"仕立屋","A116":"木こり","A119":"薪集め","A125":"聖職者","A133":"ほら吹き","A143":"石切り","A155":"奇術師","B010":"移動住宅","B013":"家具職人小屋","B050":"撹乳器","B057":"食器洗い場","B061":"三圃式農業","B062":"フォーク型くわ","B077":"粘土層の窪地","B095":"レンガ積み職人","B098":"有機農業者","B099":"家庭教師","B102":"女性顧問","B107":"召使","B118":"小作人","B121":"地質学者","B126":"大工","B142":"八百屋"};
+const cardNames={"C113":"冬場の管理人","A064":"大麦製粉機","B104":"夢羊病者","B080":"硬磁器","C144":"葦屋根の改装業者","D099":"土器作り","A005":"粘土積み場","A149":"塗装美術家","B145":"柴結び","A012":"水飲み場","A032":"かいば桶","A038":"羊の毛布","A063":"オランダ式風車","A067":"穀物スコップ","A075":"木挽水車","A078":"カヌー","A080":"石ばさみ","A088":"生け垣管理人","A098":"厩建築士","A110":"仕立屋","A116":"木こり","A119":"薪集め","A125":"聖職者","A133":"ほら吹き","A143":"石切り","A155":"奇術師","B010":"移動住宅","B013":"家具職人小屋","B050":"撹乳器","B057":"食器洗い場","B061":"三圃式農業","B062":"フォーク型くわ","B077":"粘土層の窪地","B095":"レンガ積み職人","B098":"有機農業者","B099":"家庭教師","B102":"女性顧問","B107":"召使","B118":"小作人","B121":"地質学者","B126":"大工","B142":"八百屋"};
 function cardLabel(id){return cardNames[id]?cardNames[id]+"（"+id+"）":id;}
 function enumValue(x){return typeof x==="string"?[x,null]:Object.entries(x||{})[0]||["",null];}
 function cardEffectLabel(effect){
@@ -573,6 +573,7 @@ function cardEffectLabel(effect){
  if(t==="OnPlayGainIfHouse")return "使用時：家の材質・部屋数条件で"+good(v.good)+v.amount+"個";
  if(t==="StartRoundGain")return "ラウンド開始："+good(v.good)+v.amount+"個"+(v.house||v.rooms?"（条件付き）":"");
  if(t==="HarvestFinalBonusExchange")return "ラウンド"+v.rule.max_play_round+"までに出した場合、最後の収穫後にレンガ1で1点（人物の数まで）";
+ if(t==="HarvestFieldGain"&&v.rule==="harvested_grain_fields")return "収穫した小麦畑1つにつき"+good(v.good)+v.amount;
  if(t==="HarvestFieldGain")return "収穫時："+good(v.good)+v.amount+"個（畑・家畜条件あり）";
  if(t==="AfterWorkerGainIfUsed")return space(v.space)+"使用後："+space(v.required_space)+"の使用条件で"+good(v.good)+v.amount+"個";
  if(t==="AfterClayConstructionGain")return "建築・改築の条件達成後："+good(v.good)+v.amount+"個";
@@ -585,11 +586,19 @@ function cardEffectLabel(effect){
  }
  if(t==="AfterAnimalAcquisitionBonusPoints")return "家畜取得後："+good(v.animal)+v.threshold+"頭以上で"+v.points+"点"+(v.food?"・食料"+v.food+"個":"");
  if(t==="EndGameBonus"){const [k]=enumValue(v.rule);const r={pasture_area:"牧場面積",house_material:"家の材質",unfenced_stables:"柵の外の厩",improvement_count:"進歩枚数",spare_pasture_capacity:"牧場の空き容量",later_occupations:"後から出した職業"};return "終了時の追加得点："+(r[k]||"条件あり");}
+ if(t==="Passive"&&v.rule==="winter_caretaker")return "収穫終了時に食料2で野菜1を購入できます";
  if(t==="Passive"){const [k,n]=enumValue(v.rule);const r={construction_reed_for_wood:"増築は1部屋ごと、改築は1回ごとに葦1〜2を木1で代用できます",pasture_capacity:"牧場の収容数＋"+n,fence_wood_discount:"柵の木材コスト軽減",improvement_wood_discount:"進歩の木材コスト軽減",wooden_room_cost:"木の部屋のコスト変更",room_cost:"部屋のコスト変更",major_stone_discount_by_rooms:"大進歩の石材を割引",stone_discount:"石材コスト軽減",housing_space:"居住人数＋"+n};return "継続効果："+(r[k]||"条件あり");}
  return "効果あり";
 }
 function cardSummary(id){
  const c=state.card_definitions.find(x=>x.id===id);if(!c)return "カード情報なし";
+ if(id==="A064"){
+  const options=c.effects.find(e=>e.OnPlayPayAlternativeCost)?.OnPlayPayAlternativeCost.options;
+  if(options){
+   const price=items=>items.map(([g,n])=>(goods[g]||g)+n).join("＋");
+   return "費用："+price(c.cost)+"＋（"+options.map(price).join("または")+"） / "+c.points+"点 / "+c.effects.filter(e=>!e.OnPlayPayAlternativeCost).map(cardEffectLabel).join("、");
+  }
+ }
  return "費用："+(c.cost.map(([g,n])=>(goods[g]||g)+n).join("・")||"なし")+" / "+c.points+"点 / "+(c.effects.map(cardEffectLabel).join("、")||"追加効果なし");
 }
 function renderCardHelp(player){
@@ -927,7 +936,16 @@ if(choosingCubeCutter){
  $("actions").append(b);
 }
 if(decision){
- if(decision.type==="final_harvest_bonus"){
+ if(decision.type==="winter_caretaker"){
+  $("notice").textContent="冬場の管理人：収穫の終わりに食料2を払って野菜1を買いますか？";
+  for(const confirmed of [true,false]){
+   const b=document.createElement("button");b.type="button";
+   b.id=confirmed?"buyWinterVegetable":"declineWinterVegetable";
+   b.textContent=confirmed?"食料2で野菜1を買う":"辞退する";
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed});
+   $("actions").append(b);
+  }
+ }else if(decision.type==="final_harvest_bonus"){
   $("notice").textContent="土器作り：最後の収穫が終わりました。払うレンガの数を選んでください。レンガ1につきボーナス1点です。";
   for(let count=0;count<=decision.maximum;count++){
    const b=document.createElement("button");b.type="button";b.id=`finalHarvestBonus${count}`;
@@ -1090,7 +1108,14 @@ function showingA020(space){
  return ["meeting_place","major_improvement","family_growth_with_room","modest_family_growth"].includes(space)
   && $("minor")?.value==="A020" && (space!=="major_improvement"||val("buyKind")==="minor");
 }
+function showingBarleyMill(space){
+ return $("minor")?.value==="A064" && (space!=="major_improvement"||val("buyKind")==="minor");
+}
 function workDetail(space){
+if(showingBarleyMill(space)){
+ if(!$("barleyPayment")||!val("barleyPayment"))throw Error("大麦製粉機の支払いを選んでください。");
+ return {PlayMinorChoice:{card_id:"A064",option:num("barleyPayment")}};
+}
 if(showingA020(space)){
  const picker=$("farmPicker");
  if(!picker || !Object.hasOwn(picker.dataset,"plowChoices"))throw Error("畑を選ぶか、耕さないを選んでください。");
@@ -1283,14 +1308,21 @@ function openWork(space){const hints=(state.detail_hints&&state.detail_hints[spa
  attachFarmPicker(space);
  if($("minor")){
   if(!hints.minors?.includes("A020"))$("minor").querySelector('option[value="A020"]')?.remove();
-  function a020Changed(){
+  if(!hints.barley_mill_payments?.length)$("minor").querySelector('option[value="A064"]')?.remove();
+  function minorChanged(){
+   $("barleyPayment")?.parentElement.remove();
+   if(showingBarleyMill(space)){
+    const choices=hints.barley_mill_payments.map(({option,materials})=>
+      [String(option),materials.map(([good,n])=>goods[good]+n).join("＋")]);
+    select("大麦製粉機：木1と支払う資材","barleyPayment",[["","支払いを選択"],...choices]);
+   }
    $("farmPicker")?.remove();
    if(showingA020(space))attachFarmPicker(space,true);
    invalidateActionPreview();
   }
-  $("minor").addEventListener("change",a020Changed);
-  $("buyKind")?.addEventListener("change",a020Changed);
-  a020Changed();
+  $("minor").addEventListener("change",minorChanged);
+  $("buyKind")?.addEventListener("change",minorChanged);
+  minorChanged();
  }
 }
 function attachFarmPicker(space,a020=false){

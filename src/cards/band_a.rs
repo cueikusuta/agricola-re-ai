@@ -39,6 +39,26 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A064: the wood is paid in either case; the stacked clay/stone
+        // icons are the alternatives. Use the ordinary choice and field paths.
+        CardDefinition {
+            use_limit: None,
+            id: "A064".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 1,
+            effects: vec![
+                CardEffect::OnPlayPayAlternativeCost {
+                    options: vec![vec![(Good::Clay, 4)], vec![(Good::Stone, 2)]],
+                },
+                CardEffect::HarvestFieldGain {
+                    rule: HarvestFieldRule::HarvestedGrainFields,
+                    good: Good::Food,
+                    amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A057 搾乳施設 (Milking Parlor): only each species' highest satisfied tier.
         CardDefinition {
             use_limit: None,

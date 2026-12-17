@@ -4443,16 +4443,19 @@ CARDS = {
     },
     "A064": {
         "post": "played_area",
-        "status": "needs_resolution",
-        "unresolved": [
-            "play.cost: the wiki shows only alternative costs (1 wood + 4 clay / 2 stone); the base resource cost is not stated"
+        "status": "bga_checked",
+        "implementation_status": "tested",
+        "extra_references": [
+            {"url": "https://agricola.cloudfree.jp/wp-content/uploads/A064.jpg",
+             "language": "ja", "checked_on": "2026-12-17",
+             "note": "Printed card: wood 1 plus either clay 4 or stone 2; 1 point and the grain harvest condition."},
         ],
         "effects": [
             effect("harvest_field_phase",
                    [gain("food", per(count("harvested_grain_field"), 1))],
                    freq="every_harvest", dur="permanent"),
         ],
-        "notes": "Field phase: 1 food per grain field harvested.",
+        "notes": "The printed + joins 1 wood to the choice of 4 clay or 2 stone. Field phase: 1 food per harvested grain field. No live BGA match observation.",
         "tests": [
             case("A064-normal", {"harvested_grain_fields": 2}, {"run_harvest": True},
                  {"food_delta": 2}),
@@ -6028,10 +6031,8 @@ update_cost_spec(
 )
 update_cost_spec(
     "A064",
-    one_of(all_of(good_cost("wood", 1), good_cost("clay", 4)), good_cost("stone", 2)),
-    unresolved=[UNRESOLVED_ALT_COST],
-    notes="Cost: 1 wood + 4 clay / 2 stone (alternative, from the third-party wiki list). "
-    "Field phase: 1 food per grain field harvested.",
+    all_of(good_cost("wood", 1), one_of(good_cost("clay", 4), good_cost("stone", 2))),
+    status="bga_checked",
 )
 update_cost_spec(
     "C054",

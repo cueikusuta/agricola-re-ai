@@ -499,27 +499,42 @@ fn resolve_web_construction(
     game.resolve_pending_and_resume(choice)
 }
 
-/// CPU-only final bonus offers are resolved without touching the human's
-/// offer, regardless of which seat placed the final worker.
-fn finish_cpu_final_bonus(game: &mut Game) -> Result<(), String> {
-    for _ in 0..game.public.players.len() {
-        let Some(pending) = game.pending() else {
-            break;
-        };
-        let PendingKind::FinalHarvestBonus { maximum, .. } = pending.kind else {
-            break;
-        };
+fn winter_offer(kind: &PendingKind) -> bool {
+    matches!(kind, PendingKind::HarvestDecisionWindow(window)
+        if window.offer.card_id == "C113"
+            && window.offer.stage == HarvestSubStage::EndOfHarvest
+            && window.offer.follow_up == Some(HarvestFollowUpAction::WinterCaretaker))
+}
+
+fn end_of_harvest_offer(kind: &PendingKind) -> bool {
+    winter_offer(kind) || matches!(kind, PendingKind::FinalHarvestBonus { .. })
+}
+
+/// CPU-only harvest-end offers never consume a human's answer. A seat
+/// may hold both C113 and D099 at the end of round 14.
+fn finish_cpu_harvest_end(game: &mut Game) -> Result<(), String> {
+    for _ in 0..2 * game.public.players.len() {
+        let Some(pending) = game.pending() else { break };
         if pending.player == 0 {
             break;
         }
-        game.resolve_pending_and_resume(PendingResolution::FinalHarvestBonus { count: maximum })?;
+        let resolution = match &pending.kind {
+            PendingKind::FinalHarvestBonus { maximum, .. } => {
+                PendingResolution::FinalHarvestBonus { count: *maximum }
+            }
+            kind if winter_offer(kind) => kind
+                .default_resolution()
+                .ok_or("Winter Caretaker must be optional")?,
+            _ => break,
+        };
+        game.resolve_pending_and_resume(resolution)?;
     }
     Ok(())
 }
 
 /// Ordinary Web harvest already resolves older automatic card decisions.
-/// Preserve that contract when keeping the new final-harvest offer.
-fn finish_ordinary_harvest_before_final_bonus(
+/// Preserve that contract before stopping at the owner’s end-of-harvest offer.
+fn finish_ordinary_before_harvest_offers(
     game: &mut Game,
     mut transition: Transition,
 ) -> Result<Transition, String> {
@@ -527,7 +542,7 @@ fn finish_ordinary_harvest_before_final_bonus(
         let Transition::Paused(ref pending) = transition else {
             return Ok(transition);
         };
-        if matches!(pending.kind, PendingKind::FinalHarvestBonus { .. }) {
+        if end_of_harvest_offer(&pending.kind) {
             return Ok(transition);
         }
         let default = pending
@@ -544,8 +559,8 @@ fn finish_web_followups(game: &mut Game, mut transition: Transition) -> Result<(
         let Transition::Paused(pending) = transition else {
             return Ok(());
         };
-        if matches!(pending.kind, PendingKind::FinalHarvestBonus { .. }) {
-            return finish_cpu_final_bonus(game);
+        if end_of_harvest_offer(&pending.kind) {
+            return finish_cpu_harvest_end(game);
         }
         if pending.player == 0 && plow_sites(&pending).is_some() {
             return Err("先に種子図鑑の支払いか辞退を確定してください。".into());
@@ -816,6 +831,39 @@ impl Session {
             && self.game.public.active_player == 0
     }
 
+    // Reuse the actual action validator for prices (including discounts
+    // and pre-payment gains) rather than a second client-side cost check.
+    fn barley_mill_payments(&self, space: Space) -> Value {
+        let Some(card) = self.game.card_set.definition("A064") else {
+            return Value::Null;
+        };
+        let Some(options) = card.effects.iter().find_map(|effect| match effect {
+            crate::cards::CardEffect::OnPlayPayAlternativeCost { options } => Some(options),
+            _ => None,
+        }) else {
+            return Value::Null;
+        };
+        let payments: Vec<_> = options
+            .iter()
+            .enumerate()
+            .filter_map(|(option, costs)| {
+                let action = Action {
+                    space,
+                    detail: Detail::PlayMinorChoice {
+                        card_id: card.id.clone(),
+                        option,
+                    },
+                };
+                self.game.validate_action(&action).ok().map(|_| {
+                    json!({
+                        "option": option, "materials": costs,
+                    })
+                })
+            })
+            .collect();
+        json!(payments)
+    }
+
     fn decision_pending(&self) -> bool {
         self.pending.is_some() || self.game.has_pending()
     }
@@ -864,6 +912,10 @@ impl Session {
                 {
                     web_furrows_decision(pending.id, options)
                 }
+                kind if pending.player == 0 && winter_offer(kind) => {
+                    json!({"type":"winter_caretaker","player":0,"source_card":"C113",
+                        "decision_id":pending.id})
+                }
                 PendingKind::FinalHarvestBonus { card_id, maximum }
                     if pending.player == 0 && card_id == "D099" =>
                 {
@@ -898,7 +950,11 @@ impl Session {
             let mut map = serde_json::Map::new();
             for space in self.game.available_spaces() {
                 if let Ok(Value::String(key)) = serde_json::to_value(space) {
-                    if let Ok(mut value) = serde_json::to_value(self.game.detail_hints(space)) {
+                    let hints = self.game.detail_hints(space);
+                    if let Ok(mut value) = serde_json::to_value(&hints) {
+                        if hints.minors.iter().any(|id| id == "A064") {
+                            value["barley_mill_payments"] = self.barley_mill_payments(space);
+                        }
                         let player = &self.game.public.players[0];
                         let set = &self.game.card_set;
                         let quote = match space {
@@ -1355,6 +1411,14 @@ impl Session {
         self.pending = None;
         self.bind_stage_id();
         self.draft = None;
+        if self
+            .game
+            .pending()
+            .is_some_and(|p| p.player != 0 && winter_offer(&p.kind))
+        {
+            finish_cpu_harvest_end(&mut self.game)?;
+            self.advance_cpu()?;
+        }
         Ok(())
     }
     pub fn reset(&mut self, input: &Value) -> Result<(), String> {
@@ -1626,7 +1690,7 @@ impl Session {
                             PendingResolution::HarvestBreedingPlans { plans },
                         )?;
                         next.game = *stage.staged;
-                        finish_cpu_final_bonus(&mut next.game)?;
+                        finish_cpu_harvest_end(&mut next.game)?;
                         next.advance_cpu()?;
                     }
                     _ => return Err("先にサイコロ彫りの支払いか辞退を指定してください。".into()),
@@ -1719,18 +1783,24 @@ impl Session {
                                         )
                                 })
                             });
-                        if a149_decision || final_bonus {
+                        // A player can teach C113 with the final worker. The
+                        // actual offer is created only after feeding and breeding.
+                        let winter = next
+                            .game
+                            .public
+                            .players
+                            .iter()
+                            .any(|p| crate::harvest::owns_winter_caretaker(&next.game.card_set, p))
+                            || matches!(&action.detail, Detail::PlayOccupation { card_id } if card_id == "C113");
+                        if a149_decision || final_bonus || winter {
                             let transition = next.game.apply_with_plans(
                                 action,
                                 Some(feeding),
                                 Some(breeding),
                                 &policy,
                             )?;
-                            if final_bonus && !a149_decision {
-                                finish_ordinary_harvest_before_final_bonus(
-                                    &mut next.game,
-                                    transition,
-                                )?
+                            if (final_bonus || winter) && !a149_decision {
+                                finish_ordinary_before_harvest_offers(&mut next.game, transition)?
                             } else {
                                 transition
                             }
@@ -1740,7 +1810,7 @@ impl Session {
                         }
                     }
                 };
-                finish_cpu_final_bonus(&mut next.game)?;
+                finish_cpu_harvest_end(&mut next.game)?;
                 next.pending = None;
                 match transition {
                     Transition::Completed => next.advance_cpu()?,
@@ -1884,6 +1954,33 @@ impl Session {
             return Err("no card decision can be resolved right now".into());
         }
         let pending = self.game.pending().ok_or("no card decision is pending")?;
+        if winter_offer(&pending.kind) {
+            if pending.player != 0
+                || input.get("decision_id").and_then(Value::as_u64) != Some(pending.id)
+                || !input.as_object().is_some_and(|obj| obj.len() == 2)
+            {
+                return Err("現在の冬場の管理人の選択ではありません。".into());
+            }
+            let buy = input
+                .get("confirmed")
+                .and_then(Value::as_bool)
+                .ok_or("野菜を購入するか辞退を選んでください。")?;
+            let mut next = self.clone();
+            next.game
+                .resolve_pending_and_resume(PendingResolution::HarvestDecisionWindow {
+                    choice: if buy {
+                        HarvestDecisionChoice::Accept
+                    } else {
+                        HarvestDecisionChoice::Decline
+                    },
+                    chosen_follow_up: None,
+                    sites: vec![],
+                })?;
+            finish_cpu_harvest_end(&mut next.game)?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
         if matches!(&pending.kind, PendingKind::FinalHarvestBonus { card_id, .. } if card_id == "D099")
         {
             if pending.player != 0
@@ -1902,7 +1999,7 @@ impl Session {
             let mut next = self.clone();
             next.game
                 .resolve_pending_and_resume(PendingResolution::FinalHarvestBonus { count })?;
-            finish_cpu_final_bonus(&mut next.game)?;
+            finish_cpu_harvest_end(&mut next.game)?;
             next.advance_cpu()?;
             *self = next;
             return Ok(());
@@ -1939,7 +2036,7 @@ impl Session {
 
         let mut next = self.clone();
         next.game.resolve_pending_and_resume(resolution)?;
-        finish_cpu_final_bonus(&mut next.game)?;
+        finish_cpu_harvest_end(&mut next.game)?;
         if next.game.has_pending() {
             next.bind_stage_id();
         } else {

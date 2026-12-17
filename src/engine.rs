@@ -5369,8 +5369,22 @@ impl Game {
                 // "family growth first, then minor improvement").
                 // The card's own housing space (e.g., B010) must NOT count for this action's room check.
                 grow(p, true, round)?;
-                // Now handle card play if GrowWithMinor
-                if let Detail::GrowWithMinor { card_id } = detail {
+                // Growth happens first. A064 uses exactly the same payment
+                // index as at Meeting Place and Major Improvement.
+                let play = match detail {
+                    Detail::PlayMinorChoice { card_id, option } if card_id == "A064" => {
+                        let card = self.card_set.definition(card_id).ok_or("unknown card")?;
+                        crate::cards::validate_minor_choice(card, p, *option)?;
+                        Some((card_id, Some(*option)))
+                    }
+                    Detail::GrowWithMinor { card_id } if card_id == "A064" => {
+                        return Err("Barley Mill requires an explicit payment choice".into());
+                    }
+                    Detail::GrowWithMinor { card_id } => Some((card_id, None)),
+                    Detail::None => None,
+                    _ => return Err("invalid growth details".into()),
+                };
+                if let Some((card_id, option)) = play {
                     if !self.card_set.enabled() {
                         return Err("card set not enabled for GrowWithMinor".into());
                     }
@@ -5410,9 +5424,16 @@ impl Game {
                         false, // is_improvement_action
                         Some(space),
                     )?;
+                    if let Some(option) = option {
+                        let card = self.card_set.definition(card_id).ok_or("unknown card")?;
+                        crate::cards::apply_minor_choice(
+                            &self.card_set.definitions,
+                            card,
+                            &mut self.public.players[id],
+                            option,
+                        )?;
+                    }
                     self.apply_post_play_engine_effects(id, card_id)?;
-                } else if !matches!(detail, Detail::None) {
-                    return Err("invalid growth details".into());
                 }
             }
             Space::FamilyGrowthNoRoom => {

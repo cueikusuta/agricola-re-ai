@@ -28,29 +28,40 @@
         "language": "en",
         "checked_on": "2026-11-09",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/wp-content/uploads/A064.jpg",
+        "language": "ja",
+        "checked_on": "2026-12-17",
+        "note": "Printed card: wood 1 plus either clay 4 or stone 2; 1 point and the grain harvest condition."
       }
     ]
   },
   "play": {
     "action": "minor_improvement",
-    "cost": null,
+    "cost": [
+      {
+        "good": "wood",
+        "amount": 1
+      }
+    ],
     "prerequisites": [],
     "printed_points": 1,
-    "alternative_cost_notes": "1 木,4 レンガ/2 石",
+    "alternative_cost_notes": "4 レンガ/2 石",
     "cost_expr": {
-      "type": "one_of",
-      "options": [
+      "type": "all_of",
+      "items": [
         {
-          "type": "all_of",
-          "items": [
-            {
-              "type": "item",
-              "item": {
-                "kind": "good",
-                "good": "wood",
-                "amount": 1
-              }
-            },
+          "type": "item",
+          "item": {
+            "kind": "good",
+            "good": "wood",
+            "amount": 1
+          }
+        },
+        {
+          "type": "one_of",
+          "options": [
             {
               "type": "item",
               "item": {
@@ -58,16 +69,16 @@
                 "good": "clay",
                 "amount": 4
               }
+            },
+            {
+              "type": "item",
+              "item": {
+                "kind": "good",
+                "good": "stone",
+                "amount": 2
+              }
             }
           ]
-        },
-        {
-          "type": "item",
-          "item": {
-            "kind": "good",
-            "good": "stone",
-            "amount": 2
-          }
         }
       ]
     }
@@ -109,17 +120,15 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "play.cost: the wiki shows only alternative costs (1 wood + 4 clay / 2 stone); the base resource cost is not stated"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "A064-normal",
       "A064-zero"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "Field phase: 1 food per grain field harvested."
+    "implementation_status": "tested",
+    "notes": "The printed + joins 1 wood to the choice of 4 clay or 2 stone. Field phase: 1 food per harvested grain field. No live BGA match observation."
   }
 }

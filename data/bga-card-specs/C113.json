@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-23",
         "note": "English list page row used to cross-check the card id, name and effect text"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/wp-content/uploads/C113.jpg",
+        "language": "ja",
+        "checked_on": "2026-12-17",
+        "note": "Printed card: gain one grain on play; you may buy a vegetable for 2 food at the end of each harvest."
       }
     ]
   },
@@ -101,7 +107,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-23",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "When you play this card, you immediately get 1 grain. At the end of each harvest, you can buy exactly 1 vegetable for 2 food."
   }
 }

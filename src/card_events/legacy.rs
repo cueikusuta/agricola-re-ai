@@ -210,6 +210,7 @@ pub fn apply_on_play_effects_legacy(
                 | crate::cards::PassiveRule::OwnFieldGain(_)
                 | crate::cards::PassiveRule::BeforeOccupationCost(_)
                 | crate::cards::PassiveRule::BeforeImprovementCostGain { .. }
+                | crate::cards::PassiveRule::WinterCaretaker
                 | crate::cards::PassiveRule::ForbidOccupationPlay
                 | crate::cards::PassiveRule::ConstructionReedForWood
                 | crate::cards::PassiveRule::SpecialFoodFirstAccumulationLivestock => {}
@@ -562,6 +563,9 @@ pub fn harvest_field_rewards_legacy(set: &CardSet, player: &mut Player) -> Resul
                     // accumulation-count rules.
                     crate::cards::HarvestFieldRule::WoodAccumExactlyTwo
                     | crate::cards::HarvestFieldRule::WoodAccumThreeOrMore => 0,
+                    crate::cards::HarvestFieldRule::HarvestedGrainFields => {
+                        crate::cards::harvested_grain_fields(player)
+                    }
                     crate::cards::HarvestFieldRule::CattleThresholds => {
                         match player.animal_count(crate::model::Animal::Cattle) {
                             0 => 0,

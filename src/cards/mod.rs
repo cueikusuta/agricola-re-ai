@@ -3351,6 +3351,8 @@ pub enum PassiveRule {
     /// player has strictly more rooms; grants Day Laborer (+2 food, no Day Laborer combos),
     /// optional Build Room, and optional Major Improvement.
     HardworkingManPersonalSpace,
+    /// C113: the played occupation offers one optional purchase at harvest end.
+    WinterCaretaker,
 }
 
 /// Single shared constant for the major improvements on the bottom row of the
@@ -3602,6 +3604,8 @@ pub enum HarvestFieldRule {
     /// Appended at the enum tail so existing variants' serialized
     /// representation and saved-game bytes are unchanged.
     CattleThresholds,
+    /// A064: one per harvested grain field, including planted card fields.
+    HarvestedGrainFields,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -6364,6 +6368,7 @@ pub(crate) fn apply_on_play_effects_at_round(
                 | PassiveRule::OwnFieldGain(_)
                 | PassiveRule::BeforeOccupationCost(_)
                 | PassiveRule::BeforeImprovementCostGain { .. }
+                | PassiveRule::WinterCaretaker
                 | PassiveRule::ForbidOccupationPlay
                 | PassiveRule::ConstructionReedForWood
                 | PassiveRule::SpecialFoodFirstAccumulationLivestock => {}
@@ -7522,6 +7527,19 @@ fn grain_fields_growing(player: &Player) -> u32 {
         .count() as u32
 }
 
+/// Calculated immediately before the field phase removes a crop from
+/// each sown farm tile and each sown card-field slot. Field-like wood
+/// does not become grain merely because its harvest works like grain.
+pub(crate) fn harvested_grain_fields(player: &Player) -> u32 {
+    let grain_slots = player
+        .card_fields
+        .iter()
+        .flat_map(|field| field.slots.iter().flatten())
+        .filter(|slot| slot.crop == crate::card_field::CardFieldCrop::Grain && slot.remaining > 0)
+        .count() as u32;
+    grain_fields_growing(player) + grain_slots
+}
+
 /// A104 木材収穫者 (Wood Harvester): counts over the PUBLIC accumulation
 /// map — per wood accumulation space (a space whose
 /// [`Space::accumulation()`] is [`Good::Wood`]; Forest/Copse/Grove on the
@@ -7619,6 +7637,7 @@ pub fn harvest_field_rewards(set: &CardSet, player: &mut Player) -> Result<(), S
                     // A112 大鎌使い: one step per growing grain field (the
                     // same pre-harvest count the dispatcher handler uses).
                     HarvestFieldRule::GrainFieldsGrowing => grain_fields_growing(player),
+                    HarvestFieldRule::HarvestedGrainFields => harvested_grain_fields(player),
                     HarvestFieldRule::FieldsAdjacentToHouse => player
                         .farm
                         .iter()

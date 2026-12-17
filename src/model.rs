@@ -3148,7 +3148,17 @@ impl Game {
             effects().any(|effect| matches!(effect, CardEffect::HarvestFieldBonusExchange { .. }));
         let final_bonus_enabled =
             effects().any(|effect| matches!(effect, CardEffect::HarvestFinalBonusExchange { .. }));
-        if (field_bonus_enabled || final_bonus_enabled) && result.pending != replayed.pending {
+        let winter_caretaker = effects().any(|effect| {
+            matches!(
+                effect,
+                CardEffect::Passive {
+                    rule: crate::cards::PassiveRule::WinterCaretaker
+                }
+            )
+        });
+        if (field_bonus_enabled || final_bonus_enabled || winter_caretaker)
+            && result.pending != replayed.pending
+        {
             return Err("saved field decision differs from logged action replay".into());
         }
         let fence_exchange_enabled =
@@ -6058,6 +6068,13 @@ impl Game {
                     sites,
                 },
             ) => {
+                if payload.offer.follow_up
+                    == Some(
+                        crate::harvest_window_and_adjacency::HarvestFollowUpAction::WinterCaretaker,
+                    )
+                {
+                    return self.resolve_winter_caretaker(pending, payload, *choice, sites);
+                }
                 let player_count = self.public.players.len();
                 let round = self.public.round;
                 crate::harvest_window_and_adjacency::apply_harvest_window_resolution(

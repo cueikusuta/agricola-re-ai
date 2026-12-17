@@ -265,6 +265,9 @@ pub(super) fn handle_harvest_field_gain(
                 three_or_more
             }
         }
+        crate::cards::HarvestFieldRule::HarvestedGrainFields => {
+            crate::cards::harvested_grain_fields(p)
+        }
         crate::cards::HarvestFieldRule::CattleThresholds => {
             match p.animal_count(crate::model::Animal::Cattle) {
                 0 => 0,

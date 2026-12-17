@@ -91,6 +91,8 @@ pub enum HarvestFollowUpAction {
     /// A single resource-for-point exchange from the owner's played card.
     BonusPointExchange,
     FinalBonusPointExchange,
+    /// C113, after feeding and breeding: buy one vegetable for two food.
+    WinterCaretaker,
 }
 
 /// An individual harvest-phase decision offer queued for a player.
