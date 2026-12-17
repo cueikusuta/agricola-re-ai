@@ -1,6 +1,6 @@
 use super::*;
 
-pub(super) fn cook_value(p: &Player, animal: Animal) -> Option<u32> {
+pub(crate) fn cook_value(p: &Player, animal: Animal) -> Option<u32> {
     if p.improvements
         .iter()
         .any(|i| matches!(i, Improvement::Hearth4 | Improvement::Hearth5))

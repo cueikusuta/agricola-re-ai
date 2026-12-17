@@ -353,15 +353,19 @@ pub(super) fn handle_start_round_buy_good_for_family_food(
     options: &[Good],
 ) -> Result<EffectResult, String> {
     let cost = u32::from(ctx.player.family);
+    let Some(good) = options.first().copied() else {
+        return Ok(EffectResult::Resolved);
+    };
     if ctx.player.supply.food < cost {
         return Ok(EffectResult::Resolved);
     }
-    let mut paid = ctx.player.supply.clone();
-    paid.pay(Good::Food, cost)?;
-    ctx.player.supply = paid;
-    if let Some(good) = options.first().copied() {
-        gain_good(ctx, good, 1)?;
-    }
+    let mut purchased = ctx.player.supply.clone();
+    purchased.pay(Good::Food, cost)?;
+    let Some(new_amount) = purchased.get(good).checked_add(1) else {
+        return Ok(EffectResult::Resolved);
+    };
+    purchased.set(good, new_amount);
+    ctx.player.supply = purchased;
     Ok(EffectResult::Resolved)
 }
 
@@ -392,6 +396,49 @@ pub(super) fn handle_work_phase_start_optional_exchange(
     ctx.player.supply = paid;
     for (good, amount) in receive {
         gain_good(ctx, *good, *amount)?;
+    }
+    Ok(EffectResult::Resolved)
+}
+
+/// Reusable `trigger: work_phase_start` resource gain (e.g. C123 フリーメイソン):
+/// at the start of each work phase (after preparation/accumulation refill, before
+/// the first worker placement), grant `amount` of `good` when the optional
+/// `house` type and exact `rooms` count conditions hold.
+pub(super) fn handle_work_phase_start_gain(
+    ctx: &mut DispatchContext<'_>,
+    good: Good,
+    amount: u32,
+    house: &Option<House>,
+    rooms: &Option<u8>,
+) -> Result<EffectResult, String> {
+    let house_ok = house.is_none_or(|h| ctx.player.house == h);
+    let rooms_ok = rooms.is_none_or(|r| ctx.player.rooms() == usize::from(r));
+    if house_ok && rooms_ok {
+        gain_good(ctx, good, amount)?;
+    }
+    Ok(EffectResult::Resolved)
+}
+
+/// Reusable `trigger: work_phase_start` bonus-point gain gated by supply
+/// thresholds (e.g. E100 博物館の館長): at the start of each work phase, if the
+/// owner's supply holds at least `min` of every `(good, min)` in
+/// `required_goods`, add `points` to `Player::bonus_points` (leaving printed
+/// `card_points` untouched).
+pub(super) fn handle_work_phase_start_gain_points_if_resources(
+    ctx: &mut DispatchContext<'_>,
+    required_goods: &[(Good, u32)],
+    points: u32,
+) -> Result<EffectResult, String> {
+    if required_goods
+        .iter()
+        .all(|(good, min)| ctx.player.supply.get(*good) >= *min)
+    {
+        let add = i32::try_from(points).map_err(|_| "bonus point overflow".to_owned())?;
+        ctx.player.bonus_points = ctx
+            .player
+            .bonus_points
+            .checked_add(add)
+            .ok_or("bonus point overflow")?;
     }
     Ok(EffectResult::Resolved)
 }

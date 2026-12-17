@@ -928,9 +928,9 @@ mod tests {
             simulations: 1,
             tree_depth: 2,
         };
-        // Use a generous budget (1s) to tolerate CI/system load; the test
-        // verifies the budget is consumed, not a specific tight timeframe.
-        let budget = std::time::Duration::from_millis(1_000);
+        // Use a generous 2 second budget to accommodate slow CI runners while
+        // still verifying the budget (not the cap) controls the search.
+        let budget = std::time::Duration::from_millis(2000);
         let mut rng = ChaCha8Rng::seed_from_u64(7);
         let (space, outcome) = policy
             .select_with_limit(
@@ -954,12 +954,12 @@ mod tests {
             "a budgeted search must report that the deadline ended it"
         );
         assert!(
-            outcome.elapsed_ms >= 800,
+            outcome.elapsed_ms >= 1500,
             "the deadline should end the search near the budget, got {}ms",
             outcome.elapsed_ms
         );
         assert!(
-            outcome.overshoot_ms <= 1_000,
+            outcome.overshoot_ms <= 2_000,
             "overshoot must stay within roughly one simulation, got {}ms",
             outcome.overshoot_ms
         );

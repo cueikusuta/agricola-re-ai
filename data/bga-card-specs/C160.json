@@ -79,11 +79,13 @@
     "status": "bga_checked",
     "unresolved_fields": [],
     "test_case_ids": [
-      "C160-normal"
+      "C160-normal",
+      "C160-other-player-or-older-space",
+      "C160-four-player-only"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-08",
-    "implementation_status": "not_started",
-    "notes": "Confirmed per Compendium v4.1 and encoded with before_worker_space + worker_space_is_current_round_space (registered in vocabulary)."
+    "implementation_status": "tested",
+    "notes": "Owner only, before the action on the latest revealed card. The grain is available to that action. Real four-player placement, owner versus another seat, older reveal, replay and era-wide pool eligibility are tested in tests/c160_outrider.rs."
   }
 }

@@ -298,7 +298,11 @@ fn sow(p: &mut Player, plantings: &[crate::engine::Plant]) {
         p.supply.set(good, p.supply.get(good) - 1);
         p.farm[planting.cell].tile = Tile::Field {
             crop: Some(planting.crop),
-            remaining: if planting.crop == Crop::Grain { 3 } else { 2 },
+            remaining: crate::field_sow_occ_ops::sow_yield_per_field(
+                planting.crop,
+                0,
+                p.sow_yield_delta,
+            ),
         };
     }
 }
@@ -329,7 +333,7 @@ fn fence(
     p: &mut Player,
     groups: &[Vec<usize>],
     occupancy: Option<&[crate::engine::PastureOccupancy]>,
-) {
+) -> Option<()> {
     let affected = groups
         .iter()
         .flatten()
@@ -344,6 +348,9 @@ fn fence(
     }
     for group in groups {
         edges.extend(pasture_boundary(group));
+    }
+    if !p.fence_layout_fits(edges.len()) {
+        return None;
     }
     let added = edges.difference(&p.fences).count() as u32;
     let effective_wood = added.saturating_sub(p.free_fence_wood);
@@ -420,6 +427,7 @@ fn fence(
     p.pastures.retain(|old| !affected.contains(&old.id));
     p.pastures.extend(changed);
     p.fences = edges;
+    Some(())
 }
 
 /// Apply a card to the observer's own projected state. The hand and card
@@ -435,14 +443,23 @@ fn project_play_card(
         definitions: obs.card_definitions.clone(),
     };
     let mut hand = obs.hand.clone();
-    crate::cards::play(&set, &mut hand, player, id, kind, obs.public.round, fee).ok()?;
+    let context = crate::cards::CardPlayContext::with_worker_spaces(obs.public.round, None)
+        .with_card_counters(obs.public.card_accumulations.get(&obs.player_id));
+    crate::cards::play_in_context(&set, &mut hand, player, id, kind, context, fee).ok()?;
+    crate::cards::apply_player_count_play_gains(&set, player, id, obs.public.players.len()).ok()?;
     Some(())
 }
 
 /// Approximate only the immediate *public* effects of an action.
 /// No hidden deck, RNG, or future round information is sampled.
 fn project_action(obs: &Observation, action: &Action) -> Option<Player> {
-    let mut p = obs.public.players.get(obs.player_id)?.clone();
+    let mut p = crate::engine::placement_payer(
+        &obs.card_definitions,
+        obs.public.players.get(obs.player_id)?,
+        &obs.public,
+        Some(action.space),
+    )
+    .into_owned();
     match (&action.space, &action.detail) {
         (
             Space::Forest
@@ -458,7 +475,10 @@ fn project_action(obs: &Observation, action: &Action) -> Option<Player> {
             | Space::TravelingPlayers,
             Detail::None,
         ) => add_accumulation(obs, &mut p, action.space),
-        (Space::Lessons | Space::ExtraLessons, Detail::PlayOccupation { card_id }) => {
+        (
+            Space::Lessons | Space::ExtraLessons,
+            Detail::PlayOccupation { card_id } | Detail::PlayOccupationChoice { card_id, .. },
+        ) => {
             let count = p
                 .played_cards
                 .iter()
@@ -536,6 +556,11 @@ fn project_action(obs: &Observation, action: &Action) -> Option<Player> {
                 0,
             )?;
         }
+        (Space::Farmland, Detail::PlowTwo { cells }) => {
+            for &cell in cells {
+                crate::engine::plow_at(&mut p, cell, true).ok()?;
+            }
+        }
         (Space::Farmland, Detail::Plow { cell }) => {
             p.farm[*cell].tile = Tile::Field {
                 crop: None,
@@ -580,20 +605,26 @@ fn project_action(obs: &Observation, action: &Action) -> Option<Player> {
             crate::engine::build_pastures_with_plan(&mut p, pastures, occupancy, Some(plan))
                 .ok()?;
         }
-        (Space::Fencing, Detail::Fence { pastures }) => fence(&mut p, pastures, None),
+        (Space::Fencing, Detail::Fence { pastures }) => fence(&mut p, pastures, None)?,
         (
             Space::Fencing,
             Detail::FenceDetailed {
                 pastures,
                 occupancy,
             },
-        ) => fence(&mut p, pastures, Some(occupancy)),
+        ) => fence(&mut p, pastures, Some(occupancy))?,
         (Space::GrainUtilization, Detail::SowDetailed { plantings, baking }) => {
             sow(&mut p, plantings);
             for allocation in baking {
                 p.supply.grain = p.supply.grain.saturating_sub(allocation.grain);
                 p.supply.food += allocation.grain * baking_rate(allocation.improvement)?;
             }
+        }
+        (Space::Cultivation, Detail::CultivateTwo { cells, plantings }) => {
+            for &cell in cells {
+                crate::engine::plow_at(&mut p, cell, true).ok()?;
+            }
+            sow(&mut p, plantings);
         }
         (Space::Cultivation, Detail::Cultivate { plow, plantings }) => {
             if let Some(cell) = plow {
@@ -977,6 +1008,125 @@ mod projection_tests {
             },
         )
         .is_none());
+    }
+
+    #[test]
+    fn occupation_bonus_projection_matches_game_and_keeps_the_play_restriction() {
+        use crate::cards::{card_set_for_game, CardKind};
+
+        let cards = card_set_for_game(2, true);
+        let mut hands = vec![vec![], vec![]];
+        let chosen = ["E098", "E101", "D100", "B062"];
+        hands[0].extend(chosen.map(String::from));
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut remaining = cards
+                .definitions
+                .iter()
+                .filter(|c| c.kind == kind && !chosen.contains(&c.id.as_str()));
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                hand.extend(
+                    remaining
+                        .by_ref()
+                        .take(match (seat, kind) {
+                            (0, CardKind::Occupation) => 4,
+                            (0, CardKind::MinorImprovement) => 6,
+                            _ => 7,
+                        })
+                        .map(|c| c.id.clone()),
+                );
+            }
+        }
+        let take = |g: &mut Game, space, detail| g.apply(Action { space, detail }).unwrap();
+        let game = (0..32)
+            .find_map(|seed| {
+                let game = Game::with_cards_and_hands_with_start_player(
+                    Config {
+                        seed,
+                        ..Config::default()
+                    },
+                    cards.clone(),
+                    hands.clone(),
+                    0,
+                )
+                .unwrap();
+                let mut probe = game.clone();
+                for space in [
+                    Space::Forest,
+                    Space::ReedBank,
+                    Space::ClayPit,
+                    Space::Fishing,
+                ] {
+                    take(&mut probe, space, Detail::None);
+                }
+                probe
+                    .public
+                    .revealed
+                    .contains(&RoundCard::MajorImprovement)
+                    .then_some(game)
+            })
+            .expect("a seed that reveals the improvement market by round 2");
+
+        for (round, card_id, improvements, expected) in [
+            (1, "E098", false, 0),
+            (3, "E098", true, 2),
+            (1, "E101", false, 5),
+            (5, "E101", false, 4),
+            (14, "E101", false, 0),
+        ] {
+            let mut real = game.clone();
+            if improvements {
+                take(&mut real, Space::Forest, Detail::None);
+                take(&mut real, Space::ReedBank, Detail::None);
+                take(
+                    &mut real,
+                    Space::MeetingPlace,
+                    Detail::PlayMinor {
+                        card_id: "B062".into(),
+                    },
+                );
+                take(&mut real, Space::GrainSeeds, Detail::None);
+                take(&mut real, Space::ClayPit, Detail::None);
+                take(&mut real, Space::Forest, Detail::None);
+                take(
+                    &mut real,
+                    Space::MajorImprovement,
+                    Detail::Buy {
+                        improvement: Improvement::Fireplace2,
+                        instant_bake: 0,
+                    },
+                );
+                take(&mut real, Space::Fishing, Detail::None);
+            }
+            while real.public.round < round {
+                let space = [
+                    Space::Fishing,
+                    Space::Forest,
+                    Space::ClayPit,
+                    Space::ReedBank,
+                ]
+                .into_iter()
+                .find(|space| real.legal_spaces().contains(space))
+                .unwrap();
+                take(&mut real, space, Detail::None);
+            }
+            assert_eq!(real.public.active_player, 0);
+            let work = |id: &str| Action {
+                space: Space::Lessons,
+                detail: Detail::PlayOccupation { card_id: id.into() },
+            };
+            let obs = real.observation(0).unwrap();
+            let projected = project_action(&obs, &work(card_id)).unwrap();
+            real.apply(work(card_id)).unwrap();
+            assert_eq!(projected.bonus_points, expected);
+            assert_eq!(real.public.players[0].bonus_points, expected);
+            assert_eq!(score(&projected).categories["bonus_points"], expected);
+            assert_eq!(obs.public.players[0].bonus_points, 0);
+            if card_id == "E101" {
+                let mut projected_next = obs.clone();
+                projected_next.public.players[0] = projected;
+                assert!(project_action(&projected_next, &work("D100")).is_none());
+            }
+        }
     }
 
     #[test]
