@@ -465,7 +465,7 @@ pub struct Player {
     pub vegetable_only_fields: BTreeSet<usize>,
     /// Deliveries this player's played cards scheduled on FUTURE round
     /// spaces (spec `place_on_round_spaces`, e.g. A019 手押し鋤 / A044 池の小屋 /
-    /// A047 格子垣 / B020 鎖状農具 / B041 ハウベルグ / D043 ウサギ小屋):
+    /// A047 格子垣 / B020 鎖状農具 / B041 ハウベルグ / B045 イチゴ花壇 / D043 ウサギ小屋):
     /// round number -> one entry
     /// per card placement. Every entry names the card that placed it, so the
     /// round-start collector only takes that card's own markers, and entries
@@ -666,7 +666,7 @@ pub enum RoundSpacePayload {
     /// Animals the owner acquires when that round starts (B041 Hauberg).
     Animal { animal: Animal, amount: u32 },
     /// Goods the owner collects when that round starts (A044 池の小屋 /
-    /// A047 格子垣 / D043 ウサギ小屋).
+    /// A047 格子垣 / B045 イチゴ花壇 / D043 ウサギ小屋).
     Good { good: Good, amount: u32 },
     /// A field tile the owner plows when that round starts (A019 手押し鋤 /
     /// B020 鎖状農具).
@@ -1876,6 +1876,10 @@ pub struct PublicState {
     /// pre-A025 saves byte-identical (PR #327 pattern).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub space_occupant_owner: BTreeMap<Space, usize>,
+    /// C129: player whose first placement of the round opened Urgent Wish
+    /// for sharing. Later placements on other spaces do not change this fact.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub c129_urgent_wish_first_worker: Option<usize>,
     pub players: Vec<Player>,
     pub improvement_market: Vec<Improvement>,
     pub work_quota: Vec<u8>,
@@ -2205,11 +2209,25 @@ pub struct Game {
     /// Next decision ID for PendingDecision.
     #[serde(default)]
     pub next_decision_id: u64,
+    /// Number of free actions executed in the current turn (V10 loop guard).
+    /// Reset when a work action commits or a new round starts; skipped when 0
+    /// so existing v5 saves stay byte-identical.
+    #[serde(default, skip_serializing_if = "is_zero_u16")]
+    pub free_actions_this_turn: u16,
+    /// Per-turn use counts for AnytimeFrequency::OncePerTurn cards:
+    /// (player, card_id) -> uses. Reset on turn/round advance and skipped
+    /// when empty so existing v5 saves stay byte-identical.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub card_uses_turn: BTreeMap<(usize, String), u32>,
     /// Optional harvest-phase decision offers queued for the next matching
     /// `HarvestSubStage` (Issue #871). Skipped when empty so v5 saves stay
     /// byte-identical and `PublicStateHashMaterialV5` is unchanged.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub queued_harvest_offers: Vec<crate::harvest_window_and_adjacency::QueuedHarvestOffer>,
+}
+
+fn is_zero_u16(v: &u16) -> bool {
+    *v == 0
 }
 
 /// Only carried by a child decision inside a chosen order. Its normal
@@ -2421,6 +2439,7 @@ impl Game {
             animal_accumulations: BTreeMap::new(),
             space_occupants: BTreeMap::new(),
             space_occupant_owner: BTreeMap::new(),
+            c129_urgent_wish_first_worker: None,
             first_non_accum_space_used: None,
             players,
             improvement_market: Improvement::ALL.to_vec(),
@@ -2467,6 +2486,8 @@ impl Game {
             event_budget: default_event_budget(),
             card_use_limits: Default::default(),
             next_decision_id: 0,
+            free_actions_this_turn: 0,
+            card_uses_turn: BTreeMap::new(),
             queued_harvest_offers: Vec::new(),
         };
         // Per-card use limits are card data (`CardDefinition::use_limit`), so
@@ -2539,7 +2560,7 @@ impl Game {
     /// compatibility): empty ledger uses the 8-element tuple, non-empty ledger
     /// uses the 9-element tuple and any tampering is detected. The round-space
     /// delivery schedule (`Player::round_space_deliveries`, the
-    /// `place_on_round_spaces` cards A019/A044/A047/B020/D043) follows the same
+    /// `place_on_round_spaces` cards A019/A044/A047/B020/B045/D043) follows the same
     /// non-empty pattern: a game where every seat scheduled nothing keeps the
     /// 8-element tuple, and any non-empty schedule adds the per-seat material
     /// so a tampered future-round delivery is rejected on load. `card_uses_game`
@@ -2887,6 +2908,8 @@ impl Game {
             event_budget: self.event_budget,
             card_use_limits: self.card_use_limits.clone(),
             next_decision_id: self.next_decision_id,
+            free_actions_this_turn: self.free_actions_this_turn,
+            card_uses_turn: self.card_uses_turn.clone(),
             queued_harvest_offers: self.queued_harvest_offers.clone(),
         }
     }
@@ -2941,6 +2964,8 @@ impl Game {
             event_budget,
             card_use_limits,
             next_decision_id,
+            free_actions_this_turn: 0,
+            card_uses_turn: BTreeMap::new(),
             queued_harvest_offers: Vec::new(),
         }
     }
@@ -3040,6 +3065,11 @@ impl Game {
         )?;
         if replayed.state_hash() != result.state_hash() {
             return Err("saved game differs from logged action replay".into());
+        }
+        if replayed.public.c129_urgent_wish_first_worker
+            != result.public.c129_urgent_wish_first_worker
+        {
+            return Err("saved game C129 placement order differs from logged action replay".into());
         }
         // Worker positions are omitted from the v5 hash. In sets where
         // positions determine whether a card can be played, check them against
@@ -3232,6 +3262,7 @@ impl Game {
         // first-occupant identities).
         self.public.space_occupants.clear();
         self.public.space_occupant_owner.clear();
+        self.public.c129_urgent_wish_first_worker = None;
         self.public.round_placement_history.clear();
         // Reset the chronological first-non-accumulating-space record for
         // A025 (next work phase starts from scratch).
@@ -3239,6 +3270,8 @@ impl Game {
         // Per-card use limits use the round as their period, so the ledger is
         // cleared when a new round opens.
         self.public.card_uses.clear();
+        self.free_actions_this_turn = 0;
+        self.card_uses_turn.clear();
         self.public.start_player = self.public.start_player.min(self.public.players.len() - 1);
         self.public.active_player = self.public.start_player;
         self.public.workers_placed = vec![0; self.public.players.len()];
@@ -3799,6 +3832,9 @@ impl Game {
             {
                 match resume.step {
                     crate::pending::ChainStep::AfterHarvestBake => crate::registry::EventKind::Bake,
+                    crate::pending::ChainStep::AfterBakeBread => {
+                        crate::registry::EventKind::AfterBakeBread
+                    }
                     crate::pending::ChainStep::AfterClayConstruction => {
                         crate::registry::EventKind::ClayConstruction
                     }
@@ -4112,6 +4148,7 @@ impl Game {
             crate::pending::ChainStep::AfterCardPlay,
             crate::pending::ChainStep::AfterMinorFromHand,
             crate::pending::ChainStep::AfterHarvestBake,
+            crate::pending::ChainStep::AfterBakeBread,
             crate::pending::ChainStep::AfterClayConstruction,
             crate::pending::ChainStep::AfterWorker,
         ];
@@ -4276,7 +4313,8 @@ impl Game {
                         return self.commit_second_pause(next, &dec, player, step, &completion);
                     }
                 }
-                crate::pending::ChainStep::AfterHarvestBake => {
+                crate::pending::ChainStep::AfterHarvestBake
+                | crate::pending::ChainStep::AfterBakeBread => {
                     // Only run if this action actually baked bread.
                     if completion.site_manager_baked
                         || is_bake_bread_detail(&completion.action.detail)
@@ -4316,8 +4354,16 @@ impl Game {
                             baked: true,
                             previous_player: None,
                             used_spaces: used_spaces.clone(),
-                            site: crate::registry::EventKind::Bake,
-                            event_kind: crate::registry::EventKind::Bake,
+                            site: if step == crate::pending::ChainStep::AfterBakeBread {
+                                crate::registry::EventKind::AfterBakeBread
+                            } else {
+                                crate::registry::EventKind::Bake
+                            },
+                            event_kind: if step == crate::pending::ChainStep::AfterBakeBread {
+                                crate::registry::EventKind::AfterBakeBread
+                            } else {
+                                crate::registry::EventKind::Bake
+                            },
                             revealed_round_cards: Vec::new(),
                             c066_take_food_instead: false,
                             sow_detail: None,
@@ -5304,6 +5350,90 @@ impl Game {
                         }
                     }
                     Ok(())
+                } else if pending.context.get("type").and_then(|v| v.as_str())
+                    == Some("after_bake_bread_optional_exchange")
+                {
+                    let confirmed = payload
+                        .get("confirmed")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false);
+                    if confirmed {
+                        let cost_good: Good = serde_json::from_value(
+                            pending
+                                .context
+                                .get("cost_good")
+                                .cloned()
+                                .unwrap_or(serde_json::Value::Null),
+                        )
+                        .map_err(|e| format!("invalid cost_good in pending context: {e}"))?;
+                        let cost_amount = pending
+                            .context
+                            .get("cost_amount")
+                            .and_then(|v| v.as_u64())
+                            .unwrap_or(0) as u32;
+                        let gain_good: Good = serde_json::from_value(
+                            pending
+                                .context
+                                .get("gain_good")
+                                .cloned()
+                                .unwrap_or(serde_json::Value::Null),
+                        )
+                        .map_err(|e| format!("invalid gain_good in pending context: {e}"))?;
+                        let gain_amount = pending
+                            .context
+                            .get("gain_amount")
+                            .and_then(|v| v.as_u64())
+                            .unwrap_or(0) as u32;
+                        let bonus_points = pending
+                            .context
+                            .get("bonus_points")
+                            .and_then(|v| v.as_u64())
+                            .unwrap_or(0) as u32;
+                        let pts_i32 = i32::try_from(bonus_points)
+                            .map_err(|_| "bonus points overflow".to_owned())?;
+                        let player = &mut self.public.players[pending.player];
+                        player.supply.pay(cost_good, cost_amount)?;
+                        let next = player
+                            .supply
+                            .get(gain_good)
+                            .checked_add(gain_amount)
+                            .ok_or("resource overflow")?;
+                        player.supply.set(gain_good, next);
+                        player.bonus_points = player
+                            .bonus_points
+                            .checked_add(pts_i32)
+                            .ok_or("bonus points overflow")?;
+                    }
+                    Ok(())
+                } else if matches!(
+                    &pending.kind,
+                    crate::pending::PendingKind::Custom { payload, .. }
+                        if payload.get("type").and_then(|v| v.as_str())
+                            == Some("optional_family_growth_penalty")
+                ) {
+                    let crate::pending::PendingKind::Custom {
+                        payload: pending_payload,
+                        ..
+                    } = &pending.kind
+                    else {
+                        unreachable!()
+                    };
+                    let delta = pending_payload
+                        .get("bonus_point_delta")
+                        .and_then(|v| v.as_i64())
+                        .unwrap_or(-2) as i32;
+                    let confirmed = payload
+                        .get("confirmed")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false);
+                    if confirmed {
+                        let p = &mut self.public.players[pending.player];
+                        if p.family < 5 && usize::from(p.family) < p.rooms() {
+                            p.family += 1;
+                            p.bonus_points += delta;
+                        }
+                    }
+                    Ok(())
                 } else if matches!(
                     &pending.kind,
                     crate::pending::PendingKind::Custom { payload, .. }
@@ -5549,6 +5679,106 @@ impl Game {
                 *improvement_index,
                 *must_spend_stone,
             ),
+            (
+                PendingKind::MajorOrMinorImprovementAction { options, .. },
+                PendingResolution::MajorOrMinorImprovementAction { option },
+            ) => {
+                // A095 釣り師: the granted "Major or Minor Improvement" action
+                // plays exactly one improvement and nothing else. `None`
+                // declines (only a declinable decision may offer that; the
+                // pattern `validate_resolution` already refused it otherwise).
+                let Some(position) = option else {
+                    return Ok(());
+                };
+                let candidate = options
+                    .get(*position)
+                    .ok_or("invalid major-or-minor improvement index")?;
+                match candidate {
+                    crate::pending::MajorOrMinorOption::Major { improvement_id, .. } => {
+                        // Re-resolve the offered market entry from its stable
+                        // ID, never from the stored index: the market shrinks
+                        // as improvements are bought, so a stale index could
+                        // otherwise name a different improvement. The engine's
+                        // canonical purchase applies the same cost/discount
+                        // rules as the Major Improvement space (and its Well
+                        // schedule side effect); instant baking stays 0 —
+                        // the granted action does not bake.
+                        let item = *Improvement::ALL
+                            .iter()
+                            .find(|improvement| improvement.id() == improvement_id.as_str())
+                            .ok_or("unknown major improvement in decision")?;
+                        let round = self.public.round;
+                        let player = &mut self.public.players[pending.player];
+                        crate::engine::buy_major_improvement(
+                            player,
+                            &mut self.public.improvement_market,
+                            &mut self.delayed_well,
+                            &mut self.public.well_food_schedule,
+                            round,
+                            item,
+                            &self.card_set.definitions,
+                        )
+                    }
+                    crate::pending::MajorOrMinorOption::Minor { card_id, .. } => {
+                        // A minor improvement is a hand card, played through
+                        // the same chain as every other "Major or Minor
+                        // Improvement" action: validate + pay, move hand ->
+                        // played, then dispatch its own Replace/Before phases
+                        // as an improvement action (so A109's after-improvement
+                        // trigger and the printed pass-left destination both
+                        // apply). The pending slot is empty here by
+                        // construction, so the dispatcher cannot re-enter it.
+                        crate::cards::play_validate_pay(
+                            &self.card_set,
+                            &mut self.cards.hands[pending.player],
+                            &mut self.public.players[pending.player],
+                            card_id,
+                            crate::cards::CardKind::MinorImprovement,
+                            self.public.round,
+                            0,
+                        )?;
+                        let mut ctx = crate::card_zones::CardMoveCtx {
+                            cards: &mut self.cards,
+                            players: &mut self.public.players,
+                            improvement_market: &mut self.public.improvement_market,
+                        };
+                        crate::card_zones::play_from_hand(&mut ctx, pending.player, card_id)
+                            .map_err(|e| e.to_string())?;
+                        crate::card_events::dispatch_play(
+                            &self.card_set,
+                            pending.player,
+                            card_id,
+                            0,
+                            &mut self.cards,
+                            &mut self.public.players,
+                            &mut self.public.improvement_market,
+                            &mut self.delayed_well,
+                            self.public.round,
+                            &self.public.used,
+                            &mut self.event_budget,
+                            &mut self.public.card_uses,
+                            &self.card_use_limits,
+                            &mut self.pending,
+                            true, // a Major-or-Minor Improvement action
+                        )?;
+                        let num_players = self.public.players.len();
+                        let card_set = self.card_set.clone();
+                        let mut ctx = crate::card_zones::CardMoveCtx {
+                            cards: &mut self.cards,
+                            players: &mut self.public.players,
+                            improvement_market: &mut self.public.improvement_market,
+                        };
+                        crate::card_zones::handle_post_play_destination(
+                            &mut ctx,
+                            &card_set,
+                            pending.player,
+                            card_id,
+                            num_players,
+                        )
+                        .map_err(|e| e.to_string())
+                    }
+                }
+            }
             (
                 PendingKind::SiteManagerPurchase { options },
                 PendingResolution::SiteManagerPurchase {
