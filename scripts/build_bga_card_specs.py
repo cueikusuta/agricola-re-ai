@@ -1167,6 +1167,7 @@ CARDS = {
         ],
     },
     "A108": {
+        "implementation_status": "tested",
         "post": "played_area",
         "effects": [
             effect("after_worker_space",
