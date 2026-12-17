@@ -651,6 +651,63 @@ pub fn dispatch_play_with_accumulations_and_space(
             }
         }
     }
+    // B109 Paper Maker: whenever an occupation is played while B109 is already
+    // in play, offer paying 1 wood to gain 1 food per occupation already in play.
+    if pending.is_none()
+        && card_set
+            .definition(new_card_id)
+            .is_some_and(|d| d.kind == crate::cards::CardKind::Occupation)
+    {
+        let occ_before = players[player]
+            .played_cards
+            .iter()
+            .filter(|id| {
+                id.as_str() != new_card_id
+                    && card_set
+                        .definition(id)
+                        .is_some_and(|d| d.kind == crate::cards::CardKind::Occupation)
+            })
+            .count();
+        if occ_before > 0 {
+            'b109_scan: for id in &players[player].played_cards {
+                if id.as_str() == new_card_id {
+                    continue;
+                }
+                if let Some(def) = card_set.definition(id) {
+                    for effect in &def.effects {
+                        if let CardEffect::AfterOccupationPlayOptionalPayForFoodPerOccupation {
+                            give,
+                            give_amount,
+                            food_per_occupation,
+                        } = effect
+                        {
+                            if players[player].supply.get(*give) >= *give_amount {
+                                *pending = Some(PendingDecision::new(
+                                    0,
+                                    player,
+                                    crate::pending::PendingKind::Custom {
+                                        source_card: id.clone(),
+                                        payload: serde_json::json!({
+                                            "type": "after_worker_optional",
+                                            "card": "B109",
+                                            "action": "optional_food_per_occupation",
+                                            "cost_good": give,
+                                            "cost_amount": give_amount,
+                                            "food_gain": (occ_before as u32)
+                                                .saturating_mul(*food_per_occupation),
+                                        }),
+                                    },
+                                    String::new(),
+                                    serde_json::json!({}),
+                                ));
+                                break 'b109_scan;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
     // start_player and card_uses_game are only needed for AfterWorkerSpace
     // effects (first_person_of_round / once_per_game), which are dispatched
     // via dispatch_after_worker, not dispatch_play. Provide neutral values.

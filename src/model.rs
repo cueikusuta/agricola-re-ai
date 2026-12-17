@@ -6093,7 +6093,21 @@ impl Game {
             crate::harvest::field_bonus_exchange_rule(&self.card_set, &payload.offer.card_id)
                 .ok_or("bonus-point exchange requires a valid played card")?;
         if choice == HarvestDecisionChoice::Accept {
+            let other_gain = rule.other_players_gain;
             crate::bonus_scoring_ops::apply_harvest_bonus_exchange(player, rule, 1)?;
+            if let Some((good, amount)) = other_gain {
+                let owner = pending.player;
+                for (i, other) in self.public.players.iter_mut().enumerate() {
+                    if i != owner {
+                        let next = other
+                            .supply
+                            .get(good)
+                            .checked_add(amount)
+                            .ok_or("resource overflow")?;
+                        other.supply.set(good, next);
+                    }
+                }
+            }
         }
         Ok(())
     }
