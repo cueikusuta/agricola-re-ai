@@ -48,7 +48,7 @@ pub use dispatch::{
     dispatch_work_phase_end_with_accumulations, dispatch_work_phase_start,
     dispatch_work_phase_start_with_accumulations, trigger_wares_salesman_for_building_resources,
 };
-pub(crate) use dispatch::{dispatch_any_wood_room_build, dispatch_other_player_renovation};
+pub(crate) use dispatch::{dispatch_other_player_renovation, dispatch_room_build_rewards};
 
 use crate::card_zones::CardMoveCtx;
 use crate::cards::{
@@ -194,7 +194,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterWorkerScheduleFood { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerOptionalFamilyGrowthForPenalty { .. } => TriggerPhase::After,
         CardEffect::OnAnyPlayerBuildingResourceConverterPlayed => TriggerPhase::After,
-        CardEffect::AfterWorkerOptionalBuyAnimalFromTable { .. } => TriggerPhase::After,
+        CardEffect::AfterWorkerOptionalBuyAnimalFromTable { .. }
+        | CardEffect::AfterWorkerOptionalBuySpecificAnimal { .. } => TriggerPhase::After,
         CardEffect::AfterAnimalMarketOptionalBuySameAnimal { .. } => TriggerPhase::After,
         CardEffect::AfterBuildRoomOptionalFamilyGrowth { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerGainPerAnimal { .. } => TriggerPhase::After,
@@ -250,6 +251,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterAnyWorkerOthersGain { .. } => TriggerPhase::After,
         CardEffect::AfterOtherPlayerWorkerGain { .. }
         | CardEffect::AfterOtherPlayerFifthPersonGain { .. }
+        | CardEffect::AfterRoomBuildPerRoomFoodPoints { .. }
+        | CardEffect::StockProtectorFencing { .. }
         | CardEffect::AfterAnyWoodRoomBuildGain { .. }
         | CardEffect::AfterOtherPlayerRenovationGain { .. }
         | CardEffect::AfterAnyWorkerWoodlandPairGain { .. } => TriggerPhase::After,
@@ -694,6 +697,11 @@ pub(crate) fn grant_placement_income(
         ("C158", Good::Food, food),
         ("A124", Good::Stone, stone),
         ("C160", Good::Grain, grain),
+        (
+            "B094",
+            Good::Wood,
+            crate::engine::stock_protector_income(&set.definitions, player, space),
+        ),
     ];
     for (id, good, amount) in gains {
         if amount == 0 {
