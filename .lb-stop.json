@@ -1,0 +1,6 @@
+{
+  "stop_reason": "state_mismatch",
+  "mismatch_kind": "other",
+  "target_card": "issue-1872",
+  "summary": "B122鉱物学者は既にmainに実装済みで完了条件は成立済み。実装: src/cards/band_b.rs:140-153（verified_band_b_cards()登録、main標準の CardEffect::AfterWorkerGain）。印刷文「レンガ/石材の累積スペースを使用するたびに、追加でそれぞれ（反対の種類の）石材/レンガを1つ得る」は既存実装（ClayPit/Hollow→Stone、WesternQuarry/EasternQuarry→Clay）と一致（リポジトリ語彙では レンガ=Good::Clay: B156コメント 'gain brick (Clay)'、docs/impl-source-check.md「レンガの累積スペースは粘土坑と窪地の2つ」）。テスト: band_b.rs libテスト3件＋tests/ch01_band_cards.rs統合テスト（registry到達性・dispatch_after_worker）。data/bga-card-specs/B122.json は review.status=bga_checked / implementation_status=tested、台帳も tested。Issue #1872 は旧 docs/card-catalog-ae-preliminary.csv（291行目: B122 未実装）由来の陳腐化Issueで、docs/card-implementation-diff.md:307 が既に preliminary-says-unimplemented を記録。B122の実装PRは #322（第1章 ch01, A155/B122/B142/B144）としてマージ済み。コード変更・PR作成は不要（A067 #1863 / A080 #1867 の既実装カードIssueと同様、CI skipped・PRなしの前例に一致）。推奨: 本Issueをアーカイブ（重複・陳腐化扱い）。"
+}
