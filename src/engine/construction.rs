@@ -82,13 +82,7 @@ fn construction_charge(
     selected: Option<&crate::cards::CardSet>,
 ) -> Result<Supply> {
     construction_charge_with_a123_preference(
-        player,
-        material,
-        amount,
-        reed_due,
-        scope,
-        selected,
-        false,
+        player, material, amount, reed_due, scope, selected, false,
     )
 }
 
@@ -461,6 +455,127 @@ fn room_charge_for_round_preference(
     )
 }
 
+/// Carpenter's Hammer applies to a single action, never to the lifetime
+/// number of rooms. No ordinary room is charged at its undiscounted price first.
+fn has_room_bundle_discount(p: &Player, rooms: usize) -> bool {
+    rooms >= 2 && p.played_cards.iter().any(|id| id == "A014")
+}
+
+pub(crate) fn build_room_bundle(
+    p: &mut Player,
+    sites: &[usize],
+    wood_sites: &[usize],
+    reed_discount_per_room: u32,
+    set: Option<&crate::cards::CardSet>,
+    round: Option<u8>,
+    collect_clay: bool,
+) -> Result<()> {
+    let mut next = p.clone();
+    let material = room_material(p);
+    let mut material_reduction = if has_room_bundle_discount(p, sites.len()) {
+        match p.house {
+            House::Wood => 2,
+            House::Clay => 3,
+            House::Stone => 4,
+        }
+    } else {
+        0
+    };
+    let mut reed_reduction: u32 = if has_room_bundle_discount(p, sites.len()) {
+        2
+    } else {
+        0
+    };
+    // Apply the reed reduction against ordinary reed payments first; an
+    // explicit substitution is used only for reed still due on that room.
+    let room_reed = crate::persistent_effects::effective_room_reed_cost_for_round(
+        p,
+        reed_discount_per_room,
+        round,
+    );
+    let mut reeds = vec![room_reed; sites.len()];
+    for use_wood in [false, true] {
+        for (&site, reed) in sites.iter().zip(&mut reeds) {
+            if wood_sites.contains(&site) == use_wood {
+                let reduction = (*reed).min(reed_reduction);
+                *reed -= reduction;
+                reed_reduction -= reduction;
+            }
+        }
+    }
+    let unit_material = room_build_cost_for_round(p, round);
+    for (&site, reed_due) in sites.iter().zip(reeds) {
+        if !room_build_site_available(&next, site) {
+            return Err("room location illegal".into());
+        }
+        let reduction = material_reduction.min(unit_material);
+        material_reduction -= reduction;
+        let selected = if wood_sites.contains(&site) {
+            Some(set.ok_or("construction payment requires a card set")?)
+        } else {
+            None
+        };
+        if let Some(cards) = selected {
+            if !next.played_cards.iter().any(|id| {
+                cards.definition(id).is_some_and(|def| {
+                    def.effects.contains(&crate::cards::CardEffect::Passive {
+                        rule: crate::cards::PassiveRule::ConstructionReedForWood,
+                    })
+                })
+            }) {
+                return Err("no payable reed may be replaced here".into());
+            }
+        }
+        next.supply = construction_charge(
+            &next,
+            material,
+            unit_material - reduction,
+            reed_due,
+            crate::field_sow_occ_ops::FlexibleCostScope::RoomBuilding,
+            selected.filter(|_| reed_due > 0 || room_reed == 0),
+        )?;
+        next.farm[site].tile = Tile::Room;
+        if collect_clay {
+            take_clay_from_cells(&mut next, &[site]);
+        }
+    }
+    *p = next;
+    Ok(())
+}
+
+/// Produce a connected path without assuming each intermediate prefix can pay.
+fn adjacent_room_prefix(p: &Player, limit: usize) -> Vec<usize> {
+    let mut path = Vec::with_capacity(limit);
+    let mut projected = p.clone();
+    while path.len() < limit {
+        let Some(site) = (0..FARM_CELLS).find(|&i| room_build_site_available(&projected, i)) else {
+            break;
+        };
+        projected.farm[site].tile = Tile::Room;
+        path.push(site);
+    }
+    path
+}
+
+/// A one-room prefix may be unaffordable even when two rooms are affordable.
+pub(crate) fn affordable_room_bundle(
+    p: &Player,
+    discount: u32,
+    round: Option<u8>,
+) -> Option<Vec<usize>> {
+    if !has_room_bundle_discount(p, 2) {
+        return None;
+    }
+    let sites = adjacent_room_prefix(p, 2);
+    if sites.len() != 2 {
+        return None;
+    }
+    let mut projected = p.clone();
+    build_room_bundle(&mut projected, &sites, &[], discount, None, round, false)
+        .ok()
+        .map(|()| sites)
+}
+
 pub(crate) fn can_pay_room_with_wood(
     p: &Player,
     discount: u32,
@@ -529,13 +644,8 @@ pub(crate) fn build_room_with_reed_discount_for_batch(
     reed_discount_per_room: u32,
     remaining_rooms: usize,
 ) -> Result<()> {
-    let prefer_frame_builder = frame_builder_preferred(
-        p,
-        room_material(p),
-        room_build_cost(p),
-        remaining_rooms,
-        0,
-    );
+    let prefer_frame_builder =
+        frame_builder_preferred(p, room_material(p), room_build_cost(p), remaining_rooms, 0);
     build_room_with_payment_preference(p, i, reed_discount_per_room, None, prefer_frame_builder)
 }
 
@@ -566,7 +676,32 @@ fn build_room_with_payment_preference(
 /// Deterministic legal default for the headless one-shot API: build rooms in
 /// farm-cell order until no further room is affordable or reachable. Interactive
 /// callers can still choose any legal non-empty sequence from the candidates.
-pub(crate) fn default_room_build_sites(p: &Player, reed_discount_per_room: u32) -> Vec<usize> {
+pub(crate) fn default_room_build_sites(
+    p: &Player,
+    reed_discount_per_room: u32,
+    round: Option<u8>,
+) -> Vec<usize> {
+    if has_room_bundle_discount(p, 2) {
+        let mut sites = adjacent_room_prefix(p, FARM_CELLS);
+        while !sites.is_empty() {
+            if build_room_bundle(
+                &mut p.clone(),
+                &sites,
+                &[],
+                reed_discount_per_room,
+                None,
+                if sites.len() >= 2 { round } else { None },
+                false,
+            )
+            .is_ok()
+            {
+                return sites;
+            }
+            sites.pop();
+        }
+        return sites;
+    }
+
     let mut projected = p.clone();
     let mut sites = Vec::new();
     loop {
@@ -860,4 +995,90 @@ pub(super) fn renovate_for_action(
 
 pub(super) fn renovate(p: &mut Player) -> Result<()> {
     renovate_with_cost(p, crate::cards::RenovateCost::Normal, None)
+}
+
+#[cfg(test)]
+mod a014_bundle_tests {
+    use super::*;
+
+    #[test]
+    fn a014_only_charges_the_discounted_total_for_the_multi_room_action() {
+        for (house, good, discount) in [
+            (House::Wood, Good::Wood, 2),
+            (House::Clay, Good::Clay, 3),
+            (House::Stone, Good::Stone, 4),
+        ] {
+            for rooms in [1, 2, 3] {
+                let mut p = Player::new(0, 0);
+                p.house = house;
+                p.played_cards.push("A014".to_owned());
+                p.supply.set(
+                    good,
+                    rooms as u32 * 5 - if rooms > 1 { discount } else { 0 },
+                );
+                p.supply.reed = rooms as u32 * 2 - if rooms > 1 { 2 } else { 0 };
+                let sites = adjacent_room_prefix(&p, rooms);
+                let mut invalid = sites.clone();
+                *invalid.last_mut().unwrap() = FARM_CELLS;
+                let before = serde_json::to_vec(&p).unwrap();
+                assert!(build_room_bundle(&mut p, &invalid, &[], 0, None, None, false).is_err());
+                assert_eq!(serde_json::to_vec(&p).unwrap(), before);
+                build_room_bundle(&mut p, &sites, &[], 0, None, None, false).unwrap();
+                assert_eq!(p.supply.get(good), 0);
+                assert_eq!(p.supply.reed, 0);
+                assert_eq!(p.rooms(), 2 + rooms);
+            }
+        }
+    }
+
+    #[test]
+    fn a014_reed_discount_preserves_explicit_b145_tender_without_overcharging() {
+        let set = crate::cards::card_set_for_game(4, true);
+        let mut p = Player::new(0, 0);
+        p.played_cards = vec!["A014".into(), "B145".into()];
+        p.supply.wood = 10;
+        let sites = adjacent_room_prefix(&p, 2);
+        // Discount waives the ordinary room's 2 reed; the marked room
+        // still replaces 2 reed with 1 wood.
+        let mut mixed = p.clone();
+        build_room_bundle(&mut mixed, &sites, &sites[..1], 0, Some(&set), None, false).unwrap();
+        assert_eq!(mixed.supply.wood, 1);
+        // With A149 each base room costs 1 reed, both of which are waived.
+        let mut waived = p.clone();
+        build_room_bundle(&mut waived, &sites, &sites, 1, Some(&set), None, false).unwrap();
+        assert_eq!(waived.supply.wood, 2);
+        p.played_cards.pop();
+        let before = serde_json::to_vec(&p).unwrap();
+        assert!(build_room_bundle(&mut p, &sites, &sites, 1, Some(&set), None, false).is_err());
+        assert_eq!(serde_json::to_vec(&p).unwrap(), before);
+    }
+
+    #[test]
+    fn a014_c128_granted_rooms_use_the_real_round_price() {
+        for (round, wood) in [(5, 8), (6, 6), (7, 6), (8, 4)] {
+            let mut p = Player::new(0, 0);
+            p.played_cards = vec!["A014".into(), "A149".into(), "C128".into()];
+            p.supply.wood = wood;
+            let sites = adjacent_room_prefix(&p, 2);
+            assert_eq!(default_room_build_sites(&p, 1, Some(round)), sites);
+            if round >= 6 {
+                assert!(default_room_build_sites(&p, 1, None).len() < 2);
+            }
+            build_room_bundle(&mut p, &sites, &[], 1, None, Some(round), false).unwrap();
+            assert_eq!(p.supply.wood, 0);
+            assert_eq!(p.supply.reed, 0);
+        }
+    }
+
+    #[test]
+    fn a014_granted_build_can_be_affordable_without_a_one_room_payment() {
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("A014".to_owned());
+        p.supply.wood = 8;
+        let sites = adjacent_room_prefix(&p, 2);
+        assert!(!can_build_room_with_reed_discount(&p, 1));
+        assert_eq!(affordable_room_bundle(&p, 1, None), Some(sites.clone()));
+        assert_eq!(default_room_build_sites(&p, 1, None), sites);
+        assert!(affordable_room_bundle(&p, 0, None).is_none());
+    }
 }
