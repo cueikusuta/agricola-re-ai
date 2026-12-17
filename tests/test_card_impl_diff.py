@@ -122,7 +122,8 @@ class RealTreeTests(unittest.TestCase):
         consistency = self.report["consistency"]
         basic = set(consistency["two_player_ab_only"])
         off = set(consistency["code_ids_not_in_default_registry"])
-        self.assertEqual(basic, {"A040", "B030", "B038", "B100"})
+        self.assertEqual(basic, set())
+        self.assertTrue({"A040", "B030", "B038", "B100"}.isdisjoint(off))
         rows = self.report["cards"]
         self.assertEqual(self.report["counts"]["default_registry_cards"], len(rows) - len(off))
         self.assertEqual({r["card_id"] for r in rows if r["implemented"]} & off, basic)
@@ -132,7 +133,7 @@ class RealTreeTests(unittest.TestCase):
             {row["card_id"] for row in self.report["cards"]
              if "not-in-default-registry" in row["findings"]},
         )
-        self.assertIn("通常2人A/Bのみ: A040, B030, B038, B100", render_markdown(self.report))
+        self.assertIn("旧A/B固定回帰用のみ: （なし）", render_markdown(self.report))
 
     def test_animal_holding_constructor_does_not_drop_registered_cards(self):
         rows = {row["card_id"]: row for row in self.report["cards"]}
