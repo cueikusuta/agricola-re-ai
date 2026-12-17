@@ -3781,7 +3781,7 @@ impl Game {
             let player = &p.players[*player_idx];
             for (card_id, resource_map) in card_map {
                 let base_card = synthetic_accumulation_base_card(card_id);
-                if !player.played_cards.contains(base_card) {
+                if !player.played_cards.iter().any(|played| played == base_card) {
                     return Err(format!(
                         "card_accumulations: player {player_idx} has accumulation on unplayed card {card_id}"
                     ));
@@ -7135,6 +7135,7 @@ mod synthetic_accumulation_key_tests {
             .entry(0)
             .or_default()
             .entry("B021_empty_fired".to_string())
+            .or_default()
             .insert(Good::Food, 1);
         assert!(
             game.validate().is_ok(),
@@ -7147,6 +7148,7 @@ mod synthetic_accumulation_key_tests {
             .get_mut(&0)
             .expect("ledger entry")
             .entry("B999_empty_fired".to_string())
+            .or_default()
             .insert(Good::Food, 1);
         assert!(
             game.validate().is_err(),
