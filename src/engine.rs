@@ -427,7 +427,10 @@ pub enum AnytimePayload {
     FarmAnimalExchange(crate::action_timing_ops::FarmAnimalExchangeChoice),
     /// C018 回転鋤 (Roll-Over Plow): cell of the cultivated field to clear and
     /// cell of the empty farm space to plow.
-    FieldClearAndPlow { clear_field: usize, plow_cell: usize },
+    FieldClearAndPlow {
+        clear_field: usize,
+        plow_cell: usize,
+    },
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RecordedAction {
@@ -4165,9 +4168,9 @@ impl Game {
                                         continue;
                                     }
                                     if p.farm_fields() > 0
-                                        && !neighbors(plow_cell).iter().any(|&j| {
-                                            matches!(p.farm[j].tile, Tile::Field { .. })
-                                        })
+                                        && !neighbors(plow_cell)
+                                            .iter()
+                                            .any(|&j| matches!(p.farm[j].tile, Tile::Field { .. }))
                                     {
                                         continue;
                                     }
