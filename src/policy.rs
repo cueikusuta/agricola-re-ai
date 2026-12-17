@@ -1738,9 +1738,8 @@ fn card_priority(
                                 | CardEffect::LeaveSingleAnimalForBonus { .. }
                                 | CardEffect::AfterWoodSpacePlaceStoneToFence
                                 | CardEffect::RoundStartPlaceFoodOnTravelingPlayersPlayMinor
-                                | CardEffect::AfterFoodPairMoveFoodForCattle => 0,
-                                | CardEffect::HarvestFieldBonusExchange { .. }
-                                | CardEffect::HarvestFinalBonusExchange { .. } => 0,
+                                | CardEffect::AfterFoodPairMoveFoodForCattle
+                                | CardEffect::HarvestFieldBonusExchange { .. } => 0,
                                 CardEffect::AfterWorkerOptionalMultiExchange {
                                     give,
                                     give_amount,
