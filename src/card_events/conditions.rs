@@ -176,6 +176,10 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterWorkerGain { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
+        CardEffect::AfterWorkerGainBundle { spaces, .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|space| spaces.contains(&space))
+        }
         CardEffect::AfterWorkerGainPerNewAnimal { spaces, animal, .. } => {
             trigger.site == EventKind::WorkerPlaced
                 && trigger.space.is_some_and(|s| spaces.contains(&s))
@@ -862,7 +866,8 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterCardPlayGainFromCard { .. } => trigger.site == EventKind::CardPlayed,
         // The purchase boundary has more accurate acquisition data than
         // the worker scan (a Fireplace exchange does not change the count).
-        CardEffect::AfterImprovementGainAnimalIfMajor { .. } => false,
+        CardEffect::AfterImprovementGainAnimalIfMajor { .. }
+        | CardEffect::AfterBakeBreadGainIfAnimal { .. } => false,
         CardEffect::AfterMajorImprovementPlaceOnCard { .. } => {
             trigger.site == EventKind::ClayConstruction && trigger.improvement.is_some()
         }

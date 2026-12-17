@@ -1,5 +1,7 @@
 //! Transactional rule application. Detail policies live outside this module.
 mod construction;
+pub(crate) use construction::{affordable_room_bundle, build_room_bundle};
+
 use construction::*;
 pub(crate) use construction::{
     build_free_stable, build_room_with_payment, build_room_with_reed_discount,
@@ -2024,7 +2026,10 @@ impl Game {
             }
             match s {
                 Space::Farmland => available_field(me),
-                Space::FarmExpansion => can_build(me),
+                Space::FarmExpansion => {
+                    can_build(me)
+                        || affordable_room_bundle(me, 0, Some(self.public.round)).is_some()
+                }
                 Space::Fencing => can_fence(me),
                 Space::GrainUtilization => {
                     let payer = round_space_payer(s);
@@ -5654,16 +5659,28 @@ impl Game {
                     if rooms.is_empty() && stables.is_empty() {
                         return Err("build at least one item".into());
                     }
-                    for &i in rooms {
-                        if wood_sites.contains(&i) {
-                            build_room_paid_at_round(
-                                p,
-                                i,
-                                Some(&self.card_set),
-                                Some(self.public.round),
-                            )?;
-                        } else {
-                            build_room_paid_at_round(p, i, None, Some(self.public.round))?;
+                    if rooms.len() >= 2 && p.played_cards.iter().any(|id| id == "A014") {
+                        build_room_bundle(
+                            p,
+                            rooms,
+                            wood_sites,
+                            0,
+                            Some(&self.card_set),
+                            Some(self.public.round),
+                            true,
+                        )?;
+                    } else {
+                        for &i in rooms {
+                            if wood_sites.contains(&i) {
+                                build_room_paid_at_round(
+                                    p,
+                                    i,
+                                    Some(&self.card_set),
+                                    Some(self.public.round),
+                                )?;
+                            } else {
+                                build_room_paid_at_round(p, i, None, Some(self.public.round))?;
+                            }
                         }
                     }
                     let has_c056 = p.played_cards.iter().any(|id| id == "C056");

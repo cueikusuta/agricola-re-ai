@@ -61,7 +61,20 @@ fn b111_pays_per_new_owned_clay_room_only() {
 
 #[test]
 fn b111_real_renovation_does_not_pay_but_two_later_clay_rooms_do_and_replay() {
-    use agricola_re_ai::{cards::CardKind, model::Space::*};
+    play_two_clay_rooms(false);
+}
+
+#[test]
+fn b111_a149_grant_rewards_two_clay_rooms_once_and_declining_grants_nothing() {
+    play_two_clay_rooms(true);
+}
+
+fn play_two_clay_rooms(grant: bool) {
+    use agricola_re_ai::{
+        cards::CardKind,
+        model::Space::*,
+        pending::{PendingKind, PendingResolution, Transition},
+    };
     let set = card_set_for_game(4, true);
     let mut hands = vec![Vec::new(); 4];
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
@@ -74,6 +87,10 @@ fn b111_real_renovation_does_not_pay_but_two_later_clay_rooms_do_and_replay() {
         if kind == CardKind::Occupation {
             let rustic = ids.iter().position(|id| id == "B111").unwrap();
             ids.swap(0, rustic);
+            if grant {
+                let artist = ids.iter().position(|id| id == "A149").unwrap();
+                ids.swap(1, artist);
+            }
         }
         for (seat, hand) in hands.iter_mut().enumerate() {
             hand.extend_from_slice(&ids[seat * 7..(seat + 1) * 7]);
@@ -98,11 +115,24 @@ fn b111_real_renovation_does_not_pay_but_two_later_clay_rooms_do_and_replay() {
     })
     .unwrap();
     let mut renovated = false;
+    let mut has_artist = false;
     for _ in 0..88 {
         let legal = g.legal_spaces();
         if g.public.active_player == 0 {
             let p = &g.public.players[0];
             let before = (p.supply.food, p.bonus_points);
+            if grant && !has_artist && p.supply.food >= 1 && legal.contains(&Lessons) {
+                g.apply(Action {
+                    space: Lessons,
+                    detail: Detail::PlayOccupation {
+                        card_id: "A149".into(),
+                    },
+                })
+                .unwrap();
+                has_artist = true;
+                continue;
+            }
+
             if !renovated && g.public.round < 9 && legal.contains(&HouseRedevelopment) {
                 g.apply(Action {
                     space: HouseRedevelopment,
@@ -127,9 +157,48 @@ fn b111_real_renovation_does_not_pay_but_two_later_clay_rooms_do_and_replay() {
             if renovated
                 && p.supply.clay >= 10
                 && p.supply.reed >= 4
-                && legal.contains(&FarmExpansion)
+                && if grant {
+                    has_artist && legal.contains(&TravelingPlayers)
+                } else {
+                    legal.contains(&FarmExpansion)
+                }
                 && !g.will_harvest_after_work()
             {
+                if grant {
+                    let Transition::Paused(decision) = g
+                        .apply_with_decisions(Action {
+                            space: TravelingPlayers,
+                            detail: Detail::None,
+                        })
+                        .unwrap()
+                    else {
+                        panic!("A149 must offer the build")
+                    };
+                    assert!(
+                        matches!(&decision.kind, PendingKind::BuildRooms { source_card, .. } if source_card == "A149")
+                    );
+                    let saved = g.save_json().unwrap();
+                    let mut declined = Game::load_json(&saved).unwrap();
+                    declined
+                        .resolve_pending_and_resume(PendingResolution::BuildRooms { sites: vec![] })
+                        .unwrap();
+                    let control = &declined.public.players[0];
+                    assert_eq!(control.rooms(), 2);
+                    assert_eq!(control.bonus_points, before.1);
+                    g.resolve_pending_and_resume(PendingResolution::BuildRooms {
+                        sites: vec![1, 6],
+                    })
+                    .unwrap();
+                    let p = &g.public.players[0];
+                    assert_eq!(p.rooms(), 4);
+                    assert_eq!(
+                        (p.supply.food, p.bonus_points),
+                        (control.supply.food + 4, before.1 + 2)
+                    );
+                    let saved = g.save_json().unwrap();
+                    assert_eq!(Game::load_json(&saved).unwrap().save_json().unwrap(), saved);
+                    return;
+                }
                 g.apply(Action {
                     space: FarmExpansion,
                     detail: Detail::Build {
