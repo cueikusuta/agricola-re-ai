@@ -559,7 +559,7 @@ const animals={sheep:"羊",boar:"猪",cattle:"牛"};
 function animalId(label){return Object.entries(animals).find(([,ja])=>ja===label)?.[0]||label;}
 const improvements={fireplace2:"かまど2",fireplace3:"かまど3",hearth4:"調理場4",hearth5:"調理場5",clay_oven:"レンガ暖炉",stone_oven:"石の暖炉",well:"井戸",joinery:"製材所",pottery:"製陶所",basketry:"かご製作所"};
 
-const cardNames={C044:"鶏小屋",B164:"羊使い","B104":"夢羊病者","B080":"硬磁器","C144":"葦屋根の改装業者","D099":"土器作り","A005":"粘土積み場","A149":"塗装美術家","B145":"柴結び","A012":"水飲み場","A032":"かいば桶","A038":"羊の毛布","A063":"オランダ式風車","A067":"穀物スコップ","A075":"木挽水車","A078":"カヌー","A080":"石ばさみ","A088":"生け垣管理人","A098":"厩建築士","A110":"仕立屋","A116":"木こり","A119":"薪集め","A125":"聖職者","A133":"ほら吹き","A143":"石切り","A155":"奇術師","B010":"移動住宅","B013":"家具職人小屋","B050":"撹乳器","B057":"食器洗い場","B061":"三圃式農業","B062":"フォーク型くわ","B077":"粘土層の窪地","B095":"レンガ積み職人","B098":"有機農業者","B099":"家庭教師","B102":"女性顧問","B107":"召使","B118":"小作人","B121":"地質学者","B126":"大工","B142":"八百屋"};
+const cardNames={B036:"ガラスビン",E049:"両頭つるはし",C044:"鶏小屋",B164:"羊使い","B104":"夢羊病者","B080":"硬磁器","C144":"葦屋根の改装業者","D099":"土器作り","A005":"粘土積み場","A149":"塗装美術家","B145":"柴結び","A012":"水飲み場","A032":"かいば桶","A038":"羊の毛布","A063":"オランダ式風車","A067":"穀物スコップ","A075":"木挽水車","A078":"カヌー","A080":"石ばさみ","A088":"生け垣管理人","A098":"厩建築士","A110":"仕立屋","A116":"木こり","A119":"薪集め","A125":"聖職者","A133":"ほら吹き","A143":"石切り","A155":"奇術師","B010":"移動住宅","B013":"家具職人小屋","B050":"撹乳器","B057":"食器洗い場","B061":"三圃式農業","B062":"フォーク型くわ","B077":"粘土層の窪地","B095":"レンガ積み職人","B098":"有機農業者","B099":"家庭教師","B102":"女性顧問","B107":"召使","B118":"小作人","B121":"地質学者","B126":"大工","B142":"八百屋"};
 function cardLabel(id){return cardNames[id]?cardNames[id]+"（"+id+"）":id;}
 function enumValue(x){return typeof x==="string"?[x,null]:Object.entries(x||{})[0]||["",null];}
 function cardEffectLabel(effect){
@@ -567,6 +567,7 @@ function cardEffectLabel(effect){
  if(t==="OnPlayGain")return "使用時："+good(v.good)+v.amount+"個";
  if(t==="OnPlayGainIfPlayerCount")return v.players+"人対戦で出したとき："+good(v.good)+v.amount+"個";
  if(t==="AfterOtherPlayerRenovationGain")return "ほかのプレイヤーが改築するたび："+good(v.good)+v.amount+"個";
+ if(t==="AfterAnyWoodRoomBuildGain")return "誰かが木の部屋を1部屋以上増築するたび："+good(v.good)+v.amount+"個";
  if(t==="AfterWorkerGain")return space(v.space)+"使用後："+good(v.good)+v.amount+"個";
  if(t==="AfterWorkerSpaceBuildRooms")return space(v.space)+"使用後：部屋建築（各部屋の葦−"+v.reed_discount_per_room+"）";
  if(t==="OnPlayGainPerStored")return "使用時："+good(v.stored)+v.divisor+"個ごとに"+good(v.good)+v.amount+"個";
@@ -590,7 +591,11 @@ function cardEffectLabel(effect){
 }
 function cardSummary(id){
  const c=state.card_definitions.find(x=>x.id===id);if(!c)return "カード情報なし";
- return "費用："+(c.cost.map(([g,n])=>(goods[g]||g)+n).join("・")||"なし")+" / "+c.points+"点 / "+(c.effects.map(cardEffectLabel).join("、")||"追加効果なし");
+ const perFamily=t=>t==="PlayCostPerFamilyMember";
+ const costs=c.cost.map(([g,n])=>(goods[g]||g)+n);
+ for(const [t,v] of c.effects.map(enumValue))if(perFamily(t))costs.push("家族1人につき"+v.goods.map(([g,n])=>(goods[g]||g)+n).join("・"));
+ const effects=c.effects.filter(e=>!perFamily(enumValue(e)[0]));
+ return "費用："+(costs.join("・")||"なし")+" / "+c.points+"点 / "+(effects.map(cardEffectLabel).join("、")||"追加効果なし");
 }
 function renderCardHelp(player){
  const container=$("cardHelpBody");container.replaceChildren();
