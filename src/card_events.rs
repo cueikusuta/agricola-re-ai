@@ -448,6 +448,15 @@ CardEffect::Anytime(_) => TriggerPhase::After,
         | CardEffect::AfterReedBankExchangeReedForVegetable
         | CardEffect::BeforeFinalHarvestCollectAllBoardGoods
         | CardEffect::AfterGrainUtilizationPlaceFoodForBonusPoint => TriggerPhase::After,
+        CardEffect::AfterWorkPhaseGainIfFarmyardPlaced { .. }
+        | CardEffect::AfterWorkPhaseGainIfOwnerOnSpaceAndOtherUnoccupied { .. }
+        | CardEffect::AfterWorkPhaseGainIfAllClaySpacesUnoccupied { .. }
+        | CardEffect::AfterWorkPhaseGainPerNonEmptyStoneSpace { .. }
+        | CardEffect::AfterWorkPhaseBuildRoomsIfNotUsedMeetingPlace
+        | CardEffect::AfterWorkPhasePlowIfOwnerOnBothSpaces { .. }
+        | CardEffect::AfterWorkPhaseSowSingleCrop
+        | CardEffect::AfterWorkPhaseSowInRounds { .. }
+        | CardEffect::AfterWorkPhaseRenovateDiscountedInRounds { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse { .. } => TriggerPhase::After,
         CardEffect::HarvestFieldOptionalAddCrop { .. }
         | CardEffect::HarvestFieldBonusExchange { .. } => TriggerPhase::Interrupt,

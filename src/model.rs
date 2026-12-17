@@ -299,6 +299,13 @@ fn animal_bonus_points_is_zero(points: &i32) -> bool {
     *points == 0
 }
 
+/// Farmyard goods snapshot for B140 tracking: crops on fields and animals in pastures.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FarmyardGoods {
+    pub crops: Vec<(Crop, u8)>,      // (crop type, remaining count)
+    pub animals: Vec<(Animal, u32)>, // (animal type, quantity)
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Player {
     pub id: usize,
@@ -2002,6 +2009,11 @@ pub struct PublicState {
     /// when empty.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub space_extra_goods: BTreeMap<Space, BTreeMap<Good, u32>>,
+    /// B140 農場労働者 (Farmyard Worker): seats that placed at least one
+    /// non-animal tile/crop/building/fence onto their farmyard during the
+    /// current work phase. Cleared after `dispatch_work_phase_end`.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub b140_farmyard_placed_this_round: BTreeSet<usize>,
 }
 
 /// Cell as the LOG_VERSION=5 hash tuple serialized it (three fields).
@@ -2511,6 +2523,7 @@ impl Game {
             round_placement_history: crate::worker_relocation::RoundPlacementHistory::default(),
             card_stacks: CardStackRegistry::new(),
             space_extra_goods: BTreeMap::new(),
+            b140_farmyard_placed_this_round: BTreeSet::new(),
         };
         let log = GameLog {
             log_version: LOG_VERSION,

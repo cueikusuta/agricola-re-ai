@@ -919,7 +919,16 @@ fn card_priority(
                 | CardEffect::AfterClaySpacePlaceClayToPlow
                 | CardEffect::AfterReedBankExchangeReedForVegetable
                 | CardEffect::BeforeFinalHarvestCollectAllBoardGoods
-                | CardEffect::AfterGrainUtilizationPlaceFoodForBonusPoint => 0,
+                | CardEffect::AfterGrainUtilizationPlaceFoodForBonusPoint
+                | CardEffect::AfterWorkPhaseGainIfFarmyardPlaced { .. }
+                | CardEffect::AfterWorkPhaseGainIfOwnerOnSpaceAndOtherUnoccupied { .. }
+                | CardEffect::AfterWorkPhaseGainIfAllClaySpacesUnoccupied { .. }
+                | CardEffect::AfterWorkPhaseGainPerNonEmptyStoneSpace { .. }
+                | CardEffect::AfterWorkPhaseBuildRoomsIfNotUsedMeetingPlace
+                | CardEffect::AfterWorkPhasePlowIfOwnerOnBothSpaces { .. }
+                | CardEffect::AfterWorkPhaseSowSingleCrop
+                | CardEffect::AfterWorkPhaseSowInRounds { .. }
+                | CardEffect::AfterWorkPhaseRenovateDiscountedInRounds { .. } => 0,
                 CardEffect::BeforeWorkerGainIfAccumulatedWood { food, .. } => {
                     card_good_value(Good::Food) * i64::from(*food) * horizon
                 }

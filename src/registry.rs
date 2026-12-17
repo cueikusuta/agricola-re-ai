@@ -687,6 +687,15 @@ impl CardRegistryBuilder {
                 // B117 情報屋 / B160 飲み屋の亭主: both fire at the end of
                 // the work phase, for every player.
                 crate::cards::CardEffect::AfterWorkPhaseGainIfResourceGreaterThan { .. }
+                | crate::cards::CardEffect::AfterWorkPhaseGainIfFarmyardPlaced { .. }
+                | crate::cards::CardEffect::AfterWorkPhaseGainIfOwnerOnSpaceAndOtherUnoccupied { .. }
+                | crate::cards::CardEffect::AfterWorkPhaseGainIfAllClaySpacesUnoccupied { .. }
+                | crate::cards::CardEffect::AfterWorkPhaseGainPerNonEmptyStoneSpace { .. }
+                | crate::cards::CardEffect::AfterWorkPhaseBuildRoomsIfNotUsedMeetingPlace
+                | crate::cards::CardEffect::AfterWorkPhasePlowIfOwnerOnBothSpaces { .. }
+                | crate::cards::CardEffect::AfterWorkPhaseSowSingleCrop
+                | crate::cards::CardEffect::AfterWorkPhaseSowInRounds { .. }
+                | crate::cards::CardEffect::AfterWorkPhaseRenovateDiscountedInRounds { .. }
                 | crate::cards::CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. }
                 | crate::cards::CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. } => {
                     EventKind::WorkPhaseEnd
@@ -1021,7 +1030,16 @@ impl CardRegistryBuilder {
                                                 | crate::cards::CardEffect::AfterClaySpacePlaceClayToPlow
                                                 | crate::cards::CardEffect::AfterReedBankExchangeReedForVegetable
                                                 | crate::cards::CardEffect::BeforeFinalHarvestCollectAllBoardGoods
-                                                | crate::cards::CardEffect::AfterGrainUtilizationPlaceFoodForBonusPoint => 1,
+                                                | crate::cards::CardEffect::AfterGrainUtilizationPlaceFoodForBonusPoint
+                | crate::cards::CardEffect::AfterWorkPhaseGainIfFarmyardPlaced { .. }
+                | crate::cards::CardEffect::AfterWorkPhaseGainIfOwnerOnSpaceAndOtherUnoccupied { .. }
+                | crate::cards::CardEffect::AfterWorkPhaseGainIfAllClaySpacesUnoccupied { .. }
+                | crate::cards::CardEffect::AfterWorkPhaseGainPerNonEmptyStoneSpace { .. }
+                | crate::cards::CardEffect::AfterWorkPhaseBuildRoomsIfNotUsedMeetingPlace
+                | crate::cards::CardEffect::AfterWorkPhasePlowIfOwnerOnBothSpaces { .. }
+                | crate::cards::CardEffect::AfterWorkPhaseSowSingleCrop
+                | crate::cards::CardEffect::AfterWorkPhaseSowInRounds { .. }
+                | crate::cards::CardEffect::AfterWorkPhaseRenovateDiscountedInRounds { .. } => 1,
                                                 #[cfg(test)]
                                                 crate::cards::CardEffect::PendingProbe { .. } => 1,
                         | crate::cards::CardEffect::AnimalHolding { .. }
