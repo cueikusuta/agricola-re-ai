@@ -667,31 +667,57 @@ fn check_card_use(
     Ok(())
 }
 
-/// Commit C158's income before payment and before the action can empty the board.
+/// Commit the pre-placement income before payment and before the action can
+/// empty the board. Two cards share this commit point:
+/// - C158 森林活動家 (Forest Campaigner): food when the wood accumulations
+///   hold at least the printed minimum (space-independent board condition).
+/// - A126 熟練職人 (Master Workman): 1 wood/clay/reed/stone before using the
+///   round card revealed in rounds 1/2/3/4 (the gain may pay for the action
+///   itself, so it must land before `execute_work` charges the cost).
 pub(crate) fn grant_placement_income(
     set: &CardSet,
     public: &mut crate::model::PublicState,
     actor: usize,
+    space: crate::model::Space,
     budget: &mut u32,
     limits: &BTreeMap<String, u32>,
 ) -> Result<(), String> {
     let food = crate::engine::campaigner_income(&set.definitions, &public.players[actor], public);
-    if food == 0 {
-        return Ok(());
+    if food > 0 {
+        let total = public.players[actor]
+            .supply
+            .food
+            .checked_add(food)
+            .ok_or("resource overflow")?;
+        consume_budget(budget)?;
+        check_card_use(
+            &mut public.card_uses,
+            "C158",
+            EventKind::WorkerPlaced,
+            limits.get("C158").copied().unwrap_or(u32::MAX),
+        )?;
+        public.players[actor].supply.food = total;
     }
-    let total = public.players[actor]
-        .supply
-        .food
-        .checked_add(food)
-        .ok_or("resource overflow")?;
-    consume_budget(budget)?;
-    check_card_use(
-        &mut public.card_uses,
-        "C158",
-        EventKind::WorkerPlaced,
-        limits.get("C158").copied().unwrap_or(u32::MAX),
-    )?;
-    public.players[actor].supply.food = total;
+    if let Some((good, amount)) = crate::engine::workman_placement_gain(
+        &set.definitions,
+        &public.players[actor],
+        public,
+        space,
+    ) {
+        let total = public.players[actor]
+            .supply
+            .get(good)
+            .checked_add(amount)
+            .ok_or("resource overflow")?;
+        consume_budget(budget)?;
+        check_card_use(
+            &mut public.card_uses,
+            "A126",
+            EventKind::WorkerPlaced,
+            limits.get("A126").copied().unwrap_or(u32::MAX),
+        )?;
+        public.players[actor].supply.set(good, total);
+    }
     Ok(())
 }
 

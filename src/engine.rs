@@ -558,6 +558,36 @@ pub(crate) fn campaigner_income(
     }
 }
 
+/// A126 熟練職人 (Master Workman) reads the board as it stands before this
+/// placement: the gain only applies when the used space is the round card
+/// revealed in one of the definition's rounds (1-based reveal order, so
+/// `public.revealed[i]` is the round `i+1` card, exactly like
+/// `used_space_is_revealed_in`). The four definition rows have disjoint
+/// round lists, so at most one matches a placement.
+pub(crate) fn workman_placement_gain(
+    defs: &[crate::cards::CardDefinition],
+    p: &Player,
+    public: &PublicState,
+    space: Space,
+) -> Option<(Good, u32)> {
+    if !p.played_cards.iter().any(|id| id == "A126") {
+        return None;
+    }
+    let slot = crate::action_timing_ops::revealed_round_space_index(&public.revealed, space)?;
+    defs.iter()
+        .find(|card| card.id == "A126")?
+        .effects
+        .iter()
+        .find_map(|effect| match effect {
+            crate::cards::CardEffect::BeforeWorkerGainIfRevealedInRounds {
+                rounds,
+                good,
+                amount,
+            } if rounds.contains(&slot) => Some((*good, *amount)),
+            _ => None,
+        })
+}
+
 pub(crate) fn placement_payer<'a>(
     defs: &[crate::cards::CardDefinition],
     p: &'a Player,
@@ -4620,6 +4650,7 @@ impl Game {
             &self.card_set,
             &mut self.public,
             before.id,
+            action.space,
             &mut self.event_budget,
             &self.card_use_limits,
         )?;
