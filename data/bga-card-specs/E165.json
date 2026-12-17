@@ -103,7 +103,7 @@
     ],
     "checked_by": "AI source comparison (printed text + BGA)",
     "checked_on": "2026-12-09",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Printed text (JA/EN) confirms: 1 wild boar on play and 1 wild boar each time a MAJOR improvement is built. The condition is the improvement's kind, not how it was played from hand, so the previous improvement_played_from_hand(kind=major) encoding is replaced by improvement_is_major with built_by_owner=true. This covers major improvements built via the Major Improvement action, a Minor Improvement action made to allow a major improvement, and free builds; the BGA JA commentary also counts the fireplace -> cooking hearth exchange. New vocabulary: predicate improvement_is_major. Existing trigger after_improvement and gain_resource are reused."
   }
 }

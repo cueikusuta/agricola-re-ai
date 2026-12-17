@@ -746,6 +746,30 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
+        // C018 回転鋤 (Roll-Over Plow): minor improvement, cost 2 wood, 0
+        // points. Anytime free action (V10): with at least 3 planted fields,
+        // discard the whole crop stack of one of them and plow 1 adjacent
+        // empty farm space. Kept out of `verified_basic_card_set` like the
+        // other band cards.
+        card(
+            "C018",
+            minor,
+            vec![(Good::Wood, 2)],
+            vec![CardEffect::Anytime(crate::cards::AnytimeSpec {
+                allowed_windows: vec![
+                    crate::cards::AnytimeWindowKind::OwnTurnBeforeWork,
+                    crate::cards::AnytimeWindowKind::OwnTurnAfterWork,
+                ],
+                frequency: crate::cards::AnytimeFrequency::Unlimited,
+                commit_boundary: crate::cards::CommitBoundary::HardCommitImmediate,
+                triggers_downstream: false,
+                action: crate::cards::AnytimeActionKind::ClearFieldAndPlow {
+                    requires_cultivated_fields: 3,
+                    fields_to_clear: 1,
+                    plow_amount: 1,
+                },
+            })],
+        ),
         // C058 木彫 (Woodcraft): cost 1 occupation played, 0 points. Each time
         // the owner uses a wood accumulation space, if immediately afterward
         // the owner's own supply holds at most 5 wood, gain 1 food (BGA wiki
