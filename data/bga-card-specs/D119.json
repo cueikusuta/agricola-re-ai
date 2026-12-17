@@ -21,13 +21,31 @@
         "url": "https://agricola.cloudfree.jp/?p=2802",
         "language": "ja",
         "checked_on": "2026-11-20",
-        "note": "BGA wiki card page; effect: before using fence/room build action space, choose gain 2 wood or exchange up to 2 wood for 1 reed each"
+        "note": "BGA wiki card page; effect: before using action space with fence/room build action, choose gain 2 wood or exchange up to 2 wood for 1 reed each"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
         "checked_on": "2026-11-20",
         "note": "English list page row used to cross-check card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1 (p.39); confirms wording and ruling that card-granted actions (e.g. Cottager B087) do not trigger this card"
+      },
+      {
+        "url": "http://play-agricola.com/Agricola/Cards/index.php?id=6773",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "PlayAgricola card entry confirming English wording ('an action space with a Build Fences or Build Rooms action')"
+      },
+      {
+        "url": "https://forum.boardgamearena.com/viewtopic.php?t=46343",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "BGA forum confirmation that Wood Barterer does not trigger from card-granted fencing actions such as Confidant B093"
       }
     ]
   },
@@ -44,7 +62,11 @@
         {
           "predicate": "worker_space_used",
           "params": {
-            "spaces": ["fence_build", "build_room"]
+            "spaces": [
+              "fencing",
+              "farm_expansion",
+              "farm_redevelopment"
+            ]
           }
         }
       ],
@@ -70,11 +92,23 @@
               {
                 "steps": [
                   {
-                    "operation": "exchange",
+                    "operation": "other",
                     "target": "owner",
                     "params": {
-                      "give": {"good": "wood", "amount": {"op": "min", "args": [{"op": "resource_count", "args": ["wood"]}, 2]}},
-                      "receive": {"good": "reed", "amount": {"op": "min", "args": [{"op": "resource_count", "args": ["wood"]}, 2]}}
+                      "kind": "multi_rate_exchange",
+                      "rates": [
+                        {
+                          "give": {
+                            "good": "wood",
+                            "amount": 1
+                          },
+                          "receive": {
+                            "good": "reed",
+                            "amount": 1
+                          }
+                        }
+                      ],
+                      "variable_up_to": 2
                     }
                   }
                 ]
@@ -85,11 +119,11 @@
       ],
       "optional": true,
       "frequency": "every_use",
-      "duration": "instant",
+      "duration": "permanent",
       "snapshot": "before_event",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "Before using action space with fence build or room build action, choose: gain 2 wood OR exchange up to 2 wood for 1 reed each (1:1)."
+      "notes": "Before using an action space providing Build Fences or Build Rooms (board spaces: fencing, farm_expansion, farm_redevelopment; not card-granted non-space actions), choose either gain 2 wood OR exchange 0, 1, or 2 wood for 1 reed each."
     }
   ],
   "post_play": {
@@ -98,17 +132,18 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: exchange up to 2 wood for reed 1:1 with variable amount based on available wood not fully expressible; before_worker_space timing with choice"
+      "effects (V01/V04 vocabulary/engine blocker): before_worker_space trigger with action-tag space matching (Build Fences / Build Rooms spaces, including potential V13 card action spaces such as D127) and player-chosen variable_up_to=2 exchange (0/1/2 wood -> reed, V04 multi_rate_exchange) are not yet in core vocabulary/engine."
     ],
     "test_case_ids": [
       "D119-choose-wood",
       "D119-choose-exchange-2-wood",
-      "D119-choose-exchange-1-wood",
-      "D119-no-wood-to-exchange"
+      "D119-choose-exchange-1-wood-of-4",
+      "D119-no-wood-to-exchange",
+      "D119-not-triggered-by-card-granted-action"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-20",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "Classification: stage外 (single site: before space use / gain or exchange). Uses TR-PHASE. Trigger: before_worker_space on fence_build or build_room action spaces. Choice between gain 2 wood or exchange up to 2 wood for reed 1:1."
+    "notes": "ルール解釈確定（Compendium v4.1 p.39 / PlayAgricola id=6773 / BGA forum t=46343）: 「柵の建設」または「部屋の建設」アクションを含むアクションスペース（通常盤面では fencing / farm_expansion / farm_redevelopment）使用直前に、木材2獲得か木材2までを1:1で葦に交換（0/1/2個を任意選択）のいずれかを選べる。B087 や B093 のようにカード効果で付与された非スペースのアクションでは発火しない。残課題は V01 before_worker_space タイミング・アクション種別スペース一致（V13カードスペース含む）および V04 可変交換数量選択の語彙・エンジン不足のみ。"
   }
 }

@@ -28,6 +28,30 @@
     "language": "en",
     "checked_on": "2026-11-14",
     "note": "English list page row used to cross-check the card id and name"
+   },
+   {
+    "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf",
+    "language": "en",
+    "checked_on": "2026-12-04",
+    "note": "Official Revised Edition Appendix p.3-4; defines game board as action spaces plus round spaces 1-14, excluding cards in front of players"
+   },
+   {
+    "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf",
+    "language": "en",
+    "checked_on": "2026-12-04",
+    "note": "Official Revised Edition Rules p.2, 6, 10; game board includes extensions and round spaces"
+   },
+   {
+    "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+    "language": "en",
+    "checked_on": "2026-12-04",
+    "note": "Unofficial Compendium v4.1 B139 entry; English wording checks the game board rather than naming accumulation spaces specifically, with no extra ruling bullet"
+   },
+   {
+    "url": "https://br.boardgamearena.com/bug?id=89842",
+    "language": "en",
+    "checked_on": "2026-12-04",
+    "note": "Unresolved auto-closed BGA bug report noting B139 did not trigger while D116 (card-based wood accumulation space) was in play"
    }
   ]
  },
@@ -123,7 +147,7 @@
  "review": {
   "status": "needs_resolution",
   "unresolved_fields": [
-   "effects.0.condition: 'board_wood_empty' predicate (no wood on any accumulation space) has no established vocabulary; modeled with a novel predicate name 'board_wood_empty' and flagged"
+   "effects.0.condition: 'board_wood_empty' scope remains unresolved by primary FAQ; English wording says 'on the game board' (official Appendix p.3-4 defines game board as action spaces plus round spaces 1-14, excluding cards in front of players), leaving open whether future round-space wood and card-based wood accumulation spaces (e.g. D116, BGA #89842) count; also lacks established vocabulary (see docs/rule-decisions.md)"
   ],
   "test_case_ids": [
    "B139-round3",
@@ -131,9 +155,9 @@
    "B139-wood-remains",
    "B139-timing-pending"
   ],
-  "checked_by": "BGA wiki cross-check (JA and EN pages)",
-  "checked_on": "2026-11-14",
+  "checked_by": "Official Appendix/Rules + Unofficial Compendium v4.1 + BGA bug report cross-check",
+  "checked_on": "2026-12-04",
   "implementation_status": "not_started",
-  "notes": "Returning home phase trigger; board-wide wood-empty check not expressible with established predicates (C058 precedent for board-wide conditions). Third-party BGA wiki check only; not official Lookout verification."
+  "notes": "Returning home phase trigger. English wording references the game board rather than wood accumulation spaces specifically; official Appendix p.3-4 includes round spaces 1-14 in the game board and excludes cards in front of players. Kept needs_resolution pending human decision or official ruling on round-space wood and card-based wood spaces (see docs/rule-decisions.md)."
  }
 }

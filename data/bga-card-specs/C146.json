@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id, name and effect text"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Unofficial Compendium v4.1 C146 entry; effect semantics confirmed"
       }
     ]
   },
@@ -97,17 +103,16 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects.0.resource_source: the wiki does not state whether the placed pairs come from the general supply or from the owner's own stock",
-      "effects.1.retrieval_op: moving a stored pair from an improvement to the owner's supply has no established operation; modeled descriptively"
+      "effects: placing unique pairs of different building resources from general supply onto each improvement and retrieving 1 pair when another player renovates lacks card-stored-pair vocabulary (resource source confirmed as general supply in docs/rule-decisions.md)"
     ],
     "test_case_ids": [
       "C146-pairs-placed",
       "C146-claim-pair",
       "C146-modeling-pending"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_by": "Unofficial Compendium v4.1 cross-check",
+    "checked_on": "2026-12-04",
     "implementation_status": "not_started",
-    "notes": "Place a unique pair of different building resources on each of your improvements. Each time another player renovates, you may move one such pair to your supply."
+    "notes": "Resource source confirmed via Official Appendix p.3 & Compendium v4.1 (general supply onto each improvement; moved to owner supply on other player's renovation). Kept needs_resolution due to missing pair-storage vocabulary."
   }
 }

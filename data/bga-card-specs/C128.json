@@ -20,14 +20,26 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2961",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-13",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-13",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-13",
+        "note": "Unofficial Compendium v4.1 C128 entry; effect semantics confirmed"
+      },
+      {
+        "url": "https://gl.boardgamearena.com/bug?id=56478",
+        "language": "en",
+        "checked_on": "2026-12-13",
+        "note": "BGA bug #56478 (dev alexwjb): confirms Wooden Hut Extender stacks with substitution/discount cards such as Brushwood Collector (3 wood rooms in round 8 for 12 wood)"
       }
     ]
   },
@@ -37,63 +49,27 @@
     "prerequisites": [],
     "printed_points": 0
   },
-  "effects": [
-    {
-      "trigger": "passive",
-      "conditions": [],
-      "steps": [
-        {
-          "operation": "modify_capacity",
-          "target": "board",
-          "params": {
-            "scope": "wood_room_cost",
-            "base_wood": 5,
-            "base_reed": 1,
-            "round_thresholds": [
-              {
-                "max_round": 5,
-                "wood": 5
-              },
-              {
-                "max_round": 7,
-                "wood": 4
-              },
-              {
-                "max_round": 14,
-                "wood": 3
-              }
-            ]
-          }
-        }
-      ],
-      "optional": false,
-      "frequency": "always",
-      "duration": "permanent",
-      "snapshot": "live_state",
-      "order": 0,
-      "decision_owner": "none",
-      "notes": "Wood room cost: always 1 reed + wood (5 until round 5, 4 in rounds 6-7, 3 from round 8)"
-    }
-  ],
+  "effects": null,
   "post_play": {
     "destination": "played_area"
   },
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: exact round boundaries (round 5 inclusive/exclusive)",
-      "effects: whether this replaces or modifies base wood room cost",
-      "effects: interaction with other room cost modifiers"
+      "effects (語彙不足 V04): ルール意味論は確定済み（木の部屋基本コストを葦1＋R1-5木5 / R6-7木4 / R8-14木3に置換。他の基本コスト置換とは重複不可、割引・代替支払とは重複可・BGA #56478 確認済み）。コア語彙にラウンド帯別コスト上書き（`cost_override`）および `non_stacking_with`（V04 提案）が未登録のため、旧仕様の `modify_capacity` 誤用を撤去し `effects: null` で未解決保持"
     ],
     "test_case_ids": [
       "C128-normal",
       "C128-round-4",
       "C128-round-6",
-      "C128-round-8"
+      "C128-round-8",
+      "C128-edge",
+      "C128-round-5",
+      "C128-round-7"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_by": "Lane-C Batch C2-1 source audit",
+    "checked_on": "2026-12-13",
     "implementation_status": "not_started",
-    "notes": "Wood room cost becomes: 1 reed + 5 wood (rounds 1-5), 1 reed + 4 wood (rounds 6-7), 1 reed + 3 wood (round 8+). Not available in 2-player games."
+    "notes": "Rule semantics confirmed via Compendium v4.1 & BGA #56478 (dev alexwjb): replaces base wood-room cost with 1 reed + 5/4/3 wood in rounds 1-5/6-7/8-14; does not stack with other base-cost replacements, stacks with discounts/substitutions. Removed misused modify_capacity placeholder and set effects: null per vocabulary rule 5 until V04 cost_override/non_stacking_with is registered."
   }
 }

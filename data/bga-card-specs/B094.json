@@ -43,7 +43,9 @@
       "conditions": [
         {
           "predicate": "is_action_space",
-          "params": { "space_name": "柵の建設" }
+          "params": {
+            "space": "fencing"
+          }
         }
       ],
       "steps": [
@@ -66,7 +68,7 @@
       ],
       "optional": false,
       "frequency": "per_use",
-      "duration": "persistent",
+      "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "owner",
@@ -80,7 +82,8 @@
     "status": "bga_checked",
     "unresolved_fields": [],
     "test_case_ids": [
-      "B094-build-fences-wood-and-extra-worker"
+      "B094-build-fences-wood-and-extra-worker",
+      "B094-not-triggered"
     ],
     "checked_by": "AI source comparison vs BGA wiki",
     "checked_on": "2026-11-14",

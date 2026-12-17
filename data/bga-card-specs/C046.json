@@ -30,6 +30,12 @@
         "checked_on": "2026-11-24",
         "page_version": null,
         "note": "English list page cross-check"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Unofficial Compendium v4.1 C046 entry cross-checked; returned to needs_resolution."
       }
     ]
   },
@@ -74,15 +80,17 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "bga_checked",
-    "unresolved_fields": [],
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "effects[0].trigger: 「各ラウンドに1度（Once per round）」の任意タイミング・フリーアクション受付窓の語彙が未確定（現行は round_start に限定されており、ラウンド開始後に野菜を獲得して支払うケースを表現できない）。"
+    ],
     "test_case_ids": [
       "C046-vegetable-for-point-food",
       "C046-once-per-round",
       "C046-legal-play"
     ],
     "checked_by": "primary source verification (agricola.cloudfree.jp)",
-    "checked_on": "2026-11-24",
+    "checked_on": "2026-12-04",
     "implementation_status": "not_started",
     "notes": "Verified against BGA wiki page https://agricola.cloudfree.jp/?p=3043"
   }

@@ -5,38 +5,117 @@
     {
       "id": "D129-harvest-stock-5-wood-build-stable",
       "scope": "effect_only",
-      "setup": {},
+      "setup": {
+        "card_played": true,
+        "phase": "harvest",
+        "owner_resources": {
+          "wood": 5
+        }
+      },
       "action": {
-        "play": "D129"
+        "trigger": "harvest_start",
+        "choice": "build_stables",
+        "stables_to_build": 1
       },
       "expected": {
-        "play_allowed": true
+        "discarded_wood": 0,
+        "stables_built": 1,
+        "owner_resources": {
+          "wood": 3
+        }
       },
-      "notes": "Test case for D129: Each harvest when stock has 5+ wood: may discard wood down to 5 to take Build Stable or Build Wood Room action, paying normal cost."
+      "notes": "Entering harvest with exactly 5 wood allows discarding 0 wood (Compendium v4.1) and taking Build Stables paying normal cost (2 wood per stable)."
     },
     {
       "id": "D129-harvest-stock-5-wood-build-wood-room",
       "scope": "effect_only",
-      "setup": {},
+      "setup": {
+        "card_played": true,
+        "phase": "harvest",
+        "house": "wood",
+        "owner_resources": {
+          "wood": 5,
+          "reed": 2
+        }
+      },
       "action": {
-        "play": "D129"
+        "trigger": "harvest_start",
+        "choice": "build_wood_rooms",
+        "rooms_to_build": 1
       },
       "expected": {
-        "play_allowed": true
+        "discarded_wood": 0,
+        "wood_rooms_built": 1,
+        "owner_resources": {
+          "wood": 0,
+          "reed": 0
+        }
       },
-      "notes": "Test case for D129: Each harvest when stock has 5+ wood: may discard wood down to 5 to take Build Stable or Build Wood Room action, paying normal cost."
+      "notes": "Entering harvest with exactly 5 wood and 2 reed allows discarding 0 wood and taking Build Wood Rooms paying normal cost (5 wood + 2 reed)."
     },
     {
       "id": "D129-discard-down-to-5",
       "scope": "effect_only",
-      "setup": {},
+      "setup": {
+        "card_played": true,
+        "phase": "harvest",
+        "owner_resources": {
+          "wood": 8
+        }
+      },
       "action": {
-        "play": "D129"
+        "trigger": "harvest_start",
+        "choice": "build_stables",
+        "stables_to_build": 2
       },
       "expected": {
-        "play_allowed": true
+        "discarded_wood": 3,
+        "stables_built": 2,
+        "owner_resources": {
+          "wood": 1
+        }
       },
-      "notes": "Test case for D129: Each harvest when stock has 5+ wood: may discard wood down to 5 to take Build Stable or Build Wood Room action, paying normal cost."
+      "notes": "With 8 wood in stock, must first discard 3 wood down to 5 wood, then pay normal cost (4 wood for 2 stables), leaving 1 wood."
+    },
+    {
+      "id": "D129-exclusive-or-no-both",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "phase": "harvest",
+        "house": "wood",
+        "owner_resources": {
+          "wood": 5,
+          "reed": 2
+        }
+      },
+      "action": {
+        "trigger": "harvest_start",
+        "choice": "build_both_room_and_stable"
+      },
+      "expected": {
+        "allowed": false
+      },
+      "notes": "Exclusive OR confirmed by BGA bug #162615: cannot take both Build Wood Rooms and Build Stables in the same harvest."
+    },
+    {
+      "id": "D129-less-than-5-wood-no-trigger",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "phase": "harvest",
+        "owner_resources": {
+          "wood": 4
+        }
+      },
+      "action": {
+        "trigger": "harvest_start",
+        "choice": "build_stables"
+      },
+      "expected": {
+        "allowed": false
+      },
+      "notes": "With fewer than 5 wood in supply, Lumber Virtuoso cannot be triggered."
     }
   ]
 }

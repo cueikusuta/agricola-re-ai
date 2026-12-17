@@ -1,0 +1,125 @@
+{
+  "schema_version": 1,
+  "card_id": "C093",
+  "cases": [
+    {
+      "id": "C093-forest-stone-then-person",
+      "scope": "effect_only",
+      "setup": {
+        "occupation_in_play": [
+          "C093"
+        ],
+        "unplaced_persons": 1,
+        "used_space": "forest",
+        "general_supply_stone": 2
+      },
+      "action": {
+        "use_space": "forest",
+        "accept_effect": true
+      },
+      "expected": {
+        "stone_placed_on": "clay_pit",
+        "stone_removed_from": "general_supply",
+        "extra_persons_placed": 1
+      },
+      "notes": "Using the Forest accumulation space lets the owner move 1 stone from the general supply onto the Clay Pit and then place one more unplaced person."
+    },
+    {
+      "id": "C093-clay-pit-stone-then-person",
+      "scope": "effect_only",
+      "setup": {
+        "occupation_in_play": [
+          "C093"
+        ],
+        "unplaced_persons": 1,
+        "used_space": "clay_pit",
+        "general_supply_stone": 2
+      },
+      "action": {
+        "use_space": "clay_pit",
+        "accept_effect": true
+      },
+      "expected": {
+        "stone_placed_on": "forest",
+        "stone_removed_from": "general_supply",
+        "extra_persons_placed": 1
+      },
+      "notes": "Mirror of the Forest case: the stone lands on the other space of the pair."
+    },
+    {
+      "id": "C093-decline-stone-no-person",
+      "scope": "effect_only",
+      "setup": {
+        "occupation_in_play": [
+          "C093"
+        ],
+        "unplaced_persons": 1,
+        "used_space": "forest",
+        "general_supply_stone": 2
+      },
+      "action": {
+        "use_space": "forest",
+        "accept_effect": false
+      },
+      "expected": {
+        "stone_placed_on": null,
+        "extra_persons_placed": 0
+      },
+      "notes": "Both steps are chained and optional: skipping the stone placement also forfeits the extra person placement."
+    },
+    {
+      "id": "C093-no-unplaced-person",
+      "scope": "effect_only",
+      "setup": {
+        "occupation_in_play": [
+          "C093"
+        ],
+        "unplaced_persons": 0,
+        "used_space": "forest",
+        "general_supply_stone": 2
+      },
+      "action": {
+        "use_space": "forest",
+        "accept_effect": true
+      },
+      "expected": {
+        "stone_placed_on": "clay_pit",
+        "extra_persons_placed": 0
+      },
+      "notes": "The stone placement is independent of person availability; with nobody unplaced the second step simply finds no legal placement."
+    },
+    {
+      "id": "C093-chain-twice-same-turn",
+      "scope": "effect_only",
+      "setup": {
+        "occupation_in_play": [
+          "C093"
+        ],
+        "unplaced_persons": 2,
+        "forest_occupied": false,
+        "clay_pit_occupied": false
+      },
+      "action": {
+        "sequence": [
+          {
+            "use_space": "forest",
+            "accept_effect": true
+          },
+          {
+            "use_space": "clay_pit",
+            "accept_effect": true
+          },
+          {
+            "use_space": "day_laborer"
+          }
+        ]
+      },
+      "expected": {
+        "stone_gained_from_clay_pit": 1,
+        "stone_remaining_on_forest": 1,
+        "extra_persons_placed": 2
+      },
+      "notes": "Per Compendium v4.1 ruling, the owner may use C093 twice on the same turn by placing the first extra person on the paired space (collecting the stone just placed there), placing 1 stone on the first space, and immediately placing a third person."
+    }
+  ]
+}

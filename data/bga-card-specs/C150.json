@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id, name and effect text"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Unofficial Compendium v4.1 C150 entry; effect semantics confirmed"
       }
     ]
   },
@@ -81,17 +87,16 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects.0.predicate: restricting the reusable space to the one the right neighbor just used has no established predicate (A130 reuse_second_person_space is unrestricted)",
-      "effects.0.frequency_limit: how often the reuse may happen (per placement, once per turn, once per round) is not stated by the wiki"
+      "effects.0: predicate identifying 'action space just used by right neighbor on their turn' (excluding empty accumulation spaces) lacks turn-history vocabulary; card text specifies no per-round use cap beyond own-turn + 1 grain cost (see docs/rule-decisions.md)"
     ],
     "test_case_ids": [
       "C150-normal",
       "C150-wrong-neighbor",
       "C150-timing-pending"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_by": "Unofficial Compendium v4.1 cross-check",
+    "checked_on": "2026-12-04",
     "implementation_status": "not_started",
-    "notes": "On your turn, if you pay 1 grain to the general supply, you can use the same action space that the player to your right has just used on their turn."
+    "notes": "Confirmed via Compendium v4.1: pay 1 grain on own turn to use the space right neighbor just used (cannot target empty accumulation space; no explicit per-round cap). Kept needs_resolution due to missing turn-history predicate."
   }
 }

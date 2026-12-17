@@ -39,7 +39,7 @@
   },
   "effects": [
     {
-      "trigger": "after_stable_construction",
+      "trigger": "after_stable_built",
       "conditions": [],
       "steps": [
         {

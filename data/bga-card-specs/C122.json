@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Unofficial Compendium v4.1 C122 entry; -1 clay on all improvements and renovations, -2 clay on rooms; stacks with other 'less' discounts, floor 0"
       }
     ]
   },
@@ -39,25 +45,25 @@
   },
   "effects": [
     {
-      "trigger": "passive",
+      "trigger": "when_buying",
       "conditions": [],
       "steps": [
         {
           "operation": "discount_cost",
           "target": "owner",
           "params": {
-            "applies_to": ["minor_improvement", "major_improvement", "renovation"],
-            "resource": "clay",
-            "amount": 1
+            "good": "clay",
+            "amount": 1,
+            "scope": "improvement_or_renovation"
           }
         },
         {
           "operation": "discount_cost",
           "target": "owner",
           "params": {
-            "applies_to": ["build_room"],
-            "resource": "clay",
-            "amount": 2
+            "good": "clay",
+            "amount": 2,
+            "scope": "room"
           }
         }
       ],
@@ -66,27 +72,24 @@
       "duration": "permanent",
       "snapshot": "live_state",
       "order": 0,
-      "decision_owner": "none"
+      "decision_owner": "none",
+      "notes": "Each improvement (major or minor) and renovation costs 1 clay less; each room costs 2 clay less (floor 0, stacks with other reductions)."
     }
   ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: exact list of actions considered 'improvements and renovation' vs 'room building'",
-      "effects: whether discounts stack with other cost reductions",
-      "effects: minimum cost floor (cannot go below 0)"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "C122-normal",
       "C122-improvement-discount",
       "C122-room-discount"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_by": "Unofficial Compendium v4.1 cross-check",
+    "checked_on": "2026-12-04",
     "implementation_status": "not_started",
-    "notes": "Improvements and renovation cost 1 less clay. Building rooms costs 2 less clay."
+    "notes": "Confirmed via Compendium v4.1: -1 clay for all improvements and renovations, -2 clay for rooms (floor 0, stacks with other reductions). See docs/rule-decisions.md."
   }
 }

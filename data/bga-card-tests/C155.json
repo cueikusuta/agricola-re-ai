@@ -5,14 +5,109 @@
     {
       "id": "C155-normal",
       "scope": "effect_only",
-      "setup": {},
+      "setup": {
+        "player": "p1",
+        "round": 5
+      },
       "action": {
         "play": "C155"
       },
       "expected": {
-        "review_status": "needs_resolution"
+        "p1": {
+          "goods_delta": {
+            "grain": 1
+          }
+        }
       },
-      "notes": "Fail-closed: effect details need resolution before executable test can be written."
+      "notes": "Playing C155 immediately grants 1 grain."
+    },
+    {
+      "id": "C155-counts-round-cards-any-player",
+      "scope": "effect_only",
+      "setup": {
+        "player": "p1",
+        "cards_in_play": [
+          "C155"
+        ],
+        "played_in_round": 6,
+        "round": 6,
+        "occupied_spaces": {
+          "round_1_card": [
+            "p1"
+          ],
+          "round_3_card": [
+            "p2"
+          ],
+          "round_5_card_family_growth": [
+            "p3",
+            "p3_newborn"
+          ],
+          "forest_base_space": [
+            "p1"
+          ],
+          "clay_pit_base_space": [
+            "p4"
+          ]
+        }
+      },
+      "action": {
+        "sequence": [
+          {
+            "action": "returning_home_start",
+            "player": "p1"
+          },
+          {
+            "action": "resolve_effects",
+            "player": "p1"
+          }
+        ]
+      },
+      "expected": {
+        "p1": {
+          "goods_delta": {
+            "food": 3
+          }
+        }
+      },
+      "notes": "Counts only occupied Round 1-14 action space cards across all players, 1 per occupied card (multiple people such as a newborn on the same card count once; base board spaces are excluded)."
+    },
+    {
+      "id": "C155-no-trigger-next-round",
+      "scope": "effect_only",
+      "setup": {
+        "player": "p1",
+        "cards_in_play": [
+          "C155"
+        ],
+        "played_in_round": 6,
+        "round": 7,
+        "occupied_spaces": {
+          "round_1_card": [
+            "p1"
+          ],
+          "round_2_card": [
+            "p2"
+          ]
+        }
+      },
+      "action": {
+        "sequence": [
+          {
+            "action": "returning_home_start",
+            "player": "p1"
+          },
+          {
+            "action": "resolve_effects",
+            "player": "p1"
+          }
+        ]
+      },
+      "expected": {
+        "p1": {
+          "goods_delta": {}
+        }
+      },
+      "notes": "The returning home food bonus triggers only in the round C155 was played."
     }
   ]
 }

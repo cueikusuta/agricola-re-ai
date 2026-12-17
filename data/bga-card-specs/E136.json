@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-03",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -61,7 +67,7 @@
           "operation": "grant_action",
           "target": "owner",
           "params": {
-            "action_type": "build_fence"
+            "action": "build_fence"
           }
         }
       ],
@@ -95,7 +101,7 @@
           "operation": "grant_action",
           "target": "owner",
           "params": {
-            "action_type": "build_fence"
+            "action": "build_fence"
           }
         }
       ],
@@ -129,7 +135,7 @@
           "operation": "grant_action",
           "target": "owner",
           "params": {
-            "action_type": "build_fence"
+            "action": "build_fence"
           }
         }
       ],
@@ -141,7 +147,7 @@
       "decision_owner": "none"
     },
     {
-      "trigger": "end_game_scoring",
+      "trigger": "end_scoring",
       "conditions": [
         {
           "predicate": "most_pastures",
@@ -153,7 +159,7 @@
           "operation": "gain_points",
           "target": "owner",
           "params": {
-            "amount": 2
+            "points": 2
           }
         }
       ],
