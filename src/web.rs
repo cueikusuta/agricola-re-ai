@@ -520,12 +520,14 @@ impl HarvestWork {
     }
 }
 
+type StockProtectorOrder<'a> = (&'a [(String, usize, String)], u64);
+
 // Canonical committed order decisions can be saved and restored without
 // a separate frontend staging record.
 fn stock_protector_order<'a>(
     game: &Game,
     decision: &'a crate::pending::PendingDecision,
-) -> Option<(&'a [(String, usize, String)], u64)> {
+) -> Option<StockProtectorOrder<'a>> {
     let PendingKind::ChooseTriggerOrder { triggers, .. } = &decision.kind else {
         return None;
     };
