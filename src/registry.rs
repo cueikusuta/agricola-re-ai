@@ -567,6 +567,7 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::OnPlayBuildFireplace
                 | crate::cards::CardEffect::OnPlaySiteManagerPurchase
                 | crate::cards::CardEffect::OnPlayFurrows
+                | crate::cards::CardEffect::OnPlayCarriageTrip
                 | crate::cards::CardEffect::OnPlayRenovate { .. } => EventKind::CardPlayed,
                 crate::cards::CardEffect::AfterWorkerGainAnimal { .. }
                 | crate::cards::CardEffect::AfterRoomBuildPlaceOnRoundSpaces { .. }
@@ -648,8 +649,10 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. } => {
                     EventKind::WorkPhaseEnd
                 }
-                // C084 ライ麦飼料 family: fires at the round-end dispatch.
-                crate::cards::CardEffect::SpecialBreed { .. } => EventKind::RoundEnd,
+                // C084 ライ麦飼料 family / B053 / D064: fires at the round-end dispatch.
+                crate::cards::CardEffect::SpecialBreed { .. }
+                | crate::cards::CardEffect::NonHarvestRoundEndChooseExchange { .. }
+                | crate::cards::CardEffect::NonHarvestRoundEndBakeBread => EventKind::RoundEnd,
                 crate::cards::CardEffect::HarvestStartGainIfFields { .. }
                 | crate::cards::CardEffect::HarvestStartGain { .. } => EventKind::Harvest,
                 // Chapter 1 round-start cards
@@ -1044,8 +1047,10 @@ impl CardRegistryBuilder {
                         // B016 builds a stable instead of granting goods; the
                         // resource-amount sanity check reports the neutral unit.
                         crate::cards::CardEffect::AfterRenovationBuildStable { .. } => 1,
-                        // C084: `grain` is a payment, not a grant.
-                        crate::cards::CardEffect::SpecialBreed { .. } => 1,
+                        // C084 / B053 / D064: non-harvest round-end effects.
+                        crate::cards::CardEffect::SpecialBreed { .. }
+                        | crate::cards::CardEffect::NonHarvestRoundEndChooseExchange { .. }
+                        | crate::cards::CardEffect::NonHarvestRoundEndBakeBread => 1,
                         // B134: the food amount bounds the resource gain; the
                         // bonus points are not a supply resource.
                         crate::cards::CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
@@ -1165,6 +1170,7 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::OnPlayBuildFireplace
                         | crate::cards::CardEffect::OnPlaySiteManagerPurchase
                         | crate::cards::CardEffect::OnPlayFurrows
+                        | crate::cards::CardEffect::OnPlayCarriageTrip
                         | crate::cards::CardEffect::OnPlayRenovate { .. } => 1,
                         // A140: the amount is read from the public
                         // accumulations at resolution time, not fixed here.
