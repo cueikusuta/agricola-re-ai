@@ -1285,6 +1285,41 @@ pub fn verified_b_afterworker_simple_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B034 特別な餌 (Special Food): free minor improvement, 0 VP, prerequisite: no livestock.
+        // First time all livestock gained from an accumulation space are accommodated on the farm,
+        // gain bonus points equal to the number of animals (modeled in
+        // `anytime_free_action_ops::SpecialFoodState`).
+        CardDefinition {
+            use_limit: None,
+            id: "B034".to_owned(),
+            kind: minor,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::AnimalCountLess {
+                        animal: Animal::Sheep,
+                        number: 1,
+                    },
+                },
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::AnimalCountLess {
+                        animal: Animal::Boar,
+                        number: 1,
+                    },
+                },
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::AnimalCountLess {
+                        animal: Animal::Cattle,
+                        number: 1,
+                    },
+                },
+                CardEffect::Passive {
+                    rule: crate::cards::PassiveRule::SpecialFoodFirstAccumulationLivestock,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         CardDefinition {
             use_limit: None,
             id: "B103".to_owned(),
@@ -2828,6 +2863,50 @@ mod verified_b_afterworker_simple_tests {
                 "{id} must stay out of the A/B two-player preset"
             );
         }
+    }
+
+    #[test]
+    fn b034_reachable_and_requires_no_livestock() {
+        let s = set();
+        let def = s
+            .definition("B034")
+            .expect("B034 must be in verified_band_b_cards");
+        assert_eq!(def.kind, CardKind::MinorImprovement);
+        assert!(def.cost.is_empty());
+        assert_eq!(def.points, 0);
+
+        let mut p = Player::new(0, 0);
+        assert!(prerequisites_met(&s, def, &p, 1));
+
+        p.pastures.push(crate::model::Pasture {
+            id: 1,
+            cells: vec![1],
+            animal: Some(Animal::Sheep),
+            quantity: 1,
+        });
+        assert!(!prerequisites_met(&s, def, &p, 1));
+    }
+
+    #[test]
+    fn b034_special_food_awards_bonus_once_when_all_accommodated() {
+        use crate::anytime_free_action_ops::SpecialFoodState;
+
+        let mut state = SpecialFoodState::default();
+        let mut bp = 0i32;
+
+        // Partial accommodation (e.g. 1 cooked) does not fire and keeps the card armed.
+        assert_eq!(state.on_accumulation_livestock_taken(3, 2, &mut bp), 0);
+        assert!(!state.triggered);
+        assert_eq!(bp, 0);
+
+        // First full accommodation awards bonus points equal to the number of animals taken.
+        assert_eq!(state.on_accumulation_livestock_taken(4, 4, &mut bp), 4);
+        assert!(state.triggered);
+        assert_eq!(bp, 4);
+
+        // Subsequent full accommodations do not fire a second time.
+        assert_eq!(state.on_accumulation_livestock_taken(2, 2, &mut bp), 0);
+        assert_eq!(bp, 4);
     }
 
     #[test]

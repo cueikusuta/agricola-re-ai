@@ -212,7 +212,8 @@ pub fn apply_on_play_effects_legacy(
                 | crate::cards::PassiveRule::BeforeImprovementCostGain { .. }
                 | crate::cards::PassiveRule::ForbidOccupationPlay
                 | crate::cards::PassiveRule::ConstructionReedForWood
-                | crate::cards::PassiveRule::HardworkingManPersonalSpace => {}
+                | crate::cards::PassiveRule::SpecialFoodFirstAccumulationLivestock => {}
+                crate::cards::PassiveRule::HardworkingManPersonalSpace => {}
                 crate::cards::PassiveRule::DeclineImprovementGrant(rule) => {
                     if !player
                         .special_ops
