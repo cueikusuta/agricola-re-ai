@@ -1446,7 +1446,6 @@ fn handle_prerequisite(
         crate::cards::CardRequirement::HasLShapedFields(_) => {
             crate::pass_left_special_ops::has_l_shaped_three_fields(p)
         }
-        crate::cards::CardRequirement::WorkerOnSpace(space) => ctx.used_spaces.contains(space),
         crate::cards::CardRequirement::MinimumGrainFields(min) => {
             crate::pass_left_special_ops::sown_grain_field_count(p) >= usize::from(*min)
         }
