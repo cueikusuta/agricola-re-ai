@@ -18,13 +18,13 @@ python3 scripts/card_impl_diff.py \
 |---|---:|
 | 台帳の行数 | 840 |
 | 一次台帳の行数 | 840 |
-| `src/cards/*.rs` が定義するカードID | 439 |
-| 同・定義の総数（人数別バリアントを含む） | 445 |
-| 既定レジストリに登録されたID | 423 |
+| `src/cards/*.rs` が定義するカードID | 440 |
+| 同・定義の総数（人数別バリアントを含む） | 446 |
+| 既定レジストリに登録されたID | 424 |
 | 一次台帳が「実装済み」と主張するID | 52 |
-| 差分が1件以上あるカード | 408 |
+| 差分が1件以上あるカード | 409 |
 | うち**重い差分**（下記3節） | 19 |
-| 情報提供の差分だけのカード | 388 |
+| 情報提供の差分だけのカード | 389 |
 | パーサ限界だけのカード（効果を判定していない） | 1 |
 
 定義数はコードにある `CardDefinition` を数える。**配布可能でも公式照合済みでもない。**
@@ -35,7 +35,7 @@ JSONの `implemented` は既定レジストリか通常2人A/Bへの接続を示
 
 - コードにあり台帳に無いID: 0 件
 - 一次台帳が実装済みと主張してコードに無いID: 0 件
-- コードにあるが一次台帳が未実装と主張するID: 387 件
+- コードにあるが一次台帳が未実装と主張するID: 388 件
 - `build_default_registry()` に未接続のID: A036, A040, B030, B038, B100, B149, C016, C035, C117, C132, D009, D036, E016, E033, E036, E096
 - うち通常2人A/Bのみ: A040, B030, B038, B100
 
@@ -76,7 +76,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | `not-in-default-registry` | 情報提供 | 16 |
 | `player-count-variants` | 情報提供 | 1 |
 | `points-differ-from-spec` | **重い** | 5 |
-| `preliminary-says-unimplemented` | 情報提供 | 387 |
+| `preliminary-says-unimplemented` | 情報提供 | 388 |
 | `spec-cost-not-comparable` | 情報提供 | 3 |
 
 ### 3.1 重い差分の全件
@@ -265,6 +265,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | B053 | 彫刻学科 | Sculpture Course | minor_improvement/minor_improvement/minor_improvement | grain1/grain1 | 0/0 | other/round_end | 未記録/2, 3, 4 | resolved | band_b.rs; pool=verified_b_afterworker_simple_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | B054 | 肥料運搬車 | Tumbrel | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 0/0 | after_sow, on_play/after_sow, on_play | 未記録/2, 3, 4 | resolved | band_b.rs; pool=verified_band_b_cards | `preliminary-says-unimplemented`, `duplicate-id-across-builders` |
 | B055 | 整備保証 | Maintenance Premium | minor_improvement/minor_improvement/minor_improvement | stone1 wood1/0 | 0/0 | after_renovation, after_worker_space, on_play/after_renovation, after_worker_space, on_play | 未記録/2, 3, 4 | resolved | counter_cards.rs; pool=verified_band_b_counter_cards | `preliminary-says-unimplemented`, `cost-differs-from-spec` |
+| B056 | 小川 | Brook | minor_improvement/minor_improvement/minor_improvement | 0/0 | 0/0 | after_worker_space, prerequisite/after_worker_space | 未記録/2, 3, 4 | resolved | band_b.rs; pool=verified_band_b_cards | `preliminary-says-unimplemented` |
 | B057 | 食器洗い場 | Scullery | minor_improvement/minor_improvement/minor_improvement | clay1 wood1/clay1 wood1 | 0/0 | round_start/round_start | 未記録/2, 3, 4 | resolved | presets.rs; pool=verified_round_and_harvest_cards | — |
 | B058 | 雑草掻き | Crack Weeder | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 0/0 | harvest_field_phase, on_play/harvest_field_phase, on_play | 未記録/2, 3, 4 | resolved | band_b.rs; pool=verified_band_b_cards | `preliminary-says-unimplemented` |
 | B059 | 食料箱 | Food Chest | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 0/0 | on_play/on_play | 未記録/2, 3, 4 | resolved | band_b.rs; pool=verified_band_b_cards | `preliminary-says-unimplemented` |
