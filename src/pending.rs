@@ -655,6 +655,40 @@ impl OwnerPlowSource {
 }
 
 impl PendingDecision {
+    /// A B109 occupation hook produces its offer while executing the action,
+    /// before the engine has a completed action and state hash to stamp it.
+    pub(crate) fn is_b109_occupation_offer(&self) -> bool {
+        matches!(
+            &self.kind,
+            PendingKind::Custom { source_card, payload }
+                if source_card == "B109"
+                    && payload.get("type").and_then(serde_json::Value::as_str)
+                        == Some("after_worker_optional")
+                    && payload.get("action").and_then(serde_json::Value::as_str)
+                        == Some("optional_food_per_occupation")
+        )
+    }
+
+    /// The batch policy may decline C142's voluntary bundle. Check both the
+    /// source and the dispatch context; an unrelated custom choice still has
+    /// no default. Interactive callers continue to receive the decision.
+    pub(crate) fn headless_default_resolution(&self) -> Option<PendingResolution> {
+        if self.is_b109_occupation_offer() {
+            return Some(PendingResolution::Custom {
+                payload: serde_json::json!({ "confirmed": false }),
+            });
+        }
+        if matches!(&self.kind, PendingKind::Custom { source_card, .. } if source_card == "C142")
+            && self.context.get("type").and_then(serde_json::Value::as_str)
+                == Some("after_worker_optional_bundle_gain")
+        {
+            return Some(PendingResolution::Custom {
+                payload: serde_json::json!({ "confirmed": false }),
+            });
+        }
+        self.kind.default_resolution()
+    }
+
     pub(crate) fn is_a149_room_offer(&self) -> bool {
         matches!(
             &self.kind,
@@ -737,6 +771,26 @@ impl PendingKind {
             }),
             Self::BeforeWorkerExchange { auto_take, .. } => {
                 Some(PendingResolution::BeforeWorkerExchange { take: *auto_take })
+            }
+            // The headless policy can decline these known optional payments
+            // without choosing a resource or spending anything. Other cards sharing these
+            // payload shapes keep their interactive interrupt contract.
+            Self::Custom {
+                source_card,
+                payload,
+            } if matches!(
+                (
+                    source_card.as_str(),
+                    payload.get("type").and_then(serde_json::Value::as_str)
+                ),
+                ("B017" | "B060", Some("after_worker_optional"))
+                    | ("D092", Some("optional_family_growth_penalty"))
+                    | ("A093", Some("optional_family_growth_after_room"))
+            ) =>
+            {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({ "confirmed": false }),
+                })
             }
             // Optional bakery exchanges decline on the one-shot AI path.
             Self::BeforeBakeBreadOptionalExchange { .. } => {

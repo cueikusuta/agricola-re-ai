@@ -42,7 +42,7 @@ fn e098_first_occupation_counts_only_owned_improvements() {
         let mut s = Scenario::new(2);
         s.add_major(1, Improvement::Well);
         if prior {
-            s.place_played_card(0, "D143").set_good(0, Good::Food, 2);
+            s.place_played_card(0, "D100").set_good(0, Good::Food, 2);
         }
         if count > 0 {
             s.place_played_card(0, "B062");
@@ -103,7 +103,7 @@ fn e101_blocks_lessons_but_allows_a_minor_improvement() {
 #[test]
 fn e101_blocks_moonshine_occupation_even_with_food_available() {
     // The same draw is affordable with a different first occupation.
-    for (prior, forbidden) in [("D143", false), ("E101", true)] {
+    for (prior, forbidden) in [("D100", false), ("E101", true)] {
         let mut s = Scenario::new(2);
         s.place_played_card(0, prior)
             .give_hand_card(0, "A085")

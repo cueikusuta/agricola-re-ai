@@ -358,6 +358,39 @@ fn card_play_detail(
             return Some(Detail::PlayMinorWithPlow { card_id, cells });
         }
     }
+    if !occupation {
+        let mut projected = player.clone();
+        projected.supply = supply.clone();
+        for effect in &card.effects {
+            let option = match effect {
+                CardEffect::OnPlayChoiceGain { options } => choice_index(&projected, options),
+                CardEffect::OnPlayReturnStablesForGood { max_stables, .. } => projected
+                    .farm
+                    .iter()
+                    .filter(|cell| {
+                        cell.stable
+                            && !matches!(cell.tile, Tile::Pasture { .. })
+                            && cell.stable_animal.is_none()
+                    })
+                    .count()
+                    .min(*max_stables as usize),
+                CardEffect::OnPlayPayAlternativeCost { options } => {
+                    (0..options.len()).find(|&option| {
+                        crate::cards::validate_minor_choice(card, &projected, option).is_ok()
+                    })?
+                }
+                CardEffect::OnPlayBuyAnimalWithFood { options } => {
+                    (0..=options.len()).rev().find(|&option| {
+                        crate::cards::validate_minor_choice(card, &projected, option).is_ok()
+                    })?
+                }
+                CardEffect::OnPlayExchangeUpTo { .. }
+                | CardEffect::OnPlayBarterBuildingResourcesForAnimals { .. } => 0,
+                _ => continue,
+            };
+            return Some(Detail::PlayMinorChoice { card_id, option });
+        }
+    }
     let mut selected = None;
     // E139 ウサギ飼い: the placed food amount grows with the chosen round's
     // offset, so the deterministic policy chooses the last round (14) for
@@ -568,27 +601,19 @@ impl DetailPolicy for SimpleDetails {
                 }
             }
             Space::FarmExpansion => {
-                if p.supply.reed >= 2
-                    && p.supply.get(match p.house {
-                        House::Wood => Good::Wood,
-                        House::Clay => Good::Clay,
-                        House::Stone => Good::Stone,
-                    }) >= 5
-                {
-                    if let Some(cell) = empty_room_target(p) {
-                        Detail::Build {
-                            rooms: vec![cell],
-                            stables: vec![],
-                        }
-                    } else if p.supply.wood >= 2 {
-                        Detail::Build {
-                            rooms: vec![],
-                            stables: vec![stable_target(p)?],
-                        }
-                    } else {
-                        return None;
+                let room = if crate::engine::can_build_room_with_reed_discount(p, 0) {
+                    empty_room_target(p)
+                } else {
+                    None
+                };
+                if let Some(cell) = room {
+                    Detail::Build {
+                        rooms: vec![cell],
+                        stables: vec![],
                     }
-                } else if p.supply.wood >= 2 {
+                } else if p.supply.wood >= 2
+                    || (p.supply.clay >= 1 && p.played_cards.iter().any(|id| id == "C056"))
+                {
                     Detail::Build {
                         rooms: vec![],
                         stables: vec![stable_target(p)?],
@@ -628,7 +653,36 @@ impl DetailPolicy for SimpleDetails {
                     .supply
                     .grain
                     .saturating_sub(plant.iter().filter(|x| x.crop == Crop::Grain).count() as u32);
-                let mut remaining = if plant.is_empty() { unplanted_grain } else { 0 };
+                let mut remaining = if plant.is_empty() {
+                    // B067 can make baking legal even with no grain in hand.
+                    // Count only the acting player's visible accumulation workers,
+                    // before they place the baking worker.
+                    let workers = obs
+                        .public
+                        .space_occupant_owner
+                        .iter()
+                        .filter(|&(&space, &owner)| {
+                            owner == obs.player_id
+                                && space.is_accumulation_space(obs.public.players.len(), true)
+                        })
+                        .count() as u32;
+                    let guaranteed_grain = p
+                        .played_cards
+                        .iter()
+                        .filter_map(|id| card_set.definition(id))
+                        .flat_map(|card| &card.effects)
+                        .filter_map(|effect| match effect {
+                            crate::cards::CardEffect::BeforeBakeGainPerAccumulationWorker {
+                                good: Good::Grain,
+                                amount,
+                            } => Some(amount.saturating_mul(workers)),
+                            _ => None,
+                        })
+                        .fold(0u32, u32::saturating_add);
+                    unplanted_grain.saturating_add(guaranteed_grain)
+                } else {
+                    0
+                };
                 let mut baking = Vec::new();
                 for (improvement, cap) in [(Improvement::ClayOven, 1), (Improvement::StoneOven, 2)]
                 {
@@ -706,63 +760,6 @@ impl DetailPolicy for SimpleDetails {
                             })
                         })?
                         .clone();
-                    // C007-style choice cards: pick the better on-play gain
-                    // option (per-animal amounts resolve against the owner's
-                    // current state) and pass the choice as action data.
-                    if let Some(card) = card_set.definition(&card_id) {
-                        if let Some(crate::cards::CardEffect::OnPlayChoiceGain { options }) =
-                            card.effects.iter().find(|e| {
-                                matches!(e, crate::cards::CardEffect::OnPlayChoiceGain { .. })
-                            })
-                        {
-                            let option = choice_index(p, options);
-                            return Some(Action {
-                                space,
-                                detail: Detail::PlayMinorChoice { card_id, option },
-                            });
-                        }
-                        if let Some(crate::cards::CardEffect::OnPlayReturnStablesForGood {
-                            max_stables,
-                            ..
-                        }) = card.effects.iter().find(|e| {
-                            matches!(
-                                e,
-                                crate::cards::CardEffect::OnPlayReturnStablesForGood { .. }
-                            )
-                        }) {
-                            let option = p
-                                .farm
-                                .iter()
-                                .filter(|c| {
-                                    c.stable
-                                        && !matches!(c.tile, Tile::Pasture { .. })
-                                        && c.stable_animal.is_none()
-                                })
-                                .count()
-                                .min(*max_stables as usize);
-                            return Some(Action {
-                                space,
-                                detail: Detail::PlayMinorChoice { card_id, option },
-                            });
-                        }
-                        if let Some(crate::cards::CardEffect::OnPlayPlaceAlternatingPayloads {
-                            first,
-                            ..
-                        }) = card.effects.iter().find(|effect| {
-                            matches!(
-                                effect,
-                                crate::cards::CardEffect::OnPlayPlaceAlternatingPayloads { .. }
-                            )
-                        }) {
-                            return Some(Action {
-                                space,
-                                detail: Detail::PlayMinorRoundSpaceOrder {
-                                    card_id,
-                                    first_payload: *first,
-                                },
-                            });
-                        }
-                    }
                     card_play_detail(obs, card_id, false, 0)?
                 }
             }
@@ -1931,24 +1928,6 @@ impl DetailPolicy for CardChoiceDetails {
                     preferred_card(obs, CardKind::MinorImprovement, 0)
                 {
                     if priority >= 12 {
-                        // Choice cards (C007) need the choice as action data.
-                        if let Some(card) = (crate::cards::CardSet {
-                            definitions: obs.card_definitions.clone(),
-                        })
-                        .definition(&card_id)
-                        {
-                            if card.effects.iter().any(|e| {
-                                matches!(
-                                    e,
-                                    crate::cards::CardEffect::OnPlayChoiceGain { .. }
-                                        | crate::cards::CardEffect::OnPlayReturnStablesForGood {
-                                            ..
-                                        }
-                                )
-                            }) {
-                                return None;
-                            }
-                        }
                         return Some(Action {
                             space,
                             detail: card_play_detail(obs, card_id, false, 0)?,
@@ -1961,24 +1940,6 @@ impl DetailPolicy for CardChoiceDetails {
                     preferred_card(obs, CardKind::MinorImprovement, 0)
                 {
                     if priority >= 12 {
-                        // Choice cards (C007/E076) need the choice as action data.
-                        if let Some(card) = (crate::cards::CardSet {
-                            definitions: obs.card_definitions.clone(),
-                        })
-                        .definition(&card_id)
-                        {
-                            if card.effects.iter().any(|e| {
-                                matches!(
-                                    e,
-                                    crate::cards::CardEffect::OnPlayChoiceGain { .. }
-                                        | crate::cards::CardEffect::OnPlayReturnStablesForGood {
-                                            ..
-                                        }
-                                )
-                            }) {
-                                return None;
-                            }
-                        }
                         return Some(Action {
                             space,
                             detail: card_play_detail(obs, card_id, false, 0)?,
@@ -1993,7 +1954,8 @@ impl DetailPolicy for CardChoiceDetails {
                     if priority >= 12 {
                         let detail = match card_play_detail(obs, card_id.clone(), false, 0) {
                             Some(chosen @ Detail::PlayMinorWithPlow { .. }) => chosen,
-                            _ => Detail::GrowWithMinor { card_id },
+                            Some(Detail::PlayMinor { .. }) => Detail::GrowWithMinor { card_id },
+                            _ => Detail::None,
                         };
                         return Some(Action { space, detail });
                     }
@@ -2459,6 +2421,29 @@ mod card_choice_tests {
                 stables: vec![14],
             }
         );
+    }
+
+    #[test]
+    fn simple_details_uses_c056_clay_for_an_affordable_stable() {
+        let set = crate::cards::card_set_for_game(2, true);
+        let mut game = Game::with_cards(Config::default(), set).unwrap();
+        let seat = game.public.active_player;
+        let player = &mut game.public.players[seat];
+        player.played_cards.push("C056".into());
+        player.supply.wood = 1;
+        player.supply.clay = 1;
+        assert!(game.legal_spaces().contains(&Space::FarmExpansion));
+        let observation = game.observation(seat).unwrap();
+        let decision = SimpleDetails
+            .produce(&observation, Space::FarmExpansion)
+            .expect("C056 makes a clay stable affordable");
+        assert!(
+            matches!(decision.detail, Detail::Build { ref rooms, ref stables }
+            if rooms.is_empty() && stables.len() == 1)
+        );
+        game.apply(decision).unwrap();
+        assert_eq!(game.public.players[seat].supply.clay, 0);
+        assert_eq!(game.public.players[seat].supply.wood, 1);
     }
 
     #[test]
