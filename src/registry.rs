@@ -118,6 +118,11 @@ impl RegisteredCard {
     /// but a dealt card must have a live engine dispatch path.
     fn has_unwired_gameplay_effect(&self) -> bool {
         use crate::cards::CardEffect::*;
+        // D027 retains the printed prerequisite and points, but no live
+        // end-of-renovation decision offers its improvement exchange.
+        if self.external_id == "D027" {
+            return true;
+        }
         self.effects.iter().any(|effect| {
             matches!(
                 effect,
@@ -808,6 +813,7 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::AfterRoomBuildPlaceOnCard { .. }
                 | crate::cards::CardEffect::BeforeCookingImprovementMoveFromCard { .. }
                 | crate::cards::CardEffect::AfterAnyImprovementPlaceOnCard { .. }
+                | crate::cards::CardEffect::AfterImprovementGainAnimalIfMajor { .. }
                 | crate::cards::CardEffect::FeedingPhaseGainPerCardCounter { .. }
                 | crate::cards::CardEffect::GrowFamilyNoRoom
                 | crate::cards::CardEffect::MoveAllCardCounterToSupply { .. }
@@ -941,6 +947,7 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::AfterWorkerGainByOtherAccumulation { tiers } =>
                             tiers.iter().map(|rule| rule.reward_amount).max().unwrap_or(0),
                         crate::cards::CardEffect::OnPlayGainAnimal { .. } => 1,
+                        crate::cards::CardEffect::AfterImprovementGainAnimalIfMajor { amount, .. } => *amount,
                         crate::cards::CardEffect::OnPlayGainChoice { .. } => 1,
                         crate::cards::CardEffect::AfterWorkerOptionalBuyAnimalFromTable {
                             ..

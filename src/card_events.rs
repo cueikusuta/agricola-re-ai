@@ -411,7 +411,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::MajorImprovementFreeFromCard { .. } => TriggerPhase::After,
         CardEffect::AfterRoomBuildPlaceOnCard { .. } => TriggerPhase::After,
         CardEffect::BeforeCookingImprovementMoveFromCard { .. } => TriggerPhase::After,
-        CardEffect::AfterAnyImprovementPlaceOnCard { .. } => TriggerPhase::After,
+        CardEffect::AfterAnyImprovementPlaceOnCard { .. }
+        | CardEffect::AfterImprovementGainAnimalIfMajor { .. } => TriggerPhase::After,
         CardEffect::FeedingPhaseGainPerCardCounter { .. } => TriggerPhase::After,
         CardEffect::GrowFamilyNoRoom => TriggerPhase::After,
         CardEffect::MoveAllCardCounterToSupply { .. } => TriggerPhase::After,
@@ -1717,6 +1718,7 @@ fn handle_passive(
         | crate::cards::PassiveRule::BeforeImprovementCostGain { .. }
         | crate::cards::PassiveRule::ForbidOccupationPlay
         | crate::cards::PassiveRule::ConstructionReedForWood
+        | crate::cards::PassiveRule::CarpentersHammer
         | crate::cards::PassiveRule::SpecialFoodFirstAccumulationLivestock => {}
         crate::cards::PassiveRule::HardworkingManPersonalSpace => {}
         // D081 屋根梯子: each renovation pays `n` less reed. The engine's
@@ -1889,9 +1891,16 @@ pub fn award_animal_acquisition_bonuses(
     card_set: &CardSet,
     player: &mut Player,
 ) -> Result<(), String> {
+    award_animal_acquisition_bonuses_with_definitions(&card_set.definitions, player)
+}
+
+pub(crate) fn award_animal_acquisition_bonuses_with_definitions(
+    definitions: &[crate::cards::CardDefinition],
+    player: &mut Player,
+) -> Result<(), String> {
     let played = player.played_cards.clone();
     for card_id in &played {
-        let Some(card) = card_set.definition(card_id) else {
+        let Some(card) = definitions.iter().find(|card| card.id == *card_id) else {
             continue;
         };
         for effect in &card.effects {
