@@ -130,10 +130,12 @@ pub mod space_transfer_group_de_ops;
 pub mod special_field_unified_ops;
 pub mod stock_threshold_ops;
 pub mod stone_house_bonus_ops;
+pub mod strict_budget_guard;
 pub mod synergy_eval;
 pub mod trigger_phase;
 pub mod turn_flow_ops;
 pub mod turn_flow_windows;
+pub mod undeployed_person_ops;
 pub mod v05_v10_turn_flow_guard;
 pub mod validation;
 pub mod verification;
@@ -229,10 +231,13 @@ pub mod counting {
 
 pub mod c_cooking_and_bundle_ops;
 pub mod c_harvest_and_round_ops;
+pub mod d_harvest_and_fence_ops;
 pub mod d_round_and_cooking_ops;
 pub mod d_stone_and_trigger_ops;
 pub mod d_well_and_truffle_ops;
 pub mod e_future_round_ops;
+pub mod exit_student_gate;
+pub mod future_round_place_ops;
 pub mod harvest_and_trigger_ops;
 pub mod harvest_exchange_ops;
 pub mod multi_type_card_ops;
