@@ -2,21 +2,21 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 404,
-    "default_registry_cards": 388,
-    "code_definitions": 410,
+    "code_cards": 410,
+    "default_registry_cards": 394,
+    "code_definitions": 539,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 373,
+    "cards_with_findings": 379,
     "cards_with_hard_findings": 18,
-    "cards_with_informational_findings_only": 354,
+    "cards_with_informational_findings_only": 360,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 9,
       "cost-modelled-as-requirement": 2,
       "duplicate-id-across-builders": 4,
-      "effect-hook-differs-from-spec": 128,
+      "effect-hook-differs-from-spec": 131,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 1,
       "kind-differs-from-audit-ledger": 1,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 16,
       "player-count-variants": 1,
       "points-differ-from-spec": 5,
-      "preliminary-says-unimplemented": 352,
+      "preliminary-says-unimplemented": 358,
       "spec-cost-not-comparable": 3
     },
     "hard_finding_counts": {
@@ -61,6 +61,7 @@
       "A024",
       "A025",
       "A026",
+      "A030",
       "A031",
       "A033",
       "A036",
@@ -216,6 +217,7 @@
       "C030",
       "C035",
       "C038",
+      "C039",
       "C043",
       "C045",
       "C055",
@@ -274,6 +276,7 @@
       "D012",
       "D014",
       "D017",
+      "D019",
       "D020",
       "D021",
       "D026",
@@ -300,6 +303,7 @@
       "D063",
       "D065",
       "D066",
+      "D068",
       "D070",
       "D071",
       "D072",
@@ -310,8 +314,10 @@
       "D089",
       "D092",
       "D095",
+      "D098",
       "D099",
       "D100",
+      "D101",
       "D105",
       "D108",
       "D109",
@@ -1740,6 +1746,61 @@
       "implemented": true,
       "files": [
         "src/cards/presets.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "A030",
+      "name_ja": "パン焼き天板",
+      "name_en": "Baking Sheet",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "after_bake_bread",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_bake_bread"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [
+        "ExactCropFields"
+      ],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_a_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_a.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -11872,7 +11933,7 @@
       "files": [
         "src/cards/band_c.rs"
       ],
-      "definitions": 1,
+      "definitions": 4,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
@@ -11934,7 +11995,7 @@
       "files": [
         "src/cards/band_c.rs"
       ],
-      "definitions": 1,
+      "definitions": 4,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
@@ -12000,7 +12061,7 @@
       "files": [
         "src/cards/band_c.rs"
       ],
-      "definitions": 1,
+      "definitions": 4,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
@@ -12066,7 +12127,7 @@
       "files": [
         "src/cards/band_c.rs"
       ],
-      "definitions": 1,
+      "definitions": 4,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
@@ -12438,7 +12499,7 @@
       "files": [
         "src/cards/band_c.rs"
       ],
-      "definitions": 1,
+      "definitions": 4,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
@@ -12571,7 +12632,7 @@
       "files": [
         "src/cards/band_c.rs"
       ],
-      "definitions": 1,
+      "definitions": 4,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
@@ -12637,7 +12698,7 @@
       "files": [
         "src/cards/band_c.rs"
       ],
-      "definitions": 1,
+      "definitions": 4,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
@@ -12700,7 +12761,7 @@
       "files": [
         "src/cards/band_c.rs"
       ],
-      "definitions": 1,
+      "definitions": 3,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
@@ -12788,7 +12849,7 @@
       "files": [
         "src/cards/band_c.rs"
       ],
-      "definitions": 1,
+      "definitions": 4,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
@@ -12906,6 +12967,71 @@
       "files": [
         "src/cards/band_c.rs"
       ],
+      "definitions": 4,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "C039",
+      "name_ja": "アトリエボート",
+      "name_en": "Studio Boat",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "after_worker_space",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_worker_space"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [
+        "MinimumOccupations"
+      ],
+      "registered_pools": [
+        "verified_band_c_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_c_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_c.rs"
+      ],
       "definitions": 1,
       "declared": "未実装または未照合",
       "review_status": "unverified",
@@ -12977,7 +13103,7 @@
       "files": [
         "src/cards/band_c.rs"
       ],
-      "definitions": 1,
+      "definitions": 4,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
@@ -13042,7 +13168,7 @@
       "files": [
         "src/cards/band_c.rs"
       ],
-      "definitions": 1,
+      "definitions": 4,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
@@ -13114,7 +13240,7 @@
       "files": [
         "src/cards/band_c.rs"
       ],
-      "definitions": 1,
+      "definitions": 4,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
@@ -13178,7 +13304,7 @@
       "files": [
         "src/cards/band_c.rs"
       ],
-      "definitions": 1,
+      "definitions": 4,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
@@ -13235,7 +13361,7 @@
       "files": [
         "src/cards/band_c.rs"
       ],
-      "definitions": 1,
+      "definitions": 4,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
@@ -13307,7 +13433,7 @@
       "files": [
         "src/cards/band_c.rs"
       ],
-      "definitions": 1,
+      "definitions": 4,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
@@ -13369,7 +13495,7 @@
       "files": [
         "src/cards/band_c.rs"
       ],
-      "definitions": 1,
+      "definitions": 4,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
@@ -13439,7 +13565,7 @@
       "files": [
         "src/cards/band_c.rs"
       ],
-      "definitions": 1,
+      "definitions": 4,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
@@ -13691,7 +13817,7 @@
       "files": [
         "src/cards/band_c.rs"
       ],
-      "definitions": 1,
+      "definitions": 4,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
@@ -13758,7 +13884,7 @@
       "files": [
         "src/cards/band_c.rs"
       ],
-      "definitions": 1,
+      "definitions": 4,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
@@ -13882,7 +14008,7 @@
       "files": [
         "src/cards/band_c.rs"
       ],
-      "definitions": 1,
+      "definitions": 4,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
@@ -13946,7 +14072,7 @@
       "files": [
         "src/cards/band_c.rs"
       ],
-      "definitions": 1,
+      "definitions": 4,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
@@ -14010,7 +14136,7 @@
       "files": [
         "src/cards/band_c.rs"
       ],
-      "definitions": 1,
+      "definitions": 4,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
@@ -14077,7 +14203,7 @@
       "files": [
         "src/cards/band_c.rs"
       ],
-      "definitions": 1,
+      "definitions": 4,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
@@ -14199,7 +14325,7 @@
       "files": [
         "src/cards/band_c.rs"
       ],
-      "definitions": 1,
+      "definitions": 4,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
@@ -14264,7 +14390,7 @@
       "files": [
         "src/cards/band_c.rs"
       ],
-      "definitions": 1,
+      "definitions": 4,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
@@ -14374,7 +14500,7 @@
       "files": [
         "src/cards/band_c.rs"
       ],
-      "definitions": 1,
+      "definitions": 2,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
@@ -14428,7 +14554,7 @@
       "files": [
         "src/cards/band_c.rs"
       ],
-      "definitions": 1,
+      "definitions": 4,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
@@ -14534,7 +14660,7 @@
       "files": [
         "src/cards/band_c.rs"
       ],
-      "definitions": 1,
+      "definitions": 4,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
@@ -14586,7 +14712,7 @@
       "files": [
         "src/cards/band_c.rs"
       ],
-      "definitions": 1,
+      "definitions": 4,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
@@ -14640,7 +14766,7 @@
       "files": [
         "src/cards/band_c.rs"
       ],
-      "definitions": 1,
+      "definitions": 4,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
@@ -14692,7 +14818,7 @@
       "files": [
         "src/cards/band_c.rs"
       ],
-      "definitions": 1,
+      "definitions": 4,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
@@ -14798,7 +14924,7 @@
       "files": [
         "src/cards/band_c.rs"
       ],
-      "definitions": 1,
+      "definitions": 4,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
@@ -14913,7 +15039,7 @@
       "files": [
         "src/cards/band_c.rs"
       ],
-      "definitions": 1,
+      "definitions": 4,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
@@ -15028,7 +15154,7 @@
       "files": [
         "src/cards/band_c.rs"
       ],
-      "definitions": 1,
+      "definitions": 4,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
@@ -15080,7 +15206,7 @@
       "files": [
         "src/cards/band_c.rs"
       ],
-      "definitions": 1,
+      "definitions": 4,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
@@ -15303,7 +15429,7 @@
       "files": [
         "src/cards/band_c.rs"
       ],
-      "definitions": 1,
+      "definitions": 4,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
@@ -15362,7 +15488,7 @@
       "files": [
         "src/cards/band_c.rs"
       ],
-      "definitions": 1,
+      "definitions": 4,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
@@ -15527,7 +15653,7 @@
       "files": [
         "src/cards/band_c.rs"
       ],
-      "definitions": 1,
+      "definitions": 4,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
@@ -15586,7 +15712,7 @@
       "files": [
         "src/cards/band_c.rs"
       ],
-      "definitions": 1,
+      "definitions": 4,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
@@ -15696,7 +15822,7 @@
       "files": [
         "src/cards/band_c.rs"
       ],
-      "definitions": 1,
+      "definitions": 4,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
@@ -15803,7 +15929,7 @@
       "files": [
         "src/cards/band_c.rs"
       ],
-      "definitions": 1,
+      "definitions": 4,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
@@ -16506,6 +16632,73 @@
         4
       ],
       "requirements": [],
+      "registered_pools": [
+        "verified_band_d_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_d_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_d.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "D019",
+      "name_ja": "粉砕鋤",
+      "name_en": "Pulverizer Plow",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "wood",
+          "amount": 2
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "wood",
+          "amount": 2
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_worker_space"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [
+        "MinimumOccupations"
+      ],
       "registered_pools": [
         "verified_band_d_cards"
       ],
@@ -18218,6 +18411,59 @@
       }
     },
     {
+      "card_id": "D068",
+      "name_ja": "小さなかご",
+      "name_en": "Small Basket",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": null,
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [
+        "MinimumOccupations"
+      ],
+      "registered_pools": [
+        "verified_band_d_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_d_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_d.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "D070",
       "name_ja": "わら肥料",
       "name_en": "Straw Manure",
@@ -18770,6 +19016,60 @@
       }
     },
     {
+      "card_id": "D098",
+      "name_ja": "交渉使節",
+      "name_en": "Transactor",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "before_final_harvest"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_d_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_d_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_d.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "D099",
       "name_ja": "土器作り",
       "name_en": "Earthenware Potter",
@@ -18872,6 +19172,60 @@
         "hard": [],
         "informational": [
           "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "D101",
+      "name_ja": "菓子職人",
+      "name_en": "Sugar Baker",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_worker_space"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_d_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_d_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_d.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
       }
