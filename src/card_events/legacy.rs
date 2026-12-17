@@ -219,7 +219,7 @@ pub fn apply_on_play_effects_legacy(
                 | crate::cards::PassiveRule::IgnoreOccupationStoneAndBuildingResource
                 | crate::cards::PassiveRule::ConstructionReedForWood
                 | crate::cards::PassiveRule::SpecialFoodFirstAccumulationLivestock => {}
-                | crate::cards::PassiveRule::HardworkingManPersonalSpace => {}
+                crate::cards::PassiveRule::HardworkingManPersonalSpace => {}
                 crate::cards::PassiveRule::StoneRoomDiscount(n) => {
                     player.stone_room_cost_discount += n
                 }

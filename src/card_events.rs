@@ -1658,7 +1658,7 @@ fn handle_passive(
         | crate::cards::PassiveRule::IgnoreOccupationStoneAndBuildingResource
         | crate::cards::PassiveRule::ConstructionReedForWood
         | crate::cards::PassiveRule::SpecialFoodFirstAccumulationLivestock => {}
-        | crate::cards::PassiveRule::HardworkingManPersonalSpace => {}
+        crate::cards::PassiveRule::HardworkingManPersonalSpace => {}
         crate::cards::PassiveRule::StoneRoomDiscount(n) => {
             p.stone_room_cost_discount += n;
         }
