@@ -106,7 +106,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "On play: place 1 clay on each of the next 3 round spaces; at the start of those rounds you take the clay."
   }
 }

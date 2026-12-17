@@ -136,7 +136,20 @@ pub fn standings(players: &[Player]) -> Standings {
 /// Full public score when a declared implemented card set is in use.
 /// The ordinary cardless score remains byte-for-byte compatible with M1-M4.
 pub fn score_with_cards(player: &Player, cards: &crate::cards::CardSet) -> Score {
-    let mut result = score(player);
+    let bonus_veg = crate::cards::end_scoring_bonus_vegetables(cards, player);
+    let mut result = if bonus_veg > 0 {
+        let mut adjusted = player.clone();
+        adjusted.supply.set(
+            crate::model::Good::Vegetable,
+            adjusted
+                .supply
+                .get(crate::model::Good::Vegetable)
+                .saturating_add(bonus_veg),
+        );
+        score(&adjusted)
+    } else {
+        score(player)
+    };
     let extra = crate::cards::end_game_bonus(cards, player);
     result.categories.insert("card_bonus".to_owned(), extra);
     result.total += extra;
@@ -169,8 +182,27 @@ pub fn standings_with_cards(players: &[Player], cards: &crate::cards::CardSet) -
         .collect::<Vec<_>>();
 
     // Compute and apply cross-player end-game bonuses (e.g., E135 MostTotalVegetables)
+    let adjusted_players: Vec<Player> = players
+        .iter()
+        .map(|p| {
+            let bonus_veg = crate::cards::end_scoring_bonus_vegetables(cards, p);
+            if bonus_veg > 0 {
+                let mut adjusted = p.clone();
+                adjusted.supply.set(
+                    crate::model::Good::Vegetable,
+                    adjusted
+                        .supply
+                        .get(crate::model::Good::Vegetable)
+                        .saturating_add(bonus_veg),
+                );
+                adjusted
+            } else {
+                p.clone()
+            }
+        })
+        .collect();
     let cross_bonuses =
-        crate::cards::compute_cross_player_end_game_bonuses(players, &cards.definitions);
+        crate::cards::compute_cross_player_end_game_bonuses(&adjusted_players, &cards.definitions);
     for (i, bonus) in cross_bonuses.into_iter().enumerate() {
         if bonus != 0 {
             scores[i]
