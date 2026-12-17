@@ -3150,12 +3150,17 @@ mod verified_b_afterworker_simple_tests {
         game.public.players[0].supply.set(Good::Food, 5);
         // Play B063 itself so the owner has it in play for later Lessons uses.
         game.apply(Action {
-            space: Space::MajorImprovement,
+            space: Space::MeetingPlace,
             detail: Detail::PlayMinor {
                 card_id: "B063".into(),
             },
         })
         .expect("playing B063 succeeds");
+        game.apply(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .expect("seat 1 takes a turn so seat 0 acts on Lessons");
         game.public.players[0].supply.set(Good::Grain, 1);
         let food_before = game.public.players[0].supply.get(Good::Food);
 
