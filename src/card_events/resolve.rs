@@ -1623,7 +1623,8 @@ pub(super) fn resolve_effect(
                 trigger_data,
             )?
         }
-        CardEffect::AfterImprovementGainAnimalIfMajor { .. } => EffectResult::Resolved,
+        CardEffect::AfterImprovementGainAnimalIfMajor { .. }
+        | CardEffect::AfterBakeBreadGainIfAnimal { .. } => EffectResult::Resolved,
         CardEffect::AfterAnyImprovementPlaceOnCard { good, amount, .. } => {
             handle_after_any_improvement_place_on_card(
                 ctx,

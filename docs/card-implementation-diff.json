@@ -2,15 +2,15 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 452,
-    "default_registry_cards": 440,
-    "code_definitions": 458,
+    "code_cards": 453,
+    "default_registry_cards": 441,
+    "code_definitions": 459,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 421,
+    "cards_with_findings": 422,
     "cards_with_hard_findings": 18,
-    "cards_with_informational_findings_only": 402,
+    "cards_with_informational_findings_only": 403,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 9,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 12,
       "player-count-variants": 1,
       "points-differ-from-spec": 5,
-      "preliminary-says-unimplemented": 400,
+      "preliminary-says-unimplemented": 401,
       "spec-cost-not-comparable": 5
     },
     "hard_finding_counts": {
@@ -404,6 +404,7 @@
       "E049",
       "E050",
       "E055",
+      "E057",
       "E059",
       "E061",
       "E065",
@@ -24476,6 +24477,64 @@
           "points-differ-from-spec"
         ],
         "informational": [],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "E057",
+      "name_ja": "チーズフォンデュ",
+      "name_en": "Cheese Fondue",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "clay",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "clay",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 1,
+      "points_spec": 1,
+      "hooks_code": [
+        "after_bake_bread"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_bake_bread"
+      ],
+      "players_code": null,
+      "players_spec": null,
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_e_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_e_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_e.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
         "parser_gap": []
       }
     },
