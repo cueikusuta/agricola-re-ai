@@ -103,6 +103,14 @@ pub struct FeedingPlan {
     /// payment) when the owner cannot cover the 1 stone.
     #[serde(default)]
     pub e153_stone_exchange: bool,
+    /// C109 シュナップス蒸留者 (Schnapps Distiller): during the feeding
+    /// phase of each harvest the owner may cook 1 vegetable into 5 food.
+    #[serde(default)]
+    pub c109_cook: bool,
+    /// D108 石工 (Stone Carver): during the feeding phase of each harvest
+    /// the owner may exchange exactly 1 stone for 3 food.
+    #[serde(default)]
+    pub d108_exchange: bool,
     /// D070 わら肥料 (Straw Manure): before the harvest field phase begins,
     /// optionally pay 1 grain from supply to choose up to 2 distinct fields
     /// currently planted with vegetables and place 1 vegetable on each
@@ -134,6 +142,8 @@ impl Default for FeedingPlan {
             d084_animal: None,
             a166_cattle_buy: None,
             e153_stone_exchange: false,
+            c109_cook: false,
+            d108_exchange: false,
             d070_fields: vec![],
             d071_replants: vec![],
             d072_extra_harvest_fields: vec![],
@@ -625,6 +635,39 @@ impl Game {
             {
                 return Ok(());
             }
+            // D098 交渉使節 (Negotiating Envoy): immediately before the final
+            // harvest (round 14), the owner collects all goods on the game board.
+            if self.card_set.enabled() && self.public.round == 14 {
+                let d098_owner = self.public.players.iter().position(|player| {
+                    player.played_cards.iter().any(|card_id| {
+                        self.card_set.definition(card_id).is_some_and(|def| {
+                            def.effects.iter().any(|eff| {
+                                matches!(eff, CardEffect::BeforeFinalHarvestCollectAllBoardGoods)
+                            })
+                        })
+                    })
+                });
+                if let Some(owner_id) = d098_owner {
+                    let prev_accum = std::mem::take(&mut self.public.accumulations);
+                    for (space, amount) in prev_accum {
+                        if amount > 0 {
+                            if let Some((good, _)) = space.accumulation_for(self.config.players) {
+                                self.public.players[owner_id].supply.gain(good, amount);
+                            } else {
+                                self.public.accumulations.insert(space, amount);
+                            }
+                        }
+                    }
+                    let prev_extras = std::mem::take(&mut self.public.space_extra_goods);
+                    for goods_map in prev_extras.into_values() {
+                        for (good, amount) in goods_map {
+                            if amount > 0 {
+                                self.public.players[owner_id].supply.gain(good, amount);
+                            }
+                        }
+                    }
+                }
+            }
             // A166 草干し (Haydryer): immediately before each harvest (`harvest_start`),
             // the owner may buy 1 cattle for `max(0, 4 - pastures.len())` food.
             if self.card_set.enabled() {
@@ -782,50 +825,30 @@ impl Game {
             {
                 return Ok(());
             }
-            if self.card_set.enabled() {
-                for player in &mut self.public.players {
-                    let triggers: Vec<(crate::model::Animal, u32)> = player
-                        .played_cards
-                        .iter()
-                        .filter_map(|id| self.card_set.definition(id))
-                        .flat_map(|def| def.effects.iter())
-                        .filter_map(|eff| match eff {
-                            CardEffect::BreedingPhaseStartGainAnimalIfEmptyUnfencedStable {
-                                animal,
-                                amount,
-                            } => Some((*animal, *amount)),
-                            _ => None,
-                        })
-                        .collect();
-                    for (animal, amount) in triggers {
-                        let mut gained = 0u32;
-                        for _ in 0..amount {
-                            let empty_unfenced =
-                                player.farm.iter().enumerate().find_map(|(idx, cell)| {
-                                    let fenced =
-                                        player.pastures.iter().any(|pa| pa.cells.contains(&idx));
-                                    (cell.stable && cell.stable_animal.is_none() && !fenced)
-                                        .then_some(idx)
-                                });
-                            if let Some(idx) = empty_unfenced {
-                                player.farm[idx].stable_animal = Some(animal);
-                                gained += 1;
-                            }
-                        }
-                        if gained > 0 {
-                            crate::card_events::award_animal_acquisition_bonuses(
-                                &self.card_set,
-                                player,
-                            )?;
-                        }
-                    }
-                }
-            }
+            // E083 牧人の笛: judge the breeding-phase-start condition (an unfenced
+            // stable without an animal) BEFORE births, at the printed timing. The
+            // gained animals are placed AFTER the breeding plan applies (see
+            // below) so the pre-computed breeding plan's births are not disrupted
+            // by a capacity the gained animal would take.
+            let e083_grants = crate::card_events::breeding_phase_start_grants(
+                &self.card_set,
+                &self.public.players,
+            );
             for (player, plan) in self.public.players.iter_mut().zip(breeding) {
                 if player.c108_next_harvest_skip.armed {
                     continue;
                 }
                 plan.apply(player)?;
+            }
+            // E083 牧人の笛: place the granted animals after births, following
+            // normal animal-acquisition priority. Done before
+            // `award_animal_acquisition_bonuses` so A153/B154 threshold bonuses
+            // see the gained animal too.
+            if !e083_grants.is_empty() {
+                crate::card_events::apply_breeding_phase_start_grants(
+                    &mut self.public.players,
+                    &e083_grants,
+                )?;
             }
             // A153/B154: breeding births are animal acquisitions too — the spec
             // trigger `after_animal_acquisition` evaluates after every birth
@@ -1442,6 +1465,19 @@ fn execute_harvest_feeding_exchanges(
                 .bonus_points
                 .checked_add(1)
                 .ok_or("bonus points overflow")?;
+        }
+
+        // C109 シュナップス蒸留者 (Schnapps Distiller): cook 1 vegetable
+        // into 5 food.
+        if plan.c109_cook && owns("C109", &player.played_cards) && player.supply.vegetable >= 1 {
+            player.supply.vegetable -= 1;
+            player.supply.food = player.supply.food.checked_add(5).ok_or("food overflow")?;
+        }
+
+        // D108 石工 (Stone Carver): exchange exactly 1 stone for 3 food.
+        if plan.d108_exchange && owns("D108", &player.played_cards) && player.supply.stone >= 1 {
+            player.supply.stone -= 1;
+            player.supply.food = player.supply.food.checked_add(3).ok_or("food overflow")?;
         }
     }
     Ok(())

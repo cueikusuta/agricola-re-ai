@@ -465,7 +465,7 @@ pub struct Player {
     pub vegetable_only_fields: BTreeSet<usize>,
     /// Deliveries this player's played cards scheduled on FUTURE round
     /// spaces (spec `place_on_round_spaces`, e.g. A019 手押し鋤 / A044 池の小屋 /
-    /// A047 格子垣 / B020 鎖状農具 / B041 ハウベルグ / D043 ウサギ小屋):
+    /// A047 格子垣 / B020 鎖状農具 / B041 ハウベルグ / B045 イチゴ花壇 / D043 ウサギ小屋):
     /// round number -> one entry
     /// per card placement. Every entry names the card that placed it, so the
     /// round-start collector only takes that card's own markers, and entries
@@ -666,7 +666,7 @@ pub enum RoundSpacePayload {
     /// Animals the owner acquires when that round starts (B041 Hauberg).
     Animal { animal: Animal, amount: u32 },
     /// Goods the owner collects when that round starts (A044 池の小屋 /
-    /// A047 格子垣 / D043 ウサギ小屋).
+    /// A047 格子垣 / B045 イチゴ花壇 / D043 ウサギ小屋).
     Good { good: Good, amount: u32 },
     /// A field tile the owner plows when that round starts (A019 手押し鋤 /
     /// B020 鎖状農具).
@@ -1820,6 +1820,22 @@ impl Space {
             _ => None,
         }
     }
+
+    /// True if `self` is an accumulation space (either good accumulation or
+    /// animal accumulation) under the given player count and card-set mode.
+    /// In card-enabled Revised Edition, `MeetingPlace` does not accumulate food.
+    pub fn is_accumulation_space(self, players: usize, cards_enabled: bool) -> bool {
+        if matches!(
+            self,
+            Self::SheepMarket | Self::PigMarket | Self::CattleMarket
+        ) {
+            return true;
+        }
+        if self == Self::MeetingPlace && cards_enabled {
+            return false;
+        }
+        self.accumulation_for(players).is_some()
+    }
 }
 
 /// Layer 0: the single canonical structure of public game state.
@@ -2517,6 +2533,22 @@ impl Game {
             card_definitions: self.card_set.definitions.clone(),
         })
     }
+
+    /// Count how many of `player`'s family members are currently occupying an
+    /// accumulation space in the active work phase (used by `before_bake_bread`
+    /// cards such as B067 手押し台車).
+    pub fn count_player_workers_on_accumulation_spaces(&self, player: usize) -> u32 {
+        let players = self.config.players;
+        let cards_enabled = self.card_set.enabled();
+        self.public
+            .space_occupant_owner
+            .iter()
+            .filter(|(&space, &owner)| {
+                owner == player && space.is_accumulation_space(players, cards_enabled)
+            })
+            .count() as u32
+    }
+
     pub fn state_hash(&self) -> String {
         // Event log is intentionally omitted; this is the full game state, including hidden cards and RNG.
         // LOG_VERSION=5 compatibility: the hash tuple MUST stay identical to the
@@ -2560,7 +2592,7 @@ impl Game {
     /// compatibility): empty ledger uses the 8-element tuple, non-empty ledger
     /// uses the 9-element tuple and any tampering is detected. The round-space
     /// delivery schedule (`Player::round_space_deliveries`, the
-    /// `place_on_round_spaces` cards A019/A044/A047/B020/D043) follows the same
+    /// `place_on_round_spaces` cards A019/A044/A047/B020/B045/D043) follows the same
     /// non-empty pattern: a game where every seat scheduled nothing keeps the
     /// 8-element tuple, and any non-empty schedule adds the per-seat material
     /// so a tampered future-round delivery is rejected on load. `card_uses_game`
@@ -3832,6 +3864,9 @@ impl Game {
             {
                 match resume.step {
                     crate::pending::ChainStep::AfterHarvestBake => crate::registry::EventKind::Bake,
+                    crate::pending::ChainStep::AfterBakeBread => {
+                        crate::registry::EventKind::AfterBakeBread
+                    }
                     crate::pending::ChainStep::AfterClayConstruction => {
                         crate::registry::EventKind::ClayConstruction
                     }
@@ -3998,6 +4033,25 @@ impl Game {
                     }
                 }
             }
+            crate::pending::Continuation::BeforeWork {
+                player,
+                stage,
+                next_owner,
+                next_card_index,
+                completion,
+            } => match self.resume_before_work(
+                player,
+                stage,
+                next_owner,
+                next_card_index,
+                *completion,
+            ) {
+                Err(err) => {
+                    *self = state_snapshot;
+                    return Err(err);
+                }
+                Ok(t) => t,
+            },
             crate::pending::Continuation::PostWork {
                 player,
                 resume,
@@ -4033,17 +4087,6 @@ impl Game {
                     }
                 }
             }
-            crate::pending::Continuation::BeforeWork {
-                player,
-                next_card_index,
-                completion,
-            } => match self.resume_before_work(player, next_card_index, *completion) {
-                Err(err) => {
-                    *self = state_snapshot;
-                    return Err(err);
-                }
-                Ok(t) => t,
-            },
         };
         // The resolution event spans the whole resume, so it is logged last:
         // before == the paused hash the event chain already reached, after ==
@@ -4145,6 +4188,7 @@ impl Game {
             crate::pending::ChainStep::AfterCardPlay,
             crate::pending::ChainStep::AfterMinorFromHand,
             crate::pending::ChainStep::AfterHarvestBake,
+            crate::pending::ChainStep::AfterBakeBread,
             crate::pending::ChainStep::AfterClayConstruction,
             crate::pending::ChainStep::AfterWorker,
         ];
@@ -4309,7 +4353,8 @@ impl Game {
                         return self.commit_second_pause(next, &dec, player, step, &completion);
                     }
                 }
-                crate::pending::ChainStep::AfterHarvestBake => {
+                crate::pending::ChainStep::AfterHarvestBake
+                | crate::pending::ChainStep::AfterBakeBread => {
                     // Only run if this action actually baked bread.
                     if completion.site_manager_baked
                         || is_bake_bread_detail(&completion.action.detail)
@@ -4349,8 +4394,16 @@ impl Game {
                             baked: true,
                             previous_player: None,
                             used_spaces: used_spaces.clone(),
-                            site: crate::registry::EventKind::Bake,
-                            event_kind: crate::registry::EventKind::Bake,
+                            site: if step == crate::pending::ChainStep::AfterBakeBread {
+                                crate::registry::EventKind::AfterBakeBread
+                            } else {
+                                crate::registry::EventKind::Bake
+                            },
+                            event_kind: if step == crate::pending::ChainStep::AfterBakeBread {
+                                crate::registry::EventKind::AfterBakeBread
+                            } else {
+                                crate::registry::EventKind::Bake
+                            },
                             revealed_round_cards: Vec::new(),
                             c066_take_food_instead: false,
                             sow_detail: None,
@@ -5087,6 +5140,29 @@ impl Game {
     ) -> Result<(), String> {
         match (&pending.kind, resolution) {
             (
+                PendingKind::BeforeWorkerExchange {
+                    pay_good,
+                    pay_amount,
+                    gain_good,
+                    gain_amount,
+                    ..
+                },
+                PendingResolution::BeforeWorkerExchange { take },
+            ) => {
+                if !*take {
+                    return Ok(());
+                }
+                let player = &mut self.public.players[pending.player];
+                player.supply.pay(*pay_good, *pay_amount)?;
+                let next_val = player
+                    .supply
+                    .get(*gain_good)
+                    .checked_add(*gain_amount)
+                    .ok_or("resource overflow")?;
+                player.supply.set(*gain_good, next_val);
+                Ok(())
+            }
+            (
                 PendingKind::RoundSpace { round, entries },
                 PendingResolution::RoundSpace { entry, detail },
             ) => {
@@ -5334,6 +5410,90 @@ impl Game {
                                 .checked_add(gain_amount)
                                 .ok_or("resource overflow")?;
                             player.supply.set(gain_good, next);
+                        }
+                    }
+                    Ok(())
+                } else if pending.context.get("type").and_then(|v| v.as_str())
+                    == Some("after_bake_bread_optional_exchange")
+                {
+                    let confirmed = payload
+                        .get("confirmed")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false);
+                    if confirmed {
+                        let cost_good: Good = serde_json::from_value(
+                            pending
+                                .context
+                                .get("cost_good")
+                                .cloned()
+                                .unwrap_or(serde_json::Value::Null),
+                        )
+                        .map_err(|e| format!("invalid cost_good in pending context: {e}"))?;
+                        let cost_amount = pending
+                            .context
+                            .get("cost_amount")
+                            .and_then(|v| v.as_u64())
+                            .unwrap_or(0) as u32;
+                        let gain_good: Good = serde_json::from_value(
+                            pending
+                                .context
+                                .get("gain_good")
+                                .cloned()
+                                .unwrap_or(serde_json::Value::Null),
+                        )
+                        .map_err(|e| format!("invalid gain_good in pending context: {e}"))?;
+                        let gain_amount = pending
+                            .context
+                            .get("gain_amount")
+                            .and_then(|v| v.as_u64())
+                            .unwrap_or(0) as u32;
+                        let bonus_points = pending
+                            .context
+                            .get("bonus_points")
+                            .and_then(|v| v.as_u64())
+                            .unwrap_or(0) as u32;
+                        let pts_i32 = i32::try_from(bonus_points)
+                            .map_err(|_| "bonus points overflow".to_owned())?;
+                        let player = &mut self.public.players[pending.player];
+                        player.supply.pay(cost_good, cost_amount)?;
+                        let next = player
+                            .supply
+                            .get(gain_good)
+                            .checked_add(gain_amount)
+                            .ok_or("resource overflow")?;
+                        player.supply.set(gain_good, next);
+                        player.bonus_points = player
+                            .bonus_points
+                            .checked_add(pts_i32)
+                            .ok_or("bonus points overflow")?;
+                    }
+                    Ok(())
+                } else if matches!(
+                    &pending.kind,
+                    crate::pending::PendingKind::Custom { payload, .. }
+                        if payload.get("type").and_then(|v| v.as_str())
+                            == Some("optional_family_growth_penalty")
+                ) {
+                    let crate::pending::PendingKind::Custom {
+                        payload: pending_payload,
+                        ..
+                    } = &pending.kind
+                    else {
+                        unreachable!()
+                    };
+                    let delta = pending_payload
+                        .get("bonus_point_delta")
+                        .and_then(|v| v.as_i64())
+                        .unwrap_or(-2) as i32;
+                    let confirmed = payload
+                        .get("confirmed")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false);
+                    if confirmed {
+                        let p = &mut self.public.players[pending.player];
+                        if p.family < 5 && usize::from(p.family) < p.rooms() {
+                            p.family += 1;
+                            p.bonus_points += delta;
                         }
                     }
                     Ok(())
