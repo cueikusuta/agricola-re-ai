@@ -5465,6 +5465,14 @@ impl Game {
                             via_minor: false,
                         },
                     )?;
+                    crate::card_events::trigger_wares_salesman_for_building_resources(
+                        &mut self.public.players,
+                        &self.card_set,
+                        crate::card_events::building_resources_converted_to_food_by_improvement(
+                            *improvement,
+                        ),
+                        None,
+                    );
                 }
                 Detail::BuyDetailed {
                     improvement,
@@ -6593,6 +6601,12 @@ pub(crate) fn buy_major_for_on_play(
     } else {
         None
     };
+    crate::card_events::trigger_wares_salesman_for_building_resources(
+        &mut game.public.players,
+        &game.card_set,
+        crate::card_events::building_resources_converted_to_food_by_improvement(item),
+        None,
+    );
     Ok(exchanged)
 }
 

@@ -999,6 +999,21 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             vec![],
             vec![CardEffect::LeaveSingleAnimalForBonus { food: 3, grain: 1 }],
         ),
+        // D092 児童相談員 (Child Ombudsman): from round 5 onward, after any own
+        // worker action, if you have an empty room, you may grow your family at
+        // the cost of -2 bonus points.
+        CardDefinition {
+            use_limit: None,
+            id: "D092".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerOptionalFamilyGrowthForPenalty {
+                min_round: 5,
+                bonus_point_delta: -2,
+            }],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
         // D006 珪化木 (Petrified Wood): cost 0, prereq 2 occupations; exchange up to 3 wood 1-for-1 for stone; pass left.
         card(
             "D006",
@@ -3236,6 +3251,125 @@ mod verified_band_d_tests {
                 "end-game bonus mismatch for {cattle} cattle"
             );
         }
+    }
+
+    #[test]
+    fn d092_child_ombudsman_offers_family_growth_from_round_5_for_minus_2_points() {
+        let mut set = verified_basic_card_set(2).expect("basic card set");
+        for c in verified_band_d_cards() {
+            if c.id == "D092" {
+                set.definitions.push(c);
+            }
+        }
+        let minors: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::MinorImprovement)
+            .map(|c| c.id.clone())
+            .collect();
+        let occs: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation)
+            .map(|c| c.id.clone())
+            .collect();
+        let mut p0_hand = minors[..7].to_vec();
+        p0_hand.extend(occs[..7].to_vec());
+        let mut p1_hand = minors[7..14].to_vec();
+        p1_hand.extend(occs[7..14].to_vec());
+        let mut game = Game::with_cards_and_hands(
+            Config {
+                players: 2,
+                seed: 92,
+                ..Config::default()
+            },
+            set,
+            vec![p0_hand, p1_hand],
+        )
+        .expect("init game");
+        game.public.start_player = 0;
+        game.public.active_player = 0;
+        game.public.round = 5;
+        game.public.players[0].played_cards.push("D092".into());
+        // Add a 3rd room so seat 0 has an empty room (family = 2, rooms = 3).
+        game.public.players[0].farm[1].tile = crate::model::Tile::Room;
+
+        game.apply_with_plans(
+            Action {
+                space: Space::DayLaborer,
+                detail: Detail::None,
+            },
+            None,
+            None,
+            &crate::harvest::SimpleHarvestDetails,
+        )
+        .expect("DayLaborer pauses for D092");
+        assert!(
+            game.pending.is_some(),
+            "D092 should pause with a pending decision"
+        );
+
+        game.resolve_pending_and_resume(crate::pending::PendingResolution::Custom {
+            payload: serde_json::json!({ "confirmed": true }),
+        })
+        .expect("resolve D092 confirmed");
+        assert_eq!(game.public.players[0].family, 3);
+        assert_eq!(game.public.players[0].bonus_points, -2);
+    }
+
+    #[test]
+    fn d092_child_ombudsman_does_not_trigger_before_round_5() {
+        let mut set = verified_basic_card_set(2).expect("basic card set");
+        for c in verified_band_d_cards() {
+            if c.id == "D092" {
+                set.definitions.push(c);
+            }
+        }
+        let minors: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::MinorImprovement)
+            .map(|c| c.id.clone())
+            .collect();
+        let occs: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation)
+            .map(|c| c.id.clone())
+            .collect();
+        let mut p0_hand = minors[..7].to_vec();
+        p0_hand.extend(occs[..7].to_vec());
+        let mut p1_hand = minors[7..14].to_vec();
+        p1_hand.extend(occs[7..14].to_vec());
+        let mut game = Game::with_cards_and_hands(
+            Config {
+                players: 2,
+                seed: 93,
+                ..Config::default()
+            },
+            set,
+            vec![p0_hand, p1_hand],
+        )
+        .expect("init game");
+        game.public.start_player = 0;
+        game.public.active_player = 0;
+        game.public.round = 4;
+        game.public.players[0].played_cards.push("D092".into());
+        game.public.players[0].farm[1].tile = crate::model::Tile::Room;
+
+        game.apply_with_plans(
+            Action {
+                space: Space::DayLaborer,
+                detail: Detail::None,
+            },
+            None,
+            None,
+            &crate::harvest::SimpleHarvestDetails,
+        )
+        .expect("DayLaborer completes without D092 before round 5");
+        assert!(game.pending.is_none());
+        assert_eq!(game.public.players[0].family, 2);
+        assert_eq!(game.public.players[0].bonus_points, 0);
     }
 
     #[test]
