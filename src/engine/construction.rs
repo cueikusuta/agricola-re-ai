@@ -84,8 +84,22 @@ fn construction_charge(
     use crate::field_sow_occ_ops::{resolve_flexible_cost, FlexibleCostSubstitutionRule};
     let mut after = player.supply.clone();
     let Some(set) = selected else {
-        after.pay(material, amount)?;
-        after.pay(Good::Reed, reed_due)?;
+        if player.flexible_cost_substitutions.is_empty() {
+            after.pay(material, amount)?;
+            after.pay(Good::Reed, reed_due)?;
+            return Ok(after);
+        }
+        let costs = BTreeMap::from([(material, amount), (Good::Reed, reed_due)]);
+        let payment = resolve_flexible_cost(
+            &player.supply,
+            &costs,
+            &player.flexible_cost_substitutions,
+            scope,
+        )
+        .ok_or("cannot afford the chosen construction payment")?;
+        for (good, qty) in payment {
+            after.pay(good, qty)?;
+        }
         return Ok(after);
     };
     let allowed = player.played_cards.iter().any(|id| {
@@ -103,15 +117,12 @@ fn construction_charge(
     let mut available = player.supply.clone();
     available.reed = 0;
     let costs = BTreeMap::from([(material, amount), (Good::Reed, reed_due)]);
-    let payment = resolve_flexible_cost(
-        &available,
-        &costs,
-        &FlexibleCostSubstitutionRule::b145_brushwood_collector(),
-        scope,
-    )
-    .ok_or("cannot afford the chosen construction payment")?;
-    for (good, amount) in payment {
-        after.pay(good, amount)?;
+    let mut rules = FlexibleCostSubstitutionRule::b145_brushwood_collector();
+    rules.extend(player.flexible_cost_substitutions.iter().cloned());
+    let payment = resolve_flexible_cost(&available, &costs, &rules, scope)
+        .ok_or("cannot afford the chosen construction payment")?;
+    for (good, qty) in payment {
+        after.pay(good, qty)?;
     }
     Ok(after)
 }
@@ -127,14 +138,33 @@ fn renovation_payment(
         return None;
     }
     let (new, g, extra) = renovation_target_for(p, target_house)?;
-    let material = (p.rooms() as u32)
-        .saturating_sub(if g == Good::Stone {
-            p.stone_cost_discount
-        } else {
-            0
-        })
+    let has_c122 = p.played_cards.iter().any(|id| id == "C122");
+    let has_d121 = p.played_cards.iter().any(|id| id == "D121");
+    let has_d154 = p.played_cards.iter().any(|id| id == "D154");
+    let base_material = if new == House::Clay && has_d121 {
+        1
+    } else {
+        p.rooms() as u32
+    };
+    let card_discount = match g {
+        Good::Clay if has_c122 => 1,
+        Good::Stone if has_d154 => p.stone_cost_discount.saturating_add(2),
+        Good::Stone => p.stone_cost_discount,
+        _ => 0,
+    };
+    let material = base_material
+        .saturating_sub(card_discount)
         .saturating_sub(extra);
-    let reed = renovation_reed_cost(p);
+    let reed = if new == House::Clay && has_d121 {
+        crate::persistent_effects::apply_cost_waivers(
+            p,
+            crate::persistent_effects::CostWaiverScope::Renovation,
+            Good::Reed,
+            1,
+        )
+    } else {
+        renovation_reed_cost(p)
+    };
     let quote = |amount, due| {
         construction_charge(
             p,
@@ -229,13 +259,39 @@ pub(super) fn available_field(p: &Player) -> bool {
 }
 
 pub(super) fn room_build_cost(p: &Player) -> u32 {
+    room_build_cost_for_round(p, None)
+}
+
+pub(super) fn room_build_cost_for_round(p: &Player, round: Option<u8>) -> u32 {
     let normal = p.room_material_cost.unwrap_or(5);
-    if p.house == House::Wood {
-        normal.min(p.wooden_room_cost.unwrap_or(5))
-    } else if p.house == House::Stone {
-        normal.saturating_sub(p.stone_cost_discount + p.stone_room_cost_discount)
-    } else {
-        normal
+    match p.house {
+        House::Wood => {
+            let mut cost = normal.min(p.wooden_room_cost.unwrap_or(5));
+            if p.played_cards.iter().any(|id| id == "C128") {
+                let c128_wood = match round {
+                    Some(1..=5) | None => 5,
+                    Some(6..=7) => 4,
+                    Some(_) => 3,
+                };
+                cost = cost.min(c128_wood);
+            }
+            if p.played_cards.iter().any(|id| id == "C088") {
+                cost = cost.saturating_sub(2);
+            }
+            cost
+        }
+        House::Clay => {
+            let mut cost = if p.played_cards.iter().any(|id| id == "D121") {
+                normal.min(3)
+            } else {
+                normal
+            };
+            if p.played_cards.iter().any(|id| id == "C122") {
+                cost = cost.saturating_sub(2);
+            }
+            cost
+        }
+        House::Stone => normal.saturating_sub(p.stone_cost_discount + p.stone_room_cost_discount),
     }
 }
 
@@ -296,11 +352,20 @@ fn room_charge(
     discount: u32,
     selected: Option<&crate::cards::CardSet>,
 ) -> Result<Supply> {
+    room_charge_for_round(p, discount, selected, None)
+}
+
+fn room_charge_for_round(
+    p: &Player,
+    discount: u32,
+    selected: Option<&crate::cards::CardSet>,
+    round: Option<u8>,
+) -> Result<Supply> {
     construction_charge(
         p,
         room_material(p),
-        room_build_cost(p),
-        crate::persistent_effects::effective_room_reed_cost(p, discount),
+        room_build_cost_for_round(p, round),
+        crate::persistent_effects::effective_room_reed_cost_for_round(p, discount, round),
         crate::field_sow_occ_ops::FlexibleCostScope::RoomBuilding,
         selected,
     )
@@ -464,14 +529,25 @@ pub(super) fn can_build(p: &Player) -> bool {
             && (0..FARM_CELLS).any(|i| stable_site_available(p, i)))
 }
 
+#[allow(dead_code)]
 pub(super) fn build_room(p: &mut Player, i: usize) -> Result<()> {
     build_room_paid(p, i, None)
 }
 
+#[allow(dead_code)]
 pub(super) fn build_room_paid(
     p: &mut Player,
     i: usize,
     selected: Option<&crate::cards::CardSet>,
+) -> Result<()> {
+    build_room_paid_at_round(p, i, selected, None)
+}
+
+pub(super) fn build_room_paid_at_round(
+    p: &mut Player,
+    i: usize,
+    selected: Option<&crate::cards::CardSet>,
+    round: Option<u8>,
 ) -> Result<()> {
     if i >= FARM_CELLS
         || !matches!(p.farm[i].tile, Tile::Empty)
@@ -485,14 +561,19 @@ pub(super) fn build_room_paid(
     if crate::cards::future_site_locked(p, i) {
         return Err("future building site locks this space".into());
     }
-    p.supply = room_charge(p, 0, selected)?;
+    p.supply = room_charge_for_round(p, 0, selected, round)?;
     p.farm[i].tile = Tile::Room;
     take_clay_from_cells(p, &[i]);
     Ok(())
 }
 
 pub(super) fn build_stable(p: &mut Player, i: usize) -> Result<()> {
-    build_stable_with_wood(p, i, 2)
+    let wood = if p.played_cards.iter().any(|id| id == "C088") && p.occupied_stables() >= 2 {
+        1
+    } else {
+        2
+    };
+    build_stable_with_wood(p, i, wood)
 }
 
 /// Build one stable at an explicit wood cost (site legality unchanged). The
@@ -505,7 +586,23 @@ pub(crate) fn build_stable_with_wood(p: &mut Player, i: usize, wood: u32) -> Res
     if crate::cards::future_site_locked(p, i) {
         return Err("future building site locks this space".into());
     }
-    p.supply.pay(Good::Wood, wood)?;
+    if !p.flexible_cost_substitutions.is_empty() && wood > 0 {
+        let costs = BTreeMap::from([(Good::Wood, wood)]);
+        if let Some(payment) = crate::field_sow_occ_ops::resolve_flexible_cost(
+            &p.supply,
+            &costs,
+            &p.flexible_cost_substitutions,
+            crate::field_sow_occ_ops::FlexibleCostScope::StableBuilding,
+        ) {
+            for (good, amount) in payment {
+                p.supply.pay(good, amount)?;
+            }
+        } else {
+            p.supply.pay(Good::Wood, wood)?;
+        }
+    } else {
+        p.supply.pay(Good::Wood, wood)?;
+    }
     p.farm[i].stable = true;
     take_clay_from_cells(p, &[i]);
     Ok(())
