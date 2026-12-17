@@ -76,10 +76,20 @@ fn settle(
         updated.supply.set(good, after);
     } else {
         let animal = purchase.animal().ok_or("unknown livestock purchase")?;
+        if animal == Animal::Sheep && updated.sheep_gained_excluding_breeding == u32::MAX {
+            return Err("sheep acquisition counter would overflow".into());
+        }
         if matches!(
             purchase,
             Purchase::CookSheep | Purchase::CookBoar | Purchase::CookCattle
         ) {
+            let cooking_food = crate::engine::animal_cooking_food(&updated, animal)
+                .ok_or("cannot cook without a cooking improvement")?;
+            updated
+                .supply
+                .food
+                .checked_add(cooking_food)
+                .ok_or("cooking food would overflow")?;
             let mut allocation = crate::engine::AnimalPlan::discard_all(animal, 1);
             allocation.discard = 0;
             allocation.cook = 1;

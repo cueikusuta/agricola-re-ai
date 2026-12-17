@@ -111,7 +111,7 @@
       "snapshot": "before_event",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "At the start of each round, you may pay food equal to your family size to buy 1 good of your choice from the general supply (wood, clay, reed, stone, sheep, wild boar, cattle, grain or vegetable; food is not on the card's list). The purchase is only possible while the supply holds that much food, and a chosen animal can be housed or cooked immediately with a suitable improvement."
+      "notes": "At the start of each round, you may pay food equal to your family size to buy 1 good of your choice from the general supply (the project's existing choices are wood, clay, reed, stone, sheep, wild boar, cattle, grain and vegetable; the printed card says one good). The purchase is only possible while the supply holds that much food, and a chosen animal can be housed or cooked immediately with a suitable improvement."
     }
   ],
   "post_play": {

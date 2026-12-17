@@ -22,6 +22,7 @@ mod baking;
 pub(crate) use baking::bake_bread_max;
 use baking::*;
 mod animals;
+pub(crate) use animals::cook_value as animal_cooking_food;
 pub use animals::place_animals;
 pub(crate) use animals::rearrange_animals;
 use animals::*;
@@ -6638,6 +6639,10 @@ impl Game {
                 }
                 self.public.improvement_market.remove(market_pos);
                 self.public.players[id].improvements.push(imp);
+                grant_animals_after_major_improvement(
+                    &mut self.public.players[id],
+                    &self.card_set.definitions,
+                )?;
                 if imp == Improvement::Well {
                     for delta in 1..=5u8 {
                         let target = self.public.round + delta;
@@ -7373,6 +7378,47 @@ fn buy_improvement_on_space(
         bake_allocated(p, plan)?;
     } else {
         bake_bread(p, instant_bake)?;
+    }
+    grant_animals_after_major_improvement(p, card_defs)
+}
+
+pub(crate) fn animal_plan_with_cooked_overflow(
+    player: &Player,
+    animal: Animal,
+    amount: u32,
+) -> AnimalPlan {
+    let mut plan = crate::card_events::auto_animal_plan(player, animal, amount);
+    // Preserve housed animals; cook only overflow that would be discarded.
+    if plan.discard > 0 && cook_value(player, animal).is_some() {
+        plan.cook = std::mem::take(&mut plan.discard);
+    }
+    plan
+}
+
+pub(crate) fn grant_animals_after_major_improvement(
+    player: &mut Player,
+    definitions: &[crate::cards::CardDefinition],
+) -> Result<()> {
+    for id in player.played_cards.clone() {
+        let Some(card) = definitions.iter().find(|card| card.id == id) else {
+            continue;
+        };
+        for effect in &card.effects {
+            let crate::cards::CardEffect::AfterImprovementGainAnimalIfMajor { animal, amount } =
+                *effect
+            else {
+                continue;
+            };
+            let before = player.animal_count(animal);
+            let plan = animal_plan_with_cooked_overflow(player, animal, amount);
+            place_animals(player, &plan, amount, definitions)?;
+            if player.animal_count(animal) > before {
+                crate::card_events::award_animal_acquisition_bonuses_with_definitions(
+                    definitions,
+                    player,
+                )?;
+            }
+        }
     }
     Ok(())
 }

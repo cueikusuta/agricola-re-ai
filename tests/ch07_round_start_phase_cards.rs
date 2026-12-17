@@ -671,3 +671,31 @@ fn e102_can_use_well_income_and_cook_a_new_animal_without_housing() {
         }
     }
 }
+
+#[test]
+fn e102_hides_a_cooking_option_that_would_overflow_food() {
+    use agricola_re_ai::model::{Animal, Improvement};
+    let mut game = game_2p(42);
+    for hand in &mut game.cards.hands {
+        hand.retain(|id| id != "E102");
+    }
+    own(&mut game, 0, "E102");
+    game.public.players[0].supply.food = u32::MAX;
+    game.public.players[0].pet = Some(Animal::Sheep);
+    game.public.players[0]
+        .improvements
+        .push(Improvement::Hearth4);
+    game.public
+        .improvement_market
+        .retain(|&item| item != Improvement::Hearth4);
+    game.start_round().unwrap();
+    let saved_state = game.state_hash();
+    assert!(game
+        .resolve_pending_and_resume(acquirer_answer(Some("cook_cattle")))
+        .is_err());
+    assert_eq!(game.state_hash(), saved_state);
+    game.resolve_pending_and_resume(acquirer_answer(Some("cook_sheep")))
+        .unwrap();
+    assert_eq!(game.public.players[0].supply.food, u32::MAX);
+    assert_eq!(game.public.players[0].pet, Some(Animal::Sheep));
+}
