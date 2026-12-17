@@ -8,7 +8,7 @@ verification.  It checks that:
 * ``data/bga-card-base-ledger.csv`` keeps all 840 existing card ids and agrees
   with ``docs/card-catalog-ae-preliminary.csv`` on id, name and card type;
 * every per-card spec in ``data/bga-card-specs/`` points at a ledger id and
-  agrees with the base ledger on identity, BGA status, cost and printed points;
+  agrees with the base ledger on identity, play action, BGA status, cost and printed points;
 * every spec's test-case references exist in ``data/bga-card-tests/``;
 * structured ``play.cost_expr`` values match the closed V08 schema and have
   ordered, non-overlapping round bands;
@@ -147,7 +147,7 @@ def load_base() -> tuple[list[dict], list[str]]:
         if row.get("review_status") not in STATUSES:
             errors.append(f"{card_id}: invalid review_status {row.get('review_status')!r}")
         basis = row.get("eligibility_basis", "")
-        if basis not in ("consul_dirigens_rule", "unknown", ""):
+        if basis not in ("consul_dirigens_rule", "printed_card", "unknown", ""):
             errors.append(f"{card_id}: invalid eligibility_basis {basis!r}")
         if basis == "consul_dirigens_rule":
             if row.get("eligibility_source_url") != RULEBOOK:
@@ -166,6 +166,12 @@ def load_base() -> tuple[list[dict], list[str]]:
                 row.get("eligible_4"),
             ) != expected:
                 errors.append(f"{card_id}: eligibility disagrees with the card-number rule")
+        elif basis == "printed_card" and card_id[0] not in DECKS_WITH_RULE:
+            source = row.get("eligibility_source_url", "")
+            if not source.startswith("https://") or any(
+                row.get(f"eligible_{n}") not in ("yes", "no") for n in (2, 3, 4)
+            ):
+                errors.append(f"{card_id}: printed eligibility requires a source and a value for every player count")
         elif card_id[0] in DECKS_WITH_RULE:
             errors.append(f"{card_id}: A-D row has no eligibility basis")
         if row.get("bga_listed") == "yes" and not row.get("source_url", "").startswith(
@@ -284,6 +290,8 @@ def run() -> int:
             if bga["base_2016"] != base_row["base_2016"]:
                 raise ValueError("bga.base_2016 differs from the base ledger")
             play = item["play"]
+            if base_row["action"] != "unknown" and play["action"] != base_row["action"]:
+                raise ValueError("play.action differs from the base ledger")
             cost_expr = play.get("cost_expr")
             if cost_expr is not None:
                 validate_cost_expr_rounds(cost_expr, card_id)
