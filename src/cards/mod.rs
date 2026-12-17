@@ -2066,6 +2066,16 @@ pub enum CardEffect {
     AfterSowGainPerDistinctCropIncludingGrants {
         amount: u32,
     },
+    /// E147 家畜追い立て人 (Livestock Driver): at the start of each harvest,
+    /// gain 1 sheep / 1 wild boar / 1 cattle for 1 / 2 / 3+ fenced stables
+    /// respectively (non-cumulative).
+    HarvestStartGainAnimalByFencedStables,
+    /// B067 手押し台車 (Handcart): before each Bake Bread action, gain `amount`
+    /// of `good` per own family member currently on an accumulation space.
+    BeforeBakeBreadGainPerAccumulationWorker {
+        good: Good,
+        amount: u32,
+    },
     /// B052 成育農場 (Growing Farm): on play, gain good equal to the current round.
     OnPlayGainAmountEqualRound {
         good: Good,
@@ -2955,6 +2965,12 @@ impl CardEffect {
                 "after_renovation_place_on_round_spaces_repeating"
             }
             CardEffect::HarvestFinalBonusExchange { .. } => "harvest_final_bonus_exchange",
+            CardEffect::HarvestStartGainAnimalByFencedStables => {
+                "harvest_start_gain_animal_by_fenced_stables"
+            }
+            CardEffect::BeforeBakeBreadGainPerAccumulationWorker { .. } => {
+                "before_bake_bread_gain_per_accumulation_worker"
+            }
             CardEffect::AfterRoomBuildPlaceOnRoundSpaces { .. } => {
                 "after_room_build_place_on_round_spaces"
             }
@@ -4100,7 +4116,11 @@ impl CardSet {
                         | CardEffect::AfterOtherPlayerWorkerGain { amount, .. }
                         | CardEffect::AfterAnyWorkerWoodlandPairGain { amount, .. }
                         | CardEffect::HarvestStartGainIfFields { amount, .. }
-                        | CardEffect::HarvestStartGain { amount, .. } => *amount,
+                        | CardEffect::HarvestStartGain { amount, .. }
+                        | CardEffect::BeforeBakeBreadGainPerAccumulationWorker { amount, .. } => {
+                            *amount
+                        }
+                        CardEffect::HarvestStartGainAnimalByFencedStables => 1,
                         CardEffect::AfterAnyWorkerGainByCountIfNotActor {
                             base_amount: amount,
                             ..
