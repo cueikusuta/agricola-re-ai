@@ -448,6 +448,7 @@ impl CardRegistryBuilder {
                                 // play-time event.
                                 | crate::cards::CardEffect::OnPlayGainPerMatchingImprovement { .. }
                                 | crate::cards::CardEffect::OnPlayGainIfRound { .. }
+                                | crate::cards::CardEffect::OnPlayGainIfPlayerCount { .. }
                                 | crate::cards::CardEffect::OnPlayGainAmountEqualRound { .. }
                                 | crate::cards::CardEffect::OnPlayGainEachOtherPlayer { .. }
                                 | crate::cards::CardEffect::OnPlayChoiceGain { .. }
@@ -632,6 +633,8 @@ impl CardRegistryBuilder {
                     EventKind::WorkerPlaced
                 }
                 crate::cards::CardEffect::AfterOtherPlayerFifthPersonGain { .. } => EventKind::AfterFamilyGrowth,
+                crate::cards::CardEffect::AfterOtherPlayerRenovationGain { .. } => EventKind::ClayConstruction,
+                crate::cards::CardEffect::BeforeWorkerGainIfAccumulatedWood { .. } => EventKind::WorkerPlaced,
                 crate::cards::CardEffect::AfterAnyWorkerGain { .. }
                 | crate::cards::CardEffect::AfterOtherPlayerWorkerGain { .. }
                 | crate::cards::CardEffect::AfterAnyWorkerWoodlandPairGain { .. }
@@ -985,6 +988,7 @@ impl CardRegistryBuilder {
                                                 // printed amount; choice rows are bounded option
                                                 // lists reported as one unit.
                                                 | crate::cards::CardEffect::BeforeWorkerGainIfRevealedInRounds { amount, .. }
+                                                | crate::cards::CardEffect::BeforeWorkerGainIfAccumulatedWood { food: amount, .. }
                                                 | crate::cards::CardEffect::AfterWorkerGainIfRevealedInRounds { amount, .. }
                                                 | crate::cards::CardEffect::BeforeWorkerGainIfMostRecentRoundCard { amount, .. }
                                                 | crate::cards::CardEffect::AfterWorkerGainIfPreHarvestRevealedCard { amount, .. } => *amount,
@@ -1112,6 +1116,8 @@ impl CardRegistryBuilder {
                         } => *food,
                         crate::cards::CardEffect::AfterWorkerGainAnimal { amount, .. }
                         | crate::cards::CardEffect::OnPlayGainIfRound { amount, .. }
+                        | crate::cards::CardEffect::OnPlayGainIfPlayerCount { amount, .. }
+                        | crate::cards::CardEffect::AfterOtherPlayerRenovationGain { amount, .. }
                         | crate::cards::CardEffect::OnPlayGainEachOtherPlayer { amount, .. }
                         | crate::cards::CardEffect::AfterAnyWorkerGain { amount, .. }
                         | crate::cards::CardEffect::AfterAnyWorkerPigMarketGain { amount, .. }

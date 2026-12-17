@@ -143,6 +143,7 @@ pub(super) fn effect_condition_holds(
     trigger: &PhaseTriggerData,
     ctx: &DispatchContext<'_>,
     card_id: &str,
+    player_count: usize,
 ) -> bool {
     let player = &*ctx.player;
     let previous_accumulations = ctx.previous_accumulations;
@@ -216,11 +217,13 @@ pub(super) fn effect_condition_holds(
         // AfterAnyWorkerGain and AfterAnyWorkerOthersGain are handled in
         // dispatch_after_worker_any_player, not the generic phase scan.
         // Return false here to prevent double-triggering.
+        CardEffect::BeforeWorkerGainIfAccumulatedWood { .. } => false,
         CardEffect::AfterAnyWorkerGain { .. }
         | CardEffect::AfterAnyWorkerPigMarketGain { .. } => false,
         CardEffect::AfterAnyWorkerOthersGain { .. } => false,
         CardEffect::AfterOtherPlayerWorkerGain { .. }
         | CardEffect::AfterOtherPlayerFifthPersonGain { .. }
+        | CardEffect::AfterOtherPlayerRenovationGain { .. }
         | CardEffect::AfterAnyWorkerWoodlandPairGain { .. } => false,
         CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => false,
         // HarvestStartGainIfFields is handled in dispatch_harvest_field via the generic scan.
@@ -462,6 +465,9 @@ pub(super) fn effect_condition_holds(
         }
         CardEffect::OnPlayGainPerCount { .. } => true,
         CardEffect::OnPlayGainAmountEqualRound { .. } => trigger.site == EventKind::CardPlayed,
+        CardEffect::OnPlayGainIfPlayerCount { players, .. } => {
+            trigger.site == EventKind::CardPlayed && usize::from(*players) == player_count
+        }
         CardEffect::OnPlayGainEachOtherPlayer { .. } => false,
         // D007 三つ又の矛: the round table is resolved here, not in the handler,
         // so exactly one table entry (the current round's) is ever triggerable

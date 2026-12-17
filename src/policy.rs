@@ -3,7 +3,6 @@ use crate::decision_budget::{DecisionBudget, DecisionBudgetSpec, DecisionOutcome
 use crate::engine::{Action, AnimalPlan, BakeAllocation, Detail, Plant};
 use crate::harvest::{HarvestDetailPolicy, SimpleHarvestDetails};
 use crate::model::*;
-use crate::pending::{PendingKind, PendingResolution, Transition};
 use rand::{seq::SliceRandom, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 use std::time::Instant;
@@ -329,7 +328,12 @@ fn card_play_detail(
         .card_definitions
         .iter()
         .find(|card| card.id == card_id)?;
-    let player = &obs.public.players[obs.player_id];
+    let payer = crate::engine::placement_payer(
+        &obs.card_definitions,
+        &obs.public.players[obs.player_id],
+        &obs.public,
+    );
+    let player = payer.as_ref();
     if !occupation {
         if let Some(first_payload) = card.effects.iter().find_map(|effect| match effect {
             CardEffect::OnPlayPlaceAlternatingPayloads { first, .. } => Some(*first),
@@ -520,7 +524,12 @@ fn choice_index(
 
 impl DetailPolicy for SimpleDetails {
     fn produce(&self, obs: &Observation, space: Space) -> Option<Action> {
-        let p = &obs.public.players[obs.player_id];
+        let payer = crate::engine::placement_payer(
+            &obs.card_definitions,
+            &obs.public.players[obs.player_id],
+            &obs.public,
+        );
+        let p = payer.as_ref();
         let play_context = crate::cards::CardPlayContext::for_seat(&obs.public, obs.player_id);
         let card_set = crate::cards::CardSet {
             definitions: obs.card_definitions.clone(),
@@ -859,6 +868,7 @@ fn card_priority(
                                 | CardEffect::OnPlayGainEachWithAtLeast { .. }
                                 | CardEffect::OnPlayGainAmountEqualRound { .. }
                                 | CardEffect::OnPlayGainIfRound { .. }
+                                | CardEffect::OnPlayGainIfPlayerCount { .. }
                                 // The single-player projection cannot update the opponents.
                                 | CardEffect::OnPlayGainEachOtherPlayer { .. }
                                 // This projection has no improvement market;
@@ -893,6 +903,9 @@ fn card_priority(
                 | CardEffect::AfterReedBankExchangeReedForVegetable
                 | CardEffect::BeforeFinalHarvestCollectAllBoardGoods
                 | CardEffect::AfterGrainUtilizationPlaceFoodForBonusPoint => 0,
+                CardEffect::BeforeWorkerGainIfAccumulatedWood { food, .. } => {
+                    card_good_value(Good::Food) * i64::from(*food) * horizon
+                }
                 #[cfg(test)]
                 // Test-only probe; never part of a real evaluated pool.
                 CardEffect::PendingProbe { .. } => 0,
@@ -1320,6 +1333,7 @@ fn card_priority(
                                     (gain - cost) * horizon / 4
                                 }
                                 CardEffect::AfterOtherPlayerFifthPersonGain { good, amount } => card_good_value(*good) * i64::from(*amount),
+                                CardEffect::AfterOtherPlayerRenovationGain { good, amount } => card_good_value(*good) * i64::from(*amount) * horizon / 3,
                                 CardEffect::AfterAnyWorkerGain { good, amount, .. }
                                 | CardEffect::AfterAnyWorkerOthersGain { good, amount, .. }
                                 | CardEffect::AfterOtherPlayerWorkerGain { good, amount, .. }
@@ -1830,7 +1844,12 @@ fn preferred_card(
     kind: crate::cards::CardKind,
     fee: u32,
 ) -> Option<(String, i64)> {
-    let player = obs.public.players.get(obs.player_id)?;
+    let payer = crate::engine::placement_payer(
+        &obs.card_definitions,
+        obs.public.players.get(obs.player_id)?,
+        &obs.public,
+    );
+    let player = payer.as_ref();
     let play_context = crate::cards::CardPlayContext::for_seat(&obs.public, obs.player_id);
     let set = crate::cards::CardSet {
         definitions: obs.card_definitions.clone(),
@@ -2124,51 +2143,72 @@ pub fn play_to_end_with_budget(
         )?;
         on_decision(outcome);
         let chosen = action.space;
-        // Use apply_with_plans to support card-effect interrupts (e.g., PlowFields from B091).
-        // Handle Transition::Paused for PlowFields by auto-resolving with the first valid site(s).
-        let mut transition = game
-            .apply_with_plans(action, None, None, harvest_policy)
+        apply_policy_action(game, action, harvest_policy)
             .map_err(|e| format!("policy action {:?} failed: {}", chosen, e))?;
-        loop {
-            match transition {
-                Transition::Completed => break,
-                Transition::Paused(pending) => {
-                    match &pending.kind {
-                        PendingKind::PlowFields {
-                            valid_sites,
-                            amount,
-                            cost,
-                            ..
-                        } => {
-                            // Auto-resolve: pick the first `amount` valid sites, or decline if optional (empty valid_sites or no cost).
-                            // For optional effects with cost, decline if we can't afford the cost.
-                            let site_indices = if valid_sites.len() >= *amount as usize {
-                                valid_sites[..*amount as usize].to_vec()
-                            } else {
-                                vec![]
-                            };
-                            // If there's a cost and we're declining (empty site_indices), that's fine.
-                            // If there's a cost and we have sites, the resolution will handle payment.
-                            transition = game
-                                .resolve_pending_and_resume(PendingResolution::PlowFields { site_indices })
-                                .map_err(|e| format!("resolve PlowFields pending: {}", e))?;
-                        }
-                        other => {
-                            return Err(format!(
-                                "policy encountered unexpected pending decision: {:?}",
-                                other
-                            ));
-                        }
-                    }
-                }
-            }
-        }
     }
     if game.public.finished {
         Ok(())
     } else {
         Err("move limit exceeded".into())
     }
+}
+
+/// C126 is a voluntary exchange, not permission to guess a human's answer.
+/// The simulation policy takes the printed effects in order, retaining the
+/// wood and clay and declining the optional stone. Use the same transactions
+/// as a player so the log contains every choice and can be replayed.
+pub(crate) fn apply_policy_action(
+    game: &mut Game,
+    action: Action,
+    harvest_policy: &dyn HarvestDetailPolicy,
+) -> Result<(), String> {
+    use crate::pending::{PendingKind, PendingResolution, Transition};
+    let actor = game.public.active_player;
+    if action.space != Space::DayLaborer
+        || !game.public.players[actor]
+            .played_cards
+            .iter()
+            .any(|id| id == "C126")
+    {
+        return game.apply_with_harvest_policy(action, harvest_policy);
+    }
+
+    // Commit only if the entire action can be resolved without another
+    // player's input. Interactive and strict one-shot APIs remain unchanged.
+    let mut next = game.clone();
+    let mut step = next.apply_with_plans(action, None, None, harvest_policy)?;
+    for _ in 0..DEFAULT_EVENT_BUDGET {
+        let Transition::Paused(ref decision) = step else {
+            *game = next;
+            return Ok(());
+        };
+        let answer = match &decision.kind {
+            PendingKind::ChooseTriggerOrder { triggers, .. }
+                if decision.player == actor && triggers.iter().any(|(id, _, _)| id == "C126") =>
+            {
+                PendingResolution::ChooseTriggerOrder {
+                    chosen_order: (0..triggers.len()).collect(),
+                }
+            }
+            PendingKind::Custom {
+                source_card,
+                payload,
+            } if decision.player == actor
+                && source_card == "C126"
+                && payload["type"] == "after_worker_optional"
+                && payload["action"] == "optional_exchange" =>
+            {
+                PendingResolution::Custom {
+                    payload: serde_json::json!({ "confirmed": false }),
+                }
+            }
+            _ => decision
+                .headless_default_resolution()
+                .ok_or("policy action needs a player decision")?,
+        };
+        step = next.resolve_pending_and_resume(answer)?;
+    }
+    Err("policy action did not converge".into())
 }
 
 /// Resolve exactly one decision under an optional whole-decision budget.

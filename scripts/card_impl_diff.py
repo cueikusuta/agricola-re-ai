@@ -76,6 +76,7 @@ KIND_EXPRESSIONS = {
 # all listen to a worker placement).
 VARIANT_FAMILIES = (
     ("AfterRenovation", "after_renovation"),
+    ("AfterOtherPlayerRenovation", "after_renovation"),
     ("AfterClayConstruction", "after_clay_construction"),
     ("AfterImprovement", "after_improvement"),
     ("AfterOccupation", "after_occupation"),
@@ -86,6 +87,7 @@ VARIANT_FAMILIES = (
     ("AfterHarvest", "after_harvest"),
     ("AfterSow", "after_sow"),
     ("AfterPlacement", "after_placement"),
+    ("BeforeWorkerGainIfAccumulatedWood", "before_worker_space"),
     ("AfterWorkerSpace", "after_worker_space"),
     ("AfterWorker", "after_worker_space"),
     ("AfterAnyWorker", "after_worker_space"),
