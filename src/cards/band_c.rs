@@ -49,6 +49,39 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 CardEffect::BeforeWorkerGainIfAccumulatedWood { minimum: 8, food: 1 },
             ],
         ),
+        CardDefinition {
+            use_limit: None,
+            id: "C044".to_owned(),
+            kind: minor,
+            cost: vec![(Good::Reed, 1)],
+            points: 1,
+            effects: vec![
+                CardEffect::OnPlayPayAlternativeCost {
+                    options: vec![vec![(Good::Wood, 2)], vec![(Good::Clay, 2)]],
+                },
+                CardEffect::OnPlayPlaceOnRoundSpaces {
+                    targets: crate::cards::RoundSpaceTargets::Offsets((1..=8).collect()),
+                    payloads: vec![crate::model::RoundSpacePayload::Good {
+                        good: Good::Food,
+                        amount: 1,
+                    }],
+                    action: None,
+                    from_supply: false,
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C160 Outrider: grain is usable in the action that grants it.
+        card(
+            "C160",
+            occupation,
+            vec![],
+            vec![
+                CardEffect::Prerequisite { rule: CardRequirement::MinimumPlayers(4) },
+                CardEffect::BeforeWorkerGainIfMostRecentRoundCard { good: Good::Grain, amount: 1 },
+            ],
+        ),
         // C144 葦屋根の改装業者 (Reed Roof Renovator), 3+.
         card(
             "C144",
