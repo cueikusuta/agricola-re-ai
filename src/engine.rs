@@ -2047,12 +2047,14 @@ impl Game {
         }
         for effect in &card.effects {
             if let crate::cards::CardEffect::OnPlayReturnWorkerFromSpace { space } = effect {
-                crate::pass_left_special_ops::apply_e003_return_worker(
-                    &mut self.public.used,
-                    &mut self.public.used_by_player,
-                    &mut self.public.workers_placed,
+                // Returning a person must also release the occupancy count,
+                // first-owner index and active placement record, not just
+                // the used-space sets and the player's worker counter.
+                crate::worker_relocation::retrieve_worker_mid_round(
+                    &mut self.public,
                     player,
                     *space,
+                    crate::worker_relocation::ReturnHomeSpacePolicy::VacateSpace,
                 )?;
             }
         }
