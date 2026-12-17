@@ -72,6 +72,16 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // C160 Outrider: grain is usable in the action that grants it.
+        card(
+            "C160",
+            occupation,
+            vec![],
+            vec![
+                CardEffect::Prerequisite { rule: CardRequirement::MinimumPlayers(4) },
+                CardEffect::BeforeWorkerGainIfMostRecentRoundCard { good: Good::Grain, amount: 1 },
+            ],
+        ),
         // C144 葦屋根の改装業者 (Reed Roof Renovator), 3+.
         card(
             "C144",

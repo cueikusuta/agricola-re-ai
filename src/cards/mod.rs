@@ -2258,11 +2258,20 @@ pub enum CardEffect {
         minimum: u32,
         food: u32,
     },
+    /// Each listed good is charged once per family member, including newborns.
+    PlayCostPerFamilyMember {
+        goods: Vec<(Good, u32)>,
+    },
     /// Schedule deliveries when played by a player already in a non-wood house.
     OnPlayScheduleNonWoodHouse {
         good: Good,
         amount: u32,
         rounds: u8,
+    },
+    /// Once per construction action that adds one or more wooden rooms, by any seat.
+    AfterAnyWoodRoomBuildGain {
+        good: Good,
+        amount: u32,
     },
 }
 
@@ -2641,6 +2650,7 @@ impl CardEffect {
             CardEffect::EndGameBonus { .. } => "end_game_bonus",
             CardEffect::Prerequisite { .. } => "prerequisite",
             CardEffect::AdditionalPlayCostInRounds { .. } => "additional_play_cost_in_rounds",
+            CardEffect::PlayCostPerFamilyMember { .. } => "play_cost_per_family_member",
             CardEffect::OnPlayPlowUpTo { .. } => "on_play_plow_up_to",
             CardEffect::OnPlayGainPerStored { .. } => "on_play_gain_per_stored",
             CardEffect::OnPlayGainIfHouse { .. } => "on_play_gain_if_house",
@@ -2878,6 +2888,7 @@ impl CardEffect {
             CardEffect::OpenAirFarmer => "open_air_farmer",
             CardEffect::OnPlayGainIfRound { .. } => "on_play_gain_if_round",
             CardEffect::OnPlayGainIfPlayerCount { .. } => "on_play_gain_if_player_count",
+            CardEffect::AfterAnyWoodRoomBuildGain { .. } => "after_any_wood_room_build_gain",
             CardEffect::AfterOtherPlayerRenovationGain { .. } => {
                 "after_other_player_renovation_gain"
             }
@@ -4096,6 +4107,12 @@ impl CardSet {
                     .any(|(_, quantity)| *quantity == 0 || *quantity > 30)
                 || card.effects.iter().any(|effect| {
                     let amount = match effect {
+                        CardEffect::PlayCostPerFamilyMember { goods } => {
+                            if goods.is_empty() || goods.iter().any(|(_, n)| *n == 0 || *n > 30) {
+                                return true;
+                            }
+                            1
+                        }
                         CardEffect::AdditionalPlayCostInRounds { rounds, goods } => {
                             if rounds.rounds.is_empty()
                                 || rounds.rounds.iter().any(|r| !(1..=14).contains(r))
@@ -4215,6 +4232,7 @@ impl CardSet {
                         | CardEffect::AfterImprovementPlayedGain { amount, .. }
                         | CardEffect::OnPlayGainIfRound { amount, .. }
                         | CardEffect::OnPlayGainIfPlayerCount { amount, .. }
+                        | CardEffect::AfterAnyWoodRoomBuildGain { amount, .. }
                         | CardEffect::AfterOtherPlayerRenovationGain { amount, .. }
                         | CardEffect::OnPlayGainEachOtherPlayer { amount, .. } => *amount,
                         CardEffect::OnPlayGainAmountEqualRound { .. } => 1,
@@ -5075,13 +5093,16 @@ pub(crate) fn card_costs(
         *total = total.checked_add(u64::from(amount))?;
     }
     for effect in &card.effects {
-        if let CardEffect::AdditionalPlayCostInRounds { rounds, goods } = effect {
-            if rounds.matches(round?) {
-                for &(good, amount) in goods {
-                    let total = amounts.entry(good).or_default();
-                    *total = total.checked_add(u64::from(amount))?;
-                }
+        let (goods, multiplier) = match effect {
+            CardEffect::AdditionalPlayCostInRounds { rounds, goods } if rounds.matches(round?) => {
+                (goods, 1)
             }
+            CardEffect::PlayCostPerFamilyMember { goods } => (goods, u64::from(player.family)),
+            _ => continue,
+        };
+        for &(good, amount) in goods {
+            let total = amounts.entry(good).or_default();
+            *total = total.checked_add(u64::from(amount).checked_mul(multiplier)?)?;
         }
     }
     if card.kind == CardKind::MinorImprovement {
