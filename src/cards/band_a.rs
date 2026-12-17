@@ -3594,8 +3594,12 @@ mod verified_band_a_tests {
             sheep_at_pause
         );
         assert_eq!(
-            game.public.accumulations.get(&Space::Forest).copied(),
-            Some(forest_acc_at_pause),
+            game.public
+                .accumulations
+                .get(&Space::Forest)
+                .copied()
+                .unwrap_or(0),
+            forest_acc_at_pause,
             "a decline returns no wood to the space"
         );
 
