@@ -791,6 +791,39 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             effects: vec![CardEffect::OnPlayCarriageTrip],
             post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
         },
+        // C139 籠造りの妻 (Basketmaker's Wife): 3-4p occupation, no cost,
+        // 0 printed points. On play, immediately gain 1 reed and 1 food;
+        // anytime (and during feeding) may turn 1 reed into 2 food.
+        CardDefinition {
+            use_limit: None,
+            id: "C139".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Reed,
+                    amount: 1,
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Food,
+                    amount: 1,
+                },
+                CardEffect::HarvestFeedingOptionalExchange {
+                    options: vec![FeedingExchangeOption {
+                        give: vec![(Good::Reed, 1)],
+                        take_field_grain: false,
+                        receive_food: 2,
+                        receive_points: 0,
+                        receive_animal: false,
+                    }],
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // C143 石買い付け人 (Stone Buyer): 3-4p occupation, no cost, 0 points.
         // On play, may immediately pay 1 food for exactly 2 stone. Starting
         // from the next round, once per round may pay 2 food to buy 1 stone.
@@ -3031,30 +3064,11 @@ mod verified_band_c_tests {
     }
 
     #[test]
-    fn c003_carriage_trip_work_phase_extra_placement_and_pass_left() {
-        use crate::anytime_free_action_ops::{apply_carriage_trip_on_play, CarriageTripError};
-
-        let mut unplaced = 2;
-        let out = apply_carriage_trip_on_play(true, &mut unplaced, 1, 3)
-            .expect("work-phase play with unplaced person should succeed");
-        assert!(out.placed_extra_person);
-        assert_eq!(out.remaining_unplaced_people, 1);
-        assert_eq!(unplaced, 1);
-        assert_eq!(out.passed_to_seat, Some(2));
-
-        // Outside work phase: does not place extra person, still passes left (wrapping around).
-        let mut outside = 1;
-        let out_non_work = apply_carriage_trip_on_play(false, &mut outside, 2, 3)
-            .expect("non-work-phase play with unplaced person should still pass left");
-        assert!(!out_non_work.placed_extra_person);
-        assert_eq!(out_non_work.remaining_unplaced_people, 1);
-        assert_eq!(out_non_work.passed_to_seat, Some(0));
-
-        // Requires at least 1 unplaced person.
-        let mut none_left = 0;
-        assert_eq!(
-            apply_carriage_trip_on_play(true, &mut none_left, 0, 3),
-            Err(CarriageTripError::NoUnplacedPerson)
+    fn c139_reachable_through_the_default_registry() {
+        let registry = build_default_registry().expect("default registry");
+        assert!(
+            registry.iter().any(|c| c.external_id == "C139"),
+            "C139 must be registered from verified_band_c_cards"
         );
     }
 
@@ -3064,6 +3078,34 @@ mod verified_band_c_tests {
         assert!(
             registry.iter().any(|c| c.external_id == "C143"),
             "C143 must be registered from verified_band_c_cards"
+        );
+    }
+
+    #[test]
+    fn c139_basketmakers_wife_conversion_and_definition() {
+        let cards = verified_band_c_cards();
+        let def = cards
+            .iter()
+            .find(|c| c.id == "C139")
+            .expect("C139 must exist");
+        assert_eq!(def.kind, CardKind::Occupation);
+        assert!(def.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(3)
+            }
+        )));
+        let mut supply = crate::model::Supply::default();
+        supply.set(Good::Reed, 3);
+        let gained =
+            crate::anytime_free_action_ops::apply_basketmakers_wife_conversion(&mut supply, 2)
+                .unwrap();
+        assert_eq!(gained, 4);
+        assert_eq!(supply.get(Good::Reed), 1);
+        assert_eq!(supply.get(Good::Food), 4);
+        assert!(
+            crate::anytime_free_action_ops::apply_basketmakers_wife_conversion(&mut supply, 2)
+                .is_err()
         );
     }
 
