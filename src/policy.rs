@@ -328,7 +328,12 @@ fn card_play_detail(
         .card_definitions
         .iter()
         .find(|card| card.id == card_id)?;
-    let player = &obs.public.players[obs.player_id];
+    let payer = crate::engine::placement_payer(
+        &obs.card_definitions,
+        &obs.public.players[obs.player_id],
+        &obs.public,
+    );
+    let player = payer.as_ref();
     if !occupation {
         if let Some(first_payload) = card.effects.iter().find_map(|effect| match effect {
             CardEffect::OnPlayPlaceAlternatingPayloads { first, .. } => Some(*first),
@@ -519,7 +524,12 @@ fn choice_index(
 
 impl DetailPolicy for SimpleDetails {
     fn produce(&self, obs: &Observation, space: Space) -> Option<Action> {
-        let p = &obs.public.players[obs.player_id];
+        let payer = crate::engine::placement_payer(
+            &obs.card_definitions,
+            &obs.public.players[obs.player_id],
+            &obs.public,
+        );
+        let p = payer.as_ref();
         let play_context = crate::cards::CardPlayContext::for_seat(&obs.public, obs.player_id);
         let card_set = crate::cards::CardSet {
             definitions: obs.card_definitions.clone(),
@@ -893,6 +903,9 @@ fn card_priority(
                 | CardEffect::AfterReedBankExchangeReedForVegetable
                 | CardEffect::BeforeFinalHarvestCollectAllBoardGoods
                 | CardEffect::AfterGrainUtilizationPlaceFoodForBonusPoint => 0,
+                CardEffect::BeforeWorkerGainIfAccumulatedWood { food, .. } => {
+                    card_good_value(Good::Food) * i64::from(*food) * horizon
+                }
                 #[cfg(test)]
                 // Test-only probe; never part of a real evaluated pool.
                 CardEffect::PendingProbe { .. } => 0,
@@ -1835,7 +1848,12 @@ fn preferred_card(
     kind: crate::cards::CardKind,
     fee: u32,
 ) -> Option<(String, i64)> {
-    let player = obs.public.players.get(obs.player_id)?;
+    let payer = crate::engine::placement_payer(
+        &obs.card_definitions,
+        obs.public.players.get(obs.player_id)?,
+        &obs.public,
+    );
+    let player = payer.as_ref();
     let play_context = crate::cards::CardPlayContext::for_seat(&obs.public, obs.player_id);
     let set = crate::cards::CardSet {
         definitions: obs.card_definitions.clone(),

@@ -217,6 +217,7 @@ pub(super) fn effect_condition_holds(
         // AfterAnyWorkerGain and AfterAnyWorkerOthersGain are handled in
         // dispatch_after_worker_any_player, not the generic phase scan.
         // Return false here to prevent double-triggering.
+        CardEffect::BeforeWorkerGainIfAccumulatedWood { .. } => false,
         CardEffect::AfterAnyWorkerGain { .. }
         | CardEffect::AfterAnyWorkerPigMarketGain { .. } => false,
         CardEffect::AfterAnyWorkerOthersGain { .. } => false,

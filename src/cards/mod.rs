@@ -2213,6 +2213,11 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// C158: receive food before placement if enough timber is on the action board.
+    BeforeWorkerGainIfAccumulatedWood {
+        minimum: u32,
+        food: u32,
+    },
 }
 
 /// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
@@ -2881,6 +2886,9 @@ impl CardEffect {
             }
             CardEffect::StartRoundCollectOwnRoundSpace => "start_round_collect_own_round_space",
             CardEffect::AfterWorkerSpaceBuildRooms { .. } => "after_worker_space_build_rooms",
+            CardEffect::BeforeWorkerGainIfAccumulatedWood { .. } => {
+                "before_worker_gain_if_accumulated_wood"
+            }
             CardEffect::BeforeWorkerGainIfRevealedInRounds { .. } => {
                 "before_worker_gain_if_revealed_in_rounds"
             }
@@ -4134,6 +4142,7 @@ impl CardSet {
                             *food_amount
                         }
                         CardEffect::BeforeWorkerGainIfRevealedInRounds { amount, .. }
+                        | CardEffect::BeforeWorkerGainIfAccumulatedWood { food: amount, .. }
                         | CardEffect::AfterWorkerGainIfRevealedInRounds { amount, .. }
                         | CardEffect::BeforeWorkerGainIfMostRecentRoundCard { amount, .. }
                         | CardEffect::AfterWorkerGainIfPreHarvestRevealedCard { amount, .. } => {
