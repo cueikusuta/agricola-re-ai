@@ -144,7 +144,10 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // instantaneous at play time — Before phase.
         CardEffect::OnPlayBuildStable { .. } => TriggerPhase::Before,
         // The Fireplace purchase waits for the post-play continuation.
-        CardEffect::OnPlayBuildFireplace | CardEffect::OnPlaySiteManagerPurchase | CardEffect::OnPlayFurrows => TriggerPhase::After,
+        CardEffect::OnPlayBuildFireplace
+        | CardEffect::OnPlaySiteManagerPurchase
+        | CardEffect::OnPlayFurrows
+        | CardEffect::OnPlayCarriageTrip => TriggerPhase::After,
         CardEffect::OnPlayRenovate { .. } => TriggerPhase::Before,
         // B-deck on-play chapter 1 (B002/B003/B005/B008/B009) — Before phase.
         // The hand-dependent ones (B003/B005) resolve deterministically from
@@ -177,6 +180,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         | CardEffect::AfterWorkerChoiceGain { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerGainIfUsed { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed { .. } => TriggerPhase::After,
+        CardEffect::AfterWorkerGainPerNewAnimal { .. } => TriggerPhase::After,
+        CardEffect::AfterWorkerSpaceIfOtherSpaceAccumulationGain { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerGainAnimal { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerSpendPlowField { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerScheduleFood { .. } => TriggerPhase::After,
@@ -305,7 +310,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // time (Before phase, resolved by dispatch_play); the round-start
         // collection is the sibling variant below.
         CardEffect::OnPlayPlaceOnRoundSpaces { .. }
-        | CardEffect::OnPlayPlaceAlternatingPayloads { .. } => TriggerPhase::Before,
+        | CardEffect::OnPlayPlaceAlternatingPayloads { .. }
+        | CardEffect::OnPlayPlaceFoodOnChosenFutureRound => TriggerPhase::Before,
         CardEffect::StartRoundCollectOwnRoundSpace => TriggerPhase::After,
         // A120 レンガ大工 / D111 内装業者: renovation-triggered placement — After phase, on
         // the same ClayConstruction site as the D081/B016 follow-ups.
@@ -414,6 +420,10 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
 CardEffect::Anytime(_) => TriggerPhase::After,
         CardEffect::OnPlayGainBySpace { .. } => TriggerPhase::Before,
         CardEffect::HarvestStartBuyAnimalPerPasture { .. } => TriggerPhase::After,
+        CardEffect::AfterClaySpacePlaceClayToPlow
+        | CardEffect::AfterReedBankExchangeReedForVegetable
+        | CardEffect::BeforeFinalHarvestCollectAllBoardGoods
+        | CardEffect::AfterGrainUtilizationPlaceFoodForBonusPoint => TriggerPhase::After,
         CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse { .. } => TriggerPhase::After,
         CardEffect::HarvestFieldOptionalAddCrop { .. }
         | CardEffect::HarvestFieldBonusExchange { .. } => TriggerPhase::Interrupt,
@@ -423,6 +433,8 @@ CardEffect::Anytime(_) => TriggerPhase::After,
         CardEffect::StableFertilizerExtraHarvest => TriggerPhase::Interrupt,
         CardEffect::SowYieldDelta { .. } => TriggerPhase::Before,
         CardEffect::HarvestFinalBonusExchange { .. } => TriggerPhase::Before,
+        CardEffect::AfterWorkerOptionalMultiExchange { .. }
+        | CardEffect::AfterWorkerOptionalPayForFoodPerPersonAndGood { .. } => TriggerPhase::After,
         CardEffect::AfterOccupationPlayOptionalPayForFoodPerOccupation { .. } => {
             TriggerPhase::After
         }
@@ -1427,6 +1439,9 @@ fn handle_prerequisite(
     let p = &mut ctx.player;
     let ok = match rule {
         crate::cards::CardRequirement::MinimumFences(min) => p.fences.len() >= usize::from(*min),
+        crate::cards::CardRequirement::HasCookingImprovement => {
+            crate::vocab_ext_ops::has_cooking_improvement(p)
+        }
         crate::cards::CardRequirement::MinimumOccupations(min) => {
             let occ_count = p
                 .played_cards
@@ -1530,6 +1545,21 @@ fn handle_prerequisite(
             .farm
             .iter()
             .all(|cell| !matches!(cell.tile, Tile::Empty) || cell.stable),
+        crate::cards::CardRequirement::ExactCropFields { crop, number } => {
+            p.farm
+                .iter()
+                .filter(|cell| {
+                    matches!(
+                        cell.tile,
+                        crate::model::Tile::Field {
+                            crop: Some(found),
+                            ..
+                        } if found == *crop
+                    )
+                })
+                .count()
+                == usize::from(*number)
+        }
     };
 
     if !ok {
@@ -1621,7 +1651,8 @@ fn handle_passive(
         | crate::cards::PassiveRule::BeforeImprovementCostGain { .. }
         | crate::cards::PassiveRule::ForbidOccupationPlay
         | crate::cards::PassiveRule::ConstructionReedForWood
-        | crate::cards::PassiveRule::HardworkingManPersonalSpace => {}
+        | crate::cards::PassiveRule::SpecialFoodFirstAccumulationLivestock => {}
+        crate::cards::PassiveRule::HardworkingManPersonalSpace => {}
         // D081 屋根梯子: each renovation pays `n` less reed. The engine's
         // renovation gate and payment consult the accumulated field.
         crate::cards::PassiveRule::RenovationReedDiscount(n) => p.renovation_reed_discount += n,

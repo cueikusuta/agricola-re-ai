@@ -1194,6 +1194,24 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// C052 猟師の帽子 (Huntsman's Hat): after using an action space in `spaces`,
+    /// gain `amount` of `good` for each newly gained `animal` compared to `previous_player`.
+    AfterWorkerGainPerNewAnimal {
+        spaces: Vec<Space>,
+        animal: Animal,
+        good: Good,
+        amount: u32,
+    },
+    /// D110 養魚家 (Fish Farmer): after using `space`, if `inspected_space` has
+    /// accumulated goods within `[min_accumulated, max_accumulated]`, gain `amount` of `good`.
+    AfterWorkerSpaceIfOtherSpaceAccumulationGain {
+        space: Space,
+        inspected_space: Space,
+        min_accumulated: Option<u32>,
+        max_accumulated: Option<u32>,
+        good: Good,
+        amount: u32,
+    },
     /// Reusable `after_renovation` + `predicate: round_in` (+ optional
     /// `house_is` and `once_per_game`) effect (e.g., B134 名家録の編纂者 /
     /// Housebook Master). Fires when the owner completes a renovation in a
@@ -1843,6 +1861,18 @@ pub enum CardEffect {
     AfterWorkerRoundGatedGain {
         rule: crate::vocab_ext_ops::RoundGatedGainRule,
     },
+    /// D019 粉砕鋤 (Crusher Plow): after using a clay accumulation space,
+    /// optionally pay 1 clay (placed onto that space) to plow 1 field.
+    AfterClaySpacePlaceClayToPlow,
+    /// D068 小さなかご (Small Basket): after using ReedBank, optionally pay
+    /// 1 reed for 1 vegetable; in 4+ player games, place the paid reed onto ReedBank.
+    AfterReedBankExchangeReedForVegetable,
+    /// D098 交渉使節 (Negotiating Envoy): immediately before the final harvest
+    /// (round 14), collect all goods currently on the game board.
+    BeforeFinalHarvestCollectAllBoardGoods,
+    /// D101 菓子職人 (Confectioner): after using GrainUtilization, optionally
+    /// pay 1 food (placed onto GrainUtilization) to gain 1 bonus point.
+    AfterGrainUtilizationPlaceFoodForBonusPoint,
     /// C108 居候 (Layabout): on play, arm a one-shot skip of the player's next
     /// harvest (field, feeding, and breeding phases).
     SkipNextHarvest,
@@ -1893,11 +1923,23 @@ pub enum CardEffect {
     /// (printed: 0). Fired from `dispatch_play`'s occupation-play scan using
     /// the existing `engine::free_stable_site_candidates` /
     /// `engine::build_free_stable` foundation. Appended at the enum tail so
-    /// existing serde variants and saved-game bytes are unchanged.
+    /// existing serde variants, saved-game bytes and `CardSet::content_hash` stay byte-identical.
     AfterOccupationBuildStableAtCounts {
         counts: Vec<u8>,
         wood_cost: u32,
     },
+    /// E139 ウサギ飼い (Bunny Breeder): on play, choose a single future round
+    /// space (`current_round < target_round <= 14`) and place
+    /// `(target_round - current_round)` food on it; gain that food at the
+    /// start of that round. The amount depends on the chosen round, so the
+    /// action layer converts this metadata into
+    /// [`CardEffect::OnPlayPlaceOnRoundSpaces`] (payload amount = chosen
+    /// offset) before dispatch via `Detail::PlayOccupationWithRoundSpaces`,
+    /// mirroring `OnPlayPlaceAlternatingPayloads`. Round-start collection is
+    /// the sibling `StartRoundCollectOwnRoundSpace`.
+    /// Appended at the enum tail so existing serde variants, saved-game bytes,
+    /// and `CardSet::content_hash` stay byte-identical.
+    OnPlayPlaceFoodOnChosenFutureRound,
     /// A111 Wall Builder: after building at least one room, place `amount` of
     /// `good` on each of the next `rounds` round spaces (stacking across events).
     AfterRoomBuildPlaceOnRoundSpaces {
@@ -1959,6 +2001,9 @@ pub enum CardEffect {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         sites: Option<Vec<usize>>,
     },
+    /// C003 馬車旅行 (Carriage Trip): when played during the work phase with at least 1 unplaced
+    /// person, immediately place another unplaced person before passing this card to the left.
+    OnPlayCarriageTrip,
     /// D095: mandatory immediate major purchase when payable, with each
     /// building material replaceable by one food once for this purchase.
     OnPlaySiteManagerPurchase,
@@ -2043,6 +2088,25 @@ pub enum CardEffect {
     AfterOtherPlayerFifthPersonGain {
         good: Good,
         amount: u32,
+    },
+    /// C082 General Store: after using `space`, optionally pay `give_amount`
+    /// of `give` to gain every `(good, amount)` in `gains`.
+    AfterWorkerOptionalMultiExchange {
+        space: Space,
+        give: Good,
+        give_amount: u32,
+        gains: Vec<(Good, u32)>,
+    },
+    /// A138 Harpooner: after using `space`, optionally pay `give_amount` of
+    /// `give` to gain `food_per_person` food per family member plus
+    /// `bonus_amount` of `bonus_good`.
+    AfterWorkerOptionalPayForFoodPerPersonAndGood {
+        space: Space,
+        give: Good,
+        give_amount: u32,
+        food_per_person: u32,
+        bonus_good: Good,
+        bonus_amount: u32,
     },
     /// B109 Paper Maker: whenever you play another occupation, optionally pay
     /// `give_amount` of `give` to gain `food_per_occupation` food per
@@ -2455,6 +2519,10 @@ impl CardEffect {
             CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed { .. } => {
                 "after_worker_gain_if_same_good_accumulation_used"
             }
+            CardEffect::AfterWorkerGainPerNewAnimal { .. } => "after_worker_gain_per_new_animal",
+            CardEffect::AfterWorkerSpaceIfOtherSpaceAccumulationGain { .. } => {
+                "after_worker_space_if_other_space_accumulation_gain"
+            }
             CardEffect::Passive { .. } => "passive",
             CardEffect::AfterClayConstructionGain { .. } => "after_clay_construction_gain",
             CardEffect::AfterRoomBuildGain { .. } => "after_room_build_gain",
@@ -2624,6 +2692,7 @@ impl CardEffect {
             CardEffect::OnPlayBuildFireplace => "on_play_build_fireplace",
             CardEffect::OnPlaySiteManagerPurchase => "on_play_site_manager_purchase",
             CardEffect::OnPlayFurrows => "on_play_furrows",
+            CardEffect::OnPlayCarriageTrip => "on_play_carriage_trip",
             CardEffect::OnPlayRenovate { .. } => "on_play_renovate",
             CardEffect::AfterWorkerGainIfOwnsAnimal { .. } => "after_worker_gain_if_owns_animal",
             CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => {
@@ -2720,6 +2789,16 @@ impl CardEffect {
                 "after_worker_gain_if_revealed_in_rounds"
             }
             CardEffect::AfterWorkerRoundGatedGain { .. } => "after_worker_round_gated_gain",
+            CardEffect::AfterClaySpacePlaceClayToPlow => "after_clay_space_place_clay_to_plow",
+            CardEffect::AfterReedBankExchangeReedForVegetable => {
+                "after_reed_bank_exchange_reed_for_vegetable"
+            }
+            CardEffect::BeforeFinalHarvestCollectAllBoardGoods => {
+                "before_final_harvest_collect_all_board_goods"
+            }
+            CardEffect::AfterGrainUtilizationPlaceFoodForBonusPoint => {
+                "after_grain_utilization_place_food_for_bonus_point"
+            }
             CardEffect::OnPlayFirstOccupationImprovementBonus => {
                 "on_play_first_occupation_improvement_bonus"
             }
@@ -2858,12 +2937,21 @@ impl CardEffect {
             CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { .. } => {
                 "after_worker_space_place_on_round_spaces"
             }
+            CardEffect::AfterWorkerOptionalMultiExchange { .. } => {
+                "after_worker_optional_multi_exchange"
+            }
+            CardEffect::AfterWorkerOptionalPayForFoodPerPersonAndGood { .. } => {
+                "after_worker_optional_pay_for_food_per_person_and_good"
+            }
             CardEffect::AfterOccupationPlayOptionalPayForFoodPerOccupation { .. } => {
                 "after_occupation_play_optional_pay_for_food_per_occupation"
             }
             // A095 釣り師: a granted "Major or Minor Improvement" action.
             CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction { .. } => {
                 "after_worker_accumulation_at_most_grant_improvement_action"
+            }
+            CardEffect::OnPlayPlaceFoodOnChosenFutureRound => {
+                "on_play_place_food_on_chosen_future_round"
             }
         }
     }
@@ -3122,6 +3210,9 @@ pub enum PassiveRule {
         good: Good,
         amount: u32,
     },
+    /// B034 特別な餌 (Special Food): first time all livestock gained from an accumulation space
+    /// are accommodated on the farm, gain bonus points equal to the number of those animals.
+    SpecialFoodFirstAccumulationLivestock,
     /// D127 稼ぎ頭 (Hardworking Man): owner-only personal action space usable when every other
     /// player has strictly more rooms; grants Day Laborer (+2 food, no Day Laborer combos),
     /// optional Build Room, and optional Major Improvement.
@@ -3465,6 +3556,16 @@ pub enum CardRequirement {
     MinimumUnusedFarmSpaces(u8),
     /// B052 成育農場 (Growing Farm): pasture spaces >= completed rounds (round - 1).
     PastureCountAtLeastCompletedRounds,
+    /// C052 猟師の帽子: player must own a cooking improvement (Fireplace or Cooking Hearth).
+    HasCookingImprovement,
+    /// A030 パン焼き天板 (Baking Sheet): `grain_field_count = 0` — the owner
+    /// must have exactly `number` fields planted with `crop` (`0` grain fields).
+    /// Appended at the enum tail so existing variants' serialized representation
+    /// is unaffected.
+    ExactCropFields {
+        crop: Crop,
+        number: u8,
+    },
 }
 
 /// How a card-triggered `operation: renovate` pays for the renovation.
@@ -3816,6 +3917,8 @@ impl CardSet {
                         | CardEffect::OnPlayGainPerOtherOccupationIfFirstOwn { .. }
                         | CardEffect::HarvestFieldBonusExchange { .. }
                         | CardEffect::HarvestFinalBonusExchange { .. }
+                        | CardEffect::AfterWorkerOptionalMultiExchange { .. }
+                        | CardEffect::AfterWorkerOptionalPayForFoodPerPersonAndGood { .. }
                         | CardEffect::AfterOccupationPlayOptionalPayForFoodPerOccupation {
                             ..
                         }
@@ -3844,7 +3947,11 @@ impl CardSet {
                         // report the printed single unit for the sanity check.
                         CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard { .. }
                         | CardEffect::AfterWorkerRoundGatedGain { .. }
-                        | CardEffect::AfterWorkerChoiceGain { .. } => 1,
+                        | CardEffect::AfterWorkerChoiceGain { .. }
+                        | CardEffect::AfterClaySpacePlaceClayToPlow
+                        | CardEffect::AfterReedBankExchangeReedForVegetable
+                        | CardEffect::BeforeFinalHarvestCollectAllBoardGoods
+                        | CardEffect::AfterGrainUtilizationPlaceFoodForBonusPoint => 1,
                         #[cfg(test)]
                         CardEffect::PendingProbe { .. } => 1,
                         CardEffect::OnPlayGainPerStored { amount, .. }
@@ -3910,6 +4017,7 @@ impl CardSet {
                         CardEffect::OnPlayBuildFireplace
                         | CardEffect::OnPlaySiteManagerPurchase
                         | CardEffect::OnPlayFurrows
+                        | CardEffect::OnPlayCarriageTrip
                         | CardEffect::OnPlayRenovate { .. } => 1,
                         CardEffect::OnPlayGainEachWithAtLeast { amount, .. } => *amount,
                         // A006 納屋: every matching pair grants one unit, so
@@ -4049,6 +4157,9 @@ impl CardSet {
                             })
                             .max()
                             .unwrap_or(1),
+                        // E139: the placed food amount is the chosen round
+                        // offset, at most 13 (round 1 -> round 14).
+                        CardEffect::OnPlayPlaceFoodOnChosenFutureRound => 13,
                         CardEffect::StartRoundCollectOwnRoundSpace => 1,
                         CardEffect::AfterRenovationInRounds { goods, points, .. }
                         | CardEffect::OnPlayGainInRounds { goods, points, .. }
@@ -4079,6 +4190,10 @@ impl CardSet {
                         CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 1,
                         CardEffect::AfterWorkerSpaceImprovementAction { .. }
                         | CardEffect::AfterWorkerSpaceBakeBread { .. } => 1,
+                        CardEffect::AfterWorkerGainPerNewAnimal { amount, .. }
+                        | CardEffect::AfterWorkerSpaceIfOtherSpaceAccumulationGain {
+                            amount, ..
+                        } => *amount,
                         // A095 釣り師: the granted action grants no good by
                         // itself, so the resource-amount sanity check has
                         // nothing to measure and reports the neutral unit.
@@ -5464,6 +5579,25 @@ fn prerequisites_met_in_context(
                 .farm
                 .iter()
                 .all(|cell| !matches!(cell.tile, Tile::Empty) || cell.stable),
+            CardRequirement::HasCookingImprovement => {
+                crate::vocab_ext_ops::has_cooking_improvement(player)
+            }
+            CardRequirement::ExactCropFields { crop, number } => {
+                player
+                    .farm
+                    .iter()
+                    .filter(|cell| {
+                        matches!(
+                            cell.tile,
+                            Tile::Field {
+                                crop: Some(found),
+                                ..
+                            } if found == *crop
+                        )
+                    })
+                    .count()
+                    == usize::from(*number)
+            }
         }
     })
 }
@@ -5997,7 +6131,8 @@ pub(crate) fn apply_on_play_effects_at_round(
                 | PassiveRule::BeforeImprovementCostGain { .. }
                 | PassiveRule::ForbidOccupationPlay
                 | PassiveRule::ConstructionReedForWood
-                | PassiveRule::HardworkingManPersonalSpace => {}
+                | PassiveRule::SpecialFoodFirstAccumulationLivestock => {}
+                PassiveRule::HardworkingManPersonalSpace => {}
                 PassiveRule::FirstRenovationStoneDiscount {
                     min_wooden_rooms,
                     discount,

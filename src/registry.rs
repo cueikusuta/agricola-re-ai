@@ -444,7 +444,8 @@ impl CardRegistryBuilder {
                                 | crate::cards::CardEffect::OnPlayPlaceOnRoundSpaces { .. }
                                 | crate::cards::CardEffect::OnPlayPlaceAlternatingPayloads {
                                     ..
-                                } => {
+                                }
+                                | crate::cards::CardEffect::OnPlayPlaceFoodOnChosenFutureRound => {
                                     EventKind::CardPlayed
                                 }
                                 crate::cards::CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => {
@@ -551,7 +552,9 @@ impl CardRegistryBuilder {
                 }
                 crate::cards::CardEffect::AfterHarvestBakeGain { .. } => EventKind::Bake,
                 crate::cards::CardEffect::AfterWorkerGainIfUsed { .. }
-                | crate::cards::CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed { .. } => {
+                | crate::cards::CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed { .. }
+                | crate::cards::CardEffect::AfterWorkerGainPerNewAnimal { .. }
+                | crate::cards::CardEffect::AfterWorkerSpaceIfOtherSpaceAccumulationGain { .. } => {
                     EventKind::WorkerPlaced
                 }
                 crate::cards::CardEffect::OnPlayGainAnimal { .. } => EventKind::CardPlayed,
@@ -564,6 +567,7 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::OnPlayBuildFireplace
                 | crate::cards::CardEffect::OnPlaySiteManagerPurchase
                 | crate::cards::CardEffect::OnPlayFurrows
+                | crate::cards::CardEffect::OnPlayCarriageTrip
                 | crate::cards::CardEffect::OnPlayRenovate { .. } => EventKind::CardPlayed,
                 crate::cards::CardEffect::AfterWorkerGainAnimal { .. }
                 | crate::cards::CardEffect::AfterRoomBuildPlaceOnRoundSpaces { .. }
@@ -785,8 +789,14 @@ impl CardRegistryBuilder {
                 }
                 crate::cards::CardEffect::OnPlayGainBySpace { .. }
                 | crate::cards::CardEffect::HarvestFinalBonusExchange { .. } => EventKind::CardPlayed,
-                crate::cards::CardEffect::HarvestStartBuyAnimalPerPasture { .. } => {
+                crate::cards::CardEffect::HarvestStartBuyAnimalPerPasture { .. }
+                | crate::cards::CardEffect::BeforeFinalHarvestCollectAllBoardGoods => {
                     EventKind::Harvest
+                }
+                crate::cards::CardEffect::AfterClaySpacePlaceClayToPlow
+                | crate::cards::CardEffect::AfterReedBankExchangeReedForVegetable
+                | crate::cards::CardEffect::AfterGrainUtilizationPlaceFoodForBonusPoint => {
+                    EventKind::WorkerPlaced
                 }
                 crate::cards::CardEffect::HarvestFieldOptionalAddCrop { .. }
                 | crate::cards::CardEffect::HarvestFieldBonusExchange { .. } => EventKind::Harvest,
@@ -797,6 +807,10 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::SowYieldDelta { .. } => EventKind::CardPlayed,
                 crate::cards::CardEffect::ReplantLastCropAfterHarvest
                 | crate::cards::CardEffect::StableFertilizerExtraHarvest => EventKind::Harvest,
+                crate::cards::CardEffect::AfterWorkerOptionalMultiExchange { .. }
+                | crate::cards::CardEffect::AfterWorkerOptionalPayForFoodPerPersonAndGood {
+                    ..
+                } => EventKind::WorkerPlaced,
                 crate::cards::CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
                     ..
                 } => EventKind::WorkerPlaced,
@@ -909,6 +923,10 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::HarvestFieldBonusExchange { .. }
                         | crate::cards::CardEffect::EndScoringGainVegetablesByCardSets
                         | crate::cards::CardEffect::HarvestFinalBonusExchange { .. } => 1,
+                        | crate::cards::CardEffect::AfterWorkerOptionalMultiExchange { .. }
+                        | crate::cards::CardEffect::AfterWorkerOptionalPayForFoodPerPersonAndGood {
+                            ..
+                        }
                         | crate::cards::CardEffect::AfterOccupationPlayOptionalPayForFoodPerOccupation {
                             ..
                         } => 1,
@@ -931,7 +949,11 @@ impl CardRegistryBuilder {
                                                 | crate::cards::CardEffect::AfterWorkerGainIfPreHarvestRevealedCard { amount, .. } => *amount,
                                                 crate::cards::CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard { .. }
                                                 | crate::cards::CardEffect::AfterWorkerRoundGatedGain { .. }
-                                                | crate::cards::CardEffect::AfterWorkerChoiceGain { .. } => 1,
+                                                | crate::cards::CardEffect::AfterWorkerChoiceGain { .. }
+                                                | crate::cards::CardEffect::AfterClaySpacePlaceClayToPlow
+                                                | crate::cards::CardEffect::AfterReedBankExchangeReedForVegetable
+                                                | crate::cards::CardEffect::BeforeFinalHarvestCollectAllBoardGoods
+                                                | crate::cards::CardEffect::AfterGrainUtilizationPlaceFoodForBonusPoint => 1,
                                                 #[cfg(test)]
                                                 crate::cards::CardEffect::PendingProbe { .. } => 1,
                         | crate::cards::CardEffect::AnimalHolding { .. }
@@ -977,6 +999,11 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterOccupationGain { amount, .. }
                         | crate::cards::CardEffect::HarvestFieldGain { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerGainIfUsed { amount, .. }
+                        | crate::cards::CardEffect::AfterWorkerGainPerNewAnimal { amount, .. }
+                        | crate::cards::CardEffect::AfterWorkerSpaceIfOtherSpaceAccumulationGain {
+                            amount,
+                            ..
+                        }
                         | crate::cards::CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed {
                             amount,
                             ..
@@ -1144,6 +1171,7 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::OnPlayBuildFireplace
                         | crate::cards::CardEffect::OnPlaySiteManagerPurchase
                         | crate::cards::CardEffect::OnPlayFurrows
+                        | crate::cards::CardEffect::OnPlayCarriageTrip
                         | crate::cards::CardEffect::OnPlayRenovate { .. } => 1,
                         // A140: the amount is read from the public
                         // accumulations at resolution time, not fixed here.
@@ -1196,6 +1224,9 @@ impl CardRegistryBuilder {
                                 .max()
                                 .unwrap_or(1)
                         }
+                        // E139: the placed food amount is the chosen round
+                        // offset, at most 13 (round 1 -> round 14).
+                        crate::cards::CardEffect::OnPlayPlaceFoodOnChosenFutureRound => 13,
                         crate::cards::CardEffect::StartRoundCollectOwnRoundSpace => 1,
                         crate::cards::CardEffect::AfterRenovationInRounds {
                             goods, points, ..

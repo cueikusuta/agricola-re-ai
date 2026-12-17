@@ -779,6 +779,18 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // C003 馬車旅行 (Carriage Trip): free minor improvement, 0 VP.
+        // Requires an unplaced person; when played during the work phase, immediately place
+        // another unplaced person, then pass to the left neighbor's hand.
+        CardDefinition {
+            use_limit: None,
+            id: "C003".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayCarriageTrip],
+            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
+        },
         // C139 籠造りの妻 (Basketmaker's Wife): 3-4p occupation, no cost,
         // 0 printed points. On play, immediately gain 1 reed and 1 food;
         // anytime (and during feeding) may turn 1 reed into 2 food.
@@ -939,6 +951,49 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // C039 アトリエボート (Studio Boat): minor improvement costing 1 wood,
+        // 0 printed points, prerequisite 1 occupation. Each use of Traveling
+        // Players grants 1 bonus point; in 1-3 player games this card also acts
+        // as a Traveling Players accumulation space (see `StudioBoatSpaceState`).
+        CardDefinition {
+            use_limit: None,
+            id: "C039".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(1),
+                },
+                CardEffect::AfterWorkerBonusPoints {
+                    space: Some(Space::TravelingPlayers),
+                    amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C082 よろず屋 (General Store): cost 1 wood + 1 clay; 1 point;
+        // after using Day Laborer, may pay 2 food to gain 1 wood, 1 clay,
+        // 1 reed, and 1 stone.
+        CardDefinition {
+            use_limit: None,
+            id: "C082".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1), (Good::Clay, 1)],
+            points: 1,
+            effects: vec![CardEffect::AfterWorkerOptionalMultiExchange {
+                space: Space::DayLaborer,
+                give: Good::Food,
+                give_amount: 2,
+                gains: vec![
+                    (Good::Wood, 1),
+                    (Good::Clay, 1),
+                    (Good::Reed, 1),
+                    (Good::Stone, 1),
+                ],
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // C009 自動水受け皿 (Automatic Water Trough): cost 1 wood; if able to hold animals, buy sheep/boar/cattle for 0/1/2 food; pass left.
         CardDefinition {
             use_limit: None,
@@ -981,6 +1036,27 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
+        // C052 猟師の帽子 (Huntsman's Hat): 1 reed, prereq cooking improvement, 1 pt.
+        // For each new wild boar gained from an action space effect, also gain 1 food.
+        CardDefinition {
+            use_limit: None,
+            id: "C052".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Reed, 1)],
+            points: 1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::HasCookingImprovement,
+                },
+                CardEffect::AfterWorkerGainPerNewAnimal {
+                    spaces: vec![Space::PigMarket, Space::AnimalMarket],
+                    animal: crate::model::Animal::Boar,
+                    good: Good::Food,
+                    amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 #[cfg(test)]
@@ -3061,6 +3137,47 @@ mod verified_band_c_tests {
     }
 
     #[test]
+    fn c003_reachable_through_the_default_registry() {
+        let set = set();
+        let def = set
+            .definition("C003")
+            .expect("C003 must be in verified_band_c_cards");
+        assert_eq!(def.kind, CardKind::MinorImprovement);
+        assert!(def.cost.is_empty());
+        assert_eq!(def.points, 0);
+        assert_eq!(def.post_play, PostPlayDestination::LeftNeighborHand);
+        assert_eq!(def.effects, vec![CardEffect::OnPlayCarriageTrip]);
+    }
+
+    #[test]
+    fn c003_carriage_trip_work_phase_extra_placement_and_pass_left() {
+        use crate::anytime_free_action_ops::{apply_carriage_trip_on_play, CarriageTripError};
+
+        let mut unplaced = 2;
+        let out = apply_carriage_trip_on_play(true, &mut unplaced, 1, 3)
+            .expect("work-phase play with unplaced person should succeed");
+        assert!(out.placed_extra_person);
+        assert_eq!(out.remaining_unplaced_people, 1);
+        assert_eq!(unplaced, 1);
+        assert_eq!(out.passed_to_seat, Some(2));
+
+        // Outside work phase: does not place extra person, still passes left (wrapping around).
+        let mut outside = 1;
+        let out_non_work = apply_carriage_trip_on_play(false, &mut outside, 2, 3)
+            .expect("non-work-phase play with unplaced person should still pass left");
+        assert!(!out_non_work.placed_extra_person);
+        assert_eq!(out_non_work.remaining_unplaced_people, 1);
+        assert_eq!(out_non_work.passed_to_seat, Some(0));
+
+        // Requires at least 1 unplaced person.
+        let mut none_left = 0;
+        assert_eq!(
+            apply_carriage_trip_on_play(true, &mut none_left, 0, 3),
+            Err(CarriageTripError::NoUnplacedPerson)
+        );
+    }
+
+    #[test]
     fn c139_reachable_through_the_default_registry() {
         let registry = build_default_registry().expect("default registry");
         assert!(
@@ -3137,6 +3254,84 @@ mod verified_band_c_tests {
         assert!(
             crate::anytime_free_action_ops::apply_stone_buyer_round_purchase(&mut supply).is_err()
         );
+    }
+
+    #[test]
+    fn c082_general_store_offers_optional_multi_exchange_after_day_laborer() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game};
+        let mut set = verified_basic_card_set(2).unwrap();
+        let c082 = verified_band_c_cards()
+            .into_iter()
+            .find(|c| c.id == "C082")
+            .unwrap();
+        let replace_idx = set
+            .definitions
+            .iter()
+            .position(|c| c.kind == CardKind::MinorImprovement)
+            .unwrap();
+        set.definitions[replace_idx] = c082;
+        let minors: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::MinorImprovement && c.id != "C082")
+            .map(|c| c.id.clone())
+            .collect();
+        let occs: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation)
+            .map(|c| c.id.clone())
+            .collect();
+        let mut p0_hand = vec!["C082".to_owned()];
+        p0_hand.extend(minors.iter().take(6).cloned());
+        p0_hand.extend(occs.iter().take(7).cloned());
+        let mut p1_hand = Vec::new();
+        p1_hand.extend(minors.iter().skip(6).take(7).cloned());
+        p1_hand.extend(occs.iter().skip(7).take(7).cloned());
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config::default(),
+            set,
+            vec![p0_hand, p1_hand],
+            0,
+        )
+        .unwrap();
+        game.public.players[0].supply.set(Good::Wood, 1);
+        game.public.players[0].supply.set(Good::Clay, 1);
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "C082".into(),
+            },
+        })
+        .expect("playing C082 succeeds");
+        game.apply(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .unwrap();
+        // Seat 0 uses Day Laborer (gains 2 food -> total 4 food) and triggers C082 pending decision
+        game.apply_with_decisions(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .expect("DayLaborer pauses for C082 optional exchange");
+        assert!(game.pending.is_some());
+        let pending = game.pending.clone().unwrap();
+        crate::card_events::apply_after_worker_optional_decision(
+            &pending,
+            &mut game.public.players[0],
+            &mut game.delayed_well,
+            &mut game.public.well_food_schedule,
+            None,
+            game.public.round,
+            true,
+        )
+        .expect("confirming C082 succeeds");
+        assert_eq!(game.public.players[0].supply.get(Good::Wood), 1);
+        assert_eq!(game.public.players[0].supply.get(Good::Clay), 1);
+        assert_eq!(game.public.players[0].supply.get(Good::Reed), 1);
+        assert_eq!(game.public.players[0].supply.get(Good::Stone), 1);
     }
 
     #[test]
@@ -3281,5 +3476,47 @@ mod verified_band_c_tests {
             },
         })
         .expect("playing C029 with 0 grain succeeds");
+    }
+
+    #[test]
+    fn c039_reachable_through_the_default_registry() {
+        let registry = build_default_registry().expect("default registry");
+        assert!(
+            registry.iter().any(|c| c.external_id == "C039"),
+            "C039 must be registered from verified_band_c_cards"
+        );
+    }
+
+    #[test]
+    fn c039_studio_boat_traveling_players_bonus_and_virtual_space() {
+        use crate::anytime_free_action_ops::StudioBoatSpaceState;
+        let cards = verified_band_c_cards();
+        let def = cards
+            .iter()
+            .find(|c| c.id == "C039")
+            .expect("C039 must exist");
+        assert_eq!(def.kind, CardKind::MinorImprovement);
+        assert_eq!(def.cost, vec![(Good::Wood, 1)]);
+        assert!(def.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::AfterWorkerBonusPoints {
+                space: Some(Space::TravelingPlayers),
+                amount: 1,
+            }
+        )));
+
+        let mut space = StudioBoatSpaceState::default();
+        space.replenish(2);
+        space.replenish(3);
+        assert_eq!(space.accumulated_food, 2);
+        let mut supply = crate::model::Supply::default();
+        let (food, bp) = space.use_space(2, &mut supply).unwrap();
+        assert_eq!((food, bp), (2, 1));
+        assert_eq!(supply.get(Good::Food), 2);
+        assert_eq!(space.accumulated_food, 0);
+        // 4-player games do not activate the virtual space.
+        space.replenish(4);
+        assert_eq!(space.accumulated_food, 0);
+        assert!(space.use_space(4, &mut supply).is_err());
     }
 }
