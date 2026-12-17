@@ -1757,6 +1757,7 @@ fn card_priority(
                                     card_good_value(*good) * i64::from(max_amt) / 2
                                 }
                                 CardEffect::OtherPlayerReactionCard { .. } => 10,
+                                CardEffect::OtherPlayerInterruptCard { .. } => 10,
                                 CardEffect::OnPlayGainPerRemainingRound {
                                     good,
                                     amount,
