@@ -2,21 +2,21 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 412,
-    "default_registry_cards": 396,
-    "code_definitions": 418,
+    "code_cards": 403,
+    "default_registry_cards": 387,
+    "code_definitions": 409,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 381,
+    "cards_with_findings": 372,
     "cards_with_hard_findings": 18,
-    "cards_with_informational_findings_only": 362,
+    "cards_with_informational_findings_only": 353,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 9,
       "cost-modelled-as-requirement": 2,
       "duplicate-id-across-builders": 4,
-      "effect-hook-differs-from-spec": 135,
+      "effect-hook-differs-from-spec": 126,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 1,
       "kind-differs-from-audit-ledger": 1,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 16,
       "player-count-variants": 1,
       "points-differ-from-spec": 5,
-      "preliminary-says-unimplemented": 360,
+      "preliminary-says-unimplemented": 351,
       "spec-cost-not-comparable": 3
     },
     "hard_finding_counts": {
@@ -274,7 +274,6 @@
       "D017",
       "D019",
       "D020",
-      "D022",
       "D026",
       "D027",
       "D029",
@@ -304,30 +303,22 @@
       "D071",
       "D072",
       "D078",
-      "D080",
       "D081",
       "D084",
-      "D085",
       "D086",
       "D089",
       "D092",
       "D095",
-      "D096",
-      "D097",
       "D098",
       "D099",
       "D100",
       "D101",
-      "D102",
       "D105",
-      "D107",
       "D108",
       "D109",
       "D110",
       "D111",
-      "D113",
       "D117",
-      "D119",
       "D120",
       "D123",
       "D127",
@@ -16568,70 +16559,6 @@
       }
     },
     {
-      "card_id": "D022",
-      "name_ja": "労働許可証",
-      "name_en": "Work Permit",
-      "kind_code": "minor_improvement",
-      "kind_ledger": "minor_improvement",
-      "kind_spec": "minor_improvement",
-      "cost_code": [
-        {
-          "good": "food",
-          "amount": 1
-        }
-      ],
-      "cost_spec": [
-        {
-          "good": "food",
-          "amount": 1
-        }
-      ],
-      "cost_spec_comparable": true,
-      "points_code": 0,
-      "points_spec": 0,
-      "hooks_code": [
-        "other"
-      ],
-      "effects_state": [
-        "resolved"
-      ],
-      "hooks_spec": [
-        "on_play"
-      ],
-      "players_code": null,
-      "players_spec": [
-        2,
-        3,
-        4
-      ],
-      "requirements": [],
-      "registered_pools": [
-        "verified_band_d_cards"
-      ],
-      "enclosing_functions": [
-        "verified_band_d_cards"
-      ],
-      "implemented": true,
-      "files": [
-        "src/cards/band_d.rs"
-      ],
-      "definitions": 1,
-      "declared": "未実装または未照合",
-      "review_status": "unverified",
-      "findings": [
-        "preliminary-says-unimplemented",
-        "effect-hook-differs-from-spec"
-      ],
-      "finding_class": {
-        "hard": [],
-        "informational": [
-          "preliminary-says-unimplemented",
-          "effect-hook-differs-from-spec"
-        ],
-        "parser_gap": []
-      }
-    },
-    {
       "card_id": "D026",
       "name_ja": "大工の敷地",
       "name_en": "Carpenter's Yard",
@@ -18459,78 +18386,6 @@
       }
     },
     {
-      "card_id": "D080",
-      "name_ja": "レンガハンマー",
-      "name_en": "Brick Hammer",
-      "kind_code": "minor_improvement",
-      "kind_ledger": "minor_improvement",
-      "kind_spec": "minor_improvement",
-      "cost_code": [
-        {
-          "good": "food",
-          "amount": 1
-        },
-        {
-          "good": "wood",
-          "amount": 1
-        }
-      ],
-      "cost_spec": [
-        {
-          "good": "food",
-          "amount": 1
-        },
-        {
-          "good": "wood",
-          "amount": 1
-        }
-      ],
-      "cost_spec_comparable": true,
-      "points_code": 0,
-      "points_spec": 0,
-      "hooks_code": [
-        "other"
-      ],
-      "effects_state": [
-        "resolved"
-      ],
-      "hooks_spec": [
-        "after_improvement"
-      ],
-      "players_code": null,
-      "players_spec": [
-        2,
-        3,
-        4
-      ],
-      "requirements": [],
-      "registered_pools": [
-        "verified_band_d_cards"
-      ],
-      "enclosing_functions": [
-        "verified_band_d_cards"
-      ],
-      "implemented": true,
-      "files": [
-        "src/cards/band_d.rs"
-      ],
-      "definitions": 1,
-      "declared": "未実装または未照合",
-      "review_status": "unverified",
-      "findings": [
-        "preliminary-says-unimplemented",
-        "effect-hook-differs-from-spec"
-      ],
-      "finding_class": {
-        "hard": [],
-        "informational": [
-          "preliminary-says-unimplemented",
-          "effect-hook-differs-from-spec"
-        ],
-        "parser_gap": []
-      }
-    },
-    {
       "card_id": "D081",
       "name_ja": "屋根梯子",
       "name_en": "Roof Ladder",
@@ -18645,60 +18500,6 @@
         "hard": [],
         "informational": [
           "preliminary-says-unimplemented"
-        ],
-        "parser_gap": []
-      }
-    },
-    {
-      "card_id": "D085",
-      "name_ja": "読書家",
-      "name_en": "Reader",
-      "kind_code": "occupation",
-      "kind_ledger": "occupation",
-      "kind_spec": "occupation",
-      "cost_code": [],
-      "cost_spec": [],
-      "cost_spec_comparable": true,
-      "points_code": 0,
-      "points_spec": 0,
-      "hooks_code": [
-        "other"
-      ],
-      "effects_state": [
-        "resolved"
-      ],
-      "hooks_spec": [
-        "passive"
-      ],
-      "players_code": null,
-      "players_spec": [
-        2,
-        3,
-        4
-      ],
-      "requirements": [],
-      "registered_pools": [
-        "verified_band_d_cards"
-      ],
-      "enclosing_functions": [
-        "verified_band_d_cards"
-      ],
-      "implemented": true,
-      "files": [
-        "src/cards/band_d.rs"
-      ],
-      "definitions": 1,
-      "declared": "未実装または未照合",
-      "review_status": "unverified",
-      "findings": [
-        "preliminary-says-unimplemented",
-        "effect-hook-differs-from-spec"
-      ],
-      "finding_class": {
-        "hard": [],
-        "informational": [
-          "preliminary-says-unimplemented",
-          "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
       }
@@ -18911,116 +18712,6 @@
         "hard": [],
         "informational": [
           "preliminary-says-unimplemented"
-        ],
-        "parser_gap": []
-      }
-    },
-    {
-      "card_id": "D096",
-      "name_ja": "家具調達人",
-      "name_en": "Furnisher",
-      "kind_code": "occupation",
-      "kind_ledger": "occupation",
-      "kind_spec": "occupation",
-      "cost_code": [],
-      "cost_spec": [],
-      "cost_spec_comparable": true,
-      "points_code": 0,
-      "points_spec": 0,
-      "hooks_code": [
-        "other"
-      ],
-      "effects_state": [
-        "resolved"
-      ],
-      "hooks_spec": [
-        "after_room_construction",
-        "on_play"
-      ],
-      "players_code": null,
-      "players_spec": [
-        2,
-        3,
-        4
-      ],
-      "requirements": [],
-      "registered_pools": [
-        "verified_band_d_cards"
-      ],
-      "enclosing_functions": [
-        "verified_band_d_cards"
-      ],
-      "implemented": true,
-      "files": [
-        "src/cards/band_d.rs"
-      ],
-      "definitions": 1,
-      "declared": "未実装または未照合",
-      "review_status": "unverified",
-      "findings": [
-        "preliminary-says-unimplemented",
-        "effect-hook-differs-from-spec"
-      ],
-      "finding_class": {
-        "hard": [],
-        "informational": [
-          "preliminary-says-unimplemented",
-          "effect-hook-differs-from-spec"
-        ],
-        "parser_gap": []
-      }
-    },
-    {
-      "card_id": "D097",
-      "name_ja": "無心する学生",
-      "name_en": "Begging Student",
-      "kind_code": "occupation",
-      "kind_ledger": "occupation",
-      "kind_spec": "occupation",
-      "cost_code": [],
-      "cost_spec": [],
-      "cost_spec_comparable": true,
-      "points_code": 0,
-      "points_spec": 0,
-      "hooks_code": [
-        "other"
-      ],
-      "effects_state": [
-        "resolved"
-      ],
-      "hooks_spec": [
-        "harvest_start",
-        "on_play"
-      ],
-      "players_code": null,
-      "players_spec": [
-        2,
-        3,
-        4
-      ],
-      "requirements": [],
-      "registered_pools": [
-        "verified_band_d_cards"
-      ],
-      "enclosing_functions": [
-        "verified_band_d_cards"
-      ],
-      "implemented": true,
-      "files": [
-        "src/cards/band_d.rs"
-      ],
-      "definitions": 1,
-      "declared": "未実装または未照合",
-      "review_status": "unverified",
-      "findings": [
-        "preliminary-says-unimplemented",
-        "effect-hook-differs-from-spec"
-      ],
-      "finding_class": {
-        "hard": [],
-        "informational": [
-          "preliminary-says-unimplemented",
-          "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
       }
@@ -19241,60 +18932,6 @@
       }
     },
     {
-      "card_id": "D102",
-      "name_ja": "厩の見本作り",
-      "name_en": "Sample Stable Maker",
-      "kind_code": "occupation",
-      "kind_ledger": "occupation",
-      "kind_spec": "occupation",
-      "cost_code": [],
-      "cost_spec": [],
-      "cost_spec_comparable": true,
-      "points_code": 0,
-      "points_spec": 0,
-      "hooks_code": [
-        "other"
-      ],
-      "effects_state": [
-        "resolved"
-      ],
-      "hooks_spec": [
-        "round_end"
-      ],
-      "players_code": null,
-      "players_spec": [
-        2,
-        3,
-        4
-      ],
-      "requirements": [],
-      "registered_pools": [
-        "verified_band_d_cards"
-      ],
-      "enclosing_functions": [
-        "verified_band_d_cards"
-      ],
-      "implemented": true,
-      "files": [
-        "src/cards/band_d.rs"
-      ],
-      "definitions": 1,
-      "declared": "未実装または未照合",
-      "review_status": "unverified",
-      "findings": [
-        "preliminary-says-unimplemented",
-        "effect-hook-differs-from-spec"
-      ],
-      "finding_class": {
-        "hard": [],
-        "informational": [
-          "preliminary-says-unimplemented",
-          "effect-hook-differs-from-spec"
-        ],
-        "parser_gap": []
-      }
-    },
-    {
       "card_id": "D105",
       "name_ja": "彫刻家",
       "name_en": "Sculptor",
@@ -19342,60 +18979,6 @@
         "hard": [],
         "informational": [
           "preliminary-says-unimplemented"
-        ],
-        "parser_gap": []
-      }
-    },
-    {
-      "card_id": "D107",
-      "name_ja": "釣鐘鋳造師",
-      "name_en": "Bellfounder",
-      "kind_code": "occupation",
-      "kind_ledger": "occupation",
-      "kind_spec": "occupation",
-      "cost_code": [],
-      "cost_spec": [],
-      "cost_spec_comparable": true,
-      "points_code": 0,
-      "points_spec": 0,
-      "hooks_code": [
-        "other"
-      ],
-      "effects_state": [
-        "resolved"
-      ],
-      "hooks_spec": [
-        "round_end"
-      ],
-      "players_code": null,
-      "players_spec": [
-        2,
-        3,
-        4
-      ],
-      "requirements": [],
-      "registered_pools": [
-        "verified_band_d_cards"
-      ],
-      "enclosing_functions": [
-        "verified_band_d_cards"
-      ],
-      "implemented": true,
-      "files": [
-        "src/cards/band_d.rs"
-      ],
-      "definitions": 1,
-      "declared": "未実装または未照合",
-      "review_status": "unverified",
-      "findings": [
-        "preliminary-says-unimplemented",
-        "effect-hook-differs-from-spec"
-      ],
-      "finding_class": {
-        "hard": [],
-        "informational": [
-          "preliminary-says-unimplemented",
-          "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
       }
@@ -19613,60 +19196,6 @@
       }
     },
     {
-      "card_id": "D113",
-      "name_ja": "食料商人",
-      "name_en": "Food Merchant",
-      "kind_code": "occupation",
-      "kind_ledger": "occupation",
-      "kind_spec": "occupation",
-      "cost_code": [],
-      "cost_spec": [],
-      "cost_spec_comparable": true,
-      "points_code": 0,
-      "points_spec": 0,
-      "hooks_code": [
-        "other"
-      ],
-      "effects_state": [
-        "resolved"
-      ],
-      "hooks_spec": [
-        "harvest_field_phase"
-      ],
-      "players_code": null,
-      "players_spec": [
-        2,
-        3,
-        4
-      ],
-      "requirements": [],
-      "registered_pools": [
-        "verified_band_d_cards"
-      ],
-      "enclosing_functions": [
-        "verified_band_d_cards"
-      ],
-      "implemented": true,
-      "files": [
-        "src/cards/band_d.rs"
-      ],
-      "definitions": 1,
-      "declared": "未実装または未照合",
-      "review_status": "unverified",
-      "findings": [
-        "preliminary-says-unimplemented",
-        "effect-hook-differs-from-spec"
-      ],
-      "finding_class": {
-        "hard": [],
-        "informational": [
-          "preliminary-says-unimplemented",
-          "effect-hook-differs-from-spec"
-        ],
-        "parser_gap": []
-      }
-    },
-    {
       "card_id": "D117",
       "name_ja": "木の専門家",
       "name_en": "Wood Expert",
@@ -19772,60 +19301,6 @@
       "finding_class": {
         "hard": [],
         "informational": [
-          "effect-hook-differs-from-spec"
-        ],
-        "parser_gap": []
-      }
-    },
-    {
-      "card_id": "D119",
-      "name_ja": "森の労役者",
-      "name_en": "Wood Barterer",
-      "kind_code": "occupation",
-      "kind_ledger": "occupation",
-      "kind_spec": "occupation",
-      "cost_code": [],
-      "cost_spec": [],
-      "cost_spec_comparable": true,
-      "points_code": 0,
-      "points_spec": 0,
-      "hooks_code": [
-        "other"
-      ],
-      "effects_state": [
-        "resolved"
-      ],
-      "hooks_spec": [
-        "before_worker_space"
-      ],
-      "players_code": null,
-      "players_spec": [
-        2,
-        3,
-        4
-      ],
-      "requirements": [],
-      "registered_pools": [
-        "verified_band_d_cards"
-      ],
-      "enclosing_functions": [
-        "verified_band_d_cards"
-      ],
-      "implemented": true,
-      "files": [
-        "src/cards/band_d.rs"
-      ],
-      "definitions": 1,
-      "declared": "未実装または未照合",
-      "review_status": "unverified",
-      "findings": [
-        "preliminary-says-unimplemented",
-        "effect-hook-differs-from-spec"
-      ],
-      "finding_class": {
-        "hard": [],
-        "informational": [
-          "preliminary-says-unimplemented",
           "effect-hook-differs-from-spec"
         ],
         "parser_gap": []

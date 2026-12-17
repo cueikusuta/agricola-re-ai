@@ -956,7 +956,6 @@ pub(super) fn effect_condition_holds(
         }
         CardEffect::OtherPlayerReactionCard { .. } => false,
         CardEffect::OnPlayGainPerRemainingRound { .. } => trigger.site == EventKind::CardPlayed,
-        CardEffect::HardCluster5Card => false,
         CardEffect::AfterOccupationPlayOrderReward { .. } => false,
         CardEffect::OnPlayGainBySpace { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::HarvestStartBuyAnimalPerPasture { .. } => false,

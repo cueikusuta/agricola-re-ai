@@ -410,7 +410,6 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         | CardEffect::AfterTurnMultipleStablesGainAnimal { .. }
         | CardEffect::AfterStableOrdinalGain { .. } => TriggerPhase::After,
         CardEffect::OnPlayGainPerRemainingRound { .. } => TriggerPhase::Before,
-        CardEffect::HardCluster5Card => TriggerPhase::After,
         CardEffect::OtherPlayerReactionCard { .. } => TriggerPhase::After,
         CardEffect::AfterOccupationPlayOrderReward { .. } => TriggerPhase::After, // fired by the dedicated after-play scan
 CardEffect::Anytime(_) => TriggerPhase::After,

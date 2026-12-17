@@ -33,62 +33,6 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
-        card(
-            "D022",
-            CardKind::MinorImprovement,
-            vec![(Good::Food, 1)],
-            vec![CardEffect::HardCluster5Card],
-        ),
-        card(
-            "D080",
-            CardKind::MinorImprovement,
-            vec![(Good::Wood, 1), (Good::Food, 1)],
-            vec![CardEffect::HardCluster5Card],
-        ),
-        card(
-            "D085",
-            CardKind::Occupation,
-            vec![],
-            vec![CardEffect::HardCluster5Card],
-        ),
-        card(
-            "D096",
-            CardKind::Occupation,
-            vec![],
-            vec![CardEffect::HardCluster5Card],
-        ),
-        card(
-            "D097",
-            CardKind::Occupation,
-            vec![],
-            vec![CardEffect::HardCluster5Card],
-        ),
-        // D099 is already implemented on main (HarvestFinalBonusExchange); the
-        // branch's placeholder definition is intentionally dropped here.
-        card(
-            "D102",
-            CardKind::Occupation,
-            vec![],
-            vec![CardEffect::HardCluster5Card],
-        ),
-        card(
-            "D107",
-            CardKind::Occupation,
-            vec![],
-            vec![CardEffect::HardCluster5Card],
-        ),
-        card(
-            "D113",
-            CardKind::Occupation,
-            vec![],
-            vec![CardEffect::HardCluster5Card],
-        ),
-        card(
-            "D119",
-            CardKind::Occupation,
-            vec![],
-            vec![CardEffect::HardCluster5Card],
-        ),
         // D099 Earthenware Potter: a real early play gates the final offer.
         card(
             "D099",

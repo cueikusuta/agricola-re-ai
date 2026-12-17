@@ -1,4 +1,14 @@
 //! Priority 4 Hard Cluster 5 card mechanics (D022, D080, D085, D096, D097, D099, D102, D107, D113, D119).
+//!
+//! These cards are intentionally kept unregistered in `band_d.rs`: their specs
+//! (`data/bga-card-specs/*.json`) carry `review.status: needs_resolution` with
+//! vocabulary/engine blockers (V01/V02/V04/V05/V11/V13) recorded in
+//! `review.unresolved_fields`, so they do not satisfy the lane-B registration
+//! conditions (`docs/agents/card-worker.md` §1). This module provides verified
+//! helper logic and unit tests for the confirmed rule parts; engine wiring is
+//! deferred to the vocabulary/engine work that resolves those blockers.
+//! D099's engine wiring already exists on main (`HarvestFinalBonusExchange`);
+//! its helpers below document the same confirmed rule.
 
 use crate::model::{Good, Player};
 
@@ -28,7 +38,10 @@ pub fn d022_has_building_material(player: &Player) -> bool {
 }
 
 /// D080 Brick Hammer (レンガハンマー):
-/// After playing an improvement whose cost includes at least 2 clay, gain 1 stone.
+/// Play cost is 1 wood OR 1 food (player chooses), per the spec's
+/// `alternative_cost_notes`; the printed base cost stays open in the spec, so
+/// no cost encoding ships here. Effect: after playing an improvement whose
+/// cost includes at least 2 clay, gain 1 stone.
 pub fn d080_after_improvement_stone(clay_cost_paid: u32) -> u32 {
     if clay_cost_paid >= 2 {
         1
@@ -98,10 +111,23 @@ pub fn d099_after_final_harvest_score(
     spend
 }
 
+/// D102 Sample Stable Maker (厩の見本作り) outcome: the returned stable yields
+/// 1 wood, 1 grain, 1 food, and 1 granted minor-improvement action.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct D102ReturnStableOutcome {
+    pub wood: u32,
+    pub grain: u32,
+    pub food: u32,
+    pub minor_improvement_actions: u32,
+}
+
 /// D102 Sample Stable Maker (厩の見本作り):
 /// At start of returning-home phase, may return 1 stable from farm to supply to gain
-/// 1 wood, 1 grain, 1 food, and 1 minor improvement action.
-pub fn d102_return_stable_for_bundle(player: &mut Player) -> bool {
+/// 1 wood, 1 grain, 1 food, and 1 minor improvement action. The resource gains are
+/// applied to the player; the granted minor-improvement action is reported in the
+/// outcome and its engine-side action grant awaits the V05 vocabulary/engine work
+/// recorded in the spec.
+pub fn d102_return_stable_for_bundle(player: &mut Player) -> Option<D102ReturnStableOutcome> {
     for cell in &mut player.farm {
         if cell.stable {
             cell.stable = false;
@@ -114,10 +140,15 @@ pub fn d102_return_stable_for_bundle(player: &mut Player) -> bool {
             player
                 .supply
                 .set(Good::Food, player.supply.get(Good::Food) + 1);
-            return true;
+            return Some(D102ReturnStableOutcome {
+                wood: 1,
+                grain: 1,
+                food: 1,
+                minor_improvement_actions: 1,
+            });
         }
     }
-    false
+    None
 }
 
 /// D107 Bellfounder (釣鐘鋳造師):
@@ -290,11 +321,23 @@ mod tests {
             stable: true,
             ..Cell::default()
         }];
-        assert!(d102_return_stable_for_bundle(&mut p));
+        let outcome = d102_return_stable_for_bundle(&mut p);
+        assert_eq!(
+            outcome,
+            Some(D102ReturnStableOutcome {
+                wood: 1,
+                grain: 1,
+                food: 1,
+                minor_improvement_actions: 1,
+            })
+        );
         assert!(!p.farm[0].stable);
         assert_eq!(p.supply.get(Good::Wood), 1);
         assert_eq!(p.supply.get(Good::Grain), 1);
         assert_eq!(p.supply.get(Good::Food), 1);
+
+        let mut q = Player::new(0, 0);
+        assert_eq!(d102_return_stable_for_bundle(&mut q), None);
     }
 
     #[test]
