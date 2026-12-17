@@ -21,6 +21,11 @@ input[type=number]{width:110px}input[type=checkbox]{min-height:auto;width:auto}.
 dialog{border:1px solid #607782;border-radius:12px;background:#1b2a31;color:#eff4f0;width:min(690px,95vw);max-height:90vh;overflow:auto;padding:18px}
 dialog::backdrop{background:#050b10c9}.details{display:grid;gap:12px;margin:12px 0}
 .details>label{display:grid;gap:5px}.details small{color:#c6d1d5}
+/* A legal animal exchange can name two housing sites. Do not let its
+   native select set the dialog’s minimum width on narrow screens. */
+#freeKind{min-width:0;width:100%;max-width:100%}
+#fields>label:has(#freeKind){min-width:0;grid-template-columns:minmax(0,1fr)}
+#freeExchangeDetail{overflow-wrap:anywhere}
 .chips{display:flex;flex-wrap:wrap;gap:6px}.chips label{padding:5px;border:1px solid #526976;border-radius:7px}
 .cardEntry{margin:8px 0;font-size:14px;line-height:1.6}#cardHelp summary{cursor:pointer}footer{color:#b7c5c8;font-size:14px}
 .turnInfo{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
@@ -554,7 +559,7 @@ const animals={sheep:"羊",boar:"猪",cattle:"牛"};
 function animalId(label){return Object.entries(animals).find(([,ja])=>ja===label)?.[0]||label;}
 const improvements={fireplace2:"かまど2",fireplace3:"かまど3",hearth4:"調理場4",hearth5:"調理場5",clay_oven:"レンガ暖炉",stone_oven:"石の暖炉",well:"井戸",joinery:"製材所",pottery:"製陶所",basketry:"かご製作所"};
 
-const cardNames={"B080":"硬磁器","C144":"葦屋根の改装業者","D099":"土器作り","A005":"粘土積み場","A149":"塗装美術家","B145":"柴結び","A012":"水飲み場","A032":"かいば桶","A038":"羊の毛布","A063":"オランダ式風車","A067":"穀物スコップ","A075":"木挽水車","A078":"カヌー","A080":"石ばさみ","A088":"生け垣管理人","A098":"厩建築士","A110":"仕立屋","A116":"木こり","A119":"薪集め","A125":"聖職者","A133":"ほら吹き","A143":"石切り","A155":"奇術師","B010":"移動住宅","B013":"家具職人小屋","B050":"撹乳器","B057":"食器洗い場","B061":"三圃式農業","B062":"フォーク型くわ","B077":"粘土層の窪地","B095":"レンガ積み職人","B098":"有機農業者","B099":"家庭教師","B102":"女性顧問","B107":"召使","B118":"小作人","B121":"地質学者","B126":"大工","B142":"八百屋"};
+const cardNames={"B104":"夢羊病者","B080":"硬磁器","C144":"葦屋根の改装業者","D099":"土器作り","A005":"粘土積み場","A149":"塗装美術家","B145":"柴結び","A012":"水飲み場","A032":"かいば桶","A038":"羊の毛布","A063":"オランダ式風車","A067":"穀物スコップ","A075":"木挽水車","A078":"カヌー","A080":"石ばさみ","A088":"生け垣管理人","A098":"厩建築士","A110":"仕立屋","A116":"木こり","A119":"薪集め","A125":"聖職者","A133":"ほら吹き","A143":"石切り","A155":"奇術師","B010":"移動住宅","B013":"家具職人小屋","B050":"撹乳器","B057":"食器洗い場","B061":"三圃式農業","B062":"フォーク型くわ","B077":"粘土層の窪地","B095":"レンガ積み職人","B098":"有機農業者","B099":"家庭教師","B102":"女性顧問","B107":"召使","B118":"小作人","B121":"地質学者","B126":"大工","B142":"八百屋"};
 function cardLabel(id){return cardNames[id]?cardNames[id]+"（"+id+"）":id;}
 function enumValue(x){return typeof x==="string"?[x,null]:Object.entries(x||{})[0]||["",null];}
 function cardEffectLabel(effect){
@@ -573,6 +578,11 @@ function cardEffectLabel(effect){
  if(t==="AfterClayConstructionGain")return "建築・改築の条件達成後："+good(v.good)+v.amount+"個";
  if(t==="AfterHarvestBakeGain")return "収穫後のパン焼きで食料"+v.amount+"追加";
  if(t==="Prerequisite"){const [k,n]=enumValue(v.rule);const r={minimum_occupations:"職業"+n+"枚以上",maximum_occupations:"職業"+n+"枚以下",minimum_players:n+"人以上",minimum_animals:n?.number+"頭以上の"+good(n?.animal),animal_count_less:n?.number+"頭未満の"+good(n?.animal),minimum_crop_fields:n?.number+"畑以上の"+good(n?.crop)};return "使用条件："+(r[k]||"条件あり");}
+ if(t==="Anytime"&&v.action?.exchange_farm_animal){
+  const rule=v.action.exchange_farm_animal;
+  const options=rule.receive_options.map(x=>x.animal?good(x.animal.animal)+x.animal.amount:good(x.good.good)+x.good.amount);
+  return "任意操作：農場の"+good(rule.give_animal)+rule.give_amount+"を"+options.join("・")+"のいずれかに交換";
+ }
  if(t==="AfterAnimalAcquisitionBonusPoints")return "家畜取得後："+good(v.animal)+v.threshold+"頭以上で"+v.points+"点"+(v.food?"・食料"+v.food+"個":"");
  if(t==="EndGameBonus"){const [k]=enumValue(v.rule);const r={pasture_area:"牧場面積",house_material:"家の材質",unfenced_stables:"柵の外の厩",improvement_count:"進歩枚数",spare_pasture_capacity:"牧場の空き容量",later_occupations:"後から出した職業"};return "終了時の追加得点："+(r[k]||"条件あり");}
  if(t==="Passive"){const [k,n]=enumValue(v.rule);const r={construction_reed_for_wood:"増築は1部屋ごと、改築は1回ごとに葦1〜2を木1で代用できます",pasture_capacity:"牧場の収容数＋"+n,fence_wood_discount:"柵の木材コスト軽減",improvement_wood_discount:"進歩の木材コスト軽減",wooden_room_cost:"木の部屋のコスト変更",room_cost:"部屋のコスト変更",major_stone_discount_by_rooms:"大進歩の石材を割引",stone_discount:"石材コスト軽減",housing_space:"居住人数＋"+n};return "継続効果："+(r[k]||"条件あり");}
@@ -1414,21 +1424,40 @@ const stables=pairs("arrStables").map(([cell,animal])=>[Number(cell),animalId(an
 function openFree(){
 openEditor("任意の操作","ワーカーを使わない操作です。","free",null);
 const fh=state.free_action_hints;if(fh){const p=document.createElement("p");p.className="minor";const crops=fh.convertible_crops.filter(x=>x[1]>0).map(x=>goods[x[0]]+"×"+x[1]+"→食料"+(x[1]*x[2]));const cook=fh.cookable_animals.map(x=>animals[x[0]]+"×"+x[1]+"→食料"+(x[1]*x[2]));p.textContent="通常のフリーアクションで変換可能: "+(crops.concat(cook).join("、")||"なし")+"（工房加工は収穫時の給餌で指定します）";$("fields").append(p);}
-// Offer only the engine's legal, single-tier actions. The exact rates
-// belong to the played card, not to a second price table in the browser.
+// Only legal server choices; amounts and species come from the played card.
+const animalSite=location=>{
+ if(location==="Pet")return "家";
+ if(location.Stable!==undefined)return "厩"+location.Stable;
+ if(location.Pasture!==undefined)return "牧場"+location.Pasture;
+ return cardLabel(location.Card);
+};
 const exchanges=(fh?.exchanges||[]).map(({CardAnytime:choice},i)=>{
  const card=state.card_definitions.find(c=>c.id===choice.card_id);
- const exchange=card.effects[choice.effect_index].Anytime.action.exchange;
+ const action=card.effects[choice.effect_index].Anytime.action;
+ const swap=choice.payload.farm_animal_exchange;
+ if(swap){
+  const rule=action.exchange_farm_animal,receive=rule.receive_options[swap.option];
+  const pay=animalSite(swap.source)+"の"+animals[rule.give_animal]+rule.give_amount;
+  const reward=receive.animal
+   ?animals[receive.animal.animal]+receive.animal.amount+"（"+animalSite(swap.destination)+"）"
+   :goods[receive.good.good]+receive.good.amount;
+  return ["exchange:"+i,cardLabel(card.id)+" "+pay+" → "+reward];
+ }
+ const exchange=action.exchange;
  const rate=exchange.rates[choice.payload.rate_mix[0][0]];
  const bundle=list=>list.map(([g,n])=>goods[g]+n).join("・");
  return ["exchange:"+i,cardLabel(card.id)+" "+bundle(rate.cost)+" → "+bundle(rate.gain)];
 });
 const picker=select("操作","freeKind",[["ConvertCrop","作物を食料へ"],["CookAnimal","家畜を調理"],["DiscardGood","資源を返す"],["DiscardAnimal","家畜を返す"],["RearrangeAnimals","家畜を配置換え"],...exchanges]);
+const detail=document.createElement("small");detail.id="freeExchangeDetail";detail.hidden=true;
+picker.parentElement.append(detail);
 const firstInput=$("fields").children.length;
 select("資源","good",Object.entries(goods));select("家畜","animal",Object.entries(animals));
 add("個数","quantity","number",1);sourceField();arrangeFields();
 picker.onchange=()=>{
  const fixed=picker.value.startsWith("exchange:");
+ detail.hidden=!fixed;
+ detail.textContent=fixed?picker.selectedOptions[0].textContent:"";
  for(const field of Array.from($("fields").children).slice(firstInput))field.style.display=fixed?"none":"";
 };
 }

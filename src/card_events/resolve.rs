@@ -464,6 +464,7 @@ pub(super) fn resolve_effect(
             receive_amount,
         } => handle_after_worker_optional_exchange(
             ctx,
+            card_id,
             space,
             give,
             *give_amount,
