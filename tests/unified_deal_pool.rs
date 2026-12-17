@@ -81,3 +81,25 @@ fn unwired_legacy_experimental_cards_remain_in_registry_only() {
         );
     }
 }
+
+#[test]
+fn d127_is_catalogued_but_not_dealt_until_the_personal_space_is_live() {
+    let registry = agricola_re_ai::registry::build_default_registry().unwrap();
+    let card = registry
+        .get_by_external("D127")
+        .expect("retain the definition");
+    for players in 2..=4 {
+        use agricola_re_ai::card_pool::Eligibility;
+        assert_eq!(
+            card.review.eligibility_at(players),
+            Some(if players >= 3 {
+                Eligibility::Yes
+            } else {
+                Eligibility::No
+            }),
+        );
+        assert!(card_set_for_game(players, true)
+            .definition("D127")
+            .is_none());
+    }
+}
