@@ -1560,6 +1560,7 @@ fn handle_prerequisite(
                 .count()
                 == usize::from(*number)
         }
+        crate::cards::CardRequirement::HouseIsNot(house) => p.house != *house,
     };
 
     if !ok {
