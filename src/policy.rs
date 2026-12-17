@@ -933,6 +933,14 @@ fn card_priority(
                                 CardEffect::AfterWorkerGainIfOwnsAnimal { good, amount, .. } => {
                                     card_good_value(*good) * i64::from(*amount) * horizon
                                 }
+                                // E057 チーズフォンデュ: the sheep/cattle tiers
+                                // gate a flat per-bake gain; value it like the
+                                // sibling owns-animal conditional arm.
+                                CardEffect::AfterBakeBreadGainIfOwnsAnimal {
+                                    good,
+                                    amount,
+                                    ..
+                                } => card_good_value(*good) * i64::from(*amount) * horizon,
                                 // A068 アスパラガスの贈り物: the fence-count-vs-round
                                 // condition depends on farm history the heuristic cannot
                                 // read; value the gain optimistically at one grant per

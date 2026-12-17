@@ -751,6 +751,9 @@ impl CardRegistryBuilder {
                                 crate::cards::CardEffect::AfterBakeBreadOptionalExchange { .. } => {
                                     EventKind::AfterBakeBread
                                 }
+                                crate::cards::CardEffect::AfterBakeBreadGainIfOwnsAnimal {
+                                    ..
+                                } => EventKind::AfterBakeBread,
                 crate::cards::CardEffect::AfterSowGain { .. } => EventKind::WorkerPlaced,
                 crate::cards::CardEffect::AfterSowGainPerDistinctCrop { .. } => {
                     EventKind::WorkerPlaced
@@ -1505,6 +1508,10 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction {
                             ..
                         } => 1,
+                        crate::cards::CardEffect::AfterBakeBreadGainIfOwnsAnimal {
+                            amount,
+                            ..
+                        } => *amount,
                     };
                     amount == 0 || amount > 30
                 })

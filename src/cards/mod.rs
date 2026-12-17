@@ -2232,6 +2232,19 @@ pub enum CardEffect {
         animal: Animal,
         amount: u32,
     },
+    /// E057 チーズフォンデュ (Cheese Fondue): each time the owner takes a Bake
+    /// Bread action that converts at least 1 grain into bread (BGA bug #76854:
+    /// converting 0 grain is not a Bake Bread action), gain `amount` of `good`
+    /// while the owner keeps at least one `animal`. One instance per animal
+    /// (printed: +1 food for sheep, +1 food for cattle), so one qualifying
+    /// animal never multiplies and both stack to +2 food per bake action.
+    /// Appended at the enum tail so existing serde variants, saved-game bytes
+    /// and `CardSet::content_hash` stay byte-identical.
+    AfterBakeBreadGainIfOwnsAnimal {
+        animal: Animal,
+        good: Good,
+        amount: u32,
+    },
 }
 
 /// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
@@ -2968,6 +2981,9 @@ impl CardEffect {
             }
             CardEffect::AfterBakeBreadOptionalExchange { .. } => {
                 "after_bake_bread_optional_exchange"
+            }
+            CardEffect::AfterBakeBreadGainIfOwnsAnimal { .. } => {
+                "after_bake_bread_gain_if_owns_animal"
             }
             CardEffect::WorkPhaseStartGain { .. } => "work_phase_start_gain",
             CardEffect::WorkPhaseStartGainPointsIfResources { .. } => {
@@ -4416,6 +4432,7 @@ impl CardSet {
                         CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction {
                             ..
                         } => 1,
+                        CardEffect::AfterBakeBreadGainIfOwnsAnimal { amount, .. } => *amount,
                         CardEffect::HarvestFeedingGain { amount, .. }
                         | CardEffect::AfterRoomBuildPlaceOnRoundSpaces { amount, .. }
                         | CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { amount, .. }

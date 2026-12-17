@@ -585,6 +585,13 @@ pub(super) fn resolve_effect(
             *amount,
             trigger_data,
         )?,
+        // E057 チーズフォンデュ: each Bake Bread action that converts at
+        // least 1 grain into bread.
+        CardEffect::AfterBakeBreadGainIfOwnsAnimal {
+            animal,
+            good,
+            amount,
+        } => handle_after_bake_bread_gain_if_owns_animal(ctx, animal, good, *amount, trigger_data)?,
         // A107 待ち構え / A163 熟練建築家: worker-ordinal tier on an
         // accumulation space.
         CardEffect::AfterWorkerOrdinalAccumulationGain { matcher, tiers } => {
