@@ -155,10 +155,10 @@ fn ch03_cards_reachable_via_default_registry() {
         "B037 must carry OnPlayGain {{ food, 1 }}"
     );
 
-    // B004 must NOT be registered (held as needs_resolution).
+    // B004 is now registered after pass-left implementation.
     assert!(
-        registry.card_id("B004").is_none(),
-        "B004 must not be registered"
+        registry.card_id("B004").is_some(),
+        "B004 must be registered"
     );
 }
 
@@ -1121,11 +1121,11 @@ fn spec_cost_prereq_parity_with_verified_cards() {
 }
 
 #[test]
-fn b004_spec_has_effects_but_held_needs_resolution() {
+fn b004_present_in_verified_cards_after_pass_left_implementation() {
     let defs = real_defs();
     assert!(
-        defs.iter().all(|d| d.id != "B004"),
-        "B004 must not be in the verified band cards (needs_resolution)"
+        defs.iter().any(|d| d.id == "B004"),
+        "B004 must be in the verified band cards"
     );
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("data")

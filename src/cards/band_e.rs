@@ -3,7 +3,7 @@ use super::{
     AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
     CardRequirement, FeedingExchangeOption, HarvestFieldRule, PassiveRule, ScoreBonusRule,
 };
-use crate::model::{Animal, Crop, Good, Space};
+use crate::model::{Animal, Crop, Good, House, Space};
 
 /// E-deck cards whose printed effects are fully expressible with
 /// the current typed effect vocabulary (BGA Agricola card wiki;
@@ -274,9 +274,9 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
                 },
                 CardEffect::PostPlayPassLeft,
             ],
-            // Destination is expressed by the `PostPlayPassLeft` effect (main's
-            // engine-level `handle_post_play_destination`), not the
-            // `post_play` field, so it stays at the default PlayedArea here.
+            // Destination is expressed by the legacy `PostPlayPassLeft` effect
+            // rather than the `post_play` field; the shared post-play helper
+            // treats both encodings identically and uses the canonical seat.
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // E032 身廊 (Nave): cost 2 stone + 1 reed; at scoring, 1 point per
@@ -729,6 +729,39 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
         },
         // E065 小麦小屋 (Grain Shed): minor improvement, prereq 0 occupations, 0 points.
         // On play, gain 1 grain per 2 completed rounds.
+        // E002 改築資材 (Renovation Materials): cost 3 clay + 1 reed, prereq wood house; renovate to clay for free; pass left.
+        CardDefinition {
+            use_limit: None,
+            id: "E002".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Clay, 3), (Good::Reed, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::HouseIs(House::Wood),
+                },
+                CardEffect::OnPlayRenovate {
+                    cost: crate::cards::RenovateCost::FreeBuildingResources,
+                    optional: false,
+                    target_house: Some(House::Clay),
+                },
+                CardEffect::PostPlayPassLeft,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E009 物々交換所 (Bartering Hut): cost 0; up to 2 times exchange 2/3/4 mixed building resources for 1 sheep/boar/cattle; pass left.
+        CardDefinition {
+            use_limit: None,
+            id: "E009".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayBarterBuildingResourcesForAnimals { max_exchanges: 2 },
+                CardEffect::PostPlayPassLeft,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // E077 根掘り鍬 (Mattock): cost 1 wood, 0 points. Each time you get
         // reed and/or stone from an action space, gain 1 additional clay
         // (agricola.cloudfree.jp ?p=2676). All reed/stone-granting action
@@ -808,6 +841,18 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E144 セールスマン (Wares Salesman): whenever any player plays/builds a
+        // card or Major Improvement that converts a building resource to food,
+        // gain 1 of that building resource and 1 Reed.
+        CardDefinition {
+            use_limit: None,
+            id: "E144".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnAnyPlayerBuildingResourceConverterPlayed],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // E114 物置小屋作り (Shed Builder): occupation, 0 VP.
         CardDefinition {
             use_limit: None,
@@ -867,6 +912,15 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
         },
         CardDefinition {
             use_limit: None,
+            id: "E147".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::HarvestStartGainAnimalByFencedStables],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
             id: "E160".to_owned(),
             kind: CardKind::Occupation,
             cost: vec![],
@@ -897,6 +951,28 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
                     animal: Animal::Sheep,
                     amount: 1,
                 },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E139 ウサギ飼い (Bunny Breeder): occupation. Choose a future round
+        // space (`current_round < target_round <= 14`) and place
+        // `(target_round - current_round)` food on it; gain that food at the
+        // start of that round. The choice is materialized by the action
+        // layer (`Detail::PlayOccupationWithRoundSpaces`) into
+        // `OnPlayPlaceOnRoundSpaces` with the offset as the payload amount;
+        // collection is the round-start sibling below. In round 14 there is
+        // no future round, so playing the card places nothing. Source:
+        // data/bga-card-specs/E139.json (BGA wiki ?p=2614 cross-checked
+        // against the Revised Edition Compendium v4.1).
+        CardDefinition {
+            use_limit: None,
+            id: "E139".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayPlaceFoodOnChosenFutureRound,
+                CardEffect::StartRoundCollectOwnRoundSpace,
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
@@ -2531,6 +2607,105 @@ mod verified_band_e_tests {
     }
 
     #[test]
+    fn e147_livestock_driver_grants_non_cumulative_animal_by_fenced_stables_at_harvest() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game, Pasture, Tile};
+
+        let mut set = verified_basic_card_set(2).unwrap();
+        let e147 = verified_band_e_cards()
+            .into_iter()
+            .find(|c| c.id == "E147")
+            .unwrap();
+        let replace_idx = set
+            .definitions
+            .iter()
+            .position(|c| c.kind == CardKind::Occupation)
+            .unwrap();
+        set.definitions[replace_idx] = e147;
+        let mut minors: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::MinorImprovement)
+            .map(|c| c.id.clone())
+            .collect();
+        let mut occs: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation && c.id != "E147")
+            .map(|c| c.id.clone())
+            .collect();
+        minors.sort();
+        occs.sort();
+        let mut p0_hand = Vec::new();
+        p0_hand.extend(minors.iter().take(7).cloned());
+        p0_hand.push("E147".to_owned());
+        p0_hand.extend(occs.iter().take(6).cloned());
+        let mut p1_hand = Vec::new();
+        p1_hand.extend(minors.iter().skip(7).take(7).cloned());
+        p1_hand.extend(occs.iter().skip(6).take(7).cloned());
+
+        let run_harvest = |fenced_stables: usize, unfenced_stable: bool| -> (u32, u32, u32) {
+            let mut game = Game::with_cards_and_hands_with_start_player(
+                Config::default(),
+                set.clone(),
+                vec![p0_hand.clone(), p1_hand.clone()],
+                0,
+            )
+            .unwrap();
+            game.public.round = 4;
+            for _ in 0..3 {
+                let sp = game.hidden_round_deck.remove(0);
+                game.public.revealed.push(sp);
+            }
+            for p in &mut game.public.players {
+                p.supply.set(Good::Food, 10);
+            }
+            if fenced_stables > 0 {
+                let cells: Vec<usize> = (1..=fenced_stables).collect();
+                for &c in &cells {
+                    game.public.players[0].farm[c].tile = Tile::Pasture { id: 0 };
+                    game.public.players[0].farm[c].stable = true;
+                }
+                game.public.players[0].fences = crate::model::pasture_border(&cells);
+                game.public.players[0].pastures.push(Pasture {
+                    id: 0,
+                    cells,
+                    animal: None,
+                    quantity: 0,
+                });
+            }
+            if unfenced_stable {
+                game.public.players[0].farm[11].stable = true;
+            }
+            game.apply(Action {
+                space: Space::Lessons,
+                detail: Detail::PlayOccupation {
+                    card_id: "E147".into(),
+                },
+            })
+            .expect("playing E147 succeeds");
+            for sp in [Space::ClayPit, Space::Forest, Space::Fishing] {
+                game.apply(Action {
+                    space: sp,
+                    detail: Detail::None,
+                })
+                .unwrap();
+            }
+            let p0 = &game.public.players[0];
+            (
+                p0.animal_count(Animal::Sheep),
+                p0.animal_count(Animal::Boar),
+                p0.animal_count(Animal::Cattle),
+            )
+        };
+
+        assert_eq!(run_harvest(0, true), (0, 0, 0));
+        assert_eq!(run_harvest(1, true), (1, 0, 0));
+        assert_eq!(run_harvest(2, false), (0, 1, 0));
+        assert_eq!(run_harvest(3, false), (0, 0, 1));
+    }
+
+    #[test]
     fn e083_gains_sheep_when_an_unfenced_stable_has_no_animal() {
         use crate::card_events::{apply_breeding_phase_start_grants, breeding_phase_start_grants};
         use crate::model::Animal;
@@ -3171,5 +3346,149 @@ mod verified_band_e_tests {
             assert_eq!(game.public.players[0].supply.grain, 1);
             assert_eq!(game.public.players[1].supply.grain, 0);
         }
+    }
+
+    #[test]
+    fn e144_wares_salesman_triggers_on_major_improvement_building_resource_converter() {
+        let mut set = verified_basic_card_set(2).unwrap();
+        for c in verified_band_e_cards() {
+            if c.id == "E144" {
+                set.definitions.push(c);
+            }
+        }
+        let minors: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::MinorImprovement)
+            .map(|c| c.id.clone())
+            .collect();
+        let occs: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation && c.id != "E144")
+            .map(|c| c.id.clone())
+            .collect();
+        let mut p0_hand = minors[..7].to_vec();
+        p0_hand.extend(occs[..7].iter().cloned());
+        let mut p1_hand = minors[7..14].to_vec();
+        p1_hand.extend(occs[7..14].iter().cloned());
+        let mut game = crate::Game::with_cards_and_hands_with_start_player(
+            crate::model::Config {
+                players: 2,
+                seed: 144,
+                ..crate::model::Config::default()
+            },
+            set,
+            vec![p0_hand, p1_hand],
+            0,
+        )
+        .expect("init game");
+        if !game
+            .public
+            .revealed
+            .contains(&crate::model::RoundCard::MajorImprovement)
+        {
+            let pos = game
+                .hidden_round_deck
+                .iter()
+                .position(|&s| s == crate::model::RoundCard::MajorImprovement)
+                .unwrap();
+            std::mem::swap(
+                &mut game.public.revealed[0],
+                &mut game.hidden_round_deck[pos],
+            );
+        }
+        // Seat 1 owns E144; Seat 0 buys Joinery (Wood -> Food).
+        game.cards.undealt.retain(|id| id != "E144");
+        game.public.players[1].played_cards.push("E144".into());
+        if let Err(e) = game
+            .cards
+            .validate_location_invariant(&game.card_set, &game.public.players)
+        {
+            let mut seen = std::collections::BTreeSet::new();
+            let mut bad = Vec::new();
+            for (zone, id) in game
+                .cards
+                .undealt
+                .iter()
+                .map(|s| ("undealt", s))
+                .chain(game.cards.hands.iter().flatten().map(|s| ("hand", s)))
+                .chain(
+                    game.public
+                        .players
+                        .iter()
+                        .flat_map(|p| p.played_cards.iter().map(|s| ("played", s))),
+                )
+            {
+                if game.card_set.definition(id).is_none() {
+                    bad.push(format!("unknown:{zone}:{id}"));
+                } else if !seen.insert(id.as_str()) {
+                    bad.push(format!("dup:{zone}:{id}"));
+                }
+            }
+            panic!(
+                "pre-apply validate_location_invariant failed: {e}; bad={bad:?}; has_e144={}",
+                game.card_set.definition("E144").is_some()
+            );
+        }
+        game.public.players[0].supply.wood = 2;
+        game.public.players[0].supply.stone = 2;
+        let p1_wood_before = game.public.players[1].supply.wood;
+        let p1_reed_before = game.public.players[1].supply.reed;
+
+        game.apply(crate::engine::Action {
+            space: Space::MajorImprovement,
+            detail: crate::engine::Detail::Buy {
+                improvement: crate::model::Improvement::Joinery,
+                instant_bake: 0,
+            },
+        })
+        .expect("seat 0 buys Joinery");
+
+        assert_eq!(game.public.players[1].supply.wood, p1_wood_before + 1);
+        assert_eq!(game.public.players[1].supply.reed, p1_reed_before + 1);
+    }
+
+    #[test]
+    fn e144_wares_salesman_triggers_on_card_converting_building_resource_to_food() {
+        let mut set = verified_basic_card_set(2).unwrap();
+        for c in verified_band_e_cards() {
+            if c.id == "E144" {
+                set.definitions.push(c);
+            }
+        }
+        // Synthetic converter card (Clay -> Food) to verify card-play hook.
+        set.definitions.push(CardDefinition {
+            use_limit: None,
+            id: "TEST_CLAY_CONV".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayExchange {
+                give: vec![crate::cards::ExchangeResource::Good(Good::Clay)],
+                receive: vec![crate::cards::ExchangeResource::Good(Good::Food)],
+                give_is_cost: true,
+                optional: true,
+                cap: Some(1),
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        });
+        let mut players = vec![
+            crate::model::Player::new(0, 2),
+            crate::model::Player::new(1, 3),
+        ];
+        players[1].played_cards.push("E144".into());
+        let goods = crate::card_events::building_resources_converted_to_food_by_card(
+            set.definition("TEST_CLAY_CONV").unwrap(),
+        );
+        assert_eq!(goods, vec![Good::Clay]);
+        crate::card_events::trigger_wares_salesman_for_building_resources(
+            &mut players,
+            &set,
+            &goods,
+            None,
+        );
+        assert_eq!(players[1].supply.clay, 1);
+        assert_eq!(players[1].supply.reed, 1);
     }
 }
