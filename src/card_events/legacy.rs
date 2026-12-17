@@ -475,19 +475,7 @@ pub fn harvest_field_rewards_legacy(set: &CardSet, player: &mut Player) -> Resul
                         } else {
                             crate::model::Crop::Vegetable
                         };
-                        player
-                            .farm
-                            .iter()
-                            .filter(|cell| {
-                                matches!(
-                                    cell.tile,
-                                    crate::model::Tile::Field {
-                                        crop: Some(found),
-                                        remaining: 1,
-                                    } if found == crop
-                                )
-                            })
-                            .count() as u32
+                        player.fields_with_last_crop(crop)
                     }
                     crate::cards::HarvestFieldRule::Fixed => 1,
                     // D063 段地 (Lynchet): one step per harvested field

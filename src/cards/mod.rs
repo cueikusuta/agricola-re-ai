@@ -7608,19 +7608,7 @@ pub fn harvest_field_rewards(set: &CardSet, player: &mut Player) -> Result<(), S
                         } else {
                             Crop::Vegetable
                         };
-                        player
-                            .farm
-                            .iter()
-                            .filter(|cell| {
-                                matches!(
-                                    cell.tile,
-                                    Tile::Field {
-                                        crop: Some(found),
-                                        remaining: 1,
-                                    } if found == crop
-                                )
-                            })
-                            .count() as u32
+                        player.fields_with_last_crop(crop)
                     }
                     HarvestFieldRule::Fixed => 1,
                     // A112 大鎌使い: one step per growing grain field (the

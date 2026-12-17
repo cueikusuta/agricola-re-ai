@@ -169,18 +169,7 @@ pub(super) fn handle_harvest_field_gain(
             } else {
                 Crop::Vegetable
             };
-            p.farm
-                .iter()
-                .filter(|cell| {
-                    matches!(
-                        cell.tile,
-                        crate::model::Tile::Field {
-                            crop: Some(found),
-                            remaining: 1,
-                        } if found == crop
-                    )
-                })
-                .count() as u32
+            p.fields_with_last_crop(crop)
         }
         crate::cards::HarvestFieldRule::Fixed => 1,
         // D063 段地 (Lynchet): one step per harvested field tile orthogonally
