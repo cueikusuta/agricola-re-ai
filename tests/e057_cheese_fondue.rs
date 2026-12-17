@@ -2,7 +2,7 @@ use agricola_re_ai::action_timing_ops::{
     apply_granted_action, GrantedActionOutcome, GrantedTimingAction,
 };
 use agricola_re_ai::cards::{card_set_for_game, CardKind};
-use agricola_re_ai::engine::{Action, BakeAllocation, Detail, Plant};
+use agricola_re_ai::engine::{Action, AnimalPlan, BakeAllocation, Detail, Plant};
 use agricola_re_ai::model::{
     Animal, Config, Crop, Game, Good, Improvement, RoundCard, Space, Tile,
 };
@@ -151,8 +151,6 @@ fn e057_pays_once_per_multi_oven_bake_for_each_owned_species() {
         );
         assert_eq!(player.supply.grain, 0);
         game.validate().unwrap();
-        let restored = Game::load_json(&game.save_json().unwrap()).unwrap();
-        assert_eq!(restored.state_hash(), game.state_hash());
     }
 }
 
@@ -277,4 +275,114 @@ fn e057_counts_card_housed_animals_that_remain_after_payment() {
         assert_eq!(player.animal_count(Animal::Sheep), expected_bonus);
         game.validate().unwrap();
     }
+}
+
+#[test]
+fn e057_a_logged_match_replays_the_livestock_bake_reward() {
+    let set = card_set_for_game(2, true);
+    let mut hands = vec![Vec::new(); 2];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut cards: Vec<_> = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind)
+            .map(|card| card.id.clone())
+            .collect();
+        if kind == CardKind::MinorImprovement {
+            let index = cards.iter().position(|id| id == ID).unwrap();
+            cards.swap(0, index);
+        }
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            hand.extend_from_slice(&cards[7 * seat..7 * (seat + 1)]);
+        }
+    }
+    let mut game = (0..64)
+        .find_map(|seed| {
+            let game = Game::with_cards_and_hands_with_start_player(
+                Config {
+                    players: 2,
+                    seed,
+                    additional_action_space_enabled: false,
+                },
+                set.clone(),
+                hands.clone(),
+                0,
+            )
+            .unwrap();
+            (game.public.revealed.contains(&RoundCard::MajorImprovement)
+                || game
+                    .hidden_round_deck
+                    .iter()
+                    .take(2)
+                    .any(|&card| card == RoundCard::MajorImprovement))
+            .then_some(game)
+        })
+        .expect("a real starting deck that reveals the market by round three");
+    let opponent = |game: &mut Game| {
+        assert_eq!(game.public.active_player, 1);
+        let legal = game.legal_spaces();
+        let space = [
+            Space::Forest,
+            Space::ReedBank,
+            Space::Fishing,
+            Space::DayLaborer,
+        ]
+        .into_iter()
+        .find(|space| legal.contains(space))
+        .expect("ordinary filler move");
+        game.apply(Action {
+            space,
+            detail: Detail::None,
+        })
+        .unwrap();
+    };
+    for (space, detail) in [
+        (Space::ClayPit, Detail::None),
+        (
+            Space::MeetingPlace,
+            Detail::PlayMinor { card_id: ID.into() },
+        ),
+        (Space::ClayPit, Detail::None),
+        (Space::GrainSeeds, Detail::None),
+        (Space::ClayPit, Detail::None),
+        (
+            Space::MajorImprovement,
+            Detail::Buy {
+                improvement: Improvement::Fireplace2,
+                instant_bake: 0,
+            },
+        ),
+    ] {
+        assert_eq!(game.public.active_player, 0);
+        game.apply(Action { space, detail }).unwrap();
+        opponent(&mut game);
+    }
+    assert_eq!(game.public.round, 4);
+    let sheep = game.public.animal_accumulations[&Space::SheepMarket];
+    game.apply(Action {
+        space: Space::SheepMarket,
+        detail: Detail::Animals(AnimalPlan {
+            animal: Animal::Sheep,
+            to_pastures: vec![],
+            to_stables: vec![],
+            pet: true,
+            cook: 0,
+            discard: sheep - 1,
+            to_cards: vec![],
+        }),
+    })
+    .unwrap();
+    opponent(&mut game);
+    let food_before = game.public.players[0].supply.food;
+    game.apply(Action {
+        space: Space::GrainUtilization,
+        detail: Detail::Sow {
+            plantings: vec![],
+            bake: 1,
+        },
+    })
+    .unwrap();
+    assert_eq!(game.public.players[0].supply.food, food_before + 3);
+    let saved = game.save_json().unwrap();
+    assert_eq!(Game::load_json(&saved).unwrap().save_json().unwrap(), saved);
 }
