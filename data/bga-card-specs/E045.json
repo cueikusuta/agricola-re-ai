@@ -78,7 +78,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "Place 1 food on each remaining even-numbered round space."
+    "implementation_status": "tested",
+    "notes": "Pay 2 wood for 1 printed point. Mark each strictly future even round with 1 food; only the owner collects it at that round start. No marker is added in round 14. Rust: OnPlayPlaceOnRoundSpaces and StartRoundCollectOwnRoundSpace; tests/e045_fruit_ladder.rs."
   }
 }

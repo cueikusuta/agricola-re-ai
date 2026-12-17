@@ -3353,14 +3353,15 @@ CARDS = {
     },
     "E045": {
         "post": "played_area",
+        "implementation_status": "tested",
         "effects": [
             effect("on_play",
                    [special("place_on_round_spaces", good="food", amount=1, rounds="remaining_even")]),
         ],
-        "notes": "Place 1 food on each remaining even-numbered round space.",
+        "notes": "Pay 2 wood for 1 printed point. Mark each strictly future even round with 1 food; only the owner collects it at that round start. No marker is added in round 14. Rust: OnPlayPlaceOnRoundSpaces and StartRoundCollectOwnRoundSpace; tests/e045_fruit_ladder.rs.",
         "tests": [
             case("E045-normal", {"round": 5}, {"play": "E045"}, {"even_rounds_marked": 5}),
-            case("E045-last", {"round": 14}, {"play": "E045"}, {"even_rounds_marked": 1}),
+            case("E045-last", {"round": 14}, {"play": "E045"}, {"even_rounds_marked": 0}),
         ],
     },
     "E046": {

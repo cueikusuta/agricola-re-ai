@@ -25,7 +25,7 @@
         "play": "E045"
       },
       "expected": {
-        "even_rounds_marked": 1
+        "even_rounds_marked": 0
       }
     }
   ]
