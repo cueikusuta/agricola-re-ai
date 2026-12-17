@@ -4,7 +4,7 @@ use super::{
     CardRequirement, CountKind, HarvestFieldRule, PostPlayDestination, RenovateCost,
     ScoreBonusRule,
 };
-use crate::model::{Animal, Good, Space};
+use crate::model::{Animal, Good, House, Space};
 
 /// B-deck band cards with typed effects (BGA Agricola card wiki;
 /// B122 p=3135, B142 p=3207, B144 p=3113). Kept out of the A/B two-player
@@ -27,6 +27,55 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        CardDefinition {
+            use_limit: None,
+            id: "B094".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::StockProtectorFencing { wood: 2 }],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "B111".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterRoomBuildPerRoomFoodPoints {
+                house: House::Clay,
+                food: 2,
+                points: 1,
+            }],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "B166".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite { rule: CardRequirement::MinimumPlayers(4) },
+                CardEffect::AfterWorkerOptionalBuySpecificAnimal {
+                    space: Space::GrainSeeds,
+                    animal: Animal::Cattle,
+                    food_cost: 1,
+                },
+            ],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "B036".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 4,
+            effects: vec![CardEffect::PlayCostPerFamilyMember {
+                goods: vec![(Good::Clay, 1), (Good::Food, 1)],
+            }],
+            post_play: PostPlayDestination::PlayedArea,
+        },
         CardDefinition {
             use_limit: None,
             id: "B164".to_owned(),
@@ -918,9 +967,7 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
         // Reed Bank accumulation space grants 1 grain and 1 wood in addition
         // to the space's own payout (agricola.cloudfree.jp ?p=3217; ledger
         // card_text: 累積スペース「漁」か「葦原」を使うたびに、追加で小麦1と
-        // 木材1). The gain is the plain owner-only AfterWorkerGain resolved
-        // after the core action; one row per (space, good) pair because the
-        // variant is single-space.
+        // 木材1). The two goods are one printed payout, not orderable effects.
         CardDefinition {
             use_limit: None,
             id: "B040".to_owned(),
@@ -931,25 +978,9 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                 CardEffect::Prerequisite {
                     rule: CardRequirement::MinimumOccupations(2),
                 },
-                CardEffect::AfterWorkerGain {
-                    space: Space::Fishing,
-                    good: Good::Grain,
-                    amount: 1,
-                },
-                CardEffect::AfterWorkerGain {
-                    space: Space::Fishing,
-                    good: Good::Wood,
-                    amount: 1,
-                },
-                CardEffect::AfterWorkerGain {
-                    space: Space::ReedBank,
-                    good: Good::Grain,
-                    amount: 1,
-                },
-                CardEffect::AfterWorkerGain {
-                    space: Space::ReedBank,
-                    good: Good::Wood,
-                    amount: 1,
+                CardEffect::AfterWorkerGainBundle {
+                    spaces: vec![Space::Fishing, Space::ReedBank],
+                    goods: vec![(Good::Grain, 1), (Good::Wood, 1)],
                 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
@@ -1467,8 +1498,7 @@ pub fn verified_b_afterworker_simple_cards() -> Vec<CardDefinition> {
         },
         // B034 特別な餌 (Special Food): free minor improvement, 0 VP, prerequisite: no livestock.
         // First time all livestock gained from an accumulation space are accommodated on the farm,
-        // gain bonus points equal to the number of animals (modeled in
-        // `anytime_free_action_ops::SpecialFoodState`).
+        // gain bonus points equal to the number taken on that action.
         CardDefinition {
             use_limit: None,
             id: "B034".to_owned(),
