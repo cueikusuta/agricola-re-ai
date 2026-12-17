@@ -384,6 +384,23 @@ pub enum PendingKind {
     HarvestFeedingPlans,
     /// Confirm birth destinations for the actual post-feeding board.
     HarvestBreedingPlans,
+    /// C125 夜間労働者 (Nightworker): offered at the start of each work phase
+    /// to the first owner (in seat order) of
+    /// `PassiveRule::BeforeWorkPhaseWorkerPlacement` who has a free worker
+    /// and at least one eligible accumulation space. `options` lists the
+    /// spaces eligible at creation time: accumulation spaces of a building
+    /// material (wood/clay/reed/stone) whose count in the owner's personal
+    /// supply is 0, that are free to enter. Resolving with `Some(space)`
+    /// takes that space's whole accumulation into the owner's supply and
+    /// places one person there against the normal worker quota; `None`
+    /// declines and changes nothing. Appended at the enum tail so saves
+    /// written before C125 keep loading.
+    BeforeWorkPhaseWorkerPlacement {
+        /// Source card ID (always "C125").
+        source_card: String,
+        /// Eligible accumulation spaces when the offer was created.
+        options: Vec<crate::model::Space>,
+    },
     /// D095: the purchase is required when an option exists.
     SiteManagerPurchase {
         options: Vec<SiteManagerOption>,
@@ -596,6 +613,13 @@ pub enum PendingResolution {
     },
     HarvestBreedingPlans {
         plans: Vec<crate::breeding::BreedingPlan>,
+    },
+    /// Resolution for [`PendingKind::BeforeWorkPhaseWorkerPlacement`]
+    /// (C125 夜間労働者): `Some(space)` takes the offered placement,
+    /// `None` declines.
+    BeforeWorkPhaseWorkerPlacement {
+        /// The offered space to place on, or `None` to decline.
+        space: Option<crate::model::Space>,
     },
     SiteManagerPurchase {
         option_index: usize,
@@ -853,6 +877,14 @@ impl PendingKind {
                     chosen_follow_up: None,
                     sites: Vec::new(),
                 })
+            }
+            // C125 夜間労働者: the optional (printed "may") night placement is
+            // DECLINED on the one-shot headless path, matching the B016
+            // convention: an AI that wants the placement resolves the offer
+            // explicitly (the decline travels as a real `pending_resolution`
+            // event, so replay and the re-run hash stay exact).
+            Self::BeforeWorkPhaseWorkerPlacement { .. } => {
+                Some(PendingResolution::BeforeWorkPhaseWorkerPlacement { space: None })
             }
             // A095: the mandatory "Major or Minor Improvement" action grants
             // one improvement. The handler only ever offers candidates the
@@ -1204,6 +1236,18 @@ impl PendingDecision {
                     Some(_) => {}
                 }
                 Ok(())
+            }
+            (
+                PendingKind::BeforeWorkPhaseWorkerPlacement { options, .. },
+                PendingResolution::BeforeWorkPhaseWorkerPlacement { space },
+            ) => {
+                // `None` declines the optional (printed "may") placement; a
+                // chosen space must be one of the offered options.
+                match space {
+                    None => Ok(()),
+                    Some(space) if options.contains(space) => Ok(()),
+                    Some(_) => Err("space is not an offered night placement".into()),
+                }
             }
             (
                 PendingKind::BeforeBakeBreadOptionalExchange { .. },

@@ -3397,6 +3397,16 @@ pub enum PassiveRule {
     ClayPlasterer,
     /// D154 煙突掃除人: stone renovation -2 stone, +1 VP per other player in stone house.
     ChimneySweep,
+    /// C125 夜間労働者 (Nightworker): at the start of each work phase the
+    /// owner may place one person on an accumulation space for a building
+    /// material (wood/clay/reed/stone) whose count in the owner's personal
+    /// supply is 0, before the phase's regular placements. The engine offers
+    /// the placement through
+    /// `PendingKind::BeforeWorkPhaseWorkerPlacement` at the tail of
+    /// `Game::start_round`; nothing is stored on the player at play time.
+    /// Appended at the enum tail so existing serde variants and saved-game
+    /// bytes are unchanged.
+    BeforeWorkPhaseWorkerPlacement,
     /// A physical field tile gained by the player who already owns this card.
     OwnFieldGain(crate::field_sow_special_ops::AfterFieldGainedRule),
     /// E017: two fields may replace the single Farmland/Cultivation plow,
@@ -6566,6 +6576,10 @@ pub(crate) fn apply_on_play_effects_at_round(
                 // engine `passive_shared_space_allowed`; nothing to set on
                 // play.
                 PassiveRule::SecondSpouseUrgentWishForChildren => {}
+                // C125 夜間労働者: the placement offer is created by the
+                // engine's round-start path and read live through
+                // played-card scans, so nothing is stored at play time.
+                PassiveRule::BeforeWorkPhaseWorkerPlacement => {}
                 PassiveRule::BassinetFirstOccupied => {
                     // A025: ability is checked in legal_spaces; reset flag at round start
                 }
@@ -8877,7 +8891,7 @@ mod p1_2_repro_tests {
             insert_cards(players, &verified_simple_occupations(players));
             insert_cards(players, &verified_multiplayer_passive_cards(players));
         }
-        let count_independent: [Vec<CardDefinition>; 21] = [
+        let count_independent: [Vec<CardDefinition>; 22] = [
             verified_immediate_resource_cards(),
             verified_round_and_harvest_cards(),
             verified_passive_cards(),
@@ -8891,6 +8905,8 @@ mod p1_2_repro_tests {
             verified_band_a_cards(),
             verified_band_b_cards(),
             verified_band_c_cards(),
+            // C125 夜間労働者 (Nightworker): before-work-phase placement chapter.
+            verified_band_c_placement_cards(),
             verified_band_d_cards(),
             verified_band_d_three_plus_player_cards(),
             verified_band_e_cards(),

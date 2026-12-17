@@ -1876,6 +1876,9 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
         // (A076/A096/B070/B089/B110/B116/C103/E102).
         crate::cards::verified_round_start_phase_cards(),
         crate::cards::verified_band_c_cards(),
+        // C125 夜間労働者 (Nightworker): before-work-phase placement offer
+        // chapter (the offer is created at the tail of `Game::start_round`).
+        crate::cards::verified_band_c_placement_cards(),
         crate::cards::verified_band_d_cards(),
         // D152 is restricted to four players by its own prerequisite.
         // D141 remains in verified_band_d_cards only.

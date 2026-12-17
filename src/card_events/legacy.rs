@@ -219,6 +219,9 @@ pub fn apply_on_play_effects_legacy(
                 crate::cards::PassiveRule::RenovationReedDiscount(n) => {
                     player.renovation_reed_discount += n
                 }
+                // C125 夜間労働者: the offer is created by the engine's
+                // round-start path and read live through played-card scans.
+                crate::cards::PassiveRule::BeforeWorkPhaseWorkerPlacement => {}
                 crate::cards::PassiveRule::PastureWithoutStableBonus(n) => {
                     player.pasture_without_stable_bonus += n
                 }

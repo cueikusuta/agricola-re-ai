@@ -1725,6 +1725,9 @@ fn handle_passive(
         // D081 屋根梯子: each renovation pays `n` less reed. The engine's
         // renovation gate and payment consult the accumulated field.
         crate::cards::PassiveRule::RenovationReedDiscount(n) => p.renovation_reed_discount += n,
+        // C125 夜間労働者: the placement offer is created by the engine's
+        // round-start path and read live through played-card scans.
+        crate::cards::PassiveRule::BeforeWorkPhaseWorkerPlacement => {}
         crate::cards::PassiveRule::PastureWithoutStableBonus(n) => {
             p.pasture_without_stable_bonus += n
         }
