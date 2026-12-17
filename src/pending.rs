@@ -724,6 +724,16 @@ impl PendingKind {
             Self::BeforeWorkerExchange { auto_take, .. } => {
                 Some(PendingResolution::BeforeWorkerExchange { take: *auto_take })
             }
+            // This payload identifies a voluntary price-and-benefit choice.
+            // A headless actor declines it instead of stalling or spending.
+            Self::Custom { payload, .. }
+                if payload.get("type").and_then(serde_json::Value::as_str)
+                    == Some("after_worker_optional") =>
+            {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({ "confirmed": false }),
+                })
+            }
             // Optional bakery exchanges decline on the one-shot AI path.
             Self::BeforeBakeBreadOptionalExchange { .. } => {
                 Some(PendingResolution::BeforeBakeBreadOptionalExchange { confirmed: false })

@@ -1796,6 +1796,11 @@ pub enum CardEffect {
     OtherPlayerReactionCard {
         kind: crate::other_player_reactions::OtherPlayerReactionCardKind,
     },
+    /// Tier-3 optional other-player action interrupts, trades, and reactions
+    /// (Kanban `t_bcf3ae94` / `other_player_interrupt_t3_ops`).
+    OtherPlayerInterruptCard {
+        kind: crate::other_player_interrupt_t3_ops::OtherPlayerInterruptCardKind,
+    },
     /// D066 陶磁器 (Potter Ceramics): immediately before a Bake Bread
     /// action, the owner may exchange `give_amount` of `give` for
     /// `receive_amount` of `receive` and `bonus_points` bonus points.
@@ -2986,6 +2991,7 @@ impl CardEffect {
             CardEffect::AfterStableOrdinalGain { .. } => "after_stable_ordinal_gain",
             CardEffect::OnPlayGainPerRemainingRound { .. } => "on_play_gain_per_remaining_round",
             CardEffect::OtherPlayerReactionCard { .. } => "other_player_reaction_card",
+            CardEffect::OtherPlayerInterruptCard { .. } => "other_player_interrupt_card",
             CardEffect::AfterOccupationPlayOrderReward { .. } => {
                 "after_occupation_play_order_reward"
             }
@@ -4436,6 +4442,7 @@ impl CardSet {
                         | CardEffect::ReplantLastCropAfterHarvest
                         | CardEffect::StableFertilizerExtraHarvest => 1,
                         CardEffect::SowYieldDelta { delta } => delta.unsigned_abs(),
+                        CardEffect::OtherPlayerInterruptCard { .. } => 1,
                         CardEffect::OnPlayGainPerRemainingRound {
                             amount,
                             bonus_points,
@@ -8660,6 +8667,14 @@ mod p1_2_repro_tests {
             for players in [2usize, 3, 4] {
                 insert_cards(players, &cards);
             }
+        }
+
+        for players in [2usize, 3, 4] {
+            let live_mechanism_cards: Vec<_> = new_mechanism_card_definitions(players)
+                .into_iter()
+                .filter(|card| matches!(card.id.as_str(), "A040" | "B030" | "B038" | "B100"))
+                .collect();
+            insert_cards(players, &live_mechanism_cards);
         }
 
         for players in [2usize, 3, 4] {

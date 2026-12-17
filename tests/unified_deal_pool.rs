@@ -24,3 +24,36 @@ fn one_pool_respects_player_counts_and_leaves_cardless_deals_unchanged() {
         assert_eq!(empty.state_hash(), Game::new(config).state_hash());
     }
 }
+
+#[test]
+fn unwired_tier_three_cards_remain_in_the_registry_without_being_dealt() {
+    let registry = agricola_re_ai::registry::build_default_registry().unwrap();
+    for (id, min) in [
+        ("A128", 3),
+        ("A132", 3),
+        ("A142", 3),
+        ("A150", 4),
+        ("A154", 4),
+        ("A156", 4),
+        ("A158", 4),
+        ("A160", 4),
+        ("C149", 4),
+        ("C151", 4),
+    ] {
+        let card = registry
+            .get_by_external(id)
+            .expect("keep the upstream definition");
+        for players in 2..=4 {
+            use agricola_re_ai::card_pool::Eligibility;
+            assert_eq!(
+                card.review.eligibility_at(players),
+                Some(if players >= min {
+                    Eligibility::Yes
+                } else {
+                    Eligibility::No
+                })
+            );
+            assert!(card_set_for_game(players, true).definition(id).is_none());
+        }
+    }
+}

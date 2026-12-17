@@ -61,7 +61,7 @@ impl Cards {
     fn parse(name: &str) -> Result<Self, String> {
         match name {
             "none" => Ok(Cards::None),
-            "verified_basic_2p" => Ok(Cards::VerifiedBasic2p),
+            "implemented" | "verified" | "verified_basic_2p" => Ok(Cards::VerifiedBasic2p),
             "fixture_4p" => Ok(Cards::Fixture4p),
             _ => Err(format!("unsupported card condition: {name}")),
         }

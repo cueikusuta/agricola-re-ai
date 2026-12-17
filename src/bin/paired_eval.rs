@@ -14,8 +14,8 @@
 //! `--cards` selects the card condition. M13 compares cardless and
 //! implemented-card conditions as separate experiments, so the condition, the
 //! deck size and the deck content hash are recorded on every row and the
-//! aggregator refuses to pool them. Only the built-in, two-player A/B pool is
-//! available; no unverified card can enter a deck here.
+//! aggregator refuses to pool them. Card-enabled games use the same implemented
+//! pool filtered for the requested player count as ordinary play.
 //!
 //! With `--draft 10_7 --cards verified` a block shares one simultaneous draft,
 //! including its publicly drawn start player, across both arms and all seats.
@@ -602,7 +602,7 @@ fn prepare_block(
         return Ok((Game::with_cards(config, cards.clone())?, Map::new()));
     };
     let mut ruleset = DraftRuleset::explicit(
-        "paired-2p-10-7-right-v1",
+        &format!("paired-{}p-10-7-right-v1", config.players),
         Direction::Right,
         Direction::Right,
         true,

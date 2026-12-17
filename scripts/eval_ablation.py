@@ -89,7 +89,7 @@ SHARED_CONDITION_KEYS = (
 
 def normalise_cards(value: str) -> str:
     """Map the accepted card spellings onto the one the tools use."""
-    if value in ("verified", "verified_basic"):
+    if value in ("implemented", "verified", "verified_basic"):
         return "verified_basic_2p"
     return value
 

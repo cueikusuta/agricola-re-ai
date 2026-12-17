@@ -114,6 +114,19 @@ pub struct RegisteredCard {
 }
 
 impl RegisteredCard {
+    /// Helper-only definitions stay visible in the registry and its audit,
+    /// but a dealt card must have a live engine dispatch path.
+    fn has_unwired_gameplay_effect(&self) -> bool {
+        self.effects.iter().any(|effect| {
+            // The tier-3 helper family is not yet called from live events
+            // (#1668). Remove this guard when the interrupt path is wired.
+            matches!(
+                effect,
+                crate::cards::CardEffect::OtherPlayerInterruptCard { .. }
+            )
+        })
+    }
+
     /// Convert to the legacy CardDefinition for compat adapter.
     /// Preserves `use_limit` and `post_play` so registry -> CardSet conversion
     /// is lossless.
@@ -797,7 +810,8 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::OnPlayGainPerRemainingRound { .. } => {
                     EventKind::CardPlayed
                 }
-                crate::cards::CardEffect::OtherPlayerReactionCard { .. } => {
+                crate::cards::CardEffect::OtherPlayerReactionCard { .. }
+                | crate::cards::CardEffect::OtherPlayerInterruptCard { .. } => {
                     EventKind::WorkerPlaced
                 }
                 crate::cards::CardEffect::AfterOccupationPlayOrderReward { .. } => {
@@ -1416,6 +1430,7 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::ReplantLastCropAfterHarvest
                         | crate::cards::CardEffect::StableFertilizerExtraHarvest => 1,
                         crate::cards::CardEffect::SowYieldDelta { delta } => delta.unsigned_abs(),
+                        crate::cards::CardEffect::OtherPlayerInterruptCard { .. } => 1,
                         crate::cards::CardEffect::OnPlayGainPerRemainingRound {
                             amount,
                             bonus_points,
@@ -1638,6 +1653,7 @@ impl CardPool {
             .iter()
             .filter(|card| {
                 card.review.review_status != ReviewStatus::Rejected
+                    && !card.has_unwired_gameplay_effect()
                     && matches!(card.review.eligibility_at(players), Some(Eligibility::Yes))
             })
             .map(|card| card.id)
