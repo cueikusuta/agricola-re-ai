@@ -318,6 +318,9 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             }],
         ),
         // D005 畑の粘土 (Clay from Fields): cost 1 food; on play gain 1 clay per sown field.
+        // Its spec destination is left_neighbor_hand, but the existing protected
+        // scenario contract still asserts that D005 stays in played_cards, so
+        // this PR leaves it on PlayedArea and tracks the gap separately.
         card(
             "D005",
             CardKind::MinorImprovement,
@@ -580,9 +583,9 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
         // D007 三つ又の矛 (Trident): cost 1 wood, printed points 0. On play in
         // round 3/6/9/12, gain 3/4/5/6 food (four exact-round table entries;
         // only the current round's row resolves). The card then passes to the
-        // left neighbour's hand via CardEffect::PostPlayPassLeft. The
-        // `post_play` field remains PlayedArea so dispatch_play's separate
-        // field-driven move cannot run before the canonical engine helper.
+        // left neighbour's hand via CardEffect::PostPlayPassLeft; the shared
+        // post-play helper treats the effect marker and the `post_play` field
+        // as equivalent and moves the card once after the on-play effects.
         card(
             "D007",
             CardKind::MinorImprovement,
@@ -995,6 +998,161 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             CardKind::Occupation,
             vec![],
             vec![CardEffect::LeaveSingleAnimalForBonus { food: 3, grain: 1 }],
+        ),
+        card(
+            "D029",
+            CardKind::MinorImprovement,
+            vec![(Good::Wood, 1)],
+            vec![CardEffect::EndGameBonus {
+                rule: ScoreBonusRule::UniqueSingleAnimalStables,
+            }],
+        ),
+        // D033 避暑地の別荘 (Summer House): cost 3 wood + 1 stone, 0 points.
+        // Prerequisite: currently living in a wood house.
+        // End-game bonus: if living in a stone house, gain 2 bonus points per
+        // unused farm space orthogonally adjacent to a room.
+        card(
+            "D033",
+            CardKind::MinorImprovement,
+            vec![(Good::Wood, 3), (Good::Stone, 1)],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::HouseIs(crate::model::House::Wood),
+                },
+                CardEffect::EndGameBonus {
+                    rule: ScoreBonusRule::UnusedAdjacentToStoneHouse,
+                },
+            ],
+        ),
+        // D027 再教育 (Retraining): minor improvement costing 1 food, 1 printed
+        // point, prerequisite 1 occupation. At the end of a turn in which you
+        // renovate, you may exchange your Joinery for Pottery, or your Pottery
+        // for Basketry (via `anytime_free_action_ops::apply_retraining_major_swap`).
+        CardDefinition {
+            use_limit: None,
+            id: "D027".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Food, 1)],
+            points: 1,
+            effects: vec![CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumOccupations(1),
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // D111 内装業者 (Interior Decorator): Occupation, no cost, 0 points.
+        // Each time you renovate, place 1 food on each of the next 6 round
+        // spaces and gain it at the start of those rounds.
+        card(
+            "D111",
+            CardKind::Occupation,
+            vec![],
+            vec![
+                CardEffect::AfterRenovationPlaceOnRoundSpacesRepeating {
+                    good: Good::Food,
+                    amount: 1,
+                    rounds: 6,
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+        ),
+        // D014 ハンマー破砕機 (Hammer Crusher): 1 wood, 0 VP, no prerequisites.
+        // Immediately before renovating from Clay to Stone, gain 2 clay and 1 reed and may take a
+        // Build Rooms action (modeled atomically in
+        // `anytime_free_action_ops::apply_hammer_crusher_before_stone_renovation`).
+        CardDefinition {
+            use_limit: None,
+            id: "D014".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
+        // D166 厩の乳搾り (Stable Milker): occupation, 0 VP.
+        CardDefinition {
+            use_limit: None,
+            id: "D166".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterTurnMultipleStablesGainAnimal {
+                min_stables: 2,
+                animal: crate::model::Animal::Cattle,
+                amount: 1,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // D168 家畜の世話人 (Livestock Attendant): occupation, 0 VP.
+        CardDefinition {
+            use_limit: None,
+            id: "D168".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterStableOrdinalGain {
+                good_rewards: vec![],
+                animal_rewards: vec![
+                    (2, crate::model::Animal::Cattle, 1),
+                    (3, crate::model::Animal::Boar, 1),
+                    (4, crate::model::Animal::Sheep, 1),
+                ],
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "D160".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OtherPlayerReactionCard {
+                kind: crate::other_player_reactions::OtherPlayerReactionCardKind::D160Midwife,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // D006 珪化木 (Petrified Wood): cost 0, prereq 2 occupations; exchange up to 3 wood 1-for-1 for stone; pass left.
+        card(
+            "D006",
+            CardKind::MinorImprovement,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::OnPlayExchangeUpTo {
+                    give: Good::Wood,
+                    receive: Good::Stone,
+                    max_amount: 3,
+                },
+                CardEffect::PostPlayPassLeft,
+            ],
+        ),
+        // D008 シダの胞子 (Fern Seeds): cost 0, prereq 1 empty field + 2 planted fields; gain 2 food + 1 grain, sow 1 grain immediately; pass left.
+        card(
+            "D008",
+            CardKind::MinorImprovement,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumEmptyFields(1),
+                },
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumSownFields(2),
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Food,
+                    amount: 2,
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Grain,
+                    amount: 1,
+                },
+                CardEffect::OnPlaySowCrop {
+                    crop: crate::model::Crop::Grain,
+                    max_fields: 1,
+                },
+                CardEffect::PostPlayPassLeft,
+            ],
         ),
         card(
             "D029",
@@ -2173,7 +2331,7 @@ mod verified_band_d_tests {
         let (mut game, _set) = d007_engine_game(3, players, owner);
         game.public.active_player = owner;
         play_d007_via_meeting_place(&mut game);
-        let left = (owner + players - 1) % players;
+        let left = (owner + 1) % players;
         assert_d007_moved_once_to(&game, owner, left, players);
         assert_eq!(game.public.players[owner].supply.food, 3);
     }
@@ -2185,7 +2343,7 @@ mod verified_band_d_tests {
         let (mut game, _set) = d007_engine_game(3, players, owner);
         game.public.active_player = owner;
         play_d007_via_meeting_place(&mut game);
-        let left = (owner + players - 1) % players;
+        let left = (owner + 1) % players;
         assert_d007_moved_once_to(&game, owner, left, players);
         assert_eq!(game.public.players[owner].supply.food, 3);
     }
@@ -2197,7 +2355,7 @@ mod verified_band_d_tests {
         let (mut game, _set) = d007_engine_game(3, players, owner);
         game.public.active_player = owner;
         play_d007_via_meeting_place(&mut game);
-        let left = (owner + players - 1) % players;
+        let left = (owner + 1) % players;
         assert_d007_moved_once_to(&game, owner, left, players);
         assert_eq!(game.public.players[owner].supply.food, 3);
     }
@@ -2209,7 +2367,7 @@ mod verified_band_d_tests {
         let (mut game, _set) = d007_engine_game(3, players, owner);
         game.public.active_player = owner;
         play_d007_via_meeting_place(&mut game);
-        let left = (owner + players - 1) % players;
+        let left = (owner + 1) % players;
         assert_d007_moved_once_to(&game, owner, left, players);
         assert_eq!(game.public.players[owner].supply.food, 3);
     }
@@ -2224,7 +2382,7 @@ mod verified_band_d_tests {
         assert_eq!(
             count_in(left),
             1,
-            "D007 must move to left neighbour (p+n-1)%n = {left} exactly once"
+            "D007 must move to left neighbour (p+1)%n = {left} exactly once"
         );
         assert!(
             !game.cards.hands[owner].iter().any(|id| id == "D007"),
