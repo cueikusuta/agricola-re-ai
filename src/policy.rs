@@ -2125,7 +2125,7 @@ pub fn play_to_end_with_budget(
         )?;
         on_decision(outcome);
         let chosen = action.space;
-        game.apply_with_harvest_policy(action, harvest_policy)
+        apply_policy_action(game, action, harvest_policy)
             .map_err(|e| format!("policy action {:?} failed: {}", chosen, e))?;
     }
     if game.public.finished {
@@ -2133,6 +2133,64 @@ pub fn play_to_end_with_budget(
     } else {
         Err("move limit exceeded".into())
     }
+}
+
+/// C126 is a voluntary exchange, not permission to guess a human's answer.
+/// The simulation policy takes the printed effects in order, retaining the
+/// wood and clay and declining the optional stone. Use the same transactions
+/// as a player so the log contains every choice and can be replayed.
+pub(crate) fn apply_policy_action(
+    game: &mut Game,
+    action: Action,
+    harvest_policy: &dyn HarvestDetailPolicy,
+) -> Result<(), String> {
+    use crate::pending::{PendingKind, PendingResolution, Transition};
+    let actor = game.public.active_player;
+    if action.space != Space::DayLaborer
+        || !game.public.players[actor]
+            .played_cards
+            .iter()
+            .any(|id| id == "C126")
+    {
+        return game.apply_with_harvest_policy(action, harvest_policy);
+    }
+
+    // Commit only if the entire action can be resolved without another
+    // player's input. Interactive and strict one-shot APIs remain unchanged.
+    let mut next = game.clone();
+    let mut step = next.apply_with_plans(action, None, None, harvest_policy)?;
+    for _ in 0..DEFAULT_EVENT_BUDGET {
+        let Transition::Paused(ref decision) = step else {
+            *game = next;
+            return Ok(());
+        };
+        let answer = match &decision.kind {
+            PendingKind::ChooseTriggerOrder { triggers, .. }
+                if decision.player == actor && triggers.iter().any(|(id, _, _)| id == "C126") =>
+            {
+                PendingResolution::ChooseTriggerOrder {
+                    chosen_order: (0..triggers.len()).collect(),
+                }
+            }
+            PendingKind::Custom {
+                source_card,
+                payload,
+            } if decision.player == actor
+                && source_card == "C126"
+                && payload["type"] == "after_worker_optional"
+                && payload["action"] == "optional_exchange" =>
+            {
+                PendingResolution::Custom {
+                    payload: serde_json::json!({ "confirmed": false }),
+                }
+            }
+            _ => decision
+                .headless_default_resolution()
+                .ok_or("policy action needs a player decision")?,
+        };
+        step = next.resolve_pending_and_resume(answer)?;
+    }
+    Err("policy action did not converge".into())
 }
 
 /// Resolve exactly one decision under an optional whole-decision budget.

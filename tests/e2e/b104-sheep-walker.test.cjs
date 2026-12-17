@@ -14,6 +14,7 @@ const waitPost = (page, path) => page.waitForResponse(r =>
   new URL(r.url()).pathname === path && r.request().method() === "POST");
 
 async function restore(page, bytes) {
+  if(await page.locator("#editor").isVisible()) await page.locator("#cancel").click();
   const loaded = waitPost(page, "/api/load");
   await page.locator("#loadGame").setInputFiles({name:"b104.json", mimeType:"application/json", buffer:bytes});
   const r = await loaded;
@@ -52,6 +53,7 @@ test("B104: exchange one farm sheep and choose a legal destination, without a wo
     assert.deepEqual(await offers.allTextContents(),labels);
     await selector.selectOption({label:labels[1]});
     assert.equal(await page.locator("#quantity").isVisible(),false);
+    assert.equal(await page.locator("#freeExchangeDetail").textContent(),labels[1]);
     assert.ok(await page.locator("#editor").evaluate(el => el.scrollWidth <= el.clientWidth+1));
     const preview = waitPost(page,"/api/preview");
     await page.locator("#actionPreview").click();

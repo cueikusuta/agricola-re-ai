@@ -21,6 +21,11 @@ input[type=number]{width:110px}input[type=checkbox]{min-height:auto;width:auto}.
 dialog{border:1px solid #607782;border-radius:12px;background:#1b2a31;color:#eff4f0;width:min(690px,95vw);max-height:90vh;overflow:auto;padding:18px}
 dialog::backdrop{background:#050b10c9}.details{display:grid;gap:12px;margin:12px 0}
 .details>label{display:grid;gap:5px}.details small{color:#c6d1d5}
+/* A legal animal exchange can name two housing sites. Do not let its
+   native select set the dialog’s minimum width on narrow screens. */
+#freeKind{min-width:0;width:100%;max-width:100%}
+#fields>label:has(#freeKind){min-width:0;grid-template-columns:minmax(0,1fr)}
+#freeExchangeDetail{overflow-wrap:anywhere}
 .chips{display:flex;flex-wrap:wrap;gap:6px}.chips label{padding:5px;border:1px solid #526976;border-radius:7px}
 .cardEntry{margin:8px 0;font-size:14px;line-height:1.6}#cardHelp summary{cursor:pointer}footer{color:#b7c5c8;font-size:14px}
 .turnInfo{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
@@ -1444,11 +1449,15 @@ const exchanges=(fh?.exchanges||[]).map(({CardAnytime:choice},i)=>{
  return ["exchange:"+i,cardLabel(card.id)+" "+bundle(rate.cost)+" → "+bundle(rate.gain)];
 });
 const picker=select("操作","freeKind",[["ConvertCrop","作物を食料へ"],["CookAnimal","家畜を調理"],["DiscardGood","資源を返す"],["DiscardAnimal","家畜を返す"],["RearrangeAnimals","家畜を配置換え"],...exchanges]);
+const detail=document.createElement("small");detail.id="freeExchangeDetail";detail.hidden=true;
+picker.parentElement.append(detail);
 const firstInput=$("fields").children.length;
 select("資源","good",Object.entries(goods));select("家畜","animal",Object.entries(animals));
 add("個数","quantity","number",1);sourceField();arrangeFields();
 picker.onchange=()=>{
  const fixed=picker.value.startsWith("exchange:");
+ detail.hidden=!fixed;
+ detail.textContent=fixed?picker.selectedOptions[0].textContent:"";
  for(const field of Array.from($("fields").children).slice(firstInput))field.style.display=fixed?"none":"";
 };
 }
