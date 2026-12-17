@@ -5253,9 +5253,13 @@ impl Game {
     fn collect_farmyard_goods(player: &Player) -> FarmyardGoods {
         let mut crops = Vec::new();
         for cell in &player.farm {
-            if let Tile::Field { crop: Some(c), remaining } = cell.tile {
+            if let Tile::Field {
+                crop: Some(c),
+                remaining,
+            } = cell.tile
+            {
                 if remaining > 0 {
-                    crops.push((*c, remaining));
+                    crops.push((c, remaining));
                 }
             }
         }
@@ -5263,7 +5267,9 @@ impl Game {
         let mut animals = Vec::new();
         for pasture in &player.pastures {
             if pasture.quantity > 0 {
-                animals.push((pasture.animal, pasture.quantity));
+                if let Some(animal) = pasture.animal {
+                    animals.push((animal, pasture.quantity));
+                }
             }
         }
         animals.sort();

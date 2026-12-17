@@ -286,8 +286,12 @@ fn e158_gains_one_food_per_non_empty_stone_space() {
     // Reveal both stone spaces (WesternQuarry is Stage 2, EasternQuarry is Stage 4)
     // In a 2-player game, we need to advance rounds to reveal them.
     // For simplicity, directly insert into revealed and accumulations.
-    g.public.revealed.push(crate::model::RoundCard::WesternQuarry);
-    g.public.revealed.push(crate::model::RoundCard::EasternQuarry);
+    g.public
+        .revealed
+        .push(crate::model::RoundCard::WesternQuarry);
+    g.public
+        .revealed
+        .push(crate::model::RoundCard::EasternQuarry);
     g.public.accumulations.insert(Space::WesternQuarry, 2);
     g.public.accumulations.insert(Space::EasternQuarry, 1);
     let before = g.public.players[0].supply.food;
@@ -319,7 +323,9 @@ fn e158_gains_one_food_per_non_empty_stone_space() {
 fn e158_only_counts_revealed_stone_spaces() {
     let mut g = new_game_with_cards(2, &["E158"]);
     // Only reveal WesternQuarry, not EasternQuarry
-    g.public.revealed.push(crate::model::RoundCard::WesternQuarry);
+    g.public
+        .revealed
+        .push(crate::model::RoundCard::WesternQuarry);
     g.public.accumulations.insert(Space::WesternQuarry, 2);
     g.public.accumulations.insert(Space::EasternQuarry, 3); // Has stone but not revealed
     let before = g.public.players[0].supply.food;
