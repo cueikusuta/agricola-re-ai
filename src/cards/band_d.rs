@@ -1328,6 +1328,46 @@ pub fn verified_band_d_three_plus_player_cards() -> Vec<CardDefinition> {
             ],
             post_play: super::PostPlayDestination::PlayedArea,
         },
+        // D064 焼き菓子教室 (Baking Course): minor improvement, free, prereq 1 occupation, 0 VP.
+        // At the end of each non-harvest round, take 1 Bake Bread action.
+        CardDefinition {
+            use_limit: None,
+            id: "D064".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(1),
+                },
+                CardEffect::NonHarvestRoundEndBakeBread,
+            ],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
+        // D167 純血種の育成者 (Pure Breeder): occupation (4p+), free, 0 VP.
+        // On play: +1 wood. At the end of each non-harvest round, breed 1 eligible
+        // animal type for free (not a breeding phase).
+        CardDefinition {
+            use_limit: None,
+            id: "D167".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Wood,
+                    amount: 1,
+                },
+                CardEffect::SpecialBreed {
+                    grain: 0,
+                    allow_field_grain: false,
+                },
+            ],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
