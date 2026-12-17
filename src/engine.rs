@@ -2210,7 +2210,10 @@ impl Game {
             .get(&space)
             .copied()
             .unwrap_or(0)
-            .max(self.public.space_occupancy_ledger.occupants_of(space).len());
+            .max(
+                u8::try_from(self.public.space_occupancy_ledger.occupants_of(space).len())
+                    .unwrap_or(u8::MAX),
+            );
         (12..=13).contains(&self.public.round)
             && occupants == 1
             && self
