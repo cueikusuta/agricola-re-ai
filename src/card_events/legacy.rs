@@ -475,20 +475,7 @@ pub fn harvest_field_rewards_legacy(set: &CardSet, player: &mut Player) -> Resul
                     crate::cards::HarvestFieldRule::FieldCountThresholds {
                         thresholds,
                         amounts,
-                    } => {
-                        let fields = player
-                            .farm
-                            .iter()
-                            .filter(|cell| matches!(cell.tile, crate::model::Tile::Field { .. }))
-                            .count() as u32;
-                        let mut best = 0;
-                        for (threshold, gained) in thresholds.iter().zip(amounts.iter()) {
-                            if fields >= *threshold {
-                                best = *gained;
-                            }
-                        }
-                        best
-                    }
+                    } => crate::cards::harvest_field_count_reward(player, thresholds, amounts),
                     crate::cards::HarvestFieldRule::LastGrainTaken
                     | crate::cards::HarvestFieldRule::LastVegetableTaken => {
                         let crop = if rule == &crate::cards::HarvestFieldRule::LastGrainTaken {
