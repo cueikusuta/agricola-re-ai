@@ -1,0 +1,12 @@
+{
+  "stop_reason": "ops_issue",
+  "recommended_action": "close_duplicate_prs",
+  "canonical_card": "",
+  "duplicate_prs": [
+    {
+      "repo": "cueikusuta/agricola-re-ai",
+      "number": 1858
+    }
+  ],
+  "summary": "Issue #1832 (A124 石材研磨師/Knapper) is already done: merged PR #1835 (commit 198cd4de2, merged 2026-12-17T12:40:56Z, 'Closes #1832') implements it on main via the existing pre-placement income boundary shared with C158 (src/cards/band_a.rs:43 CardEffect::BeforeWorkerGainIfRevealedInRounds [5,6,7] stone x1; src/engine.rs knapper_income/placement_payer; src/card_events.rs grant_placement_income), with spec data/bga-card-specs/A124.json (bga_checked, implementation_status tested), test contract data/bga-card-tests/A124.json and tests/a124_knapper.rs. Ledger data/bga-card-base-ledger.csv:125 marks A124 as tested; docs/card-implementation-diff.md:202 marks it resolved in the verified_band_a_cards pool. PR #1835 CI on the merged SHA passed all 9 jobs across 4 workflows (Rust 3,269 passed incl. both A124 scenarios). The completion condition 'A124 works in main's mechanism, tests pass, PR opened' is therefore already satisfied; no code changes were made on atelier/issue-1832 (stays clean at origin/main). Remaining operational item: open PR #1858 'feat: A124 Sekkou Renshishi (Stone Polisher)' (created 12:04Z, before the merge) duplicates the same already-merged card, touches protected paths (.github/workflows/script-tests.yml) and ~100 unrelated files (AGENTS.md, README.md, dozens of unrelated spec JSONs), and has no checks/reviews; recommend closing it as a duplicate of merged PR #1835. Not touched from this run (another worker's branch)."
+}
