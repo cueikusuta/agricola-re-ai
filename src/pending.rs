@@ -1398,13 +1398,23 @@ mod tests {
         game.public.players[0].supply.set(Good::Wood, 5);
         game.public.players[0].supply.set(Good::Food, 5);
         // Play B063 itself so the owner has it in play for later Lessons uses.
+        // MeetingPlace accepts minor improvements from round 1 (same path as
+        // the B067/B033 game tests); the MajorImprovement round space is only
+        // revealed in some seeds, so it is not reliably legal here.
         game.apply(Action {
-            space: Space::MajorImprovement,
+            space: Space::MeetingPlace,
             detail: Detail::PlayMinor {
                 card_id: "B063".into(),
             },
         })
         .expect("playing B063 succeeds");
+        // Opponent filler so seat 0 acts again with its second worker (same
+        // turn-order pattern as the A055 game test).
+        game.apply(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .expect("opponent filler succeeds");
         game.public.players[0].supply.set(Good::Grain, 1);
         let food_before = game.public.players[0].supply.get(Good::Food);
 
