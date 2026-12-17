@@ -4818,7 +4818,8 @@ impl Game {
         let context = crate::cards::CardPlayContext::with_worker_spaces(
             self.public.round,
             self.public.used_by_player.get(player),
-        );
+        )
+        .with_card_counters(self.public.card_accumulations.get(&player));
         crate::cards::play_validate_pay_with_plan(crate::cards::PlayValidatePayArgs {
             set: &self.card_set,
             hand: &mut self.cards.hands[player],

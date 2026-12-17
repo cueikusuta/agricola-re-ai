@@ -24090,14 +24090,14 @@
       "points_spec": 0,
       "hooks_code": [
         "after_worker_space",
-        "on_play"
+        "passive"
       ],
       "effects_state": [
         "resolved"
       ],
       "hooks_spec": [
         "after_worker_space",
-        "on_play_occupation"
+        "before_pay_occupation_cost"
       ],
       "players_code": null,
       "players_spec": null,
