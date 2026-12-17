@@ -569,6 +569,7 @@ function cardEffectLabel(effect){
  if(t==="AfterOtherPlayerRenovationGain")return "ほかのプレイヤーが改築するたび："+good(v.good)+v.amount+"個";
  if(t==="AfterAnyWoodRoomBuildGain")return "誰かが木の部屋を1部屋以上増築するたび："+good(v.good)+v.amount+"個";
  if(t==="AfterWorkerGain")return space(v.space)+"使用後："+good(v.good)+v.amount+"個";
+ if(t==="AfterWorkerGainBundle")return v.spaces.map(space).join("・")+"使用後："+v.goods.map(([g,n])=>good(g)+n+"個").join("と");
  if(t==="AfterWorkerSpaceBuildRooms")return space(v.space)+"使用後：部屋建築（各部屋の葦−"+v.reed_discount_per_room+"）";
  if(t==="OnPlayGainPerStored")return "使用時："+good(v.stored)+v.divisor+"個ごとに"+good(v.good)+v.amount+"個";
  if(t==="OnPlayGainIfHouse")return "使用時：家の材質・部屋数条件で"+good(v.good)+v.amount+"個";
