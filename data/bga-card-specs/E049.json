@@ -87,7 +87,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "Each time any player builds at least 1 wood room, gain 1 food."
+    "implementation_status": "tested",
+    "notes": "Once per successful action that builds at least one wooden room, whether the actor is the owner or another player. Verified with ordinary two-room construction and an A149 construction grant."
   }
 }

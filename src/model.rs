@@ -5167,6 +5167,10 @@ impl Game {
     ) -> Result<(), String> {
         use crate::field_sow_occ_ops::{settle_field_gains, FieldGainSource};
         self.apply_pending_resolution(pending, resolution)?;
+        self.dispatch_wood_room_build_rewards(
+            pending.player,
+            &previous.public.players[pending.player],
+        )?;
         let mut chosen = Vec::new();
         let source = match (&pending.kind, resolution) {
             (
