@@ -2850,6 +2850,36 @@ mod verified_b_afterworker_simple_tests {
     }
 
     #[test]
+    fn b060_headless_fishing_declines_the_grain_payment() {
+        let config = crate::model::Config::default();
+        let mut game =
+            crate::model::Game::with_cards(config, crate::cards::card_set_for_game(2, true))
+                .unwrap();
+        let seat = game.public.active_player;
+        game.public.players[seat].played_cards.push("B060".into());
+        game.public.players[seat].supply.grain = 1;
+        let action = crate::engine::Action {
+            space: Space::Fishing,
+            detail: crate::engine::Detail::None,
+        };
+        let mut headless = game.clone();
+        let crate::pending::Transition::Paused(pending) =
+            game.apply_with_decisions(action.clone()).unwrap()
+        else {
+            panic!("the interactive payment must remain available")
+        };
+        assert_eq!(pending.player, seat);
+        game.resolve_pending_and_resume(crate::pending::PendingResolution::Custom {
+            payload: serde_json::json!({"confirmed": false}),
+        })
+        .unwrap();
+        headless.apply(action).unwrap();
+        assert!(!headless.has_pending());
+        assert_eq!(headless.public.players[seat].supply.grain, 1);
+        assert_eq!(headless.state_hash(), game.state_hash());
+    }
+
+    #[test]
     fn b060_not_triggered_by_other_spaces() {
         let s = set();
         let mut well = BTreeMap::new();
