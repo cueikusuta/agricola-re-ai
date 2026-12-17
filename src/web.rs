@@ -1479,7 +1479,8 @@ impl Session {
                     let own_c098 = self.has_cube_cutter_rule()
                         && self.game.will_harvest_after_work()
                         && player.played_cards.iter().any(|id| id == "C098");
-                    (price.is_some() || own_c098).then(|| ConstructionOffer::Rooms {
+                    let own_a014 = player.played_cards.iter().any(|id| id == "A014");
+                    (price.is_some() || own_c098 || own_a014).then(|| ConstructionOffer::Rooms {
                         valid_sites: valid_sites.clone(),
                         default_sites: default_sites.clone(),
                         discount: *reed_discount_per_room,
