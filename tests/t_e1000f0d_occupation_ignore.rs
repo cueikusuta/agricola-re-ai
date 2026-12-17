@@ -41,7 +41,10 @@ fn a028_ignores_lessons_occupation_and_substitutes_wood_for_occupation_food() {
     g.public.players[0].supply.wood = 2;
     g.public.players[0].supply.food = 0;
     g.cards.hands[0].push("E150".to_owned());
-    g.public.players[0].played_cards.push("C129".to_owned());
+    // An already-played occupation (B129; guaranteed in the set by the helper
+    // at every player count) makes the Lessons fee 1 food, which A028 then
+    // pays with 1 wood instead.
+    g.public.players[0].played_cards.push("B129".to_owned());
 
     g.public.active_player = 1;
     let p1_occ = g.cards.hands[1]
@@ -134,18 +137,27 @@ fn c129_ignores_urgent_wish_only_when_occupied_by_first_person_of_round() {
     g.public.active_player = 0;
     assert!(g.legal_spaces().contains(&Space::FamilyGrowthNoRoom));
 
-    g.public
-        .round_placement_history
-        .record_placement(2, Space::Forest);
-    g.public
-        .round_placement_history
-        .record_placement(2, Space::FamilyGrowthNoRoom);
-    let _ = g.public.space_occupancy_ledger.place_worker(
-        Space::FamilyGrowthNoRoom,
-        2,
-        agricola_re_ai::worker_placement_ops::WorkerTokenKind::RegularFamily,
-        true,
-    );
+    // An occupant who already placed elsewhere this round (player 2's second
+    // person on the space) blocks the share again.
+    let mut g = new_game(3, 303);
+    g.public.players[0].played_cards.push("C129".to_owned());
+    if !g.public.revealed.contains(&RoundCard::FamilyGrowthNoRoom) {
+        g.public.revealed.push(RoundCard::FamilyGrowthNoRoom);
+    }
+    g.public.round = 12;
+
+    g.public.active_player = 2;
+    g.apply(Action {
+        space: Space::DayLaborer,
+        detail: Detail::None,
+    })
+    .unwrap();
+    g.apply(Action {
+        space: Space::FamilyGrowthNoRoom,
+        detail: Detail::None,
+    })
+    .unwrap();
+    g.public.active_player = 0;
     assert!(!g.legal_spaces().contains(&Space::FamilyGrowthNoRoom));
 }
 

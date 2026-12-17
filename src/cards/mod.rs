@@ -3246,9 +3246,6 @@ pub enum PassiveRule {
     IgnoreOccupationLessons,
     /// B129 Seatmate: ignore occupation on round 13 space if occupied by neighbors only.
     IgnoreOccupationNeighborRound13,
-    /// C129 Second Spouse: ignore occupation on Urgent Wish for Children if occupied only
-    /// by other players' first person placed this round and owner is not present.
-    IgnoreOccupationUrgentWishFirstPerson,
     /// E021 Sheep Rug: ignore occupation on Basic Wish for Children if occupied by others.
     IgnoreOccupationWishForChildren,
     /// E129 Imitator: in rounds 1..=9, if owner has a person on Day Laborer, ignore
@@ -6262,7 +6259,6 @@ pub(crate) fn apply_on_play_effects_at_round(
                 | PassiveRule::ForbidOccupationPlay
                 | PassiveRule::IgnoreOccupationLessons
                 | PassiveRule::IgnoreOccupationNeighborRound13
-                | PassiveRule::IgnoreOccupationUrgentWishFirstPerson
                 | PassiveRule::IgnoreOccupationWishForChildren
                 | PassiveRule::IgnoreOccupationDayLaborerNonAccumulatingR1To9
                 | PassiveRule::IgnoreOccupationStoneAndBuildingResource

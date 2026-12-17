@@ -1655,7 +1655,6 @@ fn handle_passive(
         | crate::cards::PassiveRule::ForbidOccupationPlay
         | crate::cards::PassiveRule::IgnoreOccupationLessons
         | crate::cards::PassiveRule::IgnoreOccupationNeighborRound13
-        | crate::cards::PassiveRule::IgnoreOccupationUrgentWishFirstPerson
         | crate::cards::PassiveRule::IgnoreOccupationWishForChildren
         | crate::cards::PassiveRule::IgnoreOccupationDayLaborerNonAccumulatingR1To9
         | crate::cards::PassiveRule::IgnoreOccupationStoneAndBuildingResource

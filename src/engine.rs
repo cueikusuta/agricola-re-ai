@@ -2084,26 +2084,6 @@ impl Game {
         {
             return true;
         }
-        if self.player_has_passive(player, PassiveRule::IgnoreOccupationUrgentWishFirstPerson)
-            && space == Space::FamilyGrowthNoRoom
-            && occupants.iter().all(|tok| {
-                tok.player != player
-                    && self
-                        .public
-                        .round_placement_history
-                        .player_nth_placement(tok.player, 1)
-                        .is_some_and(|rec| rec.space == space)
-                    && self
-                        .public
-                        .round_placement_history
-                        .player_records(tok.player)
-                        .filter(|rec| rec.space == space)
-                        .count()
-                        == 1
-            })
-        {
-            return true;
-        }
         if self.player_has_passive(player, PassiveRule::IgnoreOccupationWishForChildren)
             && crate::worker_placement_ops::e021_can_ignore_occupation(ledger, player, space)
         {
