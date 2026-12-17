@@ -16,7 +16,7 @@ use crate::harvest_window_and_adjacency::{
 
 use crate::evaluation::{DetailAwareEvaluationPolicy, WeightedEvaluationPolicy};
 use crate::mcts::MctsPolicy;
-use crate::model::{Config, Game, Observation, PublicState, Space};
+use crate::model::{Config, Game, Good, Observation, PublicState, Space};
 use crate::pending::OwnerPlowSource;
 use crate::pending::{PendingKind, PendingResolution, Transition};
 use crate::policy::{
@@ -165,6 +165,16 @@ enum PendingHarvest {
     CubeCutter(CubeCutterHarvest),
     Feeding(HarvestWork),
     Breeding(HarvestWork, Vec<FeedingPlan>),
+    /// Extra plow from cards like A091/B090/B091 (AfterWorkerSpaces/IfUsed).
+    /// Stores the engine's pending decision so we can resolve it via the
+    /// headless default (first valid site) or present it to the human.
+    PlowFields {
+        decision_id: u64,
+        valid_sites: Vec<usize>,
+        amount: u32,
+        source_card: String,
+        cost: Option<(Good, u32)>,
+    },
 }
 
 #[derive(Clone)]
@@ -921,6 +931,7 @@ impl Session {
             Some(PendingHarvest::CubeCutter(stage)) => &mut stage.id,
             Some(PendingHarvest::CattleSequence { offer_id, .. }) => offer_id,
             Some(PendingHarvest::PaidPlow(offer)) => &mut offer.id,
+            Some(PendingHarvest::PlowFields { .. }) => return, // decision_id already set from engine
             _ => return,
         };
         id.get_or_insert_with(Self::next_stage_id);
@@ -1065,6 +1076,21 @@ impl Session {
             Some(PendingHarvest::Construction {
                 offer_id, offer, ..
             }) => offer_id.map(|id| offer.decision(id)),
+            Some(PendingHarvest::PlowFields {
+                decision_id,
+                valid_sites,
+                amount,
+                source_card,
+                cost,
+            }) => Some(json!({
+                "type": "plow_fields",
+                "player": 0,
+                "source_card": source_card,
+                "decision_id": decision_id,
+                "valid_sites": valid_sites,
+                "amount": amount,
+                "food_cost": cost.map(|(_, c)| c).unwrap_or(0),
+            })),
             _ => self.game.pending().map(|pending| match &pending.kind {
                 PendingKind::ChooseTriggerOrder { .. } if stock_protector_order(&self.game, pending).is_some() => {
                     let (triggers, id) = stock_protector_order(&self.game, pending).unwrap();
@@ -1117,7 +1143,8 @@ impl Session {
                 PendingHarvest::PaidPlow(_)
                 | PendingHarvest::CattleSequence { .. }
                 | PendingHarvest::Furrows { .. }
-                | PendingHarvest::Construction { .. },
+                | PendingHarvest::Construction { .. }
+                | PendingHarvest::PlowFields { .. },
             ) => Value::Null,
             Some(PendingHarvest::CubeCutter(stage)) => stage.phase().map_or(Value::Null, |phase| {
                 json!({
@@ -1495,6 +1522,9 @@ impl Session {
         {
             return Some("あぜの溝の種まきまたは辞退を確定してから保存してください。");
         }
+        if matches!(self.pending, Some(PendingHarvest::PlowFields { .. })) {
+            return Some("追加の耕作を確定してから保存してください。");
+        }
         if self
             .pending
             .as_ref()
@@ -1780,17 +1810,41 @@ impl Session {
                 });
                 return Ok(());
             }
-            if let PendingKind::FurrowsSow { options } = pending.kind {
+            if let PendingKind::FurrowsSow { ref options } = pending.kind {
                 if pending.player == 0 {
                     if self.game.will_harvest_after_work() || self.owns_almanac() {
                         self.pending = Some(PendingHarvest::Furrows {
                             action,
                             decision_id: pending.id,
-                            options,
+                            options: options.clone(),
                         });
                     } else {
                         self.game.apply_with_decisions(action)?;
                     }
+                    return Ok(());
+                }
+            }
+            if let PendingKind::PlowFields {
+                valid_sites,
+                amount,
+                source_card,
+                cost,
+                ..
+            } = &pending.kind
+            {
+                if pending.player == 0 && !valid_sites.is_empty() && source_card == "B090" {
+                    let mut staged = self.game.clone();
+                    let Transition::Paused(committed) = staged.apply_with_decisions(action)? else {
+                        return Err("B090 PlowFields pause missing after staging action.".into());
+                    };
+                    self.game = staged;
+                    self.pending = Some(PendingHarvest::PlowFields {
+                        decision_id: committed.id,
+                        valid_sites: valid_sites.clone(),
+                        amount: *amount,
+                        source_card: source_card.clone(),
+                        cost: *cost,
+                    });
                     return Ok(());
                 }
             }
@@ -1946,6 +2000,9 @@ impl Session {
             }
             PendingHarvest::Construction { .. } | PendingHarvest::CattleSequence { .. } => {
                 return Err("先にカードの選択を確定してください。".into())
+            }
+            PendingHarvest::PlowFields { .. } => {
+                return Err("先に追加の耕作を確定してください。".into())
             }
             PendingHarvest::Feeding(action) => {
                 let plan: FeedingPlan = serde_json::from_value(
@@ -3117,6 +3174,21 @@ mod tests {
                 | PendingHarvest::CubeCutter(_) => {
                     panic!("no card-specific Web choice in this fixture")
                 }
+                PendingHarvest::PlowFields {
+                    amount,
+                    valid_sites,
+                    ..
+                } => {
+                    // Headless default: take the first `amount` valid sites.
+                    let site_indices: Vec<usize> =
+                        (0..amount.min(valid_sites.len() as u32) as usize).collect();
+                    session
+                        .game
+                        .resolve_pending_and_resume(PendingResolution::PlowFields { site_indices })
+                        .unwrap();
+                    session.pending = None;
+                    session.advance_cpu().unwrap();
+                }
                 PendingHarvest::Feeding(_) => session
                     .harvest(&json!({"feeding": FeedingPlan::default()}))
                     .unwrap(),
@@ -3653,7 +3725,8 @@ mod tests {
                     | PendingHarvest::Furrows { .. }
                     | PendingHarvest::Construction { .. }
                     | PendingHarvest::CattleSequence { .. }
-                    | PendingHarvest::CubeCutter(_) => {
+                    | PendingHarvest::CubeCutter(_)
+                    | PendingHarvest::PlowFields { .. } => {
                         panic!("no card-specific Web choice in this fixture")
                     }
                     PendingHarvest::Feeding(_) => session
