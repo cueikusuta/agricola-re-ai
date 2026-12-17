@@ -58,13 +58,13 @@
           }
         }
       ],
-      "optional": true,
+      "optional": false,
       "frequency": "every_use",
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "owner",
-      "notes": "Each time you use a Family Growth action space, gain 1 vegetable."
+      "decision_owner": "none",
+      "notes": "Each time you use a Family Growth action space, gain 1 vegetable. The gain is mandatory (printed wording 「野菜1を得る」 has no 「できる」)."
     }
   ],
   "post_play": {
@@ -81,6 +81,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-24",
     "implementation_status": "implemented",
-    "notes": "Each time you take a Family Growth action, gain 1 vegetable. This includes both the standard Family Growth space and any card-provided Family Growth actions. Classified as implemented in classification doc (stage 3 per #375)."
+    "notes": "Each time you take a Family Growth action, gain 1 vegetable. Reading recorded 2026-12-17 (issue #1881 recheck): the printed wording 「野菜1を得る」 (BGA wiki ?p=2640) is mandatory with no 「できる」, so optional=false / decision_owner=none, matching the runtime AfterWorkerGain auto-grant and the sibling specs E118/E121; this corrects the optional:true reading flagged in docs/open-pr-triage-2026-12-04.md (2026-12-04). The printed reading covers any grow-family action, including card-granted ones (BGA wiki 寸評; docs/impl-source-check.md Q-5/H-06). The engine expresses the trigger as the three static family-growth spaces (FamilyGrowthWithRoom / FamilyGrowthNoRoom / ModestFamilyGrowth); firing on card-granted growth (A093/D092 granted actions) is an engine-vocabulary limitation tracked separately, not a spec-field unknown, so unresolved_fields stays empty. Classified as implemented in classification doc (stage 3 per #375)."
   }
 }
