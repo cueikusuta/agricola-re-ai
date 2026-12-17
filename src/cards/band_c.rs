@@ -33,7 +33,7 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
     }
     let minor = CardKind::MinorImprovement;
     let occupation = CardKind::Occupation;
-    vec![
+    let mut cards = vec![
         // C145 森林評論家 (Forest Reviewer), 3+: reed on the first use
         // of the second of the Grove/Forest accumulation spaces.
         card(
@@ -1111,7 +1111,19 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-    ]
+    ];
+    // C129 二人目の配偶者 (Second Spouse) is registered by
+    // `verified_multiplayer_passive_cards` (src/cards/presets.rs, #948): the
+    // registry and the cards.rs catalog parity test require exactly one
+    // definition per card id, so the band-side copy of the spec
+    // (data/bga-card-specs/C129.json) above is NOT returned here. It stays in
+    // the source as the occupancy-ignore vocabulary cross-reference, which is
+    // what the committed implementation-diff report's
+    // `duplicate-id-across-builders` finding documents; remove both copies
+    // together in the follow-up dedup that also updates the pinned hard list
+    // in tests/test_card_impl_diff.py.
+    cards.retain(|card| card.id != "C129");
+    cards
 }
 #[cfg(test)]
 mod verified_band_c_tests {

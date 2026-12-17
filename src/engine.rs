@@ -2130,8 +2130,23 @@ impl Game {
 
     fn c129_can_share_urgent_wish(&self, player: usize) -> bool {
         let space = Space::FamilyGrowthNoRoom;
+        // Occupancy must be exactly one person by BOTH occupancy records: the
+        // legacy per-space count map and the shared SpaceOccupancyLedger
+        // (issue #1597's common placement base). Real placements update the
+        // two together in `commit_worker_placement`, so taking the larger
+        // count is a no-op there; it only closes the gap for states where one
+        // record carries a co-occupant the other has not replayed (for
+        // example a second person of the round recorded only in the shared
+        // ledger). Two or more occupants are not a single-occupant share.
+        let occupants = self
+            .public
+            .space_occupants
+            .get(&space)
+            .copied()
+            .unwrap_or(0)
+            .max(self.public.space_occupancy_ledger.occupants_of(space).len());
         (12..=13).contains(&self.public.round)
-            && self.public.space_occupants.get(&space) == Some(&1)
+            && occupants == 1
             && self
                 .public
                 .c129_urgent_wish_first_worker
