@@ -1558,6 +1558,12 @@ fn handle_prerequisite(
                 == usize::from(*number)
         }
         crate::cards::CardRequirement::HouseIsNot(house) => p.house != *house,
+        crate::cards::CardRequirement::RemainingRoundsExceedUnusedFarmSpaces => {
+            crate::cd_special_and_renovate_ops::can_play_sculpture(
+                ctx.round,
+                crate::cards::unused_farm_spaces(p) as u32,
+            )
+        }
     };
 
     if !ok {
