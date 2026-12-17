@@ -391,6 +391,10 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AfterWorkerGainPerBakingImprovement { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
+        CardEffect::BeforeBakeGainPerAccumulationWorker { .. }
+        | CardEffect::BeforeBakeOptionalExchange { .. } => {
+            trigger.site == EventKind::BeforeBakeBread && trigger.baked
+        }
         CardEffect::AfterSowGain { .. } => {
             trigger.site == EventKind::WorkerPlaced
                 && is_sow_space(trigger.space)

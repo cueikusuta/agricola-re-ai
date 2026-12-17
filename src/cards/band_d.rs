@@ -217,12 +217,11 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             "D066",
             CardKind::MinorImprovement,
             vec![],
-            vec![CardEffect::BeforeBakeBreadOptionalExchange {
-                give: Good::Clay,
-                give_amount: 1,
-                receive: Good::Grain,
-                receive_amount: 1,
-                bonus_points: 0,
+            vec![CardEffect::BeforeBakeOptionalExchange {
+                pay_good: Good::Clay,
+                pay_amount: 1,
+                gain_good: Good::Grain,
+                gain_amount: 1,
             }],
         ),
         // D019 粉砕鋤 (Crusher Plow): MinorImprovement, cost 2 Wood, prereq 1 Occupation, 0 VP.
