@@ -257,6 +257,31 @@ pub fn apply_on_play_effects_legacy(
                 crate::cards::PassiveRule::CardHousingLatch => {
                     player.grant_card_housing(id);
                 }
+                crate::cards::PassiveRule::StrawThatchedRoof => {
+                    crate::persistent_effects::register_cost_waiver(
+                        player,
+                        crate::persistent_effects::CostWaiverRule::c014_straw_thatched_roof(),
+                    );
+                }
+                crate::cards::PassiveRule::HuntingTrophy => {
+                    for rule in
+                        crate::field_sow_occ_ops::SpaceScopedDiscountRule::d082_hunting_trophy()
+                    {
+                        crate::field_sow_occ_ops::register_space_scoped_discount(player, rule);
+                    }
+                }
+                crate::cards::PassiveRule::Millwright => {
+                    for rule in
+                        crate::field_sow_occ_ops::FlexibleCostSubstitutionRule::d088_millwright()
+                    {
+                        crate::field_sow_occ_ops::register_flexible_cost_substitution(player, rule);
+                    }
+                }
+                crate::cards::PassiveRule::CarpentersApprentice
+                | crate::cards::PassiveRule::Bricklayer
+                | crate::cards::PassiveRule::WoodenHutExtender
+                | crate::cards::PassiveRule::ClayPlasterer
+                | crate::cards::PassiveRule::ChimneySweep => {}
             },
             CardEffect::AnimalHolding { .. } | CardEffect::OnPlayGainAnimal { .. } => {}
             _ => {}
