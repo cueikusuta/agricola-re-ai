@@ -5823,6 +5823,37 @@ pub(crate) fn can_play_in_context(
 ) -> bool {
     projected_card_supply(&set.definitions, card, player, extra_food, context, None).is_ok()
         && prerequisites_met_in_context(set, card, player, context)
+        && on_play_plows_executable(player, card)
+}
+
+/// A002 移動耕作 (Shifting Cultivation) / B068 マメ畑 (Beanfield) / C017
+/// 新しい畑 (Newly-Plowed Field): `OnPlayPlowField` resolves through
+/// [`crate::engine::auto_plow_fields`], which aborts the whole play with
+/// `Err("no empty cell available for plowing")` when the farm cannot take
+/// every required field (the play path owns the rollback). A card whose
+/// on-play plow cannot be placed is therefore not playable in this context,
+/// and every consumer of the predicate — engine space legality, playability
+/// hints, and the default AI policies — must reject it before the action is
+/// offered. The check runs the engine's own placement on a throwaway clone,
+/// so the judgement can never drift from the real play path.
+fn on_play_plows_executable(player: &Player, card: &CardDefinition) -> bool {
+    let mut projected = player.clone();
+    for effect in &card.effects {
+        let CardEffect::OnPlayPlowField {
+            fields,
+            adjacent,
+            vegetable_only,
+        } = effect
+        else {
+            continue;
+        };
+        if crate::engine::auto_plow_fields(&mut projected, *fields, *adjacent, *vegetable_only)
+            .is_err()
+        {
+            return false;
+        }
+    }
+    true
 }
 
 pub(crate) fn pasture_spaces_cover_completed_rounds(player: &Player, round: u8) -> bool {
