@@ -1878,8 +1878,9 @@ pub fn dispatch_start_round_with_accumulations(
     Ok(Transition::Completed)
 }
 
-/// Pay all owners once per actual wooden-room construction, not per room.
-pub(crate) fn dispatch_any_wood_room_build(
+/// Resolve shared construction rewards once per successful action. E049
+/// pays its owners once on a wooden build; B111 pays only the actor per room.
+pub(crate) fn dispatch_room_build_rewards(
     card_set: &CardSet,
     actor: usize,
     previous: &Player,
@@ -1888,6 +1889,49 @@ pub(crate) fn dispatch_any_wood_room_build(
     card_uses: &mut BTreeMap<String, u32>,
     card_use_limits: &BTreeMap<String, u32>,
 ) -> Result<(), String> {
+    let owner = &mut players[actor];
+    for id in &previous.played_cards {
+        let Some(card) = card_set.definition(id) else {
+            continue;
+        };
+        for effect in &card.effects {
+            let CardEffect::AfterRoomBuildPerRoomFoodPoints {
+                house,
+                food,
+                points,
+            } = *effect
+            else {
+                continue;
+            };
+            let rooms = rooms_built_of_material(previous, owner, house);
+            if rooms == 0 {
+                continue;
+            }
+            let gain_food = rooms.checked_mul(food).ok_or("room food overflow")?;
+            let gain_points = rooms
+                .checked_mul(points)
+                .and_then(|value| i32::try_from(value).ok())
+                .ok_or("room points overflow")?;
+            let food_after = owner
+                .supply
+                .food
+                .checked_add(gain_food)
+                .ok_or("food overflow")?;
+            let points_after = owner
+                .bonus_points
+                .checked_add(gain_points)
+                .ok_or("points overflow")?;
+            consume_budget(event_budget)?;
+            check_card_use(
+                card_uses,
+                id,
+                EventKind::ClayConstruction,
+                card_use_limits.get(id).copied().unwrap_or(u32::MAX),
+            )?;
+            owner.supply.food = food_after;
+            owner.bonus_points = points_after;
+        }
+    }
     if rooms_built_of_material(previous, &players[actor], House::Wood) == 0 {
         return Ok(());
     }
