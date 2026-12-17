@@ -121,6 +121,7 @@ fn dispatch_c136(set: &CardSet, player: &mut Player, round: u8) {
     }
 
     let mut cards = agricola_re_ai::cards::CardState {
+        discarded: Default::default(),
         hands: vec![vec!["C136".to_owned()], vec![], vec![]],
         ..Default::default()
     };

@@ -66,7 +66,9 @@
       "vocabulary/engine blocker (V10): 'anytime' free-action window (turn boundary, undo boundary, deterministic replay hash) is not yet defined in the engine (same fail-closed rule as A071/C018/C057)"
     ],
     "test_case_ids": [
-      "C087-normal"
+      "C087-normal",
+      "C087-under-4-rooms-blocked",
+      "C087-once-only"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-13",
