@@ -3582,10 +3582,10 @@ mod verified_band_c_tests {
             CardEffect::HarvestFeedingOptionalExchange { options }
                 if options.len() == 1
                     && options[0].give == vec![(Good::Reed, 1)]
-                    && options[0].take_field_grain == false
+                    && !options[0].take_field_grain
                     && options[0].receive_food == 0
                     && options[0].receive_points == 1
-                    && options[0].receive_animal == false
+                    && !options[0].receive_animal
         )));
     }
 

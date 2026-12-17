@@ -2390,7 +2390,7 @@ mod harvest_feeding_tests {
         };
         let mut players = [make_player_with_cards(&["C034"])];
         players[0].supply.reed = 2;
-        apply_c034_post_harvest_exchange(&mut players, &[plan.clone()]).unwrap();
+        apply_c034_post_harvest_exchange(&mut players, std::slice::from_ref(&plan)).unwrap();
         let p = &players[0];
         assert_eq!(p.supply.reed, 1);
         assert_eq!(p.card_points, 0, "C034 grants no printed points");
@@ -2450,8 +2450,10 @@ mod harvest_feeding_tests {
         game.public.players[0].supply.reed = 2;
         game.public.players[1].played_cards.push("C034".to_owned());
         game.public.players[1].supply.reed = 1;
-        let mut plan = FeedingPlan::default();
-        plan.c034_reed_exchange = true;
+        let plan = FeedingPlan {
+            c034_reed_exchange: true,
+            ..Default::default()
+        };
         let plans = vec![plan, FeedingPlan::default()];
         let breeding: Vec<BreedingPlan> = game
             .public
