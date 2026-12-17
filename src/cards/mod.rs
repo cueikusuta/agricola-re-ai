@@ -2227,6 +2227,37 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// After this owner completes a major improvement, including exchanges.
+    AfterImprovementGainAnimalIfMajor {
+        animal: Animal,
+        amount: u32,
+    },
+    /// A printed after-work payout containing several goods is one effect.
+    AfterWorkerGainBundle {
+        spaces: Vec<Space>,
+        goods: Vec<(Good, u32)>,
+    },
+    /// On a completed Bake Bread action, gain food if the owner keeps this animal.
+    AfterBakeBreadGainIfAnimal {
+        animal: Animal,
+        amount: u32,
+    },
+    /// Food and points for each room the owner builds in this material.
+    AfterRoomBuildPerRoomFoodPoints {
+        house: House,
+        food: u32,
+        points: u32,
+    },
+    /// Optional purchase of this one livestock species after using this space.
+    AfterWorkerOptionalBuySpecificAnimal {
+        space: Space,
+        animal: Animal,
+        food_cost: u32,
+    },
+    /// B094: wood before the Fencing space, then optionally keep this turn.
+    StockProtectorFencing {
+        wood: u32,
+    },
 }
 
 /// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
@@ -2323,6 +2354,15 @@ pub enum AnytimeActionKind {
     },
     /// Trade an animal kept on the farm, with explicit housing for any replacement.
     ExchangeFarmAnimal(crate::action_timing_ops::FarmAnimalExchangeRule),
+    /// C018 回転鋤 (Roll-Over Plow): with at least `requires_cultivated_fields`
+    /// planted fields, discard the whole crop stack of one field and plow
+    /// `plow_amount` field(s). Appended at the enum tail so existing serde
+    /// variants, saved-game bytes and `CardSet::content_hash` stay identical.
+    ClearFieldAndPlow {
+        requires_cultivated_fields: u8,
+        fields_to_clear: u8,
+        plow_amount: u8,
+    },
 }
 
 /// V10 anytime free-action specification attached to a card via
@@ -2357,6 +2397,14 @@ pub enum PlowFieldTrigger {
     /// A subsequent minor improvement from this owner's hand, including a
     /// traveling card that has already left the player's tableau.
     AfterMinorFromHand,
+    /// After the owner uses one of `spaces` while `required_space` has
+    /// already been used this round (B090 Cooperative Plower: Farmland
+    /// while Grain Seeds is occupied). Appended at the enum tail so
+    /// existing serialized variants keep their exact bytes.
+    AfterWorkerSpacesIfUsed {
+        spaces: Vec<Space>,
+        required_space: Space,
+    },
 }
 
 /// Reusable predicate for `predicate: round_in` — checks whether the current
@@ -2601,6 +2649,7 @@ impl CardEffect {
             CardEffect::OnPlayGainAmountEqualRound { .. } => "on_play_gain_amount_equal_round",
             CardEffect::OnPlayGainEachOtherPlayer { .. } => "on_play_gain_each_other_player",
             CardEffect::AfterWorkerGain { .. } => "after_worker_gain",
+            CardEffect::AfterWorkerGainBundle { .. } => "after_worker_gain_bundle",
             CardEffect::EndGameBonus { .. } => "end_game_bonus",
             CardEffect::Prerequisite { .. } => "prerequisite",
             CardEffect::AdditionalPlayCostInRounds { .. } => "additional_play_cost_in_rounds",
@@ -2624,6 +2673,10 @@ impl CardEffect {
             CardEffect::Passive { .. } => "passive",
             CardEffect::AfterClayConstructionGain { .. } => "after_clay_construction_gain",
             CardEffect::AfterRoomBuildGain { .. } => "after_room_build_gain",
+            CardEffect::StockProtectorFencing { .. } => "stock_protector_fencing",
+            CardEffect::AfterRoomBuildPerRoomFoodPoints { .. } => {
+                "after_room_build_per_room_food_points"
+            }
             CardEffect::AfterRenovationInRounds { .. } => "after_renovation_in_rounds",
             CardEffect::OnPlayGainInRounds { .. } => "on_play_gain_in_rounds",
             CardEffect::StartRoundGainInRounds { .. } => "start_round_gain_in_rounds",
@@ -2709,6 +2762,9 @@ impl CardEffect {
             CardEffect::AfterWorkerGainAnimal { .. } => "after_worker_gain_animal",
             CardEffect::AfterWorkerSpendPlowField { .. } => "after_worker_spend_plow_field",
             CardEffect::AfterWorkerScheduleFood { .. } => "after_worker_schedule_food",
+            CardEffect::AfterWorkerOptionalBuySpecificAnimal { .. } => {
+                "after_worker_optional_buy_specific_animal"
+            }
             CardEffect::AfterWorkerOptionalBuyAnimalFromTable { .. } => {
                 "after_worker_optional_buy_animal_from_table"
             }
@@ -2964,6 +3020,7 @@ impl CardEffect {
             CardEffect::AfterBakeBreadOptionalExchange { .. } => {
                 "after_bake_bread_optional_exchange"
             }
+            CardEffect::AfterBakeBreadGainIfAnimal { .. } => "after_bake_bread_gain_if_animal",
             CardEffect::WorkPhaseStartGain { .. } => "work_phase_start_gain",
             CardEffect::WorkPhaseStartGainPointsIfResources { .. } => {
                 "work_phase_start_gain_points_if_resources"
@@ -3007,6 +3064,9 @@ impl CardEffect {
             CardEffect::AfterRoomBuildPlaceOnCard { .. } => "after_room_build_place_on_card",
             CardEffect::BeforeCookingImprovementMoveFromCard { .. } => {
                 "before_cooking_improvement_move_from_card"
+            }
+            CardEffect::AfterImprovementGainAnimalIfMajor { .. } => {
+                "after_improvement_gain_animal_if_major"
             }
             CardEffect::AfterAnyImprovementPlaceOnCard { .. } => {
                 "after_any_improvement_place_on_card"
@@ -3373,6 +3433,8 @@ pub enum PassiveRule {
     HardworkingManPersonalSpace,
     /// Credit the amount of food on the played card without consuming markers.
     BeforeOccupationCostCopyFoodCounter,
+    /// Discount the total cost of two or more rooms built in the same action.
+    CarpentersHammer,
 }
 
 /// Single shared constant for the major improvements on the bottom row of the
@@ -4040,6 +4102,12 @@ impl CardSet {
                     .any(|(_, quantity)| *quantity == 0 || *quantity > 30)
                 || card.effects.iter().any(|effect| {
                     let amount = match effect {
+                        CardEffect::AfterWorkerGainBundle { spaces, goods } => {
+                            if spaces.is_empty() || goods.iter().any(|(_, n)| *n == 0 || *n > 30) {
+                                return true;
+                            }
+                            goods.iter().map(|(_, amount)| *amount).max().unwrap_or(0)
+                        }
                         CardEffect::PlayCostPerFamilyMember { goods } => {
                             if goods.is_empty() || goods.iter().any(|(_, n)| *n == 0 || *n > 30) {
                                 return true;
@@ -4064,6 +4132,8 @@ impl CardSet {
                         }
                         CardEffect::OnPlayGain { amount, .. }
                         | CardEffect::AfterWorkerGain { amount, .. }
+                        | CardEffect::AfterImprovementGainAnimalIfMajor { amount, .. }
+                        | CardEffect::AfterBakeBreadGainIfAnimal { amount, .. }
                         | CardEffect::OnPlayGainAnimal { amount, .. }
                         | CardEffect::AfterWorkerGainAnimal { amount, .. }
                         | CardEffect::AfterWorkerSpendPlowField { amount, .. }
@@ -4075,6 +4145,9 @@ impl CardSet {
                             give_amount: amount,
                             ..
                         } => *amount,
+                        CardEffect::AfterWorkerOptionalBuySpecificAnimal { food_cost, .. } => {
+                            *food_cost
+                        }
                         CardEffect::EndGameBonus { .. }
                         | CardEffect::Prerequisite { .. }
                         | CardEffect::Passive { .. }
@@ -4147,7 +4220,9 @@ impl CardSet {
                             amount, ..
                         }
                         | CardEffect::AfterClayConstructionGain { amount, .. }
+                        | CardEffect::AfterRoomBuildPerRoomFoodPoints { food: amount, .. }
                         | CardEffect::AfterRoomBuildGain { amount, .. }
+                        | CardEffect::StockProtectorFencing { wood: amount }
                         | CardEffect::AfterHarvestBakeGain { amount }
                         | CardEffect::OnPlayGainPerCount { amount, .. }
                         | CardEffect::OnPlayGainIfHarvestsEqualOccupations { amount, .. }
@@ -6433,6 +6508,7 @@ pub(crate) fn apply_on_play_effects_at_round(
                 | PassiveRule::BeforeImprovementCostGain { .. }
                 | PassiveRule::ForbidOccupationPlay
                 | PassiveRule::ConstructionReedForWood
+                | PassiveRule::CarpentersHammer
                 | PassiveRule::SpecialFoodFirstAccumulationLivestock => {}
                 PassiveRule::HardworkingManPersonalSpace => {}
                 PassiveRule::FirstRenovationStoneDiscount {
@@ -6700,6 +6776,20 @@ pub fn update_card_points_on_play(player: &mut Player, points: i32) -> Result<()
     Ok(())
 }
 
+/// Credit a printed payout as a single atomic bundle.
+pub(crate) fn gain_worker_goods(player: &mut Player, goods: &[(Good, u32)]) -> Result<(), String> {
+    let mut supply = player.supply.clone();
+    for &(good, amount) in goods {
+        let next = supply
+            .get(good)
+            .checked_add(amount)
+            .ok_or("resource overflow")?;
+        supply.set(good, next);
+    }
+    player.supply = supply;
+    Ok(())
+}
+
 /// Deterministic, already-public effects on a recorded worker action.
 pub fn after_worker(set: &CardSet, player: &mut Player, space: Space) -> Result<(), String> {
     for id in player.played_cards.clone() {
@@ -6713,6 +6803,11 @@ pub fn after_worker(set: &CardSet, player: &mut Player, space: Space) -> Result<
             {
                 if *trigger == space {
                     safe_gain(player, *good, *amount)?;
+                }
+            }
+            if let CardEffect::AfterWorkerGainBundle { spaces, goods } = effect {
+                if spaces.contains(&space) {
+                    gain_worker_goods(player, goods)?;
                 }
             }
             if let CardEffect::AfterWorkerGainIfOwnsAnimal {
@@ -7559,7 +7654,7 @@ pub fn start_round_rewards(set: &CardSet, player: &mut Player) -> Result<(), Str
 /// Read pre-harvest state, before any crops are removed. Shared by
 /// C106 じゃがいも収穫者 and B132 地主 (`vegetable_taken_from_field`).
 pub fn vegetable_yield(player: &Player) -> u32 {
-    player
+    let farm_fields = player
         .farm
         .iter()
         .filter(|cell| {
@@ -7571,7 +7666,16 @@ pub fn vegetable_yield(player: &Player) -> u32 {
                 }
             )
         })
-        .count() as u32
+        .count();
+    let card_fields = player
+        .card_fields
+        .iter()
+        .flat_map(|field| field.slots.iter().flatten())
+        .filter(|planting| {
+            planting.crop == crate::card_field::CardFieldCrop::Vegetable && planting.remaining > 0
+        })
+        .count();
+    (farm_fields + card_fields) as u32
 }
 
 /// Grain fields the field phase is about to harvest: fields planted with

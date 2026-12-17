@@ -18,6 +18,24 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
     vec![
         CardDefinition {
             use_limit: None,
+            id: "E165".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGainAnimal {
+                    animal: Animal::Boar,
+                    amount: 1,
+                },
+                CardEffect::AfterImprovementGainAnimalIfMajor {
+                    animal: Animal::Boar,
+                    amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
             id: "E049".into(),
             kind: CardKind::MinorImprovement,
             cost: vec![(Good::Stone, 1)],
@@ -26,6 +44,26 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
                 good: Good::Food,
                 amount: 1,
             }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E057 Cheese Fondue: once per actual bake, add 1 food for
+        // each of the two listed species kept by the owner.
+        CardDefinition {
+            use_limit: None,
+            id: "E057".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Clay, 1)],
+            points: 1,
+            effects: vec![
+                CardEffect::AfterBakeBreadGainIfAnimal {
+                    animal: Animal::Sheep,
+                    amount: 1,
+                },
+                CardEffect::AfterBakeBreadGainIfAnimal {
+                    animal: Animal::Cattle,
+                    amount: 1,
+                },
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // E046 睡蓮の池 (Water Lily Pond): place 1 food on each of the next 2 round spaces.
@@ -901,6 +939,29 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
                     amount: 1,
                 },
             ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E082 不当利得 (Profiteering): minor improvement, no cost, 0 printed
+        // points. On play gain 1 food immediately; each time the owner uses
+        // the Day Laborer action space, they may exchange 1 building resource
+        // for a different building resource (agricola.cloudfree.jp ?p=2671;
+        // ledger card_text / spec E082.json). The on-play gain is the plain
+        // OnPlayGain. The exchange is the `card_special_ops` rule the play
+        // dispatcher registers (`register_played_card_special_ops`, called
+        // from `dispatch_play`) and the owner applies through
+        // `Game::apply_post_space_building_exchanges` right after a Day
+        // Laborer action — the same API-driven shape as the sibling
+        // special-ops cards (B103/B155/D117).
+        CardDefinition {
+            use_limit: None,
+            id: "E082".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayGain {
+                good: Good::Food,
+                amount: 1,
+            }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // E139 ウサギ飼い (Bunny Breeder): occupation. Choose a future round
@@ -3486,5 +3547,182 @@ mod verified_band_e_tests {
         );
         assert_eq!(players[1].supply.clay, 1);
         assert_eq!(players[1].supply.reed, 1);
+    }
+
+    // E082 不当利得 (Profiteering) tests
+    // Spec: E082-on-play-food / E082-exchange-on-day-laborer
+
+    /// Two-player game with E082 in seat 0's hand plus filler cards so the
+    /// deal validation passes (7 minors + 7 occupations per seat).
+    fn e082_test_game() -> crate::model::Game {
+        let mut definitions: Vec<_> = verified_band_e_cards()
+            .into_iter()
+            .filter(|c| c.id == "E082")
+            .collect();
+        let mut seat0_hand = vec!["E082".to_owned()];
+        let mut seat1_hand = Vec::new();
+        for i in 0..13 {
+            let id = format!("M_E082_{i}");
+            definitions.push(CardDefinition {
+                use_limit: None,
+                id: id.clone(),
+                kind: CardKind::MinorImprovement,
+                cost: vec![],
+                points: 0,
+                effects: vec![],
+                post_play: crate::cards::PostPlayDestination::PlayedArea,
+            });
+            if i < 6 {
+                seat0_hand.push(id);
+            } else {
+                seat1_hand.push(id);
+            }
+        }
+        for i in 0..14 {
+            let id = format!("O_E082_{i}");
+            definitions.push(CardDefinition {
+                use_limit: None,
+                id: id.clone(),
+                kind: CardKind::Occupation,
+                cost: vec![],
+                points: 0,
+                effects: vec![],
+                post_play: crate::cards::PostPlayDestination::PlayedArea,
+            });
+            if i < 7 {
+                seat0_hand.push(id);
+            } else {
+                seat1_hand.push(id);
+            }
+        }
+        crate::model::Game::with_cards_and_hands_with_start_player(
+            crate::model::Config {
+                players: 2,
+                seed: 7,
+                ..crate::model::Config::default()
+            },
+            CardSet { definitions },
+            vec![seat0_hand, seat1_hand],
+            0,
+        )
+        .unwrap()
+    }
+
+    /// E082 definition pins, and the contract's `E082-on-play-food` case
+    /// through the real engine play path: playing the card grants 1 food and
+    /// makes the post-Day-Laborer exchange rule active for the owner.
+    #[test]
+    fn e082_on_play_grants_one_food_and_registers_the_exchange_rule() {
+        use crate::engine::{Action, Detail};
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let card = set.definition("E082").unwrap();
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        assert_eq!(
+            card.effects,
+            vec![CardEffect::OnPlayGain {
+                good: Good::Food,
+                amount: 1,
+            }]
+        );
+        assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
+
+        let mut game = e082_test_game();
+        let base_food = game.public.players[0].supply.food;
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "E082".into(),
+            },
+        })
+        .unwrap();
+        // On play: +1 food (MeetingPlace holds no food in round 1).
+        assert_eq!(game.public.players[0].supply.food, base_food + 1);
+        // The card stays in the played area (no pass-left printed).
+        assert!(game.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == "E082"));
+        // The canonical Profiteering exchange rule is registered exactly once.
+        assert_eq!(
+            game.public.players[0]
+                .special_ops
+                .post_space_building_exchanges,
+            vec![
+                crate::card_special_ops::PostSpaceBuildingResourceExchangeRule::profiteering_e082()
+            ]
+        );
+        // The opponent has no rule: the exchange is owner-only.
+        assert!(game.public.players[1]
+            .special_ops
+            .post_space_building_exchanges
+            .is_empty());
+    }
+
+    /// Contract's `E082-exchange-on-day-laborer` case through the real
+    /// engine: after the owner uses Day Laborer, they may exchange 1 clay
+    /// for 1 wood via the special-ops API (`clay 1 -> clay 0 / wood 1`).
+    #[test]
+    fn e082_exchange_after_day_laborer_swaps_one_building_resource() {
+        use crate::card_special_ops::BuildingResourceExchangeChoice;
+        use crate::engine::{Action, Detail};
+
+        let mut game = e082_test_game();
+        // Seat 0 plays E082 (no printed cost; MeetingPlace holds no food in round 1).
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "E082".into(),
+            },
+        })
+        .unwrap();
+        // Opponent acts so the turn comes back to seat 0 (Grain Seeds pays
+        // no food, so the seat-0 supplies stay exact).
+        game.apply(Action {
+            space: Space::GrainSeeds,
+            detail: Detail::None,
+        })
+        .unwrap();
+        // Seat 0 uses Day Laborer (+2 food), then exchanges 1 clay for 1 wood.
+        game.public.players[0].supply.clay = 1;
+        let food_before_laborer = game.public.players[0].supply.food;
+        game.apply(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .unwrap();
+        assert_eq!(game.public.players[0].supply.food, food_before_laborer + 2);
+        let applied = game
+            .apply_post_space_building_exchanges(
+                0,
+                Space::DayLaborer,
+                &[BuildingResourceExchangeChoice {
+                    card_id: "E082".into(),
+                    give: Good::Clay,
+                    receive: Good::Wood,
+                }],
+            )
+            .unwrap();
+        assert_eq!(applied.len(), 1);
+        assert_eq!(game.public.players[0].supply.clay, 0);
+        assert_eq!(game.public.players[0].supply.wood, 1);
+
+        // Without the rule the exchange is refused and nothing changes.
+        assert!(game
+            .apply_post_space_building_exchanges(
+                1,
+                Space::DayLaborer,
+                &[BuildingResourceExchangeChoice {
+                    card_id: "E082".into(),
+                    give: Good::Clay,
+                    receive: Good::Wood,
+                }],
+            )
+            .is_err());
+        assert_eq!(game.public.players[0].supply.clay, 0);
+        assert_eq!(game.public.players[0].supply.wood, 1);
     }
 }
