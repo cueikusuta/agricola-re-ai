@@ -225,12 +225,17 @@ pub(super) fn handle_card_empty_trigger(
     }
     let current = get_card_counter(ctx.card_accumulations, ctx.card_owner, card_id, *good);
     if current == 0 {
-        // Execute the nested effect once: a one-time bookkeeping key marks the
-        // trigger as fired so the same card cannot grant its action twice.
-        let fired_key = format!("{}_empty_fired", card_id);
-        let fired = get_card_counter(ctx.card_accumulations, ctx.card_owner, &fired_key, *good);
-        if fired == 0 {
-            set_card_counter(ctx.card_accumulations, ctx.card_owner, &fired_key, *good, 1);
+        // Execute the nested effect once: the card's V07 storage latch marks
+        // the trigger as fired so the same card cannot grant its action twice.
+        let owner = ctx.card_owner;
+        if !ctx
+            .player
+            .card_storage_mut(owner, card_id)
+            .empty_trigger_fired
+        {
+            ctx.player
+                .card_storage_mut(owner, card_id)
+                .empty_trigger_fired = true;
             match effect {
                 CardEffect::OnPlayGain { good: g, amount } => {
                     let p = &mut ctx.player;
