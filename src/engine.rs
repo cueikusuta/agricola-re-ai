@@ -483,10 +483,15 @@ fn group_occupied(used: &BTreeSet<Space>, players: usize) -> bool {
 }
 
 fn can_sow(p: &Player) -> bool {
-    p.farm.iter().enumerate().any(|(i, c)| {
-        matches!(c.tile, Tile::Field { crop: None, .. })
-            && (p.supply.vegetable > 0
-                || (p.supply.grain > 0 && !p.vegetable_only_fields.contains(&i)))
+    p.farm.iter().enumerate().any(|(i, cell)| {
+        matches!(
+            cell.tile,
+            Tile::Field {
+                crop: None,
+                remaining: 0
+            }
+        ) && (p.supply.vegetable > 0
+            || (p.supply.grain > 0 && !p.vegetable_only_fields.contains(&i)))
     })
 }
 fn can_exchange_fireplace_for(p: &Player, i: Improvement) -> bool {
@@ -5049,11 +5054,15 @@ impl Game {
                                 return Err("not enough stables on farm to return".into());
                             }
                         } else if crate::cards::has_minor_choice(card) {
-                            crate::cards::validate_minor_choice(
-                                card,
-                                &self.public.players[id],
-                                *option,
-                            )?;
+                            // C044 pays the explicit option after the normal pre-cost
+                            // income has been credited, so that wood can fund the choice.
+                            if card_id != "C044" {
+                                crate::cards::validate_minor_choice(
+                                    card,
+                                    &self.public.players[id],
+                                    *option,
+                                )?;
+                            }
                         } else {
                             return Err("card does not offer an on-play choice".into());
                         }
@@ -5444,8 +5453,18 @@ impl Game {
                 // "family growth first, then minor improvement").
                 // The card's own housing space (e.g., B010) must NOT count for this action's room check.
                 grow(p, true, round)?;
-                // Now handle card play if GrowWithMinor
-                if let Detail::GrowWithMinor { card_id } = detail {
+                // Growth offers C044's same explicit payment as a normal minor purchase.
+                let growth_minor = match detail {
+                    Detail::GrowWithMinor { card_id } if card_id == "C044" => {
+                        return Err("C044 requires a selected payment".into());
+                    }
+                    Detail::GrowWithMinor { card_id } => Some((card_id, None)),
+                    Detail::PlayMinorChoice { card_id, option } if card_id == "C044" => {
+                        Some((card_id, Some(*option)))
+                    }
+                    _ => None,
+                };
+                if let Some((card_id, payment)) = growth_minor {
                     if !self.card_set.enabled() {
                         return Err("card set not enabled for GrowWithMinor".into());
                     }
@@ -5457,6 +5476,15 @@ impl Game {
                         0,
                         substitution_plan,
                     )?;
+                    if let Some(option) = payment {
+                        let card = self.card_set.definition(card_id).ok_or("unknown card")?;
+                        crate::cards::apply_minor_choice(
+                            &self.card_set.definitions,
+                            card,
+                            &mut self.public.players[id],
+                            option,
+                        )?;
+                    }
                     // Move card from hand to played
                     let mut ctx = CardMoveCtx {
                         cards: &mut self.cards,
@@ -5701,11 +5729,15 @@ impl Game {
                             return Err("not enough stables on farm to return".into());
                         }
                     } else if crate::cards::has_minor_choice(card) {
-                        crate::cards::validate_minor_choice(
-                            card,
-                            &self.public.players[id],
-                            *option,
-                        )?;
+                        // C044 pays the explicit option after the normal pre-cost
+                        // income has been credited, so that wood can fund the choice.
+                        if card_id != "C044" {
+                            crate::cards::validate_minor_choice(
+                                card,
+                                &self.public.players[id],
+                                *option,
+                            )?;
+                        }
                     } else {
                         return Err("card does not offer an on-play choice".into());
                     }

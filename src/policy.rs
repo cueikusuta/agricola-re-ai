@@ -720,6 +720,9 @@ impl DetailPolicy for SimpleDetails {
                         });
                     }
                 }
+                if plant.is_empty() && baking.is_empty() {
+                    return None;
+                }
                 Detail::SowDetailed {
                     plantings: plant,
                     baking,
@@ -1971,6 +1974,11 @@ impl DetailPolicy for CardChoiceDetails {
                     if priority >= 12 {
                         let detail = match card_play_detail(obs, card_id.clone(), false, 0) {
                             Some(chosen @ Detail::PlayMinorWithPlow { .. }) => chosen,
+                            Some(Detail::PlayMinorChoice { card_id, option })
+                                if card_id == "C044" =>
+                            {
+                                Detail::PlayMinorChoice { card_id, option }
+                            }
                             Some(Detail::PlayMinor { .. }) => Detail::GrowWithMinor { card_id },
                             _ => Detail::None,
                         };
@@ -2251,11 +2259,26 @@ pub(crate) fn resolve_decision_with_clock(
     rng: &mut ChaCha8Rng,
     budget: Option<DecisionBudget>,
 ) -> Result<(Action, DecisionOutcome), String> {
+    let decision_start = Instant::now();
+    // A manual D066 bake is a real action, but its optional exchange is not
+    // a guaranteed source of grain for the automatic detail policy.
+    let filtered;
+    let legal = if legal.contains(&Space::GrainUtilization)
+        && fallback_detail(obs, Space::GrainUtilization).is_none()
+    {
+        filtered = legal
+            .iter()
+            .copied()
+            .filter(|space| *space != Space::GrainUtilization)
+            .collect::<Vec<_>>();
+        filtered.as_slice()
+    } else {
+        legal
+    };
     if legal.is_empty() {
         return Err("no legal move".into());
     }
     let acting = obs.player_id;
-    let decision_start = Instant::now();
     let selected = space_policy.select_with_deadline(
         obs,
         legal,
