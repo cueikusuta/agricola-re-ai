@@ -47,6 +47,33 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B080 硬磁器 (Hard Porcelain): pay one clay to play. On the
+        // owner's turn each exchange is a separate, repeatable free action.
+        CardDefinition {
+            use_limit: None,
+            id: "B080".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Clay, 1)],
+            points: 0,
+            effects: vec![CardEffect::Anytime(super::AnytimeSpec {
+                allowed_windows: vec![super::AnytimeWindowKind::OwnTurnBeforeWork],
+                frequency: super::AnytimeFrequency::Unlimited,
+                commit_boundary: super::CommitBoundary::ReversibleUntilBarrier,
+                triggers_downstream: false,
+                action: super::AnytimeActionKind::Exchange {
+                    rates: crate::action_timing_ops::TieredAnytimeExchangeRule::b080_hard_porcelain()
+                        .rates
+                        .into_iter()
+                        .map(|r| super::AnytimeExchangeRate {
+                            cost: vec![(r.give_good, r.give_amount)],
+                            gain: vec![(r.receive_good, r.receive_amount)],
+                        })
+                        .collect(),
+                    allow_batch_quantity: false,
+                },
+            })],
+            post_play: PostPlayDestination::PlayedArea,
+        },
         // B075 木工作業場 (Wood Workshop): one occupation, one clay.
         // The wood credit applies only to later improvement commitments.
         CardDefinition {
