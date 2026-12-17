@@ -97,6 +97,7 @@ pub mod other_player_space_reaction_ops;
 pub mod pass_left_extra_ops;
 pub mod pass_left_farm_ops;
 pub mod pass_left_immediate_ops;
+pub mod pass_left_special_ops;
 pub mod payment_plan;
 pub mod pending;
 pub mod persistent_effects;
