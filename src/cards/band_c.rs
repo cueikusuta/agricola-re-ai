@@ -34,6 +34,26 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
     let minor = CardKind::MinorImprovement;
     let occupation = CardKind::Occupation;
     vec![
+        // C144 葦屋根の改装業者 (Reed Roof Renovator), 3+.
+        card(
+            "C144",
+            occupation,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::OnPlayGainIfPlayerCount {
+                    players: 3,
+                    good: Good::Reed,
+                    amount: 1,
+                },
+                CardEffect::AfterOtherPlayerRenovationGain {
+                    good: Good::Reed,
+                    amount: 1,
+                },
+            ],
+        ),
         // C145 森林評論家 (Forest Reviewer), 3+: reed on the first use
         // of the second of the Grove/Forest accumulation spaces.
         card(
