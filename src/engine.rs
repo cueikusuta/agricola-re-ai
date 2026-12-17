@@ -425,6 +425,12 @@ pub enum AnytimePayload {
     FarmCells(Vec<usize>),
     ActionDetail(Box<Detail>),
     FarmAnimalExchange(crate::action_timing_ops::FarmAnimalExchangeChoice),
+    /// C018 回転鋤 (Roll-Over Plow): cell of the cultivated field to clear and
+    /// cell of the empty farm space to plow.
+    FieldClearAndPlow {
+        clear_field: usize,
+        plow_cell: usize,
+    },
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RecordedAction {
@@ -4167,6 +4173,66 @@ impl Game {
                             }
                         }
                     }
+                    crate::cards::AnytimeActionKind::ClearFieldAndPlow {
+                        requires_cultivated_fields,
+                        fields_to_clear,
+                        plow_amount,
+                    } => {
+                        let planted = p
+                            .farm
+                            .iter()
+                            .filter(|c| {
+                                matches!(
+                                    c.tile,
+                                    Tile::Field {
+                                        crop: Some(_),
+                                        remaining
+                                    } if remaining >= 1
+                                )
+                            })
+                            .count();
+                        if *fields_to_clear == 1
+                            && *plow_amount == 1
+                            && planted >= usize::from(*requires_cultivated_fields)
+                        {
+                            for (clear_field, clear_cell) in p.farm.iter().enumerate() {
+                                if !matches!(
+                                    clear_cell.tile,
+                                    Tile::Field {
+                                        crop: Some(_),
+                                        remaining
+                                    } if remaining >= 1
+                                ) {
+                                    continue;
+                                }
+                                for (plow_cell, plow_target) in p.farm.iter().enumerate() {
+                                    if !matches!(plow_target.tile, Tile::Empty)
+                                        || plow_target.stable
+                                    {
+                                        continue;
+                                    }
+                                    if crate::cards::future_site_locked(p, plow_cell) {
+                                        continue;
+                                    }
+                                    if p.farm_fields() > 0
+                                        && !neighbors(plow_cell)
+                                            .iter()
+                                            .any(|&j| matches!(p.farm[j].tile, Tile::Field { .. }))
+                                    {
+                                        continue;
+                                    }
+                                    out.push(FreeAction::CardAnytime {
+                                        card_id: card_id.clone(),
+                                        effect_index,
+                                        payload: AnytimePayload::FieldClearAndPlow {
+                                            clear_field,
+                                            plow_cell,
+                                        },
+                                    });
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -6881,6 +6947,50 @@ impl Game {
                         }
                     }
                 }
+            }
+            crate::cards::AnytimeActionKind::ClearFieldAndPlow {
+                requires_cultivated_fields,
+                fields_to_clear,
+                plow_amount,
+            } => {
+                let AnytimePayload::FieldClearAndPlow {
+                    clear_field,
+                    plow_cell,
+                } = payload
+                else {
+                    return Err("expected field clear and plow payload".into());
+                };
+                if *fields_to_clear != 1
+                    || *plow_amount != 1
+                    || usize::from(*requires_cultivated_fields) != 3
+                {
+                    return Err("unsupported field clear and plow parameters".into());
+                }
+                let p = &mut self.public.players[id];
+                if *plow_cell >= FARM_CELLS
+                    || !matches!(p.farm[*plow_cell].tile, Tile::Empty)
+                    || p.farm[*plow_cell].stable
+                {
+                    return Err("field needs empty tile".into());
+                }
+                if p.farm_fields() > 0
+                    && !neighbors(*plow_cell)
+                        .iter()
+                        .any(|&j| matches!(p.farm[j].tile, Tile::Field { .. }))
+                {
+                    return Err("field must touch existing field".into());
+                }
+                if crate::cards::future_site_locked(p, *plow_cell) {
+                    return Err("future building site locks this space".into());
+                }
+                crate::field_crop_batch2_ops::apply_c018_turnplow(
+                    &mut p.farm,
+                    *clear_field,
+                    *plow_cell,
+                    true,
+                    crate::field_crop_batch2_ops::AnytimeFieldActionPolicy::AnytimeFreeAction,
+                )?;
+                take_clay_from_cells(p, &[*plow_cell]);
             }
             crate::cards::AnytimeActionKind::RenovateToStone { extra_cost } => {
                 if !matches!(payload, AnytimePayload::Simple) {
