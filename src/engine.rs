@@ -421,6 +421,7 @@ pub enum AnytimePayload {
     RateMix(Vec<(u8, u32)>),
     FarmCells(Vec<usize>),
     ActionDetail(Box<Detail>),
+    FarmAnimalExchange(crate::action_timing_ops::FarmAnimalExchangeChoice),
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RecordedAction {
@@ -482,10 +483,16 @@ fn group_occupied(used: &BTreeSet<Space>, players: usize) -> bool {
 }
 
 fn can_sow(p: &Player) -> bool {
-    p.farm
-        .iter()
-        .any(|c| matches!(c.tile, Tile::Field { crop: None, .. }))
-        && (p.supply.grain > 0 || p.supply.vegetable > 0)
+    p.farm.iter().enumerate().any(|(i, cell)| {
+        matches!(
+            cell.tile,
+            Tile::Field {
+                crop: None,
+                remaining: 0
+            }
+        ) && (p.supply.vegetable > 0
+            || (p.supply.grain > 0 && !p.vegetable_only_fields.contains(&i)))
+    })
 }
 fn can_exchange_fireplace_for(p: &Player, i: Improvement) -> bool {
     i.is_cooking()
@@ -507,6 +514,64 @@ pub(crate) fn can_buy_major_item(p: &Player, item: Improvement, market: &[Improv
                 && p.improvements
                     .iter()
                     .any(|c| matches!(c, Improvement::Fireplace2 | Improvement::Fireplace3)))
+}
+
+/// C158 reads the board as it stands before this placement, including wood
+/// tokens placed on a different kind of accumulation space by an effect.
+pub(crate) fn campaigner_income(
+    defs: &[crate::cards::CardDefinition],
+    p: &Player,
+    public: &PublicState,
+) -> u32 {
+    if !p.played_cards.iter().any(|id| id == "C158") {
+        return 0;
+    }
+    let Some((minimum, food)) = defs.iter().find(|card| card.id == "C158").and_then(|card| {
+        card.effects.iter().find_map(|effect| match effect {
+            crate::cards::CardEffect::BeforeWorkerGainIfAccumulatedWood { minimum, food } => {
+                Some((*minimum, *food))
+            }
+            _ => None,
+        })
+    }) else {
+        return 0;
+    };
+    let seats = public.players.len();
+    let native = public
+        .accumulations
+        .iter()
+        .filter(|(space, _)| {
+            space
+                .accumulation_for(seats)
+                .is_some_and(|(good, _)| good == Good::Wood)
+        })
+        .map(|(_, amount)| u64::from(*amount));
+    let extra = public
+        .space_extra_goods
+        .iter()
+        .filter(|(space, _)| space.is_accumulation_space(seats, true))
+        .map(|(_, tokens)| u64::from(tokens.get(&Good::Wood).copied().unwrap_or_default()));
+    if native.chain(extra).sum::<u64>() >= u64::from(minimum) {
+        food
+    } else {
+        0
+    }
+}
+
+pub(crate) fn placement_payer<'a>(
+    defs: &[crate::cards::CardDefinition],
+    p: &'a Player,
+    public: &PublicState,
+) -> std::borrow::Cow<'a, Player> {
+    let food = campaigner_income(defs, p, public);
+    if food > 0 {
+        if let Some(total) = p.supply.food.checked_add(food) {
+            let mut credited = p.clone();
+            credited.supply.food = total;
+            return std::borrow::Cow::Owned(credited);
+        }
+    }
+    std::borrow::Cow::Borrowed(p)
 }
 
 /// Wrapper for `construction::can_renovate_with_cost` with a distinct name
@@ -1705,7 +1770,12 @@ impl Game {
         if self.public.finished {
             return vec![];
         }
-        let me = &self.public.players[self.public.active_player];
+        let payer = placement_payer(
+            &self.card_set.definitions,
+            &self.public.players[self.public.active_player],
+            &self.public,
+        );
+        let me = payer.as_ref();
         let players = self.config.players;
         let mut list = self.available_spaces();
         let hand = &self.cards.hands[self.public.active_player];
@@ -1989,12 +2059,14 @@ impl Game {
         }
         for effect in &card.effects {
             if let crate::cards::CardEffect::OnPlayReturnWorkerFromSpace { space } = effect {
-                crate::pass_left_special_ops::apply_e003_return_worker(
-                    &mut self.public.used,
-                    &mut self.public.used_by_player,
-                    &mut self.public.workers_placed,
+                // Returning a person must also release the occupancy count,
+                // first-owner index and active placement record, not just
+                // the used-space sets and the player's worker counter.
+                crate::worker_relocation::retrieve_worker_mid_round(
+                    &mut self.public,
                     player,
                     *space,
+                    crate::worker_relocation::ReturnHomeSpacePolicy::VacateSpace,
                 )?;
             }
         }
@@ -2329,7 +2401,12 @@ impl Game {
     pub fn detail_hints(&self, space: Space) -> DetailHints {
         use crate::cards::CardKind;
         let active = self.public.active_player;
-        let me = &self.public.players[active];
+        let payer = placement_payer(
+            &self.card_set.definitions,
+            &self.public.players[active],
+            &self.public,
+        );
+        let me = payer.as_ref();
         let mut hints = DetailHints::default();
         let plow_legal = |i: usize| {
             matches!(me.farm[i].tile, Tile::Empty)
@@ -3611,6 +3688,17 @@ impl Game {
                     continue;
                 }
                 match &spec.action {
+                    crate::cards::AnytimeActionKind::ExchangeFarmAnimal(rule) => {
+                        if rule.card_id == *card_id {
+                            for choice in rule.legal_choices(p, &self.card_set.definitions) {
+                                out.push(FreeAction::CardAnytime {
+                                    card_id: card_id.clone(),
+                                    effect_index,
+                                    payload: AnytimePayload::FarmAnimalExchange(choice),
+                                });
+                            }
+                        }
+                    }
                     crate::cards::AnytimeActionKind::Exchange { rates, .. } => {
                         for (rate_idx, rate) in rates.iter().enumerate() {
                             let Ok(rate_idx_u8) = u8::try_from(rate_idx) else {
@@ -4554,6 +4642,13 @@ impl Game {
         action: &Action,
     ) -> Result<()> {
         use crate::field_sow_occ_ops::{settle_field_gains, FieldGainSource};
+        crate::card_events::grant_placement_income(
+            &self.card_set,
+            &mut self.public,
+            before.id,
+            &mut self.event_budget,
+            &self.card_use_limits,
+        )?;
         self.execute_work(before.id, action)?;
         crate::card_events::settle_family_growth(self, before.id, before.family)?;
         let source = match action.space {
@@ -4911,11 +5006,15 @@ impl Game {
                                 return Err("not enough stables on farm to return".into());
                             }
                         } else if crate::cards::has_minor_choice(card) {
-                            crate::cards::validate_minor_choice(
-                                card,
-                                &self.public.players[id],
-                                *option,
-                            )?;
+                            // C044 pays the explicit option after the normal pre-cost
+                            // income has been credited, so that wood can fund the choice.
+                            if card_id != "C044" {
+                                crate::cards::validate_minor_choice(
+                                    card,
+                                    &self.public.players[id],
+                                    *option,
+                                )?;
+                            }
                         } else {
                             return Err("card does not offer an on-play choice".into());
                         }
@@ -5306,8 +5405,18 @@ impl Game {
                 // "family growth first, then minor improvement").
                 // The card's own housing space (e.g., B010) must NOT count for this action's room check.
                 grow(p, true, round)?;
-                // Now handle card play if GrowWithMinor
-                if let Detail::GrowWithMinor { card_id } = detail {
+                // Growth offers C044's same explicit payment as a normal minor purchase.
+                let growth_minor = match detail {
+                    Detail::GrowWithMinor { card_id } if card_id == "C044" => {
+                        return Err("C044 requires a selected payment".into());
+                    }
+                    Detail::GrowWithMinor { card_id } => Some((card_id, None)),
+                    Detail::PlayMinorChoice { card_id, option } if card_id == "C044" => {
+                        Some((card_id, Some(*option)))
+                    }
+                    _ => None,
+                };
+                if let Some((card_id, payment)) = growth_minor {
                     if !self.card_set.enabled() {
                         return Err("card set not enabled for GrowWithMinor".into());
                     }
@@ -5319,6 +5428,15 @@ impl Game {
                         0,
                         substitution_plan,
                     )?;
+                    if let Some(option) = payment {
+                        let card = self.card_set.definition(card_id).ok_or("unknown card")?;
+                        crate::cards::apply_minor_choice(
+                            &self.card_set.definitions,
+                            card,
+                            &mut self.public.players[id],
+                            option,
+                        )?;
+                    }
                     // Move card from hand to played
                     let mut ctx = CardMoveCtx {
                         cards: &mut self.cards,
@@ -5563,11 +5681,15 @@ impl Game {
                             return Err("not enough stables on farm to return".into());
                         }
                     } else if crate::cards::has_minor_choice(card) {
-                        crate::cards::validate_minor_choice(
-                            card,
-                            &self.public.players[id],
-                            *option,
-                        )?;
+                        // C044 pays the explicit option after the normal pre-cost
+                        // income has been credited, so that wood can fund the choice.
+                        if card_id != "C044" {
+                            crate::cards::validate_minor_choice(
+                                card,
+                                &self.public.players[id],
+                                *option,
+                            )?;
+                        }
                     } else {
                         return Err("card does not offer an on-play choice".into());
                     }
@@ -6043,6 +6165,19 @@ impl Game {
         }
 
         match &spec.action {
+            crate::cards::AnytimeActionKind::ExchangeFarmAnimal(rule) => {
+                let AnytimePayload::FarmAnimalExchange(choice) = payload else {
+                    return Err("expected farm animal exchange choice".into());
+                };
+                if rule.card_id != card_id {
+                    return Err("farm animal exchange card mismatch".into());
+                }
+                rule.apply_choice(
+                    &mut self.public.players[id],
+                    choice,
+                    &self.card_set.definitions,
+                )?;
+            }
             crate::cards::AnytimeActionKind::Exchange {
                 rates,
                 allow_batch_quantity,

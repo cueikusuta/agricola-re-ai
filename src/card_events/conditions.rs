@@ -141,12 +141,14 @@ pub(super) fn used_space_is_pre_harvest_revealed_card(
 pub(super) fn effect_condition_holds(
     effect: &CardEffect,
     trigger: &PhaseTriggerData,
-    player: &Player,
-    previous_accumulations: Option<&BTreeMap<Space, u32>>,
-    used_spaces: &std::collections::BTreeSet<Space>,
-    round: u8,
+    ctx: &DispatchContext<'_>,
     card_id: &str,
+    player_count: usize,
 ) -> bool {
+    let player = &*ctx.player;
+    let previous_accumulations = ctx.previous_accumulations;
+    let used_spaces = ctx.used_spaces;
+    let round = ctx.round;
     match effect {
         CardEffect::AfterWorkerGain { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
@@ -215,11 +217,13 @@ pub(super) fn effect_condition_holds(
         // AfterAnyWorkerGain and AfterAnyWorkerOthersGain are handled in
         // dispatch_after_worker_any_player, not the generic phase scan.
         // Return false here to prevent double-triggering.
+        CardEffect::BeforeWorkerGainIfAccumulatedWood { .. } => false,
         CardEffect::AfterAnyWorkerGain { .. }
         | CardEffect::AfterAnyWorkerPigMarketGain { .. } => false,
         CardEffect::AfterAnyWorkerOthersGain { .. } => false,
         CardEffect::AfterOtherPlayerWorkerGain { .. }
         | CardEffect::AfterOtherPlayerFifthPersonGain { .. }
+        | CardEffect::AfterOtherPlayerRenovationGain { .. }
         | CardEffect::AfterAnyWorkerWoodlandPairGain { .. } => false,
         CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => false,
         // HarvestStartGainIfFields is handled in dispatch_harvest_field via the generic scan.
@@ -361,11 +365,11 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterWorkerOrdinalAccumulationGain { .. } => {
             trigger.site == EventKind::WorkerPlaced
         }
-        // A146/B162/D140/D143/D146/E055: the pre-placement accumulation count
-        // is read from the snapshot inside the handler, so the scan gates the
-        // worker-placement site only.
-        CardEffect::AfterWorkerAccumulationCountGain { .. } => {
+        // A non-matching space or tier must not enter trigger ordering.
+        CardEffect::AfterWorkerAccumulationCountGain { matcher, mode, tiers, .. } => {
             trigger.site == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|space|
+                    accumulation_count_gains(ctx, space, *matcher, *mode, tiers).is_some())
         }
         // D110 must enter the trigger list only when its exact (pre-work)
         // tier matches; a non-event must not spend budget or ask for order.
@@ -446,15 +450,24 @@ pub(super) fn effect_condition_holds(
         CardEffect::AnimalHolding { .. } => true,
         CardEffect::OnPlayGainPerStored { .. } => true,
         CardEffect::OnPlayGainPerImprovementPlayed { .. } => true,
-        CardEffect::OnPlayFirstOccupationImprovementBonus
-        | CardEffect::OnPlayUnstartedStageBonus
-        | CardEffect::OnPlayGainPerCompletedRoundDiv { .. }
+        // Zero points is a non-trigger, not a use of the CardPlayed effect.
+        CardEffect::OnPlayFirstOccupationImprovementBonus => {
+            trigger.site == EventKind::CardPlayed
+                && crate::cards::first_occupation_improvement_bonus(ctx.card_set, player, card_id) > 0
+        }
+        CardEffect::OnPlayUnstartedStageBonus => {
+            trigger.site == EventKind::CardPlayed && crate::cards::unstarted_stage_bonus(round) > 0
+        }
+        CardEffect::OnPlayGainPerCompletedRoundDiv { .. }
         | CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { .. }
         | CardEffect::OnPlayGainPerOtherOccupationIfFirstOwn { .. } => {
             trigger.site == EventKind::CardPlayed
         }
         CardEffect::OnPlayGainPerCount { .. } => true,
         CardEffect::OnPlayGainAmountEqualRound { .. } => trigger.site == EventKind::CardPlayed,
+        CardEffect::OnPlayGainIfPlayerCount { players, .. } => {
+            trigger.site == EventKind::CardPlayed && usize::from(*players) == player_count
+        }
         CardEffect::OnPlayGainEachOtherPlayer { .. } => false,
         // D007 三つ又の矛: the round table is resolved here, not in the handler,
         // so exactly one table entry (the current round's) is ever triggerable
@@ -523,7 +536,7 @@ pub(super) fn effect_condition_holds(
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
         CardEffect::AfterWorkerOptionalFamilyGrowthForPenalty { min_round, .. } => {
-            trigger.site == EventKind::WorkerPlaced && round >= *min_round
+            trigger.site == EventKind::WorkerPlaced && can_offer_growth_for_penalty(ctx, *min_round)
         }
         CardEffect::OnAnyPlayerBuildingResourceConverterPlayed => false,
         CardEffect::AfterWorkerSpendPlowField { space, .. } => {

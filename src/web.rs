@@ -921,8 +921,26 @@ impl Session {
         };
         let human_player = &self.game.public.players[0];
         let free_action_hints = if human_turn {
-            serde_json::to_value(crate::hints::free_action_hints(human_player))
-                .unwrap_or(Value::Null)
+            let mut hints = json!(crate::hints::free_action_hints(human_player));
+            let exchanges: Vec<_> = self
+                .game
+                .legal_anytime_actions(0)
+                .into_iter()
+                .filter(|action| {
+                    matches!(
+                        action,
+                        FreeAction::CardAnytime {
+                            payload: crate::engine::AnytimePayload::RateMix(_)
+                                | crate::engine::AnytimePayload::FarmAnimalExchange(_),
+                            ..
+                        }
+                    )
+                })
+                .collect();
+            if !exchanges.is_empty() {
+                hints["exchanges"] = json!(exchanges);
+            }
+            hints
         } else {
             Value::Null
         };

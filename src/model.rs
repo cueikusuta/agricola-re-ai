@@ -4516,6 +4516,17 @@ impl Game {
                     }
                 }
                 crate::pending::ChainStep::AfterClayConstruction => {
+                    if !is_paused_step {
+                        crate::card_events::dispatch_other_player_renovation(
+                            &card_set,
+                            player,
+                            &completion.previous_player,
+                            &mut players,
+                            &mut event_budget,
+                            &mut card_uses,
+                            &card_use_limits,
+                        )?;
+                    }
                     let bought = if completion.previous_player.improvements.len()
                         < players[player].improvements.len()
                     {
