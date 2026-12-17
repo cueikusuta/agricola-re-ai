@@ -76,8 +76,10 @@ KIND_EXPRESSIONS = {
 # all listen to a worker placement).
 VARIANT_FAMILIES = (
     ("AfterRenovation", "after_renovation"),
+    ("AfterOtherPlayerRenovation", "after_renovation"),
     ("AfterClayConstruction", "after_clay_construction"),
     ("AfterImprovement", "after_improvement"),
+    ("AfterRoomBuildPerRoomFoodPoints", "build_room"),
     ("AfterOccupation", "after_occupation"),
     ("BeforeBakeBread", "before_bake_bread"),
     ("BeforeBakeGain", "before_bake_bread"),
@@ -86,6 +88,8 @@ VARIANT_FAMILIES = (
     ("AfterHarvest", "after_harvest"),
     ("AfterSow", "after_sow"),
     ("AfterPlacement", "after_placement"),
+    ("BeforeWorkerGainIfAccumulatedWood", "before_worker_space"),
+    ("BeforeWorkerGainIfRevealedInRounds", "before_worker_space"),
     ("AfterWorkerSpace", "after_worker_space"),
     ("AfterWorker", "after_worker_space"),
     ("AfterAnyWorker", "after_worker_space"),
@@ -418,6 +422,12 @@ def variant_family(variant: str) -> str:
         if variant.startswith(prefix):
             return family
     return "other"
+
+
+def variant_families(variant: str) -> tuple[str, ...]:
+    if variant == "StockProtectorFencing":
+        return ("before_worker_space", "after_worker_space")
+    return (variant_family(variant),)
 
 
 def requirement_constraints(text: str) -> dict[str, object]:
@@ -918,6 +928,8 @@ def index_cards(sources: dict[str, str]) -> tuple[list[dict], dict]:
     definitions.sort(key=lambda item: (item["card_id"], item["file"], item["offset"]))
     registered = set(index.registered_names(REGISTRY_USAGE))
     reachable = function_call_graph(sources, REGISTRY_USAGE)
+    live = re.search(r"const\s+LIVE_MECHANISM_CARD_IDS\s*:[^=]+=(.*?);", REGISTRY_USAGE, re.S)
+    live_ids = set(CARD_ID_RE.findall(live[1])) if live else None
     basic_only = basic_preset_builders(index)
     enclosing_of: dict[tuple[str, int], list[Function]] = defaultdict(list)
     for functions in index.functions.values():
@@ -933,10 +945,14 @@ def index_cards(sources: dict[str, str]) -> tuple[list[dict], dict]:
             key=lambda function: function.body_end - function.body_start,
         )
         definition["enclosing_functions"] = [function.name for function in enclosing]
+        applicable = [
+            fn for fn in enclosing if fn.name != "new_mechanism_card_definitions"
+            or live_ids is None or definition["card_id"] in live_ids
+        ]
         definition["registered_pools"] = sorted(
-            function.name for function in enclosing if function.name in registered
+            fn.name for fn in applicable if fn.name in registered
         )
-        in_registry = any(function.name in reachable for function in enclosing)
+        in_registry = any(fn.name in reachable for fn in applicable)
         definition["in_default_registry"] = in_registry
         definition["implemented"] = in_registry or (
             definition["card_id"].startswith(("A", "B"))
@@ -1021,6 +1037,9 @@ def _cost_expr_items(expression) -> list[dict[str, object]] | None:
     kind = expression.get("type")
     if kind == "item":
         item = expression.get("item") or {}
+        if isinstance(item.get("amount"), dict):
+            # A live quantity (such as family_count) is not a fixed price.
+            return None
         if item.get("kind") == "animal":
             # Animals cannot appear in `Vec<(Good, u32)>`; the card carries
             # them as a consumed prerequisite (see cost-modelled-as-requirement).
@@ -1221,9 +1240,10 @@ def compare_cards(
             if spec_kind and spec_kind != primary["kind"]:
                 findings.append("kind-differs-from-spec")
             code_hooks = {
-                variant_family(variant)
+                family
                 for entry in entries
                 for variant in entry["variants"]
+                for family in variant_families(variant)
             }
             code_hooks -= {"post_play", "prerequisite"}
             if any(entry["effects_state"] == "unresolved" for entry in entries):
@@ -1290,9 +1310,10 @@ def compare_cards(
                 "points_spec": spec_points_value,
                 "hooks_code": sorted(
                     {
-                        variant_family(variant)
+                        family
                         for entry in entries
                         for variant in entry["variants"]
+                        for family in variant_families(variant)
                     }
                 ),
                 "effects_state": sorted({entry["effects_state"] for entry in entries}),
@@ -1477,7 +1498,7 @@ def render_markdown(report: dict) -> str:
         f"| パーサ限界だけのカード（効果を判定していない） | {counts['cards_with_parser_gap_only']} |",
         "",
         "定義数はコードにある `CardDefinition` を数える。**配布可能でも公式照合済みでもない。**",
-        "JSONの `implemented` は既定レジストリか通常2人A/Bへの接続を示す。",
+        "JSONの `implemented` は対局向けの既定レジストリへの接続を示す。",
         "`build_default_registry()` から到達できない定義は `not-in-default-registry` として別に数える。",
         "",
         "## 2. 台帳とコードの整合性",
@@ -1491,11 +1512,10 @@ def render_markdown(report: dict) -> str:
         f"{len(consistency['implemented_but_not_declared'])} 件",
         f"- `build_default_registry()` に未接続のID: "
         f"{format_list(consistency['code_ids_not_in_default_registry'])}",
-        f"- うち通常2人A/Bのみ: {format_list(consistency['two_player_ab_only'])}",
+        f"- うち旧A/B固定回帰用のみ: {format_list(consistency['two_player_ab_only'])}",
         "",
-        "既定レジストリの登録数は人数・公式照合で絞る前の値。人数別の実験プールや"
-        "通常2人A/Bの枚数とは区別する。通常2人A/Bのみのカードも対局に出るため、"
-        "既定レジストリ未接続は未実装を意味しない。",
+        "全登録数は人数条件を適用した実対局の配布枚数とは異なる。"
+        "公式照合の状態で配布セットを分けない。",
         "",
         "Issue #115 が名指しした高リスクカードの在処:",
         "",

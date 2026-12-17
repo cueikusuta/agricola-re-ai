@@ -57,6 +57,8 @@ pub enum ChainStep {
     AfterWorker,
     AfterCardPlay,
     AfterMinorFromHand,
+    /// All card dispatch has finished; commit the placement and continue the round.
+    FinishPlacement,
 }
 
 /// Which stage of the pre-work interruption chain (`Continuation::BeforeWork`)
@@ -644,6 +646,86 @@ impl OwnerPlowSource {
 }
 
 impl PendingDecision {
+    /// A B109 occupation hook produces its offer while executing the action,
+    /// before the engine has a completed action and state hash to stamp it.
+    pub(crate) fn is_b109_occupation_offer(&self) -> bool {
+        matches!(
+            &self.kind,
+            PendingKind::Custom { source_card, payload }
+                if source_card == "B109"
+                    && payload.get("type").and_then(serde_json::Value::as_str)
+                        == Some("after_worker_optional")
+                    && payload.get("action").and_then(serde_json::Value::as_str)
+                        == Some("optional_food_per_occupation")
+        )
+    }
+
+    /// The batch policy may decline C142's voluntary bundle. Check both the
+    /// source and the dispatch context; an unrelated custom choice still has
+    /// no default. Interactive callers continue to receive the decision.
+    pub(crate) fn b166_purchase(&self) -> Option<(u32, Vec<crate::engine::AnimalPlan>)> {
+        let PendingKind::Custom {
+            source_card,
+            payload,
+        } = &self.kind
+        else {
+            return None;
+        };
+        if source_card != "B166" || payload.get("type")?.as_str()? != "b166_cattle_purchase" {
+            return None;
+        }
+        let cost = u32::try_from(payload.get("cost")?.as_u64()?).ok()?;
+        let options = serde_json::from_value(payload.get("options")?.clone()).ok()?;
+        Some((cost, options))
+    }
+
+    pub(crate) fn is_stock_protector_offer(&self) -> bool {
+        matches!(&self.kind, PendingKind::Custom { source_card, payload }
+            if source_card == "B094" && payload["type"] == "b094_followup")
+    }
+
+    pub(crate) fn headless_default_resolution(&self) -> Option<PendingResolution> {
+        if self.is_stock_protector_offer() {
+            return Some(PendingResolution::Custom {
+                payload: serde_json::json!({"confirmed":false}),
+            });
+        }
+
+        if self.b166_purchase().is_some() {
+            return Some(PendingResolution::Custom {
+                payload: serde_json::json!({"option":null}),
+            });
+        }
+
+        if crate::round_boundary::acquirer_offer(self).is_some() {
+            return Some(PendingResolution::Custom {
+                payload: serde_json::json!({ "choice": "decline" }),
+            });
+        }
+        if self.is_b109_occupation_offer() {
+            return Some(PendingResolution::Custom {
+                payload: serde_json::json!({ "confirmed": false }),
+            });
+        }
+        if matches!(&self.kind, PendingKind::Custom { source_card, .. } if source_card == "C142")
+            && self.context.get("type").and_then(serde_json::Value::as_str)
+                == Some("after_worker_optional_bundle_gain")
+        {
+            return Some(PendingResolution::Custom {
+                payload: serde_json::json!({ "confirmed": false }),
+            });
+        }
+        self.kind.default_resolution()
+    }
+
+    pub(crate) fn is_b060_fishing_offer(&self) -> bool {
+        matches!(&self.kind, PendingKind::Custom { source_card, payload }
+            if source_card == "B060"
+                && payload.get("type").and_then(serde_json::Value::as_str) == Some("after_worker_optional")
+                && payload.get("action").and_then(serde_json::Value::as_str) == Some("pay_to_schedule_food")
+                && payload.get("space").and_then(serde_json::Value::as_str) == Some("fishing"))
+    }
+
     pub(crate) fn is_a149_room_offer(&self) -> bool {
         matches!(
             &self.kind,
@@ -723,6 +805,26 @@ impl PendingKind {
             }),
             Self::BeforeWorkerExchange { auto_take, .. } => {
                 Some(PendingResolution::BeforeWorkerExchange { take: *auto_take })
+            }
+            // The headless policy can decline these known optional payments
+            // without choosing a resource or spending anything. Other cards sharing these
+            // payload shapes keep their interactive interrupt contract.
+            Self::Custom {
+                source_card,
+                payload,
+            } if matches!(
+                (
+                    source_card.as_str(),
+                    payload.get("type").and_then(serde_json::Value::as_str)
+                ),
+                ("B017" | "B060", Some("after_worker_optional"))
+                    | ("D092", Some("optional_family_growth_penalty"))
+                    | ("A093", Some("optional_family_growth_after_room"))
+            ) =>
+            {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({ "confirmed": false }),
+                })
             }
             // Optional bakery exchanges decline on the one-shot AI path.
             Self::BeforeBakeBreadOptionalExchange { .. } => {

@@ -222,6 +222,13 @@ pub const A118_MAX_WOOD_BUYS: u32 = 2;
 /// The policy sees only a public observation after field crops are harvested;
 /// the engine logs all resulting plans for deterministic action-only replay.
 pub trait HarvestDetailPolicy {
+    /// Whether an interrupted work action may use the engine's built-in
+    /// feeding and breeding details when resumed. Custom policies must
+    /// opt out by default rather than have their choices replaced.
+    fn permits_default_resume_harvest(&self) -> bool {
+        false
+    }
+
     fn plan_feeding(&self, obs: &Observation) -> FeedingPlan;
     fn plan_breeding(&self, obs: &Observation) -> BreedingPlan {
         BreedingPlan::simple(&obs.public.players[obs.player_id])
@@ -229,6 +236,10 @@ pub trait HarvestDetailPolicy {
 }
 pub struct SimpleHarvestDetails;
 impl HarvestDetailPolicy for SimpleHarvestDetails {
+    fn permits_default_resume_harvest(&self) -> bool {
+        true
+    }
+
     fn plan_feeding(&self, _: &Observation) -> FeedingPlan {
         FeedingPlan::default()
     }
@@ -283,6 +294,53 @@ pub(crate) fn final_bonus_exchange_rule<'a>(
             }
             _ => None,
         })
+}
+
+/// Take only native and extra building resources; preserve food, crops,
+/// livestock and any unmapped counters. Validate totals before removing anything.
+fn collect_final_harvest_building_resources(
+    public: &mut crate::model::PublicState,
+    players: usize,
+    owner: usize,
+) -> Result<()> {
+    use crate::accum_space_ops::is_building_resource;
+    let native = |space: Space| {
+        space
+            .accumulation_for(players)
+            .map(|(good, _)| good)
+            .filter(|&good| is_building_resource(good))
+    };
+    let mut paid = public.players[owner].supply.clone();
+    let mut collect = |good, count| -> Result<()> {
+        let total = paid
+            .get(good)
+            .checked_add(count)
+            .ok_or("final harvest building resource overflow")?;
+        paid.set(good, total);
+        Ok(())
+    };
+    for (&space, &count) in &public.accumulations {
+        if let Some(good) = native(space) {
+            collect(good, count)?;
+        }
+    }
+    for goods in public.space_extra_goods.values() {
+        for (&good, &count) in goods {
+            if is_building_resource(good) {
+                collect(good, count)?;
+            }
+        }
+    }
+
+    public
+        .accumulations
+        .retain(|space, _| native(*space).is_none());
+    public.space_extra_goods.retain(|_, goods| {
+        goods.retain(|&good, _| !is_building_resource(good));
+        !goods.is_empty()
+    });
+    public.players[owner].supply = paid;
+    Ok(())
 }
 
 impl Game {
@@ -461,11 +519,23 @@ impl Game {
             c063_field_cell,
             &self.card_set.definitions,
         )?;
-        self.feed_after_fields(feeding)
+        self.pay_feeding_costs(feeding)
     }
 
-    /// Used by the legacy preview and by the canonical feeding phase.
+    /// Breeding previews must see automatic gains before deciding whether an
+    /// animal is needed for food. The live path already grants them before
+    /// optional exchanges; do not grant them again when paying for meals.
     pub(crate) fn feed_after_fields(&mut self, plans: &[FeedingPlan]) -> Result<()> {
+        if plans.len() != self.public.players.len() {
+            return Err("feeding plan per player required".into());
+        }
+        for player in &mut self.public.players {
+            apply_automatic_feeding_gains(player, &self.card_set.definitions);
+        }
+        self.pay_feeding_costs(plans)
+    }
+
+    fn pay_feeding_costs(&mut self, plans: &[FeedingPlan]) -> Result<()> {
         if plans.len() != self.public.players.len() {
             return Err("feeding plan per player required".into());
         }
@@ -635,37 +705,23 @@ impl Game {
             {
                 return Ok(());
             }
-            // D098 交渉使節 (Negotiating Envoy): immediately before the final
-            // harvest (round 14), the owner collects all goods on the game board.
+            // D098 takes building materials only, before field harvest.
             if self.card_set.enabled() && self.public.round == 14 {
-                let d098_owner = self.public.players.iter().position(|player| {
+                let owner = self.public.players.iter().position(|player| {
                     player.played_cards.iter().any(|card_id| {
                         self.card_set.definition(card_id).is_some_and(|def| {
-                            def.effects.iter().any(|eff| {
-                                matches!(eff, CardEffect::BeforeFinalHarvestCollectAllBoardGoods)
+                            def.effects.iter().any(|effect| {
+                                matches!(effect, CardEffect::BeforeFinalHarvestCollectAllBoardGoods)
                             })
                         })
                     })
                 });
-                if let Some(owner_id) = d098_owner {
-                    let prev_accum = std::mem::take(&mut self.public.accumulations);
-                    for (space, amount) in prev_accum {
-                        if amount > 0 {
-                            if let Some((good, _)) = space.accumulation_for(self.config.players) {
-                                self.public.players[owner_id].supply.gain(good, amount);
-                            } else {
-                                self.public.accumulations.insert(space, amount);
-                            }
-                        }
-                    }
-                    let prev_extras = std::mem::take(&mut self.public.space_extra_goods);
-                    for goods_map in prev_extras.into_values() {
-                        for (good, amount) in goods_map {
-                            if amount > 0 {
-                                self.public.players[owner_id].supply.gain(good, amount);
-                            }
-                        }
-                    }
+                if let Some(owner) = owner {
+                    collect_final_harvest_building_resources(
+                        &mut self.public,
+                        self.config.players,
+                        owner,
+                    )?;
                 }
             }
             // A166 草干し (Haydryer): immediately before each harvest (`harvest_start`),
@@ -1281,6 +1337,23 @@ fn feed(p: &mut Player, plan: &FeedingPlan) -> Result<()> {
     Ok(())
 }
 
+fn apply_automatic_feeding_gains(player: &mut Player, definitions: &[CardDefinition]) {
+    for id in &player.played_cards {
+        let Some(card) = definitions.iter().find(|card| card.id == *id) else {
+            continue;
+        };
+        for effect in &card.effects {
+            if let CardEffect::HarvestFeedingGain {
+                good: Some(good),
+                amount,
+            } = effect
+            {
+                player.supply.gain(*good, *amount);
+            }
+        }
+    }
+}
+
 /// Resolve the feeding-phase effects granted during this harvest: automatic
 /// gains (D012) and the owner-chosen exchanges (A062, C055, C059, C063,
 /// D062, D084). Called from [`Game::harvest`] before [`feed`] so converted
@@ -1299,33 +1372,10 @@ fn execute_harvest_feeding_exchanges(
     c063_field_cell: &[Option<usize>],
     card_definitions: &[CardDefinition],
 ) -> Result<()> {
-    // Build a map from card_id to its effects for quick lookup.
-    let card_effects: std::collections::HashMap<&str, &Vec<CardEffect>> = card_definitions
-        .iter()
-        .map(|c| (c.id.as_str(), &c.effects))
-        .collect();
-
     for (id, (player, plan)) in players.iter_mut().zip(plans.iter()).enumerate() {
         let owns =
             |card_id: &str, played_cards: &[String]| played_cards.iter().any(|c| c == card_id);
-        // Collect automatic harvest feeding gains (D012 food) first
-        // to avoid borrowing player while mutating it.
-        let mut auto_gains = Vec::new();
-        for cid in &player.played_cards {
-            if let Some(effects) = card_effects.get(cid.as_str()) {
-                for effect in effects.iter() {
-                    if let CardEffect::HarvestFeedingGain { good, amount } = effect {
-                        auto_gains.push((*good, *amount));
-                    }
-                }
-            }
-        }
-        // Apply collected automatic gains
-        for (good, amount) in auto_gains {
-            if let Some(good) = good {
-                player.supply.gain(good, amount);
-            }
-        }
+        apply_automatic_feeding_gains(player, card_definitions);
 
         // A062 樽詰ビール (Beer Keg): exchange n grain (1..=3) for exactly
         // 3 food and n - 1 bonus points.
@@ -2092,6 +2142,35 @@ mod harvest_feeding_tests {
         execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &card_defs()).unwrap();
         let p = &mut players[0];
         assert_eq!(p.supply.food, 1);
+    }
+
+    #[test]
+    fn d012_preview_and_feeding_preserve_the_same_breeding_pair() {
+        let mut actual = Game::new(Config::default());
+        actual.card_set = std::sync::Arc::new(crate::cards::CardSet {
+            definitions: card_defs(),
+        });
+        let owner = &mut actual.public.players[0];
+        owner.played_cards.push("D012".to_owned());
+        owner.supply.food = 3;
+        owner.improvements.push(Improvement::Hearth4);
+        owner.pet = Some(Animal::Sheep);
+        owner.farm[14].stable = true;
+        owner.farm[14].stable_animal = Some(Animal::Sheep);
+        actual.public.players[1].supply.food = 3;
+        let plans = vec![FeedingPlan::default(); 2];
+        let mut preview = actual.clone();
+        preview.feed_after_fields(&plans).unwrap();
+        actual
+            .finish_harvest_feeding(&plans, &[None, None])
+            .unwrap();
+        assert_eq!(preview.public.players, actual.public.players);
+        let after = &preview.public.players[0];
+        assert_eq!(after.supply.food, 0);
+        assert_eq!(after.begging, 0);
+        assert_eq!(after.animal_count(Animal::Sheep), 2);
+        assert_eq!(BreedingPlan::simple(after).births.len(), 1);
+        assert_eq!(preview.public.players[1].begging, 1);
     }
 
     #[test]
