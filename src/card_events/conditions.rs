@@ -135,6 +135,29 @@ pub(super) fn used_space_is_pre_harvest_revealed_card(
     }
 }
 
+// A legal market placement accounts for each animal taken from this stack.
+// The pre-placement count excludes a later bonus animal from another card.
+pub(super) fn special_food_points(
+    ctx: &DispatchContext<'_>,
+    card_id: &str,
+    trigger: &PhaseTriggerData,
+) -> u32 {
+    if trigger.site != EventKind::WorkerPlaced
+        || !trigger.all_accumulated_animals_accommodated
+        || ctx.card_owner != ctx.actor
+        || ctx.card_uses_game.get(card_id).copied().unwrap_or(0) != 0
+    {
+        return 0;
+    }
+    let Some(space) = trigger.space else {
+        return 0;
+    };
+    ctx.previous_animal_accumulations
+        .and_then(|before| before.get(&space))
+        .copied()
+        .unwrap_or(0)
+}
+
 // Check if an effect's trigger condition holds, without consuming budget or card uses.
 // This is the "condition evaluation first" pass (EventTrigger integration / Issue #270).
 // Only effects whose condition holds proceed to budget/use consumption and execution.
@@ -644,6 +667,9 @@ pub(super) fn effect_condition_holds(
         // event scan (see `resolve_phase`'s scan; their fire routes call
         // `award_animal_acquisition_bonuses` directly). `false` keeps the
         // once-per-game guard from ever letting them wait for trigger order.
+        CardEffect::Passive {
+            rule: crate::cards::PassiveRule::SpecialFoodFirstAccumulationLivestock,
+        } => special_food_points(ctx, card_id, trigger) > 0,
         CardEffect::Passive { .. } => true,
         CardEffect::Prerequisite { .. } => true,
         CardEffect::OpenAirFarmer => true,
