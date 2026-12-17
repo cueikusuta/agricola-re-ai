@@ -1042,6 +1042,8 @@ impl Session {
                 offer_id, offer, ..
             }) => offer_id.map(|id| offer.decision(id)),
             _ => self.game.pending().map(|pending| match &pending.kind {
+                PendingKind::Custom { .. } if pending.player == 0 && pending.is_stock_protector_offer() =>
+                    json!({"type":"b094_followup","decision_id":pending.id}),
                 PendingKind::Custom { source_card, .. } if source_card == "E102" && pending.player == 0 => {
                     use crate::round_boundary::{acquirer_offer, RoundBoundaryOfferKind};
                     match acquirer_offer(pending).map(|offer| offer.kind) {
@@ -1659,6 +1661,17 @@ impl Session {
             return Ok(());
         }
         if let Transition::Paused(pending) = probe {
+            if pending.player == 0 && pending.is_stock_protector_offer() {
+                let mut staged = self.game.clone();
+                let Transition::Paused(committed) = staged.apply_with_decisions(action)? else {
+                    return Err("家畜警護の追加配置を確認できません。".into());
+                };
+                if !committed.is_stock_protector_offer() {
+                    return Err("家畜警護の追加配置を確認できません。".into());
+                }
+                self.game = staged;
+                return Ok(());
+            }
             if plow_sites(&pending).is_some() && pending.player == 0 {
                 self.pending =
                     PaidPlowOffer::from_pending(&pending, Some(HarvestWork::Ordinary(action)))
@@ -2054,6 +2067,25 @@ impl Session {
     /// Resolve a supported card decision belonging to the human player.
     /// The engine remains the authority for legal choices and continuation.
     pub fn resolve_decision(&mut self, input: &Value) -> Result<(), String> {
+        if let Some(pending) = self.game.pending().filter(|p| p.is_stock_protector_offer()) {
+            if pending.player != 0 || input["decision_id"].as_u64() != Some(pending.id) {
+                return Err("現在の家畜警護の選択ではありません。".into());
+            }
+            let extra = input["b094_continue"]
+                .as_bool()
+                .ok_or("追加配置するか辞退してください。")?;
+            let mut next = self.clone();
+            next.game
+                .resolve_pending_and_resume(PendingResolution::Custom {
+                    payload: json!({"confirmed":extra}),
+                })?;
+            if !next.game.has_pending() {
+                next.advance_cpu()?;
+            }
+            *self = next;
+            return Ok(());
+        }
+
         if matches!(self.pending, Some(PendingHarvest::CattleSequence { .. })) {
             return self.resolve_cattle_sequence(input);
         }

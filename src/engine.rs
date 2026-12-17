@@ -561,6 +561,39 @@ pub(crate) fn campaigner_income(
     }
 }
 
+pub(crate) fn stock_protector_income(
+    definitions: &[crate::cards::CardDefinition],
+    player: &Player,
+    space: Space,
+) -> u32 {
+    if space != Space::Fencing || !player.played_cards.iter().any(|id| id == "B094") {
+        return 0;
+    }
+    definitions
+        .iter()
+        .find(|c| c.id == "B094")
+        .and_then(|c| {
+            c.effects.iter().find_map(|e| match e {
+                crate::cards::CardEffect::StockProtectorFencing { wood } => Some(*wood),
+                _ => None,
+            })
+        })
+        .unwrap_or(0)
+}
+
+pub(crate) fn fencing_payer<'a>(
+    definitions: &[crate::cards::CardDefinition],
+    player: &'a Player,
+) -> Option<std::borrow::Cow<'a, Player>> {
+    let wood = stock_protector_income(definitions, player, Space::Fencing);
+    if wood == 0 {
+        return Some(std::borrow::Cow::Borrowed(player));
+    }
+    let mut payer = player.clone();
+    payer.supply.wood = payer.supply.wood.checked_add(wood)?;
+    Some(std::borrow::Cow::Owned(payer))
+}
+
 pub(crate) fn knapper_income(
     defs: &[crate::cards::CardDefinition],
     player: &Player,
@@ -831,6 +864,7 @@ mod site_manager;
 /// A preview settles the same optional play on a disposable clone. Committed
 /// work always records the pause, even when the headless caller will choose
 /// the default immediately.
+#[derive(Clone, Copy)]
 pub(crate) enum PostWorkMode<'a> {
     Commit(bool),
     HarvestPreview {
@@ -1838,7 +1872,43 @@ impl Game {
                 }
             }
         }
+        if matches!(mode, PostWorkMode::Commit(_)) {
+            if let Some(offer) = self.stock_protector_offer(player, action.space, false) {
+                return Ok((
+                    Transition::Paused(Box::new(offer)),
+                    Some(crate::pending::ChainStep::FinishPlacement),
+                ));
+            }
+        }
         Ok((Transition::Completed, None))
+    }
+
+    pub(crate) fn stock_protector_offer(
+        &self,
+        player: usize,
+        space: Space,
+        placement_already_applied: bool,
+    ) -> Option<crate::pending::PendingDecision> {
+        let placed = self.public.workers_placed[player];
+        if stock_protector_income(
+            &self.card_set.definitions,
+            &self.public.players[player],
+            space,
+        ) == 0
+            || placed + u8::from(!placement_already_applied) >= self.public.work_quota[player]
+        {
+            return None;
+        }
+        Some(crate::pending::PendingDecision::new(
+            0,
+            player,
+            crate::pending::PendingKind::Custom {
+                source_card: "B094".into(),
+                payload: serde_json::json!({"type":"b094_followup"}),
+            },
+            String::new(),
+            serde_json::json!({"phase":"After","card_index":0,"effect_index":0}),
+        ))
     }
 
     /// Spaces that exist on the board for the current mode/round, before the
@@ -2030,7 +2100,8 @@ impl Game {
                     can_build(me)
                         || affordable_room_bundle(me, 0, Some(self.public.round)).is_some()
                 }
-                Space::Fencing => can_fence(me),
+                Space::Fencing => fencing_payer(&self.card_set.definitions, me)
+                    .is_some_and(|payer| can_fence(&payer)),
                 Space::GrainUtilization => {
                     let payer = round_space_payer(s);
                     can_sow(&payer)
@@ -2712,7 +2783,17 @@ impl Game {
     /// validates any submitted construction.
     pub fn fence_hints(&self) -> crate::hints::FenceHints {
         use crate::hints::{FenceHints, FenceProposal};
-        let p = &self.public.players[self.public.active_player];
+        let owner = &self.public.players[self.public.active_player];
+        let Some(payer) = fencing_payer(&self.card_set.definitions, owner) else {
+            return FenceHints {
+                available_wood: owner.supply.wood,
+                free_fence_wood: owner.free_fence_wood,
+                remaining_segments: 15usize.saturating_sub(owner.fence_budget_used()),
+                extendable_cells: Vec::new(),
+                proposals: Vec::new(),
+            };
+        };
+        let p = payer.as_ref();
         let free = p.free_fence_wood;
         let budget = p.fence_material_budget();
         let remaining = 15usize.saturating_sub(p.fence_budget_used());

@@ -1,0 +1,200 @@
+//! B094: funds the actual ordinary Fencing bill before offering one more person.
+use agricola_re_ai::cards::{card_set_for_game, CardKind};
+use agricola_re_ai::engine::{Action, Detail};
+use agricola_re_ai::model::{Config, Game, RoundCard, Space};
+use agricola_re_ai::pending::{PendingKind, PendingResolution, Transition};
+use agricola_re_ai::web::Session;
+use serde_json::json;
+
+fn simple(space: Space) -> Action {
+    Action {
+        space,
+        detail: Detail::None,
+    }
+}
+
+fn fill(game: &mut Game) {
+    let legal = game.legal_spaces();
+    let space = [
+        Space::DayLaborer,
+        Space::Fishing,
+        Space::ReedBank,
+        Space::ClayPit,
+        Space::Hollow,
+        Space::Copse,
+        Space::Grove,
+        Space::GrainSeeds,
+    ]
+    .into_iter()
+    .find(|space| legal.contains(space))
+    .unwrap();
+    game.apply(simple(space)).unwrap();
+}
+
+fn before_fencing(players: usize) -> Game {
+    let set = card_set_for_game(players, true);
+    assert!(set.definition("B094").is_some());
+    let mut hands = vec![Vec::new(); players];
+    hands[0].push("B094".into());
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut cards = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == kind && c.id != "B094");
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            hand.extend(
+                cards
+                    .by_ref()
+                    .take(7 - usize::from(seat == 0 && kind == CardKind::Occupation))
+                    .map(|c| c.id.clone()),
+            );
+        }
+    }
+    let mut game = (1..200)
+        .find_map(|seed| {
+            let game = Game::with_cards_and_hands_with_start_player(
+                Config {
+                    players,
+                    seed,
+                    ..Config::default()
+                },
+                set.clone(),
+                hands.clone(),
+                0,
+            )
+            .unwrap();
+            (game.public.revealed == vec![RoundCard::Fencing]).then_some(game)
+        })
+        .expect("R1 Fencing seed");
+    game.apply(Action {
+        space: Space::Lessons,
+        detail: Detail::PlayOccupation {
+            card_id: "B094".into(),
+        },
+    })
+    .unwrap();
+    while game.public.active_player != 0 {
+        fill(&mut game);
+    }
+    game.apply(simple(Space::Forest)).unwrap();
+    while game.public.round == 1 {
+        fill(&mut game);
+    }
+    assert_eq!(game.public.active_player, 0);
+    assert_eq!(game.public.players[0].supply.wood, 3);
+    game
+}
+
+fn fencing(game: &Game) -> Action {
+    let proposal = game
+        .fence_hints()
+        .proposals
+        .into_iter()
+        .find(|p| p.pastures.len() == 1 && p.pastures[0].len() == 1 && p.cost_wood == 4)
+        .expect("three existing wood plus two before fencing buys a pasture");
+    Action {
+        space: Space::Fencing,
+        detail: Detail::Fence {
+            pastures: proposal.pastures,
+        },
+    }
+}
+
+#[test]
+fn before_payment_then_optional_consecutive_ordinary_worker() {
+    for players in [2, 3, 4] {
+        let original = before_fencing(players);
+        let before = original.save_json().unwrap();
+        assert!(original.legal_spaces().contains(&Space::Fencing));
+        assert_eq!(original.fence_hints().available_wood, 5);
+        assert_eq!(original.save_json().unwrap(), before);
+        let mut game = original.clone();
+        assert!(game
+            .apply(Action {
+                space: Space::Fencing,
+                detail: Detail::Fence {
+                    pastures: vec![vec![0]]
+                }
+            })
+            .is_err());
+        assert_eq!(game.save_json().unwrap(), before);
+
+        let action = fencing(&game);
+        let Transition::Paused(offer) = game.apply_with_decisions(action).unwrap() else {
+            panic!("the owner should be offered the remaining person");
+        };
+        assert!(
+            matches!(offer.kind, PendingKind::Custom {ref source_card, ..} if source_card == "B094")
+        );
+        let saved = game.save_json().unwrap();
+        for confirmed in [false, true] {
+            let mut answer = Game::load_json(&saved).unwrap();
+            answer
+                .resolve_pending_and_resume(PendingResolution::Custom {
+                    payload: json!({"confirmed":confirmed}),
+                })
+                .unwrap();
+            assert_eq!(answer.public.players[0].supply.wood, 1);
+            assert_eq!(answer.public.active_player, if confirmed { 0 } else { 1 });
+            assert_eq!(answer.public.workers_placed[0], 1);
+            if confirmed {
+                fill(&mut answer);
+                assert_eq!(answer.public.active_player, 1);
+                assert_eq!(answer.public.workers_placed[0], 2);
+            }
+            let bytes = answer.save_json().unwrap();
+            assert_eq!(Game::load_json(&bytes).unwrap().save_json().unwrap(), bytes);
+        }
+    }
+}
+
+#[test]
+fn no_other_person_means_wood_only() {
+    let mut game = before_fencing(4);
+    game.apply(simple(Space::ReedBank)).unwrap();
+    while game.public.active_player != 0 {
+        fill(&mut game);
+    }
+    assert!(matches!(
+        game.apply_with_decisions(fencing(&game)).unwrap(),
+        Transition::Completed
+    ));
+    assert_eq!(game.public.active_player, 1);
+    assert_eq!(game.public.workers_placed[0], 2);
+    assert_eq!(game.public.players[0].supply.wood, 1);
+}
+
+#[test]
+fn web_offers_same_turn_and_rejects_stale_answer() {
+    let game = before_fencing(3);
+    let mut session = Session::new(game.config.clone()).unwrap();
+    let mut save = session.export_save().unwrap();
+    save["game"] = serde_json::from_str(&game.save_json().unwrap()).unwrap();
+    session.import_save(&save).unwrap();
+    let action = fencing(&game);
+    session
+        .play(&json!({"space":action.space,"detail":action.detail}))
+        .unwrap();
+    let choice = session.view()["decision"].clone();
+    assert_eq!(choice["type"], "b094_followup");
+    let mut restored = Session::new(game.config.clone()).unwrap();
+    restored
+        .import_save(&session.export_save().unwrap())
+        .unwrap();
+    assert_eq!(restored.view()["decision"], choice);
+    restored
+        .resolve_decision(&json!({"decision_id":choice["decision_id"],"b094_continue":true}))
+        .unwrap();
+    let resolved = restored.export_save().unwrap();
+    assert_eq!(
+        Game::load_json(&resolved["game"].to_string())
+            .unwrap()
+            .public
+            .active_player,
+        0
+    );
+    assert!(restored
+        .resolve_decision(&json!({"decision_id":choice["decision_id"],"b094_continue":true}))
+        .is_err());
+    assert_eq!(restored.export_save().unwrap(), resolved);
+}

@@ -564,6 +564,7 @@ function cardLabel(id){return cardNames[id]?cardNames[id]+"（"+id+"）":id;}
 function enumValue(x){return typeof x==="string"?[x,null]:Object.entries(x||{})[0]||["",null];}
 function cardEffectLabel(effect){
  const [t,v]=enumValue(effect),good=g=>goods[g]||animals[g]||g,space=s=>names[s]||s;
+ if(t==="StockProtectorFencing")return "「柵の建設」の直前に木材"+v.wood+"、直後にもう1人を任意で配置";
  if(t==="OnPlayGain")return "使用時："+good(v.good)+v.amount+"個";
  if(t==="OnPlayGainIfPlayerCount")return v.players+"人対戦で出したとき："+good(v.good)+v.amount+"個";
  if(t==="AfterOtherPlayerRenovationGain")return "ほかのプレイヤーが改築するたび："+good(v.good)+v.amount+"個";
@@ -936,7 +937,15 @@ if(choosingCubeCutter){
  $("actions").append(b);
 }
 if(decision){
- if(decision.type==="b166_trigger_order"||decision.type==="b166_c142_choice"){
+ if(decision.type==="b094_followup"){
+  $("notice").textContent="家畜警護：残っている人物を今すぐもう1人配置しますか？";
+  for(const extra of [true,false]){
+   const b=document.createElement("button");b.type="button";
+   b.textContent=extra?"もう1人配置する":"辞退する";
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,b094_continue:extra});
+   $("actions").append(b);
+  }
+ }else if(decision.type==="b166_trigger_order"||decision.type==="b166_c142_choice"){
   const order=decision.type==="b166_trigger_order";
   $("notice").textContent=order?"先に解決するカードを選んでください。":"てき屋：小麦と野菜を受け取ると、他の全員も小麦1を得ます。";
   if(order){
