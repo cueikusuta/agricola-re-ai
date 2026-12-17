@@ -117,7 +117,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-08",
-    "implementation_status": "not_started",
-    "notes": "Resolved from Revised Edition Compendium v4.1 and BGA wiki hints. On play before round 14, choose a future round space and place (target_round - current_round) food on it; gain that food at the start of that round. Stays in played area."
+    "implementation_status": "tested",
+    "notes": "Resolved from Revised Edition Compendium v4.1 and BGA wiki hints. On play before round 14, choose a future round space and place (target_round - current_round) food on it; gain that food at the start of that round. Stays in played area. Implemented via OnPlayPlaceFoodOnChosenFutureRound (materialized by the action layer into OnPlayPlaceOnRoundSpaces with the chosen offset as the food amount) plus StartRoundCollectOwnRoundSpace; covered by tests/e139_bunny_breeder.rs."
   }
 }

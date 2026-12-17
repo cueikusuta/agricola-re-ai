@@ -43,7 +43,7 @@ async function launch(t, directory) {
 
 async function seedDraft(page, pool = "test_fixture") {
   await page.locator("#draftMode").selectOption("draft_7_7");
-  await page.locator("#draftPlayers").selectOption(pool === "verified_basic" ? "2" : "3");
+  await page.locator("#draftPlayers").selectOption(pool === "implemented" ? "2" : "3");
   await page.locator("#draftSeed").fill("87711");
   await page.locator("#draftPool").selectOption(pool);
   await page.locator("#draftAi").selectOption("synergy");
@@ -109,7 +109,7 @@ test("Issue #104: a private draft survives restart without replacing or exposing
     assert.deepEqual(await fs.readdir(publicDir), []);
   });
 
-  for (const pool of ["test_fixture", "verified_basic"]) {
+  for (const pool of ["test_fixture", "implemented"]) {
     await t.test(pool + ": save, restart, restore, and play the next draft pick", async sub => {
       const directory = path.join(root, pool);
       await fs.mkdir(directory, {mode: 0o700});
