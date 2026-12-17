@@ -230,6 +230,56 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 bonus_points: 0,
             }],
         ),
+        // D019 粉砕鋤 (Crusher Plow): MinorImprovement, cost 2 Wood, prereq 1 Occupation, 0 VP.
+        CardDefinition {
+            use_limit: None,
+            id: "D019".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 2)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(1),
+                },
+                CardEffect::AfterClaySpacePlaceClayToPlow,
+            ],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
+        // D068 小さなかご (Small Basket): MinorImprovement, free, prereq 2 Occupations, 0 VP.
+        CardDefinition {
+            use_limit: None,
+            id: "D068".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::AfterReedBankExchangeReedForVegetable,
+            ],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
+        // D098 交渉使節 (Negotiating Envoy): Occupation, free, 0 VP.
+        CardDefinition {
+            use_limit: None,
+            id: "D098".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::BeforeFinalHarvestCollectAllBoardGoods],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
+        // D101 菓子職人 (Confectioner): Occupation, free, 0 VP.
+        CardDefinition {
+            use_limit: None,
+            id: "D101".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterGrainUtilizationPlaceFoodForBonusPoint],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
         // D123 改築準備: the material of each new room determines the
         // reward, not a change in the material of the existing house.
         // See data/bga-card-specs/D123.json and BGA card wiki p=2798.
@@ -3252,6 +3302,123 @@ mod verified_band_d_tests {
                 "end-game bonus mismatch for {cattle} cattle"
             );
         }
+    }
+
+    #[test]
+    fn d098_negotiating_envoy_collects_all_board_goods_only_before_final_harvest() {
+        let mut set = verified_basic_card_set(2).unwrap();
+        for def in verified_band_d_cards() {
+            if def.id == "D098" && set.definition("D098").is_none() {
+                set.definitions.push(def);
+            }
+        }
+        let mut hands = vec![Vec::new(); 2];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut cards = set
+                .definitions
+                .iter()
+                .filter(|c| c.kind == kind && c.id != "D098");
+            for hand in &mut hands {
+                for _ in 0..7 {
+                    if let Some(c) = cards.next() {
+                        hand.push(c.id.clone());
+                    }
+                }
+            }
+        }
+        hands[0][0] = "D098".to_owned();
+        let mut game = crate::model::Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 7,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .unwrap();
+        game.public.players[0].played_cards.push("D098".into());
+        for p in &mut game.public.players {
+            p.supply.food = 20;
+        }
+        game.public.accumulations.clear();
+        game.public.accumulations.insert(Space::Forest, 3);
+        game.public.accumulations.insert(Space::ClayPit, 2);
+        crate::accum_hetero_ops::place_good_on_space(
+            &mut game.public,
+            2,
+            Space::GrainUtilization,
+            Good::Grain,
+            1,
+            crate::accum_hetero_ops::ItemSource::GeneralSupply,
+        )
+        .unwrap();
+        game.public
+            .animal_accumulations
+            .insert(Space::SheepMarket, 2);
+
+        let feeding = vec![
+            crate::harvest::FeedingPlan::default(),
+            crate::harvest::FeedingPlan::default(),
+        ];
+        let breeding = vec![
+            crate::breeding::BreedingPlan {
+                births: vec![],
+                before_birth: None,
+            },
+            crate::breeding::BreedingPlan {
+                births: vec![],
+                before_birth: None,
+            },
+        ];
+
+        // Round 4 harvest: D098 must NOT collect board goods yet.
+        game.public.round = 4;
+        game.run_harvest_from_stage(
+            crate::harvest_window_and_adjacency::HarvestSubStage::FieldPhase,
+            &feeding,
+            &breeding,
+            None,
+            true,
+        )
+        .unwrap();
+        assert_eq!(game.public.accumulations.get(&Space::Forest), Some(&3));
+        assert_eq!(game.public.accumulations.get(&Space::ClayPit), Some(&2));
+        assert_eq!(
+            crate::accum_hetero_ops::good_on_space(
+                &game.public,
+                2,
+                Space::GrainUtilization,
+                Good::Grain
+            ),
+            1
+        );
+
+        let wood_before = game.public.players[0].supply.wood;
+        let clay_before = game.public.players[0].supply.clay;
+        let grain_before = game.public.players[0].supply.grain;
+
+        // Round 14 (final) harvest: D098 collects all board goods (accumulations + extra goods),
+        // leaving animal accumulations untouched.
+        game.public.round = 14;
+        game.run_harvest_from_stage(
+            crate::harvest_window_and_adjacency::HarvestSubStage::FieldPhase,
+            &feeding,
+            &breeding,
+            None,
+            true,
+        )
+        .unwrap();
+        assert_eq!(game.public.players[0].supply.wood, wood_before + 3);
+        assert_eq!(game.public.players[0].supply.clay, clay_before + 2);
+        assert_eq!(game.public.players[0].supply.grain, grain_before + 1);
+        assert!(game.public.accumulations.is_empty());
+        assert!(game.public.space_extra_goods.is_empty());
+        assert_eq!(
+            game.public.animal_accumulations.get(&Space::SheepMarket),
+            Some(&2)
+        );
     }
 
     #[test]
