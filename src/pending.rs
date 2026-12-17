@@ -52,10 +52,27 @@ pub struct ChainPosition {
 #[serde(rename_all = "snake_case")]
 pub enum ChainStep {
     AfterHarvestBake,
+    AfterBakeBread,
     AfterClayConstruction,
     AfterWorker,
     AfterCardPlay,
     AfterMinorFromHand,
+    /// All card dispatch has finished; commit the placement and continue the round.
+    FinishPlacement,
+}
+
+/// Which stage of the pre-work interruption chain (`Continuation::BeforeWork`)
+/// will run next after the current pre-work pending decision resolves.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BeforeWorkStage {
+    /// Acting player's own space-based pre-work triggers.
+    #[default]
+    Actor,
+    /// Acting player's own `before_bake_bread` optional triggers (e.g., D066 陶磁器).
+    ActorBake,
+    /// Other players' pre-work triggers, scanned in seat order starting from `next_owner`.
+    OtherPlayers,
 }
 
 /// Where the post-work chain paused: which dispatcher step, which phase
@@ -155,6 +172,11 @@ pub enum Continuation {
     /// the paused work action (`completion.action`) and its post-work chain.
     BeforeWork {
         player: usize,
+        #[serde(default)]
+        stage: BeforeWorkStage,
+        #[serde(default)]
+        next_owner: usize,
+        #[serde(default)]
         next_card_index: usize,
         completion: Box<WorkCompletion>,
     },
@@ -286,6 +308,20 @@ pub enum PendingKind {
         round: u8,
         entries: Vec<crate::model::RoundSpaceDelivery>,
     },
+    /// Immediately before executing a work/bake action, the actor may pay
+    /// `pay_amount` of `pay_good` to gain `gain_amount` of `gain_good`
+    /// (e.g., D066 陶磁器).
+    BeforeWorkerExchange {
+        source_card: String,
+        pay_good: Good,
+        pay_amount: u32,
+        gain_good: Good,
+        gain_amount: u32,
+        /// Headless one-shot `apply` default: true only when the actor needs
+        /// the bought grain to execute Grain Utilization with 0 grain in hand.
+        #[serde(default)]
+        auto_take: bool,
+    },
     /// A149 House Artist: choose an ordered sequence of room sites for the
     /// additional Build Rooms action. `valid_sites` includes cells reachable
     /// during one sequential action; the resolver re-checks adjacency and
@@ -356,6 +392,29 @@ pub enum PendingKind {
         card_id: String,
         maximum: u32,
     },
+    /// A095 釣り師 (Angler): the granted "Major or Minor Improvement" action.
+    /// Unlike [`PendingKind::ImprovementAction`] (A023), which can only offer
+    /// market majors, this decision offers BOTH kinds in one list: majors
+    /// standing in the improvement market and minor improvements sitting in
+    /// the owner's hand (minors are `CardDefinition`s, not market entries).
+    /// `None` (an explicit decline) is a legal answer only when
+    /// `declinable` is set — the spec's `optional: false` action is
+    /// mandatory, but an action with no legal candidate must still resolve
+    /// without pausing (A023 precedent). Appended at the enum tail so
+    /// pre-A095 saves keep loading.
+    MajorOrMinorImprovementAction {
+        /// Source card ID (always `"A095"`).
+        source_card: String,
+        /// Majors from the market and minors from the owner's hand, in offer
+        /// order. The chosen position addresses this list; the entry itself
+        /// names its improvement by stable ID / hand card ID, so a stale
+        /// decision can never play a different improvement.
+        options: Vec<MajorOrMinorOption>,
+        /// The space that triggered this effect.
+        trigger_space: crate::model::Space,
+        /// Whether an empty answer (decline) is accepted.
+        declinable: bool,
+    },
 }
 
 /// A single gain option.
@@ -391,6 +450,30 @@ pub struct SiteManagerOption {
     pub mode: crate::engine::PurchaseMode,
     pub plan: crate::model::CostSubstitutionPlan,
     pub cost: BTreeMap<Good, u32>,
+}
+
+/// One candidate of a [`PendingKind::MajorOrMinorImprovementAction`] (A095).
+/// A major improvement names the market entry by its STABLE `Improvement::id()`
+/// (never by a market position: the market shrinks as improvements are bought,
+/// so a stored position could name a different card); a minor improvement names
+/// the hand card by ID. The engine re-resolves both against the live state at
+/// resolution time, so a tampered or stale decision is refused instead of
+/// silently playing something else.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum MajorOrMinorOption {
+    /// A major improvement standing in the market, with the cost the owner
+    /// would pay right now (discounts applied).
+    Major {
+        improvement_id: String,
+        cost: BTreeMap<Good, u32>,
+    },
+    /// A minor improvement in the owner's hand, with the cost the owner would
+    /// pay right now (discounts applied).
+    Minor {
+        card_id: String,
+        cost: BTreeMap<Good, u32>,
+    },
 }
 
 /// A pending decision awaiting resolution.
@@ -445,6 +528,11 @@ pub enum PendingResolution {
     ImprovementAction {
         improvement_index: usize,
     },
+    /// A095: chosen candidate position in the offered `options` list, or
+    /// `None` to decline (legal only for a declinable decision).
+    MajorOrMinorImprovementAction {
+        option: Option<usize>,
+    },
     /// A024: confirmed to take the bake bread action.
     BakeBread {
         confirmed: bool,
@@ -458,6 +546,11 @@ pub enum PendingResolution {
     RoundSpace {
         entry: usize,
         detail: Option<crate::engine::Detail>,
+    },
+    /// Resolution for `BeforeWorkerExchange`: whether to perform the exchange
+    /// before the action executes.
+    BeforeWorkerExchange {
+        take: bool,
     },
     /// A149 House Artist: ordered farm-cell indices for rooms built during the
     /// additional action. Empty declines the optional action; sites are
@@ -553,6 +646,86 @@ impl OwnerPlowSource {
 }
 
 impl PendingDecision {
+    /// A B109 occupation hook produces its offer while executing the action,
+    /// before the engine has a completed action and state hash to stamp it.
+    pub(crate) fn is_b109_occupation_offer(&self) -> bool {
+        matches!(
+            &self.kind,
+            PendingKind::Custom { source_card, payload }
+                if source_card == "B109"
+                    && payload.get("type").and_then(serde_json::Value::as_str)
+                        == Some("after_worker_optional")
+                    && payload.get("action").and_then(serde_json::Value::as_str)
+                        == Some("optional_food_per_occupation")
+        )
+    }
+
+    /// The batch policy may decline C142's voluntary bundle. Check both the
+    /// source and the dispatch context; an unrelated custom choice still has
+    /// no default. Interactive callers continue to receive the decision.
+    pub(crate) fn b166_purchase(&self) -> Option<(u32, Vec<crate::engine::AnimalPlan>)> {
+        let PendingKind::Custom {
+            source_card,
+            payload,
+        } = &self.kind
+        else {
+            return None;
+        };
+        if source_card != "B166" || payload.get("type")?.as_str()? != "b166_cattle_purchase" {
+            return None;
+        }
+        let cost = u32::try_from(payload.get("cost")?.as_u64()?).ok()?;
+        let options = serde_json::from_value(payload.get("options")?.clone()).ok()?;
+        Some((cost, options))
+    }
+
+    pub(crate) fn is_stock_protector_offer(&self) -> bool {
+        matches!(&self.kind, PendingKind::Custom { source_card, payload }
+            if source_card == "B094" && payload["type"] == "b094_followup")
+    }
+
+    pub(crate) fn headless_default_resolution(&self) -> Option<PendingResolution> {
+        if self.is_stock_protector_offer() {
+            return Some(PendingResolution::Custom {
+                payload: serde_json::json!({"confirmed":false}),
+            });
+        }
+
+        if self.b166_purchase().is_some() {
+            return Some(PendingResolution::Custom {
+                payload: serde_json::json!({"option":null}),
+            });
+        }
+
+        if crate::round_boundary::acquirer_offer(self).is_some() {
+            return Some(PendingResolution::Custom {
+                payload: serde_json::json!({ "choice": "decline" }),
+            });
+        }
+        if self.is_b109_occupation_offer() {
+            return Some(PendingResolution::Custom {
+                payload: serde_json::json!({ "confirmed": false }),
+            });
+        }
+        if matches!(&self.kind, PendingKind::Custom { source_card, .. } if source_card == "C142")
+            && self.context.get("type").and_then(serde_json::Value::as_str)
+                == Some("after_worker_optional_bundle_gain")
+        {
+            return Some(PendingResolution::Custom {
+                payload: serde_json::json!({ "confirmed": false }),
+            });
+        }
+        self.kind.default_resolution()
+    }
+
+    pub(crate) fn is_b060_fishing_offer(&self) -> bool {
+        matches!(&self.kind, PendingKind::Custom { source_card, payload }
+            if source_card == "B060"
+                && payload.get("type").and_then(serde_json::Value::as_str) == Some("after_worker_optional")
+                && payload.get("action").and_then(serde_json::Value::as_str) == Some("pay_to_schedule_food")
+                && payload.get("space").and_then(serde_json::Value::as_str) == Some("fishing"))
+    }
+
     pub(crate) fn is_a149_room_offer(&self) -> bool {
         matches!(
             &self.kind,
@@ -630,6 +803,29 @@ impl PendingKind {
                 entry: 0,
                 detail: None,
             }),
+            Self::BeforeWorkerExchange { auto_take, .. } => {
+                Some(PendingResolution::BeforeWorkerExchange { take: *auto_take })
+            }
+            // The headless policy can decline these known optional payments
+            // without choosing a resource or spending anything. Other cards sharing these
+            // payload shapes keep their interactive interrupt contract.
+            Self::Custom {
+                source_card,
+                payload,
+            } if matches!(
+                (
+                    source_card.as_str(),
+                    payload.get("type").and_then(serde_json::Value::as_str)
+                ),
+                ("B017" | "B060", Some("after_worker_optional"))
+                    | ("D092", Some("optional_family_growth_penalty"))
+                    | ("A093", Some("optional_family_growth_after_room"))
+            ) =>
+            {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({ "confirmed": false }),
+                })
+            }
             // Optional bakery exchanges decline on the one-shot AI path.
             Self::BeforeBakeBreadOptionalExchange { .. } => {
                 Some(PendingResolution::BeforeBakeBreadOptionalExchange { confirmed: false })
@@ -673,6 +869,16 @@ impl PendingKind {
                     payload: serde_json::json!({ "confirmed": false }),
                 })
             }
+            // A095: the mandatory "Major or Minor Improvement" action grants
+            // one improvement. The handler only ever offers candidates the
+            // owner can actually pay for, so the ONE-SHOT headless path takes
+            // the first candidate (the A023 precedent). A decline is not the
+            // headless default: the printed action is not optional, so a
+            // legal candidate must be taken. An empty list never reaches this
+            // method (the handler resolves it without pausing).
+            Self::MajorOrMinorImprovementAction { .. } => {
+                Some(PendingResolution::MajorOrMinorImprovementAction { option: Some(0) })
+            }
             _ => None,
         }
     }
@@ -701,6 +907,10 @@ impl PendingDecision {
     /// Validate that the provided resolution matches this decision's kind.
     pub fn validate_resolution(&self, resolution: &PendingResolution) -> Result<(), String> {
         match (&self.kind, resolution) {
+            (
+                PendingKind::BeforeWorkerExchange { .. },
+                PendingResolution::BeforeWorkerExchange { .. },
+            ) => Ok(()),
             (
                 PendingKind::RoundSpace { entries, .. },
                 PendingResolution::RoundSpace { entry, .. },
@@ -810,6 +1020,27 @@ impl PendingDecision {
                     Ok(())
                 } else {
                     Err("invalid improvement index".into())
+                }
+            }
+            (
+                PendingKind::MajorOrMinorImprovementAction {
+                    options,
+                    declinable,
+                    ..
+                },
+                PendingResolution::MajorOrMinorImprovementAction { option },
+            ) => {
+                // A chosen candidate must be one the decision offered (the
+                // engine maps the position back to the market entry / hand card
+                // it was built from, so the list is never stale by index).
+                // Declining is legal only when the decision says so: A095's
+                // printed action is mandatory, but an action with no legal
+                // candidate resolves without a decision at all.
+                match option {
+                    None if *declinable => Ok(()),
+                    None => Err("this improvement action must be taken, not declined".into()),
+                    Some(i) if *i < options.len() => Ok(()),
+                    Some(_) => Err("invalid major-or-minor improvement index".into()),
                 }
             }
             (
@@ -989,6 +1220,14 @@ impl PendingDecision {
                 }
                 Ok(())
             }
+            (
+                PendingKind::BeforeBakeBreadOptionalExchange { .. },
+                PendingResolution::BeforeBakeBreadOptionalExchange { .. },
+            )
+            | (
+                PendingKind::AfterBakeBreadOptionalExchange { .. },
+                PendingResolution::AfterBakeBreadOptionalExchange { .. },
+            ) => Ok(()),
             _ => Err("resolution kind does not match pending decision kind".into()),
         }
     }
