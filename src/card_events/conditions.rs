@@ -223,6 +223,7 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterAnyWorkerOthersGain { .. } => false,
         CardEffect::AfterOtherPlayerWorkerGain { .. }
         | CardEffect::AfterOtherPlayerFifthPersonGain { .. }
+        | CardEffect::AfterAnyWoodRoomBuildGain { .. }
         | CardEffect::AfterOtherPlayerRenovationGain { .. }
         | CardEffect::AfterAnyWorkerWoodlandPairGain { .. } => false,
         CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => false,
@@ -291,7 +292,7 @@ pub(super) fn effect_condition_holds(
         // B071 収穫小屋 fires only from dispatch_play's dedicated handler
         // (needs round and card set), never from the generic phase scan.
         CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => true,
-        CardEffect::OnPlayGainChoice { .. } | CardEffect::AdditionalPlayCostInRounds { .. } => false,
+        CardEffect::OnPlayGainChoice { .. } | CardEffect::AdditionalPlayCostInRounds { .. } | CardEffect::PlayCostPerFamilyMember { .. } => false,
         CardEffect::OnPlayPlowUpTo { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::AfterRoomBuildGain { house, .. } => {
             trigger.site == EventKind::ClayConstruction
@@ -327,9 +328,17 @@ pub(super) fn effect_condition_holds(
                 && player.house == crate::model::House::Stone
                 && (*min_round..=*max_round).contains(&round)
         }
-        CardEffect::AfterRenovationPlaceOnRoundSpaces { .. }
-        | CardEffect::AfterRenovationPlaceOnRoundSpacesRepeating { .. } => {
+        CardEffect::AfterRenovationPlaceOnRoundSpaces { .. } => {
+            let schedules_on_play = ctx.card_set.definition(card_id).is_some_and(|definition|
+                definition.effects.iter().any(|effect| matches!(effect, CardEffect::OnPlayScheduleNonWoodHouse { .. })));
             renovation_qualifies(player, trigger) && player.house != House::Wood
+                && (!schedules_on_play || trigger.previous_player.as_ref().is_some_and(|prev| prev.house == House::Wood))
+        }
+        CardEffect::AfterRenovationPlaceOnRoundSpacesRepeating { .. } => {
+            renovation_qualifies(player, trigger) && player.house != House::Wood
+        }
+        CardEffect::OnPlayScheduleNonWoodHouse { .. } => {
+            trigger.site == EventKind::CardPlayed && player.house != House::Wood
         }
         CardEffect::AfterFireplaceUpgradeGain { .. } => {
             fireplace_upgrade_qualifies(player, trigger)

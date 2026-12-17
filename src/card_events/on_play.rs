@@ -585,7 +585,12 @@ pub fn handle_moonshine(
             .card_set
             .definition(&chosen)
             .ok_or("unknown occupation")?;
-        match crate::cards::payer_before_card_cost(&ctx.card_set.definitions, card, ctx.player) {
+        match crate::cards::payer_before_card_cost(
+            &ctx.card_set.definitions,
+            card,
+            ctx.player,
+            ctx.card_accumulations.get(&actor),
+        ) {
             Err(crate::cards::BeforeCardCostError::OccupationForbidden)
                 if matches!(decision, MoonshineDecision::Auto) =>
             {

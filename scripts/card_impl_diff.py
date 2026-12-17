@@ -1015,6 +1015,9 @@ def _cost_expr_items(expression) -> list[dict[str, object]] | None:
     kind = expression.get("type")
     if kind == "item":
         item = expression.get("item") or {}
+        if isinstance(item.get("amount"), dict):
+            # A live quantity (such as family_count) is not a fixed price.
+            return None
         if item.get("kind") == "animal":
             # Animals cannot appear in `Vec<(Good, u32)>`; the card carries
             # them as a consumed prerequisite (see cost-modelled-as-requirement).
