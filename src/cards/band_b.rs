@@ -2431,11 +2431,15 @@ mod verified_band_b_tests {
             assert_eq!(g.public.round, 2);
 
             // Round 2: Grain Seeds is free this round — Farmland completes
-            // without an offer and only the base plow lands.
+            // without an offer and only the base plow lands. Cell 6 is (1, 1)
+            // on the 3x5 farmyard (cell = row * 5 + col), so it touches the
+            // round-1 field at cell 1 in both the accepted and declined runs;
+            // cell 4 is (0, 4) and only touches cells 3 and 9, which hold no
+            // field in either run.
             let tr2 = g
                 .apply_with_decisions(Action {
                     space: Space::Farmland,
-                    detail: Detail::Plow { cell: 4 },
+                    detail: Detail::Plow { cell: 6 },
                 })
                 .expect("farmland action with free Grain Seeds");
             assert!(
