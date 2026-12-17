@@ -259,6 +259,12 @@ pub(super) fn handle_after_worker_optional_bundle_gain(
     Ok(EffectResult::Pending(decision))
 }
 
+pub(super) fn can_offer_growth_for_penalty(ctx: &DispatchContext<'_>, min_round: u8) -> bool {
+    ctx.round >= min_round
+        && ctx.player.family < 5
+        && usize::from(ctx.player.family) < ctx.player.rooms()
+}
+
 /// D092 児童相談員 (Child Ombudsman): from `min_round` onward, after any own
 /// worker action, if the owner has an empty room and fewer than 5 family
 /// members, offers optional family growth at the cost of `bonus_point_delta`
@@ -269,10 +275,7 @@ pub(super) fn handle_after_worker_optional_family_growth_for_penalty(
     min_round: u8,
     bonus_point_delta: i32,
 ) -> Result<EffectResult, String> {
-    if ctx.round < min_round {
-        return Ok(EffectResult::Resolved);
-    }
-    if ctx.player.family >= 5 || usize::from(ctx.player.family) >= ctx.player.rooms() {
+    if !can_offer_growth_for_penalty(ctx, min_round) {
         return Ok(EffectResult::Resolved);
     }
     let context = serde_json::json!({
@@ -458,6 +461,28 @@ pub(super) fn handle_after_worker_ordinal_accumulation_gain(
     Ok(EffectResult::Resolved)
 }
 
+// Use the same pre-placement snapshot and tier selection before ordering
+// triggers and when paying the grant. A missing snapshot is not a match.
+pub(super) fn accumulation_count_gains<'a>(
+    ctx: &DispatchContext<'_>,
+    space: Space,
+    matcher: AccumulationMatcher,
+    mode: AccumulationCountMode,
+    tiers: &'a [(u32, Vec<(Good, u32)>)],
+) -> Option<&'a [(Good, u32)]> {
+    if !accumulation_matcher_accepts(matcher, space) {
+        return None;
+    }
+    let pre_count = accumulation_pre_count(ctx, space)?;
+    tiers
+        .iter()
+        .find(|(count, _)| match mode {
+            AccumulationCountMode::Exact => pre_count == *count,
+            AccumulationCountMode::AtLeast => pre_count >= *count,
+        })
+        .map(|(_, gains)| gains.as_slice())
+}
+
 // A146 倉庫管理係 (Storehouse Steward) / B162 伐採人 (Forest Clearer) /
 // D140 大口たたき (Loudmouth) / D143 木材裁断師 (Tree Cutter) /
 // D146 荷物運搬人 (Porter) / E055 石の堰 (Stone Weir): after the owner uses
@@ -481,23 +506,7 @@ pub(super) fn handle_after_worker_accumulation_count_gain(
     let Some(space) = trigger.space else {
         return Ok(EffectResult::Resolved);
     };
-    if !accumulation_matcher_accepts(*matcher, space) {
-        return Ok(EffectResult::Resolved);
-    }
-    let Some(pre_count) = accumulation_pre_count(ctx, space) else {
-        return Ok(EffectResult::Resolved);
-    };
-    let matched = match mode {
-        AccumulationCountMode::Exact => tiers
-            .iter()
-            .find(|(count, _)| *count == pre_count)
-            .map(|(_, gains)| gains),
-        AccumulationCountMode::AtLeast => tiers
-            .iter()
-            .find(|(count, _)| pre_count >= *count)
-            .map(|(_, gains)| gains),
-    };
-    let Some(gains) = matched else {
+    let Some(gains) = accumulation_count_gains(ctx, space, *matcher, mode, tiers) else {
         return Ok(EffectResult::Resolved);
     };
     grant_goods(ctx, gains)?;
