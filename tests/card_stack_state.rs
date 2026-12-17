@@ -37,6 +37,8 @@ fn card_stacks_field_exists_and_serializes() {
         improvement_market: vec![],
         work_quota: vec![2, 2],
         workers_placed: vec![0, 0],
+        deferred_placements: Vec::new(),
+        extra_placements: 0,
         additional_action_space_enabled: false,
         finished: false,
         well_food_schedule: std::collections::BTreeMap::new(),
