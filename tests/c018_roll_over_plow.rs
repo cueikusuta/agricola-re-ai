@@ -20,7 +20,7 @@ use agricola_re_ai::cards::{
     CardKind, CommitBoundary,
 };
 use agricola_re_ai::engine::{AnytimePayload, Detail, FreeAction};
-use agricola_re_ai::model::{Config, Crop, Game, Good, Space, Tile};
+use agricola_re_ai::model::{Crop, Game, Good, Space, Tile};
 use harness::Scenario;
 
 fn clear_and_plow(clear_field: usize, plow_cell: usize) -> FreeAction {
@@ -99,7 +99,7 @@ fn c018_normal_discards_the_whole_stack_and_plows_one_field() {
     assert!(s.game.legal_anytime_actions(1).is_empty());
     let before = s.game.save_json().unwrap();
     let active_before = s.game.public.active_player;
-    let workers_before = s.game.public.workers_placed;
+    let workers_before = s.game.public.workers_placed.clone();
     s.game.apply_free(0, clear_and_plow(1, 4)).unwrap();
     let p = &s.game.public.players[0];
     assert_eq!(
@@ -139,10 +139,7 @@ fn c018_normal_discards_the_whole_stack_and_plows_one_field() {
     assert_eq!(s.game.public.workers_placed, workers_before);
     let saved = s.game.save_json().unwrap();
     assert_ne!(saved, before);
-    assert_eq!(
-        Game::load_json(&saved).unwrap().save_json().unwrap(),
-        saved
-    );
+    assert_eq!(Game::load_json(&saved).unwrap().save_json().unwrap(), saved);
     let replay = Game::replay_with_setup_and_start_player(
         s.game.config.clone(),
         s.game.card_set.as_ref().clone(),
@@ -179,6 +176,9 @@ fn c018_rejects_invalid_clear_or_plow_targets_atomically() {
     assert!(s.game.apply_free(0, clear_and_plow(1, 2)).is_err());
     // The plow target must touch an existing field (cell 14 is detached).
     assert!(s.game.apply_free(0, clear_and_plow(1, 14)).is_err());
-    assert!(!s.game.legal_anytime_actions(0).contains(&clear_and_plow(1, 14)));
+    assert!(!s
+        .game
+        .legal_anytime_actions(0)
+        .contains(&clear_and_plow(1, 14)));
     assert_eq!(s.game.save_json().unwrap(), before);
 }
