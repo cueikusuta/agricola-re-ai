@@ -3083,11 +3083,28 @@ mod verified_b_afterworker_simple_tests {
             .filter(|c| c.kind == CardKind::Occupation)
             .map(|c| c.id.clone())
             .collect();
-        let mut p0_hand = vec!["B063".to_owned()];
+        // B107 must actually sit in seat 0's hand for the Lessons play below.
+        // The occupation pool keeps growing (B121/A121/A125/A116/... now all
+        // precede B107), so an index-based take(7) silently drops it and the
+        // play fails with "card is not in the player's hand" (CI, 789674a24).
+        // Deal B107 explicitly and keep it out of the shared occupation
+        // slices so neither seat draws it twice.
+        let mut p0_hand = vec!["B063".to_owned(), "B107".to_owned()];
         p0_hand.extend(minors.iter().take(6).cloned());
-        p0_hand.extend(occs.iter().take(7).cloned());
+        p0_hand.extend(
+            occs.iter()
+                .filter(|id| id.as_str() != "B107")
+                .take(6)
+                .cloned(),
+        );
         let mut p1_hand: Vec<String> = minors.iter().skip(6).take(7).cloned().collect();
-        p1_hand.extend(occs.iter().skip(7).take(7).cloned());
+        p1_hand.extend(
+            occs.iter()
+                .filter(|id| id.as_str() != "B107")
+                .skip(6)
+                .take(7)
+                .cloned(),
+        );
         let mut game = Game::with_cards_and_hands_with_start_player(
             crate::model::Config::default(),
             set,
