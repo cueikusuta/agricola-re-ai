@@ -7105,7 +7105,7 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                     // `bonus_scoring_ops::empty_field_indices` helper.
                     crate::end_scoring_c031_c033_ops::greening_plan_bonus_points(
                         crate::bonus_scoring_ops::empty_field_indices(player).len() as u32,
-                    )
+                    ) as i32
                 }
             },
             _ => 0,
