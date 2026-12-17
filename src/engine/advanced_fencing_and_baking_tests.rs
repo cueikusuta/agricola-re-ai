@@ -236,3 +236,62 @@ fn baking_allocations_reject_duplicate_or_over_cap_ovens() {
     assert_eq!(player.supply.grain, 0);
     assert_eq!(player.supply.food, 22);
 }
+
+#[test]
+fn e165_major_purchase_and_same_count_exchange_award_only_the_owner() {
+    for players in 2..=4 {
+        let cards = crate::cards::card_set_for_game(players, true);
+        let definition = cards.definition("E165").expect("E165 in the standard deal");
+        assert!(matches!(
+            definition.effects.first(),
+            Some(crate::cards::CardEffect::OnPlayGainAnimal {
+                animal: Animal::Boar,
+                amount: 1
+            })
+        ));
+        for owns_card in [false, true] {
+            let mut player = Player::new(0, 0);
+            if owns_card {
+                player.played_cards.push("E165".into());
+            }
+            player.supply.clay = 2;
+            // Two separate legal housing sites so both grants can be kept.
+            player.farm[6].stable = true;
+            player.farm[7].stable = true;
+            let mut market = vec![Improvement::Fireplace2, Improvement::Hearth4];
+            let mut delayed_well = BTreeMap::new();
+            let mut well_food = BTreeMap::new();
+            for (index, item, mode) in [
+                (1, Improvement::Fireplace2, PurchaseMode::Pay),
+                (
+                    2,
+                    Improvement::Hearth4,
+                    PurchaseMode::Exchange(Improvement::Fireplace2),
+                ),
+            ] {
+                buy_improvement(
+                    &mut player,
+                    &mut market,
+                    &mut delayed_well,
+                    &mut well_food,
+                    4,
+                    item,
+                    PurchaseArgs {
+                        instant_bake: 0,
+                        allocation: None,
+                        mode,
+                        substitution_plan: None,
+                        card_defs: &cards.definitions,
+                        via_minor: false,
+                    },
+                )
+                .unwrap();
+                assert_eq!(player.improvements, vec![item]);
+                assert_eq!(
+                    player.animal_count(Animal::Boar),
+                    if owns_card { index } else { 0 }
+                );
+            }
+        }
+    }
+}

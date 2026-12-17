@@ -2227,6 +2227,11 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// After this owner completes a major improvement, including exchanges.
+    AfterImprovementGainAnimalIfMajor {
+        animal: Animal,
+        amount: u32,
+    },
 }
 
 /// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
@@ -3007,6 +3012,9 @@ impl CardEffect {
             CardEffect::AfterRoomBuildPlaceOnCard { .. } => "after_room_build_place_on_card",
             CardEffect::BeforeCookingImprovementMoveFromCard { .. } => {
                 "before_cooking_improvement_move_from_card"
+            }
+            CardEffect::AfterImprovementGainAnimalIfMajor { .. } => {
+                "after_improvement_gain_animal_if_major"
             }
             CardEffect::AfterAnyImprovementPlaceOnCard { .. } => {
                 "after_any_improvement_place_on_card"
@@ -4062,6 +4070,7 @@ impl CardSet {
                         }
                         CardEffect::OnPlayGain { amount, .. }
                         | CardEffect::AfterWorkerGain { amount, .. }
+                        | CardEffect::AfterImprovementGainAnimalIfMajor { amount, .. }
                         | CardEffect::OnPlayGainAnimal { amount, .. }
                         | CardEffect::AfterWorkerGainAnimal { amount, .. }
                         | CardEffect::AfterWorkerSpendPlowField { amount, .. }
