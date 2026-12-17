@@ -13,7 +13,7 @@
 //! seeds that finished is still written (so the artifact is inspectable) and
 //! the process exits non-zero. `--errors <path>` records the failed seeds as
 //! JSONL for the aggregation step.
-use agricola_re_ai::cards::{verified_basic_card_set, CardSet};
+use agricola_re_ai::cards::card_set_for_game;
 use agricola_re_ai::episode_data::{
     inspect_dataset, record_self_play, to_jsonl, EpisodeMeta, EpisodeRecord,
 };
@@ -115,17 +115,11 @@ fn main() {
             std::process::exit(2);
         }
     };
-    let card_set = if options.cards {
-        match verified_basic_card_set(options.players) {
-            Ok(set) => set,
-            Err(error) => {
-                eprintln!("episode_export: {error}");
-                std::process::exit(2);
-            }
-        }
-    } else {
-        CardSet::default()
-    };
+    if options.cards && options.players != 2 {
+        eprintln!("episode_export: card episodes currently support two players only");
+        std::process::exit(2);
+    }
+    let card_set = card_set_for_game(options.players, options.cards);
     let detail_policy: &dyn agricola_re_ai::policy::DetailPolicy = if card_set.enabled() {
         &CardChoiceDetails
     } else {
