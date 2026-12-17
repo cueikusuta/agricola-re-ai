@@ -335,5 +335,73 @@ fn check_fence_exchange_replay(mut set: agricola_re_ai::cards::CardSet) {
         assert_eq!(replay.public.players[1], opponent);
         let after = replay.save_json().unwrap();
         assert_eq!(Game::load_json(&after).unwrap().save_json().unwrap(), after);
+
+        // A second real build must offer a new exchange regardless of the
+        // first answer, while resource collection between builds must not.
+        for space in [
+            Space::Fishing,
+            Space::Forest,
+            Space::DayLaborer,
+            Space::Forest,
+            Space::Fishing,
+        ] {
+            replay.apply(take(space)).unwrap();
+            assert!(replay.pending().is_none());
+        }
+        assert_eq!(replay.public.round, 5);
+        let before_second = replay.save_json().unwrap();
+        let Transition::Paused(second) = replay
+            .apply_with_decisions(Action {
+                space: Space::Fencing,
+                detail: Detail::Fence {
+                    pastures: vec![vec![1, 2, 3], vec![4]],
+                },
+            })
+            .unwrap()
+        else {
+            panic!("the second fence build must offer its own exchange")
+        };
+        assert_eq!(second.player, 0);
+        assert!(matches!(second.kind,
+            PendingKind::Custom { ref source_card, .. } if source_card == TEST));
+        let second_pause = replay.save_json().unwrap();
+        let second_player = replay.public.players[0].clone();
+        let other_player = replay.public.players[1].clone();
+        for accept_second in [false, true] {
+            let mut second_replay = Game::load_json(&second_pause).unwrap();
+            second_replay
+                .resolve_pending_and_resume(PendingResolution::Custom {
+                    payload: serde_json::json!({"confirmed":accept_second}),
+                })
+                .unwrap();
+            let player = &second_replay.public.players[0];
+            assert_eq!(player.fences.len(), 11);
+            assert_eq!(
+                player.fences_paid,
+                u32::from(accept) + u32::from(accept_second)
+            );
+            assert_eq!(
+                player.supply.wood,
+                second_player.supply.wood - u32::from(accept_second)
+            );
+            assert_eq!(
+                player.supply.food,
+                second_player.supply.food + 2 * u32::from(accept_second)
+            );
+            assert_eq!(
+                player.bonus_points,
+                i32::from(accept) + i32::from(accept_second)
+            );
+            assert_eq!(second_replay.public.players[1], other_player);
+            let save = second_replay.save_json().unwrap();
+            assert_eq!(Game::load_json(&save).unwrap().save_json().unwrap(), save);
+        }
+        assert_eq!(
+            Game::load_json(&before_second)
+                .unwrap()
+                .save_json()
+                .unwrap(),
+            before_second
+        );
     }
 }

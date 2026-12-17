@@ -2647,7 +2647,7 @@ impl Game {
                 )?
             {
                 if !allow_pause {
-                    let Some(default) = before_decision.kind.default_resolution() else {
+                    let Some(default) = before_decision.headless_default_resolution() else {
                         return Err(
                             "action paused on a pending decision; apply cannot represent an                              interrupt — use apply_with_plans and Game::resolve_pending_and_resume"
                                 .into(),
@@ -2671,7 +2671,7 @@ impl Game {
                         let Transition::Paused(ref second) = transition else {
                             return Ok(transition);
                         };
-                        let Some(next_default) = second.kind.default_resolution() else {
+                        let Some(next_default) = second.headless_default_resolution() else {
                             return Err(
                                 "action paused on a pending decision; apply cannot represent an                                  interrupt — use apply_with_plans and Game::resolve_pending_and_resume"
                                     .into(),
@@ -2719,7 +2719,7 @@ impl Game {
                 // re-run hash stay exact. Every other decision keeps the
                 // precise Err below: `next` is NOT committed, so the game is
                 // byte-for-byte unchanged.
-                let Some(default) = pending.kind.default_resolution() else {
+                let Some(default) = pending.headless_default_resolution() else {
                     return Err(
                         "action paused on a pending decision; apply cannot represent an \
                          interrupt — use apply_with_plans and Game::resolve_pending_and_resume"
@@ -2747,7 +2747,7 @@ impl Game {
                     let Transition::Paused(ref second) = transition else {
                         return Ok(transition);
                     };
-                    let Some(next_default) = second.kind.default_resolution() else {
+                    let Some(next_default) = second.headless_default_resolution() else {
                         return Err(
                             "action paused on a pending decision; apply cannot represent an \
                              interrupt — use apply_with_plans and Game::resolve_pending_and_resume"
@@ -2846,6 +2846,17 @@ impl Game {
                 after,
             });
         }
+        // Unlike post-work offers, B109 opens during occupation play. It
+        // becomes answerable only after placement has fully settled.
+        if next.pending.as_ref().is_some_and(|pending| {
+            pending.is_b109_occupation_offer() && pending.state_hash_before.is_empty()
+        }) {
+            let action_hash = next.state_hash();
+            let pending = next.pending.as_mut().expect("B109 offer exists");
+            pending.id = next.next_decision_id;
+            next.next_decision_id += 1;
+            pending.state_hash_before = action_hash;
+        }
         let transition = next
             .pending
             .as_ref()
@@ -2859,7 +2870,7 @@ impl Game {
                 let Transition::Paused(ref pending) = current else {
                     return Ok(current);
                 };
-                let Some(default) = pending.kind.default_resolution() else {
+                let Some(default) = pending.headless_default_resolution() else {
                     *self = original;
                     return Err("round-start decision requires a player choice".into());
                 };
@@ -3844,37 +3855,35 @@ impl Game {
             (None, None) => Game::with_cards(config, cards)?,
             (None, Some(_)) => return Err("start player override requires draft hands".into()),
         };
-        // Replay events with pause/resume handling. A work event that paused
-        // in the original game is followed by a pending_resolution event.
-        // We detect this by looking ahead one event.
-        let mut event_iter = events.iter().peekable();
-        while let Some(event) = event_iter.next() {
-            let action: RecordedAction =
-                serde_json::from_value(event.payload.clone()).map_err(|e| e.to_string())?;
-            let is_work = matches!(action, RecordedAction::Work { .. });
-            if is_work {
-                // Check if next event is pending_resolution (indicating a pause occurred)
-                let next_is_resolution = event_iter
-                    .peek()
-                    .map(|e| e.kind == "pending_resolution")
-                    .unwrap_or(false);
-                // Also check if this is the last event and we expect a pause at the end
-                let is_last_event = event_iter.peek().is_none();
-                if next_is_resolution || (expect_pause_at_end && is_last_event) {
-                    // Original game paused: use apply_with_plans and process resolution next
-                    g.apply_recorded_with_pause(event)?;
-                    // The next event (pending_resolution) will be processed in the next iteration
-                } else {
-                    // Original game did not pause: use one-shot apply_with_harvest_policy
-                    g.apply_recorded_no_pause(event)?;
-                }
-            } else {
-                // Free actions and pending_resolution events use the standard path
-                g.apply_recorded(event)?;
-            }
+        for index in 0..events.len() {
+            g.apply_recorded_at(events, index, expect_pause_at_end)?;
         }
         Ok(g)
     }
+
+    /// Replay exactly one event at a known log boundary. A work event followed by
+    /// a resolution must stop at its original pause, even if the headless policy
+    /// would immediately supply a default answer. Saves may also end at a pause.
+    pub(crate) fn apply_recorded_at(
+        &mut self,
+        events: &[Event],
+        index: usize,
+        expect_pause_at_end: bool,
+    ) -> Result<()> {
+        let event = &events[index];
+        if event.kind != "work" {
+            return self.apply_recorded(event);
+        }
+        let paused = events.get(index + 1).map_or(expect_pause_at_end, |next| {
+            next.kind == "pending_resolution"
+        });
+        if paused {
+            self.apply_recorded_with_pause(event)
+        } else {
+            self.apply_recorded_no_pause(event)
+        }
+    }
+
     /// Apply one committed event, checking the before/after state hashes.
     /// [`Self::replay_with_setup`] and the M12 episode-data conversion share
     /// this single validation path so they cannot drift apart.
