@@ -1,5 +1,5 @@
 use agricola_re_ai::benchmark::{compare_policies, compare_policies_with_cards};
-use agricola_re_ai::cards::verified_basic_card_set;
+use agricola_re_ai::cards::card_set_for_game;
 use agricola_re_ai::evaluation::{
     DetailAwareEvaluationPolicy, EvaluationPolicy, WeightedEvaluationPolicy,
 };
@@ -152,7 +152,7 @@ fn main() {
         let greedy_policy = GreedyPolicy;
         let evaluation = EvaluationPolicy;
         let card_set = if benchmark_cards.is_some() {
-            Some(verified_basic_card_set(2).expect("verified two-player card set"))
+            Some(card_set_for_game(2, true))
         } else {
             None
         };

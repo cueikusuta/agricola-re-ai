@@ -122,7 +122,8 @@ class RealTreeTests(unittest.TestCase):
         consistency = self.report["consistency"]
         basic = set(consistency["two_player_ab_only"])
         off = set(consistency["code_ids_not_in_default_registry"])
-        self.assertEqual(basic, {"A040", "B030", "B038", "B100"})
+        self.assertEqual(basic, set())
+        self.assertTrue({"A040", "B030", "B038", "B100"}.isdisjoint(off))
         rows = self.report["cards"]
         self.assertEqual(self.report["counts"]["default_registry_cards"], len(rows) - len(off))
         self.assertEqual({r["card_id"] for r in rows if r["implemented"]} & off, basic)
@@ -132,7 +133,7 @@ class RealTreeTests(unittest.TestCase):
             {row["card_id"] for row in self.report["cards"]
              if "not-in-default-registry" in row["findings"]},
         )
-        self.assertIn("通常2人A/Bのみ: A040, B030, B038, B100", render_markdown(self.report))
+        self.assertIn("旧A/B固定回帰用のみ: （なし）", render_markdown(self.report))
 
     def test_animal_holding_constructor_does_not_drop_registered_cards(self):
         rows = {row["card_id"]: row for row in self.report["cards"]}
@@ -201,7 +202,7 @@ class ReportHonestyTests(unittest.TestCase):
             [
                 "A037", "B021", "B048", "B054", "B055", "B117", "B151",
                 "B160", "C075", "C117", "C120", "D020", "D043", "D082", "E031", "E038",
-                "E051", "E052", "E056",
+                "E052", "E056",
             ],
         )
         self.assertEqual(
@@ -219,7 +220,7 @@ class ReportHonestyTests(unittest.TestCase):
         self.assertIn("cost-differs-from-spec", hard["D020"])
         self.assertIn("cost-differs-from-spec", hard["E031"])
         self.assertIn("points-differ-from-spec", hard["E038"])
-        self.assertIn("cost-differs-from-spec", hard["E051"])
+        self.assertNotIn("E051", hard)  # Printed wood cost now matches the compiled card.
         self.assertIn("cost-differs-from-spec", hard["E052"])
         self.assertIn("points-differ-from-spec", hard["E052"])
         self.assertIn("cost-differs-from-spec", hard["E056"])

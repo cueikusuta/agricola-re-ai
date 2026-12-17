@@ -4296,6 +4296,58 @@ fn b061_harvest_field_gain_does_not_fire_on_after_worker() {
 // Reproduction test for PR #326 P0: A106 HarvestFieldGain should NOT fire on
 // dispatch_after_worker.
 #[test]
+fn a106_counters_include_last_card_field_crops_in_all_harvest_routes() {
+    use crate::card_field::{
+        register_card_field, resow_card_field_free, CardFieldCrop, CardFieldSpec,
+    };
+
+    let set = CardSet {
+        definitions: crate::cards::verified_band_a_cards(),
+    };
+    for (grain, vegetable, expected) in [(1, 1, 3), (2, 1, 1), (1, 2, 2), (2, 2, 0)] {
+        let mut c = Ctx::new();
+        let p = &mut c.players[0];
+        p.played_cards.push("A106".into());
+        p.supply.grain = 4;
+        p.supply.vegetable = 4;
+        for (id, crop, remaining) in [
+            ("grain-field", CardFieldCrop::Grain, grain),
+            ("vegetable-field", CardFieldCrop::Vegetable, vegetable),
+        ] {
+            register_card_field(p, CardFieldSpec::standard(id)).unwrap();
+            resow_card_field_free(p, id, 0, crop).unwrap();
+            p.card_fields.last_mut().unwrap().slots[0]
+                .as_mut()
+                .unwrap()
+                .remaining = remaining;
+        }
+        let mut legacy = p.clone();
+        let mut card_helper = p.clone();
+        dispatch_harvest_field(
+            &set,
+            0,
+            &mut c.cards,
+            &mut c.players,
+            &mut vec![],
+            &mut BTreeMap::new(),
+            4,
+            &BTreeSet::new(),
+            &BTreeMap::new(),
+            &mut c.budget,
+            &mut c.uses,
+            &c.limits,
+            &mut None,
+        )
+        .unwrap();
+        super::legacy::harvest_field_rewards_legacy(&set, &mut legacy).unwrap();
+        crate::cards::harvest_field_rewards(&set, &mut card_helper).unwrap();
+        assert_eq!(c.players[0].supply.food, expected);
+        assert_eq!(legacy.supply.food, expected);
+        assert_eq!(card_helper.supply.food, expected);
+    }
+}
+
+#[test]
 fn a106_harvest_field_gain_does_not_fire_on_after_worker() {
     let set = CardSet {
         definitions: crate::cards::verified_band_a_cards(),
@@ -4786,6 +4838,65 @@ fn e107_harvest_field_gain_fires_on_harvest_field() {
             );
 }
 
+#[test]
+fn e107_counts_physical_and_card_fields_at_every_harvest_threshold() {
+    use crate::card_field::{register_card_field, CardFieldSpec};
+
+    let set = CardSet {
+        definitions: crate::cards::verified_band_e_cards(),
+    };
+    // Total counts 1, 2, 4, 6, and 7. A virtual field may count as two
+    // fields even when it is empty, and the other seat's fields never count.
+    for (physical, virtual_fields, expected) in
+        [(1, 0, 0), (0, 2, 1), (2, 2, 2), (4, 2, 3), (5, 2, 4)]
+    {
+        let mut c = Ctx::new();
+        c.players[0].played_cards = vec!["E107".into()];
+        for cell in c.players[0].farm.iter_mut().skip(2).take(physical) {
+            cell.tile = Tile::Field {
+                crop: None,
+                remaining: 0,
+            };
+        }
+        if virtual_fields != 0 {
+            register_card_field(
+                &mut c.players[0],
+                CardFieldSpec::wood_like_grain("D075", virtual_fields, 1),
+            )
+            .unwrap();
+        }
+        c.players.push(Player::new(1, 0));
+        register_card_field(&mut c.players[1], CardFieldSpec::standard("E070")).unwrap();
+        let mut original = c.players[0].clone();
+        let mut legacy = original.clone();
+        let mut market = vec![];
+        let mut well = BTreeMap::new();
+        let mut pending = None;
+        dispatch_harvest_field(
+            &set,
+            0,
+            &mut c.cards,
+            &mut c.players,
+            &mut market,
+            &mut well,
+            4,
+            &std::collections::BTreeSet::new(),
+            &BTreeMap::new(),
+            &mut c.budget,
+            &mut c.uses,
+            &c.limits,
+            &mut pending,
+        )
+        .unwrap();
+        assert_eq!(c.players[0].supply.food, expected);
+        assert_eq!(c.players[1].supply.food, 0);
+        crate::cards::harvest_field_rewards(&set, &mut original).unwrap();
+        super::legacy::harvest_field_rewards_legacy(&set, &mut legacy).unwrap();
+        assert_eq!(original.supply.food, expected);
+        assert_eq!(legacy.supply.food, expected);
+    }
+}
+
 // Test that E111 fires on round start (food, no minor played).
 #[test]
 fn e111_start_round_gain_fires_on_start_round() {
@@ -4857,6 +4968,58 @@ fn e111_harvest_field_gain_fires_on_harvest_field() {
 }
 
 // Test that E117 fires on harvest field phase.
+#[test]
+fn e117_counts_growing_wheat_on_card_fields_but_not_stock_or_other_crops() {
+    use crate::card_field::{
+        register_card_field, resow_card_field_free, CardFieldCrop, CardFieldSpec,
+    };
+
+    let set = CardSet {
+        definitions: crate::cards::verified_band_e_cards(),
+    };
+    for crop in [
+        None,
+        Some(CardFieldCrop::Grain),
+        Some(CardFieldCrop::Vegetable),
+    ] {
+        let mut c = Ctx::new();
+        c.players[0].played_cards.push("E117".into());
+        c.players[0].supply.grain = 5;
+        register_card_field(&mut c.players[0], CardFieldSpec::standard("fixture-field")).unwrap();
+        if let Some(crop) = crop {
+            resow_card_field_free(&mut c.players[0], "fixture-field", 0, crop).unwrap();
+        }
+        let mut legacy = c.players[0].clone();
+        let mut cards_helper = legacy.clone();
+        let expected = if crop == Some(CardFieldCrop::Grain) {
+            2
+        } else {
+            0
+        };
+        dispatch_harvest_field(
+            &set,
+            0,
+            &mut c.cards,
+            &mut c.players,
+            &mut vec![],
+            &mut BTreeMap::new(),
+            4,
+            &BTreeSet::new(),
+            &BTreeMap::new(),
+            &mut c.budget,
+            &mut c.uses,
+            &c.limits,
+            &mut None,
+        )
+        .unwrap();
+        super::legacy::harvest_field_rewards_legacy(&set, &mut legacy).unwrap();
+        crate::cards::harvest_field_rewards(&set, &mut cards_helper).unwrap();
+        assert_eq!(c.players[0].supply.wood, expected);
+        assert_eq!(legacy.supply.wood, expected);
+        assert_eq!(cards_helper.supply.wood, expected);
+    }
+}
+
 #[test]
 fn e117_harvest_field_gain_fires_on_harvest_field() {
     let set = CardSet {
@@ -6621,4 +6784,57 @@ fn c066_grain_five_capped() {
         "C066 grain=5 default: +1 grain only (5 -> 6), not +2"
     );
     assert!(pending.is_none());
+}
+
+#[test]
+fn d064_round_end_bakes_only_when_possible_within_oven_capacity() {
+    let (set, mut players, mut cards) = setup_game();
+    let mut set = set;
+    set.definitions.push(
+        crate::cards::card_set_for_game(2, true)
+            .definition("D064")
+            .expect("D064 is available in two-player games")
+            .clone(),
+    );
+    let cases = [
+        (1, None, 3, 3, 0, 0),
+        (1, Some(Improvement::ClayOven), 0, 0, 0, 0),
+        (1, Some(Improvement::ClayOven), 3, 2, 5, 1),
+        (1, Some(Improvement::StoneOven), 3, 1, 8, 1),
+        (1, Some(Improvement::Hearth4), 3, 0, 9, 1),
+        (4, Some(Improvement::ClayOven), 3, 3, 0, 0),
+    ];
+    for (round, oven, grain, grain_left, food_gained, uses) in cases {
+        let mut player = Player::new(0, 0);
+        player.played_cards.push("D064".into());
+        player.improvements.extend(oven);
+        player.supply.grain = grain;
+        let initial_food = player.supply.food;
+        players[0] = player;
+
+        let mut budget = 8;
+        let mut card_uses = BTreeMap::new();
+        let mut game_uses = BTreeMap::new();
+        assert_eq!(
+            dispatch_round_end(
+                &set,
+                &mut cards,
+                &mut players,
+                &mut vec![],
+                &mut BTreeMap::new(),
+                round,
+                &BTreeSet::new(),
+                &mut budget,
+                &mut card_uses,
+                &mut game_uses,
+                &BTreeMap::new(),
+                &mut None,
+            )
+            .unwrap(),
+            Transition::Completed
+        );
+        assert_eq!(players[0].supply.grain, grain_left);
+        assert_eq!(players[0].supply.food, initial_food + food_gained);
+        assert_eq!(card_uses.values().sum::<u32>(), uses);
+    }
 }

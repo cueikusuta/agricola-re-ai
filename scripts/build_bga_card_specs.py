@@ -1191,17 +1191,25 @@ CARDS = {
                    [special("place_on_round_spaces", good="clay", amount=2, rounds=5)],
                    cond=[cond("house_is", house="wood", negate=True)],
                    freq="once_per_game", dur="permanent",
-                   notes="once, when the house is no longer wooden"),
+                   notes="Only when a wooden house becomes non-wooden; an upgrade from clay to stone does not qualify."),
+            effect("on_play",
+                   [special("place_on_round_spaces", good="clay", amount=2, rounds=5)],
+                   cond=[cond("house_is", house="wood", negate=True)],
+                   freq="once_per_game", dur="permanent", order=1,
+                   notes="Schedule immediately if the owner already lives in clay or stone."),
             effect("round_start", [gain("clay", 2)],
                    cond=[cond("round_space_has_placed_good", good="clay")],
-                   freq="every_round", dur="permanent", order=1),
+                   freq="every_round", dur="permanent", order=2),
         ],
         "notes": "Once the house is no longer wooden: place 2 clay on each of the next 5 round spaces and collect it at those round starts.",
-        "implementation_status": "in_progress",
+        "implementation_status": "tested",
         "tests": [
             case("A120-normal", {"house": "wood", "round": 5},
                  {"renovate_to": "clay"},
                  {"round_spaces_marked": 5, "placed_good": "clay", "placed_amount": 2}),
+            case("A120-play-after-renovation", {"house": "clay", "round": 11},
+                 {"play": "A120"},
+                 {"round_spaces": [12, 13, 14], "placed_good": "clay", "placed_amount": 2}),
             case("A120-round", {"placed_rounds": [6, 7]}, {"start_round": 6},
                  {"clay_delta": 2}),
             case("A120-not-triggered", {"house": "wood", "round": 5},
@@ -4658,16 +4666,24 @@ CARDS = {
     },
     "A124": {
         "post": "played_area",
+        "implementation_status": "tested",
         "effects": [
             effect("before_worker_space", [gain("stone", 1)],
                    cond=[cond("round_space_in", values=[5, 6, 7])],
                    freq="every_use", dur="permanent"),
         ],
-        "notes": "Before using an action space card on rounds 5-7: 1 stone.",
+        "notes": (
+            "Earn 1 stone before using a card revealed in slots 5-7, even in a later round. "
+            "Farmland is a fixed board space and never qualifies. The owner may pay for "
+            "the current action with this stone."
+        ),
         "tests": [
-            case("A124-normal", {"round": 5}, {"use_space": "farmland"}, {"stone_delta": 1}),
-            case("A124-not-triggered", {"round": 8}, {"use_space": "farmland"},
+            case("A124-normal", {"round": 5, "revealed_round": 5},
+                 {"use_space": "western_quarry"}, {"stone_bonus_delta": 1}),
+            case("A124-not-triggered", {"round": 5}, {"use_space": "farmland"},
                  {"stone_delta": 0}),
+            case("A124-previously-revealed", {"round": 8, "revealed_round": 5},
+                 {"use_space": "western_quarry"}, {"stone_bonus_delta": 1}),
         ],
     },
     "A126": {

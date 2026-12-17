@@ -1915,7 +1915,7 @@ pub enum CardEffect {
     /// 1 reed for 1 vegetable; in 4+ player games, place the paid reed onto ReedBank.
     AfterReedBankExchangeReedForVegetable,
     /// D098 交渉使節 (Negotiating Envoy): immediately before the final harvest
-    /// (round 14), collect all goods currently on the game board.
+    /// (round 14), collect all building resources still on the game board.
     BeforeFinalHarvestCollectAllBoardGoods,
     /// D101 菓子職人 (Confectioner): after using GrainUtilization, optionally
     /// pay 1 food (placed onto GrainUtilization) to gain 1 bonus point.
@@ -2227,6 +2227,26 @@ pub enum CardEffect {
         space: Space,
         max_food: u32,
     },
+    OnPlayGainIfPlayerCount {
+        players: u8,
+        good: Good,
+        amount: u32,
+    },
+    AfterOtherPlayerRenovationGain {
+        good: Good,
+        amount: u32,
+    },
+    /// C158: receive food before placement if enough timber is on the action board.
+    BeforeWorkerGainIfAccumulatedWood {
+        minimum: u32,
+        food: u32,
+    },
+    /// Schedule deliveries when played by a player already in a non-wood house.
+    OnPlayScheduleNonWoodHouse {
+        good: Good,
+        amount: u32,
+        rounds: u8,
+    },
 }
 
 /// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
@@ -2321,6 +2341,8 @@ pub enum AnytimeActionKind {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         extra_cost: Vec<(Good, u32)>,
     },
+    /// Trade an animal kept on the farm, with explicit housing for any replacement.
+    ExchangeFarmAnimal(crate::action_timing_ops::FarmAnimalExchangeRule),
 }
 
 /// V10 anytime free-action specification attached to a card via
@@ -2838,6 +2860,10 @@ impl CardEffect {
             CardEffect::AfterWorkerBonusPoints { .. } => "after_worker_bonus_points",
             CardEffect::OpenAirFarmer => "open_air_farmer",
             CardEffect::OnPlayGainIfRound { .. } => "on_play_gain_if_round",
+            CardEffect::OnPlayGainIfPlayerCount { .. } => "on_play_gain_if_player_count",
+            CardEffect::AfterOtherPlayerRenovationGain { .. } => {
+                "after_other_player_renovation_gain"
+            }
             CardEffect::OnPlayGainIfRemainingRounds { .. } => "on_play_gain_if_remaining_rounds",
             // B-band ch01 remaining effects (B054/B117/B160)
             CardEffect::AfterSowGainPerStable { .. } => "after_sow_gain_per_stable",
@@ -2885,11 +2911,15 @@ impl CardEffect {
             }
             // Round-space placement chapter (A019/A044/A047/B020/B045/D043)
             CardEffect::OnPlayPlaceOnRoundSpaces { .. } => "on_play_place_on_round_spaces",
+            CardEffect::OnPlayScheduleNonWoodHouse { .. } => "on_play_schedule_non_wood_house",
             CardEffect::OnPlayPlaceAlternatingPayloads { .. } => {
                 "on_play_place_alternating_payloads"
             }
             CardEffect::StartRoundCollectOwnRoundSpace => "start_round_collect_own_round_space",
             CardEffect::AfterWorkerSpaceBuildRooms { .. } => "after_worker_space_build_rooms",
+            CardEffect::BeforeWorkerGainIfAccumulatedWood { .. } => {
+                "before_worker_gain_if_accumulated_wood"
+            }
             CardEffect::BeforeWorkerGainIfRevealedInRounds { .. } => {
                 "before_worker_gain_if_revealed_in_rounds"
             }
@@ -3560,7 +3590,7 @@ pub enum HarvestFieldRule {
     /// step of the harvest, and no state changes between them), else 0.
     HasWheatField,
     /// E107 土地調査士 (Land Surveyor): at the field phase, the amount paired
-    /// with the highest threshold the number of plowed field tiles reaches
+    /// with the highest threshold the total number of fields reaches
     /// (2/4/6/7 -> 1/2/3/4 food on the printed card), else 0.
     FieldCountThresholds {
         thresholds: [u32; 4],
@@ -3722,6 +3752,8 @@ pub enum CardRequirement {
     /// stone". Appended at the enum tail so existing variants' serialized
     /// representation is unaffected.
     HouseIsNot(House),
+    /// Only when strictly more rounds remain than farm spaces are unused.
+    RemainingRoundsExceedUnusedFarmSpaces,
 }
 
 /// How a card-triggered `operation: renovate` pays for the renovation.
@@ -3871,6 +3903,7 @@ pub enum ScoreBonusRule {
     /// Appended at the enum tail so existing variants' serialized
     /// representation and saved-game bytes are unchanged.
     UnusedAdjacentToStoneHouse,
+    OffsetNegativePoints,
     /// C030 木骨の屋敷 (Half-Timbered House): +1 point per stone room
     /// (exclusive with other `stone_house_bonus` cards such as D034; arbitrated
     /// via `stone_house_bonus_ops::resolve_stone_house_bonus`). Appended at the
@@ -4111,6 +4144,7 @@ impl CardSet {
                         #[cfg(test)]
                         CardEffect::PendingProbe { .. } => 1,
                         CardEffect::OnPlayGainPerStored { amount, .. }
+                        | CardEffect::OnPlayScheduleNonWoodHouse { amount, .. }
                         | CardEffect::OnPlayGainIfHouse { amount, .. }
                         | CardEffect::StartRoundGain { amount, .. }
                         | CardEffect::StartRoundGainIfFoodAtLeastRound { amount, .. }
@@ -4131,6 +4165,8 @@ impl CardSet {
                         | CardEffect::OnPlayGainIfHarvestsEqualOccupations { amount, .. }
                         | CardEffect::AfterImprovementPlayedGain { amount, .. }
                         | CardEffect::OnPlayGainIfRound { amount, .. }
+                        | CardEffect::OnPlayGainIfPlayerCount { amount, .. }
+                        | CardEffect::AfterOtherPlayerRenovationGain { amount, .. }
                         | CardEffect::OnPlayGainEachOtherPlayer { amount, .. } => *amount,
                         CardEffect::OnPlayGainAmountEqualRound { .. } => 1,
                         CardEffect::AfterWorkerSpacePlowFields { amount, .. } => *amount,
@@ -4138,6 +4174,7 @@ impl CardSet {
                             *food_amount
                         }
                         CardEffect::BeforeWorkerGainIfRevealedInRounds { amount, .. }
+                        | CardEffect::BeforeWorkerGainIfAccumulatedWood { food: amount, .. }
                         | CardEffect::AfterWorkerGainIfRevealedInRounds { amount, .. }
                         | CardEffect::BeforeWorkerGainIfMostRecentRoundCard { amount, .. }
                         | CardEffect::AfterWorkerGainIfPreHarvestRevealedCard { amount, .. } => {
@@ -5633,6 +5670,7 @@ fn accommodate_one_animal(player: &mut Player, card_id: &str, animal: Animal, se
 pub(crate) struct CardPlayContext<'a> {
     round: u8,
     worker_spaces: Option<&'a BTreeSet<Space>>,
+    player_count: Option<usize>,
 }
 
 impl<'a> CardPlayContext<'a> {
@@ -5647,11 +5685,15 @@ impl<'a> CardPlayContext<'a> {
         Self {
             round,
             worker_spaces,
+            player_count: None,
         }
     }
 
     pub(crate) fn for_seat(public: &'a crate::model::PublicState, seat: usize) -> Self {
-        Self::with_worker_spaces(public.round, public.used_by_player.get(seat))
+        Self {
+            player_count: Some(public.players.len()),
+            ..Self::with_worker_spaces(public.round, public.used_by_player.get(seat))
+        }
     }
 
     pub(crate) fn round(self) -> u8 {
@@ -5819,6 +5861,12 @@ fn prerequisites_met_in_context(
                     == usize::from(*number)
             }
             CardRequirement::HouseIsNot(house) => player.house != *house,
+            CardRequirement::RemainingRoundsExceedUnusedFarmSpaces => {
+                crate::cd_special_and_renovate_ops::can_play_sculpture(
+                    context.round(),
+                    unused_farm_spaces(player) as u32,
+                )
+            }
         }
     })
 }
@@ -5894,6 +5942,9 @@ pub(crate) fn play_in_context(
     let card = set.definition(id).ok_or("unknown card")?;
     // Apply on-play (Before phase) effects
     apply_on_play_effects_at_round(set, player, id, Some(context.round))?;
+    if let Some(player_count) = context.player_count {
+        apply_player_count_play_gains(set, player, id, player_count)?;
+    }
     // Move card from hand to played via the single canonical implementation
     crate::card_zones::hand_to_played(hand, player, id).map_err(|e| e.to_string())?;
     update_card_points_on_play(player, card.points)
@@ -5977,9 +6028,14 @@ pub(crate) fn play_validate_pay_with_plan(args: PlayValidatePayArgs<'_>) -> Resu
 
 /// Compute bonus vegetables gained at end scoring (e.g. B133 村の農婦).
 pub(crate) fn end_scoring_bonus_vegetables(set: &CardSet, player: &Player) -> u32 {
+    end_scoring_bonus_vegetables_from(&set.definitions, player)
+}
+
+fn end_scoring_bonus_vegetables_from(definitions: &[CardDefinition], player: &Player) -> u32 {
+    let definition = |id: &str| definitions.iter().find(|card| card.id == id);
     let mut bonus = 0u32;
     for cid in &player.played_cards {
-        if let Some(def) = set.definition(cid) {
+        if let Some(def) = definition(cid) {
             for eff in &def.effects {
                 if matches!(eff, CardEffect::EndScoringGainVegetablesByCardSets) {
                     let majors = player.improvements.len() as u32;
@@ -5987,17 +6043,13 @@ pub(crate) fn end_scoring_bonus_vegetables(set: &CardSet, player: &Player) -> u3
                         .played_cards
                         .iter()
                         .filter(|id| {
-                            set.definition(id)
-                                .is_some_and(|d| d.kind == CardKind::MinorImprovement)
+                            definition(id).is_some_and(|d| d.kind == CardKind::MinorImprovement)
                         })
                         .count() as u32;
                     let occs = player
                         .played_cards
                         .iter()
-                        .filter(|id| {
-                            set.definition(id)
-                                .is_some_and(|d| d.kind == CardKind::Occupation)
-                        })
+                        .filter(|id| definition(id).is_some_and(|d| d.kind == CardKind::Occupation))
                         .count() as u32;
                     bonus = bonus.saturating_add(majors.min(minors).min(occs));
                 }
@@ -6782,11 +6834,15 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                 }
                 ScoreBonusRule::CategoriesAtMaxFour => {
                     let categories = &crate::score::score(player).categories;
+                    // B133 receives vegetables before scoring, including D100's
+                    // count of categories at their four-point maximum.
+                    let vegetables = player
+                        .total_crop(Crop::Vegetable)
+                        .saturating_add(end_scoring_bonus_vegetables_from(definitions, player));
                     [
                         "fields",
                         "pastures",
                         "grain",
-                        "vegetables",
                         "sheep",
                         "boar",
                         "cattle",
@@ -6795,6 +6851,7 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                     .iter()
                     .filter(|name| categories.get(**name).copied().unwrap_or(0) >= 4)
                     .count() as i32
+                        + i32::from(vegetables >= 4)
                 }
                 ScoreBonusRule::LargePastures => (player
                     .pastures
@@ -6984,6 +7041,34 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                     0
                 }
                 ScoreBonusRule::CattlePerTwo => (player.animal_count(Animal::Cattle) / 2) as i32,
+                ScoreBonusRule::OffsetNegativePoints => {
+                    let printed_points = player
+                        .played_cards
+                        .iter()
+                        .filter_map(definition)
+                        .map(|card| card.points);
+                    let hand_card_penalties = player
+                        .played_cards
+                        .iter()
+                        .filter_map(definition)
+                        .flat_map(|card| &card.effects)
+                        .filter(|effect| {
+                            matches!(
+                                effect,
+                                CardEffect::EndGameBonus {
+                                    rule: ScoreBonusRule::MinusPerHandCard
+                                }
+                            )
+                        })
+                        .count()
+                        .saturating_mul(player.hand_size as usize);
+                    crate::score::writing_chamber_bonus(
+                        player,
+                        printed_points,
+                        end_scoring_bonus_vegetables_from(definitions, player) > 0,
+                        hand_card_penalties,
+                    )
+                }
                 ScoreBonusRule::UnusedAdjacentToStoneHouse => {
                     if matches!(player.house, House::Stone) {
                         let adjacent_unused = player
@@ -7519,6 +7604,21 @@ pub fn wood_accumulation_space_counts(
 
 /// Called before taking crops from fields; livestock and field layouts still
 /// represent the state at the start of the field phase.
+pub(crate) fn harvest_field_count_reward(
+    player: &Player,
+    thresholds: &[u32],
+    amounts: &[u32],
+) -> u32 {
+    // Effects that refer to fields, not farmyard tiles, count declared card fields too.
+    let fields = player.fields();
+    thresholds
+        .iter()
+        .zip(amounts)
+        .filter_map(|(&threshold, &amount)| (fields >= threshold as usize).then_some(amount))
+        .next_back()
+        .unwrap_or(0)
+}
+
 pub fn harvest_field_rewards(set: &CardSet, player: &mut Player) -> Result<(), String> {
     for id in player.played_cards.clone() {
         let card = set.definition(&id).ok_or("unknown played card")?;
@@ -7540,51 +7640,18 @@ pub fn harvest_field_rewards(set: &CardSet, player: &mut Player) -> Result<(), S
                         u32::from(has(Some(Crop::Grain)) && has(Some(Crop::Vegetable)) && has(None))
                     }
                     HarvestFieldRule::VegetablesHarvested => vegetable_yield(player),
-                    HarvestFieldRule::HasWheatField => u32::from(player.farm.iter().any(|cell| {
-                        matches!(
-                            cell.tile,
-                            Tile::Field {
-                                crop: Some(Crop::Grain),
-                                ..
-                            }
-                        )
-                    })),
+                    HarvestFieldRule::HasWheatField => u32::from(player.has_growing_wheat_field()),
                     HarvestFieldRule::FieldCountThresholds {
                         thresholds,
                         amounts,
-                    } => {
-                        let fields = player
-                            .farm
-                            .iter()
-                            .filter(|cell| matches!(cell.tile, Tile::Field { .. }))
-                            .count() as u32;
-                        let mut best = 0;
-                        for (threshold, gained) in thresholds.iter().zip(amounts.iter()) {
-                            if fields >= *threshold {
-                                best = *gained;
-                            }
-                        }
-                        best
-                    }
+                    } => harvest_field_count_reward(player, thresholds, amounts),
                     HarvestFieldRule::LastGrainTaken | HarvestFieldRule::LastVegetableTaken => {
                         let crop = if rule == &HarvestFieldRule::LastGrainTaken {
                             Crop::Grain
                         } else {
                             Crop::Vegetable
                         };
-                        player
-                            .farm
-                            .iter()
-                            .filter(|cell| {
-                                matches!(
-                                    cell.tile,
-                                    Tile::Field {
-                                        crop: Some(found),
-                                        remaining: 1,
-                                    } if found == crop
-                                )
-                            })
-                            .count() as u32
+                        player.fields_with_last_crop(crop)
                     }
                     HarvestFieldRule::Fixed => 1,
                     // A112 大鎌使い: one step per growing grain field (the
@@ -8097,20 +8164,44 @@ pub fn improvement_count_in_front(set: &CardSet, player: &Player) -> u32 {
     minor + player.improvements.len() as u32
 }
 
-/// E098: normal dispatch and B003 have moved the occupation into play;
-/// policy projection has not. Exclude the new occupation in either case.
-pub(crate) fn award_first_occupation_improvement_bonus(
+/// Apply only player-count-dependent play gains on the static play paths
+/// (policy projection and B003). Normal play resolves these through dispatch.
+pub(crate) fn apply_player_count_play_gains(
     set: &CardSet,
     player: &mut Player,
-    source: &str,
+    card_id: &str,
+    player_count: usize,
 ) -> Result<(), String> {
+    let card = set.definition(card_id).ok_or("unknown card")?;
+    for effect in &card.effects {
+        if let CardEffect::OnPlayGainIfPlayerCount {
+            players,
+            good,
+            amount,
+        } = *effect
+        {
+            if usize::from(players) == player_count {
+                safe_gain(player, good, amount)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// E098: normal dispatch and B003 have moved the occupation into play;
+/// policy projection has not. Exclude the new occupation in either case.
+pub(crate) fn first_occupation_improvement_bonus(
+    set: &CardSet,
+    player: &Player,
+    source: &str,
+) -> usize {
     let mut count = player.improvements.len();
     for id in &player.played_cards {
         let Some(card) = set.definition(id) else {
             continue;
         };
         match card.kind {
-            CardKind::Occupation if id != source => return Ok(()),
+            CardKind::Occupation if id != source => return 0,
             // A traveling improvement is not owned, even during its own
             // resolution while it is provisionally in the played zone (B003).
             CardKind::MinorImprovement
@@ -8122,14 +8213,27 @@ pub(crate) fn award_first_occupation_improvement_bonus(
             _ => {}
         }
     }
-    award_play_bonus(player, count)
+    count
+}
+
+pub(crate) fn award_first_occupation_improvement_bonus(
+    set: &CardSet,
+    player: &mut Player,
+    source: &str,
+) -> Result<(), String> {
+    let amount = first_occupation_improvement_bonus(set, player, source);
+    award_play_bonus(player, amount)
+}
+
+pub(crate) fn unstarted_stage_bonus(round: u8) -> usize {
+    // Every stage ends at a harvest, including the current, already-started stage.
+    crate::model::HARVEST_ROUNDS
+        .len()
+        .saturating_sub(completed_harvest_count(round) as usize + 1)
 }
 
 pub(crate) fn award_unstarted_stage_bonus(player: &mut Player, round: u8) -> Result<(), String> {
-    // Every stage ends at a harvest, including the current, already-started stage.
-    let unstarted = (crate::model::HARVEST_ROUNDS.len() as u32)
-        .saturating_sub(completed_harvest_count(round) + 1);
-    award_play_bonus(player, unstarted as usize)
+    award_play_bonus(player, unstarted_stage_bonus(round))
 }
 
 fn award_play_bonus(player: &mut Player, amount: usize) -> Result<(), String> {
@@ -8296,22 +8400,18 @@ pub fn default_registry() -> Arc<CardRegistry> {
     build_default_registry().expect("default registry must build")
 }
 
-/// Get a CardPool for the given player count and mode.
-///
-/// - `experimental_mode = false`: Official pool (verified + eligible only, fail-closed)
-/// - `experimental_mode = true`: Experimental pool (all implemented cards)
-pub fn card_pool(players: usize, experimental_mode: bool) -> CardPool {
-    CardPool::new(&default_registry(), players, experimental_mode)
+/// The shared dealing pool for a given player count.
+pub fn card_pool(players: usize) -> CardPool {
+    CardPool::new(&default_registry(), players)
 }
 
-/// Get a legacy CardSet for the given player count and mode (compat adapter).
-///
-/// This builds a CardSet from the pool's eligible cards, suitable for
-/// existing APIs that expect CardSet (saves, observations, legacy engine paths).
-pub fn card_set_for_game(players: usize, experimental_mode: bool) -> CardSet {
+/// Select the shared dealing pool, or opt out of cards entirely.
+pub fn card_set_for_game(players: usize, cards_enabled: bool) -> CardSet {
+    if !cards_enabled {
+        return CardSet::default();
+    }
     let registry = default_registry();
-    let pool = card_pool(players, experimental_mode);
-    card_set_from_pool(&registry, &pool)
+    card_set_from_pool(&registry, &CardPool::new(&registry, players))
 }
 
 /// Get a legacy CardSet with ALL implemented cards (for full-catalog observations).
@@ -8393,7 +8493,7 @@ mod p1_2_repro_tests {
         // the minor improvement count is below 7*4=28. This test documents the
         // current count without enforcing a specific number (which would brittle).
         let registry = default_registry();
-        let pool = crate::registry::CardPool::new(&registry, 4, true);
+        let pool = crate::registry::CardPool::new(&registry, 4);
         let minor_ids: Vec<_> = pool.eligible_kind(&registry, CardKind::MinorImprovement);
         println!(
             "4p experimental minors (implemented catalog): {}",
@@ -8717,7 +8817,15 @@ mod p1_2_repro_tests {
         }
 
         for players in [2usize, 3, 4] {
-            let pool = CardPool::new(&registry, players, true);
+            let live_mechanism_cards: Vec<_> = new_mechanism_card_definitions(players)
+                .into_iter()
+                .filter(|card| matches!(card.id.as_str(), "A040" | "B030" | "B038" | "B100"))
+                .collect();
+            insert_cards(players, &live_mechanism_cards);
+        }
+
+        for players in [2usize, 3, 4] {
+            let pool = CardPool::new(&registry, players);
             let set = card_set_for_game(players, true);
             assert!(
                 set.validate(players).is_ok(),
@@ -8832,7 +8940,7 @@ mod p1_2_repro_tests {
         // 主アサーションは「cards.rs カタログと registry の person-count 整合」の欠落/過剰ゼロ
         //（上のループの field-parity チェック）であり、総数・不適格セットの厳密な列挙は
         // コメントの実測値を参照する。
-        let pool2 = CardPool::new(&registry, 2, true);
+        let pool2 = CardPool::new(&registry, 2);
         let ineligible_2: Vec<_> = registry
             .iter()
             .filter(|c| !pool2.contains(c.id))
@@ -8844,7 +8952,7 @@ mod p1_2_repro_tests {
                 "{id} must be pool-ineligible at 2 players"
             );
         }
-        let pool3 = CardPool::new(&registry, 3, true);
+        let pool3 = CardPool::new(&registry, 3);
         let ineligible_3: Vec<_> = registry
             .iter()
             .filter(|c| !pool3.contains(c.id))
@@ -8854,7 +8962,7 @@ mod p1_2_repro_tests {
             ineligible_3.contains(&"A155".to_string()),
             "A155 must be pool-ineligible at 3 players"
         );
-        let pool4 = CardPool::new(&registry, 4, true);
+        let pool4 = CardPool::new(&registry, 4);
         let ineligible_4: Vec<_> = registry
             .iter()
             .filter(|c| !pool4.contains(c.id))

@@ -921,8 +921,26 @@ impl Session {
         };
         let human_player = &self.game.public.players[0];
         let free_action_hints = if human_turn {
-            serde_json::to_value(crate::hints::free_action_hints(human_player))
-                .unwrap_or(Value::Null)
+            let mut hints = json!(crate::hints::free_action_hints(human_player));
+            let exchanges: Vec<_> = self
+                .game
+                .legal_anytime_actions(0)
+                .into_iter()
+                .filter(|action| {
+                    matches!(
+                        action,
+                        FreeAction::CardAnytime {
+                            payload: crate::engine::AnytimePayload::RateMix(_)
+                                | crate::engine::AnytimePayload::FarmAnimalExchange(_),
+                            ..
+                        }
+                    )
+                })
+                .collect();
+            if !exchanges.is_empty() {
+                hints["exchanges"] = json!(exchanges);
+            }
+            hints
         } else {
             Value::Null
         };
@@ -1070,7 +1088,7 @@ impl Session {
         let pool_kind = input
             .get("pool")
             .and_then(Value::as_str)
-            .unwrap_or("test_fixture");
+            .unwrap_or("implemented");
         let (card_set, pool, deck_version, ruleset_id) = web_draft_pool(pool_kind, mode, players)?;
         let draft_ai = match input.get("draft_ai").and_then(Value::as_str) {
             None | Some("random") => DraftAiKind::Random,
@@ -1357,7 +1375,9 @@ impl Session {
                 .unwrap_or(false),
         };
         let card_set: CardSet = match input.get("preset").and_then(Value::as_str) {
-            Some("verified") => crate::cards::verified_basic_card_set(config.players)?,
+            Some("implemented" | "verified") => {
+                crate::cards::card_set_for_game(config.players, true)
+            }
             Some(_) => return Err("unknown card preset".into()),
             None => match input.get("card_set") {
                 Some(value) => serde_json::from_value(value.clone()).map_err(|e| e.to_string())?,
@@ -2040,19 +2060,14 @@ fn web_draft_pool(
                 format!("fixture-clockwise-v2-{}", mode.id()),
             )
         }
-        "verified_basic" => {
-            // The implemented card pool the project already labels
-            // "verified basic". Official card-by-card review is tracked by
-            // #115/#139 and is not asserted here. The draft supply check
-            // still gates the mode, so a mode needing more cards than exist
-            // is rejected rather than padded with unverified cards.
-            let set = crate::cards::verified_basic_card_set(players)?;
+        "implemented" | "verified_basic" => {
+            let set = crate::cards::card_set_for_game(players, true);
             let pool = pool_from_card_set(&set);
             (
                 set,
                 pool,
-                format!("verified-basic-{players}p-v1"),
-                format!("verified-basic-clockwise-v2-{}", mode.id()),
+                format!("implemented-{players}p-v1"),
+                format!("implemented-clockwise-v1-{}", mode.id()),
             )
         }
         other => return Err(format!("unknown draft pool kind: {other}")),
@@ -3110,35 +3125,28 @@ mod tests {
     }
 
     #[test]
-    fn draft_web_separates_fixture_and_verified_pools() {
+    fn web_deals_and_drafts_use_the_same_pool() {
         let mut session = Session::new(Config::default()).unwrap();
-        // 10-7 stays blocked for the implemented pool instead of being padded.
-        // The pool grew past 2 x 10 occupations (21 with PR #472), so the
-        // probe uses 4 players (40 needed per kind, 21 implemented) where the
-        // supply gap still exists.
-        assert!(session
-            .start_draft(&json!({
-                "mode":"draft_10_7_simultaneous","players":4,"seed":1,
-                "direction_occupation":"right","direction_minor":"right",
-                "pool":"verified_basic"
-            }))
-            .is_err());
-        session
-            .start_draft(&json!({
-                "mode":"draft_7_7","players":2,"seed":1,
-                "direction_occupation":"right","direction_minor":"right",
-                "occupation_phase_first":true,"pool":"verified_basic"
-            }))
-            .unwrap();
-        assert_eq!(session.draft_view().unwrap()["pool_kind"], "verified_basic");
-        session
-            .start_draft(&json!({
-                "mode":"draft_7_7","players":2,"seed":1,
-                "direction_occupation":"right","direction_minor":"right",
-                "occupation_phase_first":true
-            }))
-            .unwrap();
-        assert_eq!(session.draft_view().unwrap()["pool_kind"], "test_fixture");
+        for players in 2..=4 {
+            session.reset(&json!({"players":players})).unwrap();
+            assert!(!session.game.card_set.enabled());
+            session
+                .reset(&json!({"players":players,"preset":"implemented"}))
+                .unwrap();
+            let expected = session.game.card_set.content_hash();
+            assert!(session.game.card_set.definition("A040").is_some());
+            for mode in ["draft_7_7", "draft_10_7_simultaneous"] {
+                session
+                    .start_draft(&json!({"players":players,"mode":mode,
+                    "direction_occupation":"right","direction_minor":"right",
+                    "occupation_phase_first":true}))
+                    .unwrap();
+                assert_eq!(
+                    session.draft.as_ref().unwrap().card_set.content_hash(),
+                    expected
+                );
+            }
+        }
     }
 
     #[test]

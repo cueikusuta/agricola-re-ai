@@ -457,3 +457,22 @@ fn e102_buys_one_good_for_family_food_or_nothing() {
     );
     assert_eq!(game.public.players[0].supply.wood, 0);
 }
+
+#[test]
+fn e102_keeps_food_when_the_round_start_purchase_cannot_credit_wood() {
+    let mut game = game_2p(42);
+    own(&mut game, 0, "E102");
+    game.public.players[0].supply.food = 2;
+    game.public.players[0].supply.wood = u32::MAX;
+
+    game.start_round()
+        .expect("an impossible purchase does not interrupt the next round");
+    assert_eq!(game.public.round, 2);
+    assert_eq!(game.public.players[0].supply.food, 2, "no good was bought");
+    assert_eq!(game.public.players[0].supply.wood, u32::MAX);
+
+    game.public.players[0].supply.wood = u32::MAX - 1;
+    game.start_round().expect("next round");
+    assert_eq!(game.public.players[0].supply.food, 0);
+    assert_eq!(game.public.players[0].supply.wood, u32::MAX);
+}
