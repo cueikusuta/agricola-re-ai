@@ -4046,7 +4046,6 @@ impl CardSet {
                         | CardEffect::AfterReedBankExchangeReedForVegetable
                         | CardEffect::BeforeFinalHarvestCollectAllBoardGoods
                         | CardEffect::AfterGrainUtilizationPlaceFoodForBonusPoint
-                        | CardEffect::AfterWorkerChoiceGain { .. }
                         | CardEffect::AfterWorkPhaseGainIfFarmyardPlaced { .. }
                         | CardEffect::AfterWorkPhaseGainIfOwnerOnSpaceAndOtherUnoccupied {
                             ..

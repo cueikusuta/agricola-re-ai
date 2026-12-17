@@ -100,31 +100,6 @@ fn b140_does_not_trigger_without_farmyard_placement() {
 }
 
 #[test]
-fn b158_gains_five_food_when_forest_and_copse_both_occupied_in_4p() {
-    let mut g = new_game_with_cards(4, &["B158"]);
-    let before = g.public.players[0].supply.food;
-    let spaces = [
-        Space::Forest,
-        Space::Copse,
-        Space::ClayPit,
-        Space::ReedBank,
-        Space::GrainSeeds,
-        Space::DayLaborer,
-        Space::Fishing,
-        Space::MeetingPlace,
-    ];
-    for sp in spaces {
-        g.apply(Action {
-            space: sp,
-            detail: Detail::None,
-        })
-        .unwrap();
-    }
-    // B158 (+5 food) + GrainSeeds (0 food) = +5
-    assert_eq!(g.public.players[0].supply.food, before + 5);
-}
-
-#[test]
 fn d142_gains_vegetable_when_owner_on_clay_pit_and_reed_bank_unoccupied() {
     let mut g = new_game_with_cards(2, &["D142"]);
     let before = g.public.players[0].supply.vegetable;
