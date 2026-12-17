@@ -484,6 +484,24 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E099 無関心な親 (Uncaring Parents): occupation, no cost, 0 printed
+        // points. At the end of each harvest, if you live in a stone house,
+        // gain 1 bonus point (agricola.cloudfree.jp ?p=2654 and the English
+        // card list; every harvest, permanent). Same harvest-tail trigger
+        // site (EventKind::AfterHarvestComplete) as A145 綱作り / C066
+        // 永遠のライ麦畑.
+        CardDefinition {
+            use_limit: None,
+            id: "E099".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterHarvestGainPointsIfHouse {
+                house: House::Stone,
+                points: 1,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // E135 ピクルス作り (Pickler): occupation, no cost, 0 printed points.
         // On play: gain wood by the number of complete rounds remaining
         // (rounds not yet started): 1+ -> 1 wood, 3+ -> 2 wood, 6+ -> 3 wood,

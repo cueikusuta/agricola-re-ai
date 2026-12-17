@@ -1246,6 +1246,12 @@ fn card_priority(
                                 | CardEffect::AfterHarvestGainIfAtLeast { good, amount, .. } => {
                                     card_good_value(*good) * i64::from(*amount) * horizon
                                 }
+                                // E099 無関心な親: conditional on the stone
+                                // house; same optimistic half-weight as the
+                                // sibling house/work-phase-gated point arms.
+                                CardEffect::AfterHarvestGainPointsIfHouse { points, .. } => {
+                                    i64::from(*points) * 6 * horizon / 2
+                                }
                                 // C066: the conditional choice grants the primary or the
                                 // upgrade gain; value the better of the two at the same
                                 // optimistic discount as the sibling after-harvest arms.

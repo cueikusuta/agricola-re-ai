@@ -958,6 +958,9 @@ pub(super) fn resolve_effect(
             gain,
             amount,
         } => handle_after_harvest_gain_if_at_least(ctx, player, good, *threshold, gain, *amount)?,
+        CardEffect::AfterHarvestGainPointsIfHouse { house, points } => {
+            handle_after_harvest_gain_points_if_house(ctx, house, *points)?
+        }
         CardEffect::AfterHarvestChooseGainIfAtLeast {
             good,
             threshold,

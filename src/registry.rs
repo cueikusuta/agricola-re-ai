@@ -547,6 +547,9 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterHarvestChooseGainIfAtLeast { .. } => {
                     EventKind::AfterHarvestComplete
                 }
+                crate::cards::CardEffect::AfterHarvestGainPointsIfHouse { .. } => {
+                    EventKind::AfterHarvestComplete
+                }
                 crate::cards::CardEffect::HarvestFieldOptionalExchange { .. } => EventKind::Harvest,
                 crate::cards::CardEffect::AfterClayConstructionGain { .. }
                 | crate::cards::CardEffect::AfterRoomBuildGain { .. } => {
@@ -1085,6 +1088,12 @@ impl CardRegistryBuilder {
                             upgrade_amount,
                             ..
                         } => (*amount).max(*upgrade_amount),
+                        // E099: bonus points are not a supply resource; the
+                        // printed 1 point still participates in the sanity cap.
+                        crate::cards::CardEffect::AfterHarvestGainPointsIfHouse {
+                            points,
+                            ..
+                        } => *points,
                         crate::cards::CardEffect::HarvestFieldOptionalExchange {
                             gain_amount,
                             ..
