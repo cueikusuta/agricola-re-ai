@@ -401,6 +401,9 @@ pub(super) fn handle_on_play_gain_per_count(
             crate::cards::major_improvements_bottom_row(ctx.player) as u32
         }
         crate::cards::CountKind::SownFields => crate::cards::sown_field_count(ctx.player) as u32,
+        crate::cards::CountKind::GrowingCropFields(crop) => {
+            crate::cards::growing_crop_field_count(ctx.player, *crop)
+        }
     };
     let bonus = count
         .checked_mul(amount)
