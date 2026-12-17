@@ -624,6 +624,13 @@ impl DetailPolicy for SimpleDetails {
                         rooms: vec![cell],
                         stables: vec![],
                     }
+                } else if let Some(rooms) =
+                    crate::engine::affordable_room_bundle(p, 0, Some(obs.public.round))
+                {
+                    Detail::Build {
+                        rooms,
+                        stables: vec![],
+                    }
                 } else if p.supply.wood >= 2
                     || (p.supply.clay >= 1 && p.played_cards.iter().any(|id| id == "C056"))
                 {
@@ -891,6 +898,9 @@ fn card_priority(
                                 | CardEffect::Prerequisite { .. }
                                 | CardEffect::AdditionalPlayCostInRounds { .. } | CardEffect::PlayCostPerFamilyMember { .. }
                                 | CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
+                                | CardEffect::AfterImprovementGainAnimalIfMajor { .. }
+                                // This static estimate does not predict whether a player bakes.
+                                | CardEffect::AfterBakeBreadGainIfAnimal { .. }
                                 // t_45273004: conditional before/after-worker
                                 // gains are not simulated by the projection
                                 // (the round-card condition needs game state
@@ -920,6 +930,10 @@ fn card_priority(
                     // Bounded heuristic: one animal worth ~4 points per
                     // remaining round (scoring + breeding value).
                     horizon * 4
+                }
+                CardEffect::AfterWorkerGainBundle { spaces, goods } => {
+                    goods.iter().map(|(good, amount)| card_good_value(*good) * i64::from(*amount))
+                        .sum::<i64>() * (spaces.len() as i64) * horizon
                 }
                 CardEffect::AfterWorkerGain { good, amount, .. }
                 | CardEffect::StartRoundGain { good, amount, .. }

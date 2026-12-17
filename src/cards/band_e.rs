@@ -18,6 +18,24 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
     vec![
         CardDefinition {
             use_limit: None,
+            id: "E165".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGainAnimal {
+                    animal: Animal::Boar,
+                    amount: 1,
+                },
+                CardEffect::AfterImprovementGainAnimalIfMajor {
+                    animal: Animal::Boar,
+                    amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
             id: "E049".into(),
             kind: CardKind::MinorImprovement,
             cost: vec![(Good::Stone, 1)],
@@ -26,6 +44,26 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
                 good: Good::Food,
                 amount: 1,
             }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E057 Cheese Fondue: once per actual bake, add 1 food for
+        // each of the two listed species kept by the owner.
+        CardDefinition {
+            use_limit: None,
+            id: "E057".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Clay, 1)],
+            points: 1,
+            effects: vec![
+                CardEffect::AfterBakeBreadGainIfAnimal {
+                    animal: Animal::Sheep,
+                    amount: 1,
+                },
+                CardEffect::AfterBakeBreadGainIfAnimal {
+                    animal: Animal::Cattle,
+                    amount: 1,
+                },
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // E046 睡蓮の池 (Water Lily Pond): place 1 food on each of the next 2 round spaces.

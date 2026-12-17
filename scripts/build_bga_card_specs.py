@@ -3863,18 +3863,19 @@ CARDS = {
         ],
     },
     "A014": {
+        "implementation_status": "in_progress",
         "post": "played_area",
         "effects": [
-            effect("after_room_construction",
+            effect("passive",
                    [discount_cost(good="reed", amount=2, scope="room_building"),
                     discount_cost(good=table("house", {"wood": "wood", "clay": "clay",
                                                        "stone": "stone"}),
                                   amount=table("house", {"wood": 2, "clay": 3, "stone": 4}),
                                   scope="room_building")],
                    cond=[cond("rooms_built_at_once_at_least", n=2)],
-                   freq="every_use", dur="permanent"),
+                   freq="every_use", dur="permanent", snap="before_event"),
         ],
-        "notes": "Building at least 2 rooms at once: 2 reed and 2 wood/3 clay/4 stone cheaper.",
+        "notes": "Reduce the total payment before building at least two rooms together: two reed and, according to the house material, two wood, three clay, or four stone. Once per action, not a rebate.",
         "tests": [
             case("A014-normal", {"rooms_built": 2, "house": "wood"}, {"build_rooms": 2},
                  {"reed_discount": 2, "wood_discount": 2}),

@@ -1,5 +1,7 @@
 //! Transactional rule application. Detail policies live outside this module.
 mod construction;
+pub(crate) use construction::{affordable_room_bundle, build_room_bundle};
+
 use construction::*;
 pub(crate) use construction::{
     build_free_stable, build_room_with_payment, build_room_with_reed_discount,
@@ -22,6 +24,7 @@ mod baking;
 pub(crate) use baking::bake_bread_max;
 use baking::*;
 mod animals;
+pub(crate) use animals::cook_value as animal_cooking_food;
 pub use animals::place_animals;
 pub(crate) use animals::rearrange_animals;
 use animals::*;
@@ -840,6 +843,7 @@ pub(crate) enum PostWorkMode<'a> {
 #[derive(Clone, Copy)]
 enum WorkResolution {
     Live { allow_pause: bool },
+    LiveWebRoundBoundary,
     ReplayPaused { offer_trigger_order: bool },
     ReplayComplete,
 }
@@ -2022,7 +2026,10 @@ impl Game {
             }
             match s {
                 Space::Farmland => available_field(me),
-                Space::FarmExpansion => can_build(me),
+                Space::FarmExpansion => {
+                    can_build(me)
+                        || affordable_room_bundle(me, 0, Some(self.public.round)).is_some()
+                }
                 Space::Fencing => can_fence(me),
                 Space::GrainUtilization => {
                     let payer = round_space_payer(s);
@@ -2524,6 +2531,22 @@ impl Game {
             .map(|_| ())
     }
 
+    /// Web retains owner E102 offers at the new round without switching
+    /// unrelated post-work decisions to a different execution mode.
+    pub(crate) fn apply_web_round_boundary(
+        &mut self,
+        action: Action,
+        policy: &dyn HarvestDetailPolicy,
+    ) -> Result<Transition> {
+        self.apply_work_with_pause_options(
+            action.canonical_market_detail(),
+            None,
+            None,
+            policy,
+            WorkResolution::LiveWebRoundBoundary,
+        )
+    }
+
     /// Read-only, transactional validation using the exact same engine path as
     /// `apply`. Human input and AI selections share this validator; it never
     /// modifies `self` and rejects illegal details before any state change.
@@ -2845,7 +2868,7 @@ impl Game {
             WorkResolution::ReplayPaused {
                 offer_trigger_order,
             } => (true, offer_trigger_order),
-            WorkResolution::ReplayComplete => (false, false),
+            WorkResolution::LiveWebRoundBoundary | WorkResolution::ReplayComplete => (false, false),
         };
         let player = self.public.active_player;
         if !self.available_spaces().contains(&action.space)
@@ -3132,6 +3155,11 @@ impl Game {
                 let Transition::Paused(ref pending) = current else {
                     return Ok(current);
                 };
+                if matches!(resolution, WorkResolution::LiveWebRoundBoundary)
+                    && crate::round_boundary::acquirer_offer(pending).is_some()
+                {
+                    return Ok(current);
+                }
                 let Some(default) = pending.headless_default_resolution() else {
                     *self = original;
                     return Err("round-start decision requires a player choice".into());
@@ -5631,16 +5659,28 @@ impl Game {
                     if rooms.is_empty() && stables.is_empty() {
                         return Err("build at least one item".into());
                     }
-                    for &i in rooms {
-                        if wood_sites.contains(&i) {
-                            build_room_paid_at_round(
-                                p,
-                                i,
-                                Some(&self.card_set),
-                                Some(self.public.round),
-                            )?;
-                        } else {
-                            build_room_paid_at_round(p, i, None, Some(self.public.round))?;
+                    if rooms.len() >= 2 && p.played_cards.iter().any(|id| id == "A014") {
+                        build_room_bundle(
+                            p,
+                            rooms,
+                            wood_sites,
+                            0,
+                            Some(&self.card_set),
+                            Some(self.public.round),
+                            true,
+                        )?;
+                    } else {
+                        for &i in rooms {
+                            if wood_sites.contains(&i) {
+                                build_room_paid_at_round(
+                                    p,
+                                    i,
+                                    Some(&self.card_set),
+                                    Some(self.public.round),
+                                )?;
+                            } else {
+                                build_room_paid_at_round(p, i, None, Some(self.public.round))?;
+                            }
                         }
                     }
                     let has_c056 = p.played_cards.iter().any(|id| id == "C056");
@@ -6616,6 +6656,10 @@ impl Game {
                 }
                 self.public.improvement_market.remove(market_pos);
                 self.public.players[id].improvements.push(imp);
+                grant_animals_after_major_improvement(
+                    &mut self.public.players[id],
+                    &self.card_set.definitions,
+                )?;
                 if imp == Improvement::Well {
                     for delta in 1..=5u8 {
                         let target = self.public.round + delta;
@@ -7351,6 +7395,47 @@ fn buy_improvement_on_space(
         bake_allocated(p, plan)?;
     } else {
         bake_bread(p, instant_bake)?;
+    }
+    grant_animals_after_major_improvement(p, card_defs)
+}
+
+pub(crate) fn animal_plan_with_cooked_overflow(
+    player: &Player,
+    animal: Animal,
+    amount: u32,
+) -> AnimalPlan {
+    let mut plan = crate::card_events::auto_animal_plan(player, animal, amount);
+    // Preserve housed animals; cook only overflow that would be discarded.
+    if plan.discard > 0 && cook_value(player, animal).is_some() {
+        plan.cook = std::mem::take(&mut plan.discard);
+    }
+    plan
+}
+
+pub(crate) fn grant_animals_after_major_improvement(
+    player: &mut Player,
+    definitions: &[crate::cards::CardDefinition],
+) -> Result<()> {
+    for id in player.played_cards.clone() {
+        let Some(card) = definitions.iter().find(|card| card.id == id) else {
+            continue;
+        };
+        for effect in &card.effects {
+            let crate::cards::CardEffect::AfterImprovementGainAnimalIfMajor { animal, amount } =
+                *effect
+            else {
+                continue;
+            };
+            let before = player.animal_count(animal);
+            let plan = animal_plan_with_cooked_overflow(player, animal, amount);
+            place_animals(player, &plan, amount, definitions)?;
+            if player.animal_count(animal) > before {
+                crate::card_events::award_animal_acquisition_bonuses_with_definitions(
+                    definitions,
+                    player,
+                )?;
+            }
+        }
     }
     Ok(())
 }

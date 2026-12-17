@@ -139,6 +139,18 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A014 大工の金槌: discount the combined price when one action builds two rooms or more.
+        CardDefinition {
+            use_limit: None,
+            id: "A014".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![CardEffect::Passive {
+                rule: PassiveRule::CarpentersHammer,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A016 踏み粘土 (Rammed Clay): no cost, 0 points; on play gain 1 clay,
         // and when building fences clay may be paid instead of wood (1-for-1,
         // mixed wood+clay permitted). Spec: data/bga-card-specs/A016.json.

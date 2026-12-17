@@ -1374,7 +1374,11 @@ pub(super) fn handle_after_worker_space_build_rooms(
     }
 
     let valid_sites = crate::engine::room_build_candidates(ctx.player);
-    let default_sites = crate::engine::default_room_build_sites(ctx.player, reed_discount_per_room);
+    let default_sites = crate::engine::default_room_build_sites(
+        ctx.player,
+        reed_discount_per_room,
+        Some(ctx.round),
+    );
     if default_sites.is_empty()
         && !crate::engine::can_pay_room_with_wood(ctx.player, reed_discount_per_room, ctx.card_set)
     {
