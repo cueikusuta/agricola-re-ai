@@ -211,12 +211,11 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             "D066",
             CardKind::MinorImprovement,
             vec![],
-            vec![CardEffect::BeforeBakeBreadOptionalExchange {
-                give: Good::Clay,
-                give_amount: 1,
-                receive: Good::Grain,
-                receive_amount: 1,
-                bonus_points: 0,
+            vec![CardEffect::BeforeBakeOptionalExchange {
+                pay_good: Good::Clay,
+                pay_amount: 1,
+                gain_good: Good::Grain,
+                gain_amount: 1,
             }],
         ),
         // D019 粉砕鋤 (Crusher Plow): MinorImprovement, cost 2 Wood, prereq 1 Occupation, 0 VP.
@@ -1287,6 +1286,20 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             ],
             post_play: super::PostPlayDestination::PlayedArea,
         },
+        // D001 ジグザグ鍬 (Zigzag Plow): cost wood1, prereq 3 fields in an L-shape;
+        // optionally plow 1 empty cell completing a 4-field S/Z zigzag. Pass left.
+        card(
+            "D001",
+            CardKind::MinorImprovement,
+            vec![(Good::Wood, 1)],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::HasLShapedFields(3),
+                },
+                CardEffect::OnPlayPlowZigzagField,
+                CardEffect::PostPlayPassLeft,
+            ],
+        ),
     ]
 }
 
