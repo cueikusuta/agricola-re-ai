@@ -1878,6 +1878,50 @@ pub fn dispatch_start_round_with_accumulations(
     Ok(Transition::Completed)
 }
 
+/// Award the other seats' mandatory gains once when the actor actually
+/// changed house material, before the actor's pending renovation benefits.
+pub(crate) fn dispatch_other_player_renovation(
+    card_set: &CardSet,
+    actor: usize,
+    previous: &Player,
+    players: &mut [Player],
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+) -> Result<(), String> {
+    if previous.house == players[actor].house {
+        return Ok(());
+    }
+    for (seat, owner) in players.iter_mut().enumerate() {
+        if seat == actor {
+            continue;
+        }
+        for id in &owner.played_cards {
+            let Some(card) = card_set.definition(id) else {
+                continue;
+            };
+            for effect in &card.effects {
+                if let CardEffect::AfterOtherPlayerRenovationGain { good, amount } = *effect {
+                    let supply = owner
+                        .supply
+                        .get(good)
+                        .checked_add(amount)
+                        .ok_or("resource overflow")?;
+                    consume_budget(event_budget)?;
+                    check_card_use(
+                        card_uses,
+                        id,
+                        EventKind::ClayConstruction,
+                        card_use_limits.get(id).copied().unwrap_or(u32::MAX),
+                    )?;
+                    owner.supply.set(good, supply);
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 // Dispatch AfterClayConstruction phase when a major improvement is purchased.
 // If `allow_choose_trigger_order_pause` is true, enables ChooseTriggerOrder pause
 // for post-work chain integration (Issue #270).
@@ -1942,6 +1986,15 @@ pub fn dispatch_after_clay_construction_with_accumulations(
     pending: &mut Option<PendingDecision>,
     allow_choose_trigger_order_pause: bool,
 ) -> Result<Transition, String> {
+    dispatch_other_player_renovation(
+        card_set,
+        player,
+        previous,
+        players,
+        event_budget,
+        card_uses,
+        card_use_limits,
+    )?;
     // Clone players for all_players parameter to avoid borrow checker issues
     let all_players = players.to_vec();
     let mut ctx = DispatchContext {
