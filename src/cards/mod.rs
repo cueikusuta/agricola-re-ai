@@ -3537,6 +3537,14 @@ pub enum CardRequirement {
     PastureCountAtLeastCompletedRounds,
     /// C052 猟師の帽子: player must own a cooking improvement (Fireplace or Cooking Hearth).
     HasCookingImprovement,
+    /// A030 パン焼き天板 (Baking Sheet): `grain_field_count = 0` — the owner
+    /// must have exactly `number` fields planted with `crop` (`0` grain fields).
+    /// Appended at the enum tail so existing variants' serialized representation
+    /// is unaffected.
+    ExactCropFields {
+        crop: Crop,
+        number: u8,
+    },
 }
 
 /// How a card-triggered `operation: renovate` pays for the renovation.
@@ -5547,6 +5555,22 @@ fn prerequisites_met_in_context(
                 .all(|cell| !matches!(cell.tile, Tile::Empty) || cell.stable),
             CardRequirement::HasCookingImprovement => {
                 crate::vocab_ext_ops::has_cooking_improvement(player)
+            }
+            CardRequirement::ExactCropFields { crop, number } => {
+                player
+                    .farm
+                    .iter()
+                    .filter(|cell| {
+                        matches!(
+                            cell.tile,
+                            Tile::Field {
+                                crop: Some(found),
+                                ..
+                            } if found == *crop
+                        )
+                    })
+                    .count()
+                    == usize::from(*number)
             }
         }
     })
