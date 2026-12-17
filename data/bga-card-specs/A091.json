@@ -46,7 +46,8 @@
           "params": {
             "spaces": [
               "forest",
-              "copse"
+              "copse",
+              "grove"
             ]
           }
         }
@@ -90,7 +91,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Use a wood accumulation space, then optionally pay 3 food to plow 1 field."
   }
 }
