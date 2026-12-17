@@ -1635,6 +1635,14 @@ pub(super) fn handle_plow_field(
             return Ok(EffectResult::Resolved);
         }
     }
+    // B090-style gate: the trigger space must already have been used this
+    // round (e.g. Grain Seeds occupied) for the extra plow to be offered.
+    let required_space_used = match plow_trigger {
+        crate::cards::PlowFieldTrigger::AfterWorkerSpacesIfUsed { required_space, .. } => {
+            trigger.used_spaces.contains(required_space)
+        }
+        _ => true,
+    };
     match plow_trigger {
         crate::cards::PlowFieldTrigger::OnPlay => {
             if trigger.site != EventKind::CardPlayed {
@@ -1656,8 +1664,9 @@ pub(super) fn handle_plow_field(
             let _placed = crate::engine::auto_plow_fields(ctx.player, amount, true, false)?;
             Ok(EffectResult::Resolved)
         }
-        crate::cards::PlowFieldTrigger::AfterWorkerSpaces { spaces } => {
-            if trigger.site != EventKind::WorkerPlaced {
+        crate::cards::PlowFieldTrigger::AfterWorkerSpaces { spaces }
+        | crate::cards::PlowFieldTrigger::AfterWorkerSpacesIfUsed { spaces, .. } => {
+            if !required_space_used || trigger.site != EventKind::WorkerPlaced {
                 return Ok(EffectResult::Resolved);
             }
             let Some(space) = trigger.space else {
