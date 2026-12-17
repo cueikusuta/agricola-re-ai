@@ -244,6 +244,37 @@ fn b021_empty_food_trigger_at_family_cap_resolves_without_an_error() {
     );
 }
 
+/// The one-time empty-trigger latch lives in the ledger under the synthetic
+/// key `B021_empty_fired` (no `Good` variant exists for a fired flag), and
+/// `Game::validate` judges it by its base card
+/// ([`crate::model::synthetic_accumulation_base_card`]) — the m7 seeded
+/// benchmark surfaced the two mechanisms' mismatch when B021's pot emptied
+/// during GrainUtilization.
+#[test]
+fn b021_empty_trigger_latch_key_resolves_to_its_played_base_card() {
+    let mut c = counter_ctx(&[]);
+    c.players[0].supply.grain = 4;
+    play_card(&mut c, "B021");
+    for _ in 0..4 {
+        worker_action(&mut c, Space::GrainUtilization, None, 5);
+    }
+    assert_eq!(counter_of(&c, "B021", Good::Food), 0);
+    assert_eq!(
+        counter_of(&c, "B021_empty_fired", Good::Food),
+        1,
+        "the one-time latch is recorded in the ledger"
+    );
+    assert_eq!(
+        crate::model::synthetic_accumulation_base_card("B021_empty_fired"),
+        "B021",
+        "the latch key must validate as its played base card"
+    );
+    assert!(
+        c.players[0].played_cards.iter().any(|id| id == "B021"),
+        "the base card is in play while the latch stands"
+    );
+}
+
 /// C148 泥だらけの入居者: the four clay on the card are forced-exchanged for
 /// one boar kept on the card (the clay counter drops to zero).
 #[test]
