@@ -658,6 +658,29 @@ pub(super) fn resolve_effect(
             *amount,
             trigger_data,
         )?,
+        // B067's mandatory gain is applied directly by
+        // `apply_before_bake_gains` on the engine path (the generic
+        // dispatcher has no accumulation-owner snapshot here), so resolving
+        // it as a no-op keeps direct dispatch harmless. D066's PR-shaped
+        // exchange goes through the shared bake-bread exchange handler so
+        // `dispatch_before_bake_bread` surfaces the same decision shape as
+        // the main `BeforeBakeBreadOptionalExchange` variant.
+        CardEffect::BeforeBakeGainPerAccumulationWorker { .. } => EffectResult::Resolved,
+        CardEffect::BeforeBakeOptionalExchange {
+            pay_good,
+            pay_amount,
+            gain_good,
+            gain_amount,
+        } => handle_bake_bread_optional_exchange(
+            ctx,
+            card_id,
+            pay_good,
+            *pay_amount,
+            gain_good,
+            *gain_amount,
+            0,
+            trigger_data,
+        )?,
         CardEffect::AfterSowGain { good, amount } => {
             handle_after_sow_gain(ctx, player, good, *amount, trigger_data)?
         }
@@ -1175,6 +1198,40 @@ pub(super) fn resolve_effect(
         // On-play effects handled by apply_on_play_effects in the play path
         // for the legacy API; here the Before-phase scan resolves them for
         // the production path.
+        CardEffect::OnPlayRebuildPasturesWithFreeFences { free_fences } => {
+            crate::pass_left_special_ops::apply_c001_overhaul_auto(
+                ctx.player,
+                usize::from(*free_fences),
+            )?;
+            EffectResult::Resolved
+        }
+        CardEffect::OnPlayAddGoodToSingleRemainingFields => {
+            crate::pass_left_special_ops::apply_c008_plant_fertilizer(ctx.player);
+            EffectResult::Resolved
+        }
+        CardEffect::OnPlayPlowZigzagField => {
+            crate::pass_left_special_ops::apply_d001_zigzag_plow(ctx.player);
+            EffectResult::Resolved
+        }
+        CardEffect::OnPlayReturnWorkerFromSpace { .. } => {
+            // Engine play arm executes worker return against PublicState.used_by_player.
+            EffectResult::Resolved
+        }
+        CardEffect::OnPlayDiscardGrainFieldForWood { wood_per_grain } => {
+            crate::pass_left_special_ops::apply_e004_lightning_strike(ctx.player, *wood_per_grain)?;
+            EffectResult::Resolved
+        }
+        CardEffect::OnPlayTakeDistinctBuildingResourcesFromAccumulations { count } => {
+            if let Some(acc) = ctx.accumulations.as_deref_mut() {
+                crate::pass_left_special_ops::apply_e005_night_loot_auto(
+                    ctx.player,
+                    acc,
+                    player_count,
+                    usize::from(*count),
+                )?;
+            }
+            EffectResult::Resolved
+        }
         CardEffect::OnPlayAddStoneToEmptyFields { good: _, amount } => {
             handle_on_play_add_stone_to_empty_fields(ctx, player, *amount)?
         }

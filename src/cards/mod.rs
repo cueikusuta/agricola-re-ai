@@ -184,6 +184,32 @@ pub enum CardEffect {
     OnPlayChoiceGain {
         options: Vec<ChoiceGainOption>,
     },
+    /// C001 オーバーホール (Overhaul): raze all fences, add up to `free_fences`
+    /// free fences (max 15 total), and rebuild pastures while preserving animals.
+    OnPlayRebuildPasturesWithFreeFences {
+        free_fences: u8,
+    },
+    /// C008 植物性肥料 (Plant Fertilizer): add 1 good of the same type to each
+    /// sown field with exactly 1 good remaining.
+    OnPlayAddGoodToSingleRemainingFields,
+    /// D001 ジグザグ鍬 (Zigzag Plow): optionally plow 1 empty farmyard cell
+    /// that completes a 4-field S/Z zigzag tetromino.
+    OnPlayPlowZigzagField,
+    /// E003 脱穀棒 (Flail): return the owner's worker from `space` back home
+    /// so it can be placed again this round.
+    OnPlayReturnWorkerFromSpace {
+        space: Space,
+    },
+    /// E004 落雷 (Lightning Strike): discard all grain from one sown grain field
+    /// and gain `wood_per_grain` wood per discarded grain.
+    OnPlayDiscardGrainFieldForWood {
+        wood_per_grain: u32,
+    },
+    /// E005 夜の戦利品 (Night Loot): take 1 each of `count` distinct building
+    /// resources from accumulation spaces with stock >= 1.
+    OnPlayTakeDistinctBuildingResourcesFromAccumulations {
+        count: u8,
+    },
     /// C006 石取り作業 (Stone Clearing): on play, place `amount` of `good`
     /// (stone) on each of the owner's empty fields. Fields count as cultivated
     /// until the stones are harvested at the next field phase.
@@ -934,6 +960,22 @@ pub enum CardEffect {
     /// A065 ペレット種子: after an unconditional sow action, gain `amount` of `good`.
     /// Fired from the after-worker scan when the action space is a sow space and
     /// the action detail confirms a sow occurred (not bake-only).
+    /// `trigger: before_bake_bread`: immediately before the owner executes a
+    /// Bake Bread action, grant `amount` of `good` for each of the owner's
+    /// family members currently occupying an accumulation space (e.g. B067 手押し台車).
+    BeforeBakeGainPerAccumulationWorker {
+        good: Good,
+        amount: u32,
+    },
+    /// `trigger: before_bake_bread`: immediately before the owner executes a
+    /// Bake Bread action, optionally exchange `pay_amount` of `pay_good` for
+    /// `gain_amount` of `gain_good` (e.g. D066 陶磁器).
+    BeforeBakeOptionalExchange {
+        pay_good: Good,
+        pay_amount: u32,
+        gain_good: Good,
+        gain_amount: u32,
+    },
     AfterSowGain {
         good: Good,
         amount: u32,
@@ -2597,6 +2639,20 @@ impl CardEffect {
             CardEffect::AfterAnyWorkerGain { .. } => "after_any_worker_gain",
             CardEffect::AfterAnyWorkerPigMarketGain { .. } => "after_any_worker_pig_market_gain",
             CardEffect::OnPlayChoiceGain { .. } => "on_play_choice_gain",
+            CardEffect::OnPlayRebuildPasturesWithFreeFences { .. } => {
+                "on_play_rebuild_pastures_with_free_fences"
+            }
+            CardEffect::OnPlayAddGoodToSingleRemainingFields => {
+                "on_play_add_good_to_single_remaining_fields"
+            }
+            CardEffect::OnPlayPlowZigzagField => "on_play_plow_zigzag_field",
+            CardEffect::OnPlayReturnWorkerFromSpace { .. } => "on_play_return_worker_from_space",
+            CardEffect::OnPlayDiscardGrainFieldForWood { .. } => {
+                "on_play_discard_grain_field_for_wood"
+            }
+            CardEffect::OnPlayTakeDistinctBuildingResourcesFromAccumulations { .. } => {
+                "on_play_take_distinct_building_resources_from_accumulations"
+            }
             CardEffect::OnPlayAddStoneToEmptyFields { .. } => "on_play_add_stone_to_empty_fields",
             CardEffect::PostPlayPassLeft => "post_play_pass_left",
             CardEffect::OnPlayPayAlternativeCost { .. } => "on_play_pay_alternative_cost",
@@ -2755,6 +2811,10 @@ impl CardEffect {
             CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => {
                 "after_animal_acquisition_bonus_points"
             }
+            CardEffect::BeforeBakeGainPerAccumulationWorker { .. } => {
+                "before_bake_gain_per_accumulation_worker"
+            }
+            CardEffect::BeforeBakeOptionalExchange { .. } => "before_bake_optional_exchange",
             CardEffect::AfterSowGain { .. } => "after_sow_gain",
             CardEffect::AfterSowGainPerDistinctCrop { .. } => "after_sow_gain_per_distinct_crop",
             CardEffect::AfterSowGainPerDistinctCropIncludingGrants { .. } => {
@@ -3570,6 +3630,12 @@ pub enum CardRequirement {
     /// E001 簡易納屋 (Pole Barns): at least `fences` fence segments built on
     /// the farm (2016 Lookout caps a farm at 15, so the printed card asks for
     /// all 15). Read from the player's fence set.
+    /// D001 ジグザグ鍬 (Zigzag Plow): requires at least `n` (3) fields arranged in an L-shape.
+    HasLShapedFields(u8),
+    /// E003 脱穀棒 (Flail): requires the owner to currently have a worker on `space`.
+    WorkerOnSpace(Space),
+    /// E004 落雷 (Lightning Strike): requires at least `min` sown grain fields (remaining >= 1).
+    MinimumGrainFields(u8),
     MinimumFences(u8),
     /// Strict upper bound on a species count ("fewer than N"), the mirror of
     /// [`CardRequirement::MinimumAnimals`] (B154 羊持ち: playable only with
@@ -3611,8 +3677,6 @@ pub enum CardRequirement {
     /// Prerequisite `field_count`: the player must have at least `n` field
     /// tiles on the farm (sown and unsown both count, e.g., D040 Cesspit).
     MinimumFields(u8),
-    /// The player must currently have a person on this public action space.
-    WorkerOnSpace(Space),
     /// Unused farm spaces: neither a tile nor a stable.
     MinimumUnusedFarmSpaces(u8),
     /// B052 成育農場 (Growing Farm): pasture spaces >= completed rounds (round - 1).
@@ -4129,6 +4193,8 @@ impl CardSet {
                         // so it reports the neutral unit like the other
                         // non-resource effects.
                         CardEffect::AfterRenovationBuildStable { .. } => 1,
+                        CardEffect::BeforeBakeGainPerAccumulationWorker { amount, .. } => *amount,
+                        CardEffect::BeforeBakeOptionalExchange { gain_amount, .. } => *gain_amount,
                         CardEffect::AfterHarvestChooseGainIfAtLeast {
                             amount,
                             upgrade_amount,
@@ -4154,7 +4220,19 @@ impl CardSet {
                             base_amount: amount,
                             ..
                         }
+                        | CardEffect::OnPlayDiscardGrainFieldForWood {
+                            wood_per_grain: amount,
+                        }
                         | CardEffect::OnPlayAddStoneToEmptyFields { amount, .. } => *amount,
+                        CardEffect::OnPlayRebuildPasturesWithFreeFences { free_fences } => {
+                            u32::from(*free_fences)
+                        }
+                        CardEffect::OnPlayTakeDistinctBuildingResourcesFromAccumulations {
+                            count,
+                        } => u32::from(*count),
+                        CardEffect::OnPlayAddGoodToSingleRemainingFields
+                        | CardEffect::OnPlayPlowZigzagField
+                        | CardEffect::OnPlayReturnWorkerFromSpace { .. } => 1,
                         // PostPlayPassLeft is a zone move, not a gain: no
                         // amount to bound.
                         CardEffect::PostPlayPassLeft
@@ -5660,6 +5738,12 @@ fn prerequisites_met_in_context(
             }
             CardRequirement::ExactFieldCount(n) => player.fields() == usize::from(*n),
             CardRequirement::MinimumFields(min) => player.fields() >= usize::from(*min),
+            CardRequirement::HasLShapedFields(_) => {
+                crate::pass_left_special_ops::has_l_shaped_three_fields(player)
+            }
+            CardRequirement::MinimumGrainFields(min) => {
+                crate::pass_left_special_ops::sown_grain_field_count(player) >= usize::from(*min)
+            }
             CardRequirement::MinimumUnusedFarmSpaces(min) => {
                 unused_farm_spaces(player) >= usize::from(*min)
             }
@@ -6378,6 +6462,23 @@ pub(crate) fn apply_on_play_effects_at_round(
             } => {
                 crate::engine::auto_plow_fields(player, *fields, *adjacent, *vegetable_only)?;
             }
+            CardEffect::OnPlayRebuildPasturesWithFreeFences { free_fences } => {
+                crate::pass_left_special_ops::apply_c001_overhaul_auto(
+                    player,
+                    usize::from(*free_fences),
+                )?;
+            }
+            CardEffect::OnPlayAddGoodToSingleRemainingFields => {
+                crate::pass_left_special_ops::apply_c008_plant_fertilizer(player);
+            }
+            CardEffect::OnPlayPlowZigzagField => {
+                crate::pass_left_special_ops::apply_d001_zigzag_plow(player);
+            }
+            CardEffect::OnPlayDiscardGrainFieldForWood { wood_per_grain } => {
+                crate::pass_left_special_ops::apply_e004_lightning_strike(player, *wood_per_grain)?;
+            }
+            CardEffect::OnPlayReturnWorkerFromSpace { .. }
+            | CardEffect::OnPlayTakeDistinctBuildingResourcesFromAccumulations { .. } => {}
             CardEffect::OnPlayAddStoneToEmptyFields { good: _, amount } => {
                 for cell in &mut player.farm {
                     if matches!(cell.tile, Tile::Field { crop: None, .. }) {
