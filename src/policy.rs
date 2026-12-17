@@ -885,7 +885,7 @@ fn card_priority(
                                 // exactly by the cards::play projection above.
                                 | CardEffect::OnPlayGainPerMatchingImprovement { .. }
                                 | CardEffect::Prerequisite { .. }
-                                | CardEffect::AdditionalPlayCostInRounds { .. }
+                                | CardEffect::AdditionalPlayCostInRounds { .. } | CardEffect::PlayCostPerFamilyMember { .. }
                                 | CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
                                 // t_45273004: conditional before/after-worker
                                 // gains are not simulated by the projection
@@ -1846,6 +1846,7 @@ fn preferred_card(
     obs: &Observation,
     kind: crate::cards::CardKind,
     fee: u32,
+    after_family_growth: bool,
 ) -> Option<(String, i64)> {
     let payer = crate::engine::placement_payer(
         &obs.card_definitions,
@@ -1861,6 +1862,19 @@ fn preferred_card(
         .iter()
         .filter_map(|id| {
             let card = set.definition(id)?;
+            let mut grown;
+            let player = if after_family_growth
+                && card
+                    .effects
+                    .iter()
+                    .any(|e| matches!(e, crate::cards::CardEffect::PlayCostPerFamilyMember { .. }))
+            {
+                grown = player.clone();
+                grown.family = grown.family.checked_add(1)?;
+                &grown
+            } else {
+                player
+            };
             if card.kind != kind
                 || !crate::cards::can_play_in_context(&set, card, player, play_context, fee)
             {
@@ -1930,7 +1944,7 @@ impl DetailPolicy for CardChoiceDetails {
                 } else {
                     1
                 };
-                let (card_id, _) = preferred_card(obs, CardKind::Occupation, fee)?;
+                let (card_id, _) = preferred_card(obs, CardKind::Occupation, fee, false)?;
                 return Some(Action {
                     space,
                     detail: card_play_detail(obs, card_id, true, fee)?,
@@ -1944,7 +1958,7 @@ impl DetailPolicy for CardChoiceDetails {
                     return Some(action);
                 }
                 if let Some((card_id, priority)) =
-                    preferred_card(obs, CardKind::MinorImprovement, 0)
+                    preferred_card(obs, CardKind::MinorImprovement, 0, false)
                 {
                     if priority >= 12 {
                         return Some(Action {
@@ -1956,7 +1970,7 @@ impl DetailPolicy for CardChoiceDetails {
             }
             Space::MajorImprovement => {
                 if let Some((card_id, priority)) =
-                    preferred_card(obs, CardKind::MinorImprovement, 0)
+                    preferred_card(obs, CardKind::MinorImprovement, 0, false)
                 {
                     if priority >= 12 {
                         return Some(Action {
@@ -1968,7 +1982,7 @@ impl DetailPolicy for CardChoiceDetails {
             }
             Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth => {
                 if let Some((card_id, priority)) =
-                    preferred_card(obs, CardKind::MinorImprovement, 0)
+                    preferred_card(obs, CardKind::MinorImprovement, 0, true)
                 {
                     if priority >= 12 {
                         let detail = match card_play_detail(obs, card_id.clone(), false, 0) {

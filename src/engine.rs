@@ -2453,6 +2453,12 @@ impl Game {
             .count();
         let hand = &self.cards.hands[active];
         let play_context = crate::cards::CardPlayContext::for_seat(&self.public, active);
+        let grown = matches!(
+            space,
+            Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth
+        )
+        .then(|| me.clone())
+        .and_then(|mut p| grow(&mut p, true, self.public.round).ok().map(|()| p));
         let playable = |kind: CardKind, fee: u32| -> Vec<String> {
             hand.iter()
                 .filter(|id| {
@@ -2461,7 +2467,16 @@ impl Game {
                             && crate::cards::can_play_in_context(
                                 &self.card_set,
                                 card,
-                                me,
+                                if card.effects.iter().any(|effect| {
+                                    matches!(
+                                        effect,
+                                        crate::cards::CardEffect::PlayCostPerFamilyMember { .. }
+                                    )
+                                }) {
+                                    grown.as_ref().unwrap_or(me)
+                                } else {
+                                    me
+                                },
                                 play_context,
                                 fee,
                             )

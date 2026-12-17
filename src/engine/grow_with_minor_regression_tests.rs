@@ -1485,3 +1485,48 @@ fn family_growth_no_room_unaffected() {
     assert_eq!(game.public.players[0].family, 3);
     assert_eq!(game.public.players[0].newborns, 1);
 }
+
+#[test]
+fn b036_counts_the_newborn_before_checking_and_charging_its_price() {
+    use crate::cards::card_set_for_game;
+    let mut game = Game::with_cards(Config::default(), card_set_for_game(2, true)).unwrap();
+    for hand in &mut game.cards.hands {
+        hand.retain(|id| id != "B036");
+    }
+    game.cards.undealt.retain(|id| id != "B036");
+    game.cards.hands[0].push("B036".into());
+    game.public.active_player = 0;
+    game.public.revealed.push(RoundCard::FamilyGrowthWithRoom);
+    game.public.players[0].farm[1].tile = Tile::Room;
+    let action = Action {
+        space: Space::FamilyGrowthWithRoom,
+        detail: Detail::GrowWithMinor {
+            card_id: "B036".into(),
+        },
+    };
+    game.public.players[0].supply.clay = 2;
+    game.public.players[0].supply.food = 3;
+    assert!(game
+        .detail_hints(Space::MeetingPlace)
+        .minors
+        .contains(&"B036".into()));
+    assert!(!game
+        .detail_hints(Space::FamilyGrowthWithRoom)
+        .minors
+        .contains(&"B036".into()));
+    assert!(game.apply(action.clone()).is_err());
+    assert_eq!(game.public.players[0].family, 2);
+    assert_eq!(game.public.players[0].supply.clay, 2);
+    assert_eq!(game.public.players[0].supply.food, 3);
+    game.public.players[0].supply.clay = 3;
+    assert!(game
+        .detail_hints(Space::FamilyGrowthWithRoom)
+        .minors
+        .contains(&"B036".into()));
+    game.apply(action).unwrap();
+    let owner = &game.public.players[0];
+    assert_eq!((owner.family, owner.newborns), (3, 1));
+    assert_eq!((owner.supply.clay, owner.supply.food), (0, 0));
+    assert!(owner.played_cards.contains(&"B036".into()));
+    assert_eq!(game.card_set.definition("B036").unwrap().points, 4);
+}

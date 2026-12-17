@@ -616,6 +616,19 @@ class ComparisonTests(unittest.TestCase):
             [{"good": "reed", "amount": 2}, {"good": "wood", "amount": 1}],
         )
 
+    def test_dynamic_family_cost_is_not_compared_as_fixed(self):
+        from scripts.card_impl_diff import _CostNotComparable
+
+        with self.assertRaises(_CostNotComparable):
+            spec_cost({"play": {"cost": None, "cost_expr": {
+                "type": "all_of",
+                "items": [
+                    {"type": "item", "item": {"kind": "good", "good": good,
+                                             "amount": {"source": "family_count"}}}
+                    for good in ("clay", "food")
+                ],
+            }}})
+
     def test_an_alternative_cost_is_not_compared_as_a_sum(self):
         # `one_of` is a choice, not a total; reading it as a list would make
         # every such card look mispriced.
