@@ -214,7 +214,8 @@ pub(super) fn resolve_effect(
         } => handle_on_play_build_stable(ctx, player, *amount, *wood_cost, *scope)?,
         CardEffect::OnPlayBuildFireplace
         | CardEffect::OnPlaySiteManagerPurchase
-        | CardEffect::OnPlayFurrows => EffectResult::Resolved,
+        | CardEffect::OnPlayFurrows
+        | CardEffect::OnPlayCarriageTrip => EffectResult::Resolved,
         CardEffect::OnPlayRenovate {
             cost,
             optional,
