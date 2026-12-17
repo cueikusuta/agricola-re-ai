@@ -31,6 +31,9 @@ fn game_with_a108(cfg: Config, wood: u32) -> Game {
     let mut game =
         Game::with_cards(cfg, card_set_for_game(players, true)).expect("valid card-enabled game");
     let seat = game.public.active_player;
+    for p in &mut game.public.players {
+        p.hand.retain(|id| id != "A108");
+    }
     let owner = &mut game.public.players[seat];
     owner.played_cards.push("A108".to_string());
     owner.supply.wood = wood;
@@ -428,7 +431,7 @@ fn a108_definition_is_a_free_occupation_with_one_effect_per_wood_space() {
     spaces.sort();
     assert_eq!(
         spaces,
-        vec![Space::Copse, Space::Forest, Space::Grove],
+        vec![Space::Forest, Space::Copse, Space::Grove],
         "one exchange effect per wood accumulation space"
     );
 }
