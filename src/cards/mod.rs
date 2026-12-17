@@ -1861,6 +1861,18 @@ pub enum CardEffect {
     AfterWorkerRoundGatedGain {
         rule: crate::vocab_ext_ops::RoundGatedGainRule,
     },
+    /// D019 粉砕鋤 (Crusher Plow): after using a clay accumulation space,
+    /// optionally pay 1 clay (placed onto that space) to plow 1 field.
+    AfterClaySpacePlaceClayToPlow,
+    /// D068 小さなかご (Small Basket): after using ReedBank, optionally pay
+    /// 1 reed for 1 vegetable; in 4+ player games, place the paid reed onto ReedBank.
+    AfterReedBankExchangeReedForVegetable,
+    /// D098 交渉使節 (Negotiating Envoy): immediately before the final harvest
+    /// (round 14), collect all goods currently on the game board.
+    BeforeFinalHarvestCollectAllBoardGoods,
+    /// D101 菓子職人 (Confectioner): after using GrainUtilization, optionally
+    /// pay 1 food (placed onto GrainUtilization) to gain 1 bonus point.
+    AfterGrainUtilizationPlaceFoodForBonusPoint,
     /// C108 居候 (Layabout): on play, arm a one-shot skip of the player's next
     /// harvest (field, feeding, and breeding phases).
     SkipNextHarvest,
@@ -2765,6 +2777,16 @@ impl CardEffect {
                 "after_worker_gain_if_revealed_in_rounds"
             }
             CardEffect::AfterWorkerRoundGatedGain { .. } => "after_worker_round_gated_gain",
+            CardEffect::AfterClaySpacePlaceClayToPlow => "after_clay_space_place_clay_to_plow",
+            CardEffect::AfterReedBankExchangeReedForVegetable => {
+                "after_reed_bank_exchange_reed_for_vegetable"
+            }
+            CardEffect::BeforeFinalHarvestCollectAllBoardGoods => {
+                "before_final_harvest_collect_all_board_goods"
+            }
+            CardEffect::AfterGrainUtilizationPlaceFoodForBonusPoint => {
+                "after_grain_utilization_place_food_for_bonus_point"
+            }
             CardEffect::OnPlayFirstOccupationImprovementBonus => {
                 "on_play_first_occupation_improvement_bonus"
             }
@@ -3893,7 +3915,11 @@ impl CardSet {
                         // report the printed single unit for the sanity check.
                         CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard { .. }
                         | CardEffect::AfterWorkerRoundGatedGain { .. }
-                        | CardEffect::AfterWorkerChoiceGain { .. } => 1,
+                        | CardEffect::AfterWorkerChoiceGain { .. }
+                        | CardEffect::AfterClaySpacePlaceClayToPlow
+                        | CardEffect::AfterReedBankExchangeReedForVegetable
+                        | CardEffect::BeforeFinalHarvestCollectAllBoardGoods
+                        | CardEffect::AfterGrainUtilizationPlaceFoodForBonusPoint => 1,
                         #[cfg(test)]
                         CardEffect::PendingProbe { .. } => 1,
                         CardEffect::OnPlayGainPerStored { amount, .. }
