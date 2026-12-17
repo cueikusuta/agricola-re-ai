@@ -2,21 +2,21 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 458,
-    "default_registry_cards": 446,
-    "code_definitions": 464,
+    "code_cards": 463,
+    "default_registry_cards": 451,
+    "code_definitions": 469,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 427,
+    "cards_with_findings": 432,
     "cards_with_hard_findings": 18,
-    "cards_with_informational_findings_only": 408,
+    "cards_with_informational_findings_only": 413,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 9,
       "cost-modelled-as-requirement": 2,
       "duplicate-id-across-builders": 4,
-      "effect-hook-differs-from-spec": 147,
+      "effect-hook-differs-from-spec": 151,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 1,
       "kind-differs-from-audit-ledger": 1,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 12,
       "player-count-variants": 1,
       "points-differ-from-spec": 5,
-      "preliminary-says-unimplemented": 406,
+      "preliminary-says-unimplemented": 411,
       "spec-cost-not-comparable": 5
     },
     "hard_finding_counts": {
@@ -94,6 +94,7 @@
       "A086",
       "A087",
       "A090",
+      "A091",
       "A093",
       "A095",
       "A096",
@@ -114,6 +115,7 @@
       "A121",
       "A122",
       "A124",
+      "A126",
       "A128",
       "A132",
       "A134",
@@ -186,6 +188,8 @@
       "B080",
       "B086",
       "B089",
+      "B090",
+      "B091",
       "B094",
       "B097",
       "B100",
@@ -237,6 +241,7 @@
       "C014",
       "C016",
       "C017",
+      "C018",
       "C020",
       "C026",
       "C029",
@@ -249,7 +254,6 @@
       "C044",
       "C045",
       "C052",
-      "C053",
       "C055",
       "C056",
       "C058",
@@ -419,6 +423,7 @@
       "E076",
       "E077",
       "E079",
+      "E082",
       "E083",
       "E084",
       "E086",
@@ -4313,6 +4318,60 @@
       }
     },
     {
+      "card_id": "A091",
+      "name_ja": "焼畑農家",
+      "name_en": "Shifting Cultivator",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_worker_space"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_a_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_a.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "A093",
       "name_ja": "ベッド造り",
       "name_en": "Bed Maker",
@@ -5614,6 +5673,58 @@
       "finding_class": {
         "hard": [],
         "informational": [],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "A126",
+      "name_ja": "熟練職人",
+      "name_en": "Master Workman",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "before_worker_space"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "before_worker_space"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_a_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_a.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
         "parser_gap": []
       }
     },
@@ -10685,6 +10796,114 @@
       }
     },
     {
+      "card_id": "B090",
+      "name_ja": "組合の鋤手",
+      "name_en": "Cooperative Plower",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "on_use_farmland"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_b_afterworker_simple_cards"
+      ],
+      "enclosing_functions": [
+        "verified_b_afterworker_simple_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_b.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "B091",
+      "name_ja": "鋤手助手",
+      "name_en": "Assistant Tiller",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "on_use_day_laborer"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_b_afterworker_simple_cards"
+      ],
+      "enclosing_functions": [
+        "verified_b_afterworker_simple_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_b.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "B094",
       "name_ja": "家畜警護",
       "name_en": "Stock Protector",
@@ -14011,6 +14230,70 @@
       }
     },
     {
+      "card_id": "C018",
+      "name_ja": "回転鋤",
+      "name_en": "Roll-Over Plow",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "wood",
+          "amount": 2
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "wood",
+          "amount": 2
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "passive"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_c_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_c_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_c.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "C019",
       "name_ja": "耕運鋤",
       "name_en": "Swing Plow",
@@ -14866,70 +15149,6 @@
         "hard": [],
         "informational": [
           "preliminary-says-unimplemented"
-        ],
-        "parser_gap": []
-      }
-    },
-    {
-      "card_id": "C053",
-      "name_ja": "三つ足やかん",
-      "name_en": "Gypsy's Crock",
-      "kind_code": "minor_improvement",
-      "kind_ledger": "minor_improvement",
-      "kind_spec": "minor_improvement",
-      "cost_code": [
-        {
-          "good": "clay",
-          "amount": 2
-        }
-      ],
-      "cost_spec": [
-        {
-          "good": "clay",
-          "amount": 2
-        }
-      ],
-      "cost_spec_comparable": true,
-      "points_code": 1,
-      "points_spec": 1,
-      "hooks_code": [
-        "other"
-      ],
-      "effects_state": [
-        "resolved"
-      ],
-      "hooks_spec": [
-        "after_cooking_conversion"
-      ],
-      "players_code": null,
-      "players_spec": [
-        2,
-        3,
-        4
-      ],
-      "requirements": [],
-      "registered_pools": [
-        "verified_band_c_cards"
-      ],
-      "enclosing_functions": [
-        "verified_band_c_cards"
-      ],
-      "implemented": true,
-      "files": [
-        "src/cards/band_c.rs"
-      ],
-      "definitions": 1,
-      "declared": "未実装または未照合",
-      "review_status": "unverified",
-      "findings": [
-        "preliminary-says-unimplemented",
-        "effect-hook-differs-from-spec"
-      ],
-      "finding_class": {
-        "hard": [],
-        "informational": [
-          "preliminary-says-unimplemented",
-          "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
       }
@@ -25390,6 +25609,57 @@
         "hard": [],
         "informational": [
           "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "E082",
+      "name_ja": "不当利得",
+      "name_en": "Profiteering",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "on_play"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_worker_space",
+        "on_play"
+      ],
+      "players_code": null,
+      "players_spec": null,
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_e_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_e_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_e.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
       }
