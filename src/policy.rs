@@ -1019,6 +1019,12 @@ fn card_priority(
                                 }
                                 | CardEffect::HarvestFieldGain { good, amount, .. }
                 | CardEffect::AfterClayConstructionGain { good, amount }
+                | CardEffect::BeforeBakeGainPerAccumulationWorker { good, amount }
+                | CardEffect::BeforeBakeOptionalExchange {
+                    gain_good: good,
+                    gain_amount: amount,
+                    ..
+                }
                 | CardEffect::AfterRoomBuildGain { good, amount, .. }
                 | CardEffect::AfterSowGain { good, amount, .. }
                 // D081 屋根梯子's printed stone follows the clay-bonus shape
@@ -1448,6 +1454,12 @@ fn card_priority(
                                 // are resolved at play time; heuristic assigns neutral value.
                                 CardEffect::OnPlayChoiceGain { .. }
                                 | CardEffect::OnPlayReturnStablesForGood { .. } => 0,
+                                CardEffect::OnPlayRebuildPasturesWithFreeFences { .. }
+                                | CardEffect::OnPlayAddGoodToSingleRemainingFields
+                                | CardEffect::OnPlayPlowZigzagField
+                                | CardEffect::OnPlayReturnWorkerFromSpace { .. }
+                                | CardEffect::OnPlayDiscardGrainFieldForWood { .. }
+                                | CardEffect::OnPlayTakeDistinctBuildingResourcesFromAccumulations { .. } => 0,
                                 CardEffect::OnPlayAddStoneToEmptyFields { .. }
                                 | CardEffect::OnPlayPayAlternativeCost { .. }
                                 | CardEffect::OnPlayGainWoodPerRoomPlusExtraIfRoomsExceedPeople
