@@ -989,6 +989,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AfterWoodSpacePlaceStoneToFence
         | CardEffect::RoundStartPlaceFoodOnTravelingPlayersPlayMinor
         | CardEffect::AfterFoodPairMoveFoodForCattle => false,
+        CardEffect::OtherPlayerInterruptCard { .. } => false,
         CardEffect::OnPlayGainPerRemainingRound { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::AfterOccupationPlayOrderReward { .. } => false,
         CardEffect::OnPlayGainBySpace { .. } => trigger.site == EventKind::CardPlayed,
