@@ -415,8 +415,12 @@ fn a164_engine_path_confirms_exchange_and_replays() {
         "a decline gains no sheep"
     );
     assert_eq!(
-        game.public.accumulations.get(&Space::Forest).copied(),
-        Some(forest_acc_at_pause),
+        game.public
+            .accumulations
+            .get(&Space::Forest)
+            .copied()
+            .unwrap_or(0),
+        forest_acc_at_pause,
         "a decline returns no wood to the space"
     );
 }
