@@ -654,7 +654,10 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::NonHarvestRoundEndChooseExchange { .. }
                 | crate::cards::CardEffect::NonHarvestRoundEndBakeBread => EventKind::RoundEnd,
                 crate::cards::CardEffect::HarvestStartGainIfFields { .. }
-                | crate::cards::CardEffect::HarvestStartGain { .. } => EventKind::Harvest,
+                | crate::cards::CardEffect::HarvestStartGain { .. }
+                | crate::cards::CardEffect::HarvestStartGainAnimalByFencedStables => {
+                    EventKind::Harvest
+                }
                 // Chapter 1 round-start cards
                 crate::cards::CardEffect::StartRoundPlowFieldIfHouse { .. } => {
                     EventKind::RoundStart
@@ -761,6 +764,7 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::GrowFamilyNoRoom
                 | crate::cards::CardEffect::MoveAllCardCounterToSupply { .. }
                 | crate::cards::CardEffect::ExchangeCardCounterForBoarOnCard { .. }
+                | crate::cards::CardEffect::BeforeBakeBreadGainPerAccumulationWorker { .. }
                 | crate::cards::CardEffect::Anytime(_) => continue,
                 crate::cards::CardEffect::PlowField { trigger, .. } => match trigger {
                     crate::cards::PlowFieldTrigger::OnPlay
@@ -1049,7 +1053,8 @@ impl CardRegistryBuilder {
                         }
                         // B016 builds a stable instead of granting goods; the
                         // resource-amount sanity check reports the neutral unit.
-                        crate::cards::CardEffect::AfterRenovationBuildStable { .. } => 1,
+                        crate::cards::CardEffect::AfterRenovationBuildStable { .. }
+                        | crate::cards::CardEffect::HarvestStartGainAnimalByFencedStables => 1,
                         crate::cards::CardEffect::BeforeBakeGainPerAccumulationWorker {
                             amount,
                             ..
@@ -1082,6 +1087,10 @@ impl CardRegistryBuilder {
                         }
                         | crate::cards::CardEffect::HarvestStartGainIfFields { amount, .. }
                         | crate::cards::CardEffect::HarvestStartGain { amount, .. }
+                        | crate::cards::CardEffect::BeforeBakeBreadGainPerAccumulationWorker {
+                            amount,
+                            ..
+                        }
                         | crate::cards::CardEffect::StartRoundGainIfFamilyAndRooms {
                             amount, ..
                         }

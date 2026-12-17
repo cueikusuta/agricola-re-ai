@@ -1021,6 +1021,28 @@ pub(super) fn resolve_effect(
         CardEffect::HarvestStartGain { good, amount } => {
             handle_harvest_start_gain(ctx, good, *amount)?
         }
+        CardEffect::HarvestStartGainAnimalByFencedStables => {
+            let fenced_stables = ctx
+                .player
+                .pastures
+                .iter()
+                .flat_map(|pa| pa.cells.iter())
+                .filter(|&&c| ctx.player.farm[c].stable)
+                .count();
+            let animal = match fenced_stables {
+                0 => None,
+                1 => Some(Animal::Sheep),
+                2 => Some(Animal::Boar),
+                _ => Some(Animal::Cattle),
+            };
+            if let Some(animal) = animal {
+                let plan = crate::card_events::auto_animal_plan(ctx.player, animal, 1);
+                let _ =
+                    crate::engine::place_animals(ctx.player, &plan, 1, &ctx.card_set.definitions);
+            }
+            EffectResult::Resolved
+        }
+        CardEffect::BeforeBakeBreadGainPerAccumulationWorker { .. } => EffectResult::Resolved,
         // Chapter 1 round-start cards (A090/A151/A152/B097/B106/B135/C064)
         CardEffect::StartRoundPlowFieldIfHouse {
             house,
