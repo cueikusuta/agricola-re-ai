@@ -449,6 +449,9 @@ CardEffect::Anytime(_) => TriggerPhase::After,
         CardEffect::HarvestFinalBonusExchange { .. } => TriggerPhase::Before,
         CardEffect::AfterWorkerOptionalMultiExchange { .. }
         | CardEffect::AfterWorkerOptionalPayForFoodPerPersonAndGood { .. } => TriggerPhase::After,
+        CardEffect::AfterOccupationPlayOptionalPayForFoodPerOccupation { .. } => {
+            TriggerPhase::After
+        }
     }
 }
 
@@ -1535,6 +1538,7 @@ fn handle_prerequisite(
         // the global used spaces, which cannot establish who is there.
         crate::cards::CardRequirement::WorkerOnSpace(_) => true,
         crate::cards::CardRequirement::ExactFieldCount(n) => p.fields() == usize::from(*n),
+        crate::cards::CardRequirement::MaxGood { good, max } => p.supply.get(*good) <= *max,
         crate::cards::CardRequirement::MinimumFields(min) => p.fields() >= usize::from(*min),
         crate::cards::CardRequirement::MinimumUnusedFarmSpaces(min) => {
             crate::cards::unused_farm_spaces(p) >= usize::from(*min)
