@@ -491,9 +491,8 @@ pub(super) fn effect_condition_holds(
         // 14 are dropped by the schedule helper), so the scan reports it
         // triggerable for the play that just resolved.
         CardEffect::OnPlayPlaceOnRoundSpaces { .. }
-        | CardEffect::OnPlayPlaceAlternatingPayloads { .. } => {
-            trigger.site == EventKind::CardPlayed
-        }
+        | CardEffect::OnPlayPlaceAlternatingPayloads { .. }
+        | CardEffect::OnPlayPlaceFoodOnChosenFutureRound => trigger.site == EventKind::CardPlayed,
         // B-deck on-play chapter 1: unconditional on CardPlayed; hand presence
         // and resource conditions are checked inside the handlers so the scan
         // always reports them triggerable.
