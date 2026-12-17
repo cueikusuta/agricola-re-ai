@@ -5,10 +5,78 @@
     {
       "id": "B028-free-occupation",
       "scope": "effect_only",
-      "setup": { "wood_on_forest": 4, "occupations_in_hand": 1 },
-      "action": { "use_forest": { "return_wood": 2, "play_occupation": true } },
-      "expected": { "wood_on_forest": 2, "occupation_played": true, "cost_paid": false },
-      "notes": "Returned 2 wood to Forest, played occupation for free"
+      "setup": {
+        "wood_on_forest": 3,
+        "wood": 0,
+        "occupations_in_hand": 1
+      },
+      "action": {
+        "use_space": "forest",
+        "return_wood": 2,
+        "play_occupation": true
+      },
+      "expected": {
+        "wood_delta": 1,
+        "space_wood_after": 2,
+        "occupation_played": true,
+        "occupation_cost_paid": 0
+      },
+      "notes": "Takes 3 wood from Forest, returns 2 wood back onto Forest, and plays 1 occupation without paying its occupation cost."
+    },
+    {
+      "id": "B028-declined",
+      "scope": "effect_only",
+      "setup": {
+        "wood_on_forest": 3,
+        "wood": 0,
+        "occupations_in_hand": 1
+      },
+      "action": {
+        "use_space": "forest",
+        "use_card": false
+      },
+      "expected": {
+        "wood_delta": 3,
+        "space_wood_after": 0,
+        "occupation_played": false
+      },
+      "notes": "Effect is optional; declining keeps all taken wood and leaves Forest empty."
+    },
+    {
+      "id": "B028-other-wood-space",
+      "scope": "effect_only",
+      "setup": {
+        "wood_on_copse": 2,
+        "occupations_in_hand": 1
+      },
+      "action": {
+        "use_space": "copse",
+        "use_card": true
+      },
+      "expected": {
+        "occupation_played": false,
+        "space_wood_after": 0
+      },
+      "notes": "Only the Forest accumulation space triggers B028; Copse and Grove do not trigger it."
+    },
+    {
+      "id": "B028-insufficient-wood",
+      "scope": "effect_only",
+      "setup": {
+        "wood_on_forest": 1,
+        "wood": 0,
+        "occupations_in_hand": 1
+      },
+      "action": {
+        "use_space": "forest",
+        "use_card": true
+      },
+      "expected": {
+        "wood_delta": 1,
+        "space_wood_after": 0,
+        "occupation_played": false
+      },
+      "notes": "With fewer than 2 wood in supply after taking Forest, cannot return 2 wood to trigger the occupation play."
     }
   ]
 }
