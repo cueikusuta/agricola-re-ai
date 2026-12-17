@@ -610,7 +610,7 @@ pub fn apply_granted_action(
             }
             let cell = match room_cell {
                 Some(c) => c,
-                None => *default_room_build_sites(player, 0)
+                None => *default_room_build_sites(player, 0, None)
                     .first()
                     .ok_or_else(|| "no valid room site available".to_string())?,
             };

@@ -222,6 +222,13 @@ pub const A118_MAX_WOOD_BUYS: u32 = 2;
 /// The policy sees only a public observation after field crops are harvested;
 /// the engine logs all resulting plans for deterministic action-only replay.
 pub trait HarvestDetailPolicy {
+    /// Whether an interrupted work action may use the engine's built-in
+    /// feeding and breeding details when resumed. Custom policies must
+    /// opt out by default rather than have their choices replaced.
+    fn permits_default_resume_harvest(&self) -> bool {
+        false
+    }
+
     fn plan_feeding(&self, obs: &Observation) -> FeedingPlan;
     fn plan_breeding(&self, obs: &Observation) -> BreedingPlan {
         BreedingPlan::simple(&obs.public.players[obs.player_id])
@@ -229,6 +236,10 @@ pub trait HarvestDetailPolicy {
 }
 pub struct SimpleHarvestDetails;
 impl HarvestDetailPolicy for SimpleHarvestDetails {
+    fn permits_default_resume_harvest(&self) -> bool {
+        true
+    }
+
     fn plan_feeding(&self, _: &Observation) -> FeedingPlan {
         FeedingPlan::default()
     }
