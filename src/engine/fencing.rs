@@ -73,7 +73,7 @@ pub(super) fn boundary(cells: &[usize]) -> BTreeSet<(u8, u8)> {
 /// matching `build_pastures`. Rejects disconnected/out-of-bounds/overlapping
 /// regions, totals over the 15-fence personal supply, and any construction
 /// that would demolish fencing.
-fn fence_edges(p: &Player, regions: &[Vec<usize>]) -> Option<BTreeSet<(u8, u8)>> {
+pub(crate) fn fence_edges(p: &Player, regions: &[Vec<usize>]) -> Option<BTreeSet<(u8, u8)>> {
     let mut edges = BTreeSet::new();
     let mut affected = BTreeSet::new();
     let mut covered = BTreeSet::new();
