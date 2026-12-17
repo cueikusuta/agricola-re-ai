@@ -648,6 +648,34 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
 }
 
 /// Incremental validation with automatic fallback to full validation.
+pub(crate) fn check_stock_protector_followup(
+    post: &Game,
+    pre: &Game,
+    placement_already_applied: bool,
+) -> Result<(), String> {
+    let actor = pre.public.active_player;
+    if post.public.active_player != actor
+        || post.public.workers_placed[actor] >= post.public.work_quota[actor]
+        || post.public.round != pre.public.round
+    {
+        return Err("invalid B094 turn continuation".into());
+    }
+    // Validate everything else against the ordinary rotation. This exception
+    // is reachable only from the resolved, actor-owned B094 continuation.
+    let mut ordinary = post.clone();
+    ordinary.public.active_player = expected_active_player(
+        actor,
+        &ordinary.public.workers_placed,
+        &ordinary.public.work_quota,
+    );
+    if placement_already_applied {
+        check_incremental_resume_completion_or_full(&ordinary, pre)?;
+    } else {
+        check_incremental_or_full(&ordinary, pre)?;
+    }
+    check_full(post)
+}
+
 pub fn check_incremental_or_full(post: &Game, pre: &Game) -> Result<(), String> {
     match check_incremental(post, pre) {
         Verdict::Pass => Ok(()),
