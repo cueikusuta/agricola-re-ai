@@ -1748,6 +1748,7 @@ fn card_priority(
                                 } => card_animal_value(*animal) * i64::from(*amount),
                                 CardEffect::AfterStableOrdinalGain { .. } => 6,
                                 CardEffect::OtherPlayerReactionCard { .. } => 10,
+                                CardEffect::OtherPlayerInterruptCard { .. } => 10,
                                 CardEffect::OnPlayGainPerRemainingRound {
                                     good,
                                     amount,
