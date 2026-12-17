@@ -343,6 +343,51 @@ pub fn apply_whisky_distiller_action(
     }
 }
 
+/// Validation errors for C003 Carriage Trip (馬車旅行).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CarriageTripError {
+    NoUnplacedPerson,
+}
+
+/// Outcome of playing C003 Carriage Trip (馬車旅行).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CarriageTripOutcome {
+    pub placed_extra_person: bool,
+    pub remaining_unplaced_people: u8,
+    pub passed_to_seat: Option<usize>,
+}
+
+/// Resolves C003 Carriage Trip (馬車旅行):
+/// requires at least 1 unplaced person; if played during the work phase, immediately places 1
+/// additional unplaced person; then passes the card to the left neighbor's hand (clockwise next
+/// seat when `player_count >= 2`).
+pub fn apply_carriage_trip_on_play(
+    in_work_phase: bool,
+    unplaced_people: &mut u8,
+    owner_seat: usize,
+    player_count: usize,
+) -> Result<CarriageTripOutcome, CarriageTripError> {
+    if *unplaced_people == 0 {
+        return Err(CarriageTripError::NoUnplacedPerson);
+    }
+    let placed_extra_person = if in_work_phase {
+        *unplaced_people -= 1;
+        true
+    } else {
+        false
+    };
+    let passed_to_seat = if player_count >= 2 {
+        Some((owner_seat + 1) % player_count)
+    } else {
+        None
+    };
+    Ok(CarriageTripOutcome {
+        placed_extra_person,
+        remaining_unplaced_people: *unplaced_people,
+        passed_to_seat,
+    })
+}
+
 /// Swap choice for D027 Retraining (再教育) at the end of a renovation turn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RetrainingSwap {
@@ -379,6 +424,182 @@ pub fn apply_retraining_major_swap(
     player_improvements.push(to);
     improvement_market.push(from);
     Ok(())
+}
+
+/// State of the virtual Traveling Players ("小劇場") accumulation space provided
+/// by C039 Studio Boat (アトリエボート) in 1-3 player games.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StudioBoatSpaceState {
+    pub accumulated_food: u32,
+}
+
+impl StudioBoatSpaceState {
+    /// Replenishes 1 food at the start of a round (active only in 1-3 player games).
+    pub fn replenish(&mut self, player_count: usize) {
+        if player_count <= 3 {
+            self.accumulated_food = self.accumulated_food.saturating_add(1);
+        }
+    }
+
+    /// Uses the virtual Traveling Players space in a 1-3 player game:
+    /// collects all accumulated food and returns `(food_gained, bonus_points_for_owner)`.
+    pub fn use_space(
+        &mut self,
+        player_count: usize,
+        supply: &mut Supply,
+    ) -> Result<(u32, i32), String> {
+        if player_count > 3 {
+            return Err(
+                "C039 virtual Traveling Players space is only active in 1-3 player games".into(),
+            );
+        }
+        let food = self.accumulated_food;
+        self.accumulated_food = 0;
+        supply.set(Good::Food, supply.get(Good::Food).saturating_add(food));
+        Ok((food, 1))
+    }
+}
+
+/// One-shot state tracker for B034 Special Food (特別な餌).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SpecialFoodState {
+    pub triggered: bool,
+}
+
+impl SpecialFoodState {
+    /// Evaluates B034 Special Food (特別な餌) when the owner takes `taken` livestock from an
+    /// accumulation space and accommodates `accommodated_on_farm` of them on their farm.
+    ///
+    /// Fires at most once per game on the first time `taken > 0 && accommodated_on_farm == taken`,
+    /// awarding `taken` bonus points. If any taken animal is not accommodated (e.g. cooked or
+    /// released), the card does not trigger and remains armed for a future turn.
+    pub fn on_accumulation_livestock_taken(
+        &mut self,
+        taken: u32,
+        accommodated_on_farm: u32,
+        bonus_points: &mut i32,
+    ) -> u32 {
+        if self.triggered || taken == 0 || accommodated_on_farm != taken {
+            return 0;
+        }
+        self.triggered = true;
+        *bonus_points = bonus_points.saturating_add(i32::try_from(taken).unwrap_or(i32::MAX));
+        taken
+    }
+}
+
+/// Applies C139 Basketmaker's Wife (籠造りの妻) anytime unlimited conversion:
+/// `units` Reed -> `2 * units` Food.
+pub fn apply_basketmakers_wife_conversion(supply: &mut Supply, units: u32) -> Result<u32, String> {
+    if units == 0 {
+        return Ok(0);
+    }
+    supply.pay(Good::Reed, units)?;
+    let food = units.saturating_mul(2);
+    supply.set(Good::Food, supply.get(Good::Food).saturating_add(food));
+    Ok(food)
+}
+
+/// Validation and payment errors for D127 Hardworking Man (稼ぎ頭) personal action space.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum HardworkingManError {
+    InsufficientPlayerCount,
+    OwnerOnlySpace,
+    RoomCountConditionNotMet,
+    MinorImprovementForbidden,
+    InsufficientResource {
+        good: Good,
+        required: u32,
+        available: u32,
+    },
+}
+
+/// Outcome of using D127 Hardworking Man (稼ぎ頭) personal action space.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HardworkingManOutcome {
+    pub food_gained: u32,
+    pub triggers_day_laborer_combos: bool,
+    pub rooms_built: u32,
+    pub major_improvement_acquired: bool,
+}
+
+/// Evaluates whether D127 Hardworking Man (稼ぎ頭) room-count condition is satisfied:
+/// every other player must have strictly more rooms than the owner.
+pub fn hardworking_man_condition_met(owner_rooms: u32, other_player_rooms: &[u32]) -> bool {
+    !other_player_rooms.is_empty() && other_player_rooms.iter().all(|&r| r > owner_rooms)
+}
+
+/// Applies D127 Hardworking Man (稼ぎ頭) owner-only personal action space (3+ players):
+/// grants Day Laborer (+2 food, without triggering Day Laborer combos), optional Build Rooms,
+/// and optional Major Improvement (minor improvements are disallowed).
+#[allow(clippy::too_many_arguments)]
+pub fn apply_hardworking_man_action(
+    supply: &mut Supply,
+    player_count: u8,
+    is_owner: bool,
+    owner_rooms: u32,
+    other_player_rooms: &[u32],
+    house: RenovationHouseMaterial,
+    rooms_to_build: u32,
+    major_improvement_cost: Option<&[(Good, u32)]>,
+    requested_minor_improvement: bool,
+) -> Result<HardworkingManOutcome, HardworkingManError> {
+    if player_count < 3 {
+        return Err(HardworkingManError::InsufficientPlayerCount);
+    }
+    if !is_owner {
+        return Err(HardworkingManError::OwnerOnlySpace);
+    }
+    if !hardworking_man_condition_met(owner_rooms, other_player_rooms) {
+        return Err(HardworkingManError::RoomCountConditionNotMet);
+    }
+    if requested_minor_improvement {
+        return Err(HardworkingManError::MinorImprovementForbidden);
+    }
+
+    let mut staged = supply.clone();
+    staged.set(Good::Food, staged.get(Good::Food).saturating_add(2));
+
+    let mut total_cost: Vec<(Good, u32)> = Vec::new();
+    if rooms_to_build > 0 {
+        let wall_good = match house {
+            RenovationHouseMaterial::Wood => Good::Wood,
+            RenovationHouseMaterial::Clay => Good::Clay,
+            RenovationHouseMaterial::Stone => Good::Stone,
+        };
+        total_cost.push((wall_good, rooms_to_build.saturating_mul(5)));
+        total_cost.push((Good::Reed, rooms_to_build.saturating_mul(2)));
+    }
+    if let Some(major_cost) = major_improvement_cost {
+        for &(good, amount) in major_cost {
+            if let Some((_, existing)) = total_cost.iter_mut().find(|(g, _)| *g == good) {
+                *existing = existing.saturating_add(amount);
+            } else {
+                total_cost.push((good, amount));
+            }
+        }
+    }
+
+    if let Err(RenovationError::InsufficientResource {
+        good,
+        required,
+        available,
+    }) = pay_cost_bundle_atomic(&mut staged, &total_cost)
+    {
+        return Err(HardworkingManError::InsufficientResource {
+            good,
+            required,
+            available,
+        });
+    }
+
+    *supply = staged;
+    Ok(HardworkingManOutcome {
+        food_gained: 2,
+        triggers_day_laborer_combos: false,
+        rooms_built: rooms_to_build,
+        major_improvement_acquired: major_improvement_cost.is_some(),
+    })
 }
 
 /// Outcome of D014 Hammer Crusher (ハンマー破砕機) pre-stone-renovation trigger.

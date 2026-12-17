@@ -16,7 +16,7 @@ fn fixture(experimental: bool) -> (Game, Action) {
     } else {
         CardSet::default()
     };
-    let game = (0..256)
+    let game = (0..4096)
         .find_map(|seed| {
             let config = Config {
                 players,

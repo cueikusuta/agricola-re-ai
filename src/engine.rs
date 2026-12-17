@@ -12,7 +12,7 @@ pub(crate) use construction::{
 mod fencing;
 use fencing::*;
 pub(crate) use fencing::{
-    build_free_single_cell_pasture, build_pastures_with_plan, build_specified_pasture,
+    build_free_single_cell_pasture, build_pastures_with_plan, build_specified_pasture, fence_edges,
     free_single_cell_pasture_candidates,
 };
 pub use fencing::{
@@ -117,6 +117,10 @@ pub enum Detail {
     MarketChoice(Good),
     PlayOccupation {
         card_id: String,
+    },
+    PlayOccupationChoice {
+        card_id: String,
+        option: usize,
     },
     /// Play an occupation and choose its future round spaces at play time.
     PlayOccupationWithRoundSpaces {
@@ -357,6 +361,66 @@ pub enum FreeAction {
         #[serde(default)]
         cards: Vec<CardAnimalState>,
     },
+    /// V10 card-defined anytime free action (`docs/vocab-design/anytime-free-actions.md`).
+    CardAnytime {
+        card_id: String,
+        #[serde(default)]
+        effect_index: u8,
+        #[serde(default)]
+        payload: AnytimePayload,
+    },
+}
+
+/// Hard per-turn cap on free actions to prevent infinite replay/search loops
+/// (`docs/vocab-design/anytime-free-actions.md` §6.4).
+pub const MAX_FREE_ACTIONS_PER_TURN: u16 = 64;
+
+/// Active timing window gating V10 anytime free actions.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ActionWindow {
+    OwnTurnBeforeWork,
+    OwnTurnAfterWork,
+    HarvestFeeding { player: usize },
+    HarvestBeforeBreeding { player: usize },
+    RoundStartAfterSetup,
+    Closed,
+}
+
+impl ActionWindow {
+    pub fn matches_spec(self, kind: crate::cards::AnytimeWindowKind) -> bool {
+        matches!(
+            (self, kind),
+            (
+                Self::OwnTurnBeforeWork,
+                crate::cards::AnytimeWindowKind::OwnTurnBeforeWork
+            ) | (
+                Self::OwnTurnAfterWork,
+                crate::cards::AnytimeWindowKind::OwnTurnAfterWork
+            ) | (
+                Self::HarvestFeeding { .. },
+                crate::cards::AnytimeWindowKind::HarvestFeeding
+            ) | (
+                Self::HarvestBeforeBreeding { .. },
+                crate::cards::AnytimeWindowKind::HarvestBeforeBreeding
+            ) | (
+                Self::RoundStartAfterSetup,
+                crate::cards::AnytimeWindowKind::RoundStartAfterSetup
+            )
+        )
+    }
+}
+
+/// Payload carried by [`FreeAction::CardAnytime`].
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AnytimePayload {
+    #[default]
+    Simple,
+    Quantity(u32),
+    RateMix(Vec<(u8, u32)>),
+    FarmCells(Vec<usize>),
+    ActionDetail(Box<Detail>),
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RecordedAction {
@@ -476,17 +540,26 @@ fn can_buy(defs: &[crate::cards::CardDefinition], p: &Player, market: &[Improvem
         .any(|&i| affordable_with_cards(defs, p, i, false) || can_exchange_fireplace_for(p, i))
 }
 
-fn major_cost(p: &Player, i: Improvement) -> Vec<(Good, u32)> {
+/// Printed cost of a major improvement with the owner's discounts applied.
+/// Shared with A095 釣り師's granted Major-or-Minor action, whose candidate
+/// list shows the same discounted price the Major Improvement space charges.
+pub(crate) fn major_cost(p: &Player, i: Improvement) -> Vec<(Good, u32)> {
     apply_global_major_discounts(p, i.cost())
 }
 
 fn apply_global_major_discounts(p: &Player, cost: Vec<(Good, u32)>) -> Vec<(Good, u32)> {
+    let clay_discount = if p.played_cards.iter().any(|id| id == "C122") {
+        1
+    } else {
+        0
+    };
     cost.into_iter()
         .map(|(good, amount)| {
             (
                 good,
                 match good {
                     Good::Wood => amount.saturating_sub(p.improvement_wood_discount),
+                    Good::Clay => amount.saturating_sub(clay_discount),
                     Good::Stone => {
                         let bonus = if p.major_stone_discount_by_rooms {
                             p.rooms().saturating_sub(2) as u32
@@ -545,12 +618,14 @@ fn payable_major_cost_with_cards(
     let base: BTreeMap<Good, u32> = major_cost_with_cards(defs, p, i, via_minor)?
         .into_iter()
         .collect();
-    Ok(p.resolve_cost_with_substitutions(
+    let payer = crate::cards::payer_before_improvement_cost(defs, p)?;
+    Ok(payer.resolve_cost_with_substitutions(
         crate::model::CostSubstitutionScope::ImprovementCost,
         &base,
     ))
 }
 
+#[allow(dead_code)]
 fn payable_major_cost_with_plan(
     defs: &[crate::cards::CardDefinition],
     p: &Player,
@@ -558,12 +633,33 @@ fn payable_major_cost_with_plan(
     via_minor: bool,
     plan: Option<&crate::model::CostSubstitutionPlan>,
 ) -> Result<BTreeMap<Good, u32>> {
+    payable_major_cost_with_plan_on_space(defs, p, i, via_minor, plan, None)
+}
+
+fn payable_major_cost_with_plan_on_space(
+    defs: &[crate::cards::CardDefinition],
+    p: &Player,
+    i: Improvement,
+    via_minor: bool,
+    plan: Option<&crate::model::CostSubstitutionPlan>,
+    active_space: Option<Space>,
+) -> Result<BTreeMap<Good, u32>> {
     let base: BTreeMap<Good, u32> = major_cost_with_cards(defs, p, i, via_minor)?
         .into_iter()
         .collect();
+    let discounted = if p.space_scoped_discounts.is_empty() {
+        base
+    } else {
+        crate::field_sow_occ_ops::apply_space_scoped_discounts(
+            &base,
+            &p.space_scoped_discounts,
+            active_space,
+            crate::field_sow_occ_ops::DiscountTarget::ImprovementCost,
+        )
+    };
     p.resolve_cost_with_substitution_plan(
         crate::model::CostSubstitutionScope::ImprovementCost,
-        &base,
+        &discounted,
         plan,
     )
 }
@@ -596,7 +692,7 @@ mod site_manager;
 /// A preview settles the same optional play on a disposable clone. Committed
 /// work always records the pause, even when the headless caller will choose
 /// the default immediately.
-enum PostWorkMode<'a> {
+pub(crate) enum PostWorkMode<'a> {
     Commit(bool),
     HarvestPreview {
         fireplace_choice: Option<usize>,
@@ -836,6 +932,120 @@ impl Game {
         outcomes
     }
 
+    /// D019 粉砕鋤 (Crusher Plow): after using a clay accumulation space
+    /// (`ClayPit` or `Hollow`), pay 1 clay (placed onto that space) to plow 1
+    /// field atomically.
+    pub fn apply_d019_crusher_plow(&mut self, player_id: usize, space: Space) -> Result<()> {
+        if !matches!(
+            space.accumulation_for(self.config.players),
+            Some((Good::Clay, _))
+        ) {
+            return Err("D019 requires a clay accumulation space".into());
+        }
+        let owns_d019 = self.public.players.get(player_id).is_some_and(|p| {
+            p.played_cards.iter().any(|card_id| {
+                self.card_set.definition(card_id).is_some_and(|def| {
+                    def.effects.iter().any(|eff| {
+                        matches!(eff, crate::cards::CardEffect::AfterClaySpacePlaceClayToPlow)
+                    })
+                })
+            })
+        });
+        if !owns_d019 {
+            return Err("player does not own D019".into());
+        }
+        let snapshot_public = self.public.clone();
+        if let Err(err) = crate::accum_hetero_ops::place_good_on_space(
+            &mut self.public,
+            self.config.players,
+            space,
+            Good::Clay,
+            1,
+            crate::accum_hetero_ops::ItemSource::PlayerSupply(player_id),
+        ) {
+            self.public = snapshot_public;
+            return Err(err);
+        }
+        if let Err(err) = self.public.players[player_id].plow_field() {
+            self.public = snapshot_public;
+            return Err(err);
+        }
+        Ok(())
+    }
+
+    /// D068 小さなかご (Small Basket): after using `ReedBank`, pay 1 reed to
+    /// gain 1 vegetable. In 4+ player games, the paid reed is placed onto
+    /// `ReedBank`; in 1–3 player games, it is paid to the general supply.
+    pub fn apply_d068_small_basket(&mut self, player_id: usize, space: Space) -> Result<()> {
+        if space != Space::ReedBank {
+            return Err("D068 requires ReedBank".into());
+        }
+        let owns_d068 = self.public.players.get(player_id).is_some_and(|p| {
+            p.played_cards.iter().any(|card_id| {
+                self.card_set.definition(card_id).is_some_and(|def| {
+                    def.effects.iter().any(|eff| {
+                        matches!(
+                            eff,
+                            crate::cards::CardEffect::AfterReedBankExchangeReedForVegetable
+                        )
+                    })
+                })
+            })
+        });
+        if !owns_d068 {
+            return Err("player does not own D068".into());
+        }
+        if self.config.players >= 4 {
+            crate::accum_hetero_ops::place_good_on_space(
+                &mut self.public,
+                self.config.players,
+                Space::ReedBank,
+                Good::Reed,
+                1,
+                crate::accum_hetero_ops::ItemSource::PlayerSupply(player_id),
+            )?;
+        } else {
+            self.public.players[player_id].supply.pay(Good::Reed, 1)?;
+        }
+        self.public.players[player_id]
+            .supply
+            .gain(Good::Vegetable, 1);
+        Ok(())
+    }
+
+    /// D101 菓子職人 (Confectioner): after using `GrainUtilization`, pay 1 food
+    /// (placed onto `GrainUtilization` for the next user) to gain 1 bonus point.
+    pub fn apply_d101_confectioner(&mut self, player_id: usize, space: Space) -> Result<()> {
+        if space != Space::GrainUtilization {
+            return Err("D101 requires GrainUtilization".into());
+        }
+        let owns_d101 = self.public.players.get(player_id).is_some_and(|p| {
+            p.played_cards.iter().any(|card_id| {
+                self.card_set.definition(card_id).is_some_and(|def| {
+                    def.effects.iter().any(|eff| {
+                        matches!(
+                            eff,
+                            crate::cards::CardEffect::AfterGrainUtilizationPlaceFoodForBonusPoint
+                        )
+                    })
+                })
+            })
+        });
+        if !owns_d101 {
+            return Err("player does not own D101".into());
+        }
+        crate::accum_hetero_ops::place_good_on_space(
+            &mut self.public,
+            self.config.players,
+            Space::GrainUtilization,
+            Good::Food,
+            1,
+            crate::accum_hetero_ops::ItemSource::PlayerSupply(player_id),
+        )?;
+        self.public.players[player_id].bonus_points += 1;
+        Ok(())
+    }
+
     /// Plow up to `max_fields` legal farmyard tiles for `player_id` and dispatch
     /// `after_field_gained` rewards (Issue #1015: A020/A105).
     pub fn plow_up_to_fields_with_rewards(
@@ -960,7 +1170,7 @@ impl Game {
     /// encounters a pause it cannot represent. When `allow_pause` is true
     /// (`apply_with_plans`), pauses are enabled and propagated to the engine
     /// for the full resume contract.
-    fn apply_post_work_card_effects(
+    pub(crate) fn apply_post_work_card_effects(
         &mut self,
         player: usize,
         action: &Action,
@@ -996,63 +1206,77 @@ impl Game {
         // Immediate purchases and optional renovations from newly played cards
         // run before the remaining post-work effects.
         // Optional `operation: renovate` on a card played by this action
-        // (e.g., A013 Renovation Company). Runs BEFORE `AfterClayConstruction`
-        // so confirming the renovation lets `renovation_qualifies` see
+        // (e.g., A013 Renovation Company) and post-play improvement choices
+        // (e.g., E122 Cottar). Runs BEFORE `AfterClayConstruction` so
+        // confirming the renovation lets `renovation_qualifies` see
         // `previous.house != player.house` and fire all `AfterRenovation*`
         // triggers (D081, B016, B134, A120, etc.).
         let mut preview_fireplaces = None;
         let mut preview_site_manager_baked = false;
         if previous.played_cards.len() < self.public.players[player].played_cards.len() {
+            let prev_len = previous.played_cards.len();
             let played = self.public.players[player].played_cards.clone();
-            'new_cards: for (card_index, card_id) in
-                played.iter().enumerate().skip(previous.played_cards.len())
-            {
+            let played_minor_improvement = played.iter().skip(prev_len).any(|card_id| {
+                self.card_set
+                    .definition(card_id)
+                    .is_some_and(|card| card.kind == crate::cards::CardKind::MinorImprovement)
+            });
+            'new_cards: for (card_index, card_id) in played.iter().enumerate() {
                 let Some(card) = self.card_set.definition(card_id) else {
                     continue;
                 };
                 for (effect_index, effect) in card.effects.iter().enumerate() {
-                    if matches!(effect, crate::cards::CardEffect::OnPlayFurrows)
-                        && crate::on_play_real_actions::is_furrows(card)
-                    {
-                        let options = crate::on_play_real_actions::furrows_sow_options(
-                            &self.public.players[player],
-                        );
-                        if !options.is_empty() {
-                            let decision = crate::pending::PendingDecision::new(
-                                0,
-                                player,
-                                crate::pending::PendingKind::FurrowsSow { options },
-                                String::new(),
-                                serde_json::json!({
-                                    "card_index": card_index,
-                                    "effect_index": effect_index,
-                                    "phase": "After",
-                                }),
-                            );
-                            return Ok((
-                                Transition::Paused(Box::new(decision)),
-                                Some(crate::pending::ChainStep::AfterCardPlay),
-                            ));
-                        }
-                    }
-                    if card_id == "D095"
-                        && matches!(effect, crate::cards::CardEffect::OnPlaySiteManagerPurchase)
-                    {
-                        let options = self.site_manager_options(player)?;
-                        if !options.is_empty() {
-                            if matches!(mode, PostWorkMode::HarvestPreview { .. }) {
-                                let (index, baking) =
-                                    site_manager_choice.take().unwrap_or((0, &[]));
-                                self.resolve_site_manager_purchase(
-                                    player, &options, index, baking,
-                                )?;
-                                preview_site_manager_baked = !baking.is_empty();
-                                break 'new_cards;
-                            } else {
+                    // Cards already in play before this action: check for
+                    // AfterImprovementChooseGain (E122 Cottar) when a minor
+                    // improvement was just played.
+                    if card_index < prev_len {
+                        if played_minor_improvement {
+                            if let crate::cards::CardEffect::AfterImprovementChooseGain {
+                                options,
+                            } = effect
+                            {
                                 let decision = crate::pending::PendingDecision::new(
                                     0,
                                     player,
-                                    crate::pending::PendingKind::SiteManagerPurchase { options },
+                                    crate::pending::PendingKind::ChooseGain {
+                                        source_card: card_id.clone(),
+                                        options: options
+                                            .iter()
+                                            .map(|&(good, amount)| crate::pending::GainOption {
+                                                good,
+                                                amount,
+                                            })
+                                            .collect(),
+                                    },
+                                    String::new(),
+                                    serde_json::json!({
+                                        "card_index": card_index,
+                                        "effect_index": effect_index,
+                                        "phase": "Interrupt",
+                                    }),
+                                );
+                                return Ok((
+                                    Transition::Paused(Box::new(decision)),
+                                    Some(crate::pending::ChainStep::AfterCardPlay),
+                                ));
+                            }
+                        }
+                    }
+                    // Newly played cards in this action: check for OnPlayFurrows,
+                    // OnPlayBuildFireplace (A139 Hollow Warden), the D095 Site
+                    // Manager purchase and OnPlayRenovate (A013, etc.).
+                    else {
+                        if matches!(effect, crate::cards::CardEffect::OnPlayFurrows)
+                            && crate::on_play_real_actions::is_furrows(card)
+                        {
+                            let options = crate::on_play_real_actions::furrows_sow_options(
+                                &self.public.players[player],
+                            );
+                            if !options.is_empty() {
+                                let decision = crate::pending::PendingDecision::new(
+                                    0,
+                                    player,
+                                    crate::pending::PendingKind::FurrowsSow { options },
                                     String::new(),
                                     serde_json::json!({
                                         "card_index": card_index,
@@ -1066,64 +1290,98 @@ impl Game {
                                 ));
                             }
                         }
-                    }
-                    if matches!(effect, crate::cards::CardEffect::OnPlayBuildFireplace) {
-                        let available_improvements = self.payable_fireplace_options(player)?;
-                        if card_id == "A139" && fireplace_choice.is_some() {
-                            preview_fireplaces = Some(available_improvements);
-                            break 'new_cards;
+                        if card_id == "D095"
+                            && matches!(effect, crate::cards::CardEffect::OnPlaySiteManagerPurchase)
+                        {
+                            let options = self.site_manager_options(player)?;
+                            if !options.is_empty() {
+                                if matches!(mode, PostWorkMode::HarvestPreview { .. }) {
+                                    let (index, baking) =
+                                        site_manager_choice.take().unwrap_or((0, &[]));
+                                    self.resolve_site_manager_purchase(
+                                        player, &options, index, baking,
+                                    )?;
+                                    preview_site_manager_baked = !baking.is_empty();
+                                    break 'new_cards;
+                                } else {
+                                    let decision = crate::pending::PendingDecision::new(
+                                        0,
+                                        player,
+                                        crate::pending::PendingKind::SiteManagerPurchase {
+                                            options,
+                                        },
+                                        String::new(),
+                                        serde_json::json!({
+                                            "card_index": card_index,
+                                            "effect_index": effect_index,
+                                            "phase": "After",
+                                        }),
+                                    );
+                                    return Ok((
+                                        Transition::Paused(Box::new(decision)),
+                                        Some(crate::pending::ChainStep::AfterCardPlay),
+                                    ));
+                                }
+                            }
                         }
-                        if !available_improvements.is_empty() {
-                            let decision = crate::pending::PendingDecision::new(
-                                0,
-                                player,
-                                crate::pending::PendingKind::ImprovementAction {
-                                    source_card: card_id.clone(),
-                                    available_improvements,
-                                    trigger_space: action.space,
-                                    must_spend_stone: false,
-                                },
-                                String::new(),
-                                serde_json::json!({
-                                    "card_index": card_index,
-                                    "effect_index": effect_index,
-                                    "phase": "After",
-                                }),
-                            );
-                            return Ok((
-                                Transition::Paused(Box::new(decision)),
-                                Some(crate::pending::ChainStep::AfterCardPlay),
-                            ));
+                        if matches!(effect, crate::cards::CardEffect::OnPlayBuildFireplace) {
+                            let available_improvements = self.payable_fireplace_options(player)?;
+                            if card_id == "A139" && fireplace_choice.is_some() {
+                                preview_fireplaces = Some(available_improvements);
+                                break 'new_cards;
+                            }
+                            if !available_improvements.is_empty() {
+                                let decision = crate::pending::PendingDecision::new(
+                                    0,
+                                    player,
+                                    crate::pending::PendingKind::ImprovementAction {
+                                        source_card: card_id.clone(),
+                                        available_improvements,
+                                        trigger_space: action.space,
+                                        must_spend_stone: false,
+                                    },
+                                    String::new(),
+                                    serde_json::json!({
+                                        "card_index": card_index,
+                                        "effect_index": effect_index,
+                                        "phase": "After",
+                                    }),
+                                );
+                                return Ok((
+                                    Transition::Paused(Box::new(decision)),
+                                    Some(crate::pending::ChainStep::AfterCardPlay),
+                                ));
+                            }
                         }
-                    }
-                    if let crate::cards::CardEffect::OnPlayRenovate {
-                        cost,
-                        optional: true,
-                        target_house,
-                    } = effect
-                    {
-                        if let Some(kind) = crate::engine::renovation_offer(
-                            &self.public.players[player],
-                            &self.card_set,
-                            card_id,
-                            *cost,
-                            *target_house,
-                        ) {
-                            let decision = crate::pending::PendingDecision::new(
-                                0,
-                                player,
-                                kind,
-                                String::new(),
-                                serde_json::json!({
-                                    "card_index": card_index,
-                                    "effect_index": effect_index,
-                                    "phase": "After",
-                                }),
-                            );
-                            return Ok((
-                                Transition::Paused(Box::new(decision)),
-                                Some(crate::pending::ChainStep::AfterCardPlay),
-                            ));
+                        if let crate::cards::CardEffect::OnPlayRenovate {
+                            cost,
+                            optional: true,
+                            target_house,
+                        } = effect
+                        {
+                            if let Some(kind) = crate::engine::renovation_offer(
+                                &self.public.players[player],
+                                &self.card_set,
+                                card_id,
+                                *cost,
+                                *target_house,
+                            ) {
+                                let decision = crate::pending::PendingDecision::new(
+                                    0,
+                                    player,
+                                    kind,
+                                    String::new(),
+                                    serde_json::json!({
+                                        "card_index": card_index,
+                                        "effect_index": effect_index,
+                                        "phase": "After",
+                                    }),
+                                );
+                                return Ok((
+                                    Transition::Paused(Box::new(decision)),
+                                    Some(crate::pending::ChainStep::AfterCardPlay),
+                                ));
+                            }
                         }
                     }
                 }
@@ -1201,6 +1459,24 @@ impl Game {
             if let Transition::Paused(_) = result {
                 return Ok((result, Some(crate::pending::ChainStep::AfterHarvestBake)));
             }
+            let result = crate::card_events::dispatch_after_bake_bread(
+                &self.card_set,
+                player,
+                &mut self.cards,
+                &mut self.public.players,
+                &mut self.public.improvement_market,
+                &mut self.delayed_well,
+                self.public.round,
+                &self.public.used,
+                &mut self.event_budget,
+                &mut self.public.card_uses,
+                &self.card_use_limits,
+                &mut self.pending,
+                allow_pause,
+            )?;
+            if let Transition::Paused(_) = result {
+                return Ok((result, Some(crate::pending::ChainStep::AfterBakeBread)));
+            }
         }
         // Clay-construction trigger: `previous` is the pre-action player, so a
         // longer improvements list means this action bought one.
@@ -1250,6 +1526,7 @@ impl Game {
         } else {
             action.day_laborer_gain().map(Detail::DayLaborerGain)
         };
+        let previous_family = self.public.players[player].family;
         let result =
             crate::card_events::dispatch_after_worker_with_board_context_and_accumulations(
                 &self.card_set,
@@ -1290,8 +1567,80 @@ impl Game {
                 action_accommodated_all_accumulated_animals(action),
                 self.public.revealed.clone(),
             )?;
+        crate::card_events::settle_family_growth(self, player, previous_family)?;
         if let Transition::Paused(_) = result {
             return Ok((result, Some(crate::pending::ChainStep::AfterWorker)));
+        }
+        // D165 猪追い (Pig Stalker): when the owner uses an animal accumulation
+        // space and occupies an immediately above/below space on the 2016 Revised
+        // board, grant `amount` of `animal` (1 boar; at most once per use).
+        {
+            let triggers: Vec<(crate::model::Animal, u32)> = self.public.players[player]
+                .played_cards
+                .iter()
+                .filter_map(|id| self.card_set.definition(id))
+                .flat_map(|card| card.effects.iter())
+                .filter_map(|eff| match eff {
+                    crate::cards::CardEffect::AfterWorkerAnimalMarketAdjacentGain {
+                        animal,
+                        amount,
+                    } => Some((*animal, *amount)),
+                    _ => None,
+                })
+                .collect();
+            if !triggers.is_empty() {
+                let revealed_spaces: Vec<Space> = self
+                    .public
+                    .revealed
+                    .iter()
+                    .copied()
+                    .map(|rc| match rc {
+                        RoundCard::MajorImprovement => Space::MajorImprovement,
+                        RoundCard::Fencing => Space::Fencing,
+                        RoundCard::GrainUtilization => Space::GrainUtilization,
+                        RoundCard::SheepMarket => Space::SheepMarket,
+                        RoundCard::FamilyGrowthWithRoom => Space::FamilyGrowthWithRoom,
+                        RoundCard::HouseRedevelopment => Space::HouseRedevelopment,
+                        RoundCard::WesternQuarry => Space::WesternQuarry,
+                        RoundCard::VegetableSeeds => Space::VegetableSeeds,
+                        RoundCard::PigMarket => Space::PigMarket,
+                        RoundCard::CattleMarket => Space::CattleMarket,
+                        RoundCard::EasternQuarry => Space::EasternQuarry,
+                        RoundCard::FamilyGrowthNoRoom => Space::FamilyGrowthNoRoom,
+                        RoundCard::Cultivation => Space::Cultivation,
+                        RoundCard::FarmRedevelopment => Space::FarmRedevelopment,
+                    })
+                    .collect();
+                let layout = crate::harvest_window_and_adjacency::BoardLayout::revised_2016(
+                    self.config.players,
+                    &revealed_spaces,
+                );
+                if layout.d165_pig_stalker_triggers(
+                    &self.public,
+                    player,
+                    action.space,
+                    crate::harvest_window_and_adjacency::AdjacencyAxis::AboveOrBelow,
+                ) {
+                    for (animal, amount) in triggers {
+                        let plan = crate::card_events::auto_animal_plan(
+                            &self.public.players[player],
+                            animal,
+                            amount,
+                        );
+                        crate::engine::place_animals(
+                            &mut self.public.players[player],
+                            &plan,
+                            amount,
+                            &self.card_set.definitions,
+                        )
+                        .map_err(|e| format!("pig stalker placement failed: {e}"))?;
+                        crate::card_events::award_animal_acquisition_bonuses(
+                            &self.card_set,
+                            &mut self.public.players[player],
+                        )?;
+                    }
+                }
+            }
         }
         Ok((Transition::Completed, None))
     }
@@ -1367,9 +1716,12 @@ impl Game {
                     .is_some_and(|c| c.kind == crate::cards::CardKind::Occupation)
             })
             .count();
+        let play_context =
+            crate::cards::CardPlayContext::for_seat(&self.public, self.public.active_player);
         let can_minor = own_cards.iter().any(|c| {
             c.kind == crate::cards::CardKind::MinorImprovement
-                && crate::cards::can_play(&self.card_set, c, me, self.public.round, 0)
+                && crate::cards::can_play_in_context(&self.card_set, c, me, play_context, 0)
+                && self.engine_card_prereqs_met(c, self.public.active_player)
         });
         // Check for A025 (Bassinet) and A026 (Sleeping Corner) passive effects.
         let has_bassinet = self.player_has_passive(
@@ -1406,8 +1758,19 @@ impl Game {
                 .copied()
                 != Some(self.public.active_player);
         let sleeping_target = sleeping_target.then_some(Space::FamilyGrowthWithRoom);
-        // Already-used spaces this player may still enter this round via A025/A026.
-        for target in [bassinet_target, sleeping_target].into_iter().flatten() {
+        // C129 二人目の配偶者 (Second Spouse): the owner may enter the Urgent
+        // Wish for Children space (FamilyGrowthNoRoom, rounds 12-13) when it
+        // is occupied by exactly one other player's first person of the round
+        // and the owner has no person there.
+        let c129_target = self
+            .c129_can_share_urgent_wish(self.public.active_player)
+            .then_some(Space::FamilyGrowthNoRoom);
+        // Already-used spaces this player may still enter this round via
+        // A025/A026/C129.
+        for target in [bassinet_target, sleeping_target, c129_target]
+            .into_iter()
+            .flatten()
+        {
             if !list.contains(&target) {
                 list.push(target);
             }
@@ -1435,11 +1798,15 @@ impl Game {
             let bassinet_allows = Some(s) == bassinet_target && !is_accumulating && occupied == 1;
             // A026 Sleeping Corner: the Wish-for-Children space with one occupant.
             let sleeping_corner_allows = Some(s) == sleeping_target && occupied == 1;
+            // C129 Second Spouse: Urgent Wish for Children shared with another
+            // player's first person of the round, rounds 12-13.
+            let c129_allows = Some(s) == c129_target;
             // B151 小百姓: any used space except the Meeting Place.
             let little_peasant_allows = little_peasant_open && s != Space::MeetingPlace;
             if (self.public.used.contains(&s)
                 && !bassinet_allows
                 && !sleeping_corner_allows
+                && !c129_allows
                 && !little_peasant_allows)
                 || s.additional_for(players) && group_occupied(&self.public.used, players)
             {
@@ -1449,7 +1816,11 @@ impl Game {
                 Space::Farmland => available_field(me),
                 Space::FarmExpansion => can_build(me),
                 Space::Fencing => can_fence(me),
-                Space::GrainUtilization => can_sow(me) || can_bake(me),
+                Space::GrainUtilization => {
+                    can_sow(me)
+                        || can_bake(me)
+                        || self.can_unlock_bake_before_work(self.public.active_player)
+                }
                 Space::MajorImprovement => {
                     can_buy(
                         &self.card_set.definitions,
@@ -1459,11 +1830,11 @@ impl Game {
                 }
                 Space::Lessons => own_cards.iter().any(|c| {
                     c.kind == crate::cards::CardKind::Occupation
-                        && crate::cards::can_play(
+                        && crate::cards::can_play_in_context(
                             &self.card_set,
                             c,
                             me,
-                            self.public.round,
+                            play_context,
                             u32::from(occupations > 0),
                         )
                 }),
@@ -1475,7 +1846,13 @@ impl Game {
                     };
                     own_cards.iter().any(|c| {
                         c.kind == crate::cards::CardKind::Occupation
-                            && crate::cards::can_play(&self.card_set, c, me, self.public.round, fee)
+                            && crate::cards::can_play_in_context(
+                                &self.card_set,
+                                c,
+                                me,
+                                play_context,
+                                fee,
+                            )
                     })
                 }
                 Space::FamilyGrowthWithRoom => {
@@ -1557,6 +1934,67 @@ impl Game {
         (occupied == 1).then_some(first)
     }
 
+    fn engine_card_prereqs_met(&self, card: &crate::cards::CardDefinition, player: usize) -> bool {
+        for effect in &card.effects {
+            match effect {
+                crate::cards::CardEffect::Prerequisite {
+                    rule: crate::cards::CardRequirement::WorkerOnSpace(space),
+                } => {
+                    if !crate::pass_left_special_ops::has_worker_on_space(
+                        &self.public.used_by_player,
+                        player,
+                        *space,
+                    ) {
+                        return false;
+                    }
+                }
+                crate::cards::CardEffect::OnPlayTakeDistinctBuildingResourcesFromAccumulations {
+                    count,
+                } if crate::pass_left_special_ops::distinct_building_resource_types(
+                    &self.public.accumulations,
+                    self.public.players.len(),
+                ) < usize::from(*count) =>
+                {
+                    return false;
+                }
+                _ => {}
+            }
+        }
+        true
+    }
+
+    fn apply_post_play_engine_effects(&mut self, player: usize, card_id: &str) -> Result<()> {
+        let Some(card) = self.card_set.definition(card_id).cloned() else {
+            return Ok(());
+        };
+        for effect in &card.effects {
+            if let crate::cards::CardEffect::Prerequisite {
+                rule: crate::cards::CardRequirement::WorkerOnSpace(space),
+            } = effect
+            {
+                if !crate::pass_left_special_ops::has_worker_on_space(
+                    &self.public.used_by_player,
+                    player,
+                    *space,
+                ) {
+                    return Err("worker must be on required action space".into());
+                }
+            }
+        }
+        for effect in &card.effects {
+            if let crate::cards::CardEffect::OnPlayReturnWorkerFromSpace { space } = effect {
+                crate::pass_left_special_ops::apply_e003_return_worker(
+                    &mut self.public.used,
+                    &mut self.public.used_by_player,
+                    &mut self.public.workers_placed,
+                    player,
+                    *space,
+                )?;
+            }
+        }
+        Ok(())
+    }
+
     /// Whether `player` holds a played card granting `rule` (A025 Bassinet).
     fn player_has_passive(&self, player: usize, rule: crate::cards::PassiveRule) -> bool {
         self.public.players[player].played_cards.iter().any(|id| {
@@ -1611,6 +2049,13 @@ impl Game {
             self.public.first_non_accum_space_used = Some(space);
         }
         self.public.used.insert(space);
+        if space == Space::FamilyGrowthNoRoom
+            && self.public.workers_placed[player] == 0
+            && !self.public.space_occupants.contains_key(&space)
+            && self.card_set.definition("C129").is_some()
+        {
+            self.public.c129_urgent_wish_first_worker = Some(player);
+        }
         if self.public.used_by_player.len() <= player {
             self.public
                 .used_by_player
@@ -1658,6 +2103,22 @@ impl Game {
             .record_placement(player, space);
     }
 
+    fn c129_can_share_urgent_wish(&self, player: usize) -> bool {
+        let space = Space::FamilyGrowthNoRoom;
+        (12..=13).contains(&self.public.round)
+            && self.public.space_occupants.get(&space) == Some(&1)
+            && self
+                .public
+                .c129_urgent_wish_first_worker
+                .is_some_and(|first| {
+                    first != player && self.public.space_occupant_owner.get(&space) == Some(&first)
+                })
+            && self.player_has_passive(
+                player,
+                crate::cards::PassiveRule::SecondSpouseUrgentWishForChildren,
+            )
+    }
+
     /// Whether `player` may place on an already-used `space` via A025 Bassinet
     /// (first non-accumulating single-occupant space, once per round) or A026
     /// Sleeping Corner (the Wish-for-Children space with one occupant).
@@ -1693,6 +2154,9 @@ impl Game {
             return false;
         }
         if me.has_sleeping_corner && space == Space::FamilyGrowthWithRoom {
+            return true;
+        }
+        if space == Space::FamilyGrowthNoRoom && self.c129_can_share_urgent_wish(player) {
             return true;
         }
         self.player_has_passive(player, crate::cards::PassiveRule::BassinetFirstOccupied)
@@ -1749,7 +2213,7 @@ impl Game {
     /// `next_worker_or_round` after the harvest (if any) resolved and before
     /// the round counter advances; each card's own condition (non-harvest
     /// rounds only) gates whether anything happens.
-    pub(crate) fn dispatch_round_end(&mut self) -> Result<()> {
+    pub fn dispatch_round_end(&mut self) -> Result<()> {
         crate::card_events::dispatch_round_end_with_accumulations(
             &self.card_set,
             &mut self.cards,
@@ -1768,11 +2232,24 @@ impl Game {
         Ok(())
     }
 
+    /// Owner-specific end-of-work gains, also projected during harvest planning.
+    pub(crate) fn dispatch_owner_work_phase_end(&mut self) -> Result<()> {
+        crate::card_events::dispatch_work_phase_owner_usage(
+            &self.card_set,
+            &mut self.public.players,
+            &self.public.used_by_player,
+            &mut self.event_budget,
+            &mut self.public.card_uses,
+            &self.card_use_limits,
+        )
+    }
+
     /// B117 情報屋 / B160 飲み屋の亭主: dispatch the end-of-work-phase trigger
     /// for every player (`card_events::dispatch_work_phase_end`). Called by
     /// `next_worker_or_round` once the round's quota is filled, before the
     /// harvest begins.
     fn dispatch_work_phase_end(&mut self) -> Result<()> {
+        self.dispatch_owner_work_phase_end()?;
         crate::card_events::dispatch_work_phase_end_with_accumulations(
             &self.card_set,
             &mut self.cards,
@@ -1898,18 +2375,20 @@ impl Game {
             })
             .count();
         let hand = &self.cards.hands[active];
+        let play_context = crate::cards::CardPlayContext::for_seat(&self.public, active);
         let playable = |kind: CardKind, fee: u32| -> Vec<String> {
             hand.iter()
                 .filter(|id| {
                     self.card_set.definition(id).is_some_and(|card| {
                         card.kind == kind
-                            && crate::cards::can_play(
+                            && crate::cards::can_play_in_context(
                                 &self.card_set,
                                 card,
                                 me,
-                                self.public.round,
+                                play_context,
                                 fee,
                             )
+                            && self.engine_card_prereqs_met(card, active)
                     })
                 })
                 .cloned()
@@ -1972,7 +2451,7 @@ impl Game {
         let p = &self.public.players[self.public.active_player];
         let free = p.free_fence_wood;
         let budget = p.fence_material_budget();
-        let remaining = 15usize.saturating_sub(p.fences.len());
+        let remaining = 15usize.saturating_sub(p.fence_budget_used());
         let mut proposals: Vec<FenceProposal> = Vec::new();
         let mut extendable = BTreeSet::new();
         for pasture in &p.pastures {
@@ -2127,7 +2606,7 @@ impl Game {
         // unconditional Sow). Runs BEFORE `execute_work` so the action sees the
         // modified board/supply after resolution.
         if next.card_set.enabled() {
-            if let Some((before_decision, next_card_index)) =
+            if let Some((before_decision, next_stage, next_card_index, next_owner)) =
                 crate::card_events::dispatch_before_work_step(
                     &next.card_set,
                     player,
@@ -2137,11 +2616,13 @@ impl Game {
                     &mut next.public.card_uses,
                     &mut next.public.card_uses_game,
                     &next.card_use_limits,
+                    crate::pending::BeforeWorkStage::Actor,
+                    0,
                     0,
                 )?
             {
                 if !allow_pause {
-                    let Some(default) = before_decision.kind.default_resolution() else {
+                    let Some(default) = before_decision.headless_default_resolution() else {
                         return Err(
                             "action paused on a pending decision; apply cannot represent an                              interrupt — use apply_with_plans and Game::resolve_pending_and_resume"
                                 .into(),
@@ -2155,6 +2636,8 @@ impl Game {
                         &forced,
                         &forced_breeding,
                         next_card_index,
+                        next_stage,
+                        next_owner,
                         before,
                         record,
                     )?;
@@ -2163,7 +2646,7 @@ impl Game {
                         let Transition::Paused(ref second) = transition else {
                             return Ok(transition);
                         };
-                        let Some(next_default) = second.kind.default_resolution() else {
+                        let Some(next_default) = second.headless_default_resolution() else {
                             return Err(
                                 "action paused on a pending decision; apply cannot represent an                                  interrupt — use apply_with_plans and Game::resolve_pending_and_resume"
                                     .into(),
@@ -2181,6 +2664,8 @@ impl Game {
                     &forced,
                     &forced_breeding,
                     next_card_index,
+                    next_stage,
+                    next_owner,
                     before,
                     record,
                 );
@@ -2209,7 +2694,7 @@ impl Game {
                 // re-run hash stay exact. Every other decision keeps the
                 // precise Err below: `next` is NOT committed, so the game is
                 // byte-for-byte unchanged.
-                let Some(default) = pending.kind.default_resolution() else {
+                let Some(default) = pending.headless_default_resolution() else {
                     return Err(
                         "action paused on a pending decision; apply cannot represent an \
                          interrupt — use apply_with_plans and Game::resolve_pending_and_resume"
@@ -2237,7 +2722,7 @@ impl Game {
                     let Transition::Paused(ref second) = transition else {
                         return Ok(transition);
                     };
-                    let Some(next_default) = second.kind.default_resolution() else {
+                    let Some(next_default) = second.headless_default_resolution() else {
                         return Err(
                             "action paused on a pending decision; apply cannot represent an \
                              interrupt — use apply_with_plans and Game::resolve_pending_and_resume"
@@ -2279,6 +2764,7 @@ impl Game {
                 value
             } else {
                 let mut preview = next.clone();
+                preview.dispatch_owner_work_phase_end()?;
                 preview.harvest_fields()?;
                 (0..preview.public.players.len())
                     .map(|id| policy.plan_feeding(&preview.observation(id).expect("valid player")))
@@ -2297,6 +2783,7 @@ impl Game {
         let breeding_plans = if will_harvest {
             let mut preview = next.clone();
             let feeding = harvest_plans.as_deref().expect("feeding plans");
+            preview.dispatch_owner_work_phase_end()?;
             preview.harvest_fields_with_plan(feeding)?;
             preview.feed_after_fields(feeding)?;
             let plans = if let Some(value) = forced_breeding {
@@ -2334,6 +2821,17 @@ impl Game {
                 after,
             });
         }
+        // Unlike post-work offers, B109 opens during occupation play. It
+        // becomes answerable only after placement has fully settled.
+        if next.pending.as_ref().is_some_and(|pending| {
+            pending.is_b109_occupation_offer() && pending.state_hash_before.is_empty()
+        }) {
+            let action_hash = next.state_hash();
+            let pending = next.pending.as_mut().expect("B109 offer exists");
+            pending.id = next.next_decision_id;
+            next.next_decision_id += 1;
+            pending.state_hash_before = action_hash;
+        }
         let transition = next
             .pending
             .as_ref()
@@ -2347,7 +2845,7 @@ impl Game {
                 let Transition::Paused(ref pending) = current else {
                     return Ok(current);
                 };
-                let Some(default) = pending.kind.default_resolution() else {
+                let Some(default) = pending.headless_default_resolution() else {
                     *self = original;
                     return Err("round-start decision requires a player choice".into());
                 };
@@ -2364,6 +2862,77 @@ impl Game {
         }
         *self = next;
         Ok(transition)
+    }
+
+    /// Returns true if `player` owns a `before_bake_bread` card (B067 手押し台車,
+    /// D066 陶磁器) that can supply grain before baking AND the player owns a
+    /// baking improvement, unlocking `Space::GrainUtilization` even with 0 grain.
+    fn can_unlock_bake_before_work(&self, player: usize) -> bool {
+        if !self.card_set.enabled() {
+            return false;
+        }
+        let me = &self.public.players[player];
+        let has_bake_imp = me.improvements.iter().any(|i| {
+            matches!(
+                i,
+                Improvement::Fireplace2
+                    | Improvement::Fireplace3
+                    | Improvement::Hearth4
+                    | Improvement::Hearth5
+                    | Improvement::ClayOven
+                    | Improvement::StoneOven
+            )
+        });
+        if !has_bake_imp {
+            return false;
+        }
+        let accum_workers = self.count_player_workers_on_accumulation_spaces(player);
+        me.played_cards.iter().any(|cid| {
+            self.card_set.definition(cid).is_some_and(|def| {
+                def.effects.iter().any(|eff| match eff {
+                    crate::cards::CardEffect::BeforeBakeGainPerAccumulationWorker {
+                        good,
+                        amount,
+                    } => *good == Good::Grain && *amount > 0 && accum_workers > 0,
+                    crate::cards::CardEffect::BeforeBakeOptionalExchange {
+                        pay_good,
+                        pay_amount,
+                        gain_good,
+                        gain_amount,
+                    } => {
+                        *gain_good == Good::Grain
+                            && *gain_amount > 0
+                            && me.supply.get(*pay_good) >= *pay_amount
+                    }
+                    crate::cards::CardEffect::BeforeBakeBreadOptionalExchange {
+                        give: pay_good,
+                        give_amount: pay_amount,
+                        receive: gain_good,
+                        receive_amount: gain_amount,
+                        ..
+                    } => {
+                        *gain_good == Good::Grain
+                            && *gain_amount > 0
+                            && me.supply.get(*pay_good) >= *pay_amount
+                    }
+                    _ => false,
+                })
+            })
+        })
+    }
+
+    /// Apply mandatory `before_bake_bread` effects (e.g. B067 手押し台車) for
+    /// `player` immediately before a Bake Bread action executes.
+    fn apply_before_bake_gains_for(&mut self, player: usize) -> Result<()> {
+        let accum_workers = self.count_player_workers_on_accumulation_spaces(player);
+        crate::card_events::apply_before_bake_gains(
+            &self.card_set,
+            &mut self.public.players[player],
+            accum_workers,
+            &mut self.event_budget,
+            &mut self.public.card_uses,
+            &self.card_use_limits,
+        )
     }
 
     /// Commit the mid-action state of a paused card-effect decision and stamp
@@ -2500,6 +3069,8 @@ impl Game {
         forced: &Option<Vec<FeedingPlan>>,
         forced_breeding: &Option<Vec<BreedingPlan>>,
         next_card_index: usize,
+        stage: crate::pending::BeforeWorkStage,
+        next_owner: usize,
         before: String,
         record: bool,
     ) -> Result<Transition> {
@@ -2529,6 +3100,8 @@ impl Game {
         });
         pending.continuation = crate::pending::Continuation::BeforeWork {
             player,
+            stage,
+            next_owner,
             next_card_index,
             completion,
         };
@@ -2558,28 +3131,36 @@ impl Game {
     pub(crate) fn resume_before_work(
         &mut self,
         player: usize,
+        stage: crate::pending::BeforeWorkStage,
+        next_owner: usize,
         next_card_index: usize,
         completion: crate::pending::WorkCompletion,
     ) -> Result<Transition> {
         let mut next = self.clone();
         if next.card_set.enabled() {
-            if let Some((mut decision, next_idx)) = crate::card_events::dispatch_before_work_step(
-                &next.card_set,
-                player,
-                &completion.action,
-                &next.public.players,
-                &mut next.event_budget,
-                &mut next.public.card_uses,
-                &mut next.public.card_uses_game,
-                &next.card_use_limits,
-                next_card_index,
-            )? {
+            if let Some((mut decision, next_stage, next_idx, next_next_owner)) =
+                crate::card_events::dispatch_before_work_step(
+                    &next.card_set,
+                    player,
+                    &completion.action,
+                    &next.public.players,
+                    &mut next.event_budget,
+                    &mut next.public.card_uses,
+                    &mut next.public.card_uses_game,
+                    &next.card_use_limits,
+                    stage,
+                    next_card_index,
+                    next_owner,
+                )?
+            {
                 let decision_id = next.next_decision_id;
                 next.next_decision_id += 1;
                 decision.id = decision_id;
                 decision.state_hash_before = next.state_hash();
                 decision.continuation = crate::pending::Continuation::BeforeWork {
                     player,
+                    stage: next_stage,
+                    next_owner: next_next_owner,
                     next_card_index: next_idx,
                     completion: Box::new(completion),
                 };
@@ -2659,6 +3240,7 @@ impl Game {
                 value
             } else {
                 let mut preview = next.clone();
+                preview.dispatch_owner_work_phase_end()?;
                 preview.harvest_fields()?;
                 (0..preview.public.players.len())
                     .map(|id| policy.plan_feeding(&preview.observation(id).expect("valid player")))
@@ -2677,6 +3259,7 @@ impl Game {
         let breeding_plans = if will_harvest {
             let mut preview = next.clone();
             let feeding = harvest_plans.as_deref().expect("feeding plans");
+            preview.dispatch_owner_work_phase_end()?;
             preview.harvest_fields_with_plan(feeding)?;
             preview.feed_after_fields(feeding)?;
             let plans = if let Some(value) = completion.breeding_plans {
@@ -2905,6 +3488,7 @@ impl Game {
         // A025 Bassinet: same shared logic as in apply_with_plans_impl.
         next.consume_bassinet_share(id, action.space);
         next.commit_worker_placement(id, action.space);
+        next.dispatch_owner_work_phase_end()?;
         if let Some(plans) = feeding {
             next.harvest_fields_with_plan(plans)?;
             next.feed_after_fields(plans)?;
@@ -2923,12 +3507,228 @@ impl Game {
         probe.apply_free(player, free.clone())
     }
 
-    pub fn apply_free(&mut self, player: usize, free: FreeAction) -> Result<()> {
+    /// Current V10 action window for `player`.
+    ///
+    /// Deterministic and observation-independent: depends only on public phase,
+    /// active player, and pending state.
+    pub fn current_action_window(&self, player: usize) -> ActionWindow {
+        if self.public.finished || player >= self.public.players.len() {
+            return ActionWindow::Closed;
+        }
+        if self.pending.is_some() {
+            return ActionWindow::Closed;
+        }
+        if self.public.active_player == player {
+            ActionWindow::OwnTurnBeforeWork
+        } else {
+            ActionWindow::Closed
+        }
+    }
+
+    /// Whether executing `free` crosses an irreversible hard-commit boundary
+    /// (preventing Undo across it).
+    pub fn is_hard_commit(&self, free: &FreeAction) -> bool {
+        match free {
+            FreeAction::CardAnytime {
+                card_id,
+                effect_index,
+                ..
+            } => self
+                .card_set
+                .definition(card_id)
+                .and_then(|def| def.effects.get(usize::from(*effect_index)))
+                .is_some_and(|eff| {
+                    matches!(
+                        eff,
+                        crate::cards::CardEffect::Anytime(spec)
+                            if spec.commit_boundary
+                                == crate::cards::CommitBoundary::HardCommitImmediate
+                    )
+                }),
+            _ => false,
+        }
+    }
+
+    /// Enumerate canonical legal V10 `FreeAction::CardAnytime` moves for
+    /// `player` in the current window. Depends strictly on `self.public` and
+    /// `self.card_set` (never on hidden hands or undealt decks).
+    pub fn legal_anytime_actions(&self, player: usize) -> Vec<FreeAction> {
+        let window = self.current_action_window(player);
+        if window == ActionWindow::Closed
+            || self.free_actions_this_turn >= MAX_FREE_ACTIONS_PER_TURN
+        {
+            return Vec::new();
+        }
+        let Some(p) = self.public.players.get(player) else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        for card_id in &p.played_cards {
+            let Some(def) = self.card_set.definition(card_id) else {
+                continue;
+            };
+            for (idx, effect) in def.effects.iter().enumerate() {
+                let Ok(effect_index) = u8::try_from(idx) else {
+                    continue;
+                };
+                let crate::cards::CardEffect::Anytime(spec) = effect else {
+                    continue;
+                };
+                if !spec
+                    .allowed_windows
+                    .iter()
+                    .any(|allowed| window.matches_spec(*allowed))
+                {
+                    continue;
+                }
+                if !self.anytime_frequency_available(player, card_id, spec.frequency) {
+                    continue;
+                }
+                match &spec.action {
+                    crate::cards::AnytimeActionKind::Exchange { rates, .. } => {
+                        for (rate_idx, rate) in rates.iter().enumerate() {
+                            let Ok(rate_idx_u8) = u8::try_from(rate_idx) else {
+                                continue;
+                            };
+                            if rate
+                                .cost
+                                .iter()
+                                .all(|(good, amt)| p.supply.get(*good) >= *amt)
+                            {
+                                let payload = if rates.len() == 1 {
+                                    AnytimePayload::Quantity(1)
+                                } else {
+                                    AnytimePayload::RateMix(vec![(rate_idx_u8, 1)])
+                                };
+                                out.push(FreeAction::CardAnytime {
+                                    card_id: card_id.clone(),
+                                    effect_index,
+                                    payload,
+                                });
+                            }
+                        }
+                    }
+                    crate::cards::AnytimeActionKind::DepositToCard { good, .. } => {
+                        if p.supply.get(*good) >= 1 {
+                            out.push(FreeAction::CardAnytime {
+                                card_id: card_id.clone(),
+                                effect_index,
+                                payload: AnytimePayload::Quantity(1),
+                            });
+                        }
+                    }
+                    crate::cards::AnytimeActionKind::SpendCardCounterForMajorImprovement {
+                        cost,
+                    } => {
+                        let stored = self.card_counter_total(player, card_id);
+                        if stored >= *cost {
+                            for imp in &self.public.improvement_market {
+                                out.push(FreeAction::CardAnytime {
+                                    card_id: card_id.clone(),
+                                    effect_index,
+                                    payload: AnytimePayload::ActionDetail(Box::new(Detail::Buy {
+                                        improvement: *imp,
+                                        instant_bake: 0,
+                                    })),
+                                });
+                            }
+                        }
+                    }
+                    crate::cards::AnytimeActionKind::PlaceOnFutureRoundSpaces {
+                        cost,
+                        targets,
+                        ..
+                    } => {
+                        let has_target = targets
+                            .resolve(self.public.round, p)
+                            .into_iter()
+                            .flatten()
+                            .any(|r| r <= 14);
+                        let can_pay = cost.iter().all(|(good, amt)| p.supply.get(*good) >= *amt);
+                        if has_target && can_pay {
+                            out.push(FreeAction::CardAnytime {
+                                card_id: card_id.clone(),
+                                effect_index,
+                                payload: AnytimePayload::Simple,
+                            });
+                        }
+                    }
+                    crate::cards::AnytimeActionKind::RenovateToStone { extra_cost } => {
+                        if p.house != House::Stone {
+                            let mut needed: BTreeMap<Good, u32> = BTreeMap::new();
+                            *needed.entry(Good::Reed).or_insert(0) += 1;
+                            *needed.entry(Good::Stone).or_insert(0) += p.rooms() as u32;
+                            for (good, amt) in extra_cost {
+                                *needed.entry(*good).or_insert(0) += *amt;
+                            }
+                            if needed.iter().all(|(good, amt)| p.supply.get(*good) >= *amt) {
+                                out.push(FreeAction::CardAnytime {
+                                    card_id: card_id.clone(),
+                                    effect_index,
+                                    payload: AnytimePayload::Simple,
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    fn anytime_frequency_available(
+        &self,
+        player: usize,
+        card_id: &str,
+        frequency: crate::cards::AnytimeFrequency,
+    ) -> bool {
+        match frequency {
+            crate::cards::AnytimeFrequency::Unlimited => true,
+            crate::cards::AnytimeFrequency::OncePerTurn => {
+                self.card_uses_turn
+                    .get(&(player, card_id.to_owned()))
+                    .copied()
+                    .unwrap_or(0)
+                    == 0
+            }
+            crate::cards::AnytimeFrequency::OncePerRound => {
+                self.public.card_uses.get(card_id).copied().unwrap_or(0) == 0
+            }
+            crate::cards::AnytimeFrequency::OncePerGame => {
+                self.public
+                    .card_uses_game
+                    .get(card_id)
+                    .copied()
+                    .unwrap_or(0)
+                    == 0
+            }
+        }
+    }
+
+    fn card_counter_total(&self, player: usize, card_id: &str) -> u32 {
+        self.public
+            .card_accumulations
+            .get(&player)
+            .and_then(|cards| cards.get(card_id))
+            .map(|goods| goods.values().copied().sum())
+            .unwrap_or(0)
+    }
+
+    /// Execute a free action with full transactional rollback and `Transition`
+    /// reporting (`docs/vocab-design/anytime-free-actions.md` §6.3).
+    pub fn apply_free_with_transition(
+        &mut self,
+        player: usize,
+        free: FreeAction,
+    ) -> Result<crate::pending::Transition> {
         if self.public.finished || player >= self.public.players.len() {
             return Err("not an active game/player".into());
         }
         if self.pending.is_some() {
             return Err("pending decision must be resolved before new action".into());
+        }
+        if self.free_actions_this_turn >= MAX_FREE_ACTIONS_PER_TURN {
+            return Err("maximum free actions per turn exceeded".into());
         }
         let mut next = self.clone();
         let record = self.record_events;
@@ -2939,8 +3739,17 @@ impl Game {
         };
         // Same per-action budget reset as apply_with_plans.
         next.event_budget = crate::model::DEFAULT_EVENT_BUDGET;
+        let is_card_anytime = matches!(free, FreeAction::CardAnytime { .. });
         next.execute_free(player, &free)?;
-        crate::validation::check_free_action_or_full(&next, self, player)?;
+        next.free_actions_this_turn = next
+            .free_actions_this_turn
+            .checked_add(1)
+            .ok_or("free action counter overflow")?;
+        if is_card_anytime {
+            crate::validation::check_card_anytime_or_full(&next, self, player)?;
+        } else {
+            crate::validation::check_free_action_or_full(&next, self, player)?;
+        }
         if record {
             let after = next.state_hash();
             next.log.events.push(Event {
@@ -2955,8 +3764,16 @@ impl Game {
                 after,
             });
         }
+        let transition = match next.pending.clone() {
+            Some(decision) => crate::pending::Transition::Paused(Box::new(decision)),
+            None => crate::pending::Transition::Completed,
+        };
         *self = next;
-        Ok(())
+        Ok(transition)
+    }
+
+    pub fn apply_free(&mut self, player: usize, free: FreeAction) -> Result<()> {
+        self.apply_free_with_transition(player, free).map(|_| ())
     }
     pub fn replay(config: Config, events: &[Event]) -> Result<Self> {
         Self::replay_with_cards(config, crate::cards::CardSet::default(), events)
@@ -3013,37 +3830,35 @@ impl Game {
             (None, None) => Game::with_cards(config, cards)?,
             (None, Some(_)) => return Err("start player override requires draft hands".into()),
         };
-        // Replay events with pause/resume handling. A work event that paused
-        // in the original game is followed by a pending_resolution event.
-        // We detect this by looking ahead one event.
-        let mut event_iter = events.iter().peekable();
-        while let Some(event) = event_iter.next() {
-            let action: RecordedAction =
-                serde_json::from_value(event.payload.clone()).map_err(|e| e.to_string())?;
-            let is_work = matches!(action, RecordedAction::Work { .. });
-            if is_work {
-                // Check if next event is pending_resolution (indicating a pause occurred)
-                let next_is_resolution = event_iter
-                    .peek()
-                    .map(|e| e.kind == "pending_resolution")
-                    .unwrap_or(false);
-                // Also check if this is the last event and we expect a pause at the end
-                let is_last_event = event_iter.peek().is_none();
-                if next_is_resolution || (expect_pause_at_end && is_last_event) {
-                    // Original game paused: use apply_with_plans and process resolution next
-                    g.apply_recorded_with_pause(event)?;
-                    // The next event (pending_resolution) will be processed in the next iteration
-                } else {
-                    // Original game did not pause: use one-shot apply_with_harvest_policy
-                    g.apply_recorded_no_pause(event)?;
-                }
-            } else {
-                // Free actions and pending_resolution events use the standard path
-                g.apply_recorded(event)?;
-            }
+        for index in 0..events.len() {
+            g.apply_recorded_at(events, index, expect_pause_at_end)?;
         }
         Ok(g)
     }
+
+    /// Replay exactly one event at a known log boundary. A work event followed by
+    /// a resolution must stop at its original pause, even if the headless policy
+    /// would immediately supply a default answer. Saves may also end at a pause.
+    pub(crate) fn apply_recorded_at(
+        &mut self,
+        events: &[Event],
+        index: usize,
+        expect_pause_at_end: bool,
+    ) -> Result<()> {
+        let event = &events[index];
+        if event.kind != "work" {
+            return self.apply_recorded(event);
+        }
+        let paused = events.get(index + 1).map_or(expect_pause_at_end, |next| {
+            next.kind == "pending_resolution"
+        });
+        if paused {
+            self.apply_recorded_with_pause(event)
+        } else {
+            self.apply_recorded_no_pause(event)
+        }
+    }
+
     /// Apply one committed event, checking the before/after state hashes.
     /// [`Self::replay_with_setup`] and the M12 episode-data conversion share
     /// this single validation path so they cannot drift apart.
@@ -3424,14 +4239,12 @@ impl Game {
                     Detail::PlayMinor { card_id }
                         if options.contains(&RoundSpaceGrantedAction::MinorImprovement) =>
                     {
-                        crate::cards::play_validate_pay(
-                            &self.card_set,
-                            &mut self.cards.hands[player],
-                            &mut self.public.players[player],
+                        self.pay_for_card_play(
+                            player,
                             card_id,
                             crate::cards::CardKind::MinorImprovement,
-                            self.public.round,
                             0,
+                            None,
                         )?;
                         let mut ctx = CardMoveCtx {
                             cards: &mut self.cards,
@@ -3458,20 +4271,6 @@ impl Game {
                             true,
                             None,
                         )?;
-                        let num_players = self.public.players.len();
-                        let mut ctx = CardMoveCtx {
-                            cards: &mut self.cards,
-                            players: &mut self.public.players,
-                            improvement_market: &mut self.public.improvement_market,
-                        };
-                        crate::card_zones::handle_post_play_destination(
-                            &mut ctx,
-                            &self.card_set,
-                            player,
-                            card_id,
-                            num_players,
-                        )
-                        .map_err(|e| e.to_string())?;
                         return Ok(());
                     }
                     Detail::PlayMinor { .. }
@@ -3507,17 +4306,72 @@ impl Game {
                         self.card_set = original;
                         return result;
                     }
+                    Detail::PlayOccupationChoice { card_id, option }
+                        if options.contains(&RoundSpaceGrantedAction::FreeOccupation) =>
+                    {
+                        let card = self.card_set.definition(card_id).ok_or("unknown card")?;
+                        let double_spec: Option<(u8, Vec<Good>)> =
+                            card.effects.iter().find_map(|e| {
+                                match e {
+                                crate::cards::CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost {
+                                    max_round,
+                                    goods,
+                                } => Some((*max_round, goods.clone())),
+                                _ => None,
+                            }
+                            });
+                        let (max_round, goods) =
+                            double_spec.ok_or("card does not offer an occupation choice")?;
+                        if *option >= goods.len() {
+                            return Err("occupation choice index out of range".into());
+                        }
+                        self.pay_for_card_play(
+                            player,
+                            card_id,
+                            crate::cards::CardKind::Occupation,
+                            0,
+                            None,
+                        )?;
+                        let mut ctx = CardMoveCtx {
+                            cards: &mut self.cards,
+                            players: &mut self.public.players,
+                            improvement_market: &mut self.public.improvement_market,
+                        };
+                        play_from_hand(&mut ctx, player, card_id)?;
+                        dispatch_play_with_accumulations(
+                            &self.card_set,
+                            player,
+                            card_id,
+                            0,
+                            &mut self.cards,
+                            &mut self.public.players,
+                            &mut self.public.card_accumulations,
+                            &mut self.public.improvement_market,
+                            &mut self.delayed_well,
+                            self.public.round,
+                            &self.public.used,
+                            &mut self.event_budget,
+                            &mut self.public.card_uses,
+                            &self.card_use_limits,
+                            &mut self.pending,
+                            false,
+                        )?;
+                        if self.public.round <= max_round {
+                            let good = goods[*option];
+                            let cur = self.public.players[player].supply.get(good);
+                            self.public.players[player].supply.gain(good, cur);
+                        }
+                        return Ok(());
+                    }
                     Detail::PlayOccupation { card_id }
                         if options.contains(&RoundSpaceGrantedAction::FreeOccupation) =>
                     {
-                        crate::cards::play_validate_pay(
-                            &self.card_set,
-                            &mut self.cards.hands[player],
-                            &mut self.public.players[player],
+                        self.pay_for_card_play(
+                            player,
                             card_id,
                             crate::cards::CardKind::Occupation,
-                            self.public.round,
                             0,
+                            None,
                         )?;
                         let mut ctx = CardMoveCtx {
                             cards: &mut self.cards,
@@ -3586,6 +4440,7 @@ impl Game {
                     matches!(
                         effect,
                         crate::cards::CardEffect::AfterSowGainPerDistinctCrop { .. }
+                        | crate::cards::CardEffect::AfterSowGainPerDistinctCropIncludingGrants { .. }
                     )
                 }
             });
@@ -3629,6 +4484,8 @@ impl Game {
         );
         if next < n {
             self.public.active_player = next;
+            self.free_actions_this_turn = 0;
+            self.card_uses_turn.clear();
             return Ok(());
         }
         // B117 情報屋 / B160 飲み屋の亭主: the work phase ends here — every
@@ -3665,9 +4522,14 @@ impl Game {
     }
     /// Regular, resumed and harvest-preview work share this boundary. A
     /// reservation calls execute_work directly: its decision owns the delta.
-    fn execute_worker_with_field_gains(&mut self, before: &Player, action: &Action) -> Result<()> {
+    pub(crate) fn execute_worker_with_field_gains(
+        &mut self,
+        before: &Player,
+        action: &Action,
+    ) -> Result<()> {
         use crate::field_sow_occ_ops::{settle_field_gains, FieldGainSource};
         self.execute_work(before.id, action)?;
+        crate::card_events::settle_family_growth(self, before.id, before.family)?;
         let source = match action.space {
             Space::Farmland | Space::Cultivation => FieldGainSource::PlowAction,
             _ => FieldGainSource::CardPlow,
@@ -3683,18 +4545,44 @@ impl Game {
         )
     }
 
-    fn execute_work(&mut self, id: usize, act: &Action) -> Result<()> {
+    pub(crate) fn execute_work(&mut self, id: usize, act: &Action) -> Result<()> {
+        let space = act.space;
+        let detail = &act.detail;
         if let Detail::WithCostSubstitution {
             detail: inner,
             plan,
-        } = &act.detail
+        } = detail
         {
             if matches!(inner.as_ref(), Detail::WithCostSubstitution { .. }) {
                 return Err("nested cost substitution details are not allowed".into());
             }
-            return self.execute_work_with_substitution(id, act.space, inner, Some(plan));
+            return self.execute_work_with_substitution(id, space, inner, Some(plan));
         }
-        self.execute_work_with_substitution(id, act.space, &act.detail, None)
+        self.execute_work_with_substitution(id, space, detail, None)
+    }
+
+    fn pay_for_card_play(
+        &mut self,
+        player: usize,
+        card_id: &str,
+        kind: crate::cards::CardKind,
+        extra_food: u32,
+        substitution_plan: Option<&crate::model::CostSubstitutionPlan>,
+    ) -> Result<()> {
+        let context = crate::cards::CardPlayContext::with_worker_spaces(
+            self.public.round,
+            self.public.used_by_player.get(player),
+        );
+        crate::cards::play_validate_pay_with_plan(crate::cards::PlayValidatePayArgs {
+            set: &self.card_set,
+            hand: &mut self.cards.hands[player],
+            player: &mut self.public.players[player],
+            id: card_id,
+            kind,
+            context,
+            extra_food,
+            substitution_plan,
+        })
     }
 
     fn execute_work_with_substitution(
@@ -3825,7 +4713,7 @@ impl Game {
                         | Detail::BuyWithMode { .. }
                 ) | (
                     Space::Lessons | Space::ExtraLessons,
-                    Detail::PlayOccupation { .. }
+                    Detail::PlayOccupation { .. } | Detail::PlayOccupationChoice { .. }
                 ) | (
                     Space::Fencing,
                     Detail::Fence { .. } | Detail::FenceDetailed { .. }
@@ -3902,6 +4790,16 @@ impl Game {
                                             | crate::cards::CardEffect::OnPlayReturnStablesForGood {
                                                 ..
                                             }
+                                            | crate::cards::CardEffect::OnPlayPayAlternativeCost {
+                                                ..
+                                            }
+                                            | crate::cards::CardEffect::OnPlayBuyAnimalWithFood {
+                                                ..
+                                            }
+                                            | crate::cards::CardEffect::OnPlayExchangeUpTo { .. }
+                                            | crate::cards::CardEffect::OnPlayBarterBuildingResourcesForAnimals {
+                                                ..
+                                            }
                                     )
                                 })
                                 .count();
@@ -3913,17 +4811,12 @@ impl Game {
                             }
                         }
                         // Validate and pay costs
-                        crate::cards::play_validate_pay_with_plan(
-                            crate::cards::PlayValidatePayArgs {
-                                set: &self.card_set,
-                                hand: &mut self.cards.hands[id],
-                                player: &mut self.public.players[id],
-                                id: card_id,
-                                kind: crate::cards::CardKind::MinorImprovement,
-                                round: self.public.round,
-                                extra_food: 0,
-                                substitution_plan,
-                            },
+                        self.pay_for_card_play(
+                            id,
+                            card_id,
+                            crate::cards::CardKind::MinorImprovement,
+                            0,
+                            substitution_plan,
                         )?;
                         // Canonical zone move: hand -> played (2016 Lookout p.6)
                         let mut ctx = CardMoveCtx {
@@ -3953,24 +4846,7 @@ impl Game {
                             true, // is_improvement_action
                             Some(space),
                         )?;
-                        // Post-play pass (C006/C007 `PostPlayPassLeft`): pass
-                        // the card to the left neighbor's hand.
-                        {
-                            let num_players = self.public.players.len();
-                            let mut ctx = CardMoveCtx {
-                                cards: &mut self.cards,
-                                players: &mut self.public.players,
-                                improvement_market: &mut self.public.improvement_market,
-                            };
-                            crate::card_zones::handle_post_play_destination(
-                                &mut ctx,
-                                &self.card_set,
-                                id,
-                                card_id,
-                                num_players,
-                            )
-                            .map_err(|e| e.to_string())?;
-                        }
+                        self.apply_post_play_engine_effects(id, card_id)?;
                     }
                     Detail::PlayMinorChoice { card_id, option } if self.card_set.enabled() => {
                         // Same chain as the MajorImprovement arm: option
@@ -4008,20 +4884,21 @@ impl Game {
                             if *option > self.public.players[id].occupied_stables() {
                                 return Err("not enough stables on farm to return".into());
                             }
+                        } else if crate::cards::has_minor_choice(card) {
+                            crate::cards::validate_minor_choice(
+                                card,
+                                &self.public.players[id],
+                                *option,
+                            )?;
                         } else {
                             return Err("card does not offer an on-play choice".into());
                         }
-                        crate::cards::play_validate_pay_with_plan(
-                            crate::cards::PlayValidatePayArgs {
-                                set: &self.card_set,
-                                hand: &mut self.cards.hands[id],
-                                player: &mut self.public.players[id],
-                                id: card_id,
-                                kind: crate::cards::CardKind::MinorImprovement,
-                                round: self.public.round,
-                                extra_food: 0,
-                                substitution_plan,
-                            },
+                        self.pay_for_card_play(
+                            id,
+                            card_id,
+                            crate::cards::CardKind::MinorImprovement,
+                            0,
+                            substitution_plan,
                         )?;
                         let mut ctx = CardMoveCtx {
                             cards: &mut self.cards,
@@ -4050,22 +4927,6 @@ impl Game {
                         )?;
                         // Points were applied centrally by dispatch_play; do not
                         // apply them a second time on this choice-play path.
-                        {
-                            let num_players = self.public.players.len();
-                            let mut ctx = CardMoveCtx {
-                                cards: &mut self.cards,
-                                players: &mut self.public.players,
-                                improvement_market: &mut self.public.improvement_market,
-                            };
-                            crate::card_zones::handle_post_play_destination(
-                                &mut ctx,
-                                &self.card_set,
-                                id,
-                                card_id,
-                                num_players,
-                            )
-                            .map_err(|e| e.to_string())?;
-                        }
                         if let Some(ref options) = choice_options {
                             crate::cards::apply_choice_gain(
                                 &mut self.public.players[id],
@@ -4082,6 +4943,15 @@ impl Game {
                                 amount_per_stable,
                                 *option,
                             )?;
+                        } else if let Some(card) = self.card_set.definition(card_id).cloned() {
+                            if crate::cards::has_minor_choice(&card) {
+                                crate::cards::apply_minor_choice(
+                                    &self.card_set.definitions,
+                                    &card,
+                                    &mut self.public.players[id],
+                                    *option,
+                                )?;
+                            }
                         }
                     }
                     Detail::Buy {
@@ -4101,6 +4971,10 @@ impl Game {
                                 "{improvement:?} is not allowed on MeetingPlace without a matching played passive"
                             ));
                         }
+                        if *instant_bake > 0 {
+                            self.apply_before_bake_gains_for(id)?;
+                        }
+                        let p = &mut self.public.players[id];
                         buy_improvement(
                             p,
                             &mut self.public.improvement_market,
@@ -4190,9 +5064,35 @@ impl Game {
                 // Occupation play: Lessons requires an occupation selection.
                 // (2016 Lookout p.8: multiple card effects → active player's
                 // chosen order; here the play IS the selection.)
-                let Detail::PlayOccupation { card_id } = detail else {
-                    return Err("occupation selection required".into());
+                let (card_id, chosen_option) = match detail {
+                    Detail::PlayOccupation { card_id } => (card_id, None),
+                    Detail::PlayOccupationChoice { card_id, option } => (card_id, Some(*option)),
+                    _ => return Err("occupation selection required".into()),
                 };
+                if let Some(card) = self.card_set.definition(card_id) {
+                    let double_spec: Option<(u8, Vec<Good>)> =
+                        card.effects.iter().find_map(|e| match e {
+                            crate::cards::CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost {
+                                max_round,
+                                goods,
+                            } => Some((*max_round, goods.clone())),
+                            _ => None,
+                        });
+                    if let Some((max_round, goods)) = double_spec {
+                        if let Some(opt) = chosen_option {
+                            if opt >= goods.len() {
+                                return Err("occupation choice index out of range".into());
+                            }
+                        } else if self.public.round <= max_round {
+                            return Err(
+                                "card requires a choice: use PlayOccupationChoice with the chosen option"
+                                    .into(),
+                            );
+                        }
+                    } else if chosen_option.is_some() {
+                        return Err("card does not offer an occupation choice".into());
+                    }
+                }
                 let count = self.public.players[id]
                     .played_cards
                     .iter()
@@ -4209,16 +5109,13 @@ impl Game {
                 } else {
                     1
                 };
-                crate::cards::play_validate_pay_with_plan(crate::cards::PlayValidatePayArgs {
-                    set: &self.card_set,
-                    hand: &mut self.cards.hands[id],
-                    player: &mut self.public.players[id],
-                    id: card_id,
-                    kind: crate::cards::CardKind::Occupation,
-                    round: self.public.round,
-                    extra_food: fee,
+                self.pay_for_card_play(
+                    id,
+                    card_id,
+                    crate::cards::CardKind::Occupation,
+                    fee,
                     substitution_plan,
-                })?;
+                )?;
                 // Canonical zone move: hand -> played (2016 Lookout p.6)
                 let mut ctx = CardMoveCtx {
                     cards: &mut self.cards,
@@ -4247,6 +5144,27 @@ impl Game {
                     false, // is_improvement_action
                     Some(space),
                 )?;
+                if let Some(opt) = chosen_option {
+                    if let Some(card) = self.card_set.definition(card_id) {
+                        if let Some((max_round, goods)) =
+                            card.effects.iter().find_map(|e| {
+                                match e {
+                                crate::cards::CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost {
+                                    max_round,
+                                    goods,
+                                } => Some((*max_round, goods)),
+                                _ => None,
+                            }
+                            })
+                        {
+                            if self.public.round <= max_round {
+                                let good = goods[opt];
+                                let cur = self.public.players[id].supply.get(good);
+                                self.public.players[id].supply.gain(good, cur);
+                            }
+                        }
+                    }
+                }
             }
             Space::DayLaborer => {
                 if let Detail::DayLaborerGain(good) = detail {
@@ -4310,9 +5228,14 @@ impl Game {
                     }
                     for &i in rooms {
                         if wood_sites.contains(&i) {
-                            build_room_paid(p, i, Some(&self.card_set))?;
+                            build_room_paid_at_round(
+                                p,
+                                i,
+                                Some(&self.card_set),
+                                Some(self.public.round),
+                            )?;
                         } else {
-                            build_room(p, i)?;
+                            build_room_paid_at_round(p, i, None, Some(self.public.round))?;
                         }
                     }
                     let has_c056 = p.played_cards.iter().any(|id| id == "C056");
@@ -4363,16 +5286,13 @@ impl Game {
                         return Err("card set not enabled for GrowWithMinor".into());
                     }
                     // Validate and pay costs
-                    crate::cards::play_validate_pay_with_plan(crate::cards::PlayValidatePayArgs {
-                        set: &self.card_set,
-                        hand: &mut self.cards.hands[id],
-                        player: &mut self.public.players[id],
-                        id: card_id,
-                        kind: crate::cards::CardKind::MinorImprovement,
-                        round: self.public.round,
-                        extra_food: 0,
+                    self.pay_for_card_play(
+                        id,
+                        card_id,
+                        crate::cards::CardKind::MinorImprovement,
+                        0,
                         substitution_plan,
-                    })?;
+                    )?;
                     // Move card from hand to played
                     let mut ctx = CardMoveCtx {
                         cards: &mut self.cards,
@@ -4401,25 +5321,7 @@ impl Game {
                         false, // is_improvement_action
                         Some(space),
                     )?;
-                    // Post-play pass (C006/C007 `PostPlayPassLeft`): the same
-                    // destination rule applies when the minor is played via
-                    // family growth.
-                    {
-                        let num_players = self.public.players.len();
-                        let mut ctx = CardMoveCtx {
-                            cards: &mut self.cards,
-                            players: &mut self.public.players,
-                            improvement_market: &mut self.public.improvement_market,
-                        };
-                        crate::card_zones::handle_post_play_destination(
-                            &mut ctx,
-                            &self.card_set,
-                            id,
-                            card_id,
-                            num_players,
-                        )
-                        .map_err(|e| e.to_string())?;
-                    }
+                    self.apply_post_play_engine_effects(id, card_id)?;
                 } else if !matches!(detail, Detail::None) {
                     return Err("invalid growth details".into());
                 }
@@ -4446,7 +5348,10 @@ impl Game {
                             &[],
                         )
                     });
-                    bake_bread(p, *bake)?;
+                    if *bake > 0 {
+                        self.apply_before_bake_gains_for(id)?;
+                    }
+                    bake_bread(&mut self.public.players[id], *bake)?;
                     // After-sow trigger fires once the sow resolved (official timing:
                     // after each Sow). An action that only baked never sowed and never fires it.
                     if let Some(payload) = payload {
@@ -4468,7 +5373,10 @@ impl Game {
                             &[],
                         )
                     });
-                    bake_allocated(p, baking)?;
+                    if !baking.is_empty() {
+                        self.apply_before_bake_gains_for(id)?;
+                    }
+                    bake_allocated(&mut self.public.players[id], baking)?;
                     if let Some(payload) = payload {
                         self.dispatch_after_sow_with_payload(id, payload)?;
                     }
@@ -4533,6 +5441,16 @@ impl Game {
                                         | crate::cards::CardEffect::OnPlayReturnStablesForGood {
                                             ..
                                         }
+                                        | crate::cards::CardEffect::OnPlayPayAlternativeCost {
+                                            ..
+                                        }
+                                        | crate::cards::CardEffect::OnPlayBuyAnimalWithFood {
+                                            ..
+                                        }
+                                        | crate::cards::CardEffect::OnPlayExchangeUpTo { .. }
+                                        | crate::cards::CardEffect::OnPlayBarterBuildingResourcesForAnimals {
+                                            ..
+                                        }
                                 )
                                 })
                                 .count();
@@ -4544,16 +5462,13 @@ impl Game {
                         }
                     }
                     // Validate and pay costs (use internal fn; cards::play does full legacy for direct callers)
-                    crate::cards::play_validate_pay_with_plan(crate::cards::PlayValidatePayArgs {
-                        set: &self.card_set,
-                        hand: &mut self.cards.hands[id],
-                        player: &mut self.public.players[id],
-                        id: card_id,
-                        kind: crate::cards::CardKind::MinorImprovement,
-                        round: self.public.round,
-                        extra_food: 0,
+                    self.pay_for_card_play(
+                        id,
+                        card_id,
+                        crate::cards::CardKind::MinorImprovement,
+                        0,
                         substitution_plan,
-                    })?;
+                    )?;
                     // Move card from hand to played
                     let mut ctx = CardMoveCtx {
                         cards: &mut self.cards,
@@ -4582,24 +5497,7 @@ impl Game {
                         true, // is_improvement_action
                         Some(space),
                     )?;
-                    // Post-play pass (C006/C007 `PostPlayPassLeft`): pass the
-                    // card to the left neighbor's hand after the play resolves.
-                    {
-                        let num_players = self.public.players.len();
-                        let mut ctx = CardMoveCtx {
-                            cards: &mut self.cards,
-                            players: &mut self.public.players,
-                            improvement_market: &mut self.public.improvement_market,
-                        };
-                        crate::card_zones::handle_post_play_destination(
-                            &mut ctx,
-                            &self.card_set,
-                            id,
-                            card_id,
-                            num_players,
-                        )
-                        .map_err(|e| e.to_string())?;
-                    }
+                    self.apply_post_play_engine_effects(id, card_id)?;
                 }
                 Detail::PlayMinorChoice { card_id, option } if self.card_set.enabled() => {
                     // Choice-requiring cards (C007 刈り鋏): validate the option
@@ -4638,20 +5536,23 @@ impl Game {
                         if *option > self.public.players[id].occupied_stables() {
                             return Err("not enough stables on farm to return".into());
                         }
+                    } else if crate::cards::has_minor_choice(card) {
+                        crate::cards::validate_minor_choice(
+                            card,
+                            &self.public.players[id],
+                            *option,
+                        )?;
                     } else {
                         return Err("card does not offer an on-play choice".into());
                     }
                     // Validate and pay costs
-                    crate::cards::play_validate_pay_with_plan(crate::cards::PlayValidatePayArgs {
-                        set: &self.card_set,
-                        hand: &mut self.cards.hands[id],
-                        player: &mut self.public.players[id],
-                        id: card_id,
-                        kind: crate::cards::CardKind::MinorImprovement,
-                        round: self.public.round,
-                        extra_food: 0,
+                    self.pay_for_card_play(
+                        id,
+                        card_id,
+                        crate::cards::CardKind::MinorImprovement,
+                        0,
                         substitution_plan,
-                    })?;
+                    )?;
                     // Move card from hand to played
                     let mut ctx = CardMoveCtx {
                         cards: &mut self.cards,
@@ -4695,29 +5596,25 @@ impl Game {
                             amount_per_stable,
                             *option,
                         )?;
+                    } else if let Some(card) = self.card_set.definition(card_id).cloned() {
+                        if crate::cards::has_minor_choice(&card) {
+                            crate::cards::apply_minor_choice(
+                                &self.card_set.definitions,
+                                &card,
+                                &mut self.public.players[id],
+                                *option,
+                            )?;
+                        }
                     }
-                    // Post-play pass (C006/C007 `PostPlayPassLeft`).
-                    {
-                        let num_players = self.public.players.len();
-                        let mut ctx = CardMoveCtx {
-                            cards: &mut self.cards,
-                            players: &mut self.public.players,
-                            improvement_market: &mut self.public.improvement_market,
-                        };
-                        crate::card_zones::handle_post_play_destination(
-                            &mut ctx,
-                            &self.card_set,
-                            id,
-                            card_id,
-                            num_players,
-                        )
-                        .map_err(|e| e.to_string())?;
-                    }
+                    self.apply_post_play_engine_effects(id, card_id)?;
                 }
                 Detail::Buy {
                     improvement,
                     instant_bake,
                 } => {
+                    if *instant_bake > 0 {
+                        self.apply_before_bake_gains_for(id)?;
+                    }
                     let p = &mut self.public.players[id];
                     buy_improvement(
                         p,
@@ -4735,11 +5632,22 @@ impl Game {
                             via_minor: false,
                         },
                     )?;
+                    crate::card_events::trigger_wares_salesman_for_building_resources(
+                        &mut self.public.players,
+                        &self.card_set,
+                        crate::card_events::building_resources_converted_to_food_by_improvement(
+                            *improvement,
+                        ),
+                        None,
+                    );
                 }
                 Detail::BuyDetailed {
                     improvement,
                     instant_baking,
                 } => {
+                    if !instant_baking.is_empty() {
+                        self.apply_before_bake_gains_for(id)?;
+                    }
                     let p = &mut self.public.players[id];
                     buy_improvement(
                         p,
@@ -4763,6 +5671,9 @@ impl Game {
                     instant_baking,
                     mode,
                 } => {
+                    if !instant_baking.is_empty() {
+                        self.apply_before_bake_gains_for(id)?;
+                    }
                     let p = &mut self.public.players[id];
                     buy_improvement(
                         p,
@@ -4794,7 +5705,11 @@ impl Game {
                     }
                     renovate_for_action(p, &self.card_set, wood_renovation)?;
                     if let Some(i) = bonus_improvement {
-                        buy_improvement(
+                        if *instant_bake > 0 {
+                            self.apply_before_bake_gains_for(id)?;
+                        }
+                        let p = &mut self.public.players[id];
+                        buy_improvement_on_space(
                             p,
                             &mut self.public.improvement_market,
                             &mut self.delayed_well,
@@ -4809,6 +5724,7 @@ impl Game {
                                 card_defs: &self.card_set.definitions,
                                 via_minor: false,
                             },
+                            Some(Space::HouseRedevelopment),
                         )?;
                     } else if *instant_bake > 0 {
                         return Err("instant bake without oven".into());
@@ -4826,7 +5742,11 @@ impl Game {
                     }
                     renovate_for_action(p, &self.card_set, wood_renovation)?;
                     if let Some(improvement) = bonus_improvement {
-                        buy_improvement(
+                        if !instant_baking.is_empty() {
+                            self.apply_before_bake_gains_for(id)?;
+                        }
+                        let p = &mut self.public.players[id];
+                        buy_improvement_on_space(
                             p,
                             &mut self.public.improvement_market,
                             &mut self.delayed_well,
@@ -4841,6 +5761,7 @@ impl Game {
                                 card_defs: &self.card_set.definitions,
                                 via_minor: false,
                             },
+                            Some(Space::HouseRedevelopment),
                         )?;
                     } else if !instant_baking.is_empty() || *purchase_mode != PurchaseMode::Auto {
                         return Err(
@@ -4861,7 +5782,13 @@ impl Game {
                     }
                     renovate_for_action(p, &self.card_set, wood_renovation)?;
                     if !pastures.is_empty() {
-                        build_pastures_with_plan(p, pastures, None, substitution_plan)?;
+                        build_pastures_with_plan_on_space(
+                            p,
+                            pastures,
+                            None,
+                            substitution_plan,
+                            Some(Space::FarmRedevelopment),
+                        )?;
                     }
                 }
                 Detail::RenovateDetailed {
@@ -4880,11 +5807,12 @@ impl Game {
                     }
                     renovate_for_action(p, &self.card_set, wood_renovation)?;
                     if !pastures.is_empty() {
-                        build_pastures_with_plan(
+                        build_pastures_with_plan_on_space(
                             p,
                             pastures,
                             occupancy.as_deref(),
                             substitution_plan,
+                            Some(Space::FarmRedevelopment),
                         )?;
                     }
                 }
@@ -5030,6 +5958,13 @@ impl Game {
                 // animals to the general supply immediately.
                 crate::card_animal_hold::enforce_capacity(p, &self.card_set.definitions);
             }
+            FreeAction::CardAnytime {
+                card_id,
+                effect_index,
+                payload,
+            } => {
+                self.execute_card_anytime(id, card_id, *effect_index, payload)?;
+            }
         }
         // Same end-of-transaction guarantee as execute_work: any capacity that
         // shrank in this free action (spent grain, removed pasture) has
@@ -5038,6 +5973,343 @@ impl Game {
             &mut self.public.players[id],
             &self.card_set.definitions,
         );
+        Ok(())
+    }
+
+    fn execute_card_anytime(
+        &mut self,
+        id: usize,
+        card_id: &str,
+        effect_index: u8,
+        payload: &AnytimePayload,
+    ) -> Result<()> {
+        let window = self.current_action_window(id);
+        if window == ActionWindow::Closed {
+            return Err("anytime free action window is closed for this player".into());
+        }
+        if !self.public.players[id]
+            .played_cards
+            .iter()
+            .any(|c| c == card_id)
+        {
+            return Err(format!("player {id} does not own played card {card_id}"));
+        }
+        let spec = self
+            .card_set
+            .definition(card_id)
+            .and_then(|def| def.effects.get(usize::from(effect_index)))
+            .and_then(|eff| match eff {
+                crate::cards::CardEffect::Anytime(spec) => Some(spec.clone()),
+                _ => None,
+            })
+            .ok_or_else(|| {
+                format!("card {card_id} effect {effect_index} is not an anytime action")
+            })?;
+        if !spec
+            .allowed_windows
+            .iter()
+            .any(|allowed| window.matches_spec(*allowed))
+        {
+            return Err("anytime card effect is not allowed in current action window".into());
+        }
+        if !self.anytime_frequency_available(id, card_id, spec.frequency) {
+            return Err(format!("anytime card {card_id} frequency limit reached"));
+        }
+
+        match &spec.action {
+            crate::cards::AnytimeActionKind::Exchange {
+                rates,
+                allow_batch_quantity,
+            } => {
+                if rates.is_empty() {
+                    return Err("anytime exchange has no configured rates".into());
+                }
+                let selections: Vec<(usize, u32)> = match payload {
+                    AnytimePayload::Simple => vec![(0, 1)],
+                    AnytimePayload::Quantity(q) => {
+                        if *q == 0 {
+                            return Err("anytime exchange quantity must be positive".into());
+                        }
+                        if *q > 1 && !allow_batch_quantity {
+                            return Err(
+                                "batch quantity not allowed for this anytime exchange".into()
+                            );
+                        }
+                        vec![(0, *q)]
+                    }
+                    AnytimePayload::RateMix(entries) => {
+                        if entries.is_empty() {
+                            return Err("anytime exchange rate_mix must not be empty".into());
+                        }
+                        let mut seen = BTreeSet::new();
+                        let mut total_count: u32 = 0;
+                        let mut parsed = Vec::with_capacity(entries.len());
+                        for &(rate_idx, count) in entries {
+                            if count == 0 {
+                                return Err("anytime exchange rate count must be positive".into());
+                            }
+                            if !seen.insert(rate_idx) {
+                                return Err("duplicate rate index in anytime rate_mix".into());
+                            }
+                            let idx = usize::from(rate_idx);
+                            if idx >= rates.len() {
+                                return Err("rate index out of range for anytime exchange".into());
+                            }
+                            total_count = total_count
+                                .checked_add(count)
+                                .ok_or("anytime exchange count overflow")?;
+                            parsed.push((idx, count));
+                        }
+                        if total_count > 1 && !allow_batch_quantity {
+                            return Err(
+                                "batch rate_mix not allowed for this anytime exchange".into()
+                            );
+                        }
+                        parsed
+                    }
+                    _ => return Err("unsupported payload for anytime exchange".into()),
+                };
+                let mut total_cost: BTreeMap<Good, u32> = BTreeMap::new();
+                let mut total_gain: BTreeMap<Good, u32> = BTreeMap::new();
+                for (rate_idx, count) in selections {
+                    let rate = &rates[rate_idx];
+                    for &(good, amt) in &rate.cost {
+                        let scaled = amt.checked_mul(count).ok_or("cost overflow")?;
+                        let entry = total_cost.entry(good).or_insert(0);
+                        *entry = entry.checked_add(scaled).ok_or("cost overflow")?;
+                    }
+                    for &(good, amt) in &rate.gain {
+                        let scaled = amt.checked_mul(count).ok_or("gain overflow")?;
+                        let entry = total_gain.entry(good).or_insert(0);
+                        *entry = entry.checked_add(scaled).ok_or("gain overflow")?;
+                    }
+                }
+                let p = &mut self.public.players[id];
+                for (&good, &amt) in &total_cost {
+                    if p.supply.get(good) < amt {
+                        return Err(format!("insufficient {good:?} for anytime exchange"));
+                    }
+                }
+                for (good, amt) in total_cost {
+                    p.supply.pay(good, amt)?;
+                }
+                for (good, amt) in total_gain {
+                    p.supply.gain(good, amt);
+                }
+            }
+            crate::cards::AnytimeActionKind::DepositToCard {
+                good,
+                allow_batch_quantity,
+            } => {
+                let qty = match payload {
+                    AnytimePayload::Simple => 1,
+                    AnytimePayload::Quantity(q) => {
+                        if *q == 0 {
+                            return Err("deposit quantity must be positive".into());
+                        }
+                        if *q > 1 && !allow_batch_quantity {
+                            return Err("batch deposit not allowed for this card".into());
+                        }
+                        *q
+                    }
+                    _ => return Err("unsupported payload for anytime deposit".into()),
+                };
+                self.public.players[id].supply.pay(*good, qty)?;
+                let entry = self
+                    .public
+                    .card_accumulations
+                    .entry(id)
+                    .or_default()
+                    .entry(card_id.to_owned())
+                    .or_default()
+                    .entry(*good)
+                    .or_insert(0);
+                *entry = entry.checked_add(qty).ok_or("card counter overflow")?;
+            }
+            crate::cards::AnytimeActionKind::SpendCardCounterForMajorImprovement { cost } => {
+                let imp = match payload {
+                    AnytimePayload::ActionDetail(detail) => match detail.as_ref() {
+                        Detail::Buy { improvement, .. } => *improvement,
+                        _ => {
+                            return Err(
+                                "expected Detail::Buy for major improvement anytime action".into()
+                            )
+                        }
+                    },
+                    _ => {
+                        return Err(
+                            "expected ActionDetail payload for major improvement anytime action"
+                                .into(),
+                        )
+                    }
+                };
+                let market_pos = self
+                    .public
+                    .improvement_market
+                    .iter()
+                    .position(|m| *m == imp)
+                    .ok_or("requested major improvement is not in the market")?;
+                let stored = self.card_counter_total(id, card_id);
+                if stored < *cost {
+                    return Err("insufficient goods stored on card".into());
+                }
+                let mut remaining = *cost;
+                if let Some(player_cards) = self.public.card_accumulations.get_mut(&id) {
+                    if let Some(goods) = player_cards.get_mut(card_id) {
+                        for amt in goods.values_mut() {
+                            if remaining == 0 {
+                                break;
+                            }
+                            let take = (*amt).min(remaining);
+                            *amt -= take;
+                            remaining -= take;
+                        }
+                        goods.retain(|_, v| *v > 0);
+                    }
+                    if player_cards.get(card_id).is_some_and(BTreeMap::is_empty) {
+                        player_cards.remove(card_id);
+                    }
+                    if player_cards.is_empty() {
+                        self.public.card_accumulations.remove(&id);
+                    }
+                }
+                self.public.improvement_market.remove(market_pos);
+                self.public.players[id].improvements.push(imp);
+                if imp == Improvement::Well {
+                    for delta in 1..=5u8 {
+                        let target = self.public.round + delta;
+                        if target <= 14 {
+                            self.delayed_well.entry(target).or_default().push(id);
+                            self.public
+                                .well_food_schedule
+                                .entry(target)
+                                .or_default()
+                                .push(id);
+                        }
+                    }
+                }
+            }
+            crate::cards::AnytimeActionKind::PlaceOnFutureRoundSpaces {
+                cost,
+                payload: rs_payload,
+                targets,
+                allow_batch_quantity,
+            } => {
+                let qty = match payload {
+                    AnytimePayload::Simple => 1,
+                    AnytimePayload::Quantity(q) => {
+                        if *q == 0 {
+                            return Err("placement quantity must be positive".into());
+                        }
+                        if *q > 1 && !allow_batch_quantity {
+                            return Err("batch placement not allowed for this card".into());
+                        }
+                        *q
+                    }
+                    _ => return Err("unsupported payload for anytime round-space placement".into()),
+                };
+                let rounds: Vec<u8> = targets
+                    .resolve(self.public.round, &self.public.players[id])
+                    .into_iter()
+                    .flatten()
+                    .filter(|&r| r <= 14)
+                    .collect();
+                if rounds.is_empty() {
+                    return Err("no remaining future round spaces to place on".into());
+                }
+                let mut total_cost: BTreeMap<Good, u32> = BTreeMap::new();
+                for &(good, amt) in cost {
+                    let scaled = amt.checked_mul(qty).ok_or("cost overflow")?;
+                    let entry = total_cost.entry(good).or_insert(0);
+                    *entry = entry.checked_add(scaled).ok_or("cost overflow")?;
+                }
+                let p = &mut self.public.players[id];
+                for (&good, &amt) in &total_cost {
+                    if p.supply.get(good) < amt {
+                        return Err(format!("insufficient {good:?} for round-space placement"));
+                    }
+                }
+                for (good, amt) in total_cost {
+                    p.supply.pay(good, amt)?;
+                }
+                for round in rounds {
+                    match *rs_payload {
+                        crate::model::RoundSpacePayload::Good { good, amount } => {
+                            let scaled = amount.checked_mul(qty).ok_or("payload overflow")?;
+                            p.schedule_round_space_delivery(
+                                round,
+                                card_id,
+                                crate::model::RoundSpacePayload::Good {
+                                    good,
+                                    amount: scaled,
+                                },
+                            );
+                        }
+                        crate::model::RoundSpacePayload::Animal { animal, amount } => {
+                            let scaled = amount.checked_mul(qty).ok_or("payload overflow")?;
+                            p.schedule_round_space_delivery(
+                                round,
+                                card_id,
+                                crate::model::RoundSpacePayload::Animal {
+                                    animal,
+                                    amount: scaled,
+                                },
+                            );
+                        }
+                        other => {
+                            for _ in 0..qty {
+                                p.schedule_round_space_delivery(round, card_id, other);
+                            }
+                        }
+                    }
+                }
+            }
+            crate::cards::AnytimeActionKind::RenovateToStone { extra_cost } => {
+                if !matches!(payload, AnytimePayload::Simple) {
+                    return Err("expected Simple payload for anytime renovation".into());
+                }
+                let p = &mut self.public.players[id];
+                if p.house == House::Stone {
+                    return Err("house is already Stone".into());
+                }
+                let mut total_cost: BTreeMap<Good, u32> = BTreeMap::new();
+                *total_cost.entry(Good::Reed).or_insert(0) += 1;
+                *total_cost.entry(Good::Stone).or_insert(0) += p.rooms() as u32;
+                for &(good, amt) in extra_cost {
+                    let entry = total_cost.entry(good).or_insert(0);
+                    *entry = entry.checked_add(amt).ok_or("renovation cost overflow")?;
+                }
+                for (&good, &amt) in &total_cost {
+                    if p.supply.get(good) < amt {
+                        return Err(format!("insufficient {good:?} for anytime renovation"));
+                    }
+                }
+                for (good, amt) in total_cost {
+                    p.supply.pay(good, amt)?;
+                }
+                p.house = House::Stone;
+            }
+        }
+
+        match spec.frequency {
+            crate::cards::AnytimeFrequency::Unlimited => {}
+            crate::cards::AnytimeFrequency::OncePerTurn => {
+                *self
+                    .card_uses_turn
+                    .entry((id, card_id.to_owned()))
+                    .or_insert(0) += 1;
+            }
+            crate::cards::AnytimeFrequency::OncePerRound => {
+                *self.public.card_uses.entry(card_id.to_owned()).or_insert(0) += 1;
+            }
+            crate::cards::AnytimeFrequency::OncePerGame => {
+                *self
+                    .public
+                    .card_uses_game
+                    .entry(card_id.to_owned())
+                    .or_insert(0) += 1;
+            }
+        }
         Ok(())
     }
 }
@@ -5056,6 +6328,29 @@ fn selected_round_space_card_set(
         .ok_or("unknown selected card")?;
     let mut selections = 0;
     for effect in &mut card.effects {
+        // E139 ウサギ飼い (Bunny Breeder): the food amount is the chosen
+        // round's offset from the current round, so materialize the
+        // placement here (payload amount = `target - current`) instead of
+        // converting a `Choose*` target set. In round 14 no future round
+        // exists, so an empty selection converts to an empty placement.
+        if let CardEffect::OnPlayPlaceFoodOnChosenFutureRound = effect {
+            let amount = match rounds {
+                [] if current >= 14 => 0,
+                [round] if *round > current && *round <= 14 => u32::from(*round - current),
+                _ => return Err("invalid E139 future-round selection".into()),
+            };
+            *effect = CardEffect::OnPlayPlaceOnRoundSpaces {
+                targets: RoundSpaceTargets::Absolute(rounds.to_vec()),
+                payloads: vec![RoundSpacePayload::Good {
+                    good: Good::Food,
+                    amount,
+                }],
+                action: None,
+                from_supply: false,
+            };
+            selections += 1;
+            continue;
+        }
         if let CardEffect::OnPlayPlaceOnRoundSpaces { targets, .. } = effect {
             if matches!(
                 targets,
@@ -5414,6 +6709,41 @@ impl Game {
     }
 }
 
+/// Buy one major improvement at its printed cost, with no instant baking and
+/// no Fireplace exchange. Used by A095 釣り師's granted "Major or Minor
+/// Improvement" action, which reaches the market outside the Major Improvement
+/// space: the market lookup, the discount rules (`major_cost`) and the Well's
+/// delayed-food side effect are exactly the space path's, but the granted
+/// action never bakes and cannot ask which Fireplace to exchange, so it always
+/// pays the printed cost (`PurchaseMode::Pay`) instead of silently exchanging
+/// an owned Fireplace the way the legacy `PurchaseMode::Auto` detail does.
+pub(crate) fn buy_major_improvement(
+    p: &mut Player,
+    market: &mut Vec<Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    well_food_schedule: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    item: Improvement,
+    card_defs: &[crate::cards::CardDefinition],
+) -> Result<()> {
+    buy_improvement(
+        p,
+        market,
+        delayed_well,
+        well_food_schedule,
+        round,
+        item,
+        PurchaseArgs {
+            instant_bake: 0,
+            allocation: None,
+            mode: PurchaseMode::Pay,
+            substitution_plan: None,
+            card_defs,
+            via_minor: false,
+        },
+    )
+}
+
 /// Buy a Major Improvement for an `on_play` real action grant (A139 / D002 / D003).
 /// Handles cost payment, fireplace exchange logic, and well scheduling.
 pub(crate) fn buy_major_for_on_play(
@@ -5457,6 +6787,12 @@ pub(crate) fn buy_major_for_on_play(
     } else {
         None
     };
+    crate::card_events::trigger_wares_salesman_for_building_resources(
+        &mut game.public.players,
+        &game.card_set,
+        crate::card_events::building_resources_converted_to_food_by_improvement(item),
+        None,
+    );
     Ok(exchanged)
 }
 
@@ -5468,6 +6804,29 @@ fn buy_improvement(
     round: u8,
     item: Improvement,
     options: PurchaseArgs<'_>,
+) -> Result<()> {
+    buy_improvement_on_space(
+        p,
+        market,
+        delayed_well,
+        well_food_schedule,
+        round,
+        item,
+        options,
+        None,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn buy_improvement_on_space(
+    p: &mut Player,
+    market: &mut Vec<Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    well_food_schedule: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    item: Improvement,
+    options: PurchaseArgs<'_>,
+    active_space: Option<Space>,
 ) -> Result<()> {
     let PurchaseArgs {
         instant_bake,
@@ -5500,6 +6859,24 @@ fn buy_improvement(
             Some(old)
         }
     };
+    let paid_supply = {
+        let credit = crate::cards::payer_before_improvement_cost(card_defs, p)?;
+        let mut supply = credit.supply.clone();
+        if exchange.is_none() {
+            let costs = payable_major_cost_with_plan_on_space(
+                card_defs,
+                &credit,
+                item,
+                via_minor,
+                substitution_plan,
+                active_space,
+            )?;
+            for (good, n) in costs {
+                supply.pay(good, n)?;
+            }
+        }
+        supply
+    };
     if let Some(old) = exchange {
         if substitution_plan.is_some_and(|plan| !plan.is_empty()) {
             return Err(
@@ -5514,12 +6891,8 @@ fn buy_improvement(
             .expect("validated exchange");
         p.improvements.remove(index);
         market.push(old);
-    } else {
-        let costs = payable_major_cost_with_plan(card_defs, p, item, via_minor, substitution_plan)?;
-        for (good, n) in costs {
-            p.supply.pay(good, n)?;
-        }
     }
+    p.supply = paid_supply;
     market.remove(pos);
     p.improvements.push(item);
     if item == Improvement::Well {

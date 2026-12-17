@@ -28,8 +28,8 @@ MAX_SEED = 10**12
 EXPORT_TIMEOUT_SECONDS = 3000
 INSPECT_TIMEOUT_SECONDS = 900
 POLICIES = ("eval", "greedy", "random")
-# A verified production card pool exists for two players only (#105/#115), so
-# card episodes cannot be generated for 3-4 players yet.
+# Preserve the existing two-player card-episode format. Ordinary games and
+# cardless episodes have their own player-count support.
 CARD_PLAYERS = (2,)
 
 
