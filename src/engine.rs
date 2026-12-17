@@ -1361,6 +1361,7 @@ impl Game {
                 | Space::Cultivation
                 | Space::Farmland
                 | Space::FarmExpansion
+                | Space::Fencing
         ) {
             Some(action.detail.clone())
         } else {
