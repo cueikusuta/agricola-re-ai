@@ -88,6 +88,7 @@ VARIANT_FAMILIES = (
     ("AfterSow", "after_sow"),
     ("AfterPlacement", "after_placement"),
     ("BeforeWorkerGainIfAccumulatedWood", "before_worker_space"),
+    ("BeforeWorkerGainIfRevealedInRounds", "before_worker_space"),
     ("AfterWorkerSpace", "after_worker_space"),
     ("AfterWorker", "after_worker_space"),
     ("AfterAnyWorker", "after_worker_space"),
