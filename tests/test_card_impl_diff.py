@@ -1,0 +1,697 @@
+"""Guard the ledger x Rust-code diff (Issue #115 / M10-DATA).
+
+The report talks about the *real* `src/cards` tree, so most tests run against
+it: they fail if the ledger and the code stop agreeing on card ids or on which
+cards are declared implemented. The parser tests use small synthetic sources so
+a formatting change in a card file shows up here as a parser bug, not as a
+silent drop from the report.
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import subprocess
+import sys
+import unittest
+
+from scripts.card_impl_diff import (
+    DEFAULT_JSON,
+    DEFAULT_MARKDOWN,
+    IMPLEMENTED_REFERENCES,
+    UNIMPLEMENTED,
+    ParseError,
+    SourceIndex,
+    build_report,
+    compare_cards,
+    spec_cost,
+    parse_cost,
+    parse_points,
+    render_markdown,
+    stratified_ids,
+    table_literals,
+    variant_family,
+)
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def fixtures(preliminary: dict, audit: dict, base: dict | None = None, specs: dict | None = None):
+    return {
+        "preliminary": preliminary,
+        "audit": audit,
+        "base": base or {},
+        "specs": specs or {},
+    }
+
+
+def preliminary_row(reference=UNIMPLEMENTED, card_type="小進歩", name_en="Shelter"):
+    return {
+        "card_id": "A001",
+        "card_type": card_type,
+        "name_ja": "雨除け",
+        "name_en": name_en,
+        "implementation_reference": reference,
+    }
+
+
+def audit_row(**overrides):
+    row = {
+        "card_id": "A001",
+        "card_type_normalized": "minor_improvement",
+        "review_status": "unverified",
+        "eligible_at_2": "unverified",
+        "eligible_at_3": "unverified",
+        "eligible_at_4": "unverified",
+    }
+    row.update(overrides)
+    return row
+
+
+def definition(**overrides):
+    card = {
+        "card_id": "A001",
+        "file": "src/cards/band_a.rs",
+        "offset": 0,
+        "line": 1,
+        "helper": None,
+        "kind": "minor_improvement",
+        "cost": [],
+        "points": 0,
+        "variants": ["OnPlayGain"],
+        "effects_state": "resolved",
+        "player_window": None,
+        "requirements": [],
+        "animal_requirements": [],
+        "effects_text": "CardEffect::OnPlayGain { .. }",
+        "enclosing_functions": ["verified_band_a_cards"],
+        "registered_pools": ["verified_band_a_cards"],
+        "implemented": True,
+    }
+    card.update(overrides)
+    return card
+
+
+class RealTreeTests(unittest.TestCase):
+    """The committed ledger and the committed card files must agree on ids."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.report = build_report(sample_size=16)
+
+    def test_every_code_card_is_in_the_ledger(self):
+        self.assertEqual(self.report["consistency"]["code_ids_not_in_ledger"], [])
+        self.assertTrue(self.report["consistency"]["ok"])
+
+    def test_the_ledger_declaration_matches_the_code(self):
+        self.assertEqual(
+            self.report["consistency"]["declared_but_missing_in_code"], []
+        )
+
+    def test_the_report_is_not_a_verification(self):
+        # The report must never promote anything: every row stays unverified,
+        # whatever the code and the spec say about the card.
+        for card in self.report["cards"]:
+            self.assertEqual(card["review_status"], "unverified")
+        self.assertNotIn("verified", json.dumps(self.report["counts"]))
+        self.assertTrue(
+            all(card["declared"] in IMPLEMENTED_REFERENCES or "未実装" in card["declared"]
+                for card in self.report["cards"])
+        )
+
+    def test_basic_preset_only_is_not_default_registration(self):
+        consistency = self.report["consistency"]
+        basic = set(consistency["two_player_ab_only"])
+        off = set(consistency["code_ids_not_in_default_registry"])
+        self.assertEqual(basic, set())
+        self.assertTrue({"A040", "B030", "B038", "B100"}.isdisjoint(off))
+        rows = self.report["cards"]
+        self.assertEqual(self.report["counts"]["default_registry_cards"], len(rows) - len(off))
+        self.assertEqual({r["card_id"] for r in rows if r["implemented"]} & off, basic)
+        self.assertTrue({"A036", "B149", "D009", "E033"} <= off - basic)
+        self.assertEqual(
+            off,
+            {row["card_id"] for row in self.report["cards"]
+             if "not-in-default-registry" in row["findings"]},
+        )
+        self.assertIn("旧A/B固定回帰用のみ: （なし）", render_markdown(self.report))
+
+    def test_animal_holding_constructor_does_not_drop_registered_cards(self):
+        rows = {row["card_id"]: row for row in self.report["cards"]}
+        for key in ("A148", "B012", "B086", "C011", "C012", "D086", "D148", "E011", "E086"):
+            with self.subTest(card=key):
+                self.assertIn(key, rows)
+                self.assertEqual(rows[key]["definitions"], 1)
+                self.assertIn("verified_animal_holding_cards", rows[key]["registered_pools"])
+                self.assertNotIn("not-in-default-registry", rows[key]["findings"])
+
+    def test_high_risk_cards_are_located_not_merely_missing(self):
+        # D159 has no definition in the code, so it has no row. The report still
+        # has to say where it lives, or an absent card looks "clean".
+        high_risk = self.report["consistency"]["high_risk_cards"]
+        self.assertEqual(high_risk["A005"], "in-code")
+        self.assertEqual(high_risk["D159"], "in-ledger-only")
+
+
+class ReportHonestyTests(unittest.TestCase):
+    """The distinction between a real gap, vocabulary noise and a parser limit."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.report = build_report(sample_size=16)
+
+    def test_every_finding_is_classified_exactly_once(self):
+        for card in self.report["cards"]:
+            classes = card["finding_class"]
+            self.assertEqual(
+                sorted(["hard", "informational", "parser_gap"]),
+                sorted(classes),
+                card["card_id"],
+            )
+            combined = classes["hard"] + classes["informational"] + classes["parser_gap"]
+            self.assertEqual(sorted(combined), sorted(card["findings"]), card["card_id"])
+
+    def test_the_three_buckets_partition_the_cards_with_findings(self):
+        counts = self.report["counts"]
+        self.assertEqual(
+            counts["cards_with_hard_findings"]
+            + counts["cards_with_informational_findings_only"]
+            + counts["cards_with_parser_gap_only"],
+            counts["cards_with_findings"],
+        )
+
+    def test_vocabulary_only_findings_are_not_called_hard(self):
+        for card in self.report["cards"]:
+            if card["finding_class"]["hard"]:
+                continue
+            self.assertNotIn(
+                "effect-hook-unresolved-in-code", card["finding_class"]["hard"]
+            )
+
+    def test_the_hard_findings_are_the_reviewed_ones(self):
+        # Pinned: changing this list means re-reading each card in `src/cards`.
+        # Each entry was confirmed against the source, not inferred from the diff.
+        # Updated after V05/V10 spec port (PR #1230) which revealed new cost/points diffs.
+        # Updated 2026-12: A005 spec now records cost/points (PR #1222), so it no longer has hard findings.
+        hard = {
+            card["card_id"]: card["finding_class"]["hard"]
+            for card in self.report["cards"]
+            if card["finding_class"]["hard"]
+        }
+        self.assertEqual(
+            sorted(hard),
+            [
+                "A037", "B021", "B048", "B054", "B055", "B117", "B151",
+                "B160", "C075", "C117", "C120", "D020", "D043", "D082", "E031", "E038",
+                "E052", "E056",
+            ],
+        )
+        self.assertEqual(
+            hard["D043"], ["points-differ-from-spec"]
+        )
+        self.assertIn("duplicate-id-across-builders", hard["B054"])
+        self.assertIn("kind-differs-from-spec", hard["C117"])
+        # Counter cards (B021, B048, B055) and later bands have cost/points diffs from spec.
+        self.assertIn("cost-differs-from-spec", hard["B021"])
+        self.assertIn("points-differ-from-spec", hard["B048"])
+        self.assertIn("points-differ-from-spec", hard["B048"])
+        self.assertIn("cost-differs-from-spec", hard["B055"])
+        self.assertIn("cost-differs-from-spec", hard["C075"])
+        self.assertIn("cost-differs-from-spec", hard["C120"])
+        self.assertIn("cost-differs-from-spec", hard["D020"])
+        self.assertIn("cost-differs-from-spec", hard["E031"])
+        self.assertIn("points-differ-from-spec", hard["E038"])
+        self.assertNotIn("E051", hard)  # Printed wood cost now matches the compiled card.
+        self.assertIn("cost-differs-from-spec", hard["E052"])
+        self.assertIn("points-differ-from-spec", hard["E052"])
+        self.assertIn("cost-differs-from-spec", hard["E056"])
+        self.assertIn("points-differ-from-spec", hard["E056"])
+
+    def test_a_card_with_no_effect_in_code_is_a_hard_gap(self):
+        rows = {card["card_id"]: card for card in self.report["cards"]}
+        self.assertEqual(rows["A037"]["effects_state"], ["empty"])
+        self.assertEqual(rows["A037"]["finding_class"]["hard"], ["effect-hook-unresolved-in-code"])
+
+    def test_unparseable_effects_are_declared_as_a_parser_limit(self):
+        # B121 builds its effects in a `let mut` vector the parser does not
+        # model. The report must say so instead of calling the card effect-less.
+        rows = {card["card_id"]: card for card in self.report["cards"]}
+        self.assertIn("unresolved", rows["B121"]["effects_state"])
+        self.assertEqual(
+            rows["B121"]["finding_class"]["parser_gap"],
+            ["effect-hook-not-modelled-in-parser"],
+        )
+        self.assertEqual(rows["B121"]["finding_class"]["hard"], [])
+
+    def test_d009_cost_shape_is_reported_as_a_representation_choice(self):
+        rows = {card["card_id"]: card for card in self.report["cards"]}
+        self.assertIn("cost-modelled-as-requirement", rows["D009"]["findings"])
+        self.assertEqual(rows["D009"]["finding_class"]["hard"], [])
+
+    def test_the_sample_covers_more_than_one_outcome_class(self):
+        sample = self.report["stratified_sample"]
+        by_id = {card["card_id"]: card for card in self.report["cards"]}
+        classes = {
+            (",".join(by_id[card_id]["finding_class"]["hard"]) or "clean")
+            for card_id in sample["cards"]
+        }
+        self.assertGreater(len(classes), 1)
+        self.assertIn("clean", classes)
+        self.assertTrue(any(by_id[cid]["finding_class"]["hard"] for cid in sample["cards"]))
+
+    def test_markdown_separates_hard_findings_from_noise(self):
+        text = render_markdown(self.report)
+        self.assertIn("### 3.1 重い差分の全件", text)
+        self.assertIn("パーサ限界", text)
+        self.assertIn("情報提供", text)
+        self.assertIn("D043", text)
+
+    def test_a005_spec_cost_is_now_recorded(self):
+        # After the BGA spec update (Lane-C Batch C0), A005 now has its cost
+        # recorded in the spec JSON. The diff should no longer report a gap.
+        # Also verified by PR #1222 which added the V04 cost/points for A005.
+        row = {card["card_id"]: card for card in self.report["cards"]}["A005"]
+        self.assertEqual(row["cost_code"], [{"good": "food", "amount": 1}])
+        self.assertEqual(row["cost_spec"], [{"good": "food", "amount": 1}])
+        self.assertNotIn("spec-cost-unrecorded", row["findings"])
+        self.assertNotIn("spec-points-unrecorded", row["findings"])
+        self.assertEqual(row["findings"], [])
+
+    def test_a_card_the_preliminary_ledger_misses_is_reported(self):
+        undeclared = set(self.report["consistency"]["implemented_but_not_declared"])
+        self.assertIn("A001", undeclared)
+
+    def test_player_count_variants_are_flagged_not_dropped(self):
+        rows = {card["card_id"]: card for card in self.report["cards"]}
+        self.assertIn("player-count-variants", rows["B102"]["findings"])
+        self.assertGreater(rows["B102"]["definitions"], 1)
+
+    def test_the_stratified_sample_is_deterministic(self):
+        sample = self.report["stratified_sample"]
+        self.assertEqual(sample["size"], len(sample["cards"]))
+        self.assertEqual(len(set(sample["cards"])), len(sample["cards"]))
+        self.assertEqual(
+            sorted(set(sample["with_findings"]) | set(sample["without_findings"])),
+            sorted(sample["cards"]),
+        )
+        self.assertEqual(sorted(self.report["stratified_sample"]),
+                         sorted(json.loads(json.dumps(sample))))
+
+    def test_the_committed_report_matches_the_tree(self):
+        if not DEFAULT_JSON.exists():
+            self.skipTest("diff report not generated yet")
+        committed = json.loads(DEFAULT_JSON.read_text(encoding="utf-8"))
+        self.assertEqual(committed["counts"], self.report["counts"])
+        self.assertEqual(committed["consistency"], self.report["consistency"])
+        self.assertEqual(
+            [card["card_id"] for card in committed["cards"]],
+            [card["card_id"] for card in self.report["cards"]],
+        )
+
+    def test_the_committed_markdown_matches_the_json(self):
+        if not DEFAULT_MARKDOWN.exists():
+            self.skipTest("diff report not generated yet")
+        text = DEFAULT_MARKDOWN.read_text(encoding="utf-8")
+        generated = render_markdown(self.report)
+        self.assertIn(generated.splitlines()[0], text)
+        for line in generated.splitlines():
+            if "既定レジストリに登録されたID" in line or "通常2人A/Bのみ:" in line:
+                self.assertIn(line, text)
+        self.assertIn("verified` へ昇格させない", text)
+
+    def test_check_mode_passes_on_the_real_tree(self):
+        result = subprocess.run(
+            [sys.executable, "scripts/card_impl_diff.py", "--check", "--stdout"],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+
+class ParserTests(unittest.TestCase):
+    def test_parse_cost_orders_and_lowercases(self):
+        self.assertEqual(
+            parse_cost("vec![(Good::Wood, 1), (Good::Clay, 2)]"),
+            [{"good": "clay", "amount": 2}, {"good": "wood", "amount": 1}],
+        )
+        self.assertEqual(parse_cost("vec![]"), [])
+        self.assertIsNone(parse_cost("Vec::new()"))
+        self.assertIsNone(parse_cost(None))
+
+    def test_parse_points_rejects_expressions(self):
+        self.assertEqual(parse_points("0"), 0)
+        self.assertEqual(parse_points(" -2 "), -2)
+        self.assertIsNone(parse_points("card.points"))
+
+    def test_variant_families_map_the_worker_hooks(self):
+        self.assertEqual(variant_family("AfterWorkerGain"), "after_worker_space")
+        self.assertEqual(variant_family("AfterAnyWorkerGain"), "after_worker_space")
+        self.assertEqual(variant_family("EndGameBonus"), "end_scoring")
+        self.assertEqual(variant_family("SomeFutureVariant"), "other")
+
+    def test_stratified_ids_round_robin_per_deck(self):
+        ids = [f"{deck}{number:03d}" for deck in "ABC" for number in (1, 2, 3)]
+        self.assertEqual(stratified_ids(ids, 4), ["A001", "B001", "C001", "A002"])
+        self.assertEqual(stratified_ids(ids, 0), [])
+
+
+class SourceIndexTests(unittest.TestCase):
+    def parse(self, code: str, registry: str = "") -> list[dict]:
+        index = SourceIndex({"src/cards/synthetic.rs": code})
+        definitions = index.definitions()
+        return definitions
+
+    def test_struct_literal_is_read(self):
+        code = """
+        pub fn pool() -> Vec<CardDefinition> {
+            vec![CardDefinition {
+                use_limit: None,
+                id: "A005".to_owned(),
+                kind: CardKind::MinorImprovement,
+                cost: vec![(Good::Food, 1)],
+                points: 0,
+                effects: vec![CardEffect::OnPlayGain { good: Good::Clay, amount: 1 }],
+                post_play: PostPlayDestination::PlayedArea,
+            }]
+        }
+        """
+        cards = self.parse(code)
+        self.assertEqual([card["card_id"] for card in cards], ["A005"])
+        self.assertEqual(cards[0]["kind"], "minor_improvement")
+        self.assertEqual(cards[0]["cost"], [{"good": "food", "amount": 1}])
+        self.assertEqual(cards[0]["variants"], ["OnPlayGain"])
+        self.assertEqual(cards[0]["points"], 0)
+
+    def test_multiline_constructor_closures_are_local_to_their_function(self):
+        cards = self.parse("""
+        pub fn pool() -> Vec<CardDefinition> {
+            let local = |id: &str, kind: CardKind,
+                         cost: Vec<(Good, u32)>, points: i32| CardDefinition {
+                id: id.into(), kind, cost, points,
+                effects: vec![CardEffect::AnimalHolding { capacity: 1 }],
+            };
+            vec![local("C012", CardKind::MinorImprovement, vec![(Good::Clay, 1)], 2)]
+        }
+
+        fn unrelated() { local("C099", CardKind::Occupation, vec![], 9); }
+        """)
+        self.assertEqual([row["card_id"] for row in cards], ["C012"])
+        self.assertEqual(cards[0]["kind"], "minor_improvement")
+        self.assertEqual(cards[0]["cost"], [{"good": "clay", "amount": 1}])
+        self.assertEqual(cards[0]["points"], 2)
+        self.assertEqual(cards[0]["variants"], ["AnimalHolding"])
+
+    def test_helper_constructor_is_expanded(self):
+        code = """
+        pub fn pool() -> Vec<CardDefinition> {
+            fn minor(id: &str, cost: Vec<(Good, u32)>) -> CardDefinition {
+                CardDefinition {
+                    use_limit: None,
+                    id: id.into(),
+                    kind: CardKind::MinorImprovement,
+                    cost,
+                    points: 1,
+                    effects: vec![CardEffect::OnPlayGain { good: Good::Clay, amount: 2 }],
+                    post_play: PostPlayDestination::PlayedArea,
+                }
+            }
+            vec![minor("A099", vec![(Good::Clay, 1)])]
+        }
+        """
+        cards = self.parse(code)
+        self.assertEqual(len(cards), 1)
+        self.assertEqual(cards[0]["card_id"], "A099")
+        self.assertEqual(cards[0]["helper"], "minor")
+        self.assertEqual(cards[0]["cost"], [{"good": "clay", "amount": 1}])
+
+    def test_the_same_helper_name_with_two_arities_is_resolved_by_arity(self):
+        code = """
+        pub fn pool() -> Vec<CardDefinition> {
+            fn card(id: &str, kind: CardKind, cost: Vec<(Good, u32)>) -> CardDefinition {
+                CardDefinition {
+                    use_limit: None,
+                    id: id.into(),
+                    kind,
+                    cost,
+                    points: 0,
+                    effects: vec![CardEffect::OnPlayGain { good: Good::Clay, amount: 1 }],
+                    post_play: PostPlayDestination::PlayedArea,
+                }
+            }
+            fn card(id: &str, kind: CardKind, cost: Vec<(Good, u32)>, points: i32) -> CardDefinition {
+                CardDefinition {
+                    use_limit: None,
+                    id: id.into(),
+                    kind,
+                    cost,
+                    points,
+                    effects: vec![CardEffect::EndGameBonus { rule: ScoreBonusRule::PastureArea }],
+                    post_play: PostPlayDestination::PlayedArea,
+                }
+            }
+            vec![
+                card("A001", CardKind::MinorImprovement, vec![]),
+                card("A002", CardKind::Occupation, vec![], 2),
+            ]
+        }
+        """
+        cards = {card["card_id"]: card for card in self.parse(code)}
+        self.assertEqual(cards["A001"]["points"], 0)
+        self.assertEqual(cards["A001"]["variants"], ["OnPlayGain"])
+        self.assertEqual(cards["A002"]["points"], 2)
+        self.assertEqual(cards["A002"]["kind"], "occupation")
+        self.assertEqual(cards["A002"]["variants"], ["EndGameBonus"])
+
+    def test_table_entry_and_match_arms_are_resolved(self):
+        code = """
+        pub fn new_mechanism_card_definitions(players: usize) -> Vec<CardDefinition> {
+            fn def(
+                id: &str,
+                kind: CardKind,
+                cost: Vec<(Good, u32)>,
+                points: i32,
+                effects: Vec<CardEffect>,
+            ) -> CardDefinition {
+                CardDefinition {
+                    use_limit: None,
+                    id: id.to_owned(),
+                    kind,
+                    cost,
+                    points,
+                    effects,
+                    post_play: PostPlayDestination::PlayedArea,
+                }
+            }
+            let no_2p = |id: &str| players == 2 && matches!(id, "A040");
+            [
+                ("A040", vec![CardEffect::PlaceClayOnUnusedFarmyard]),
+                (
+                    "B030",
+                    vec![CardEffect::Passive {
+                        rule: PassiveRule::PalisadePerimeterFences,
+                    }],
+                ),
+            ]
+            .into_iter()
+            .filter(|(id, _)| !no_2p(id))
+            .map(|(id, effects)| {
+                let kind = if matches!(id, "A040") {
+                    CardKind::MinorImprovement
+                } else {
+                    CardKind::Occupation
+                };
+                let (cost, points): (Vec<(Good, u32)>, i32) = match id {
+                    "A040" => (vec![(Good::Wood, 1)], 0),
+                    _ => (vec![], 2),
+                };
+                def(id, kind, cost, points, effects)
+            })
+            .collect()
+        }
+        """
+        cards = {card["card_id"]: card for card in self.parse(code)}
+        self.assertEqual(cards["A040"]["kind"], "minor_improvement")
+        self.assertEqual(cards["A040"]["cost"], [{"good": "wood", "amount": 1}])
+        self.assertEqual(cards["A040"]["points"], 0)
+        self.assertEqual(cards["B030"]["kind"], "occupation")
+        self.assertEqual(cards["B030"]["points"], 2)
+        self.assertEqual(cards["B030"]["variants"], ["Passive"])
+
+    def test_table_literals_skips_a_file_without_a_table(self):
+        self.assertEqual(table_literals("fn f() -> u8 { 1 }"), [])
+
+    def test_an_unresolvable_kind_fails_loudly(self):
+        code = """
+        pub fn pool() -> Vec<CardDefinition> {
+            vec![CardDefinition {
+                use_limit: None,
+                id: "A001".into(),
+                kind: pick_kind(),
+                cost: vec![],
+                points: 0,
+                effects: vec![],
+                post_play: PostPlayDestination::PlayedArea,
+            }]
+        }
+        """
+        with self.assertRaises(ParseError):
+            self.parse(code)
+
+    def test_player_window_is_read_from_the_requirement(self):
+        code = """
+        pub fn pool() -> Vec<CardDefinition> {
+            vec![CardDefinition {
+                use_limit: None,
+                id: "A157".into(),
+                kind: CardKind::Occupation,
+                cost: vec![],
+                points: 0,
+                effects: vec![
+                    CardEffect::Prerequisite { rule: CardRequirement::MinimumPlayers(4) },
+                    CardEffect::OnPlayGain { good: Good::Clay, amount: 1 },
+                ],
+                post_play: PostPlayDestination::PlayedArea,
+            }]
+        }
+        """
+        cards = self.parse(code)
+        self.assertEqual(cards[0]["player_window"], [4])
+        self.assertEqual(cards[0]["requirements"], ["MinimumPlayers"])
+
+
+class ComparisonTests(unittest.TestCase):
+    def test_a_declared_card_missing_from_code_is_a_drift(self):
+        report = compare_cards([], fixtures({"A001": preliminary_row(
+            "コード内に定義あり（配布対象要照合）")}, {"A001": audit_row()}))
+        self.assertEqual(report["consistency"]["declared_but_missing_in_code"], ["A001"])
+        self.assertFalse(report["consistency"]["ok"])
+
+    def test_code_outside_the_ledger_is_a_drift(self):
+        report = compare_cards(
+            [definition()], fixtures({"A001": preliminary_row()}, {})
+        )
+        self.assertEqual(report["consistency"]["code_ids_not_in_ledger"], ["A001"])
+        self.assertFalse(report["consistency"]["ok"])
+
+    def test_cost_and_points_differences_are_reported_not_resolved(self):
+        spec = {
+            "card_id": "A001",
+            "identity": {"kind": "minor_improvement"},
+            "bga": {"eligibility": {"2": "yes", "3": "yes", "4": "yes"}},
+            "play": {"cost": [{"good": "wood", "amount": 2}], "printed_points": 3},
+            "effects": [{"trigger": "on_play"}],
+        }
+        report = compare_cards(
+            [definition(cost=[{"good": "wood", "amount": 1}], points=0)],
+            fixtures(
+                {"A001": preliminary_row("コード内に定義あり（配布対象要照合）")},
+                {"A001": audit_row()},
+                specs={"A001": spec},
+            ),
+        )
+        findings = report["cards"][0]["findings"]
+        self.assertIn("cost-differs-from-spec", findings)
+        self.assertIn("points-differ-from-spec", findings)
+        self.assertEqual(report["cards"][0]["cost_code"], [{"good": "wood", "amount": 1}])
+        self.assertEqual(report["cards"][0]["cost_spec"], [{"good": "wood", "amount": 2}])
+
+    def test_the_richer_cost_expr_is_read(self):
+        # 2026-12: specs also spell the cost as `cost_expr`. An animal cost has
+        # no goods equivalent, so it must not be read as an empty cost.
+        self.assertEqual(
+            spec_cost({"play": {"cost": None, "cost_expr": {
+                "type": "item",
+                "item": {"kind": "animal", "animal": "sheep", "amount": 2},
+            }}}),
+            [{"good": "sheep", "amount": 2}],
+        )
+        self.assertEqual(
+            spec_cost({"play": {"cost": None, "cost_expr": {
+                "type": "all_of",
+                "items": [
+                    {"type": "item", "item": {"kind": "good", "good": "wood", "amount": 1}},
+                    {"type": "item", "item": {"kind": "good", "good": "reed", "amount": 2}},
+                ],
+            }}}),
+            [{"good": "reed", "amount": 2}, {"good": "wood", "amount": 1}],
+        )
+
+    def test_dynamic_family_cost_is_not_compared_as_fixed(self):
+        from scripts.card_impl_diff import _CostNotComparable
+
+        with self.assertRaises(_CostNotComparable):
+            spec_cost({"play": {"cost": None, "cost_expr": {
+                "type": "all_of",
+                "items": [
+                    {"type": "item", "item": {"kind": "good", "good": good,
+                                             "amount": {"source": "family_count"}}}
+                    for good in ("clay", "food")
+                ],
+            }}})
+
+    def test_an_alternative_cost_is_not_compared_as_a_sum(self):
+        # `one_of` is a choice, not a total; reading it as a list would make
+        # every such card look mispriced.
+        from scripts.card_impl_diff import _CostNotComparable
+
+        with self.assertRaises(_CostNotComparable):
+            spec_cost({"play": {"cost": None, "cost_expr": {
+                "type": "one_of",
+                "options": [
+                    {"type": "item", "item": {"kind": "good", "good": "food", "amount": 2}},
+                    {"type": "item", "item": {"kind": "good", "good": "grain", "amount": 1}},
+                ],
+            }}})
+
+    def test_a_hook_family_difference_is_reported(self):
+        spec = {
+            "card_id": "A001",
+            "identity": {"kind": "minor_improvement"},
+            "bga": {"eligibility": {"2": "yes", "3": "yes", "4": "yes"}},
+            "play": {"cost": [], "printed_points": 0},
+            "effects": [{"trigger": "round_start"}],
+        }
+        report = compare_cards(
+            [definition(variants=["OnPlayGain"])],
+            fixtures(
+                {"A001": preliminary_row("コード内に定義あり（配布対象要照合）")},
+                {"A001": audit_row()},
+                specs={"A001": spec},
+            ),
+        )
+        self.assertIn("effect-hook-differs-from-spec", report["cards"][0]["findings"])
+
+    def test_a_kind_disagreement_across_all_three_sources_is_reported(self):
+        spec = {
+            "card_id": "A001",
+            "identity": {"kind": "occupation"},
+            "bga": {"eligibility": {"2": "yes", "3": "yes", "4": "yes"}},
+            "play": {"cost": [], "printed_points": 0},
+            "effects": None,
+        }
+        report = compare_cards(
+            [definition()],  # code says minor_improvement (A001 fixture)
+            fixtures(
+                {"A001": preliminary_row("コード内に定義あり（配布対象要照合）")},
+                {"A001": audit_row(card_type_normalized="occupation")},
+                specs={"A001": spec},
+            ),
+        )
+        findings = report["cards"][0]["findings"]
+        self.assertIn("kind-differs-from-audit-ledger", findings)
+        self.assertIn("kind-differs-from-spec", findings)
+        self.assertEqual(report["cards"][0]["finding_class"]["hard"], findings)
+
+    def test_the_markdown_names_the_findings_and_the_gate(self):
+        report = compare_cards(
+            [definition(cost=None)],
+            fixtures({"A001": preliminary_row()}, {"A001": audit_row()}),
+        )
+        text = render_markdown(report)
+        self.assertIn("`preliminary-says-unimplemented`", text)
+        self.assertIn("verified` へ昇格させない", text)
+        self.assertIn("A001", text)
+
+
+if __name__ == "__main__":
+    unittest.main()

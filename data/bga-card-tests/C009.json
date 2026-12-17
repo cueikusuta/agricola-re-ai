@@ -24,15 +24,15 @@
       "scope": "effect_only",
       "setup": {
         "animal_capacity": {
-          "wild_boar": 1
+          "boar": 1
         },
         "food": 1
       },
       "action": {
-        "buy_animal": "wild_boar"
+        "buy_animal": "boar"
       },
       "expected": {
-        "wild_boar_delta": 1,
+        "boar_delta": 1,
         "food_delta": -1
       }
     },
@@ -58,15 +58,15 @@
       "scope": "effect_only",
       "setup": {
         "animal_capacity": {
-          "wild_boar": 1
+          "boar": 1
         },
         "food": 0
       },
       "action": {
-        "buy_animal": "wild_boar"
+        "buy_animal": "boar"
       },
       "expected": {
-        "wild_boar_delta": 0,
+        "boar_delta": 0,
         "food_delta": 0
       },
       "notes": "1 food is required for a boar; 0 food blocks the purchase."

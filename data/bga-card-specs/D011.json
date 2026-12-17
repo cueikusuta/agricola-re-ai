@@ -20,13 +20,13 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2910",
         "language": "ja",
-        "checked_on": "2026-11-09",
+        "checked_on": "2026-12-02",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-09",
+        "checked_on": "2026-12-02",
         "note": "English list page row used to cross-check the card id and name"
       }
     ]
@@ -87,11 +87,12 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "D011-normal",
-      "D011-stable"
+      "D011-stable",
+      "D011-two-space-pasture-unaffected"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "A 1-space pasture holds 3 animals (6 with a stable)."
+    "checked_on": "2026-12-02",
+    "implementation_status": "tested",
+    "notes": "A 1-space pasture holds 3 animals (6 with a stable). Pasture/stable capacity modifier implemented through the common PassiveRule set in src/cards.rs; capacity is recomputed from live state."
   }
 }

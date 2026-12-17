@@ -75,7 +75,7 @@
     "test_case_ids": ["B145-normal", "B145-substitute"],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Renovate or build 1 room: substitute reed 1 or reed 2 with wood 1. bga_checked is third-party BGA wiki cross-check, not official Lookout verification."
   }
 }

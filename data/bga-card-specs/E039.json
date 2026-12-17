@@ -43,7 +43,7 @@
       {
         "predicate": "animal_count_at_least",
         "params": {
-          "animal": "wild_boar",
+          "animal": "boar",
           "n": 1
         }
       }

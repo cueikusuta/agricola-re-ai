@@ -58,7 +58,7 @@
               {
                 "kind": "gain_resource",
                 "params": {
-                  "good": "brick",
+                  "good": "clay",
                   "amount": 1
                 }
               },
@@ -88,7 +88,10 @@
   "review": {
     "status": "bga_checked",
     "unresolved_fields": [],
-    "test_case_ids": ["B156-normal"],
+    "test_case_ids": [
+      "B156-normal",
+      "B156-choose-grain"
+    ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",

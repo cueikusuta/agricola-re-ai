@@ -18,15 +18,20 @@ use crate::draft::{
 };
 use crate::draft_ai::{decision_rng, DraftAiKind};
 use crate::draft_game::card_catalog;
-use crate::evaluation::{EvaluationPolicy, VariantEvaluationPolicy};
+use crate::evaluation::{EvaluationPolicy, EvaluationVariant, VariantEvaluationPolicy};
 use crate::mcts::{MctsOutcome, MctsPolicy, SearchLimit, SearchMode};
 use crate::mcts_puct::{LeafMode, PuctConfig, PuctPolicy};
-use crate::model::{Observation, Space};
-use crate::policy::{GreedyPolicy, RandomPolicy, SpacePolicy};
+use crate::model::{Config, Game, Observation, Space};
+use crate::policy::{
+    play_to_end, CardChoiceDetails, DetailPolicy, GreedyPolicy, RandomPolicy, SimpleDetails,
+    SpacePolicy,
+};
+use crate::score::standings_with_cards;
 use rand_chacha::ChaCha8Rng;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, Instant};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -600,6 +605,807 @@ pub fn draft_policy_id(ai: DraftAiKind) -> String {
     format!("{}@{DRAFT_POLICY_VERSION}", ai.id())
 }
 
+// ---------------------------------------------------------------------------
+// M8-3 foundation (Issue #110): 2-4p mass replay, hidden-info audit, and
+// seat-rotated initial AI evaluation harness
+// ---------------------------------------------------------------------------
+
+/// Configuration for a multi-seed deterministic 2-4 player mass-replay run.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MassReplayConfig {
+    pub players: usize,
+    pub additional_action_space_enabled: bool,
+    pub first_seed: u64,
+    pub seed_count: usize,
+    pub policy: Ai,
+    pub mcts_simulations: usize,
+    pub puct_simulations: usize,
+    pub verify_save_restore: bool,
+}
+
+impl Default for MassReplayConfig {
+    fn default() -> Self {
+        Self {
+            players: 4,
+            additional_action_space_enabled: false,
+            first_seed: 1,
+            seed_count: 10,
+            policy: Ai::Eval,
+            mcts_simulations: 8,
+            puct_simulations: 8,
+            verify_save_restore: true,
+        }
+    }
+}
+
+/// Per-seat score and first-place credit summary across a mass-replay batch.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SeatScoreStats {
+    pub seat: usize,
+    pub games: usize,
+    pub mean_score: f64,
+    pub min_score: i32,
+    pub max_score: i32,
+    pub first_credit_sum: f64,
+    pub first_credit_rate: f64,
+}
+
+/// Per-seed execution and verification outcome recorded by [`run_mass_replay`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MassReplaySeedOutcome {
+    pub seed: u64,
+    pub completed: bool,
+    pub rounds_completed: u8,
+    pub action_count: usize,
+    pub replay_hash_matched: bool,
+    pub save_restore_matched: bool,
+    pub invariants_valid: bool,
+    pub illegal_actions: usize,
+    pub final_state_hash: String,
+    pub scores: Vec<i32>,
+    pub ranks: Vec<usize>,
+    pub error: Option<String>,
+}
+
+/// Aggregated metrics from a deterministic 2-4 player mass-replay batch.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct MassReplaySummary {
+    pub players: usize,
+    pub additional_action_space_enabled: bool,
+    pub policy: String,
+    pub first_seed: u64,
+    pub seed_count: usize,
+    pub completed_games: usize,
+    pub completion_rate: f64,
+    pub replay_hash_matches: usize,
+    pub replay_hash_match_rate: f64,
+    pub save_restore_matches: usize,
+    pub save_restore_match_rate: f64,
+    pub invariant_failures: usize,
+    pub illegal_action_count: usize,
+    pub avg_rounds: f64,
+    pub avg_actions: f64,
+    pub elapsed_ms: u64,
+    pub games_per_sec: f64,
+    pub decisions_per_sec: f64,
+    pub max_game_ms: u64,
+    pub anomalous_seeds: Vec<u64>,
+    pub seat_stats: Vec<SeatScoreStats>,
+    pub outcomes: Vec<MassReplaySeedOutcome>,
+}
+
+struct PolicyBundle {
+    random: RandomPolicy,
+    greedy: GreedyPolicy,
+    eval: EvaluationPolicy,
+    eval_veg: VariantEvaluationPolicy,
+    eval_food: VariantEvaluationPolicy,
+    eval_veg_cond: VariantEvaluationPolicy,
+    eval_room: VariantEvaluationPolicy,
+    mcts: MctsPolicy,
+    puct: PuctPolicy,
+    puct_baseline: PuctPolicy,
+}
+
+impl PolicyBundle {
+    fn new(mcts_simulations: usize, puct_simulations: usize) -> Self {
+        let mcts = MctsPolicy {
+            simulations: mcts_simulations.max(1),
+            ..MctsPolicy::default()
+        };
+        let puct = PuctPolicy {
+            config: PuctConfig {
+                simulations: puct_simulations.max(1),
+                ..PuctConfig::default()
+            },
+        };
+        Self {
+            random: RandomPolicy,
+            greedy: GreedyPolicy,
+            eval: EvaluationPolicy,
+            eval_veg: VariantEvaluationPolicy {
+                variant: EvaluationVariant::VegetableFirst,
+            },
+            eval_food: VariantEvaluationPolicy {
+                variant: EvaluationVariant::FoodBuffer,
+            },
+            eval_veg_cond: VariantEvaluationPolicy {
+                variant: EvaluationVariant::VegetableConditional,
+            },
+            eval_room: VariantEvaluationPolicy {
+                variant: EvaluationVariant::GrowthRoomPriority,
+            },
+            mcts,
+            puct,
+            puct_baseline: puct,
+        }
+    }
+
+    fn selector(&self, focus: usize, focus_ai: Ai, opponent_ai: Ai) -> SeatSelector<'_> {
+        SeatSelector {
+            focus,
+            focus_ai,
+            opponent_ai,
+            random: &self.random,
+            greedy: &self.greedy,
+            eval: &self.eval,
+            eval_veg: &self.eval_veg,
+            eval_food: &self.eval_food,
+            eval_veg_cond: &self.eval_veg_cond,
+            eval_room: &self.eval_room,
+            mcts: &self.mcts,
+            puct: &self.puct,
+            puct_baseline: &self.puct_baseline,
+            search: None,
+            decision_ns: RefCell::new(Vec::new()),
+            focus_outcomes: RefCell::new(FocusOutcomes::default()),
+        }
+    }
+}
+
+fn new_eval_game(config: Config, card_set: Option<&CardSet>) -> Result<Game, String> {
+    match card_set {
+        Some(set) => Game::with_cards(config, set.clone()),
+        None => Ok(Game::new(config)),
+    }
+}
+
+fn detail_policy_for(card_set: Option<&CardSet>) -> &'static dyn DetailPolicy {
+    if card_set.is_some() {
+        &CardChoiceDetails
+    } else {
+        &SimpleDetails
+    }
+}
+
+/// Run a deterministic multi-seed 2-4 player mass-replay batch and verify
+/// completion, replay hash agreement, optional save/restore round-trip, and
+/// state invariants.
+pub fn run_mass_replay(
+    config: &MassReplayConfig,
+    card_set: Option<&CardSet>,
+) -> Result<MassReplaySummary, String> {
+    if !(2..=4).contains(&config.players) {
+        return Err("players must be 2..=4".into());
+    }
+    if config.seed_count == 0 {
+        return Err("seed_count must be at least 1".into());
+    }
+    if let Some(set) = card_set {
+        set.validate(config.players)?;
+    }
+
+    let bundle = PolicyBundle::new(config.mcts_simulations, config.puct_simulations);
+    let details = detail_policy_for(card_set);
+    let batch_start = Instant::now();
+
+    let mut outcomes = Vec::with_capacity(config.seed_count);
+    let mut completed_games = 0usize;
+    let mut replay_hash_matches = 0usize;
+    let mut save_restore_matches = 0usize;
+    let mut invariant_failures = 0usize;
+    let mut illegal_action_count = 0usize;
+    let mut total_rounds = 0u64;
+    let mut total_actions = 0u64;
+    let mut max_game_ms = 0u64;
+    let mut anomalous_seeds = Vec::new();
+
+    let mut seat_games = vec![0usize; config.players];
+    let mut seat_score_sums = vec![0i64; config.players];
+    let mut seat_min_scores = vec![i32::MAX; config.players];
+    let mut seat_max_scores = vec![i32::MIN; config.players];
+    let mut seat_first_credits = vec![0.0f64; config.players];
+
+    for offset in 0..config.seed_count {
+        let seed = config.first_seed.wrapping_add(offset as u64);
+        let game_start = Instant::now();
+        let game_cfg = Config {
+            seed,
+            additional_action_space_enabled: config.additional_action_space_enabled,
+            players: config.players,
+        };
+        let mut game = new_eval_game(game_cfg, card_set)?;
+        let selector = bundle.selector(0, config.policy, config.policy);
+        let play_res = play_to_end(&mut game, &selector, details);
+
+        let mut illegal_actions = 0usize;
+        let mut error = None;
+        if let Err(err) = play_res {
+            illegal_actions = 1;
+            error = Some(err);
+        }
+
+        let completed = error.is_none() && game.public.finished && game.public.round == 14;
+        let rounds_completed = game.public.round;
+        let action_count = game.log.events.len();
+        let final_state_hash = game.state_hash();
+        let invariants_valid = game.validate().is_ok();
+
+        let replay_hash_matched = match Game::replay_with_cards(
+            game.config.clone(),
+            (*game.card_set).clone(),
+            &game.log.events,
+        ) {
+            Ok(replayed) => replayed.state_hash() == final_state_hash,
+            Err(err) => {
+                if error.is_none() {
+                    error = Some(format!("replay failed: {err}"));
+                }
+                false
+            }
+        };
+
+        let save_restore_matched = if config.verify_save_restore {
+            match game.save_json().and_then(|json| Game::load_json(&json)) {
+                Ok(restored) => restored.state_hash() == final_state_hash,
+                Err(err) => {
+                    if error.is_none() {
+                        error = Some(format!("save/restore failed: {err}"));
+                    }
+                    false
+                }
+            }
+        } else {
+            true
+        };
+
+        let standings = standings_with_cards(&game.public.players, &game.card_set);
+        let scores = standings
+            .scores
+            .iter()
+            .map(|entry| entry.total)
+            .collect::<Vec<_>>();
+        let ranks = standings.rank.clone();
+
+        if completed {
+            completed_games += 1;
+        }
+        if replay_hash_matched {
+            replay_hash_matches += 1;
+        }
+        if save_restore_matched {
+            save_restore_matches += 1;
+        }
+        if !invariants_valid {
+            invariant_failures += 1;
+        }
+        illegal_action_count += illegal_actions;
+        total_rounds += u64::from(rounds_completed);
+        total_actions += action_count as u64;
+
+        let game_ms = game_start.elapsed().as_millis().min(u128::from(u64::MAX)) as u64;
+        max_game_ms = max_game_ms.max(game_ms);
+
+        if !completed
+            || !replay_hash_matched
+            || !save_restore_matched
+            || !invariants_valid
+            || illegal_actions > 0
+        {
+            anomalous_seeds.push(seed);
+        }
+
+        for (seat, &seat_score) in scores.iter().enumerate() {
+            seat_games[seat] += 1;
+            seat_score_sums[seat] += i64::from(seat_score);
+            seat_min_scores[seat] = seat_min_scores[seat].min(seat_score);
+            seat_max_scores[seat] = seat_max_scores[seat].max(seat_score);
+            if let Ok(credit) = first_credit(&ranks, seat) {
+                seat_first_credits[seat] += credit;
+            }
+        }
+
+        outcomes.push(MassReplaySeedOutcome {
+            seed,
+            completed,
+            rounds_completed,
+            action_count,
+            replay_hash_matched,
+            save_restore_matched,
+            invariants_valid,
+            illegal_actions,
+            final_state_hash,
+            scores,
+            ranks,
+            error,
+        });
+    }
+
+    let elapsed = batch_start.elapsed();
+    let elapsed_secs = elapsed.as_secs_f64();
+    let elapsed_ms = elapsed.as_millis().min(u128::from(u64::MAX)) as u64;
+    let denom = config.seed_count as f64;
+
+    let seat_stats = (0..config.players)
+        .map(|seat| {
+            let games = seat_games[seat];
+            let seat_denom = games.max(1) as f64;
+            SeatScoreStats {
+                seat,
+                games,
+                mean_score: seat_score_sums[seat] as f64 / seat_denom,
+                min_score: if games > 0 { seat_min_scores[seat] } else { 0 },
+                max_score: if games > 0 { seat_max_scores[seat] } else { 0 },
+                first_credit_sum: seat_first_credits[seat],
+                first_credit_rate: seat_first_credits[seat] / seat_denom,
+            }
+        })
+        .collect::<Vec<_>>();
+
+    Ok(MassReplaySummary {
+        players: config.players,
+        additional_action_space_enabled: config.additional_action_space_enabled,
+        policy: config.policy.name().into(),
+        first_seed: config.first_seed,
+        seed_count: config.seed_count,
+        completed_games,
+        completion_rate: completed_games as f64 / denom,
+        replay_hash_matches,
+        replay_hash_match_rate: replay_hash_matches as f64 / denom,
+        save_restore_matches,
+        save_restore_match_rate: save_restore_matches as f64 / denom,
+        invariant_failures,
+        illegal_action_count,
+        avg_rounds: total_rounds as f64 / denom,
+        avg_actions: total_actions as f64 / denom,
+        elapsed_ms,
+        games_per_sec: if elapsed_secs > 0.0 {
+            denom / elapsed_secs
+        } else {
+            0.0
+        },
+        decisions_per_sec: if elapsed_secs > 0.0 {
+            total_actions as f64 / elapsed_secs
+        } else {
+            0.0
+        },
+        max_game_ms,
+        anomalous_seeds,
+        seat_stats,
+        outcomes,
+    })
+}
+
+/// Keys that must never appear anywhere in a serialized [`Observation`].
+const FORBIDDEN_OBSERVATION_KEYS: &[&str] = &[
+    "hidden_round_deck",
+    "undealt",
+    "rng",
+    "hands",
+    "round_seed",
+    "seed",
+];
+
+fn collect_json_keys<'a>(value: &'a Value, out: &mut BTreeSet<&'a str>) {
+    match value {
+        Value::Object(map) => {
+            for (k, v) in map {
+                out.insert(k.as_str());
+                collect_json_keys(v, out);
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                collect_json_keys(item, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn collect_json_strings<'a>(value: &'a Value, out: &mut BTreeSet<&'a str>) {
+    match value {
+        Value::String(text) => {
+            out.insert(text.as_str());
+        }
+        Value::Object(map) => {
+            for v in map.values() {
+                collect_json_strings(v, out);
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                collect_json_strings(item, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Hidden-information redaction audit result for a single viewer seat.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HiddenInfoSeatAudit {
+    pub viewer: usize,
+    pub own_hand_visible: bool,
+    pub played_cards_visible: bool,
+    pub opponent_unplayed_hands_redacted: bool,
+    pub undealt_cards_redacted: bool,
+    pub structural_secrets_absent: bool,
+    pub hand_counts_accurate: bool,
+    pub leaked_card_ids: Vec<String>,
+    pub leaked_secret_keys: Vec<String>,
+    pub missing_own_hand_cards: Vec<String>,
+    pub missing_played_cards: Vec<String>,
+    pub passed: bool,
+}
+
+/// Hidden-information audit report covering every seat in a [`Game`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HiddenInfoAuditReport {
+    pub players: usize,
+    pub round: u8,
+    pub all_passed: bool,
+    pub seats: Vec<HiddenInfoSeatAudit>,
+}
+
+/// Audit a specific [`Observation`] against the authoritative [`Game`] state
+/// for `viewer`.
+///
+/// Verifies that:
+/// - `viewer`'s own unplayed hand is completely visible in `obs.hand`,
+/// - every seat's played cards remain visible in `obs.public`,
+/// - opponents' unplayed hand cards and undealt cards do not leak into
+///   `obs.hand` or `obs.public`,
+/// - `obs.hand_counts` matches authoritative hand lengths, and
+/// - no hidden-state JSON key appears anywhere in the serialized observation.
+pub fn audit_observation_for_seat(
+    game: &Game,
+    viewer: usize,
+    obs: &Observation,
+) -> Result<HiddenInfoSeatAudit, String> {
+    let player_count = game.public.players.len();
+    if viewer >= player_count {
+        return Err("invalid viewer seat".into());
+    }
+
+    let own_hand: BTreeSet<&str> = game.cards.hands[viewer]
+        .iter()
+        .map(String::as_str)
+        .collect();
+    let obs_hand: BTreeSet<&str> = obs.hand.iter().map(String::as_str).collect();
+    let missing_own_hand_cards = own_hand
+        .iter()
+        .filter(|id| !obs_hand.contains(*id))
+        .map(|id| (*id).to_string())
+        .collect::<Vec<_>>();
+    let own_hand_visible = obs.player_id == viewer
+        && missing_own_hand_cards.is_empty()
+        && obs.hand.len() == own_hand.len();
+
+    let hand_counts_accurate = obs.hand_counts.len() == game.cards.hands.len()
+        && obs
+            .hand_counts
+            .iter()
+            .zip(game.cards.hands.iter())
+            .all(|(&reported, hand)| reported == hand.len());
+
+    let mut all_played: BTreeSet<&str> = BTreeSet::new();
+    let mut missing_played_cards = Vec::new();
+    let mut played_cards_visible = obs.public.players.len() == player_count;
+    for (seat, auth_player) in game.public.players.iter().enumerate() {
+        for card_id in &auth_player.played_cards {
+            all_played.insert(card_id.as_str());
+        }
+        if let Some(obs_player) = obs.public.players.get(seat) {
+            for card_id in &auth_player.played_cards {
+                if !obs_player.played_cards.contains(card_id) {
+                    played_cards_visible = false;
+                    missing_played_cards.push(card_id.clone());
+                }
+            }
+            if obs_player.played_cards.len() != auth_player.played_cards.len() {
+                played_cards_visible = false;
+            }
+        } else {
+            played_cards_visible = false;
+        }
+    }
+
+    let public_value = serde_json::to_value(&obs.public)
+        .map_err(|err| format!("serialize public observation: {err}"))?;
+    let mut public_strings = BTreeSet::new();
+    collect_json_strings(&public_value, &mut public_strings);
+
+    let mut leaked_card_set: BTreeSet<String> = BTreeSet::new();
+    let mut opponent_unplayed_hands_redacted = true;
+    for (seat, hand) in game.cards.hands.iter().enumerate() {
+        if seat == viewer {
+            continue;
+        }
+        for card_id in hand {
+            let id = card_id.as_str();
+            if own_hand.contains(id) || all_played.contains(id) {
+                continue;
+            }
+            if obs_hand.contains(id) || public_strings.contains(id) {
+                opponent_unplayed_hands_redacted = false;
+                leaked_card_set.insert(card_id.clone());
+            }
+        }
+    }
+
+    let mut undealt_cards_redacted = true;
+    for card_id in &game.cards.undealt {
+        let id = card_id.as_str();
+        if own_hand.contains(id) || all_played.contains(id) {
+            continue;
+        }
+        if obs_hand.contains(id) || public_strings.contains(id) {
+            undealt_cards_redacted = false;
+            leaked_card_set.insert(card_id.clone());
+        }
+    }
+
+    let obs_value =
+        serde_json::to_value(obs).map_err(|err| format!("serialize observation: {err}"))?;
+    let mut obs_keys = BTreeSet::new();
+    collect_json_keys(&obs_value, &mut obs_keys);
+    let leaked_secret_keys = FORBIDDEN_OBSERVATION_KEYS
+        .iter()
+        .copied()
+        .filter(|key| obs_keys.contains(key))
+        .map(String::from)
+        .collect::<Vec<_>>();
+    let structural_secrets_absent = leaked_secret_keys.is_empty();
+
+    let leaked_card_ids = leaked_card_set.into_iter().collect::<Vec<_>>();
+    let passed = own_hand_visible
+        && played_cards_visible
+        && opponent_unplayed_hands_redacted
+        && undealt_cards_redacted
+        && structural_secrets_absent
+        && hand_counts_accurate;
+
+    Ok(HiddenInfoSeatAudit {
+        viewer,
+        own_hand_visible,
+        played_cards_visible,
+        opponent_unplayed_hands_redacted,
+        undealt_cards_redacted,
+        structural_secrets_absent,
+        hand_counts_accurate,
+        leaked_card_ids,
+        leaked_secret_keys,
+        missing_own_hand_cards,
+        missing_played_cards,
+        passed,
+    })
+}
+
+/// Audit [`Game::observation`] for every seat in `game`.
+pub fn audit_hidden_information(game: &Game) -> Result<HiddenInfoAuditReport, String> {
+    let players = game.public.players.len();
+    let mut seats = Vec::with_capacity(players);
+    for viewer in 0..players {
+        let obs = game.observation(viewer)?;
+        seats.push(audit_observation_for_seat(game, viewer, &obs)?);
+    }
+    let all_passed = seats.iter().all(|seat| seat.passed);
+    Ok(HiddenInfoAuditReport {
+        players,
+        round: game.public.round,
+        all_passed,
+        seats,
+    })
+}
+
+/// Configuration for a seat-rotated, fixed-seed AI evaluation match.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EvalMatchConfig {
+    pub players: usize,
+    pub additional_action_space_enabled: bool,
+    pub first_seed: u64,
+    pub seed_count: usize,
+    pub focus_ai: Ai,
+    pub opponent_ai: Ai,
+    pub mcts_simulations: usize,
+    pub puct_simulations: usize,
+}
+
+impl Default for EvalMatchConfig {
+    fn default() -> Self {
+        Self {
+            players: 4,
+            additional_action_space_enabled: false,
+            first_seed: 1,
+            seed_count: 4,
+            focus_ai: Ai::Eval,
+            opponent_ai: Ai::Random,
+            mcts_simulations: 8,
+            puct_simulations: 8,
+        }
+    }
+}
+
+/// One seat-rotated game record produced by [`run_seat_rotated_eval_match`].
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct EvalMatchGameRecord {
+    pub seed: u64,
+    pub focus_seat: usize,
+    pub focus_score: i32,
+    pub opponent_mean_score: f64,
+    pub score_margin: f64,
+    pub focus_rank: usize,
+    pub focus_first_credit: f64,
+    pub rounds_completed: u8,
+    pub action_count: usize,
+    pub replay_hash_matched: bool,
+    pub final_state_hash: String,
+}
+
+/// Per-seat summary of the focus AI across all seeds in an evaluation match.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct EvalMatchSeatBreakdown {
+    pub seat: usize,
+    pub games: usize,
+    pub mean_score: f64,
+    pub mean_margin: f64,
+    pub first_credit_rate: f64,
+}
+
+/// Structured JSON-serializable report from a seat-rotated AI evaluation match.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct EvalMatchReport {
+    pub players: usize,
+    pub additional_action_space_enabled: bool,
+    pub focus_ai: String,
+    pub opponent_ai: String,
+    pub first_seed: u64,
+    pub seed_count: usize,
+    pub total_games: usize,
+    pub focus_mean_score: f64,
+    pub opponent_mean_score: f64,
+    pub focus_mean_margin: f64,
+    pub focus_first_credit_rate: f64,
+    pub replay_hash_match_rate: f64,
+    pub seat_breakdown: Vec<EvalMatchSeatBreakdown>,
+    pub games: Vec<EvalMatchGameRecord>,
+}
+
+/// Compare `config.focus_ai` against `config.opponent_ai` across every seat
+/// rotation (`0..config.players`) for each deterministic seed.
+pub fn run_seat_rotated_eval_match(
+    config: &EvalMatchConfig,
+    card_set: Option<&CardSet>,
+) -> Result<EvalMatchReport, String> {
+    if !(2..=4).contains(&config.players) {
+        return Err("players must be 2..=4".into());
+    }
+    if config.seed_count == 0 {
+        return Err("seed_count must be at least 1".into());
+    }
+    if let Some(set) = card_set {
+        set.validate(config.players)?;
+    }
+
+    let bundle = PolicyBundle::new(config.mcts_simulations, config.puct_simulations);
+    let details = detail_policy_for(card_set);
+    let total_games = config.seed_count * config.players;
+
+    let mut games = Vec::with_capacity(total_games);
+    let mut focus_score_sum = 0.0f64;
+    let mut opponent_score_sum = 0.0f64;
+    let mut margin_sum = 0.0f64;
+    let mut first_credit_sum = 0.0f64;
+    let mut replay_matches = 0usize;
+
+    let mut seat_score_sums = vec![0.0f64; config.players];
+    let mut seat_margin_sums = vec![0.0f64; config.players];
+    let mut seat_credit_sums = vec![0.0f64; config.players];
+
+    for offset in 0..config.seed_count {
+        let seed = config.first_seed.wrapping_add(offset as u64);
+        for focus_seat in 0..config.players {
+            let game_cfg = Config {
+                seed,
+                additional_action_space_enabled: config.additional_action_space_enabled,
+                players: config.players,
+            };
+            let mut game = new_eval_game(game_cfg, card_set)?;
+            let selector = bundle.selector(focus_seat, config.focus_ai, config.opponent_ai);
+            play_to_end(&mut game, &selector, details)?;
+
+            let final_state_hash = game.state_hash();
+            let replay_hash_matched = Game::replay_with_cards(
+                game.config.clone(),
+                (*game.card_set).clone(),
+                &game.log.events,
+            )
+            .map(|replayed| replayed.state_hash() == final_state_hash)
+            .unwrap_or(false);
+            if replay_hash_matched {
+                replay_matches += 1;
+            }
+
+            let standings = standings_with_cards(&game.public.players, &game.card_set);
+            let focus_score = standings.scores[focus_seat].total;
+            let opp_sum: i64 = standings
+                .scores
+                .iter()
+                .enumerate()
+                .filter(|(seat, _)| *seat != focus_seat)
+                .map(|(_, entry)| i64::from(entry.total))
+                .sum();
+            let opponent_mean = opp_sum as f64 / (config.players - 1) as f64;
+            let score_margin = f64::from(focus_score) - opponent_mean;
+            let focus_rank = standings.rank[focus_seat];
+            let focus_credit = first_credit(&standings.rank, focus_seat)?;
+
+            focus_score_sum += f64::from(focus_score);
+            opponent_score_sum += opponent_mean;
+            margin_sum += score_margin;
+            first_credit_sum += focus_credit;
+
+            seat_score_sums[focus_seat] += f64::from(focus_score);
+            seat_margin_sums[focus_seat] += score_margin;
+            seat_credit_sums[focus_seat] += focus_credit;
+
+            games.push(EvalMatchGameRecord {
+                seed,
+                focus_seat,
+                focus_score,
+                opponent_mean_score: opponent_mean,
+                score_margin,
+                focus_rank,
+                focus_first_credit: focus_credit,
+                rounds_completed: game.public.round,
+                action_count: game.log.events.len(),
+                replay_hash_matched,
+                final_state_hash,
+            });
+        }
+    }
+
+    let total_denom = total_games as f64;
+    let seed_denom = config.seed_count as f64;
+    let seat_breakdown = (0..config.players)
+        .map(|seat| EvalMatchSeatBreakdown {
+            seat,
+            games: config.seed_count,
+            mean_score: seat_score_sums[seat] / seed_denom,
+            mean_margin: seat_margin_sums[seat] / seed_denom,
+            first_credit_rate: seat_credit_sums[seat] / seed_denom,
+        })
+        .collect::<Vec<_>>();
+
+    Ok(EvalMatchReport {
+        players: config.players,
+        additional_action_space_enabled: config.additional_action_space_enabled,
+        focus_ai: config.focus_ai.name().into(),
+        opponent_ai: config.opponent_ai.name().into(),
+        first_seed: config.first_seed,
+        seed_count: config.seed_count,
+        total_games,
+        focus_mean_score: focus_score_sum / total_denom,
+        opponent_mean_score: opponent_score_sum / total_denom,
+        focus_mean_margin: margin_sum / total_denom,
+        focus_first_credit_rate: first_credit_sum / total_denom,
+        replay_hash_match_rate: replay_matches as f64 / total_denom,
+        seat_breakdown,
+        games,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -734,5 +1540,152 @@ mod fixture_contract_tests {
     fn draft_policy_ids_carry_their_version() {
         assert_eq!(draft_policy_id(DraftAiKind::Synergy), "synergy@draft-ai-v1");
         assert_eq!(draft_policy_id(DraftAiKind::Random), "random@draft-ai-v1");
+    }
+}
+
+#[cfg(test)]
+mod m8_eval_foundation_tests {
+    use super::*;
+
+    #[test]
+    fn mass_replay_2p_3p_4p_completes_and_matches_replay_hash() {
+        for players in [2usize, 3, 4] {
+            let cfg = MassReplayConfig {
+                players,
+                additional_action_space_enabled: players == 2,
+                first_seed: 100 + players as u64,
+                seed_count: 2,
+                policy: Ai::Random,
+                mcts_simulations: 4,
+                puct_simulations: 4,
+                verify_save_restore: true,
+            };
+            let first = run_mass_replay(&cfg, None).unwrap();
+            assert_eq!(first.players, players);
+            assert_eq!(first.completed_games, 2);
+            assert_eq!(first.completion_rate, 1.0);
+            assert_eq!(first.replay_hash_match_rate, 1.0);
+            assert_eq!(first.save_restore_match_rate, 1.0);
+            assert_eq!(first.invariant_failures, 0);
+            assert_eq!(first.illegal_action_count, 0);
+            assert!(first.anomalous_seeds.is_empty());
+            assert_eq!(first.avg_rounds, 14.0);
+            assert!(first.avg_actions > 0.0);
+            assert_eq!(first.seat_stats.len(), players);
+
+            // Re-running with the same seeds must yield identical hashes and scores.
+            let second = run_mass_replay(&cfg, None).unwrap();
+            assert_eq!(first.outcomes, second.outcomes);
+            assert_eq!(first.seat_stats, second.seat_stats);
+        }
+    }
+
+    #[test]
+    fn mass_replay_rejects_invalid_config() {
+        let bad_players = MassReplayConfig {
+            players: 5,
+            ..MassReplayConfig::default()
+        };
+        assert!(run_mass_replay(&bad_players, None).is_err());
+
+        let zero_seeds = MassReplayConfig {
+            players: 2,
+            seed_count: 0,
+            ..MassReplayConfig::default()
+        };
+        assert!(run_mass_replay(&zero_seeds, None).is_err());
+    }
+
+    #[test]
+    fn hidden_info_audit_masks_opponent_unplayed_hands_and_preserves_own_and_played_cards() {
+        let set = fixture_4p_card_set().unwrap();
+        let cfg = Config {
+            seed: 42,
+            additional_action_space_enabled: false,
+            players: 4,
+        };
+        let mut game = Game::with_cards(cfg, set).unwrap();
+
+        // Confirm every seat has a non-empty hand and undealt cards exist.
+        assert!(game.cards.hands.iter().all(|hand| !hand.is_empty()));
+        assert!(!game.cards.undealt.is_empty());
+
+        let initial_report = audit_hidden_information(&game).unwrap();
+        assert!(initial_report.all_passed);
+        assert_eq!(initial_report.players, 4);
+        assert!(initial_report.seats.iter().all(|seat| {
+            seat.own_hand_visible
+                && seat.played_cards_visible
+                && seat.opponent_unplayed_hands_redacted
+                && seat.undealt_cards_redacted
+                && seat.structural_secrets_absent
+                && seat.hand_counts_accurate
+        }));
+
+        // Move one card from seat 0's hand into played_cards and re-audit:
+        // played cards must remain visible to all seats while opponents'
+        // unplayed hands remain redacted.
+        let played_card = game.cards.hands[0].remove(0);
+        game.public.players[0]
+            .played_cards
+            .push(played_card.clone());
+        let after_play = audit_hidden_information(&game).unwrap();
+        assert!(after_play.all_passed);
+        for viewer in 0..4 {
+            let obs = game.observation(viewer).unwrap();
+            assert!(obs.public.players[0].played_cards.contains(&played_card));
+        }
+
+        // Negative test: leaking an opponent's unplayed card into seat 0's
+        // observation must fail the redaction audit.
+        let leaked_card = game.cards.hands[1][0].clone();
+        let mut tampered_obs = game.observation(0).unwrap();
+        tampered_obs.hand.push(leaked_card.clone());
+        let tampered_audit = audit_observation_for_seat(&game, 0, &tampered_obs).unwrap();
+        assert!(!tampered_audit.passed);
+        assert!(!tampered_audit.opponent_unplayed_hands_redacted);
+        assert!(tampered_audit.leaked_card_ids.contains(&leaked_card));
+    }
+
+    #[test]
+    fn seat_rotated_eval_match_is_deterministic_and_json_serializable() {
+        let eval_vs_random = EvalMatchConfig {
+            players: 2,
+            additional_action_space_enabled: false,
+            first_seed: 7,
+            seed_count: 2,
+            focus_ai: Ai::Eval,
+            opponent_ai: Ai::Random,
+            mcts_simulations: 4,
+            puct_simulations: 4,
+        };
+        let report_a = run_seat_rotated_eval_match(&eval_vs_random, None).unwrap();
+        let report_b = run_seat_rotated_eval_match(&eval_vs_random, None).unwrap();
+        assert_eq!(report_a, report_b);
+        assert_eq!(report_a.total_games, 4);
+        assert_eq!(report_a.seat_breakdown.len(), 2);
+        assert_eq!(report_a.replay_hash_match_rate, 1.0);
+
+        let json_text = serde_json::to_string(&report_a).unwrap();
+        let decoded: EvalMatchReport = serde_json::from_str(&json_text).unwrap();
+        assert_eq!(decoded, report_a);
+
+        // Verify 3-player seat rotation and MCTS policy integration stay fast and deterministic.
+        let mcts_vs_random_3p = EvalMatchConfig {
+            players: 3,
+            additional_action_space_enabled: true,
+            first_seed: 19,
+            seed_count: 1,
+            focus_ai: Ai::Mcts,
+            opponent_ai: Ai::Random,
+            mcts_simulations: 4,
+            puct_simulations: 4,
+        };
+        let mcts_report = run_seat_rotated_eval_match(&mcts_vs_random_3p, None).unwrap();
+        assert_eq!(mcts_report.total_games, 3);
+        assert_eq!(mcts_report.seat_breakdown.len(), 3);
+        assert_eq!(mcts_report.replay_hash_match_rate, 1.0);
+        assert_eq!(mcts_report.focus_ai, "mcts");
+        assert_eq!(mcts_report.opponent_ai, "random");
     }
 }

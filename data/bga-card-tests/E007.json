@@ -14,6 +14,23 @@
       "expected": {
         "food_delta": 4
       }
+    },
+    {
+      "id": "E007-cost-and-pass",
+      "scope": "legal_play",
+      "setup": {
+        "grain": 1,
+        "food": 0
+      },
+      "action": {
+        "play": "E007"
+      },
+      "expected": {
+        "play_legal": true,
+        "grain_delta": -1,
+        "food_delta": 4,
+        "post_play": "left_neighbor_hand"
+      }
     }
   ]
 }

@@ -6,40 +6,91 @@
       "id": "E065-round-1",
       "scope": "effect_only",
       "setup": {
-        "current_round": 1
+        "current_round": 1,
+        "completed_rounds": 0
       },
       "action": {
         "play": "E065"
       },
       "expected": {
         "grain_delta": 0
-      }
+      },
+      "notes": "Round 1 has 0 completed rounds: floor(0 / 2) = 0 grain."
+    },
+    {
+      "id": "E065-round-3",
+      "scope": "effect_only",
+      "setup": {
+        "current_round": 3,
+        "completed_rounds": 2
+      },
+      "action": {
+        "play": "E065"
+      },
+      "expected": {
+        "grain_delta": 1
+      },
+      "notes": "Round 3 has 2 completed rounds (R1-R2): floor(2 / 2) = 1 grain."
     },
     {
       "id": "E065-round-4",
       "scope": "effect_only",
       "setup": {
-        "current_round": 4
+        "current_round": 4,
+        "completed_rounds": 3
+      },
+      "action": {
+        "play": "E065"
+      },
+      "expected": {
+        "grain_delta": 1
+      },
+      "notes": "Round 4 has 3 completed rounds (R1-R3): floor(3 / 2) = 1 grain (not 2)."
+    },
+    {
+      "id": "E065-round-5",
+      "scope": "effect_only",
+      "setup": {
+        "current_round": 5,
+        "completed_rounds": 4
       },
       "action": {
         "play": "E065"
       },
       "expected": {
         "grain_delta": 2
-      }
+      },
+      "notes": "Round 5 has 4 completed rounds (R1-R4): floor(4 / 2) = 2 grain."
     },
     {
       "id": "E065-round-7",
       "scope": "effect_only",
       "setup": {
-        "current_round": 7
+        "current_round": 7,
+        "completed_rounds": 6
       },
       "action": {
         "play": "E065"
       },
       "expected": {
         "grain_delta": 3
-      }
+      },
+      "notes": "Round 7 has 6 completed rounds (R1-R6): floor(6 / 2) = 3 grain."
+    },
+    {
+      "id": "E065-round-14",
+      "scope": "effect_only",
+      "setup": {
+        "current_round": 14,
+        "completed_rounds": 13
+      },
+      "action": {
+        "play": "E065"
+      },
+      "expected": {
+        "grain_delta": 6
+      },
+      "notes": "Round 14 has 13 completed rounds (R1-R13): floor(13 / 2) = 6 grain."
     }
   ]
 }

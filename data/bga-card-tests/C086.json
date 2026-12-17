@@ -27,6 +27,38 @@
       "expected": {
         "animal_capacity": 3
       }
+    },
+    {
+      "id": "C086-grain-payment-shrinks-capacity",
+      "scope": "effect_only",
+      "setup": {
+        "grain": 2,
+        "animals_on_card": 2
+      },
+      "action": {
+        "spend_grain": 1
+      },
+      "expected": {
+        "animal_capacity": 1,
+        "excess_returned": 1
+      },
+      "notes": "Paying grain (sow/bake/feed) shrinks the space immediately; the surplus animal is returned at the next transaction boundary."
+    },
+    {
+      "id": "C086-animals-count-as-farm-accommodated",
+      "scope": "effect_only",
+      "setup": {
+        "grain": 1
+      },
+      "action": {
+        "count_animals": true
+      },
+      "expected": {
+        "counts_for_scoring": true,
+        "counts_for_feeding": true,
+        "counts_for_prerequisites": true
+      },
+      "notes": "Animals kept on this card count in Player::animal_count and animal_total like farm animals: scoring categories, feeding and prerequisites all use the same route."
     }
   ]
 }
