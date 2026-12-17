@@ -198,6 +198,43 @@ pub enum CardEffect {
     /// PlayMinor/PlayOccupation arms move the card after the play chain
     /// completes, and every dispatcher/policy match treats it as a no-op.
     PostPlayPassLeft,
+    /// A004 幅木 (Baseboards): alternative play cost (`one_of` 2 food / 1 grain).
+    OnPlayPayAlternativeCost {
+        options: Vec<Vec<(Good, u32)>>,
+    },
+    /// A004 幅木 (Baseboards): gain 1 wood per room + 1 extra wood if rooms > family.
+    OnPlayGainWoodPerRoomPlusExtraIfRoomsExceedPeople,
+    /// A009 子供の動物市場 (Young Animal Market): exchange `give_amount` of `give`
+    /// for `receive_amount` of `receive` (1 sheep -> 1 cattle).
+    OnPlayExchangeAnimal {
+        give: Animal,
+        give_amount: u32,
+        receive: Animal,
+        receive_amount: u32,
+    },
+    /// B004 薪の山 (Wood Pile): gain 1 wood per own person currently on accumulation spaces.
+    OnPlayGainWoodPerAccumulationSpace,
+    /// C009 自動水受け皿 (Automatic Water Trough): if able to hold animals,
+    /// optionally buy 1 animal from `options` for its food cost.
+    OnPlayBuyAnimalWithFood {
+        options: Vec<(Animal, u32)>,
+    },
+    /// D006 珪化木 (Petrified Wood): exchange up to `max_amount` of `give` 1-for-1 for `receive`.
+    OnPlayExchangeUpTo {
+        give: Good,
+        receive: Good,
+        max_amount: u32,
+    },
+    /// D008 シダの胞子 (Fern Seeds): immediately sow 1 `crop` onto an empty field.
+    OnPlaySowCrop {
+        crop: crate::model::Crop,
+        max_fields: u8,
+    },
+    /// E009 物々交換所 (Bartering Hut): up to `max_exchanges` times, exchange
+    /// 2/3/4 mixed building resources for 1 sheep/boar/cattle.
+    OnPlayBarterBuildingResourcesForAnimals {
+        max_exchanges: u8,
+    },
     /// A145 綱作り (Ropemaker): at the end of each harvest (After phase of
     /// EventKind::Harvest), gain `amount` of `good`. The generic condition
     /// scan reports it as triggerable for Harvest; the handler performs the
@@ -2434,6 +2471,20 @@ impl CardEffect {
             CardEffect::OnPlayChoiceGain { .. } => "on_play_choice_gain",
             CardEffect::OnPlayAddStoneToEmptyFields { .. } => "on_play_add_stone_to_empty_fields",
             CardEffect::PostPlayPassLeft => "post_play_pass_left",
+            CardEffect::OnPlayPayAlternativeCost { .. } => "on_play_pay_alternative_cost",
+            CardEffect::OnPlayGainWoodPerRoomPlusExtraIfRoomsExceedPeople => {
+                "on_play_gain_wood_per_room_plus_extra_if_rooms_exceed_people"
+            }
+            CardEffect::OnPlayExchangeAnimal { .. } => "on_play_exchange_animal",
+            CardEffect::OnPlayGainWoodPerAccumulationSpace => {
+                "on_play_gain_wood_per_accumulation_space"
+            }
+            CardEffect::OnPlayBuyAnimalWithFood { .. } => "on_play_buy_animal_with_food",
+            CardEffect::OnPlayExchangeUpTo { .. } => "on_play_exchange_up_to",
+            CardEffect::OnPlaySowCrop { .. } => "on_play_sow_crop",
+            CardEffect::OnPlayBarterBuildingResourcesForAnimals { .. } => {
+                "on_play_barter_building_resources_for_animals"
+            }
             CardEffect::AfterHarvestGain { .. } => "after_harvest_gain",
             CardEffect::AfterHarvestGainIfAtLeast { .. } => "after_harvest_gain_if_at_least",
             CardEffect::AfterHarvestChooseGainIfAtLeast { .. } => {
@@ -3381,6 +3432,8 @@ pub enum CardRequirement {
     /// Prerequisite `room_count`: the player must have exactly `n` rooms
     /// (e.g., A013 Renovation Company requires exactly 2 rooms).
     ExactRoomCount(u8),
+    /// D008 シダの胞子 (Fern Seeds): at least `n` sown/cultivated fields.
+    MinimumSownFields(u8),
     /// Prerequisite `farmyard_all_used`: every farmyard space must be used
     /// (no empty cell without a stable, e.g., A033 新しい土地 / Big Country).
     FarmyardAllUsed,
@@ -3892,7 +3945,17 @@ impl CardSet {
                         | CardEffect::OnPlayAddStoneToEmptyFields { amount, .. } => *amount,
                         // PostPlayPassLeft is a zone move, not a gain: no
                         // amount to bound.
-                        CardEffect::PostPlayPassLeft => 1,
+                        CardEffect::PostPlayPassLeft
+                        | CardEffect::OnPlayPayAlternativeCost { .. }
+                        | CardEffect::OnPlaySowCrop { .. } => 1,
+                        CardEffect::OnPlayGainWoodPerRoomPlusExtraIfRoomsExceedPeople
+                        | CardEffect::OnPlayGainWoodPerAccumulationSpace => 6,
+                        CardEffect::OnPlayExchangeAnimal { receive_amount, .. } => *receive_amount,
+                        CardEffect::OnPlayBuyAnimalWithFood { .. } => 1,
+                        CardEffect::OnPlayExchangeUpTo { max_amount, .. } => *max_amount,
+                        CardEffect::OnPlayBarterBuildingResourcesForAnimals { max_exchanges } => {
+                            u32::from(*max_exchanges)
+                        }
                         CardEffect::OnPlayChoiceGain { options } => {
                             options.iter().map(|o| o.amount).max().unwrap_or(1)
                         }
@@ -4786,7 +4849,273 @@ pub(crate) fn projected_card_supply(
     for (good, amount) in payable_costs_with_plan(card, &payer, extra_food, Some(round), plan)? {
         supply.pay(good, amount)?;
     }
+    for effect in &card.effects {
+        if let CardEffect::OnPlayPayAlternativeCost { options } = effect {
+            let can_pay_any = options.iter().any(|opt| {
+                opt.iter()
+                    .all(|(good, amount)| supply.get(*good) >= *amount)
+            });
+            if !can_pay_any {
+                return Err("cannot pay alternative card cost".into());
+            }
+        }
+    }
     Ok(supply)
+}
+
+pub(crate) fn remove_animals_any(
+    player: &mut Player,
+    kind: Animal,
+    mut count: u32,
+) -> Result<(), String> {
+    if player.animal_count(kind) < count {
+        return Err(format!("not enough {kind:?} to pay"));
+    }
+    if player.pet == Some(kind) && count > 0 {
+        player.pet = None;
+        count -= 1;
+    }
+    for cell in &mut player.farm {
+        if count == 0 {
+            break;
+        }
+        if cell.stable_animal == Some(kind) {
+            cell.stable_animal = None;
+            count -= 1;
+        }
+    }
+    for pasture in &mut player.pastures {
+        if count == 0 {
+            break;
+        }
+        if pasture.animal == Some(kind) {
+            let take = pasture.quantity.min(count);
+            pasture.quantity -= take;
+            if pasture.quantity == 0 {
+                pasture.animal = None;
+            }
+            count -= take;
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn auto_place_animals_with_capacity(
+    player: &mut Player,
+    kind: Animal,
+    count: u32,
+    definitions: &[CardDefinition],
+) -> Result<(), String> {
+    let plan = crate::card_events::auto_animal_plan(player, kind, count);
+    if plan.discard > 0 {
+        return Err(format!("no capacity for {kind:?}"));
+    }
+    crate::engine::place_animals(player, &plan, count, definitions)
+}
+
+pub(crate) fn sow_first_empty_field(
+    player: &mut Player,
+    crop: crate::model::Crop,
+    max_fields: u8,
+) -> Result<(), String> {
+    let crop_good = match crop {
+        crate::model::Crop::Grain => Good::Grain,
+        crate::model::Crop::Vegetable => Good::Vegetable,
+    };
+    let mut planted = 0u8;
+    for cell in &mut player.farm {
+        if planted >= max_fields {
+            break;
+        }
+        if matches!(cell.tile, Tile::Field { crop: None, .. }) && cell.field_stones == 0 {
+            player.supply.pay(crop_good, 1)?;
+            let tokens = match crop {
+                crate::model::Crop::Grain => 3,
+                crate::model::Crop::Vegetable => 2,
+            };
+            cell.tile = Tile::Field {
+                crop: Some(crop),
+                remaining: tokens,
+            };
+            planted += 1;
+        }
+    }
+    if planted == 0 {
+        return Err("no empty field available to sow".into());
+    }
+    Ok(())
+}
+
+pub(crate) fn has_minor_choice(card: &CardDefinition) -> bool {
+    card.effects.iter().any(|e| {
+        matches!(
+            e,
+            CardEffect::OnPlayPayAlternativeCost { .. }
+                | CardEffect::OnPlayBuyAnimalWithFood { .. }
+                | CardEffect::OnPlayExchangeUpTo { .. }
+                | CardEffect::OnPlayBarterBuildingResourcesForAnimals { .. }
+        )
+    })
+}
+
+fn barter_animal_and_cost(idx: usize) -> Option<(Animal, u32)> {
+    match idx {
+        0 => Some((Animal::Sheep, 2)),
+        1 => Some((Animal::Boar, 3)),
+        2 => Some((Animal::Cattle, 4)),
+        _ => None,
+    }
+}
+
+fn decode_barter_option(option: usize, max_exchanges: u8) -> Option<Vec<(Animal, u32)>> {
+    if option == 0 {
+        return Some(vec![]);
+    }
+    if option <= 3 && max_exchanges >= 1 {
+        return barter_animal_and_cost(option - 1).map(|x| vec![x]);
+    }
+    if max_exchanges >= 2 && (4..=12).contains(&option) {
+        let first = barter_animal_and_cost((option - 4) / 3)?;
+        let second = barter_animal_and_cost((option - 4) % 3)?;
+        return Some(vec![first, second]);
+    }
+    None
+}
+
+fn pay_building_resources(supply: &mut crate::model::Supply, mut total: u32) -> Result<(), String> {
+    let available: u32 = [Good::Wood, Good::Clay, Good::Reed, Good::Stone]
+        .iter()
+        .map(|g| supply.get(*g))
+        .sum();
+    if available < total {
+        return Err("not enough building resources".into());
+    }
+    for good in [Good::Wood, Good::Clay, Good::Reed, Good::Stone] {
+        if total == 0 {
+            break;
+        }
+        let take = supply.get(good).min(total);
+        if take > 0 {
+            supply.pay(good, take)?;
+            total -= take;
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn validate_minor_choice(
+    card: &CardDefinition,
+    player: &Player,
+    option: usize,
+) -> Result<(), String> {
+    for effect in &card.effects {
+        match effect {
+            CardEffect::OnPlayPayAlternativeCost { options } => {
+                let opt = options
+                    .get(option)
+                    .ok_or_else(|| "on-play choice index out of range".to_string())?;
+                if !opt
+                    .iter()
+                    .all(|(good, amount)| player.supply.get(*good) >= *amount)
+                {
+                    return Err("cannot pay chosen alternative cost".into());
+                }
+                return Ok(());
+            }
+            CardEffect::OnPlayBuyAnimalWithFood { options } => {
+                if option > options.len() {
+                    return Err("on-play choice index out of range".into());
+                }
+                if option > 0 {
+                    let (animal, food_cost) = options[option - 1];
+                    if player.supply.food < food_cost {
+                        return Err("not enough food to buy animal".into());
+                    }
+                    let plan = crate::card_events::auto_animal_plan(player, animal, 1);
+                    if plan.discard > 0 {
+                        return Err("no capacity for chosen animal".into());
+                    }
+                }
+                return Ok(());
+            }
+            CardEffect::OnPlayExchangeUpTo {
+                give, max_amount, ..
+            } => {
+                if option > *max_amount as usize {
+                    return Err("on-play choice index out of range".into());
+                }
+                if player.supply.get(*give) < option as u32 {
+                    return Err("not enough resources to exchange".into());
+                }
+                return Ok(());
+            }
+            CardEffect::OnPlayBarterBuildingResourcesForAnimals { max_exchanges } => {
+                let trades = decode_barter_option(option, *max_exchanges)
+                    .ok_or_else(|| "on-play choice index out of range".to_string())?;
+                let total_cost: u32 = trades.iter().map(|(_, c)| *c).sum();
+                let available: u32 = [Good::Wood, Good::Clay, Good::Reed, Good::Stone]
+                    .iter()
+                    .map(|g| player.supply.get(*g))
+                    .sum();
+                if available < total_cost {
+                    return Err("not enough building resources for barter".into());
+                }
+                return Ok(());
+            }
+            _ => {}
+        }
+    }
+    Err("card does not offer an on-play choice".into())
+}
+
+pub(crate) fn apply_minor_choice(
+    definitions: &[CardDefinition],
+    card: &CardDefinition,
+    player: &mut Player,
+    option: usize,
+) -> Result<(), String> {
+    for effect in &card.effects {
+        match effect {
+            CardEffect::OnPlayPayAlternativeCost { options } => {
+                let opt = options
+                    .get(option)
+                    .ok_or_else(|| "on-play choice index out of range".to_string())?;
+                for (good, amount) in opt {
+                    player.supply.pay(*good, *amount)?;
+                }
+                return Ok(());
+            }
+            CardEffect::OnPlayBuyAnimalWithFood { options } => {
+                if option > 0 {
+                    let (animal, food_cost) = options[option - 1];
+                    player.supply.pay(Good::Food, food_cost)?;
+                    auto_place_animals_with_capacity(player, animal, 1, definitions)?;
+                }
+                return Ok(());
+            }
+            CardEffect::OnPlayExchangeUpTo {
+                give,
+                receive,
+                max_amount,
+            } => {
+                let n = (option as u32).min(*max_amount);
+                player.supply.pay(*give, n)?;
+                safe_gain(player, *receive, n)?;
+                return Ok(());
+            }
+            CardEffect::OnPlayBarterBuildingResourcesForAnimals { max_exchanges } => {
+                let trades = decode_barter_option(option, *max_exchanges)
+                    .ok_or_else(|| "on-play choice index out of range".to_string())?;
+                for (animal, cost) in trades {
+                    pay_building_resources(&mut player.supply, cost)?;
+                    auto_place_animals_with_capacity(player, animal, 1, definitions)?;
+                }
+                return Ok(());
+            }
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 pub(crate) fn occupation_count(set: &CardSet, player: &Player) -> usize {
@@ -5100,6 +5429,9 @@ fn prerequisites_met_in_context(
             CardRequirement::NoHandDiscard => !player.has_discarded_from_hand,
             CardRequirement::HouseIs(house) => player.house == *house,
             CardRequirement::ExactRoomCount(n) => player.rooms() == usize::from(*n),
+            CardRequirement::MinimumSownFields(min) => {
+                sown_field_count(player) >= usize::from(*min)
+            }
             CardRequirement::ExactFieldCount(n) => player.fields() == usize::from(*n),
             CardRequirement::MinimumFields(min) => player.fields() >= usize::from(*min),
             CardRequirement::MinimumUnusedFarmSpaces(min) => {
@@ -5826,6 +6158,86 @@ pub(crate) fn apply_on_play_effects_at_round(
             CardEffect::PostPlayPassLeft => {
                 // Zone-move metadata: the engine play arm performs the hand
                 // pass after the play transaction; nothing to resolve here.
+            }
+            CardEffect::OnPlayPayAlternativeCost { options } => {
+                let chosen = options
+                    .iter()
+                    .find(|opt| {
+                        opt.iter()
+                            .all(|(good, amount)| player.supply.get(*good) >= *amount)
+                    })
+                    .ok_or_else(|| "cannot pay alternative card cost".to_string())?;
+                for (good, amount) in chosen {
+                    player.supply.pay(*good, *amount)?;
+                }
+            }
+            CardEffect::OnPlayGainWoodPerRoomPlusExtraIfRoomsExceedPeople => {
+                let rooms = player.rooms() as u32;
+                let extra = u32::from(player.rooms() > usize::from(player.family));
+                safe_gain(player, Good::Wood, rooms + extra)?;
+            }
+            CardEffect::OnPlayExchangeAnimal {
+                give,
+                give_amount,
+                receive,
+                receive_amount,
+            } => {
+                remove_animals_any(player, *give, *give_amount)?;
+                auto_place_animals_with_capacity(
+                    player,
+                    *receive,
+                    *receive_amount,
+                    &set.definitions,
+                )?;
+            }
+            CardEffect::OnPlayBuyAnimalWithFood { options } => {
+                for &(animal, food_cost) in options.iter().rev() {
+                    if player.supply.food >= food_cost
+                        && crate::card_events::auto_animal_plan(player, animal, 1).discard == 0
+                    {
+                        player.supply.pay(Good::Food, food_cost)?;
+                        auto_place_animals_with_capacity(player, animal, 1, &set.definitions)?;
+                        break;
+                    }
+                }
+            }
+            CardEffect::OnPlayExchangeUpTo {
+                give,
+                receive,
+                max_amount,
+            } => {
+                let n = player.supply.get(*give).min(*max_amount);
+                if n > 0 {
+                    player.supply.pay(*give, n)?;
+                    safe_gain(player, *receive, n)?;
+                }
+            }
+            CardEffect::OnPlaySowCrop { crop, max_fields } => {
+                sow_first_empty_field(player, *crop, *max_fields)?;
+            }
+            CardEffect::OnPlayBarterBuildingResourcesForAnimals { max_exchanges } => {
+                for _ in 0..*max_exchanges {
+                    let mut traded = false;
+                    for (animal, cost) in
+                        [(Animal::Cattle, 4), (Animal::Boar, 3), (Animal::Sheep, 2)]
+                    {
+                        let available: u32 = [Good::Wood, Good::Clay, Good::Reed, Good::Stone]
+                            .iter()
+                            .map(|g| player.supply.get(*g))
+                            .sum();
+                        if available >= cost
+                            && crate::card_events::auto_animal_plan(player, animal, 1).discard == 0
+                        {
+                            pay_building_resources(&mut player.supply, cost)?;
+                            auto_place_animals_with_capacity(player, animal, 1, &set.definitions)?;
+                            traded = true;
+                            break;
+                        }
+                    }
+                    if !traded {
+                        break;
+                    }
+                }
             }
             _ => {}
         }
