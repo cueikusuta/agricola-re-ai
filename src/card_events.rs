@@ -15,7 +15,7 @@ use crate::cards::{
     CardEffect, CardSet, RoundSpaceCountSource, RoundSpacePlacementTrigger, RoundSpaceSchedule,
 };
 use crate::model::{
-    Animal, Crop, Good, House, Player, RoundSpaceDelivery, RoundSpaceItem, Space, Tile,
+    Animal, Crop, Good, House, Player, PublicState, RoundSpaceDelivery, RoundSpaceItem, Space, Tile,
 };
 use crate::pending::{ChainPosition, PendingDecision, PendingKind, Transition};
 use crate::registry::EventKind;
@@ -222,6 +222,9 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::WorkPhaseEndOfferSow { .. } | CardEffect::WorkPhaseEndOfferRenovate { .. } => {
             TriggerPhase::After
         }
+        CardEffect::WorkPhaseEndOfferBuildRooms { .. } => TriggerPhase::After,
+        // of `EventKind::WorkPhaseEnd` by `dispatch_work_phase_end`.
+
         // Non-optional round-end goods gains resolve in the After phase.
         CardEffect::RoundEndGain { .. }
         | CardEffect::AfterRoomConstructionGain { .. }
@@ -266,6 +269,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         | CardEffect::AfterOtherPlayerWorkerBuildRoomDiscount { .. }
         | CardEffect::AfterOtherPlayerWorkerPayToPlayFreeOccupation { .. }
         | CardEffect::BeforeWorkerSpaceOptionalExchange { .. }
+        | CardEffect::BeforeWorkerSpaceGain { .. }
         | CardEffect::BeforeOtherPlayerSowGiftForPoints { .. } => TriggerPhase::After,
     }
 }
@@ -751,6 +755,13 @@ fn resolve_phase_scan(
                 // scan; `harvest::FeedingPlan::e091_plow_buys` executes it
                 // inside Game::harvest (plan-driven, like A118's purchase).
                 CardEffect::HarvestFieldPayFoodToPlow => EffectResult::Resolved,
+                // BeforeWorkerSpaceGain is dispatched pre-action from
+                // `dispatch_before_work_step`, never via the generic scan.
+                CardEffect::BeforeWorkerSpaceGain { .. } => EffectResult::Resolved,
+                CardEffect::WorkPhaseEndOfferBuildRooms { .. } => EffectResult::Resolved,
+                // D130 日曜大工: end-of-work-phase offer, handled by
+                // `dispatch_work_phase_end`, never via the generic scan.
+
                 // C019 耕運鋤, on-play half: stack the printed tiles on the card.
                 CardEffect::CardFieldTiles { tiles } if phase == TriggerPhase::Before => {
                     handle_card_field_tiles(ctx, card_id, *tiles)?
@@ -1904,6 +1915,21 @@ fn effect_condition_holds(
         CardEffect::AfterWorkerPayToScheduleFood { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
+        // A124 石材研磨師: the grant is applied directly in
+        // `dispatch_before_work_step` (pre-action), so the generic phase scan
+        // must not fire it again.
+        CardEffect::BeforeWorkerSpaceGain { .. } => false,
+        CardEffect::WorkPhaseEndOfferBuildRooms { allowed_rounds, .. } => {
+            trigger.site == EventKind::WorkPhaseEnd
+                && match allowed_rounds {
+                    Some(allowed) => allowed.contains(&round),
+                    None => true,
+                }
+        }
+        // D130 日曜大工: end-of-work-phase offer. Fires at WorkPhaseEnd when
+        // the round gate holds; the Meeting Place condition is checked by
+        // `dispatch_work_phase_end` from public state.
+
         // AfterAnyWorkerGain and AfterAnyWorkerOthersGain are handled in
         // dispatch_after_worker_any_player, not the generic phase scan.
         // Return false here to prevent double-triggering.
@@ -2960,6 +2986,13 @@ pub fn execute_chosen_triggers(
             // E091 畑作り, harvest half: dormant in every scan path (see
             // effect_phase); the plan-driven harvest step owns it.
             CardEffect::HarvestFieldPayFoodToPlow => EffectResult::Resolved,
+            // BeforeWorkerSpaceGain is dispatched pre-action from
+            // `dispatch_before_work_step`, never via the generic scan.
+            CardEffect::BeforeWorkerSpaceGain { .. } => EffectResult::Resolved,
+            CardEffect::WorkPhaseEndOfferBuildRooms { .. } => EffectResult::Resolved,
+            // D130 日曜大工: end-of-work-phase offer, handled by
+            // `dispatch_work_phase_end`, never via the generic scan.
+
             // Never fires via the generic phase scan (see
             // effect_condition_holds); dispatch_play's after-play scan owns it.
             CardEffect::AfterOccupationGainPerFoodCost { .. } => EffectResult::Resolved,
@@ -8886,8 +8919,9 @@ pub fn is_unconditional_sow_action(action: &crate::engine::Action) -> bool {
 pub fn dispatch_before_work_step(
     card_set: &CardSet,
     actor: usize,
+    round: u8,
     action: &crate::engine::Action,
-    players: &[Player],
+    players: &mut [Player],
     event_budget: &mut u32,
     card_uses: &mut BTreeMap<String, u32>,
     card_use_limits: &BTreeMap<String, u32>,
@@ -8898,11 +8932,34 @@ pub fn dispatch_before_work_step(
         return Ok(None);
     }
     if stage == crate::pending::BeforeWorkStage::Actor {
-        for card_id in &players[actor].played_cards {
+        let played = players[actor].played_cards.clone();
+        for card_id in &played {
             let Some(card) = card_set.definition(card_id) else {
                 continue;
             };
             for effect in &card.effects {
+                // A124 石材研磨師: automatic pre-action stone gain, no
+                // decision and no pause; applied before the core action.
+                if let CardEffect::BeforeWorkerSpaceGain {
+                    rounds,
+                    good,
+                    amount,
+                } = effect
+                {
+                    if rounds.contains(&round) {
+                        let p = &mut players[actor];
+                        let next = p
+                            .supply
+                            .get(*good)
+                            .checked_add(*amount)
+                            .ok_or("resource overflow")?;
+                        p.supply.set(*good, next);
+                        consume_budget(event_budget)?;
+                        let limit = card_use_limits.get(card_id).copied().unwrap_or(u32::MAX);
+                        check_card_use(card_uses, card_id, EventKind::WorkerPlaced, limit)?;
+                    }
+                    continue;
+                }
                 if let CardEffect::BeforeWorkerSpaceOptionalExchange {
                     spaces,
                     pay_good,
@@ -9832,6 +9889,62 @@ pub fn dispatch_after_renovation(
 /// Effects are evaluated per owner in seat order. This foundation deliberately
 /// exposes no optional round-end decision: every registered variant either
 /// grants goods or does nothing, so the transition never has to pause here.
+/// Work-phase-end decision window (t_7b45f356 chapter): at the end of a work
+/// phase, each player whose played cards carry a work-phase-end offer whose
+/// round gate holds — and who did not use the Meeting Place action space this
+/// round (D130 日曜大工 condition) — is offered the action as a
+/// `PendingDecision` (`PendingKind::BuildRoomsAction`; empty choice declines).
+///
+/// Returns the first decision to pause on, or `None` when no offer applies.
+pub fn dispatch_work_phase_end(
+    card_set: &CardSet,
+    players: &[Player],
+    public: &PublicState,
+    round: u8,
+) -> Result<Option<(usize, PendingDecision)>, String> {
+    for player in 0..players.len() {
+        if public.meeting_place_used[player] {
+            continue;
+        }
+        let played = players[player].played_cards.clone();
+        for card_id in played {
+            let Some(def) = card_set.definition(&card_id) else {
+                continue;
+            };
+            for effect in &def.effects {
+                let CardEffect::WorkPhaseEndOfferBuildRooms { allowed_rounds } = effect else {
+                    continue;
+                };
+                let gate = match allowed_rounds {
+                    Some(allowed) => allowed.contains(&round),
+                    None => true,
+                };
+                if !gate {
+                    continue;
+                }
+                let valid_room_sites = crate::engine::available_room_sites(&players[player]);
+                if valid_room_sites.is_empty() {
+                    continue;
+                }
+                let kind = PendingKind::BuildRoomsAction {
+                    source_card: card_id.clone(),
+                    valid_room_sites,
+                    reed_discount_per_room: 0,
+                };
+                let decision = PendingDecision::new(
+                    0,
+                    player,
+                    kind,
+                    String::new(),
+                    serde_json::json!({ "card": card_id }),
+                );
+                return Ok(Some((player, decision)));
+            }
+        }
+    }
+    Ok(None)
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn dispatch_round_end(
     card_set: &CardSet,
@@ -16973,5 +17086,115 @@ mod e026_e087_round_gate_tests {
             !work_phase_end_gate_holds("E087", 8),
             "E087 改築名人 is rounds 7 and 9 only; round 8 must not fire"
         );
+    }
+}
+
+/// D130 日曜大工 (Recreational Carpenter): work-phase-end decision window.
+/// At the end of each work phase in which the Meeting Place was not used by
+/// its owner, the owner may take a Build Rooms action without placing a person.
+#[cfg(test)]
+mod d130_work_phase_end_tests {
+    use super::*;
+    use crate::cards::{verified_band_d_cards, CardSet};
+    use crate::engine::{Action, Detail};
+    use crate::harvest::SimpleHarvestDetails;
+    use crate::model::{Config, Game, Space};
+    use crate::pending::{PendingKind, PendingResolution, Transition};
+
+    /// D130 is offered when its owner did not use the Meeting Place this round,
+    /// and withheld when they did.
+    #[test]
+    fn d130_offer_toggles_on_meeting_place_usage() {
+        let mut game = Game::new(Config {
+            players: 2,
+            seed: 1,
+            additional_action_space_enabled: false,
+        });
+        game.public.players[0].played_cards.push("D130".to_string());
+
+        let card_set = CardSet {
+            definitions: verified_band_d_cards(),
+        };
+
+        // Meeting Place unused: the offer exists.
+        let offer = dispatch_work_phase_end(&card_set, &game.public.players, &game.public, 1)
+            .expect("dispatch must not fail");
+        assert!(
+            offer.is_some(),
+            "D130 must offer Build Rooms when Meeting Place unused; def={:?}, available_room_sites={}",
+            card_set.definition("D130").is_some(),
+            crate::engine::available_room_sites(&game.public.players[0]).len()
+        );
+        assert!(matches!(
+            offer.as_ref().map(|(_, d)| &d.kind),
+            Some(PendingKind::BuildRoomsAction { .. })
+        ));
+
+        // Meeting Place used: no offer.
+        game.public.meeting_place_used[0] = true;
+        let offer = dispatch_work_phase_end(&card_set, &game.public.players, &game.public, 1)
+            .expect("dispatch must not fail");
+        assert_eq!(offer, None, "D130 must not offer when Meeting Place used");
+    }
+
+    /// Selecting the D130 offer builds rooms; declining builds nothing. Both
+    // resume the round transition.
+    #[test]
+    #[test]
+    fn d130_select_builds_rooms_and_decline_builds_nothing() {
+        for decline in [false, true] {
+            let mut game = Game::with_cards(
+                Config {
+                    players: 3,
+                    seed: 1,
+                    additional_action_space_enabled: false,
+                },
+                CardSet {
+                    definitions: verified_band_d_cards(),
+                },
+            )
+            .expect("game created");
+            game.public.players[0].played_cards.push("D130".to_string());
+            let p0 = &mut game.public.players[0];
+            p0.supply.wood = 10;
+            p0.supply.reed = 10;
+            let rooms_before = game.public.players[0].rooms();
+
+            let placements = [
+                (0usize, Space::Forest),
+                (1, Space::ClayPit),
+                (0, Space::ReedBank),
+                (1, Space::Fishing),
+                (2, Space::Hollow),
+                (2, Space::WesternQuarry),
+            ];
+            let mut pending = None;
+            for (_player, space) in placements {
+                let action = Action { space, detail: Detail::None };
+                match game.apply_with_plans(action, None, None, &SimpleHarvestDetails).expect("placement must be legal") {
+                    Transition::Paused(p) => { pending = Some(p); break; }
+                    Transition::Completed => {}
+                }
+            }
+            let pending = pending.expect("work-phase-end must pause on D130 offer");
+            assert_eq!(pending.player, 0);
+            let valid_room_sites = match &pending.kind {
+                PendingKind::BuildRoomsAction { valid_room_sites, .. } => valid_room_sites.clone(),
+                _ => panic!("expected BuildRoomsAction"),
+            };
+            assert!(!valid_room_sites.is_empty(), "a room site must be offered");
+            let resolution = if decline {
+                PendingResolution::BuildRoomsAction { rooms: vec![] }
+            } else {
+                PendingResolution::BuildRoomsAction { rooms: vec![0] }
+            };
+            let transition = game.resolve_pending_and_resume(resolution).expect("decision must resolve");
+            assert_eq!(transition, Transition::Completed);
+            if decline {
+                assert_eq!(game.public.players[0].rooms(), rooms_before, "declining must build no rooms");
+            } else {
+                assert_eq!(game.public.players[0].rooms(), rooms_before + 1, "selecting must build one room");
+            }
+        }
     }
 }

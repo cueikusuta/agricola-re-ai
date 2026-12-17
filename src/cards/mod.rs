@@ -1320,6 +1320,15 @@ pub enum CardEffect {
         round_max: u8,
         allowed_rounds: Option<Vec<u8>>,
     },
+    /// D130 日曜大工 (Recreational Carpenter): at the end of each work phase in
+    /// which the owner did not use the Meeting Place action space, the owner MAY
+    /// take a Build Rooms action without placing a person. `allowed_rounds`
+    /// (`None` = every work phase) is the round gate; the Meeting Place condition
+    /// is evaluated by `dispatch_work_phase_end` from public state.
+    WorkPhaseEndOfferBuildRooms {
+        allowed_rounds: Option<Vec<u8>>,
+    },
+
     /// C019 耕運鋤 (Swing Plow), on-play half: when the card is played,
     /// `tiles` field tiles are stacked on the card itself (they are NOT fields
     /// on the farm). The paired [`CardEffect::AfterWorkerPlowCardTiles`] spends
@@ -1482,6 +1491,17 @@ pub enum CardEffect {
         pay_amount: u32,
         gain_good: Good,
         gain_amount: u32,
+    },
+    /// A124 石材研磨師 (Knapper): before the card owner uses an action space
+    /// while the current round is in `rounds` (e.g. 5..=7), gain `amount` of
+    /// `good`. Unconditional (no decision, fires every use). Dispatched
+    /// pre-action from `dispatch_before_work_step`, before the core worker
+    /// action resolves; the generic phase scan reports it as not-triggerable
+    /// so it fires exactly once.
+    BeforeWorkerSpaceGain {
+        rounds: Vec<u8>,
+        good: Good,
+        amount: u32,
     },
     /// A132 居酒屋の店主: immediately before another player takes an
     /// unconditional Sow action, the card owner may give them `amount` of `good`
@@ -1893,6 +1913,8 @@ impl CardEffect {
             CardEffect::PendingProbe { .. } => "pending_probe",
             CardEffect::OnPlayGain { .. } => "on_play_gain",
             CardEffect::AfterWorkerGain { .. } => "after_worker_gain",
+            CardEffect::BeforeWorkerSpaceGain { .. } => "before_worker_space_gain",
+            CardEffect::WorkPhaseEndOfferBuildRooms { .. } => "work_phase_end_build_rooms",
             CardEffect::EndGameBonus { .. } => "end_game_bonus",
             CardEffect::Prerequisite { .. } => "prerequisite",
             CardEffect::OnPlayGainPerStored { .. } => "on_play_gain_per_stored",
@@ -2662,6 +2684,7 @@ impl CardSet {
                         CardEffect::EntrepreneurRoundStartExchange => 1,
                         CardEffect::OnPlayGain { amount, .. }
                         | CardEffect::AfterWorkerGain { amount, .. }
+                        | CardEffect::BeforeWorkerSpaceGain { amount, .. }
                         | CardEffect::OnPlayGainPointsPerRoundsLeft {
                             points_per_round: amount,
                         }
@@ -2681,7 +2704,8 @@ impl CardSet {
                         | CardEffect::Prerequisite { .. }
                         | CardEffect::Passive { .. }
                         | CardEffect::HarvestFieldPayFoodToPlow
-                        | CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => 1,
+                        | CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
+                        | CardEffect::WorkPhaseEndOfferBuildRooms { .. } => 1,
                         #[cfg(test)]
                         CardEffect::PendingProbe { .. } => 1,
                         CardEffect::OnPlayGainPerStored { amount, .. }

@@ -351,6 +351,19 @@ pub fn verified_minor_worker_cards(players: usize) -> Vec<CardDefinition> {
             gain(Space::ClayPit, Good::Clay, 1),
         ],
     ));
+    // A124 石材研磨師 (Knapper): before using an action space in rounds 5-7,
+    // gain 1 stone. Cost none, 0 printed points.
+    result.push(card(
+        "A124",
+        CardKind::Occupation,
+        vec![],
+        0,
+        vec![CardEffect::BeforeWorkerSpaceGain {
+            rounds: vec![5, 6, 7],
+            good: Good::Stone,
+            amount: 1,
+        }],
+    ));
     result
 }
 

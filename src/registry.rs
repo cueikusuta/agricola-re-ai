@@ -372,6 +372,12 @@ impl CardRegistryBuilder {
                     _ => EventKind::CardPlayed,
                 },
                 crate::cards::CardEffect::EntrepreneurRoundStartExchange => EventKind::RoundStart,
+                crate::cards::CardEffect::BeforeWorkerSpaceGain { .. } => EventKind::WorkerPlaced,
+                // D130 日曜大工: end-of-work-phase offer, handled by
+                // `dispatch_work_phase_end`; indexed under WorkerPlaced only so
+                // the phase scan can observe it (its condition scan returns
+                // false unless it is a genuine WorkPhaseEnd).
+                crate::cards::CardEffect::WorkPhaseEndOfferBuildRooms { .. } => EventKind::WorkerPlaced,
                 crate::cards::CardEffect::AfterWorkerGain { .. } => EventKind::WorkerPlaced,
                 crate::cards::CardEffect::OnPlayGain { .. }
                 | crate::cards::CardEffect::OnPlayGainPerStored { .. }
@@ -714,7 +720,8 @@ impl CardRegistryBuilder {
                         },
                         crate::cards::CardEffect::EntrepreneurRoundStartExchange => 1,
                         crate::cards::CardEffect::OnPlayGain { amount, .. }
-                        | crate::cards::CardEffect::AfterWorkerGain { amount, .. } => *amount,
+                        | crate::cards::CardEffect::AfterWorkerGain { amount, .. }
+                        | crate::cards::CardEffect::BeforeWorkerSpaceGain { amount, .. } => *amount,
                         crate::cards::CardEffect::EndGameBonus { .. }
                         | crate::cards::CardEffect::Prerequisite { .. }
                         | crate::cards::CardEffect::Passive { .. }
@@ -722,7 +729,8 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
                         // Animal-only rewards carry no good amount to bound.
                         | crate::cards::CardEffect::AfterStableBuildGainAnimal { .. }
-                        | crate::cards::CardEffect::AfterStableOrdinalGainAnimal { .. } => 1,
+                        | crate::cards::CardEffect::AfterStableOrdinalGainAnimal { .. }
+                        | crate::cards::CardEffect::WorkPhaseEndOfferBuildRooms { .. } => 1,
                         #[cfg(test)]
                         crate::cards::CardEffect::PendingProbe { .. } => 1,
                         crate::cards::CardEffect::OnPlayGainPerStored { amount, .. }

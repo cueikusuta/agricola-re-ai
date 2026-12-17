@@ -959,6 +959,11 @@ pub struct PublicState {
     pub improvement_market: Vec<Improvement>,
     pub work_quota: Vec<u8>,
     pub workers_placed: Vec<u8>,
+    /// Per-player "used the Meeting Place action space this round" flag.
+    /// Reset at each round start; set in `engine::commit_worker_placement`.
+    /// Drives D130 日曜大工's work-phase-end offer condition.
+    #[serde(default)]
+    pub meeting_place_used: Vec<bool>,
     pub additional_action_space_enabled: bool,
     pub finished: bool,
     /// Public mirror of `Game::delayed_well` (Finding A, PR #265): which
@@ -1385,6 +1390,7 @@ impl Game {
             improvement_market: Improvement::ALL.to_vec(),
             work_quota: vec![2; config.players],
             workers_placed: vec![0; config.players],
+            meeting_place_used: vec![false; config.players],
             additional_action_space_enabled: config.additional_action_space_enabled,
             finished: false,
             well_food_schedule: BTreeMap::new(),
@@ -1778,6 +1784,7 @@ impl Game {
         self.public.start_player = self.public.start_player.min(self.public.players.len() - 1);
         self.public.active_player = self.public.start_player;
         self.public.workers_placed = vec![0; self.public.players.len()];
+        self.public.meeting_place_used = vec![false; self.public.players.len()];
         self.public.work_quota = self.public.players.iter().map(|p| p.family).collect();
         for p in &mut self.public.players {
             p.newborns = 0;
@@ -2303,6 +2310,17 @@ impl Game {
                 }
                 Ok(t) => t,
             },
+            crate::pending::Continuation::WorkPhaseEnd { .. } => {
+                // The work phase completed and a work-phase-end offer awaited a
+                // decision (now applied). Finish the round transition.
+                match self.next_worker_or_round(None, None) {
+                    Err(err) => {
+                        *self = state_snapshot;
+                        return Err(err);
+                    }
+                    Ok(()) => Transition::Completed,
+                }
+            }
         };
         // The resolution event spans the whole resume, so it is logged last:
         // before == the paused hash the event chain already reached, after ==
@@ -3113,8 +3131,9 @@ impl Game {
             crate::card_events::dispatch_before_work_step(
                 &next.card_set,
                 player,
+                next.public.round,
                 &completion.action,
-                &next.public.players,
+                &mut next.public.players,
                 &mut next.event_budget,
                 &mut next.public.card_uses,
                 &next.card_use_limits,

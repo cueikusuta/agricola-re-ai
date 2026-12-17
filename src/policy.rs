@@ -663,6 +663,9 @@ fn card_priority(
                                 // End-of-work-phase trigger chapter (t_7b45f356)
                                 | CardEffect::WorkPhaseEndOfferSow { .. }
                                 | CardEffect::WorkPhaseEndOfferRenovate { .. }
+                                // D130 日曜大工: end-of-work-phase build-rooms offer;
+                                // valued like the other end-of-work-phase offers.
+                                | CardEffect::WorkPhaseEndOfferBuildRooms { .. }
                                 // On-play grant_action: the granted action is
                                 // valued through the action spaces it enables,
                                 // not as a direct resource gain.
@@ -672,6 +675,7 @@ fn card_priority(
                 // Test-only probe; never part of a real evaluated pool.
                 CardEffect::PendingProbe { .. } => 0,
                 CardEffect::AfterWorkerGain { good, amount, .. }
+                | CardEffect::BeforeWorkerSpaceGain { good, amount, .. }
                 | CardEffect::StartRoundGain { good, amount, .. }
                 | CardEffect::StartRoundGainIfFoodAtLeastRound { good, amount, .. }
                 // C116's wood-per-food-cost is occupation-cost dependent; the

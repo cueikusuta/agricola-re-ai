@@ -1293,6 +1293,9 @@ impl Game {
             .or_insert(player);
         *self.public.space_occupants.entry(space).or_default() += 1;
         self.public.workers_placed[player] += 1;
+        if space == Space::MeetingPlace {
+            self.public.meeting_place_used[player] = true;
+        }
     }
 
     /// Whether `player` may place on an already-used `space` via A025 Bassinet
@@ -1624,8 +1627,9 @@ impl Game {
             crate::card_events::dispatch_before_work_step(
                 &next.card_set,
                 player,
+                next.public.round,
                 &action,
-                &next.public.players,
+                &mut next.public.players,
                 &mut next.event_budget,
                 &mut next.public.card_uses,
                 &next.card_use_limits,
@@ -1764,6 +1768,30 @@ impl Game {
         // bookkeeping (chronological-first record, occupants, used set).
         next.consume_bassinet_share(player, action.space);
         next.commit_worker_placement(player, action.space);
+        // Work-phase-end decision window (t_7b45f356 chapter): once every
+        // worker is placed, each player with a work-phase-end offer (e.g. D130
+        // 日曜大工) may choose whether to take it. Pause on the first offer so
+        // the round transition runs after the decision resolves.
+        if next.public.workers_placed == next.public.work_quota {
+            if let Some((player, mut decision)) = crate::card_events::dispatch_work_phase_end(
+                &next.card_set,
+                &next.public.players,
+                &next.public,
+                next.public.round,
+            )? {
+                if !allow_pause {
+                    return Err("work phase ended on a work-phase-end offer; apply cannot represent the interrupt — use apply_with_plans and Game::resolve_pending_and_resume".into());
+                }
+                *self = next;
+                let decision_id = self.next_decision_id;
+                self.next_decision_id += 1;
+                decision.id = decision_id;
+                decision.state_hash_before = self.state_hash();
+                decision.continuation = crate::pending::Continuation::WorkPhaseEnd { player };
+                self.pending = Some(decision.clone());
+                return Ok(Transition::Paused(Box::new(decision)));
+            }
+        }
         let will_harvest = next.public.workers_placed == next.public.work_quota
             && HARVEST_ROUNDS.contains(&next.public.round);
         if !will_harvest && (forced.is_some() || forced_breeding.is_some()) {
