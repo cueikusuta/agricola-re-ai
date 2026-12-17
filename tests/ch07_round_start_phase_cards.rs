@@ -609,3 +609,65 @@ fn e102_real_round_boundary_replays_the_offer_acceptance_and_decline() {
         }
     }
 }
+
+#[test]
+fn e102_can_use_well_income_and_cook_a_new_animal_without_housing() {
+    use agricola_re_ai::model::{Animal, Improvement};
+
+    for players in 2..=4 {
+        for owner in 0..players {
+            let config = Config {
+                players,
+                seed: 42,
+                additional_action_space_enabled: false,
+            };
+            let mut game = Game::with_cards(config, card_set_for_game(players, true)).unwrap();
+            for hand in &mut game.cards.hands {
+                hand.retain(|id| id != "E102");
+            }
+            own(&mut game, owner, "E102");
+            let player = &mut game.public.players[owner];
+            player.supply.food = 1;
+            player.pet = Some(Animal::Sheep);
+            player
+                .improvements
+                .extend([Improvement::Well, Improvement::Hearth4]);
+            game.public
+                .improvement_market
+                .retain(|item| !matches!(item, Improvement::Well | Improvement::Hearth4));
+            game.delayed_well.insert(2, vec![owner]);
+            game.public.well_food_schedule.insert(2, vec![owner]);
+            game.start_round().unwrap();
+            assert_eq!(
+                game.pending().expect("Well food enables E102").player,
+                owner
+            );
+            assert_eq!(game.public.players[owner].supply.food, 2);
+            let mut decline = game.clone();
+            decline
+                .resolve_pending_and_resume(acquirer_answer(None))
+                .unwrap();
+            assert_eq!(
+                decline.public.players[owner].supply.food, 2,
+                "no second Well payment"
+            );
+
+            assert!(game
+                .resolve_pending_and_resume(acquirer_answer(Some("cattle")))
+                .is_err());
+            assert_eq!(
+                game.public.players[owner].supply.food, 2,
+                "no charge on rejection"
+            );
+            game.resolve_pending_and_resume(acquirer_answer(Some("cook_cattle")))
+                .unwrap();
+            assert_eq!(
+                game.public.players[owner].supply.food, 4,
+                "one Well food + four cooking food minus two cost"
+            );
+            assert_eq!(game.public.players[owner].pet, Some(Animal::Sheep));
+            assert_eq!(game.public.players[owner].animal_count(Animal::Cattle), 0);
+            assert!(!game.public.well_food_schedule.contains_key(&2));
+        }
+    }
+}

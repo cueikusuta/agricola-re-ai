@@ -3466,6 +3466,29 @@ impl Game {
                 )?;
             }
         }
+        // E102 acts at the start of the round, not before round-start
+        // income. Its owner may take the Well payment before buying.
+        // Leave the existing timing for every other seat and for checks
+        // explicitly printed "before the start" (such as C111) unchanged.
+        if let Some(due) = self.delayed_well.get_mut(&self.public.round) {
+            due.retain(|&id| {
+                let player = &mut self.public.players[id];
+                if player.played_cards.iter().any(|card| card == "E102") {
+                    player.supply.gain(Good::Food, 1);
+                    false
+                } else {
+                    true
+                }
+            });
+            if let Some(mirror) = self.public.well_food_schedule.get_mut(&self.public.round) {
+                mirror.retain(|&id| {
+                    !self.public.players[id]
+                        .played_cards
+                        .iter()
+                        .any(|card| card == "E102")
+                });
+            }
+        }
         if matches!(
             crate::round_boundary::start_acquirer_offers(self)?,
             Transition::Paused(_)

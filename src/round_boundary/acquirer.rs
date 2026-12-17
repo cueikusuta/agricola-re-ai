@@ -14,11 +14,14 @@ pub enum Purchase {
     Sheep,
     Boar,
     Cattle,
+    CookSheep,
+    CookBoar,
+    CookCattle,
     Grain,
     Vegetable,
 }
 
-const OPTIONS: [Purchase; 9] = [
+const OPTIONS: [Purchase; 12] = [
     Purchase::Wood,
     Purchase::Clay,
     Purchase::Reed,
@@ -26,6 +29,9 @@ const OPTIONS: [Purchase; 9] = [
     Purchase::Sheep,
     Purchase::Boar,
     Purchase::Cattle,
+    Purchase::CookSheep,
+    Purchase::CookBoar,
+    Purchase::CookCattle,
     Purchase::Grain,
     Purchase::Vegetable,
 ];
@@ -45,9 +51,9 @@ impl Purchase {
 
     fn animal(self) -> Option<Animal> {
         Some(match self {
-            Self::Sheep => Animal::Sheep,
-            Self::Boar => Animal::Boar,
-            Self::Cattle => Animal::Cattle,
+            Self::Sheep | Self::CookSheep => Animal::Sheep,
+            Self::Boar | Self::CookBoar => Animal::Boar,
+            Self::Cattle | Self::CookCattle => Animal::Cattle,
             _ => return None,
         })
     }
@@ -70,6 +76,16 @@ fn settle(
         updated.supply.set(good, after);
     } else {
         let animal = purchase.animal().ok_or("unknown livestock purchase")?;
+        if matches!(
+            purchase,
+            Purchase::CookSheep | Purchase::CookBoar | Purchase::CookCattle
+        ) {
+            let mut allocation = crate::engine::AnimalPlan::discard_all(animal, 1);
+            allocation.discard = 0;
+            allocation.cook = 1;
+            crate::engine::place_animals(&mut updated, &allocation, 1, definitions)?;
+            return Ok(updated);
+        }
         let mut allocation = crate::card_events::auto_animal_plan(&updated, animal, 1);
         if allocation.discard != 0 {
             for card_id in &updated.played_cards {
@@ -109,7 +125,10 @@ pub(super) fn buy(
     cards: &crate::cards::CardSet,
 ) -> Result<(), String> {
     let mut updated = settle(player, purchase, &cards.definitions)?;
-    if purchase.animal().is_some() {
+    if purchase
+        .animal()
+        .is_some_and(|animal| updated.animal_count(animal) > player.animal_count(animal))
+    {
         crate::card_events::award_animal_acquisition_bonuses(cards, &mut updated)?;
     }
     *player = updated;

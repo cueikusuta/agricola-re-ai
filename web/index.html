@@ -933,12 +933,12 @@ if(choosingCubeCutter){
 }
 if(decision){
  if(decision.type==="acquirer_purchase"){
-  const names={wood:"木材",clay:"レンガ",reed:"葦",stone:"石材",sheep:"羊",boar:"猪",cattle:"牛",grain:"小麦",vegetable:"野菜"};
+  const names={wood:"木材",clay:"レンガ",reed:"葦",stone:"石材",sheep:"羊",boar:"猪",cattle:"牛",grain:"小麦",vegetable:"野菜",cook_sheep:"羊",cook_boar:"猪",cook_cattle:"牛"};
   $("notice").textContent=`獲得者：食料${decision.cost}で品物1つを買うか、辞退してください。`;
   for(const purchase of [...decision.options,null]){
    const b=document.createElement("button");b.type="button";
    b.id=purchase===null?"acquirerDecline":`acquirerPurchase_${purchase}`;
-   b.textContent=purchase===null?"辞退する":`${names[purchase]}1を買う`;
+   b.textContent=purchase===null?"辞退する":purchase.startsWith("cook_")?`${names[purchase]}1を買って調理する`:`${names[purchase]}1を買う`;
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,purchase});
    $("actions").append(b);
   }
