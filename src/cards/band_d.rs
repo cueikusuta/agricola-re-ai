@@ -1331,11 +1331,7 @@ pub fn verified_band_d_three_plus_player_cards() -> Vec<CardDefinition> {
             ],
             post_play: super::PostPlayDestination::PlayedArea,
         },
-        // D157 パーティー主催者 (Party Organizer): 4p occupation, no cost,
-        // 0 printed points. Non-retroactively, the next time another player
-        // reaches 5 family members, immediately gain 8 food (once per game).
-        // At end-game scoring, if you are the only player with 5 family
-        // members, gain 3 bonus points.
+        // D157 pays only for a new fifth person after the occupation is played.
         CardDefinition {
             use_limit: None,
             id: "D157".into(),

@@ -5379,13 +5379,6 @@ impl Game {
                 // "family growth first, then minor improvement").
                 // The card's own housing space (e.g., B010) must NOT count for this action's room check.
                 grow(p, true, round)?;
-                if p.family == 5 {
-                    notify_d157_other_player_fifth_person(
-                        &mut self.public.players,
-                        &mut self.public.card_uses_game,
-                        id,
-                    );
-                }
                 // Growth offers C044's same explicit payment as a normal minor purchase.
                 let growth_minor = match detail {
                     Detail::GrowWithMinor { card_id } if card_id == "C044" => {
@@ -5456,13 +5449,6 @@ impl Game {
                 let p = &mut self.public.players[id];
                 require_none(detail)?;
                 grow(p, false, round)?;
-                if p.family == 5 {
-                    notify_d157_other_player_fifth_person(
-                        &mut self.public.players,
-                        &mut self.public.card_uses_game,
-                        id,
-                    );
-                }
             }
             Space::GrainUtilization => match detail {
                 Detail::Sow { plantings, bake } => {
@@ -6736,29 +6722,6 @@ fn grow(p: &mut Player, room_only: bool, round: u8) -> Result<()> {
     p.family += 1;
     p.newborns += 1;
     Ok(())
-}
-
-/// D157 パーティー主催者 (Party Organizer): non-retroactively, the next time
-/// another player reaches 5 family members, the owner immediately gains 8 food
-/// (once per game).
-fn notify_d157_other_player_fifth_person(
-    players: &mut [Player],
-    card_uses_game: &mut BTreeMap<String, u32>,
-    growing_player_id: usize,
-) {
-    for (idx, other) in players.iter_mut().enumerate() {
-        if idx == growing_player_id {
-            continue;
-        }
-        if other.played_cards.iter().any(|c| c == "D157") {
-            let key = format!("D157:fifth_person:{idx}");
-            let uses = card_uses_game.entry(key).or_insert(0);
-            if *uses == 0 {
-                *uses = 1;
-                other.supply.food = other.supply.food.saturating_add(8);
-            }
-        }
-    }
 }
 pub fn sow(p: &mut Player, assignments: &[Plant]) -> Result<()> {
     let mut visited = BTreeSet::new();

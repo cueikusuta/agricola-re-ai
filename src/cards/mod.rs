@@ -3870,11 +3870,7 @@ pub enum ScoreBonusRule {
     /// enum tail so existing variants' serialized representation and saved-game
     /// bytes are unchanged.
     StoneRooms,
-    /// D157 パーティー主催者 (Party Organizer): at end-game scoring, 3 bonus
-    /// points if the owner is the only player with 5 family members. Computed
-    /// cross-player in `compute_cross_player_end_game_bonuses`. Appended at the
-    /// enum tail so existing variants' serialized representation and saved-game
-    /// bytes are unchanged.
+    /// D157: the owner is the only seat with five people.
     SoleFivePeople,
     /// D029: one point per species with exactly one single-animal unfenced stable.
     UniqueSingleAnimalStables,
@@ -7040,11 +7036,6 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                     } else {
                         0
                     }
-                }
-                ScoreBonusRule::SoleFivePeople => {
-                    // D157 パーティー主催者 (Party Organizer): cross-player bonus
-                    // handled in `compute_cross_player_end_game_bonuses`.
-                    0
                 }
             },
             _ => 0,
