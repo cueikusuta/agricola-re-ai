@@ -2,18 +2,18 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 447,
-    "default_registry_cards": 435,
-    "code_definitions": 453,
+    "code_cards": 448,
+    "default_registry_cards": 436,
+    "code_definitions": 454,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 416,
-    "cards_with_hard_findings": 19,
-    "cards_with_informational_findings_only": 396,
+    "cards_with_findings": 417,
+    "cards_with_hard_findings": 18,
+    "cards_with_informational_findings_only": 398,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
-      "cost-differs-from-spec": 10,
+      "cost-differs-from-spec": 9,
       "cost-modelled-as-requirement": 2,
       "duplicate-id-across-builders": 4,
       "effect-hook-differs-from-spec": 144,
@@ -25,11 +25,11 @@
       "not-in-default-registry": 12,
       "player-count-variants": 1,
       "points-differ-from-spec": 5,
-      "preliminary-says-unimplemented": 395,
+      "preliminary-says-unimplemented": 396,
       "spec-cost-not-comparable": 5
     },
     "hard_finding_counts": {
-      "cost-differs-from-spec": 10,
+      "cost-differs-from-spec": 9,
       "duplicate-id-across-builders": 4,
       "effect-hook-unresolved-in-code": 1,
       "kind-differs-from-audit-ledger": 1,
@@ -111,6 +111,7 @@
       "A120",
       "A121",
       "A122",
+      "A124",
       "A128",
       "A132",
       "A134",
@@ -5234,6 +5235,7 @@
       "points_spec": 0,
       "hooks_code": [
         "after_renovation",
+        "on_play",
         "round_start"
       ],
       "effects_state": [
@@ -5241,6 +5243,7 @@
       ],
       "hooks_spec": [
         "after_renovation",
+        "on_play",
         "round_start"
       ],
       "players_code": null,
@@ -5365,6 +5368,58 @@
       "implemented": true,
       "files": [
         "src/cards/presets.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "A124",
+      "name_ja": "石材研磨師",
+      "name_en": "Knapper",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "before_worker_space"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "before_worker_space"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_a_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_a.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -24008,7 +24063,12 @@
       "kind_code": "minor_improvement",
       "kind_ledger": "minor_improvement",
       "kind_spec": "minor_improvement",
-      "cost_code": [],
+      "cost_code": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
       "cost_spec": [
         {
           "good": "wood",
@@ -24046,13 +24106,10 @@
       "declared": "コード内に定義あり（配布対象要照合）",
       "review_status": "unverified",
       "findings": [
-        "effect-hook-differs-from-spec",
-        "cost-differs-from-spec"
+        "effect-hook-differs-from-spec"
       ],
       "finding_class": {
-        "hard": [
-          "cost-differs-from-spec"
-        ],
+        "hard": [],
         "informational": [
           "effect-hook-differs-from-spec"
         ],

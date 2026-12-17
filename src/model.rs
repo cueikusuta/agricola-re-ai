@@ -1371,6 +1371,23 @@ impl Player {
     pub fn total_card_field_goods(&self) -> u32 {
         self.card_fields.iter().map(|cf| cf.total_goods()).sum()
     }
+    /// Whether wheat is growing on this player's farm or virtual card fields.
+    /// Unplanted grain in supply does not qualify.
+    pub(crate) fn has_growing_wheat_field(&self) -> bool {
+        self.farm.iter().any(|cell| {
+            matches!(
+                cell.tile,
+                Tile::Field {
+                    crop: Some(Crop::Grain),
+                    remaining: 1..,
+                }
+            )
+        }) || self
+            .card_fields
+            .iter()
+            .any(|field| field.crop_total(crate::card_field::CardFieldCrop::Grain) > 0)
+    }
+
     pub fn fields(&self) -> usize {
         self.farm_fields() + self.card_field_count()
     }
@@ -1494,6 +1511,29 @@ impl Player {
     pub fn sheep_breeding_threshold(&self) -> u32 {
         self.sheep_breeding_requirement.unwrap_or(2)
     }
+    /// Number of harvest sites that will yield their final unit of this crop.
+    pub(crate) fn fields_with_last_crop(&self, kind: Crop) -> u32 {
+        let farm = self.farm.iter().filter(|cell| {
+            matches!(
+                cell.tile,
+                Tile::Field {
+                    crop: Some(crop),
+                    remaining: 1,
+                } if crop == kind
+            )
+        });
+        let card_crop = match kind {
+            Crop::Grain => crate::card_field::CardFieldCrop::Grain,
+            Crop::Vegetable => crate::card_field::CardFieldCrop::Vegetable,
+        };
+        let card_fields = self
+            .card_fields
+            .iter()
+            .flat_map(|field| field.slots.iter().flatten())
+            .filter(|planting| planting.crop == card_crop && planting.remaining == 1);
+        (farm.count() + card_fields.count()) as u32
+    }
+
     pub fn total_crop(&self, kind: Crop) -> u32 {
         let in_supply = match kind {
             Crop::Grain => self.supply.grain,
@@ -3103,6 +3143,18 @@ impl Game {
         {
             return Err("saved game C129 placement order differs from logged action replay".into());
         }
+        // Virtual card fields are not in the state hash. Restore only the
+        // per-seat fields, including their rules and crops, that normal play
+        // reproduced from the recorded actions.
+        if result
+            .public
+            .players
+            .iter()
+            .zip(&replayed.public.players)
+            .any(|(saved, actual)| saved.card_fields != actual.card_fields)
+        {
+            return Err("saved card fields differ from logged action replay".into());
+        }
         // Worker positions are omitted from the v5 hash. In sets where
         // positions determine whether a card can be played, check them against
         // the canonical replay, including the history used when workers move
@@ -3256,6 +3308,17 @@ impl Game {
             && result.recurring_round_materials() != replayed.recurring_round_materials()
         {
             return Err("saved material deliveries differ from logged action replay".into());
+        }
+        // A restriction changes future legal crops even when the field is empty.
+        // Check each seat's markers against the recorded actions, not the save stamp.
+        if result
+            .public
+            .players
+            .iter()
+            .zip(&replayed.public.players)
+            .any(|(saved, actual)| saved.vegetable_only_fields != actual.vegetable_only_fields)
+        {
+            return Err("saved vegetable-only fields differ from logged action replay".into());
         }
         // Step 3 bookkeeping is outside state_hash (LOG_VERSION=5 keeps that
         // tuple fixed), so verify it against the hash stamped at save time.
@@ -3870,7 +3933,8 @@ impl Game {
                     crate::pending::ChainStep::AfterClayConstruction => {
                         crate::registry::EventKind::ClayConstruction
                     }
-                    crate::pending::ChainStep::AfterWorker => {
+                    crate::pending::ChainStep::AfterWorker
+                    | crate::pending::ChainStep::FinishPlacement => {
                         crate::registry::EventKind::WorkerPlaced
                     }
                     crate::pending::ChainStep::AfterCardPlay
@@ -4191,6 +4255,7 @@ impl Game {
             crate::pending::ChainStep::AfterBakeBread,
             crate::pending::ChainStep::AfterClayConstruction,
             crate::pending::ChainStep::AfterWorker,
+            crate::pending::ChainStep::FinishPlacement,
         ];
         let start_index = steps.iter().position(|s| *s == resume.step).unwrap_or(0);
 
@@ -4208,6 +4273,7 @@ impl Game {
             let all_players = players.clone();
 
             match step {
+                crate::pending::ChainStep::FinishPlacement => {}
                 crate::pending::ChainStep::AfterCardPlay => {
                     let prev_len = completion.previous_player.played_cards.len();
                     if prev_len < played_cards.len() {
@@ -6429,14 +6495,16 @@ pub fn validate_player_state(
             }
         }
     }
-    // B068 マメ畑 (Beanfield): every vegetable-only marker must sit on a real
-    // field tile, so a tampered save cannot make an ordinary cell vegetable-only.
-    if player
-        .vegetable_only_fields
-        .iter()
-        .any(|&i| i >= FARM_CELLS || !matches!(player.farm[i].tile, Tile::Field { .. }))
-    {
-        return Err("vegetable-only marker outside a field".into());
+    // B068 (Beanfield): a vegetable-only field may be empty or grow vegetables.
+    for &cell in &player.vegetable_only_fields {
+        match player.farm.get(cell).map(|cell| &cell.tile) {
+            Some(Tile::Field {
+                crop: Some(Crop::Grain),
+                ..
+            }) => return Err("grain on a vegetable-only field".into()),
+            Some(Tile::Field { .. }) => {}
+            _ => return Err("vegetable-only marker outside a field".into()),
+        }
     }
     crate::card_field::validate_card_fields(player)?;
     if work_quota[index] > player.family || workers_placed[index] > work_quota[index] {

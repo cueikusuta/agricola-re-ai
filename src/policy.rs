@@ -318,6 +318,7 @@ fn policy_card_field_sites(player: &Player, maximum: u8) -> Vec<usize> {
 
 fn card_play_detail(
     obs: &Observation,
+    space: Space,
     card_id: String,
     occupation: bool,
     fee: u32,
@@ -332,6 +333,7 @@ fn card_play_detail(
         &obs.card_definitions,
         &obs.public.players[obs.player_id],
         &obs.public,
+        Some(space),
     );
     let player = payer.as_ref();
     if !occupation {
@@ -528,6 +530,7 @@ impl DetailPolicy for SimpleDetails {
             &obs.card_definitions,
             &obs.public.players[obs.player_id],
             &obs.public,
+            Some(space),
         );
         let p = payer.as_ref();
         let play_context = crate::cards::CardPlayContext::for_seat(&obs.public, obs.player_id);
@@ -569,7 +572,7 @@ impl DetailPolicy for SimpleDetails {
                         })
                     })?
                     .clone();
-                card_play_detail(obs, card_id, true, fee)?
+                card_play_detail(obs, space, card_id, true, fee)?
             }
             Space::Forest
             | Space::ClayPit
@@ -773,7 +776,7 @@ impl DetailPolicy for SimpleDetails {
                             })
                         })?
                         .clone();
-                    card_play_detail(obs, card_id, false, 0)?
+                    card_play_detail(obs, space, card_id, false, 0)?
                 }
             }
             Space::HouseRedevelopment | Space::FarmRedevelopment => Detail::Renovate {
@@ -884,6 +887,7 @@ fn card_priority(
                                 // A006 納屋: the owned-pair gains are simulated
                                 // exactly by the cards::play projection above.
                                 | CardEffect::OnPlayGainPerMatchingImprovement { .. }
+                                | CardEffect::OnPlayScheduleNonWoodHouse { .. }
                                 | CardEffect::Prerequisite { .. }
                                 | CardEffect::AdditionalPlayCostInRounds { .. } | CardEffect::PlayCostPerFamilyMember { .. }
                                 | CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
@@ -1844,6 +1848,7 @@ fn card_priority(
 
 fn preferred_card(
     obs: &Observation,
+    space: Space,
     kind: crate::cards::CardKind,
     fee: u32,
     after_family_growth: bool,
@@ -1852,6 +1857,7 @@ fn preferred_card(
         &obs.card_definitions,
         obs.public.players.get(obs.player_id)?,
         &obs.public,
+        Some(space),
     );
     let player = payer.as_ref();
     let play_context = crate::cards::CardPlayContext::for_seat(&obs.public, obs.player_id);
@@ -1944,10 +1950,10 @@ impl DetailPolicy for CardChoiceDetails {
                 } else {
                     1
                 };
-                let (card_id, _) = preferred_card(obs, CardKind::Occupation, fee, false)?;
+                let (card_id, _) = preferred_card(obs, space, CardKind::Occupation, fee, false)?;
                 return Some(Action {
                     space,
-                    detail: card_play_detail(obs, card_id, true, fee)?,
+                    detail: card_play_detail(obs, space, card_id, true, fee)?,
                 });
             }
             Space::MeetingPlace => {
@@ -1958,34 +1964,34 @@ impl DetailPolicy for CardChoiceDetails {
                     return Some(action);
                 }
                 if let Some((card_id, priority)) =
-                    preferred_card(obs, CardKind::MinorImprovement, 0, false)
+                    preferred_card(obs, space, CardKind::MinorImprovement, 0, false)
                 {
                     if priority >= 12 {
                         return Some(Action {
                             space,
-                            detail: card_play_detail(obs, card_id, false, 0)?,
+                            detail: card_play_detail(obs, space, card_id, false, 0)?,
                         });
                     }
                 }
             }
             Space::MajorImprovement => {
                 if let Some((card_id, priority)) =
-                    preferred_card(obs, CardKind::MinorImprovement, 0, false)
+                    preferred_card(obs, space, CardKind::MinorImprovement, 0, false)
                 {
                     if priority >= 12 {
                         return Some(Action {
                             space,
-                            detail: card_play_detail(obs, card_id, false, 0)?,
+                            detail: card_play_detail(obs, space, card_id, false, 0)?,
                         });
                     }
                 }
             }
             Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth => {
                 if let Some((card_id, priority)) =
-                    preferred_card(obs, CardKind::MinorImprovement, 0, true)
+                    preferred_card(obs, space, CardKind::MinorImprovement, 0, true)
                 {
                     if priority >= 12 {
-                        let detail = match card_play_detail(obs, card_id.clone(), false, 0) {
+                        let detail = match card_play_detail(obs, space, card_id.clone(), false, 0) {
                             Some(chosen @ Detail::PlayMinorWithPlow { .. }) => chosen,
                             Some(Detail::PlayMinorChoice { card_id, option })
                                 if card_id == "C044" =>
@@ -2488,7 +2494,7 @@ mod card_choice_tests {
         };
         obs.card_definitions.push(card.clone());
         assert!(matches!(
-            card_play_detail(&obs, card.id.clone(), false, 0),
+            card_play_detail(&obs, Space::MeetingPlace, card.id.clone(), false, 0),
             Some(Detail::PlayMinor { .. })
         ));
         card.effects.push(CardEffect::OnPlayPlaceOnRoundSpaces {
@@ -2503,7 +2509,7 @@ mod card_choice_tests {
         });
         obs.card_definitions[0] = card.clone();
         assert!(
-            matches!(card_play_detail(&obs, card.id, false, 0), Some(Detail::PlayMinorWithRoundSpaces { rounds, .. }) if rounds == [4])
+            matches!(card_play_detail(&obs, Space::MeetingPlace, card.id, false, 0), Some(Detail::PlayMinorWithRoundSpaces { rounds, .. }) if rounds == [4])
         );
     }
 

@@ -323,6 +323,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // time (Before phase, resolved by dispatch_play); the round-start
         // collection is the sibling variant below.
         CardEffect::OnPlayPlaceOnRoundSpaces { .. }
+        | CardEffect::OnPlayScheduleNonWoodHouse { .. }
         | CardEffect::OnPlayPlaceAlternatingPayloads { .. }
         | CardEffect::OnPlayPlaceFoodOnChosenFutureRound => TriggerPhase::Before,
         CardEffect::StartRoundCollectOwnRoundSpace => TriggerPhase::After,
@@ -667,31 +668,37 @@ fn check_card_use(
     Ok(())
 }
 
-/// Commit C158's income before payment and before the action can empty the board.
+/// Commit automatic income before payment or collection changes the board.
 pub(crate) fn grant_placement_income(
     set: &CardSet,
     public: &mut crate::model::PublicState,
     actor: usize,
+    space: Space,
     budget: &mut u32,
     limits: &BTreeMap<String, u32>,
 ) -> Result<(), String> {
-    let food = crate::engine::campaigner_income(&set.definitions, &public.players[actor], public);
-    if food == 0 {
-        return Ok(());
+    let player = &public.players[actor];
+    let food = crate::engine::campaigner_income(&set.definitions, player, public);
+    let stone = crate::engine::knapper_income(&set.definitions, player, public, space);
+    let gains = [("C158", Good::Food, food), ("A124", Good::Stone, stone)];
+    for (id, good, amount) in gains {
+        if amount == 0 {
+            continue;
+        }
+        let total = public.players[actor]
+            .supply
+            .get(good)
+            .checked_add(amount)
+            .ok_or("resource overflow")?;
+        consume_budget(budget)?;
+        check_card_use(
+            &mut public.card_uses,
+            id,
+            EventKind::WorkerPlaced,
+            limits.get(id).copied().unwrap_or(u32::MAX),
+        )?;
+        public.players[actor].supply.set(good, total);
     }
-    let total = public.players[actor]
-        .supply
-        .food
-        .checked_add(food)
-        .ok_or("resource overflow")?;
-    consume_budget(budget)?;
-    check_card_use(
-        &mut public.card_uses,
-        "C158",
-        EventKind::WorkerPlaced,
-        limits.get("C158").copied().unwrap_or(u32::MAX),
-    )?;
-    public.players[actor].supply.food = total;
     Ok(())
 }
 
@@ -2430,18 +2437,25 @@ fn handle_after_renovation_place_on_round_spaces(
         return Ok(EffectResult::Resolved);
     }
     *ctx.card_uses_game.entry(card_id.to_string()).or_insert(0) += 1;
+    schedule_next_round_goods(ctx, card_id, *good, amount, rounds);
+    Ok(EffectResult::Resolved)
+}
+
+fn schedule_next_round_goods(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    good: Good,
+    amount: u32,
+    rounds: u8,
+) {
     let current = ctx.round;
-    for offset in 1..=rounds {
+    for target in current.saturating_add(1)..=current.saturating_add(rounds).min(14) {
         ctx.player.schedule_round_space_delivery(
-            current + offset,
+            target,
             card_id,
-            crate::model::RoundSpacePayload::Good {
-                good: *good,
-                amount,
-            },
+            crate::model::RoundSpacePayload::Good { good, amount },
         );
     }
-    Ok(EffectResult::Resolved)
 }
 
 fn handle_after_renovation_place_on_round_spaces_repeating(
