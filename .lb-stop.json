@@ -1,0 +1,8 @@
+{
+  "stop_reason": "ops_issue",
+  "recommended_action": "archive_self",
+  "canonical_card": "issue-1957",
+  "canonical_pr": { "repo": "cueikusuta/agricola-re-ai", "number": 1959 },
+  "duplicate_prs": [],
+  "summary": "Issue #1958 is a byte-identical duplicate of open issue #1957, which already has open PR #1959 (MERGEABLE, all CI SUCCESS). A122 鍋パン作り is already implemented on main: src/cards/presets.rs verified_worker_bonus_cards() gives CardEffect::AfterWorkerGain { Space::GrainUtilization -> Clay 2 + Wood 1 }, matching the issue text exactly; the pool is wired into the real game (src/cards/mod.rs:8232/8876, src/cards/band_d.rs:2206, src/registry.rs:1853) and covered by in-module tests a122_clay_and_wood_from_grain_utilization_only / a122_not_triggered_by_other_spaces / a122_occupation_has_no_cost_and_is_playable (cargo test SUCCESS in PR #1959 CI). The only stale item was implementation_status=not_started in data/bga-card-base-ledger.csv and data/bga-card-specs/A122.json, already synced to tested by PR #1959. No changes were made on atelier/issue-1958 (worktree clean, nothing to commit); opening a second PR would only duplicate PR #1959. Recommend: close issue #1958 as duplicate of #1957, keep PR #1959."
+}
