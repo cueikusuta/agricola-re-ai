@@ -716,6 +716,41 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B056 小川 (Brook): minor improvement, no cost, 0 points. Each use of
+        // one of the four action spaces above Fishing (Forest, Clay Pit, Reed
+        // Bank, and the Round 1 action space card) grants 1 additional food
+        // (ledger card_text and spec JSON notes agree).
+        //
+        // Forest / Clay Pit / Reed Bank are plain AfterWorkerGain rows. The
+        // Round 1 component uses AfterWorkerGainIfRevealedInRounds { rounds: [1] }
+        //: the stage-1 card dealt to round slot 1 remains an action space for
+        // the whole game, so using that space pays the row. This is the
+        // established reveal predicate (D055/D144); it sidesteps the V03
+        // `round_slot_space(slot=1)` vocabulary blocker recorded in the spec
+        // JSON's unresolved_fields.
+        //
+        // Printed prerequisite: a family member on Fishing (spec
+        // play.prerequisites). `can_play`/prerequisites_met have no board-state
+        // access to evaluate a worker-on-space gate, so it is not enforced here
+        // — same precedent as the unenforced MinimumPlayers(_) => true rows.
+        CardDefinition {
+            use_limit: None,
+            id: "B056".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                gain(Space::Forest, Good::Food, 1),
+                gain(Space::ClayPit, Good::Food, 1),
+                gain(Space::ReedBank, Good::Food, 1),
+                CardEffect::AfterWorkerGainIfRevealedInRounds {
+                    rounds: vec![1],
+                    good: Good::Food,
+                    amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
@@ -1588,6 +1623,140 @@ mod verified_band_b_tests {
         r.improvements
             .extend([Improvement::Well, Improvement::Fireplace2]);
         assert_eq!(end_game_bonus(&set, &r), 1, "4+2 = 6 -> +1");
+    }
+
+    // B056 小川 (Brook): the four spaces above Fishing (Forest, Clay Pit,
+    // Reed Bank, and the Round 1 action space card) grant 1 additional food
+    // each; Fishing itself and other spaces grant nothing.
+    #[test]
+    fn b056_spaces_above_fishing_grant_one_food() {
+        for space in [Space::Forest, Space::ClayPit, Space::ReedBank] {
+            let p = applied("B056", &[space], 2);
+            assert_eq!(p.supply.food, 1, "{space:?} should grant +1 food");
+            assert_eq!(p.supply.grain, 0);
+            assert_eq!(p.supply.wood, 0);
+        }
+    }
+
+    #[test]
+    fn b056_other_spaces_grant_no_food() {
+        for space in [
+            Space::Fishing,
+            Space::DayLaborer,
+            Space::GrainSeeds,
+            Space::MeetingPlace,
+        ] {
+            let p = applied("B056", &[space], 2);
+            assert_eq!(p.supply.food, 0, "{space:?} is not above Fishing");
+        }
+    }
+
+    #[test]
+    fn b056_metadata_and_effect_shape() {
+        let set = CardSet {
+            definitions: verified_band_b_cards(),
+        };
+        let card = set.definition("B056").expect("B056 defined");
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![]);
+        assert_eq!(card.points, 0);
+        assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
+        assert_eq!(
+            card.effects,
+            vec![
+                CardEffect::AfterWorkerGain {
+                    space: Space::Forest,
+                    good: Good::Food,
+                    amount: 1,
+                },
+                CardEffect::AfterWorkerGain {
+                    space: Space::ClayPit,
+                    good: Good::Food,
+                    amount: 1,
+                },
+                CardEffect::AfterWorkerGain {
+                    space: Space::ReedBank,
+                    good: Good::Food,
+                    amount: 1,
+                },
+                CardEffect::AfterWorkerGainIfRevealedInRounds {
+                    rounds: vec![1],
+                    good: Good::Food,
+                    amount: 1,
+                },
+            ]
+        );
+    }
+
+    // Round 1 component: the stage-1 card dealt to round slot 1 stays an
+    // action space and keeps paying for the whole game. With Fencing in the
+    // round-1 slot, using Fencing grants +1 food; using another space does
+    // not.
+    #[test]
+    fn b056_round_one_space_grants_food() {
+        use crate::card_events::dispatch_after_worker_with_previous;
+        use crate::model::RoundCard;
+        use crate::pending::{PendingDecision, Transition};
+        use std::collections::{BTreeMap, BTreeSet};
+
+        let run = |space: Space, revealed: &[RoundCard]| -> Player {
+            let set = CardSet {
+                definitions: verified_band_b_cards(),
+            };
+            let mut players = vec![Player::new(0, 0)];
+            players[0].played_cards.push("B056".to_owned());
+            let mut cards = crate::cards::CardState::default();
+            let mut market = Vec::new();
+            let mut well = BTreeMap::new();
+            let used = BTreeSet::new();
+            let mut accumulations = BTreeMap::new();
+            let animal_accumulations = BTreeMap::new();
+            let mut budget = 64u32;
+            let mut uses = BTreeMap::new();
+            let mut uses_game = BTreeMap::new();
+            let limits = BTreeMap::new();
+            let mut pending = None;
+            let mut well_schedule = BTreeMap::new();
+            let transition = dispatch_after_worker_with_previous(
+                &set,
+                0,
+                space,
+                None,
+                &mut cards,
+                &mut players,
+                &mut market,
+                &mut well,
+                1,
+                0,
+                &used,
+                &mut accumulations,
+                &animal_accumulations,
+                &mut budget,
+                &mut uses,
+                &mut uses_game,
+                &limits,
+                &mut pending,
+                false,
+                &mut well_schedule,
+                None,
+                None,
+                None,
+                0,
+                revealed.to_vec(),
+            )
+            .expect("dispatch resolves");
+            assert_eq!(transition, Transition::Completed);
+            assert!(pending.is_none(), "simple gain must not pause");
+            players.remove(0)
+        };
+
+        // Round 1 card is Fencing: using Fencing (the round-1 card's space)
+        // pays +1 food.
+        let p = run(Space::Fencing, &[RoundCard::Fencing]);
+        assert_eq!(p.supply.food, 1, "round-1 card space pays");
+        // Round 1 card is Fencing: using Grain Utilization pays nothing.
+        let p = run(Space::GrainUtilization, &[RoundCard::Fencing]);
+        assert_eq!(p.supply.food, 0, "non-target space silent");
     }
 }
 

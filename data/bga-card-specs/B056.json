@@ -84,17 +84,15 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects.0.conditions: identifying the dynamically shuffled Round 1 action space card by board position (alongside forest, clay_pit, reed_bank) has no established vocabulary (4-space set resolved in docs/rule-decisions.md)"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "B056-prereq-ok",
       "B056-prereq-fail"
     ],
     "checked_by": "Unofficial Compendium v4.1 cross-check",
     "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
-    "notes": "Four spaces above Fishing confirmed on standard 1-4p board: Round 1 action space card, Forest, Clay Pit, and Reed Bank. Kept needs_resolution because dynamic Round 1 board-position reference lacks vocabulary."
+    "implementation_status": "implemented",
+    "notes": "Implemented: Forest / Clay Pit / Reed Bank as AfterWorkerGain rows, and the Round 1 action space card as AfterWorkerGainIfRevealedInRounds { rounds: [1] } using the established reveal predicate (D055/D144) instead of the unimplemented round_slot_space(slot=1) board-position vocabulary. Each use of one of the four spaces above Fishing grants 1 additional food; using Fishing itself or other spaces grants nothing. Printed prerequisite (family on Fishing) is recorded in play.prerequisites; can_play's prerequisite checker has no board-state access to enforce a worker-on-space gate (same precedent as unenforced MinimumPlayers => true). Verified by cargo test --lib b056 (b056_*)."
   }
 }
