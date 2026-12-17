@@ -57,3 +57,27 @@ fn unwired_tier_three_cards_remain_in_the_registry_without_being_dealt() {
         }
     }
 }
+
+#[test]
+fn unwired_legacy_experimental_cards_remain_in_registry_only() {
+    let registry = agricola_re_ai::registry::build_default_registry().unwrap();
+    for players in 2..=4 {
+        let set = card_set_for_game(players, true);
+        for id in [
+            "A090", "A151", "A152", "B097", "B135", "C064", "C003", "D160", "E160",
+        ] {
+            assert!(
+                registry.get_by_external(id).is_some(),
+                "retain {id} definition"
+            );
+            assert!(
+                set.definition(id).is_none(),
+                "do not deal {id} at {players}p"
+            );
+        }
+        assert!(
+            set.definition("B106").is_some(),
+            "keep the live round-start card"
+        );
+    }
+}

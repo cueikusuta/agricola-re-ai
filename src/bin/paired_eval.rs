@@ -602,7 +602,7 @@ fn prepare_block(
         return Ok((Game::with_cards(config, cards.clone())?, Map::new()));
     };
     let mut ruleset = DraftRuleset::explicit(
-        &format!("paired-{}p-10-7-right-v1", config.players),
+        format!("paired-{}p-10-7-right-v1", config.players),
         Direction::Right,
         Direction::Right,
         true,

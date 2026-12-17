@@ -724,11 +724,20 @@ impl PendingKind {
             Self::BeforeWorkerExchange { auto_take, .. } => {
                 Some(PendingResolution::BeforeWorkerExchange { take: *auto_take })
             }
-            // This payload identifies a voluntary price-and-benefit choice.
-            // A headless actor declines it instead of stalling or spending.
-            Self::Custom { payload, .. }
-                if payload.get("type").and_then(serde_json::Value::as_str)
-                    == Some("after_worker_optional") =>
+            // The headless policy declines B017's optional payment and
+            // D092's optional point penalty. Other cards sharing these
+            // payload shapes keep their interactive interrupt contract.
+            Self::Custom {
+                source_card,
+                payload,
+            } if matches!(
+                (
+                    source_card.as_str(),
+                    payload.get("type").and_then(serde_json::Value::as_str)
+                ),
+                ("B017", Some("after_worker_optional"))
+                    | ("D092", Some("optional_family_growth_penalty"))
+            ) =>
             {
                 Some(PendingResolution::Custom {
                     payload: serde_json::json!({ "confirmed": false }),

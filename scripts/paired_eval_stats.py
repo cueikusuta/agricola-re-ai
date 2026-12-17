@@ -962,7 +962,7 @@ def main() -> int:
     p.add_argument("--baseline", choices=POLICY_CHOICES, required=True)
     p.add_argument("--opponent", choices=POLICY_CHOICES, required=True)
     p.add_argument("--extra", action="store_true")
-    p.add_argument("--cards", choices=("none", "verified_basic_2p"), default="none")
+    p.add_argument("--cards", choices=("none", "implemented", "verified_basic_2p"), default="none")
     p.add_argument("--draft", choices=("none", "10_7"), default="none")
     p.add_argument("--search-mode", choices=SEARCH_MODES, default="simulation-capped")
     p.add_argument("--output", type=Path, required=True)
@@ -973,7 +973,8 @@ def main() -> int:
             seed_start=args.seed_start, first_block=args.first_block,
             blocks=args.blocks, candidate=args.candidate,
             baseline=args.baseline, opponent=args.opponent,
-            extra=args.extra, cards=args.cards, draft=args.draft, search_mode=args.search_mode,
+            extra=args.extra, cards=("verified_basic_2p" if args.cards == "implemented" else args.cards),
+            draft=args.draft, search_mode=args.search_mode,
         )
         args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
         print(json.dumps(report, ensure_ascii=False, indent=2))

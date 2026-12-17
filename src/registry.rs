@@ -117,12 +117,22 @@ impl RegisteredCard {
     /// Helper-only definitions stay visible in the registry and its audit,
     /// but a dealt card must have a live engine dispatch path.
     fn has_unwired_gameplay_effect(&self) -> bool {
+        use crate::cards::CardEffect::*;
         self.effects.iter().any(|effect| {
-            // The tier-3 helper family is not yet called from live events
-            // (#1668). Remove this guard when the interrupt path is wired.
             matches!(
                 effect,
-                crate::cards::CardEffect::OtherPlayerInterruptCard { .. }
+                // These helpers are not called from live event dispatch.
+                OtherPlayerInterruptCard { .. }
+                    | OtherPlayerReactionCard { .. }
+                    | OnPlayCarriageTrip
+                    // Round-start handlers explicitly keep these dormant until
+                    // a real decision and resume window exists.
+                    | StartRoundPlowFieldIfHouse { .. }
+                    | StartRoundCopyUnusedRoundSpace { .. }
+                    | StartRoundPlayOccupationIfLessonsUnderused { .. }
+                    | StartRoundPlayCardIfStoneHouse { .. }
+                    | StartRoundExchangeForFoodAndPoints { .. }
+                    | StartRoundPlaceFoodOnNextRoundSpaces { .. }
             )
         })
     }
