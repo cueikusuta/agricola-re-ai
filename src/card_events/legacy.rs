@@ -462,33 +462,12 @@ pub fn harvest_field_rewards_legacy(set: &CardSet, player: &mut Player) -> Resul
                             .count() as u32
                     }
                     crate::cards::HarvestFieldRule::HasWheatField => {
-                        u32::from(player.farm.iter().any(|cell| {
-                            matches!(
-                                cell.tile,
-                                crate::model::Tile::Field {
-                                    crop: Some(crate::model::Crop::Grain),
-                                    ..
-                                }
-                            )
-                        }))
+                        u32::from(player.has_growing_wheat_field())
                     }
                     crate::cards::HarvestFieldRule::FieldCountThresholds {
                         thresholds,
                         amounts,
-                    } => {
-                        let fields = player
-                            .farm
-                            .iter()
-                            .filter(|cell| matches!(cell.tile, crate::model::Tile::Field { .. }))
-                            .count() as u32;
-                        let mut best = 0;
-                        for (threshold, gained) in thresholds.iter().zip(amounts.iter()) {
-                            if fields >= *threshold {
-                                best = *gained;
-                            }
-                        }
-                        best
-                    }
+                    } => crate::cards::harvest_field_count_reward(player, thresholds, amounts),
                     crate::cards::HarvestFieldRule::LastGrainTaken
                     | crate::cards::HarvestFieldRule::LastVegetableTaken => {
                         let crop = if rule == &crate::cards::HarvestFieldRule::LastGrainTaken {
@@ -496,19 +475,7 @@ pub fn harvest_field_rewards_legacy(set: &CardSet, player: &mut Player) -> Resul
                         } else {
                             crate::model::Crop::Vegetable
                         };
-                        player
-                            .farm
-                            .iter()
-                            .filter(|cell| {
-                                matches!(
-                                    cell.tile,
-                                    crate::model::Tile::Field {
-                                        crop: Some(found),
-                                        remaining: 1,
-                                    } if found == crop
-                                )
-                            })
-                            .count() as u32
+                        player.fields_with_last_crop(crop)
                     }
                     crate::cards::HarvestFieldRule::Fixed => 1,
                     // D063 段地 (Lynchet): one step per harvested field

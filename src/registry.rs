@@ -471,6 +471,7 @@ impl CardRegistryBuilder {
                                 // A019/A044/A047/B020/B045/D043: the placement is a
                                 // play-time event; the round-start collection
                                 // is indexed below.
+                                | crate::cards::CardEffect::OnPlayScheduleNonWoodHouse { .. }
                                 | crate::cards::CardEffect::OnPlayPlaceOnRoundSpaces { .. }
                                 | crate::cards::CardEffect::OnPlayPlaceAlternatingPayloads {
                                     ..
@@ -1288,6 +1289,7 @@ impl CardRegistryBuilder {
                             };
                             amount(first).max(amount(second))
                         },
+                        crate::cards::CardEffect::OnPlayScheduleNonWoodHouse { amount, .. } => *amount,
                         crate::cards::CardEffect::OnPlayPlaceOnRoundSpaces { payloads, .. } => {
                             payloads
                                 .iter()

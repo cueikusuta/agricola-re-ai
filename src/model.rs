@@ -1371,6 +1371,23 @@ impl Player {
     pub fn total_card_field_goods(&self) -> u32 {
         self.card_fields.iter().map(|cf| cf.total_goods()).sum()
     }
+    /// Whether wheat is growing on this player's farm or virtual card fields.
+    /// Unplanted grain in supply does not qualify.
+    pub(crate) fn has_growing_wheat_field(&self) -> bool {
+        self.farm.iter().any(|cell| {
+            matches!(
+                cell.tile,
+                Tile::Field {
+                    crop: Some(Crop::Grain),
+                    remaining: 1..,
+                }
+            )
+        }) || self
+            .card_fields
+            .iter()
+            .any(|field| field.crop_total(crate::card_field::CardFieldCrop::Grain) > 0)
+    }
+
     pub fn fields(&self) -> usize {
         self.farm_fields() + self.card_field_count()
     }
@@ -1494,6 +1511,29 @@ impl Player {
     pub fn sheep_breeding_threshold(&self) -> u32 {
         self.sheep_breeding_requirement.unwrap_or(2)
     }
+    /// Number of harvest sites that will yield their final unit of this crop.
+    pub(crate) fn fields_with_last_crop(&self, kind: Crop) -> u32 {
+        let farm = self.farm.iter().filter(|cell| {
+            matches!(
+                cell.tile,
+                Tile::Field {
+                    crop: Some(crop),
+                    remaining: 1,
+                } if crop == kind
+            )
+        });
+        let card_crop = match kind {
+            Crop::Grain => crate::card_field::CardFieldCrop::Grain,
+            Crop::Vegetable => crate::card_field::CardFieldCrop::Vegetable,
+        };
+        let card_fields = self
+            .card_fields
+            .iter()
+            .flat_map(|field| field.slots.iter().flatten())
+            .filter(|planting| planting.crop == card_crop && planting.remaining == 1);
+        (farm.count() + card_fields.count()) as u32
+    }
+
     pub fn total_crop(&self, kind: Crop) -> u32 {
         let in_supply = match kind {
             Crop::Grain => self.supply.grain,

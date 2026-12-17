@@ -1141,6 +1141,14 @@ pub(super) fn resolve_effect(
         )?,
         // A019/A044/A047/B020/D043: place the payload(s) on the upcoming
         // round spaces and record them on the owner.
+        CardEffect::OnPlayScheduleNonWoodHouse {
+            good,
+            amount,
+            rounds,
+        } => {
+            schedule_next_round_goods(ctx, card_id, *good, *amount, *rounds);
+            EffectResult::Resolved
+        }
         CardEffect::OnPlayPlaceOnRoundSpaces {
             targets,
             payloads,
