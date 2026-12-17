@@ -4587,6 +4587,7 @@ CARDS = {
     },
     "A122": {
         "post": "played_area",
+        "implementation_status": "tested",
         "effects": [
             effect("after_worker_space", [gain("clay", 2), gain("wood", 1)],
                    cond=[cond("worker_space_used", space="grain_utilization")],
@@ -4707,6 +4708,7 @@ CARDS = {
                    freq="every_use", dur="permanent"),
         ],
         "notes": "Before using an action space card on rounds 1/2/3/4: 1 wood/clay/reed/stone.",
+        "implementation_status": "tested",
         "tests": [
             case("A126-round1", {"round": 6}, {"use_round_space": 1}, {"wood_delta": 1}),
             case("A126-round4", {"round": 6}, {"use_round_space": 4}, {"stone_delta": 1}),
