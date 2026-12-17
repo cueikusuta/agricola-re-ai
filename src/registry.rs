@@ -623,7 +623,8 @@ impl CardRegistryBuilder {
                     EventKind::WorkerPlaced
                 }
                 crate::cards::CardEffect::AfterWorkerScheduleFood { .. } => EventKind::WorkerPlaced,
-                crate::cards::CardEffect::AfterWorkerOptionalBuyAnimalFromTable { .. } => {
+                crate::cards::CardEffect::AfterWorkerOptionalBuySpecificAnimal { .. }
+                | crate::cards::CardEffect::AfterWorkerOptionalBuyAnimalFromTable { .. } => {
                     EventKind::WorkerPlaced
                 }
                 crate::cards::CardEffect::AfterAnimalMarketOptionalBuySameAnimal { .. } => {
@@ -951,6 +952,7 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::AfterImprovementGainAnimalIfMajor { amount, .. }
                         | crate::cards::CardEffect::AfterBakeBreadGainIfAnimal { amount, .. } => *amount,
                         crate::cards::CardEffect::OnPlayGainChoice { .. } => 1,
+                        crate::cards::CardEffect::AfterWorkerOptionalBuySpecificAnimal { food_cost, .. } => *food_cost,
                         crate::cards::CardEffect::AfterWorkerOptionalBuyAnimalFromTable {
                             ..
                         } => 1,

@@ -568,6 +568,7 @@ function cardEffectLabel(effect){
  if(t==="OnPlayGainIfPlayerCount")return v.players+"人対戦で出したとき："+good(v.good)+v.amount+"個";
  if(t==="AfterOtherPlayerRenovationGain")return "ほかのプレイヤーが改築するたび："+good(v.good)+v.amount+"個";
  if(t==="AfterRoomBuildPerRoomFoodPoints")return "レンガの部屋を新しく増築すると、1部屋につき食料"+v.food+"・ボーナス"+v.points+"点（改築は対象外）";
+ if(t==="AfterWorkerOptionalBuySpecificAnimal")return "「小麦の種」を使った後：食料"+v.food_cost+"で牛1頭を買える";
  if(t==="AfterAnyWoodRoomBuildGain")return "誰かが木の部屋を1部屋以上増築するたび："+good(v.good)+v.amount+"個";
  if(t==="AfterWorkerGain")return space(v.space)+"使用後："+good(v.good)+v.amount+"個";
  if(t==="AfterWorkerGainBundle")return v.spaces.map(space).join("・")+"使用後："+v.goods.map(([g,n])=>good(g)+n+"個").join("と");
@@ -935,7 +936,56 @@ if(choosingCubeCutter){
  $("actions").append(b);
 }
 if(decision){
- if(decision.type==="acquirer_purchase"){
+ if(decision.type==="b166_trigger_order"||decision.type==="b166_c142_choice"){
+  const order=decision.type==="b166_trigger_order";
+  $("notice").textContent=order?"先に解決するカードを選んでください。":"てき屋：小麦と野菜を受け取ると、他の全員も小麦1を得ます。";
+  if(order){
+   const list=document.createElement("div");
+   $("actions").append(list);
+   const chosen=[];
+   const labels=decision.cards.map(id=>id==="B166"?"牛飼いの女":id==="C142"?"てき屋":cardLabel(id));
+   const selectNext=()=>{
+    list.replaceChildren();
+    $("notice").textContent=chosen.length===0?"先に解決するカードを選んでください。":`選んだ順：${chosen.map(i=>labels[i]).join(" → ")}。次のカードを選んでください。`;
+    const remaining=labels.map((_,i)=>i).filter(i=>!chosen.includes(i));
+    for(const i of remaining){
+     const b=document.createElement("button");b.type="button";b.textContent=labels[i]+"から";
+     b.onclick=()=>{
+      chosen.push(i);
+      if(remaining.length===2) request("/api/decision",{decision_id:decision.decision_id,order:[...chosen,remaining.find(j=>j!==i)]});
+      else selectNext();
+     };
+     list.append(b);
+    }
+   };
+   selectNext();
+  }
+  const choices=order?[]:
+   [{text:"受け取る",body:{confirmed:true}},{text:"辞退する",body:{confirmed:false}}];
+  choices.push({text:"この手を取り消す",body:{cancel:true}});
+  for(const choice of choices){
+   const b=document.createElement("button");b.type="button";b.textContent=choice.text;
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,...choice.body});
+   $("actions").append(b);
+  }
+ }else if(decision.type==="b166_cattle_purchase"){
+  $("notice").textContent=`牛飼いの女：食料${decision.cost}で牛1頭を買うか、辞退してください。`;
+  for(const [index,option] of decision.options.entries()){
+   const b=document.createElement("button");b.type="button";b.id=`b166Purchase${index}`;
+   const destination=option.cook?"その場で調理":option.pet?"家に置く":option.to_cards.length?`${option.to_cards[0].card_id}に置く`:option.to_stables.length?`厩（マス${option.to_stables[0]}）に置く`:`牧場${option.to_pastures[0][0]}に置く`;
+   b.textContent=`牛1頭を買う：${destination}`;
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,option:index});
+   $("actions").append(b);
+  }
+  const decline=document.createElement("button");decline.type="button";decline.id="b166Decline";decline.textContent="辞退する";
+  decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,option:null});
+  $("actions").append(decline);
+  if(decision.cancellable){
+   const cancel=document.createElement("button");cancel.type="button";cancel.textContent="この手を取り消す";
+   cancel.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cancel:true});
+   $("actions").append(cancel);
+  }
+ }else if(decision.type==="acquirer_purchase"){
   const names={wood:"木材",clay:"レンガ",reed:"葦",stone:"石材",sheep:"羊",boar:"猪",cattle:"牛",grain:"小麦",vegetable:"野菜",cook_sheep:"羊",cook_boar:"猪",cook_cattle:"牛"};
   $("notice").textContent=`獲得者：食料${decision.cost}で品物1つを買うか、辞退してください。`;
   for(const purchase of [...decision.options,null]){
