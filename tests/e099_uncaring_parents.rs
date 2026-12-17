@@ -162,7 +162,8 @@ fn e099_grants_one_bonus_point_per_harvest_tail_in_a_stone_house_only() {
         "E099 must not fire in a clay house"
     );
 
-    // The bonus points count at final scoring.
+    // The bonus points count at final scoring (restore Stone house so room VP matches score_before).
+    game.public.players[0].house = House::Stone;
     let score_after = score(&game.public.players[0]).total;
     assert_eq!(score_after - score_before, 3);
 }
