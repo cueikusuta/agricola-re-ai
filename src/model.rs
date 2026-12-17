@@ -5938,12 +5938,12 @@ impl Game {
                 crate::on_play_real_actions::finish_furrows(self, pending.player, planting.as_ref())
             }
             (
-                PendingKind::MajorOrMinorImprovementAction {
+                PendingKind::HarvestFestivalImprovementAction {
                     available_majors,
                     available_minors,
                     ..
                 },
-                PendingResolution::MajorOrMinorImprovementAction { choice },
+                PendingResolution::HarvestFestivalImprovementAction { choice },
             ) => match choice {
                 None => Ok(()),
                 Some(crate::pending::MajorOrMinorChoice::Major { improvement_index }) => {

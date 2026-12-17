@@ -1360,7 +1360,7 @@ impl Game {
                                 let decision = crate::pending::PendingDecision::new(
                                     0,
                                     player,
-                                    crate::pending::PendingKind::MajorOrMinorImprovementAction {
+                                    crate::pending::PendingKind::HarvestFestivalImprovementAction {
                                         source_card: card_id.clone(),
                                         available_majors,
                                         available_minors,
