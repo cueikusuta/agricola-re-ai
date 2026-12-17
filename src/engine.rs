@@ -2691,9 +2691,22 @@ impl Game {
                             good,
                             amount_per_space,
                         } => {
-                            let non_empty_count = [Space::WesternQuarry, Space::EasternQuarry]
+                            // Only count revealed stone accumulation spaces (WesternQuarry, EasternQuarry)
+                            // that currently hold at least 1 Stone (counted per space, not per stone).
+                            let revealed_stone_spaces: Vec<(Space, u32)> = self.public.revealed
                                 .iter()
-                                .filter(|sp| self.public.accumulations.get(sp).copied().unwrap_or(0) > 0)
+                                .filter_map(|rc| {
+                                    let sp: Space = (*rc).into();
+                                    if matches!(sp, Space::WesternQuarry | Space::EasternQuarry) {
+                                        Some((sp, self.public.accumulations.get(&sp).copied().unwrap_or(0)))
+                                    } else {
+                                        None
+                                    }
+                                })
+                                .collect();
+                            let non_empty_count = revealed_stone_spaces
+                                .iter()
+                                .filter(|(_, amt)| *amt > 0)
                                 .count() as u32;
                             if non_empty_count > 0 {
                                 grants.push((seat, *good, non_empty_count * *amount_per_space));
@@ -5172,17 +5185,13 @@ impl Game {
     pub(crate) fn execute_work(&mut self, id: usize, act: &Action) -> Result<()> {
         let space = act.space;
         let detail = &act.detail;
-        let before_farm: Vec<(Tile, bool)> = self
+        // Capture goods on farmyard before the action for B140 tracking.
+        // Goods on farmyard = crops on fields (crop.is_some() && remaining > 0) + animals in pastures (quantity).
+        let before_goods = self
             .public
             .players
             .get(id)
-            .map(|p| p.farm.iter().map(|c| (c.tile, c.stable)).collect())
-            .unwrap_or_default();
-        let before_pastures: Vec<Vec<usize>> = self
-            .public
-            .players
-            .get(id)
-            .map(|p| p.pastures.iter().map(|pa| pa.cells.clone()).collect())
+            .map(|p| Self::collect_farmyard_goods(p))
             .unwrap_or_default();
         let res = if let Detail::WithCostSubstitution {
             detail: inner,
@@ -5200,16 +5209,53 @@ impl Game {
         };
         if res.is_ok() {
             if let Some(p) = self.public.players.get(id) {
-                let after_farm: Vec<(Tile, bool)> =
-                    p.farm.iter().map(|c| (c.tile, c.stable)).collect();
-                let after_pastures: Vec<Vec<usize>> =
-                    p.pastures.iter().map(|pa| pa.cells.clone()).collect();
-                if after_farm != before_farm || after_pastures != before_pastures {
+                let after_goods = Self::collect_farmyard_goods(p);
+                // B140 triggers only when new goods (crops/animals) are placed on farmyard
+                // from outside/supply. Excludes: plowing (Empty->Field), building
+                // fences/stables/rooms (tile changes without goods), rearranging animals.
+                if Self::farmyard_goods_increased(&before_goods, &after_goods) {
                     self.public.b140_farmyard_placed_this_round.insert(id);
                 }
             }
         }
         res
+    }
+
+    /// Extracts the goods currently on a player's farmyard: crops on fields and animals in pastures.
+    fn collect_farmyard_goods(player: &Player) -> FarmyardGoods {
+        let mut crops = Vec::new();
+        for cell in &player.farm {
+            if let Tile::Field { crop: Some(c), remaining } = cell.tile {
+                if remaining > 0 {
+                    crops.push((*c, remaining));
+                }
+            }
+        }
+        crops.sort();
+        let mut animals = Vec::new();
+        for pasture in &player.pastures {
+            if pasture.quantity > 0 {
+                animals.push((pasture.animal, pasture.quantity));
+            }
+        }
+        animals.sort();
+        FarmyardGoods { crops, animals }
+    }
+
+    /// Returns true if farmyard goods increased (new crops placed or animals added),
+    /// which indicates B140 should trigger. Excludes plowing/building which don't add goods.
+    fn farmyard_goods_increased(before: &FarmyardGoods, after: &FarmyardGoods) -> bool {
+        // More crops total = sowing occurred
+        let before_crop_cells = before.crops.len();
+        let after_crop_cells = after.crops.len();
+        let before_total_crops: u8 = before.crops.iter().map(|(_, r)| *r).sum();
+        let after_total_crops: u8 = after.crops.iter().map(|(_, r)| *r).sum();
+        // More animals total = animals placed from outside (breeding happens in harvest, not work phase)
+        let before_total_animals: u32 = before.animals.iter().map(|(_, q)| *q).sum();
+        let after_total_animals: u32 = after.animals.iter().map(|(_, q)| *q).sum();
+        after_crop_cells > before_crop_cells
+            || after_total_crops > before_total_crops
+            || after_total_animals > before_total_animals
     }
 
     fn pay_for_card_play(

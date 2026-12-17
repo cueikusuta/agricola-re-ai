@@ -45,7 +45,51 @@ fn finish_2p_round(g: &mut Game, actions: [Action; 4]) {
 #[test]
 fn b140_gains_food_when_owner_placed_non_animal_on_farmyard() {
     let mut g = new_game_with_cards(2, &["B140"]);
+    // Pre-plow a field so we can sow in the work phase
+    g.public.players[0].farm[2].tile = Tile::Field {
+        crop: None,
+        remaining: 0,
+    };
+    // Give player grain to sow
+    g.public.players[0].supply.grain = 1;
     let before = g.public.players[0].supply.food;
+    finish_2p_round(
+        &mut g,
+        [
+            Action {
+                space: Space::GrainUtilization,
+                detail: Detail::Sow {
+                    plantings: vec![crate::engine::Plant {
+                        cell: 2,
+                        crop: Crop::Grain,
+                        extra: false,
+                    }],
+                    bake: 0,
+                },
+            },
+            Action {
+                space: Space::Forest,
+                detail: Detail::None,
+            },
+            Action {
+                space: Space::DayLaborer,
+                detail: Detail::None,
+            },
+            Action {
+                space: Space::ClayPit,
+                detail: Detail::None,
+            },
+        ],
+    );
+    // DayLaborer (+2) + B140 (+2) = +4
+    assert_eq!(g.public.players[0].supply.food, before + 4);
+}
+
+#[test]
+fn b140_does_not_trigger_for_plowing_or_building() {
+    let mut g = new_game_with_cards(2, &["B140"]);
+    let before = g.public.players[0].supply.food;
+    // Plowing a field does NOT place goods, so B140 should not trigger
     finish_2p_round(
         &mut g,
         [
@@ -67,36 +111,8 @@ fn b140_gains_food_when_owner_placed_non_animal_on_farmyard() {
             },
         ],
     );
-    // DayLaborer (+2) + B140 (+2) = +4
-    assert_eq!(g.public.players[0].supply.food, before + 4);
-}
-
-#[test]
-fn b140_does_not_trigger_without_farmyard_placement() {
-    let mut g = new_game_with_cards(2, &["B140"]);
-    let before = g.public.players[0].supply.food;
-    finish_2p_round(
-        &mut g,
-        [
-            Action {
-                space: Space::Forest,
-                detail: Detail::None,
-            },
-            Action {
-                space: Space::ClayPit,
-                detail: Detail::None,
-            },
-            Action {
-                space: Space::ReedBank,
-                detail: Detail::None,
-            },
-            Action {
-                space: Space::Fishing,
-                detail: Detail::None,
-            },
-        ],
-    );
-    assert_eq!(g.public.players[0].supply.food, before);
+    // Only DayLaborer (+2), no B140
+    assert_eq!(g.public.players[0].supply.food, before + 2);
 }
 
 #[test]
@@ -125,6 +141,89 @@ fn d142_gains_vegetable_when_owner_on_clay_pit_and_reed_bank_unoccupied() {
         ],
     );
     assert_eq!(g.public.players[0].supply.vegetable, before + 1);
+}
+
+#[test]
+fn d142_gains_vegetable_when_owner_on_reed_bank_and_clay_pit_unoccupied() {
+    let mut g = new_game_with_cards(2, &["D142"]);
+    let before = g.public.players[0].supply.vegetable;
+    finish_2p_round(
+        &mut g,
+        [
+            Action {
+                space: Space::ReedBank,
+                detail: Detail::None,
+            },
+            Action {
+                space: Space::Forest,
+                detail: Detail::None,
+            },
+            Action {
+                space: Space::DayLaborer,
+                detail: Detail::None,
+            },
+            Action {
+                space: Space::Fishing,
+                detail: Detail::None,
+            },
+        ],
+    );
+    assert_eq!(g.public.players[0].supply.vegetable, before + 1);
+}
+
+#[test]
+fn d142_no_vegetable_when_both_occupied_or_both_free() {
+    let mut g = new_game_with_cards(2, &["D142"]);
+    let before = g.public.players[0].supply.vegetable;
+    // Both occupied -> no gain
+    finish_2p_round(
+        &mut g,
+        [
+            Action {
+                space: Space::ClayPit,
+                detail: Detail::None,
+            },
+            Action {
+                space: Space::ReedBank,
+                detail: Detail::None,
+            },
+            Action {
+                space: Space::DayLaborer,
+                detail: Detail::None,
+            },
+            Action {
+                space: Space::Fishing,
+                detail: Detail::None,
+            },
+        ],
+    );
+    assert_eq!(g.public.players[0].supply.vegetable, before);
+
+    // Neither occupied -> no gain
+    let mut g2 = new_game_with_cards(2, &["D142"]);
+    let before2 = g2.public.players[0].supply.vegetable;
+    finish_2p_round(
+        &mut g2,
+        [
+            Action {
+                space: Space::Forest,
+                detail: Detail::None,
+            },
+            Action {
+                space: Space::Fishing,
+                detail: Detail::None,
+            },
+            Action {
+                space: Space::DayLaborer,
+                detail: Detail::None,
+            },
+            Action {
+                space: Space::GrainSeeds,
+                detail: Detail::None,
+            },
+        ],
+    );
+    assert_eq!(g2.public.players[0].supply.vegetable, before2);
 }
 
 #[test]
@@ -184,6 +283,11 @@ fn e143_gains_stone_and_food_from_round_3_when_clay_spaces_unoccupied() {
 #[test]
 fn e158_gains_one_food_per_non_empty_stone_space() {
     let mut g = new_game_with_cards(2, &["E158"]);
+    // Reveal both stone spaces (WesternQuarry is Stage 2, EasternQuarry is Stage 4)
+    // In a 2-player game, we need to advance rounds to reveal them.
+    // For simplicity, directly insert into revealed and accumulations.
+    g.public.revealed.push(crate::model::RoundCard::WesternQuarry);
+    g.public.revealed.push(crate::model::RoundCard::EasternQuarry);
     g.public.accumulations.insert(Space::WesternQuarry, 2);
     g.public.accumulations.insert(Space::EasternQuarry, 1);
     let before = g.public.players[0].supply.food;
@@ -209,6 +313,39 @@ fn e158_gains_one_food_per_non_empty_stone_space() {
         ],
     );
     assert_eq!(g.public.players[0].supply.food, before + 2);
+}
+
+#[test]
+fn e158_only_counts_revealed_stone_spaces() {
+    let mut g = new_game_with_cards(2, &["E158"]);
+    // Only reveal WesternQuarry, not EasternQuarry
+    g.public.revealed.push(crate::model::RoundCard::WesternQuarry);
+    g.public.accumulations.insert(Space::WesternQuarry, 2);
+    g.public.accumulations.insert(Space::EasternQuarry, 3); // Has stone but not revealed
+    let before = g.public.players[0].supply.food;
+    finish_2p_round(
+        &mut g,
+        [
+            Action {
+                space: Space::Forest,
+                detail: Detail::None,
+            },
+            Action {
+                space: Space::ClayPit,
+                detail: Detail::None,
+            },
+            Action {
+                space: Space::ReedBank,
+                detail: Detail::None,
+            },
+            Action {
+                space: Space::Fishing,
+                detail: Detail::None,
+            },
+        ],
+    );
+    // Only WesternQuarry counts (revealed with stone), EasternQuarry not revealed
+    assert_eq!(g.public.players[0].supply.food, before + 1);
 }
 
 #[test]

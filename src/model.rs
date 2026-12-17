@@ -299,6 +299,13 @@ fn animal_bonus_points_is_zero(points: &i32) -> bool {
     *points == 0
 }
 
+/// Farmyard goods snapshot for B140 tracking: crops on fields and animals in pastures.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FarmyardGoods {
+    pub crops: Vec<(Crop, u8)>,   // (crop type, remaining count)
+    pub animals: Vec<(Animal, u32)>, // (animal type, quantity)
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Player {
     pub id: usize,

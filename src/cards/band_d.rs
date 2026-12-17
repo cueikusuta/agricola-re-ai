@@ -1414,6 +1414,12 @@ pub fn verified_band_d_three_plus_player_cards() -> Vec<CardDefinition> {
                     good: Good::Vegetable,
                     amount: 1,
                 },
+                CardEffect::AfterWorkPhaseGainIfOwnerOnSpaceAndOtherUnoccupied {
+                    owner_space: Space::ReedBank,
+                    unoccupied_space: Space::ClayPit,
+                    good: Good::Vegetable,
+                    amount: 1,
+                },
             ],
             post_play: super::PostPlayDestination::PlayedArea,
         },
