@@ -4,7 +4,7 @@ use super::{
     CardRequirement, CountKind, HarvestFieldRule, PostPlayDestination, RenovateCost,
     ScoreBonusRule,
 };
-use crate::model::{Animal, Good, Space};
+use crate::model::{Animal, Good, House, Space};
 
 /// B-deck band cards with typed effects (BGA Agricola card wiki;
 /// B122 p=3135, B142 p=3207, B144 p=3113). Kept out of the A/B two-player
@@ -27,6 +27,35 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        CardDefinition {
+            use_limit: None,
+            id: "B111".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterRoomBuildPerRoomFoodPoints {
+                house: House::Clay,
+                food: 2,
+                points: 1,
+            }],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "B166".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite { rule: CardRequirement::MinimumPlayers(4) },
+                CardEffect::AfterWorkerOptionalBuySpecificAnimal {
+                    space: Space::GrainSeeds,
+                    animal: Animal::Cattle,
+                    food_cost: 1,
+                },
+            ],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
         CardDefinition {
             use_limit: None,
             id: "B036".to_owned(),

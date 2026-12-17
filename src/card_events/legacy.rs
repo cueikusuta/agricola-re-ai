@@ -445,23 +445,7 @@ pub fn harvest_field_rewards_legacy(set: &CardSet, player: &mut Player) -> Resul
                         )
                     }
                     crate::cards::HarvestFieldRule::VegetablesHarvested => {
-                        // Same definition as cards::vegetable_yield: the
-                        // dispatcher runs before crops are removed, so
-                        // growing vegetable fields equal the vegetables
-                        // this field phase will yield (one per field).
-                        player
-                            .farm
-                            .iter()
-                            .filter(|cell| {
-                                matches!(
-                                    cell.tile,
-                                    crate::model::Tile::Field {
-                                        crop: Some(crate::model::Crop::Vegetable),
-                                        remaining: 1..,
-                                    }
-                                )
-                            })
-                            .count() as u32
+                        crate::cards::vegetable_yield(player)
                     }
                     crate::cards::HarvestFieldRule::HasWheatField => {
                         u32::from(player.has_growing_wheat_field())
