@@ -906,21 +906,6 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // C129 二人目の配偶者 (Second Spouse): occupation, 0 points.
-        // Ignore occupation on Urgent Wish for Children if occupied only by other
-        // players' first person placed this round and owner is not already present.
-        // Spec: data/bga-card-specs/C129.json.
-        CardDefinition {
-            use_limit: None,
-            id: "C129".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![CardEffect::Passive {
-                rule: crate::cards::PassiveRule::IgnoreOccupationUrgentWishFirstPerson,
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
         // C123 フリーメイソン (Freemason): as long as you live in a 2-room clay
         // house, gain 2 clay at the start of each work phase; as long as you
         // live in a 2-room stone house, gain 2 stone at the start of each work
