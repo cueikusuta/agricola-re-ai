@@ -27,6 +27,29 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        CardDefinition {
+            use_limit: None,
+            id: "B164".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::OnPlayPlaceOnRoundSpaces {
+                    targets: crate::cards::RoundSpaceTargets::Offsets(vec![2, 5, 8, 10]),
+                    payloads: vec![crate::model::RoundSpacePayload::Animal {
+                        animal: Animal::Sheep,
+                        amount: 1,
+                    }],
+                    action: None,
+                    from_supply: false,
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: PostPlayDestination::PlayedArea,
+        },
         // B158 森林地区管理 (District Manager), 4+: the owner has to
         // use both Forest and Grove during this same work phase.
         CardDefinition {
