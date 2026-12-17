@@ -286,7 +286,8 @@ CARDS = {
             effect("on_play", [gain("food", per(count("grain_field"), 1)),
                                gain("grain", per(count("vegetable_field"), 1))])
         ],
-        "notes": "Gain 1 food per grain field and 1 grain per vegetable field; pass left.",
+        "notes": "One food per growing grain field and one grain per growing vegetable field, including virtual fields explicitly identified as fields under Lookout Appendix p. 3. Empty fields, loose crops and non-food goods on fields do not qualify. The traveling arrow sends the card to the left neighbor after the gain.",
+        "implementation_status": "tested",
         "tests": [
             case("A007-normal", {"grain_fields": 2, "vegetable_fields": 1}, {"play": "A007"},
                  {"food_delta": 2, "grain_delta": 1}),

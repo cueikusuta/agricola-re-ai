@@ -3171,6 +3171,8 @@ pub enum CountKind {
     MajorImprovementsBottomRow,
     /// Number of sown fields (fields with a crop planted).
     SownFields,
+    /// Fields with the specified crop still growing, including card fields.
+    GrowingCropFields(Crop),
 }
 
 /// A single option for an on-play choice gain (e.g. C007 刈り鋏 / Blade Shears:
@@ -5552,6 +5554,20 @@ pub(crate) fn sown_field_count(player: &Player) -> usize {
             .sum::<usize>()
 }
 
+/// Count farm fields and virtual field slots with at least one of this crop.
+pub(crate) fn growing_crop_field_count(player: &Player, crop: Crop) -> u32 {
+    let farm = player.farm.iter().filter(|cell| {
+        matches!(cell.tile, Tile::Field { crop: Some(grown), remaining: 1.. } if grown == crop)
+    }).count();
+    let card = player
+        .card_fields
+        .iter()
+        .flat_map(|field| field.slots.iter().flatten())
+        .filter(|planting| planting.remaining > 0 && planting.crop.as_crop() == Some(crop))
+        .count();
+    (farm + card) as u32
+}
+
 /// B038 建設予定地 (Future Building Site): while the card is in play, an unused
 /// farm space that touches a room cannot be used until every OTHER farm space
 /// is used (a stable counts as used, matching the scoring `unused` category).
@@ -6263,6 +6279,7 @@ pub(crate) fn apply_on_play_effects_at_round(
                         major_improvements_bottom_row(player) as u32
                     }
                     CountKind::SownFields => sown_field_count(player) as u32,
+                    CountKind::GrowingCropFields(crop) => growing_crop_field_count(player, *crop),
                 };
                 let bonus = count
                     .checked_mul(*amount)
