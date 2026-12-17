@@ -938,7 +938,28 @@ if(decision){
  if(decision.type==="b166_trigger_order"||decision.type==="b166_c142_choice"){
   const order=decision.type==="b166_trigger_order";
   $("notice").textContent=order?"先に解決するカードを選んでください。":"てき屋：小麦と野菜を受け取ると、他の全員も小麦1を得ます。";
-  const choices=order?decision.cards.map((id,first)=>({text:id==="B166"?"牛飼いの女から":"てき屋から",body:{first}})):
+  if(order){
+   const list=document.createElement("div");
+   $("actions").append(list);
+   const chosen=[];
+   const labels=decision.cards.map(id=>id==="B166"?"牛飼いの女":id==="C142"?"てき屋":cardLabel(id));
+   const selectNext=()=>{
+    list.replaceChildren();
+    $("notice").textContent=chosen.length===0?"先に解決するカードを選んでください。":`選んだ順：${chosen.map(i=>labels[i]).join(" → ")}。次のカードを選んでください。`;
+    const remaining=labels.map((_,i)=>i).filter(i=>!chosen.includes(i));
+    for(const i of remaining){
+     const b=document.createElement("button");b.type="button";b.textContent=labels[i]+"から";
+     b.onclick=()=>{
+      chosen.push(i);
+      if(remaining.length===2) request("/api/decision",{decision_id:decision.decision_id,order:[...chosen,remaining.find(j=>j!==i)]});
+      else selectNext();
+     };
+     list.append(b);
+    }
+   };
+   selectNext();
+  }
+  const choices=order?[]:
    [{text:"受け取る",body:{confirmed:true}},{text:"辞退する",body:{confirmed:false}}];
   choices.push({text:"この手を取り消す",body:{cancel:true}});
   for(const choice of choices){

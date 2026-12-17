@@ -520,8 +520,9 @@ impl HarvestWork {
     }
 }
 
-/// Only the known, paired Grain Seeds effects are supported here. A future
-/// third effect is not silently answered (nor published as an available chain).
+/// Show the engine's complete order whenever B166 shares the Grain Seeds
+/// window. Mandatory effects need no separate response; unsupported later
+/// prompts are never silently answered.
 fn cattle_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     let decision = game.pending().filter(|decision| decision.player == 0)?;
     if let Some((cost, options)) = decision.b166_purchase() {
@@ -531,9 +532,7 @@ fn cattle_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     }
     match &decision.kind {
         PendingKind::ChooseTriggerOrder { triggers, .. }
-            if triggers.len() == 2
-                && triggers.iter().any(|(source, _, _)| source == "B166")
-                && triggers.iter().any(|(source, _, _)| source == "C142") =>
+            if triggers.iter().any(|(source, _, _)| source == "B166") =>
         {
             Some(json!({ "type":"b166_trigger_order", "decision_id":id,
                 "cards":triggers.iter().map(|(source, _, _)| source).collect::<Vec<_>>() }))
@@ -566,15 +565,22 @@ impl Session {
         }
         let offer = cattle_sequence_offer(game, *id).ok_or("カードの選択を確認できません。")?;
         let choice = match offer["type"].as_str() {
-            Some("b166_trigger_order") => match input.get("first").and_then(Value::as_u64) {
-                Some(0) => PendingResolution::ChooseTriggerOrder {
-                    chosen_order: vec![0, 1],
-                },
-                Some(1) => PendingResolution::ChooseTriggerOrder {
-                    chosen_order: vec![1, 0],
-                },
-                _ => return Err("先に解決するカードを選んでください。".into()),
-            },
+            Some("b166_trigger_order") => {
+                let chosen_order = if let Some(order) = input.get("order") {
+                    serde_json::from_value::<Vec<usize>>(order.clone())
+                        .map_err(|_| "すべてのカードの順番を選んでください。")?
+                } else {
+                    match (
+                        offer["cards"].as_array().map(Vec::len),
+                        input["first"].as_u64(),
+                    ) {
+                        (Some(2), Some(0)) => vec![0, 1],
+                        (Some(2), Some(1)) => vec![1, 0],
+                        _ => return Err("すべてのカードの順番を選んでください。".into()),
+                    }
+                };
+                PendingResolution::ChooseTriggerOrder { chosen_order }
+            }
             Some("b166_c142_choice") => {
                 let confirmed = input
                     .get("confirmed")
@@ -1634,8 +1640,9 @@ impl Session {
         // candidate-narrowed `legal_spaces` listing never defines legality.
         let action = Action { space, detail };
         let (probe, projection) = self.game.probe_action(&action)?;
-        if cattle_sequence_offer(&projection, 0)
-            .is_some_and(|value| value["type"] == "b166_trigger_order")
+        if space == Space::GrainSeeds
+            && cattle_sequence_offer(&projection, 0)
+                .is_some_and(|value| value["type"] == "b166_trigger_order")
         {
             // The probe omits events for previews; rebuild the staged
             // action on a full clone so a committed chain preserves replay.
@@ -3006,6 +3013,7 @@ mod tests {
                 PendingHarvest::PaidPlow(_)
                 | PendingHarvest::Furrows { .. }
                 | PendingHarvest::Construction { .. }
+                | PendingHarvest::CattleSequence { .. }
                 | PendingHarvest::CubeCutter(_) => {
                     panic!("no card-specific Web choice in this fixture")
                 }
@@ -3544,6 +3552,7 @@ mod tests {
                     PendingHarvest::PaidPlow(_)
                     | PendingHarvest::Furrows { .. }
                     | PendingHarvest::Construction { .. }
+                    | PendingHarvest::CattleSequence { .. }
                     | PendingHarvest::CubeCutter(_) => {
                         panic!("no card-specific Web choice in this fixture")
                     }

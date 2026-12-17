@@ -18,6 +18,14 @@ fn owner_at_grain_seeds() -> Game {
 }
 
 fn dealt_owner(with_crier: bool) -> Game {
+    dealt_with_grain_effects(with_crier, false)
+}
+
+fn dealt_with_grain_effects(with_crier: bool, with_greengrocer: bool) -> Game {
+    let additional: Vec<_> = [("C142", with_crier), ("B142", with_greengrocer)]
+        .into_iter()
+        .filter_map(|(id, include)| include.then_some(id))
+        .collect();
     let set = card_set_for_game(4, true);
     let mut hands = vec![Vec::new(); 4];
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
@@ -30,9 +38,9 @@ fn dealt_owner(with_crier: bool) -> Game {
         if kind == CardKind::Occupation {
             let index = ids.iter().position(|id| id == "B166").unwrap();
             ids.swap(0, index);
-            if with_crier {
-                let crier = ids.iter().position(|id| id == "C142").unwrap();
-                ids.swap(1, crier);
+            for (i, card_id) in additional.iter().enumerate() {
+                let index = ids.iter().position(|id| id == *card_id).unwrap();
+                ids.swap(i + 1, index);
             }
         }
         for (seat, hand) in hands.iter_mut().enumerate() {
@@ -66,7 +74,7 @@ fn dealt_owner(with_crier: bool) -> Game {
         game.apply(work(space)).unwrap();
     }
     assert_eq!(game.public.active_player, 0);
-    if with_crier {
+    for (i, card_id) in additional.iter().enumerate() {
         for space in [
             Space::DayLaborer,
             Space::GrainSeeds,
@@ -75,11 +83,14 @@ fn dealt_owner(with_crier: bool) -> Game {
         ] {
             game.apply(work(space)).unwrap();
         }
-        assert_eq!((game.public.round, game.public.active_player), (2, 0));
+        assert_eq!(
+            (usize::from(game.public.round), game.public.active_player),
+            (i + 2, 0)
+        );
         game.apply(Action {
             space: Space::Lessons,
             detail: Detail::PlayOccupation {
-                card_id: "C142".into(),
+                card_id: (*card_id).into(),
             },
         })
         .unwrap();
@@ -454,5 +465,55 @@ fn b166_and_c142_continue_from_final_worker_through_web_harvest() {
         assert_eq!(game.public.round, 5);
         assert_eq!(game.public.players[0].pet, Some(Animal::Cattle));
         assert_eq!(game.public.players[0].supply.vegetable, 1);
+    }
+}
+
+#[test]
+fn b166_web_presents_greengrocer_and_preserves_all_three_grain_effects() {
+    for with_crier in [false, true] {
+        let original = dealt_with_grain_effects(with_crier, true);
+        let mut session = Session::new(original.config.clone()).unwrap();
+        let mut wrapper = session.export_save().unwrap();
+        wrapper["game"] = serde_json::from_str(&original.save_json().unwrap()).unwrap();
+        session.import_save(&wrapper).unwrap();
+        session
+            .play(&json!({"space":"grain_seeds","detail":"None"}))
+            .unwrap();
+        let order = session.view()["decision"].clone();
+        assert_eq!(order["type"], "b166_trigger_order");
+        let cards = order["cards"].as_array().unwrap();
+        assert_eq!(cards.len(), if with_crier { 3 } else { 2 });
+        let mut choices: Vec<_> = ["B142", "B166", "C142"]
+            .into_iter()
+            .filter_map(|card| cards.iter().position(|id| id.as_str() == Some(card)))
+            .collect();
+        assert_eq!(choices.len(), cards.len());
+        let correct = choices.clone();
+        choices[1] = choices[0];
+        assert!(session
+            .resolve_decision(&json!({"decision_id":order["decision_id"],"order":choices}))
+            .is_err());
+        assert_eq!(session.view()["decision"], order);
+        session
+            .resolve_decision(&json!({"decision_id":order["decision_id"],"order":correct}))
+            .unwrap();
+        let offer = session.view()["decision"].clone();
+        assert_eq!(offer["type"], "b166_cattle_purchase");
+        session
+            .resolve_decision(&json!({"decision_id":offer["decision_id"],"option":0}))
+            .unwrap();
+        if with_crier {
+            let offer = session.view()["decision"].clone();
+            assert_eq!(offer["type"], "b166_c142_choice");
+            session
+                .resolve_decision(&json!({"decision_id":offer["decision_id"],"confirmed":true}))
+                .unwrap();
+        }
+        let saved = session.export_save().unwrap()["game"].to_string();
+        let replay = Game::load_json(&saved).unwrap();
+        let owner = &replay.public.players[0];
+        assert_eq!(owner.pet, Some(Animal::Cattle));
+        assert_eq!(owner.supply.vegetable, 1 + u32::from(with_crier));
+        assert_eq!(owner.supply.grain, 1 + u32::from(with_crier));
     }
 }
