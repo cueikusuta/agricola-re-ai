@@ -799,6 +799,7 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::AfterRoomBuildPlaceOnCard { .. }
                 | crate::cards::CardEffect::BeforeCookingImprovementMoveFromCard { .. }
                 | crate::cards::CardEffect::AfterAnyImprovementPlaceOnCard { .. }
+                | crate::cards::CardEffect::AfterImprovementGainAnimalIfMajor { .. }
                 | crate::cards::CardEffect::FeedingPhaseGainPerCardCounter { .. }
                 | crate::cards::CardEffect::GrowFamilyNoRoom
                 | crate::cards::CardEffect::MoveAllCardCounterToSupply { .. }
@@ -932,6 +933,7 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::AfterWorkerGainByOtherAccumulation { tiers } =>
                             tiers.iter().map(|rule| rule.reward_amount).max().unwrap_or(0),
                         crate::cards::CardEffect::OnPlayGainAnimal { .. } => 1,
+                        crate::cards::CardEffect::AfterImprovementGainAnimalIfMajor { amount, .. } => *amount,
                         crate::cards::CardEffect::OnPlayGainChoice { .. } => 1,
                         crate::cards::CardEffect::AfterWorkerOptionalBuyAnimalFromTable {
                             ..
