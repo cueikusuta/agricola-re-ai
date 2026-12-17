@@ -2757,6 +2757,8 @@ impl Game {
             &self.public.accumulations,
             &self.public.animal_accumulations,
         )?;
+        let (card_transition, pause_step) =
+            next.defer_last_work_occupation_offer(player, card_transition, pause_step);
         match card_transition {
             Transition::Completed => {}
             Transition::Paused(pending) if !allow_pause => {
@@ -3258,6 +3260,8 @@ impl Game {
             &pre_work_accum,
             &pre_work_animal_accum,
         )?;
+        let (card_transition, pause_step) =
+            next.defer_last_work_occupation_offer(player, card_transition, pause_step);
         if let Transition::Paused(mut pending) = card_transition {
             let decision_id = next.next_decision_id;
             next.next_decision_id += 1;
@@ -3365,6 +3369,35 @@ impl Game {
             .unwrap_or(Transition::Completed);
         *self = next;
         Ok(transition)
+    }
+
+    /// An occupation may open B109 during the core action. At the last worker,
+    /// the decision must finish before harvest or the next round, not afterwards.
+    fn defer_last_work_occupation_offer(
+        &mut self,
+        player: usize,
+        transition: Transition,
+        step: Option<crate::pending::ChainStep>,
+    ) -> (Transition, Option<crate::pending::ChainStep>) {
+        if matches!(transition, Transition::Completed)
+            && self.pending.as_ref().is_some_and(|pending| {
+                pending.is_b109_occupation_offer() && pending.state_hash_before.is_empty()
+            })
+            && self
+                .public
+                .workers_placed
+                .iter()
+                .zip(&self.public.work_quota)
+                .enumerate()
+                .all(|(seat, (&placed, &quota))| placed + u8::from(seat == player) == quota)
+        {
+            let pending = self.pending.take().expect("B109 offer just checked");
+            return (
+                Transition::Paused(Box::new(pending)),
+                Some(crate::pending::ChainStep::FinishPlacement),
+            );
+        }
+        (transition, step)
     }
 
     /// Does the current placement finish a round that includes a harvest?

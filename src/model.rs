@@ -3870,7 +3870,8 @@ impl Game {
                     crate::pending::ChainStep::AfterClayConstruction => {
                         crate::registry::EventKind::ClayConstruction
                     }
-                    crate::pending::ChainStep::AfterWorker => {
+                    crate::pending::ChainStep::AfterWorker
+                    | crate::pending::ChainStep::FinishPlacement => {
                         crate::registry::EventKind::WorkerPlaced
                     }
                     crate::pending::ChainStep::AfterCardPlay
@@ -4191,6 +4192,7 @@ impl Game {
             crate::pending::ChainStep::AfterBakeBread,
             crate::pending::ChainStep::AfterClayConstruction,
             crate::pending::ChainStep::AfterWorker,
+            crate::pending::ChainStep::FinishPlacement,
         ];
         let start_index = steps.iter().position(|s| *s == resume.step).unwrap_or(0);
 
@@ -4208,6 +4210,7 @@ impl Game {
             let all_players = players.clone();
 
             match step {
+                crate::pending::ChainStep::FinishPlacement => {}
                 crate::pending::ChainStep::AfterCardPlay => {
                     let prev_len = completion.previous_player.played_cards.len();
                     if prev_len < played_cards.len() {

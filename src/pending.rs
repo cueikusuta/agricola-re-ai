@@ -57,6 +57,8 @@ pub enum ChainStep {
     AfterWorker,
     AfterCardPlay,
     AfterMinorFromHand,
+    /// All card dispatch has finished; commit the placement and continue the round.
+    FinishPlacement,
 }
 
 /// Which stage of the pre-work interruption chain (`Continuation::BeforeWork`)
