@@ -786,8 +786,14 @@ impl CardRegistryBuilder {
                 }
                 crate::cards::CardEffect::OnPlayGainBySpace { .. }
                 | crate::cards::CardEffect::HarvestFinalBonusExchange { .. } => EventKind::CardPlayed,
-                crate::cards::CardEffect::HarvestStartBuyAnimalPerPasture { .. } => {
+                crate::cards::CardEffect::HarvestStartBuyAnimalPerPasture { .. }
+                | crate::cards::CardEffect::BeforeFinalHarvestCollectAllBoardGoods => {
                     EventKind::Harvest
+                }
+                crate::cards::CardEffect::AfterClaySpacePlaceClayToPlow
+                | crate::cards::CardEffect::AfterReedBankExchangeReedForVegetable
+                | crate::cards::CardEffect::AfterGrainUtilizationPlaceFoodForBonusPoint => {
+                    EventKind::WorkerPlaced
                 }
                 crate::cards::CardEffect::HarvestFieldOptionalAddCrop { .. }
                 | crate::cards::CardEffect::HarvestFieldBonusExchange { .. } => EventKind::Harvest,
@@ -934,7 +940,11 @@ impl CardRegistryBuilder {
                                                 | crate::cards::CardEffect::AfterWorkerGainIfPreHarvestRevealedCard { amount, .. } => *amount,
                                                 crate::cards::CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard { .. }
                                                 | crate::cards::CardEffect::AfterWorkerRoundGatedGain { .. }
-                                                | crate::cards::CardEffect::AfterWorkerChoiceGain { .. } => 1,
+                                                | crate::cards::CardEffect::AfterWorkerChoiceGain { .. }
+                                                | crate::cards::CardEffect::AfterClaySpacePlaceClayToPlow
+                                                | crate::cards::CardEffect::AfterReedBankExchangeReedForVegetable
+                                                | crate::cards::CardEffect::BeforeFinalHarvestCollectAllBoardGoods
+                                                | crate::cards::CardEffect::AfterGrainUtilizationPlaceFoodForBonusPoint => 1,
                                                 #[cfg(test)]
                                                 crate::cards::CardEffect::PendingProbe { .. } => 1,
                         | crate::cards::CardEffect::AnimalHolding { .. }
