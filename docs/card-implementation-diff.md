@@ -18,13 +18,13 @@ python3 scripts/card_impl_diff.py \
 |---|---:|
 | 台帳の行数 | 840 |
 | 一次台帳の行数 | 840 |
-| `src/cards/*.rs` が定義するカードID | 456 |
-| 同・定義の総数（人数別バリアントを含む） | 462 |
-| 既定レジストリに登録されたID | 444 |
+| `src/cards/*.rs` が定義するカードID | 457 |
+| 同・定義の総数（人数別バリアントを含む） | 463 |
+| 既定レジストリに登録されたID | 445 |
 | 一次台帳が「実装済み」と主張するID | 52 |
-| 差分が1件以上あるカード | 425 |
+| 差分が1件以上あるカード | 426 |
 | うち**重い差分**（下記3節） | 18 |
-| 情報提供の差分だけのカード | 406 |
+| 情報提供の差分だけのカード | 407 |
 | パーサ限界だけのカード（効果を判定していない） | 1 |
 
 定義数はコードにある `CardDefinition` を数える。**配布可能でも公式照合済みでもない。**
@@ -35,7 +35,7 @@ JSONの `implemented` は対局向けの既定レジストリへの接続を示�
 
 - コードにあり台帳に無いID: 0 件
 - 一次台帳が実装済みと主張してコードに無いID: 0 件
-- コードにあるが一次台帳が未実装と主張するID: 404 件
+- コードにあるが一次台帳が未実装と主張するID: 405 件
 - `build_default_registry()` に未接続のID: A036, B149, C016, C035, C117, C132, D009, D036, E016, E033, E036, E096
 - うち旧A/B固定回帰用のみ: （なし）
 
@@ -76,7 +76,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | `not-in-default-registry` | 情報提供 | 12 |
 | `player-count-variants` | 情報提供 | 1 |
 | `points-differ-from-spec` | **重い** | 5 |
-| `preliminary-says-unimplemented` | 情報提供 | 404 |
+| `preliminary-says-unimplemented` | 情報提供 | 405 |
 | `spec-cost-not-comparable` | 情報提供 | 5 |
 
 ### 3.1 重い差分の全件
@@ -300,6 +300,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | B107 | 召使 | Manservant | occupation/occupation/occupation | 0/0 | 0/0 | round_start/round_start | 未記録/2, 3, 4 | resolved | presets.rs; pool=verified_simple_occupations | — |
 | B109 | 紙すき | Paper Maker | occupation/occupation/occupation | 0/0 | 0/0 | after_occupation/on_play_occupation | 未記録/2, 3, 4 | resolved | band_b.rs; pool=verified_b_afterworker_simple_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | B110 | 路面舗装工 | Pavior | occupation/occupation/occupation | 0/0 | 0/0 | round_start/setup_phase_end | 未記録/2, 3, 4 | resolved | presets.rs; pool=verified_round_start_phase_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
+| B111 | 純朴な人 | Rustic | occupation/occupation/occupation | 0/0 | 0/0 | build_room/build_room | 未記録/2, 3, 4 | resolved | band_b.rs; pool=verified_band_b_cards | `preliminary-says-unimplemented` |
 | B112 | サイロ番 | Silokeeper | occupation/occupation/occupation | 0/0 | 0/0 | after_worker_space/on_action_space_use | 未記録/2, 3, 4 | resolved | band_b.rs; pool=verified_band_b_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | B114 | 子なし | Childless | occupation/occupation/occupation | 0/0 | 0/0 | round_start/round_start | 未記録/2, 3, 4 | resolved | presets.rs; pool=verified_round_and_harvest_cards | `preliminary-says-unimplemented` |
 | B115 | 板金工の親方 | Tinsmith Master | occupation/occupation/occupation | 0/0 | 0/0 | passive/passive, sow | 未記録/2, 3, 4 | resolved | animal_holding.rs; pool=verified_animal_holding_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
