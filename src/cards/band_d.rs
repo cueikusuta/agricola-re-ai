@@ -784,40 +784,6 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // D163 旅する壁職人 (Journeyman Bricklayer): 4-player-only occupation,
-        // no cost, 0 printed points. On play, immediately gain 2 stone. Each
-        // time ANOTHER player renovates to a stone house, or builds a stone
-        // room, the owner gains 1 stone (per room: the Revised edition wording
-        // "builds a stone room" — docs/rule-decisions.md 2026-12-14 D162-D166
-        // batch plan A, the same per-room unit AfterRoomBuildGain applies to
-        // D123 改築準備's identical wording family). The owner's own
-        // renovation/room build and clay renovations/wood rooms never fire.
-        // Spec: data/bga-card-specs/D163.json; contract:
-        // data/bga-card-tests/D163.json.
-        card(
-            "D163",
-            CardKind::Occupation,
-            vec![],
-            vec![
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::MinimumPlayers(4),
-                },
-                CardEffect::OnPlayGain {
-                    good: Good::Stone,
-                    amount: 2,
-                },
-                CardEffect::AfterOtherPlayerRenovationToHouseGain {
-                    house: House::Stone,
-                    good: Good::Stone,
-                    amount: 1,
-                },
-                CardEffect::AfterOtherPlayerRoomBuildGain {
-                    house: House::Stone,
-                    good: Good::Stone,
-                    amount: 1,
-                },
-            ],
-        ),
         // D040 汚水溜め (Cesspit): minor improvement costing nothing, -1 printed
         // point, requiring 2 fields and 1 occupation. On play, place 1 brick
         // and 1 wild boar alternately on all remaining round spaces (from next
@@ -1341,6 +1307,47 @@ pub fn verified_band_d_three_plus_player_cards() -> Vec<CardDefinition> {
                 },
                 CardEffect::Passive {
                     rule: PassiveRule::ChimneySweep,
+                },
+            ],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
+        // D163 旅する壁職人 (Journeyman Bricklayer): 4-player-only occupation,
+        // no cost, 0 printed points. On play, immediately gain 2 stone. Each
+        // time ANOTHER player renovates to a stone house, or builds a stone
+        // room, the owner gains 1 stone (per room: the Revised edition wording
+        // "builds a stone room" — docs/rule-decisions.md 2026-12-14 D162-D166
+        // batch plan A, the same per-room unit AfterRoomBuildGain applies to
+        // D123 改築準備's identical wording family). The owner's own
+        // renovation/room build and clay renovations/wood rooms never fire.
+        // Kept in the player-count-restricted deck (like D152/D154/D157): a
+        // leading MinimumPlayers(4) run covers every effect, so a raw set that
+        // still contains this card would be unprojectable at 2-3 players
+        // (tests/d002_dwelling_plan.rs pushes verified_band_d_cards into
+        // 3-4 player games). Spec: data/bga-card-specs/D163.json; contract:
+        // data/bga-card-tests/D163.json.
+        CardDefinition {
+            use_limit: None,
+            id: "D163".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Stone,
+                    amount: 2,
+                },
+                CardEffect::AfterOtherPlayerRenovationToHouseGain {
+                    house: House::Stone,
+                    good: Good::Stone,
+                    amount: 1,
+                },
+                CardEffect::AfterOtherPlayerRoomBuildGain {
+                    house: House::Stone,
+                    good: Good::Stone,
+                    amount: 1,
                 },
             ],
             post_play: super::PostPlayDestination::PlayedArea,
@@ -4197,12 +4204,20 @@ mod verified_band_d_tests {
     fn d163_definition_and_other_player_stone_construction_gains() {
         use std::collections::BTreeMap;
 
-        let set = set();
+        // D163 lives in the player-count-restricted deck (a leading
+        // MinimumPlayers(4) run covers every effect, so it must not sit in
+        // `verified_band_d_cards`, which 3-player raw-set fixtures project).
+        let set = CardSet {
+            definitions: verified_band_d_cards()
+                .into_iter()
+                .chain(verified_band_d_three_plus_player_cards())
+                .collect(),
+        };
         let def = set
             .definitions
             .iter()
             .find(|c| c.id == "D163")
-            .expect("D163 must be in verified_band_d_cards");
+            .expect("D163 must be in verified_band_d_three_plus_player_cards");
         assert_eq!(def.kind, CardKind::Occupation);
         assert!(def.cost.is_empty());
         assert_eq!(def.points, 0);
