@@ -34,6 +34,12 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
     let minor = CardKind::MinorImprovement;
     let occupation = CardKind::Occupation;
     vec![
+        card(
+            "C031",
+            minor,
+            vec![(Good::Wood, 2)],
+            vec![CardEffect::EndGameBonus { rule: ScoreBonusRule::OffsetNegativePoints }],
+        ),
         // C144 葦屋根の改装業者 (Reed Roof Renovator), 3+.
         card(
             "C144",
