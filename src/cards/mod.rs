@@ -4361,9 +4361,7 @@ impl CardSet {
                         | CardEffect::AfterRoomBuildPlaceOnRoundSpaces { amount, .. }
                         | CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { amount, .. }
                         | CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { amount, .. } => *amount,
-                        CardEffect::AfterWorkerSpaceBakeBread { .. }
-                        | CardEffect::AfterWorkerSpacePlayOccupation { .. } => 1,
-                        CardEffect::HarvestFeedingGain { amount, .. } => *amount,
+                        CardEffect::AfterWorkerSpacePlayOccupation { .. } => 1,
                         CardEffect::HarvestFeedingOptionalExchange { options, .. } => options
                             .iter()
                             .map(|option| {

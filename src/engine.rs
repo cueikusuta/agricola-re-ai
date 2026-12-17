@@ -6712,7 +6712,6 @@ impl Game {
             player: &mut self.public.players[player_id],
             id: card_id,
             kind: crate::cards::CardKind::Occupation,
-            round: self.public.round,
             extra_food: food_cost,
             substitution_plan: None,
         })?;
