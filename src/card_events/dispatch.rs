@@ -617,6 +617,15 @@ pub fn dispatch_play_with_accumulations_and_space(
 ) -> Result<(), String> {
     // Clone players for all_players parameter to avoid borrow checker issues
     let all_players = players.to_vec();
+    // Some on-play effects (B003/A003) immediately play an occupation from the
+    // actor's hand without recursively entering dispatch_play. Snapshot the
+    // played zone so the cross-player E144 event can be emitted for those cards
+    // once this dispatch releases its single-player mutable borrow.
+    let played_before_dispatch = players[player]
+        .played_cards
+        .iter()
+        .cloned()
+        .collect::<std::collections::BTreeSet<_>>();
     // B109 Paper Maker: whenever an occupation is played while B109 is already
     // in play, offer paying 1 wood to gain 1 food per occupation already in play.
     if pending.is_none()
@@ -1143,6 +1152,39 @@ pub fn dispatch_play_with_accumulations_and_space(
                 num_players,
             )?;
         }
+    }
+
+    // E144 is a cross-player event, not an owner-only effect in the play
+    // phase scan. The card has already moved to its post-play zone and every
+    // earlier play trigger has resolved before this scan runs.
+    let nested_played_cards = players[player]
+        .played_cards
+        .iter()
+        .filter(|id| id.as_str() != new_card_id && !played_before_dispatch.contains(*id))
+        .cloned()
+        .collect::<Vec<_>>();
+    super::dispatch_wares_salesman_after_card_play(
+        card_set,
+        new_card_id,
+        players,
+        event_budget,
+        card_uses,
+        card_use_limits,
+        pending,
+    )?;
+    // B003/A003's deterministic in-hand occupation play is a second
+    // CardPlayed event nested inside the outer play. E144 must see each such
+    // event too; dispatch them in the same order the new cards entered play.
+    for nested_card_id in &nested_played_cards {
+        super::dispatch_wares_salesman_after_card_play(
+            card_set,
+            nested_card_id,
+            players,
+            event_budget,
+            card_uses,
+            card_use_limits,
+            pending,
+        )?;
     }
     Ok(())
 }
@@ -1809,10 +1851,92 @@ pub fn dispatch_start_round_with_accumulations(
     let all_players = players.to_vec();
     // Get actor (start player) ID before the loop to avoid borrow checker issues
     let actor = all_players[0].id;
-    for (player, p_ref) in players.iter_mut().enumerate() {
+    for player in 0..players.len() {
+        let improvements_before = players[player].improvements.len();
+
+        let trigger = PhaseTriggerData {
+            space: None,
+            improvement: None,
+            baked: false,
+            previous_player: None,
+            used_spaces: used_spaces.clone(),
+            site: EventKind::RoundStart,
+            event_kind: EventKind::RoundStart,
+            revealed_round_cards: revealed_round_cards.to_vec(),
+            c066_take_food_instead: false,
+            sow_detail: None,
+            worker_gain: None,
+            all_accumulated_animals_accommodated: false,
+        };
+
+        {
+            let mut ctx = DispatchContext {
+                card_set,
+                player: &mut players[player],
+                card_accumulations,
+                cards,
+                improvement_market,
+                delayed_well,
+                round,
+                start_player: actor,
+                used_spaces,
+                accumulations: Some(accumulations),
+                well_food_schedule: None,
+                animal_accumulations: None,
+                event_budget,
+                card_uses,
+                card_uses_game,
+                card_use_limits,
+                pending,
+                actor,
+                card_owner: player,
+                beneficiary: player,
+                pause_permitted: false,
+                previous_accumulations: None,
+                previous_animal_accumulations: None,
+                worker_ordinal: 0,
+            };
+
+            resolve_phase(
+                &mut ctx,
+                player,
+                TriggerPhase::After,
+                &trigger,
+                &all_players,
+                false, // start-round: not post-work chain
+            )?;
+        }
+
+        // E027 can build a major improvement as a round-start card effect,
+        // outside the normal clay-construction post-work dispatcher. Treat
+        // each improvement added during this player's round-start resolution
+        // as a build event so E144 still sees it.
+        let built_improvements = players[player]
+            .improvements
+            .iter()
+            .skip(improvements_before)
+            .copied()
+            .collect::<Vec<_>>();
+        for improvement in built_improvements {
+            super::dispatch_wares_salesman_after_major_build(
+                card_set,
+                player,
+                Some(improvement),
+                players,
+                event_budget,
+                card_uses,
+                card_use_limits,
+                pending,
+            )?;
+        }
+
+        // Then the interrupt phase for this player. A pause here returns
+        // immediately (mid-start-round); the round-start path stays typed:
+        // the caller records the error rather than committing a partial
+        // start_round, per Issue #268 scope (post-work chain only).
         let mut ctx = DispatchContext {
             card_set,
-            player: p_ref,
+            player: &mut players[player],
             card_accumulations,
             cards,
             improvement_market,
@@ -1836,7 +1960,6 @@ pub fn dispatch_start_round_with_accumulations(
             previous_animal_accumulations: None,
             worker_ordinal: 0,
         };
-
         let trigger = PhaseTriggerData {
             space: None,
             improvement: None,
@@ -1852,18 +1975,6 @@ pub fn dispatch_start_round_with_accumulations(
             all_accumulated_animals_accommodated: false,
         };
 
-        resolve_phase(
-            &mut ctx,
-            player,
-            TriggerPhase::After,
-            &trigger,
-            &all_players,
-            false, // start-round: not post-work chain
-        )?;
-        // Then the interrupt phase for this player. A pause here returns
-        // immediately (mid-start-round); the round-start path stays typed:
-        // the caller records the error rather than committing a partial
-        // start_round, per Issue #268 scope (post-work chain only).
         if let Transition::Paused(p) = resolve_phase(
             &mut ctx,
             player,
@@ -2131,31 +2242,84 @@ pub fn dispatch_after_clay_construction_with_accumulations(
     };
 
     // After phase first: a ChooseTriggerOrder pause (Issue #270) must reach
-    // the engine — propagate instead of discarding.
-    if let Transition::Paused(p) = resolve_phase(
+    // the engine — propagate instead of discarding. E144 is deferred behind
+    // this existing choice so its owner can choose a material afterward.
+    let after_transition = resolve_phase(
         &mut ctx,
         player,
         TriggerPhase::After,
         &trigger,
         &all_players,
         allow_choose_trigger_order_pause,
-    )? {
-        return Ok(Transition::Paused(p));
+    )?;
+    if let Transition::Paused(paused) = after_transition {
+        // `resolve_phase` can return a ChooseTriggerOrder decision without
+        // placing it in the context's pending slot. Install that exact pause
+        // before deferring E144 behind it.
+        *pending = Some(*paused);
+        super::dispatch_wares_salesman_after_major_build(
+            card_set,
+            player,
+            improvement,
+            players,
+            event_budget,
+            card_uses,
+            card_use_limits,
+            pending,
+        )?;
+        return Ok(Transition::Paused(Box::new(
+            pending
+                .clone()
+                .ok_or("After phase paused without a pending decision")?,
+        )));
     }
     // Interrupts pause the chain after the passive phase has resolved
     // (2016 Lookout p.8: the active player resolves their effects in the
     // order they choose; a choice-requiring effect stops the chain).
-    if let Transition::Paused(p) = resolve_phase(
+    let interrupt_transition = resolve_phase(
         &mut ctx,
         player,
         TriggerPhase::Interrupt,
         &trigger,
         &all_players,
         allow_choose_trigger_order_pause,
-    )? {
-        return Ok(Transition::Paused(p));
+    )?;
+    if let Transition::Paused(paused) = interrupt_transition {
+        // Preserve the interrupt decision exactly as returned before adding
+        // E144's deferred material choice to its serialized context.
+        *pending = Some(*paused);
+        super::dispatch_wares_salesman_after_major_build(
+            card_set,
+            player,
+            improvement,
+            players,
+            event_budget,
+            card_uses,
+            card_use_limits,
+            pending,
+        )?;
+        return Ok(Transition::Paused(Box::new(
+            pending
+                .clone()
+                .ok_or("Interrupt phase paused without a pending decision")?,
+        )));
     }
-    Ok(Transition::Completed)
+
+    super::dispatch_wares_salesman_after_major_build(
+        card_set,
+        player,
+        improvement,
+        players,
+        event_budget,
+        card_uses,
+        card_use_limits,
+        pending,
+    )?;
+    if let Some(pending) = pending.clone() {
+        Ok(Transition::Paused(Box::new(pending)))
+    } else {
+        Ok(Transition::Completed)
+    }
 }
 
 // Dispatch HarvestField phase during harvest.

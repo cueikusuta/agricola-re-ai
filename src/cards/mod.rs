@@ -1973,6 +1973,14 @@ pub enum CardEffect {
     HarvestFieldBonusExchange {
         rule: crate::bonus_scoring_ops::HarvestBonusExchangeRule,
     },
+    /// E144 セールスマン (Wares Salesman): after any player plays or builds
+    /// a card that can convert a building material into food, the owner gains
+    /// one matching material and one reed. If the triggering card converts
+    /// multiple building-material types, the owner chooses one; the dedicated
+    /// play/build dispatcher resolves that choice so other players' cards can
+    /// trigger it too. Appended at the enum tail so pre-existing variants keep
+    /// their saved representations.
+    AfterAnyPlayerCardPlayedGainWares,
     /// E089 厩大工 (Stallwright): after playing an occupation (including this
     /// card itself), if the owner's total played occupation count is in
     /// `counts` (printed: 2, 3, 5, 7), build 1 stable at `wood_cost` wood
@@ -2076,189 +2084,7 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
         rounds: u8,
-    },
-    /// Records the real play round; the final harvest stage offers the exchange.
-    HarvestFinalBonusExchange {
-        rule: crate::bonus_scoring_ops::HarvestBonusExchangeRule,
-    },
-    /// Non-cumulative on-play animal-count tiers for a single species.
-    OnPlayGainByAnimalTiers {
-        animal: Animal,
-        good: Good,
-        tiers: Vec<(u8, u32)>,
-    },
-    /// A077: resolve the owner’s immediate Pig Market gain before actor choices can pause.
-    AfterAnyWorkerPigMarketGain {
-        good: Good,
-        amount: u32,
-    },
-    /// E050 野草: one payment per crop kind, including a sow without a
-    /// worker space. A distinct effect keeps old saves' outcomes reproducible.
-    AfterSowGainPerDistinctCropIncludingGrants {
-        amount: u32,
-    },
-    /// E147 家畜追い立て人 (Livestock Driver): at the start of each harvest,
-    /// gain 1 sheep / 1 wild boar / 1 cattle for 1 / 2 / 3+ fenced stables
-    /// respectively (non-cumulative).
-    HarvestStartGainAnimalByFencedStables,
-    /// B067 手押し台車 (Handcart): before each Bake Bread action, gain `amount`
-    /// of `good` per own family member currently on an accumulation space.
-    BeforeBakeBreadGainPerAccumulationWorker {
-        good: Good,
-        amount: u32,
-    },
-    /// B052 成育農場 (Growing Farm): on play, gain good equal to the current round.
-    OnPlayGainAmountEqualRound {
-        good: Good,
-    },
-    /// C038 キリスト教 (Christianity): on play, each other player gains amount of good.
-    OnPlayGainEachOtherPlayer {
-        good: Good,
-        amount: u32,
-    },
-    /// After building 1 or more fences in a single action (`trigger: after_fence_build`),
-    /// the owner may optionally pay `wood_amount` wood and `fence_amount` fence(s)
-    /// from their 15-fence supply to gain `food_amount` food and `points` bonus points.
-    AfterFenceBuildExchange {
-        wood_amount: u32,
-        fence_amount: u32,
-        food_amount: u32,
-        points: i32,
-    },
-    /// E066 穀物小屋 (Barn Shed): each time ANOTHER player (or the owner in
-    /// solo 1-player mode) uses `space`, the card owner gains `amount` of `good`.
-    AfterOtherPlayerWorkerGain {
-        space: Space,
-        good: Good,
-        amount: u32,
-    },
-    /// Award the first matching tier using the board before worker placement.
-    /// The inspected accumulation may be on a different space.
-    AfterWorkerGainByOtherAccumulation {
-        tiers: Vec<crate::vocab_ext_ops::AccumulationThresholdRule>,
-    },
-    /// Any seat newly occupies Grove or Forest while the other of the
-    /// two woodland accumulation spaces is already occupied.
-    AfterAnyWorkerWoodlandPairGain {
-        good: Good,
-        amount: u32,
-    },
-    /// At the end of work, only the card owner's completed placements
-    /// in the given spaces qualify. A space used by a different seat does not.
-    EndOfWorkPhaseGainIfOwnerUsedSpaces {
-        spaces: Vec<Space>,
-        good: Good,
-        amount: u32,
-    },
-    /// The next time another seat gains a fifth person, once per game.
-    AfterOtherPlayerFifthPersonGain {
-        good: Good,
-        amount: u32,
-    },
-    /// C082 General Store: after using `space`, optionally pay `give_amount`
-    /// of `give` to gain every `(good, amount)` in `gains`.
-    AfterWorkerOptionalMultiExchange {
-        space: Space,
-        give: Good,
-        give_amount: u32,
-        gains: Vec<(Good, u32)>,
-    },
-    /// A138 Harpooner: after using `space`, optionally pay `give_amount` of
-    /// `give` to gain `food_per_person` food per family member plus
-    /// `bonus_amount` of `bonus_good`.
-    AfterWorkerOptionalPayForFoodPerPersonAndGood {
-        space: Space,
-        give: Good,
-        give_amount: u32,
-        food_per_person: u32,
-        bonus_good: Good,
-        bonus_amount: u32,
-    },
-    /// B109 Paper Maker: whenever you play another occupation, optionally pay
-    /// `give_amount` of `give` to gain `food_per_occupation` food per
-    /// occupation already in play.
-    AfterOccupationPlayOptionalPayForFoodPerOccupation {
-        give: Good,
-        give_amount: u32,
-        food_per_occupation: u32,
-    },
-    /// A095 釣り師 (Angler): after the owner uses `space` (printed: the Fishing
-    /// accumulation space), if that space held AT MOST `max_food` food in its
-    /// PRE-placement snapshot (printed: 食料2以下しかない — the accumulation is
-    /// judged before the action collects it, spec `snapshot: before_event`),
-    /// grant one "Major or Minor Improvement" action: either buy a market
-    /// major improvement or play a minor improvement from hand. A missing
-    /// pre-placement snapshot fails closed (grants nothing) rather than
-    /// guessing a zero. See `docs/bga-card-effect-vocabulary.md`'s
-    /// `accumulation_at_most` row and `grant_action` row
-    /// (`major_or_minor_improvement`). Appended at the enum tail so existing
-    /// serde variants, saved-game bytes and `CardSet::content_hash` stay
-    /// byte-identical.
-    AfterWorkerAccumulationAtMostGrantImprovementAction {
-        space: Space,
-        max_food: u32,
-    },
-    OnPlayGainIfPlayerCount {
-        players: u8,
-        good: Good,
-        amount: u32,
-    },
-    AfterOtherPlayerRenovationGain {
-        good: Good,
-        amount: u32,
-    },
-    /// C158: receive food before placement if enough timber is on the action board.
-    BeforeWorkerGainIfAccumulatedWood {
-        minimum: u32,
-        food: u32,
-    },
-    /// Each listed good is charged once per family member, including newborns.
-    PlayCostPerFamilyMember {
-        goods: Vec<(Good, u32)>,
-    },
-    /// Schedule deliveries when played by a player already in a non-wood house.
-    OnPlayScheduleNonWoodHouse {
-        good: Good,
-        amount: u32,
-        rounds: u8,
-    },
-    /// Once per construction action that adds one or more wooden rooms, by any seat.
-    AfterAnyWoodRoomBuildGain {
-        good: Good,
-        amount: u32,
-    },
-    /// After this owner completes a major improvement, including exchanges.
-    AfterImprovementGainAnimalIfMajor {
-        animal: Animal,
-        amount: u32,
-    },
-    /// A printed after-work payout containing several goods is one effect.
-    AfterWorkerGainBundle {
-        spaces: Vec<Space>,
-        goods: Vec<(Good, u32)>,
-    },
-    /// On a completed Bake Bread action, gain food if the owner keeps this animal.
-    AfterBakeBreadGainIfAnimal {
-        animal: Animal,
-        amount: u32,
-    },
-    /// Food and points for each room the owner builds in this material.
-    AfterRoomBuildPerRoomFoodPoints {
-        house: House,
-        food: u32,
-        points: u32,
-    },
-    /// Optional purchase of this one livestock species after using this space.
-    AfterWorkerOptionalBuySpecificAnimal {
-        space: Space,
-        animal: Animal,
-        food_cost: u32,
-    },
-    /// B094: wood before the Fencing space, then optionally keep this turn.
-    StockProtectorFencing {
-        wood: u32,
-    },
-}
+    },}
 
 /// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
 /// owner plays their Nth occupation of the game.
@@ -3094,6 +2920,10 @@ impl CardEffect {
             CardEffect::StableFertilizerExtraHarvest => "stable_fertilizer_extra_harvest",
             CardEffect::SowYieldDelta { .. } => "sow_yield_delta",
             CardEffect::HarvestFieldBonusExchange { .. } => "harvest_field_bonus_exchange",
+<<<<<<< HEAD
+            CardEffect::AfterAnyPlayerCardPlayedGainWares => {
+                "after_any_player_card_played_gain_wares"
+=======
             CardEffect::EndScoringGainVegetablesByCardSets => {
                 "end_scoring_gain_vegetables_by_card_sets"
             }
@@ -3131,6 +2961,7 @@ impl CardEffect {
             }
             CardEffect::OnPlayPlaceFoodOnChosenFutureRound => {
                 "on_play_place_food_on_chosen_future_round"
+>>>>>>> origin/main
             }
         }
     }
@@ -4157,7 +3988,8 @@ impl CardSet {
                         }
                         | CardEffect::AnimalHolding { .. }
                         | CardEffect::HarvestStartBuyAnimalPerPasture { .. }
-                        | CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse { .. } => 1,
+                        | CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse { .. }
+                        | CardEffect::AfterAnyPlayerCardPlayedGainWares => 1,
                         // t_128d1f02 action-space trigger chapter: every row of
                         // every tier grants a single unit of a good (or one
                         // animal), so the per-effect ceiling is 1.

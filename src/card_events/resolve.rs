@@ -82,6 +82,11 @@ pub(super) fn resolve_effect(
         // scan for improvements owns it.
         CardEffect::AfterImprovementPlayedGain { .. } => EffectResult::Resolved,
         CardEffect::AfterOccupationGain { .. } => EffectResult::Resolved,
+        // E144 Wares Salesman: never fires via the generic phase scan; the
+        // dedicated any-player play/build dispatcher in the parent module
+        // owns it (it must also fire for other players' plays).
+        CardEffect::AfterAnyPlayerCardPlayedGainWares => EffectResult::Resolved,
+        // E089 厩大工 (Stallwright): fired only from dispatch_play's occupation scan.
         CardEffect::AfterOccupationBuildStableAtCounts { .. } => EffectResult::Resolved,
         // B049 天秤: never fires via the generic phase scan;
         // dispatch_play's two after-play scans own it.

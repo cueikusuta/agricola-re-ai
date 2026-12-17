@@ -532,7 +532,10 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterOccupationGainPerFoodCost { .. } => {
                     EventKind::CardPlayed
                 }
-                crate::cards::CardEffect::AfterOccupationGain { .. } => EventKind::CardPlayed,
+                crate::cards::CardEffect::AfterOccupationGain { .. }
+                | crate::cards::CardEffect::AfterAnyPlayerCardPlayedGainWares => {
+                    EventKind::CardPlayed
+                }
                 crate::cards::CardEffect::AfterOccupationBuildStableAtCounts { .. } => {
                     EventKind::CardPlayed
                 }
@@ -1122,8 +1125,9 @@ impl CardRegistryBuilder {
                         }
                         // B016 builds a stable instead of granting goods; the
                         // resource-amount sanity check reports the neutral unit.
-                        crate::cards::CardEffect::AfterRenovationBuildStable { .. }
-                        | crate::cards::CardEffect::HarvestStartGainAnimalByFencedStables => 1,
+                        crate::cards::CardEffect::AfterRenovationBuildStable { .. } => 1,
+                        crate::cards::CardEffect::AfterAnyPlayerCardPlayedGainWares => 1,
+                        crate::cards::CardEffect::HarvestStartGainAnimalByFencedStables => 1,
                         crate::cards::CardEffect::BeforeBakeGainPerAccumulationWorker {
                             amount,
                             ..
@@ -1132,9 +1136,10 @@ impl CardRegistryBuilder {
                             gain_amount,
                             ..
                         } => *gain_amount,
+                        // C084: `grain` is a payment, not a grant.
+                        crate::cards::CardEffect::SpecialBreed { .. } => 1,
                         // C084 / B053 / D064: non-harvest round-end effects.
-                        crate::cards::CardEffect::SpecialBreed { .. }
-                        | crate::cards::CardEffect::NonHarvestRoundEndChooseExchange { .. }
+                        crate::cards::CardEffect::NonHarvestRoundEndChooseExchange { .. }
                         | crate::cards::CardEffect::NonHarvestRoundEndBakeBread => 1,
                         // B134: the food amount bounds the resource gain; the
                         // bonus points are not a supply resource.

@@ -313,6 +313,11 @@ pub(super) fn effect_condition_holds(
         // C068 書棚 fires only from dispatch_play's dedicated after-play
         // scan, never from the generic phase scan.
         CardEffect::AfterOccupationGain { .. } => false,
+        // E144 Wares Salesman fires only from its dedicated any-player
+        // play/build dispatcher, never from the generic phase scan.
+        CardEffect::AfterAnyPlayerCardPlayedGainWares => false,
+        // E089 厩大工: fired only from dispatch_play's occupation scan, never from
+        // the generic phase scan.
         CardEffect::AfterOccupationBuildStableAtCounts { .. } => false,
         // B049 天秤 fires only from dispatch_play's two dedicated after-play
         // scans (the occupation scan and the improvement scan), never from

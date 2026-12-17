@@ -80,6 +80,14 @@ pub enum Good {
     Vegetable,
 }
 
+impl Good {
+    /// Whether this good is one of the four building materials
+    /// (wood, clay, reed, stone) — the E144 Wares Salesman trigger set.
+    pub fn is_building_material(self) -> bool {
+        matches!(self, Good::Wood | Good::Clay | Good::Reed | Good::Stone)
+    }
+}
+
 /// Decode a `Good` from the `{:?}` (Debug) name card payloads carry, such
 /// as the A118 exchange context written by the dispatcher. Unknown names
 /// are a hard error so a mismatch can never silently drop a payment
@@ -3839,6 +3847,58 @@ impl Game {
         self.pending.as_mut()
     }
 
+    /// Build the next serialized queued decision without stamping it. The
+    /// caller stages it only after the active resolution (which can itself
+    /// trigger another card-play decision) has completed.
+    fn build_deferred_pending(
+        &self,
+        deferred: &[crate::pending::DeferredDecision],
+        continuation: crate::pending::Continuation,
+    ) -> Result<Option<PendingDecision>, String> {
+        let Some(first) = deferred.first() else {
+            return Ok(None);
+        };
+        let mut context = first.context.clone();
+        crate::pending::set_deferred_decisions(&mut context, &deferred[1..])?;
+        let mut pending =
+            PendingDecision::new(0, first.player, first.kind.clone(), String::new(), context);
+        pending.continuation = continuation;
+        Ok(Some(pending))
+    }
+
+    /// Stage a decision created while resolving the active choice, or promote
+    /// the first queued choice if no nested decision was raised. Nested
+    /// choices are first because their event was resolved before the original
+    /// chain can continue; previously queued choices are appended behind them.
+    fn stage_followup_pending(
+        &mut self,
+        deferred: &[crate::pending::DeferredDecision],
+        continuation: crate::pending::Continuation,
+    ) -> Result<Option<PendingDecision>, String> {
+        let mut next = if let Some(mut generated) = self.pending.take() {
+            for queued in deferred {
+                crate::pending::append_deferred_decision(&mut generated, queued.clone())?;
+            }
+            Some(generated)
+        } else {
+            self.build_deferred_pending(deferred, continuation.clone())?
+        };
+
+        if let Some(pending) = next.as_mut() {
+            pending.id = self.next_decision_id;
+            self.next_decision_id = self
+                .next_decision_id
+                .checked_add(1)
+                .ok_or("decision id overflow")?;
+            pending.state_hash_before = self.state_hash();
+            pending.continuation = continuation;
+            self.pending = Some((*pending).clone());
+        } else {
+            self.pending = None;
+        }
+        Ok(next)
+    }
+
     /// Resolve the pending decision.
     /// The state_hash_before must match the current game state hash,
     /// otherwise returns Err (prevents replay attacks on suspended games).
@@ -3872,13 +3932,15 @@ impl Game {
                     .into(),
             );
         }
+        let deferred = crate::pending::deferred_decisions(&pending.context)?;
         // Field rewards can touch other seats. Keep standalone decisions as
         // atomic as the normal resume path, including any invalid payment.
         let previous = self.clone();
         let pending = self.pending.take().expect("checked above");
         let result = self
             .apply_pending_with_field_gains(&pending, &decision, &previous)
-            .and_then(|()| self.record_pending_resolution(&pending, &decision, false, None));
+            .and_then(|()| self.stage_followup_pending(&deferred, pending.continuation.clone()))
+            .and_then(|_| self.record_pending_resolution(&pending, &decision, false, None));
         if result.is_err() {
             *self = previous;
         }
@@ -4052,6 +4114,7 @@ impl Game {
                 ));
             }
         }
+        let deferred = crate::pending::deferred_decisions(&pending.context)?;
         // P1-2 FIX: Atomicity - snapshot the ENTIRE game (including the still-
         // stored pending decision) before any fallible operation, so any Err
         // in the resume chain restores pending, state, and log completely.
@@ -4093,6 +4156,10 @@ impl Game {
                 return Err(error);
             }
         };
+        let has_ordered_child = self
+            .pending
+            .as_ref()
+            .is_some_and(|d| d.context.get("ordered_effects").is_some());
         let transition = match continuation {
             crate::pending::Continuation::None => Transition::Completed,
             crate::pending::Continuation::RoundBoundary(cont) => {
@@ -4202,13 +4269,154 @@ impl Game {
                             && matches!(&resolution, PendingResolution::Custom { payload } if payload["confirmed"] == true),
                     ) {
                         Err(err) => {
-                            // Restore all state on error
                             *self = state_snapshot;
                             return Err(err);
                         }
                         Ok(t) => t,
                     }
                 }
+            }
+        };                Err(err) => {
+                    *self = state_snapshot;
+                    return Err(err);
+                }
+                Ok(t) => t,
+            },
+            crate::pending::Continuation::PostWork {
+                player,
+                resume,
+                completion,
+            } => {
+                // The `work` event for the paused action was already recorded at
+                // pause time (with `after` = the paused hash), so only the
+                // resolution event is appended here; it spans the whole resume.
+                // A second pause during the resume returns Ok(Transition::Paused)
+                // (commit_second_pause), which must propagate unchanged.
+                if let Some(child) = self
+                    .pending
+                    .as_ref()
+                    .filter(|decision| decision.context.get("ordered_effects").is_some())
+                {
+                    // Only a decision from this chosen group suspends the
+                    // original work step. Record that resolution below.
+                    Transition::Paused(Box::new(child.clone()))
+                } else {
+                    let mut completion = *completion;
+                    if matches!(&resolution,
+                        PendingResolution::SiteManagerPurchase { baking, .. } if !baking.is_empty())
+                    {
+                        completion.site_manager_baked = true;
+                    }
+                    match self.resume_post_work(
+                        player,
+                        resume,
+                        completion,
+                        matches!(room_source, RoomEventSource::GrainSequenceBeforeHarvest),
+                        pending.is_stock_protector_offer()
+                            && matches!(&resolution, PendingResolution::Custom { payload } if payload["confirmed"] == true),
+                    ) {
+                        Err(err) => {
+                            *self = state_snapshot;
+                            return Err(err);
+                        }
+                        Ok(t) => t,
+                    }
+                }
+            }
+            crate::pending::Continuation::BeforeWork {
+                player,
+                next_card_index,
+                completion,
+            } => match self.resume_before_work(player, next_card_index, *completion) {
+                Err(err) => {
+                    *self = state_snapshot;
+                    return Err(err);
+                }
+                Ok(t) => t,
+            },
+                        Err(err) => {
+                            *self = state_snapshot;
+                            return Err(err);
+                        }
+                        Ok(t) => t,
+                    }
+                }
+<<<<<<< HEAD
+                crate::pending::Continuation::HarvestWindow(cont) => {
+                    let result = if matches!(
+                        resolution,
+                        PendingResolution::HarvestBonusAndRefreshPlans { .. }
+                    ) {
+                        self.begin_harvest_replan(pending.player, *cont)
+                    } else {
+                        self.resume_harvest_window(*cont)
+                    };
+                    match result {
+                        Err(err) => {
+                            *self = state_snapshot;
+                            return Err(err);
+                        }
+                        Ok(t) => t,
+                    }
+                }
+                crate::pending::Continuation::HarvestReplan(state) => {
+                    match self.continue_harvest_replan(pending.player, *state, &resolution) {
+                        Err(err) => {
+                            *self = state_snapshot;
+                            return Err(err);
+                        }
+                        Ok(t) => t,
+                    }
+                }
+                crate::pending::Continuation::RoundSpace => match self.queue_due_round_space() {
+                    Ok(t) => t,
+                    Err(err) => {
+                        *self = state_snapshot;
+                        return Err(err);
+                    }
+                },
+                crate::pending::Continuation::PostWork {
+                    player,
+                    resume,
+                    completion,
+                } => {
+                    // The `work` event for the paused action was already recorded at
+                    // pause time (with `after` = the paused hash), so only the
+                    // resolution event is appended here; it spans the whole resume.
+                    // A second pause during the resume returns Ok(Transition::Paused)
+                    // (commit_second_pause), which must propagate unchanged.
+                    if let Some(child) = self
+                        .pending
+                        .as_ref()
+                        .filter(|decision| decision.context.get("ordered_effects").is_some())
+                    {
+                        // Only a decision from this chosen group suspends the
+                        // original work step. Record that resolution below.
+                        Transition::Paused(Box::new(child.clone()))
+                    } else {
+                        match self.resume_post_work(player, resume, *completion) {
+                            Err(err) => {
+                                // Restore all state on error
+                                *self = state_snapshot;
+                                return Err(err);
+                            }
+                            Ok(t) => t,
+                        }
+                    }
+                }
+                crate::pending::Continuation::BeforeWork {
+                    player,
+                    next_card_index,
+                    completion,
+                } => match self.resume_before_work(player, next_card_index, *completion) {
+                    Err(err) => {
+                        *self = state_snapshot;
+                        return Err(err);
+                    }
+                    Ok(t) => t,
+                },
+=======
+>>>>>>> origin/main
             }
         };
         // The resolution event spans the whole resume, so it is logged last:
@@ -5402,12 +5610,27 @@ impl Game {
             ),
             (PendingKind::ChooseGain { .. }, PendingResolution::ChooseGain { chosen }) => {
                 let player = &mut self.public.players[pending.player];
-                let next = player
-                    .supply
+                // E144's printed reed follows the chosen building material;
+                // validate it atomically before either supply entry changes.
+                let e144_reed_bonus = pending
+                    .context
+                    .get("e144_wares_salesman")
+                    .and_then(serde_json::Value::as_bool)
+                    .unwrap_or(false);
+                if e144_reed_bonus && (chosen.amount != 1 || !chosen.good.is_building_material()) {
+                    return Err("invalid Wares Salesman material choice".into());
+                }
+                let mut supply = player.supply.clone();
+                let next = supply
                     .get(chosen.good)
                     .checked_add(chosen.amount)
                     .ok_or("resource overflow")?;
-                player.supply.set(chosen.good, next);
+                supply.set(chosen.good, next);
+                if e144_reed_bonus {
+                    let reed = supply.reed.checked_add(1).ok_or("resource overflow")?;
+                    supply.reed = reed;
+                }
+                player.supply = supply;
                 Ok(())
             }
             (PendingKind::ChoosePayment { .. }, PendingResolution::ChoosePayment { chosen }) => {
@@ -6091,6 +6314,34 @@ impl Game {
                         .map_err(|e| e.to_string())
                     }
                 }
+<<<<<<< HEAD
+                let improvement = self
+                    .public
+                    .improvement_market
+                    .get(imp_option.index)
+                    .copied()
+                    .ok_or_else(|| "improvement unavailable".to_string())?;
+                if improvement.id() != imp_option.improvement_id {
+                    return Err("improvement market changed".into());
+                }
+                self.buy_major_improvement_from_pending(pending.player, improvement)?;
+                // Buying a major improvement is also an E144 build event
+                // (Joinery/Pottery/Basketry convert a building material to
+                // food). The dedicated dispatcher queues the owner's choice
+                // behind this decision if one is already pending.
+                crate::card_events::dispatch_wares_salesman_after_major_build(
+                    &self.card_set,
+                    pending.player,
+                    Some(improvement),
+                    &mut self.public.players,
+                    &mut self.event_budget,
+                    &mut self.public.card_uses,
+                    &self.card_use_limits,
+                    &mut self.pending,
+                )?;
+                Ok(())
+=======
+>>>>>>> origin/main
             }
             (
                 PendingKind::SiteManagerPurchase { options },

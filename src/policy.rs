@@ -1030,9 +1030,13 @@ fn card_priority(
                                                                 }
                                 // C068 書棚: fixed gain per occupation played; similar heuristic to
                                 // PerFoodCost but without food-cost scaling.
-                                | CardEffect::AfterOccupationGain { good, amount, .. } => {
+                                CardEffect::AfterOccupationGain { good, amount, .. } => {
                                     card_good_value(*good) * i64::from(*amount) * horizon
                                 }
+                                // E144 triggers on qualifying card plays and major
+                                // improvements by any player; estimate a few
+                                // material-plus-reed rewards over the horizon.
+                                CardEffect::AfterAnyPlayerCardPlayedGainWares => horizon * 3,
                                 // E089 厩大工: free stable at 2nd/3rd/5th/7th occupation.
                                 CardEffect::AfterOccupationBuildStableAtCounts { counts, .. } => {
                                     i64::try_from(counts.len()).unwrap_or(1) * 18

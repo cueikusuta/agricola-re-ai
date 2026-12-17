@@ -823,18 +823,6 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // E144 セールスマン (Wares Salesman): whenever any player plays/builds a
-        // card or Major Improvement that converts a building resource to food,
-        // gain 1 of that building resource and 1 Reed.
-        CardDefinition {
-            use_limit: None,
-            id: "E144".into(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![CardEffect::OnAnyPlayerBuildingResourceConverterPlayed],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
         // E114 物置小屋作り (Shed Builder): occupation, 0 VP.
         CardDefinition {
             use_limit: None,
@@ -851,6 +839,18 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
                 ],
                 animal_rewards: vec![],
             }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E144 セールスマン (Wares Salesman): no cost or prerequisites,
+        // 0 printed points. A dedicated any-player dispatcher handles its
+        // after-play/build trigger and optional building-material choice.
+        CardDefinition {
+            use_limit: None,
+            id: "E144".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterAnyPlayerCardPlayedGainWares],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // E017 Skimmer Plow: choose two consecutive field placements instead

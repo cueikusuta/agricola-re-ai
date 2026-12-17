@@ -109,11 +109,21 @@
     "status": "bga_checked",
     "unresolved_fields": [],
     "test_case_ids": [
-      "E144-play"
+      "E144-play",
+      "E144-self-play",
+      "E144-nested-occupation-play",
+      "E144-other-player-multi-material",
+      "E144-conditional-converter",
+      "E144-mixed-reward",
+      "E144-major-improvement",
+      "E144-card-effect-major-build",
+      "E144-no-converter",
+      "E144-multiple-owners-queue",
+      "E144-pending-postwork-resume"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-12-08",
-    "implementation_status": "not_started",
-    "notes": "Resolved all semantics from Compendium v4.1, BGA card wiki (?p=2609, 27-card qualifying list and single-choice rule for multi-resource converters), and BGA bug #168281 (Not a bug, Jul 2026 developer confirmation on E054 Contraband). Other-player-triggered effects are treated as AI-executable."
+    "checked_on": "2026-12-09",
+    "implementation_status": "implemented",
+    "notes": "Resolved all semantics from Compendium v4.1, BGA card wiki (?p=2609, 27-card qualifying list and single-choice rule for multi-resource converters), and BGA bug #168281 (Not a bug, Jul 2026 developer confirmation on E054 Contraband). Other-player-triggered effects are treated as AI-executable. Implemented per PR #859: the engine fires for the verified building-material-to-food converters (explicit audited list with a structural typed-exchange scan for future definitions); C054 Market Stall (grain plus fence to food) is excluded because fences are not building materials, despite a legacy model approximation that represents a fence as wood."
   }
 }
