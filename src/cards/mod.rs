@@ -3136,6 +3136,9 @@ pub enum PassiveRule {
         good: Good,
         amount: u32,
     },
+    /// B034 特別な餌 (Special Food): first time all livestock gained from an accumulation space
+    /// are accommodated on the farm, gain bonus points equal to the number of those animals.
+    SpecialFoodFirstAccumulationLivestock,
     /// D127 稼ぎ頭 (Hardworking Man): owner-only personal action space usable when every other
     /// player has strictly more rooms; grants Day Laborer (+2 food, no Day Laborer combos),
     /// optional Build Room, and optional Major Improvement.
@@ -6003,7 +6006,8 @@ pub(crate) fn apply_on_play_effects_at_round(
                 | PassiveRule::BeforeImprovementCostGain { .. }
                 | PassiveRule::ForbidOccupationPlay
                 | PassiveRule::ConstructionReedForWood
-                | PassiveRule::HardworkingManPersonalSpace => {}
+                | PassiveRule::SpecialFoodFirstAccumulationLivestock => {}
+                PassiveRule::HardworkingManPersonalSpace => {}
                 PassiveRule::FirstRenovationStoneDiscount {
                     min_wooden_rooms,
                     discount,
