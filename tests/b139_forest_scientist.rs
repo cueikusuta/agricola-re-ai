@@ -55,18 +55,26 @@ fn b139_round3_grants_one_food_when_board_wood_is_empty() {
     for space in [Space::Forest, Space::Copse, Space::Grove] {
         game.public.accumulations.remove(&space);
     }
-    let before = game.public.players[0].supply.food;
+    // A fresh game deals 2 food to the start player and 3 food to the
+    // others, so "only the owner is paid" means every non-owner seat keeps
+    // its pre-round-end supply (not zero).
+    let before: Vec<u32> = game
+        .public
+        .players
+        .iter()
+        .map(|player| player.supply.food)
+        .collect();
 
     game.dispatch_round_end().expect("round end");
 
     assert_eq!(
         game.public.players[0].supply.food,
-        before + 1,
+        before[0] + 1,
         "round 3 with an empty wood ledger grants 1 food"
     );
     // Only the owner is paid.
-    for player in &game.public.players[1..] {
-        assert_eq!(player.supply.food, 0, "non-owners gain nothing");
+    for (index, player) in game.public.players.iter().enumerate().skip(1) {
+        assert_eq!(player.supply.food, before[index], "non-owners gain nothing");
     }
 }
 
