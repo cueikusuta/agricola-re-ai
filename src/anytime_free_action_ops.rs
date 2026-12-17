@@ -381,6 +381,46 @@ pub fn apply_retraining_major_swap(
     Ok(())
 }
 
+/// One-shot state tracker for B034 Special Food (特別な餌).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SpecialFoodState {
+    pub triggered: bool,
+}
+
+impl SpecialFoodState {
+    /// Evaluates B034 Special Food (特別な餌) when the owner takes `taken` livestock from an
+    /// accumulation space and accommodates `accommodated_on_farm` of them on their farm.
+    ///
+    /// Fires at most once per game on the first time `taken > 0 && accommodated_on_farm == taken`,
+    /// awarding `taken` bonus points. If any taken animal is not accommodated (e.g. cooked or
+    /// released), the card does not trigger and remains armed for a future turn.
+    pub fn on_accumulation_livestock_taken(
+        &mut self,
+        taken: u32,
+        accommodated_on_farm: u32,
+        bonus_points: &mut i32,
+    ) -> u32 {
+        if self.triggered || taken == 0 || accommodated_on_farm != taken {
+            return 0;
+        }
+        self.triggered = true;
+        *bonus_points = bonus_points.saturating_add(i32::try_from(taken).unwrap_or(i32::MAX));
+        taken
+    }
+}
+
+/// Applies C139 Basketmaker's Wife (籠造りの妻) anytime unlimited conversion:
+/// `units` Reed -> `2 * units` Food.
+pub fn apply_basketmakers_wife_conversion(supply: &mut Supply, units: u32) -> Result<u32, String> {
+    if units == 0 {
+        return Ok(0);
+    }
+    supply.pay(Good::Reed, units)?;
+    let food = units.saturating_mul(2);
+    supply.set(Good::Food, supply.get(Good::Food).saturating_add(food));
+    Ok(food)
+}
+
 /// Validation and payment errors for D127 Hardworking Man (稼ぎ頭) personal action space.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum HardworkingManError {

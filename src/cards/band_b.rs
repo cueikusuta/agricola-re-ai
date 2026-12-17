@@ -1,7 +1,8 @@
 //! B-deck band card definitions.
 use super::{
     AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
-    CardRequirement, CountKind, HarvestFieldRule, PostPlayDestination, ScoreBonusRule,
+    CardRequirement, CountKind, HarvestFieldRule, PostPlayDestination, RenovateCost,
+    ScoreBonusRule,
 };
 use crate::model::{Animal, Good, Space};
 
@@ -200,7 +201,9 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // B006 採石場見学 (Excursion to the Quarry): cost 2 food; prerequisite:
-        // at least 1 occupation played; on play gain 1 stone per family member.
+        // at least 1 occupation played; on play gain 1 stone per family member,
+        // then pass the card to the left neighbour's hand (spec
+        // post_play.destination = left_neighbor_hand).
         CardDefinition {
             use_limit: None,
             id: "B006".to_owned(),
@@ -217,10 +220,12 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                     amount: 1,
                 },
             ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
+            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
         },
         // B007 賃金 (Wages): cost 0 (free); on play gain 2 food + 1 food per
-        // major improvement in the bottom row (Joinery / Pottery / Basketry).
+        // major improvement in the bottom row (Joinery / Pottery / Basketry),
+        // then pass the card to the left neighbour's hand (spec
+        // post_play.destination = left_neighbor_hand).
         CardDefinition {
             use_limit: None,
             id: "B007".to_owned(),
@@ -238,7 +243,7 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                     amount: 1,
                 },
             ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
+            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
         },
         // B037 大農場の称号 (Grange): minor improvement, no cost, 3 printed
         // points; on play the owner gains 1 food. Uses the existing
@@ -758,6 +763,36 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B045 Strawberry Patch: minor improvement, 1 wood and 2 points;
+        // it requires two fields growing vegetables. On play, it schedules
+        // one food on each of the next three round spaces for round-start
+        // collection. The card stays outside the two-player starter preset.
+        CardDefinition {
+            use_limit: None,
+            id: "B045".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 2,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumFieldsWithCrop {
+                        crop: crate::model::Crop::Vegetable,
+                        number: 2,
+                    },
+                },
+                CardEffect::OnPlayPlaceOnRoundSpaces {
+                    targets: crate::cards::RoundSpaceTargets::Offsets(vec![1, 2, 3]),
+                    action: None,
+                    from_supply: false,
+                    payloads: vec![crate::model::RoundSpacePayload::Good {
+                        good: Good::Food,
+                        amount: 1,
+                    }],
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // B066 荷車 (Sack Cart): minor improvement costing 2 wood, 0 points,
         // prerequisite 2 occupations (spec play.prerequisites occupation_count
         // n=2, read as "at least 2 in play", the same reading A008/B006/B068
@@ -886,6 +921,40 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                     },
                 ],
             }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B001 裕福な生活 (Upscale Lifestyle): cost 3 wood; gain 5 clay + optional paid renovation; pass left.
+        CardDefinition {
+            use_limit: None,
+            id: "B001".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 3)],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Clay,
+                    amount: 5,
+                },
+                CardEffect::OnPlayRenovate {
+                    cost: RenovateCost::Normal,
+                    optional: true,
+                    target_house: None,
+                },
+                CardEffect::PostPlayPassLeft,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B004 薪の山 (Wood Pile): cost 0; gain 1 wood per own person on accumulation spaces; pass left.
+        CardDefinition {
+            use_limit: None,
+            id: "B004".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGainWoodPerAccumulationSpace,
+                CardEffect::PostPlayPassLeft,
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // B124 整地人 (Land Leveler): occupation, 0 VP.
@@ -1214,6 +1283,41 @@ pub fn verified_b_afterworker_simple_cards() -> Vec<CardDefinition> {
                 receive: Good::Food,
                 receive_amount: 4,
             }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B034 特別な餌 (Special Food): free minor improvement, 0 VP, prerequisite: no livestock.
+        // First time all livestock gained from an accumulation space are accommodated on the farm,
+        // gain bonus points equal to the number of animals (modeled in
+        // `anytime_free_action_ops::SpecialFoodState`).
+        CardDefinition {
+            use_limit: None,
+            id: "B034".to_owned(),
+            kind: minor,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::AnimalCountLess {
+                        animal: Animal::Sheep,
+                        number: 1,
+                    },
+                },
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::AnimalCountLess {
+                        animal: Animal::Boar,
+                        number: 1,
+                    },
+                },
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::AnimalCountLess {
+                        animal: Animal::Cattle,
+                        number: 1,
+                    },
+                },
+                CardEffect::Passive {
+                    rule: crate::cards::PassiveRule::SpecialFoodFirstAccumulationLivestock,
+                },
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         CardDefinition {
@@ -2859,6 +2963,50 @@ mod verified_b_afterworker_simple_tests {
             game.public.players[0].supply.get(Good::Food),
             food_before + 2
         );
+    }
+
+    #[test]
+    fn b034_reachable_and_requires_no_livestock() {
+        let s = set();
+        let def = s
+            .definition("B034")
+            .expect("B034 must be in verified_band_b_cards");
+        assert_eq!(def.kind, CardKind::MinorImprovement);
+        assert!(def.cost.is_empty());
+        assert_eq!(def.points, 0);
+
+        let mut p = Player::new(0, 0);
+        assert!(prerequisites_met(&s, def, &p, 1));
+
+        p.pastures.push(crate::model::Pasture {
+            id: 1,
+            cells: vec![1],
+            animal: Some(Animal::Sheep),
+            quantity: 1,
+        });
+        assert!(!prerequisites_met(&s, def, &p, 1));
+    }
+
+    #[test]
+    fn b034_special_food_awards_bonus_once_when_all_accommodated() {
+        use crate::anytime_free_action_ops::SpecialFoodState;
+
+        let mut state = SpecialFoodState::default();
+        let mut bp = 0i32;
+
+        // Partial accommodation (e.g. 1 cooked) does not fire and keeps the card armed.
+        assert_eq!(state.on_accumulation_livestock_taken(3, 2, &mut bp), 0);
+        assert!(!state.triggered);
+        assert_eq!(bp, 0);
+
+        // First full accommodation awards bonus points equal to the number of animals taken.
+        assert_eq!(state.on_accumulation_livestock_taken(4, 4, &mut bp), 4);
+        assert!(state.triggered);
+        assert_eq!(bp, 4);
+
+        // Subsequent full accommodations do not fire a second time.
+        assert_eq!(state.on_accumulation_livestock_taken(2, 2, &mut bp), 0);
+        assert_eq!(bp, 4);
     }
 
     #[test]
