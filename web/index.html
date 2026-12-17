@@ -932,7 +932,17 @@ if(choosingCubeCutter){
  $("actions").append(b);
 }
 if(decision){
- if(decision.type==="final_harvest_bonus"){
+ if(decision.type==="acquirer_purchase"){
+  const names={wood:"木材",clay:"レンガ",reed:"葦",stone:"石材",sheep:"羊",boar:"猪",cattle:"牛",grain:"小麦",vegetable:"野菜"};
+  $("notice").textContent=`獲得者：食料${decision.cost}で品物1つを買うか、辞退してください。`;
+  for(const purchase of [...decision.options,null]){
+   const b=document.createElement("button");b.type="button";
+   b.id=purchase===null?"acquirerDecline":`acquirerPurchase_${purchase}`;
+   b.textContent=purchase===null?"辞退する":`${names[purchase]}1を買う`;
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,purchase});
+   $("actions").append(b);
+  }
+ }else if(decision.type==="final_harvest_bonus"){
   $("notice").textContent="土器作り：最後の収穫が終わりました。払うレンガの数を選んでください。レンガ1につきボーナス1点です。";
   for(let count=0;count<=decision.maximum;count++){
    const b=document.createElement("button");b.type="button";b.id=`finalHarvestBonus${count}`;

@@ -1419,6 +1419,9 @@ pub(super) fn resolve_effect(
         CardEffect::StartRoundChooseExchange { options } => {
             handle_start_round_choose_exchange(ctx, options)?
         }
+        CardEffect::StartRoundBuyGoodForFamilyFood { .. } if card_id == "E102" => {
+            EffectResult::Resolved
+        }
         CardEffect::StartRoundBuyGoodForFamilyFood { options } => {
             handle_start_round_buy_good_for_family_food(ctx, options)?
         }
