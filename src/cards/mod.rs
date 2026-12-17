@@ -1915,7 +1915,7 @@ pub enum CardEffect {
     /// 1 reed for 1 vegetable; in 4+ player games, place the paid reed onto ReedBank.
     AfterReedBankExchangeReedForVegetable,
     /// D098 交渉使節 (Negotiating Envoy): immediately before the final harvest
-    /// (round 14), collect all goods currently on the game board.
+    /// (round 14), collect all building resources still on the game board.
     BeforeFinalHarvestCollectAllBoardGoods,
     /// D101 菓子職人 (Confectioner): after using GrainUtilization, optionally
     /// pay 1 food (placed onto GrainUtilization) to gain 1 bonus point.
