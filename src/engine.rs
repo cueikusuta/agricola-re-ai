@@ -589,6 +589,34 @@ pub(crate) fn knapper_income(
         .unwrap_or_default()
 }
 
+pub(crate) fn outrider_income(
+    defs: &[crate::cards::CardDefinition],
+    player: &Player,
+    public: &PublicState,
+    space: Space,
+) -> u32 {
+    if public
+        .revealed
+        .last()
+        .is_none_or(|card| Space::from(*card) != space)
+        || !player.played_cards.iter().any(|id| id == "C160")
+    {
+        return 0;
+    }
+    defs.iter()
+        .find(|card| card.id == "C160")
+        .and_then(|card| {
+            card.effects.iter().find_map(|effect| match effect {
+                crate::cards::CardEffect::BeforeWorkerGainIfMostRecentRoundCard {
+                    good: Good::Grain,
+                    amount,
+                } => Some(*amount),
+                _ => None,
+            })
+        })
+        .unwrap_or_default()
+}
+
 pub(crate) fn placement_payer<'a>(
     defs: &[crate::cards::CardDefinition],
     p: &'a Player,
@@ -597,17 +625,20 @@ pub(crate) fn placement_payer<'a>(
 ) -> std::borrow::Cow<'a, Player> {
     let food = campaigner_income(defs, p, public);
     let stone = space.map_or(0, |space| knapper_income(defs, p, public, space));
-    if food == 0 && stone == 0 {
+    let grain = space.map_or(0, |space| outrider_income(defs, p, public, space));
+    if food == 0 && stone == 0 && grain == 0 {
         return std::borrow::Cow::Borrowed(p);
     }
     match (
         p.supply.food.checked_add(food),
         p.supply.stone.checked_add(stone),
+        p.supply.grain.checked_add(grain),
     ) {
-        (Some(food), Some(stone)) => {
+        (Some(food), Some(stone), Some(grain)) => {
             let mut credited = p.clone();
             credited.supply.food = food;
             credited.supply.stone = stone;
+            credited.supply.grain = grain;
             std::borrow::Cow::Owned(credited)
         }
         _ => std::borrow::Cow::Borrowed(p),
@@ -1885,11 +1916,21 @@ impl Game {
             .count();
         let play_context =
             crate::cards::CardPlayContext::for_seat(&self.public, self.public.active_player);
-        let can_minor = own_cards.iter().any(|c| {
-            c.kind == crate::cards::CardKind::MinorImprovement
-                && crate::cards::can_play_in_context(&self.card_set, c, me, play_context, 0)
-                && self.engine_card_prereqs_met(c, self.public.active_player)
-        });
+        let minor_affordable = |payer: &Player| {
+            own_cards.iter().any(|c| {
+                c.kind == crate::cards::CardKind::MinorImprovement
+                    && crate::cards::can_play_in_context(&self.card_set, c, payer, play_context, 0)
+                    && self.engine_card_prereqs_met(c, self.public.active_player)
+            })
+        };
+        let round_space_payer = |space| {
+            placement_payer(
+                &self.card_set.definitions,
+                &self.public.players[self.public.active_player],
+                &self.public,
+                Some(space),
+            )
+        };
         // Check for A025 (Bassinet) and A026 (Sleeping Corner) passive effects.
         let has_bassinet = self.player_has_passive(
             self.public.active_player,
@@ -1984,16 +2025,18 @@ impl Game {
                 Space::FarmExpansion => can_build(me),
                 Space::Fencing => can_fence(me),
                 Space::GrainUtilization => {
-                    can_sow(me)
-                        || can_bake(me)
+                    let payer = round_space_payer(s);
+                    can_sow(&payer)
+                        || can_bake(&payer)
                         || self.can_unlock_bake_before_work(self.public.active_player)
                 }
                 Space::MajorImprovement => {
+                    let payer = round_space_payer(s);
                     can_buy(
                         &self.card_set.definitions,
-                        me,
+                        &payer,
                         &self.public.improvement_market,
-                    ) || can_minor
+                    ) || minor_affordable(&payer)
                 }
                 Space::Lessons => own_cards.iter().any(|c| {
                     c.kind == crate::cards::CardKind::Occupation
@@ -2039,7 +2082,7 @@ impl Game {
                             self.public.round,
                         )
                 }
-                Space::Cultivation => available_field(me) || can_sow(me),
+                Space::Cultivation => available_field(me) || can_sow(&round_space_payer(s)),
                 Space::HouseRedevelopment | Space::FarmRedevelopment => {
                     let payer = placement_payer(
                         &self.card_set.definitions,
@@ -6573,6 +6616,10 @@ impl Game {
                 }
                 self.public.improvement_market.remove(market_pos);
                 self.public.players[id].improvements.push(imp);
+                grant_animals_after_major_improvement(
+                    &mut self.public.players[id],
+                    &self.card_set.definitions,
+                )?;
                 if imp == Improvement::Well {
                     for delta in 1..=5u8 {
                         let target = self.public.round + delta;
@@ -7308,6 +7355,47 @@ fn buy_improvement_on_space(
         bake_allocated(p, plan)?;
     } else {
         bake_bread(p, instant_bake)?;
+    }
+    grant_animals_after_major_improvement(p, card_defs)
+}
+
+pub(crate) fn animal_plan_with_cooked_overflow(
+    player: &Player,
+    animal: Animal,
+    amount: u32,
+) -> AnimalPlan {
+    let mut plan = crate::card_events::auto_animal_plan(player, animal, amount);
+    // Preserve housed animals; cook only overflow that would be discarded.
+    if plan.discard > 0 && cook_value(player, animal).is_some() {
+        plan.cook = std::mem::take(&mut plan.discard);
+    }
+    plan
+}
+
+pub(crate) fn grant_animals_after_major_improvement(
+    player: &mut Player,
+    definitions: &[crate::cards::CardDefinition],
+) -> Result<()> {
+    for id in player.played_cards.clone() {
+        let Some(card) = definitions.iter().find(|card| card.id == id) else {
+            continue;
+        };
+        for effect in &card.effects {
+            let crate::cards::CardEffect::AfterImprovementGainAnimalIfMajor { animal, amount } =
+                *effect
+            else {
+                continue;
+            };
+            let before = player.animal_count(animal);
+            let plan = animal_plan_with_cooked_overflow(player, animal, amount);
+            place_animals(player, &plan, amount, definitions)?;
+            if player.animal_count(animal) > before {
+                crate::card_events::award_animal_acquisition_bonuses_with_definitions(
+                    definitions,
+                    player,
+                )?;
+            }
+        }
     }
     Ok(())
 }
