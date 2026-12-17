@@ -40,6 +40,15 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             vec![(Good::Wood, 2)],
             vec![CardEffect::EndGameBonus { rule: ScoreBonusRule::OffsetNegativePoints }],
         ),
+        card(
+            "C158",
+            occupation,
+            vec![],
+            vec![
+                CardEffect::Prerequisite { rule: CardRequirement::MinimumPlayers(4) },
+                CardEffect::BeforeWorkerGainIfAccumulatedWood { minimum: 8, food: 1 },
+            ],
+        ),
         // C144 葦屋根の改装業者 (Reed Roof Renovator), 3+.
         card(
             "C144",
