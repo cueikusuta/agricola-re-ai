@@ -124,7 +124,7 @@ fn filler_card(kind: CardKind, index: usize) -> CardDefinition {
 /// Then ensure we have at least 7 cards of each kind per player by adding filler cards if needed.
 fn valid_card_set_for_players(players: usize) -> CardSet {
     let registry = build_default_registry().expect("default registry builds");
-    let pool = CardPool::new(&registry, players, true); // experimental_mode = true
+    let pool = CardPool::new(&registry, players); // experimental_mode = true
     let mut full_set = card_set_from_pool(&registry, &pool);
 
     // Filter out cards that have MinimumPlayers > players
@@ -274,19 +274,19 @@ fn ch01_cards_registry_event_index_populated() {
 }
 
 #[test]
-fn pool_excludes_all_ch01_cards_due_to_unverified_status() {
+fn pool_deals_ch01_cards() {
     let registry = build_default_registry().expect("default registry builds");
 
     // Since all cards are Unverified, none should be in the official pool
     for players in [2usize, 3, 4] {
-        let pool = CardPool::new(&registry, players, false);
+        let pool = CardPool::new(&registry, players);
         for id in ["A155", "B122", "B142", "B144"] {
             let card_id = registry
                 .card_id(id)
                 .unwrap_or_else(|| panic!("{id} in registry"));
             assert!(
-                !pool.contains(card_id),
-                "{id} must not be in official pool at {players} players (unverified)"
+                pool.contains(card_id),
+                "{id} must be in the shared pool at {players} players (unverified)"
             );
         }
     }

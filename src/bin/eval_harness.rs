@@ -17,7 +17,7 @@
 //! Rows are written as `schema_version: 2` JSONL under `shard-0/`. The legacy
 //! `paired_eval` remains the schema-1 path for its existing workflows.
 #![recursion_limit = "512"]
-use agricola_re_ai::cards::{verified_basic_card_set, CardSet};
+use agricola_re_ai::cards::{card_set_for_game, CardSet};
 use agricola_re_ai::decision_budget::{percentile_ms, DecisionBudgetSpec, DecisionTimings};
 use agricola_re_ai::draft_ai::DraftAiKind;
 use agricola_re_ai::draft_game::start_game_from_draft;
@@ -455,9 +455,6 @@ fn validate(options: &Options) -> Result<(), String> {
                 .into(),
         );
     }
-    if options.cards == Cards::VerifiedBasic2p && options.players != 2 {
-        return Err("the verified basic pool supports two players only".into());
-    }
     if options.cards == Cards::Fixture4p && options.players != 4 {
         return Err("fixture_4p is the four-player draft fixture".into());
     }
@@ -512,7 +509,7 @@ fn run(options: &Options) -> Result<(), String> {
     // offer before G1 is met; it is labelled as such in the manifest.
     let card_set = match options.cards {
         Cards::None => CardSet::default(),
-        Cards::VerifiedBasic2p => verified_basic_card_set(2)?,
+        Cards::VerifiedBasic2p => card_set_for_game(options.players, true),
         Cards::Fixture4p => fixture_4p_card_set()?,
     };
     let card_set_hash = card_set.content_hash();

@@ -209,8 +209,6 @@ def validate_and_report(
     # it exists for two players only.
     if cards not in ("none", "verified_basic_2p"):
         raise ValueError("unsupported card condition")
-    if cards != "none" and players != 2:
-        raise ValueError("the verified card pool supports two players only")
     if search_mode not in SEARCH_MODES:
         raise ValueError("unsupported search mode")
     expected = {

@@ -251,7 +251,7 @@ fn c064_corn_schnapps_distillery_handler_integration() {
 fn round_start_dispatch_integration_2_players() {
     // Test that round-start dispatch works with 2 players (only eligible cards trigger)
     let registry = build_default_registry().expect("registry build failed");
-    let pool = CardPool::new(&registry, 2, true); // experimental_mode = true
+    let pool = CardPool::new(&registry, 2); // experimental_mode = true
 
     // Create a 2-player game with the default pool
     let mut game = Game::new(Config {

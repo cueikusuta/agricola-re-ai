@@ -14,7 +14,7 @@ test("Issue #241: responsive layout, keyboard action and private card view in Ch
    try{
     await page.goto(baseUrl);
     await page.locator("#players").selectOption("2");
-    await page.locator("#cards").selectOption("verified");
+    await page.locator("#cards").selectOption("implemented");
     await page.locator("#seed").fill("42");
     await page.locator("#new").click();
     await page.waitForFunction(()=>document.querySelector("#summary")?.textContent.includes("カードあり"));

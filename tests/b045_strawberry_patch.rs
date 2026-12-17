@@ -186,8 +186,8 @@ fn b045_definition_and_player_count_eligibility_match_the_contract() {
     assert_eq!(review.eligible_at_3, Eligibility::Yes);
     assert_eq!(review.eligible_at_4, Eligibility::Yes);
     for players in 2..=4 {
-        assert!(CardPool::new(&registry, players, true).contains(card_id));
-        assert!(!CardPool::new(&registry, players, false).contains(card_id));
+        assert!(CardPool::new(&registry, players).contains(card_id));
+        assert!(!CardPool::new(&registry, players).contains(card_id));
     }
 }
 

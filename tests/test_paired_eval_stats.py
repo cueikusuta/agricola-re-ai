@@ -716,14 +716,19 @@ class PairedStatsCardConditionTests(unittest.TestCase):
                 extra=False, cards="none", iterations=500,
             )
 
-    def test_verified_deck_is_two_player_only(self):
-        with self.assertRaisesRegex(ValueError, "two players only"):
-            validate_and_report(
-                fixture(blocks=2, players=4), players=4, seed_start=1000,
-                first_block=0, blocks=2, candidate="eval", baseline="random",
-                opponent="greedy", extra=False, cards="verified_basic_2p",
-                iterations=500,
+    def test_shared_deck_multiplayer(self):
+        for players in (2, 3, 4):
+            rows = fixture(blocks=2, players=players)
+            for row in rows:
+                row.update(cards="verified_basic_2p", card_set_count=300 + players,
+                           card_set_hash=str(players) * 64)
+            report = validate_and_report(
+                rows, players=players, seed_start=1000, first_block=0, blocks=2,
+                candidate="eval", baseline="random", opponent="greedy",
+                extra=False, cards="verified_basic_2p", iterations=500,
             )
+            self.assertEqual(report["card_set_count"], 300 + players)
+            self.assertEqual(report["card_set_hash"], str(players) * 64)
 
     def test_unknown_card_condition_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "unsupported card condition"):

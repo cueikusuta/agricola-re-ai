@@ -351,11 +351,11 @@ fn c142_player_count_eligibility() {
         Some(agricola_re_ai::card_pool::Eligibility::Yes)
     );
     assert!(
-        !CardPool::new(&registry, 2, true).contains(card_id),
+        !CardPool::new(&registry, 2).contains(card_id),
         "C142 must not be in the experimental 2-player pool"
     );
-    assert!(CardPool::new(&registry, 3, true).contains(card_id));
-    assert!(CardPool::new(&registry, 4, true).contains(card_id));
+    assert!(CardPool::new(&registry, 3).contains(card_id));
+    assert!(CardPool::new(&registry, 4).contains(card_id));
     assert!(
         verified_basic_card_set(2)
             .unwrap()

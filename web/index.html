@@ -518,7 +518,7 @@ footer{font-size:10px;padding:0 4px}
 <button id="saveGame" title="現在の対戦をファイルに保存します">対戦を保存</button>
 <label class="minor">対戦を読込<input id="loadGame" type="file" accept="application/json,.json"></label>
 <span id="saveStatus" class="minor" role="status"></span>
-<label>カード <select id="cards"><option value="none">カードなし</option><option value="verified">A/B実装済み（2人戦）</option><option value="json">外部定義JSON</option></select></label>
+<label>カード <select id="cards"><option value="none">カードなし</option><option value="implemented">実装済みカード</option><option value="json">外部定義JSON</option></select></label>
 <details><summary>外部カード定義JSONを読み込む</summary><textarea id="cardJson" placeholder='{"definitions":[]}'></textarea><p class="minor">空欄ならカードなし。原文や画像は不要です。公式カードを自動収録する機能はありません。</p></details>
 </section>
 <section class="panel" id="draftPanel"><h2>ドラフト（M11・テスト用フィクスチャ）</h2>
@@ -529,7 +529,7 @@ footer{font-size:10px;padding:0 4px}
 <label>職業の受渡方向 <select id="draftDirOcc"><option value="right">右へ（時計回り）</option></select></label>
 <label>小進歩の受渡方向 <select id="draftDirMinor"><option value="right">右へ（時計回り）</option></select></label>
 <label><input id="draftOccFirst" type="checkbox" checked>7-7は職業を先に選ぶ</label>
-<label>カードプール <select id="draftPool"><option value="test_fixture">テスト用フィクスチャ</option><option value="verified_basic">実装済みカードプール（2人・通常/7-7、公式照合中）</option></select></label>
+<label>カードプール <select id="draftPool"><option value="implemented">実装済みカード</option><option value="test_fixture">テスト専用デッキ</option></select></label>
 <label>CPUのドラフトAI <select id="draftAi"><option value="random">ランダム</option><option value="card_value">カード価値</option><option value="synergy">シナジー</option></select></label>
 <button id="draftNew">ドラフト開始</button><button id="draftReset">ドラフト解除</button>
 <button id="draftCheckpointSave" disabled>途中保存（1枠）</button><button id="draftCheckpointRestore" disabled>途中から再開</button>
@@ -1546,7 +1546,7 @@ $("cancel").onclick=()=>$("editor").close();
 $("free").onclick=openFree;
 $("new").onclick=async()=>{viewPlayer=0;let card_set;const cards=val("cards");
 try{if(cards==="json"){card_set=JSON.parse($("cardJson").value);}}catch(e){$("notice").textContent="カード定義JSONが不正です: "+e.message;return;}
-await request("/api/new",{players:Number($("players").value),extra:$("extra").checked,ai:$("ai").value,seed:Number($("seed").value),budget:Number(val("aiBudget")),...(cards==="verified"?{preset:"verified"}:cards==="json"?{card_set}: {})});};
+await request("/api/new",{players:Number($("players").value),extra:$("extra").checked,ai:$("ai").value,seed:Number($("seed").value),budget:Number(val("aiBudget")),...(cards==="implemented"?{preset:"implemented"}:cards==="json"?{card_set}: {})});};
 // Issue #92: a real save file the player owns. The server returns the full
 // state (including hidden information), so the download is explicit and the
 // warning stays visible next to the controls.
@@ -1621,7 +1621,7 @@ if(d.complete)phase="完了";
 else if(d.phase==="choosing")phase="自分の10枚から7枚を選ぶ";
 else if(d.active_kind)phase=label[d.active_kind]+"を1枚選ぶ";
 else phase="職業と小進歩を同時に1枚ずつ選ぶ";
-const poolLabel=d.pool_kind==="verified_basic"?"実装済みカードプール（公式照合中）":"テスト用フィクスチャ";
+const poolLabel=d.pool_kind==="test_fixture"?"テスト専用デッキ":"実装済みカード";
 const dirs={left:"左へ",right:"右へ"};const ruleSet="人数 "+d.player_count+"人 / 初回スタート:"+(d.start_player+1)+"P（ドラフト前抽選） / 受渡 職業:"+(dirs[d.direction_occupation]||d.direction_occupation)+" 小進歩:"+(dirs[d.direction_minor]||d.direction_minor)+" / 順序:"+(d.occupation_phase_first?"職業→小進歩":"小進歩→職業")+" / ルールセット "+d.ruleset_id+"（時計回り・プロジェクト採用）";
 status.textContent="方式 "+d.mode+" / "+phase+" / 選んだ枚数 "+d.hand_counts.map((n,i)=>(i+1)+"P:"+n).join(" ")+" / 残り "+d.remaining_to_pick+"（"+poolLabel+"・CPU:"+d.ai+"）"+(d.game_started?" / ゲーム開始済み":"")+" / "+ruleSet;
 offered.replaceChildren();
