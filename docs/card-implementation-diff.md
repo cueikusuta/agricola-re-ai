@@ -35,7 +35,6 @@ JSONの `implemented` は対局向けの既定レジストリへの接続を示�
 
 - コードにあり台帳に無いID: 0 件
 - 一次台帳が実装済みと主張してコードに無いID: 0 件
-<<<<<<< HEAD
 - コードにあるが一次台帳が未実装と主張するID: 390 件
 - `build_default_registry()` に未接続のID: A036, B149, C016, C035, C117, C132, D009, D036, E016, E033, E036, E096
 - うち旧A/B固定回帰用のみ: （なし）
@@ -77,7 +76,6 @@ Issue #115 が名指しした高リスクカードの在処:
 | `not-in-default-registry` | 情報提供 | 12 |
 | `player-count-variants` | 情報提供 | 1 |
 | `points-differ-from-spec` | **重い** | 5 |
-<<<<<<< HEAD
 | `preliminary-says-unimplemented` | 情報提供 | 390 |
 | `spec-cost-not-comparable` | 情報提供 | 3 |
 
