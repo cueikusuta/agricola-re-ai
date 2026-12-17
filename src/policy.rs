@@ -1337,6 +1337,11 @@ fn card_priority(
                                 CardEffect::HarvestStartGain { good, amount } => {
                                     card_good_value(*good) * i64::from(*amount) * horizon / 2
                                 }
+                                CardEffect::HarvestStartGainAnimalByFencedStables => horizon * 3,
+                                CardEffect::BeforeBakeBreadGainPerAccumulationWorker {
+                                    good,
+                                    amount,
+                                } => card_good_value(*good) * i64::from(*amount) * horizon / 2,
                                 CardEffect::HarvestStartGainIfFields { good, amount, .. } => {
                                                                     // Conditional on field count; optimistic half-weight
                                                                     card_good_value(*good) * i64::from(*amount) * horizon / 2

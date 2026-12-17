@@ -5173,6 +5173,38 @@ impl Game {
                     // E063/E064: before_bake_bread exchange replaces the
                     // normal bake bread conversion while the card is in play.
                     if *bake > 0 {
+                        // B067 手押し車: before baking, gain 1 grain per
+                        // accumulation space the player occupies (handled here
+                        // because the generic phase scan skips this effect).
+                        let acc_workers = self
+                            .public
+                            .used_by_player
+                            .get(id)
+                            .map(|spaces| {
+                                spaces
+                                    .iter()
+                                    .filter(|&&sp| {
+                                        crate::bonus_scoring_ops::is_accumulation_space(sp)
+                                    })
+                                    .count() as u32
+                            })
+                            .unwrap_or(0);
+                        if acc_workers > 0 {
+                            for cid in &p.played_cards {
+                                if let Some(def) = self.card_set.definition(cid) {
+                                    for eff in &def.effects {
+                                        if let crate::cards::CardEffect::BeforeBakeBreadGainPerAccumulationWorker {
+                                            good,
+                                            amount,
+                                        } = eff
+                                        {
+                                            let bonus = amount.saturating_mul(acc_workers);
+                                            p.supply.set(*good, p.supply.get(*good) + bonus);
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         if let Some(rate) = before_bake_bread_rate(&self.card_set, p) {
                             p.supply.pay(Good::Grain, *bake)?;
                             p.supply.gain(Good::Food, *bake * rate);
@@ -5205,6 +5237,38 @@ impl Game {
                     // normal bake bread conversion while the card is in play.
                     if !baking.is_empty() {
                         let total_grain: u32 = baking.iter().map(|a| a.grain).sum();
+                        // B067 手押し車: before baking, gain 1 grain per
+                        // accumulation space the player occupies (handled here
+                        // because the generic phase scan skips this effect).
+                        let acc_workers = self
+                            .public
+                            .used_by_player
+                            .get(id)
+                            .map(|spaces| {
+                                spaces
+                                    .iter()
+                                    .filter(|&&sp| {
+                                        crate::bonus_scoring_ops::is_accumulation_space(sp)
+                                    })
+                                    .count() as u32
+                            })
+                            .unwrap_or(0);
+                        if acc_workers > 0 {
+                            for cid in &p.played_cards {
+                                if let Some(def) = self.card_set.definition(cid) {
+                                    for eff in &def.effects {
+                                        if let crate::cards::CardEffect::BeforeBakeBreadGainPerAccumulationWorker {
+                                            good,
+                                            amount,
+                                        } = eff
+                                        {
+                                            let bonus = amount.saturating_mul(acc_workers);
+                                            p.supply.set(*good, p.supply.get(*good) + bonus);
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         if let Some(rate) = before_bake_bread_rate(&self.card_set, p) {
                             p.supply.pay(Good::Grain, total_grain)?;
                             p.supply.gain(Good::Food, total_grain * rate);
