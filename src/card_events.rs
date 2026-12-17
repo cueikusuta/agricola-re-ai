@@ -177,6 +177,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         | CardEffect::AfterWorkerChoiceGain { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerGainIfUsed { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed { .. } => TriggerPhase::After,
+        CardEffect::AfterWorkerGainPerNewAnimal { .. } => TriggerPhase::After,
+        CardEffect::AfterWorkerSpaceIfOtherSpaceAccumulationGain { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerGainAnimal { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerSpendPlowField { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerScheduleFood { .. } => TriggerPhase::After,
@@ -1433,6 +1435,9 @@ fn handle_prerequisite(
     let p = &mut ctx.player;
     let ok = match rule {
         crate::cards::CardRequirement::MinimumFences(min) => p.fences.len() >= usize::from(*min),
+        crate::cards::CardRequirement::HasCookingImprovement => {
+            crate::vocab_ext_ops::has_cooking_improvement(p)
+        }
         crate::cards::CardRequirement::MinimumOccupations(min) => {
             let occ_count = p
                 .played_cards

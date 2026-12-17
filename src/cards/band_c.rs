@@ -1018,6 +1018,27 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
+        // C052 猟師の帽子 (Huntsman's Hat): 1 reed, prereq cooking improvement, 1 pt.
+        // For each new wild boar gained from an action space effect, also gain 1 food.
+        CardDefinition {
+            use_limit: None,
+            id: "C052".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Reed, 1)],
+            points: 1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::HasCookingImprovement,
+                },
+                CardEffect::AfterWorkerGainPerNewAnimal {
+                    spaces: vec![Space::PigMarket, Space::AnimalMarket],
+                    animal: crate::model::Animal::Boar,
+                    good: Good::Food,
+                    amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 #[cfg(test)]
