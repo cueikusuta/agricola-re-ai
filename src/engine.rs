@@ -2441,7 +2441,6 @@ impl Game {
                 player,
                 crate::cards::PassiveRule::SecondSpouseUrgentWishForChildren,
             )
-}
     }
 
     /// Whether `player` may place on an already-used `space` via A025 Bassinet
