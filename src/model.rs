@@ -51,6 +51,13 @@ fn default_player_count() -> usize {
 fn u32_is_zero(value: &u32) -> bool {
     *value == 0
 }
+
+/// serde skip predicate for `Player::special_ops`: empty is the default and
+/// must not appear in JSON so pre-special-ops saves, observations, `state_hash`
+/// material and content digests stay byte-identical.
+fn special_ops_is_empty(state: &crate::card_special_ops::CardSpecialOpsState) -> bool {
+    state.is_empty()
+}
 impl Default for Config {
     fn default() -> Self {
         Self {
@@ -432,6 +439,11 @@ pub struct Player {
     /// game's remaining tiles are part of the real state.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub card_field_tiles: BTreeMap<String, u32>,
+    /// Issue #772 special-mechanism rules (e.g. A165 round-end extra breeding).
+    /// Skipped when empty so existing saves stay byte-identical; excluded from
+    /// `PlayerHashMaterialV5` so LOG_VERSION=5 `state_hash` values are unchanged.
+    #[serde(default, skip_serializing_if = "special_ops_is_empty")]
+    pub special_ops: crate::card_special_ops::CardSpecialOpsState,
 }
 
 /// An action granted by an on-play `grant_action` card effect
@@ -513,6 +525,7 @@ impl Player {
             harvest_skip_pending: false,
             pending_grants: vec![],
             card_field_tiles: BTreeMap::new(),
+            special_ops: Default::default(),
         }
     }
     /// Keep LOG_VERSION=5 `state_hash` stable for games where no card has

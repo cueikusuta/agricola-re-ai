@@ -580,6 +580,30 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A165 猪飼い (Pig Breeder): on play gain 1 pig. At the end of round 12,
+        // if the owner has at least 2 boars and legal housing capacity, 1 boar is
+        // born (breeding). Once per game.
+        CardDefinition {
+            use_limit: None,
+            id: "A165".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGainAnimal {
+                    animal: Animal::Boar,
+                    amount: 1,
+                },
+                CardEffect::RegisterRoundEndExtraBreed {
+                    card_id: "A165".to_string(),
+                    trigger_round: 12,
+                    species: Animal::Boar,
+                    min_animals: 2,
+                    once_per_game: true,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A168 動物訓練士 (Animal Teacher) — 4p occupation:
         // Immediately after each time you use a "Lessons" action space (on
         // turns after this card was played), you may buy 1 sheep/wild boar/cattle

@@ -1039,6 +1039,7 @@ fn card_priority(
                                     cost_amount,
                                     gain_good,
                                     gain_amount,
+                                    points: _,
                                 } => {
                                     let gain_v =
                                         card_good_value(*gain_good) * i64::from(*gain_amount);
@@ -1151,7 +1152,8 @@ fn card_priority(
                                                                  CardEffect::RoundEndGain { .. } => 5,
                                                                  CardEffect::AfterRoomConstructionGain { .. } => 5,
                                                                  CardEffect::AfterRoomConstructionFamilyGrowth { .. } => 10,
-                                                            };
+                                                                 CardEffect::RegisterRoundEndExtraBreed { .. } => 0,
+                                                                 };
     }
     Some(value)
 }

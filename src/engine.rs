@@ -2587,6 +2587,14 @@ impl Game {
                 }
             }
         }
+        // A165 猪飼い / Issue #772: resolve species-specific round-end extra
+        // breeding for every player who has registered rules.
+        for player_id in 0..self.public.players.len() {
+            let _ = self.resolve_round_end_extra_breeds(
+                player_id,
+                HARVEST_ROUNDS.contains(&self.public.round),
+            );
+        }
         // Non-optional round-end / returning-home gains (D052, A141) fire
         // after the harvest and after A054's payment, while this round's
         // occupancy is still available. start_round clears it afterwards.
@@ -2613,7 +2621,30 @@ impl Game {
             self.start_round()?;
         }
         Ok(())
+
     }
+
+    /// Resolve species-specific round-end extra breeding rules (A165 Pig Breeder pattern).
+    /// Called at the end of each round for every player who has registered rules.
+    pub fn resolve_round_end_extra_breeds(
+        &mut self,
+        player_id: usize,
+        is_harvest_round: bool,
+    ) -> Result<Vec<crate::card_special_ops::ExtraBreedOutcome>> {
+        let round = self.public.round;
+        let player = self
+            .public
+            .players
+            .get_mut(player_id)
+            .ok_or_else(|| format!("invalid player id {player_id}"))?;
+        crate::card_special_ops::resolve_round_end_extra_breeds(
+            player,
+            round,
+            is_harvest_round,
+            &std::collections::BTreeMap::new(),
+        )
+    }
+
     pub(crate) fn execute_work(&mut self, id: usize, act: &Action) -> Result<()> {
         let space = act.space;
         let detail = &act.detail;

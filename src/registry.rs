@@ -611,6 +611,7 @@ impl CardRegistryBuilder {
                 // On-play grant_action (C072 収穫祭計画 / A139 / D002 / D003)
                 // fires at card play time.
                 crate::cards::CardEffect::OnPlayGrantAction { .. } => EventKind::CardPlayed,
+                crate::cards::CardEffect::RegisterRoundEndExtraBreed { .. } => EventKind::CardPlayed,
                 crate::cards::CardEffect::SpendResource { trigger, .. } => match trigger {
                     crate::cards::SpendTrigger::OnPlay
                     | crate::cards::SpendTrigger::AfterMinorImprovementPlayed => {
@@ -999,6 +1000,7 @@ impl CardRegistryBuilder {
                         // resource amount; the sanity check reports the
                         // neutral unit like the other non-resource effects.
                         crate::cards::CardEffect::OnPlayGrantAction { .. } => 1,
+                        crate::cards::CardEffect::RegisterRoundEndExtraBreed { .. } => 1,
                         crate::cards::CardEffect::SpendResource { options, .. } => {
                             options.len().max(1) as u32
                         }

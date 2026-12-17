@@ -33,6 +33,28 @@ pub fn c032_abort_oriel() -> CardDefinition {
     }
 }
 
+/// C034 ナピアグラス培養機 (Elephantgrass Plant): minor improvement, cost clay 2 + stone 1,
+/// 0 printed points; at the end of each harvest the owner may optionally pay exactly 1 reed
+/// to gain 1 bonus point (`AfterHarvestOptionalExchange` with `points: 1`, reed cost, 0 good
+/// gain).
+pub fn c034_elephantgrass_plant() -> CardDefinition {
+    CardDefinition {
+        use_limit: None,
+        id: "C034".to_owned(),
+        kind: CardKind::MinorImprovement,
+        cost: vec![(Good::Clay, 2), (Good::Stone, 1)],
+        points: 0,
+        effects: vec![CardEffect::AfterHarvestOptionalExchange {
+            cost_good: Good::Reed,
+            cost_amount: 1,
+            gain_good: Good::Reed, // unused: gain_amount is 0, the gain is `points`
+            gain_amount: 0,
+            points: 1,
+        }],
+        post_play: crate::cards::PostPlayDestination::PlayedArea,
+    }
+}
+
 pub fn verified_band_c_cards() -> Vec<CardDefinition> {
     fn card(
         id: &str,
@@ -632,6 +654,7 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             }],
         ),
         c032_abort_oriel(),
+        c034_elephantgrass_plant(),
         // C072 収穫祭計画 (Harvest Festival Planning): minor improvement,
         // cost 1 food, prerequisite 2 occupations; on play immediately
         // execute the harvest field phase for the owner, then gain a Major
@@ -801,6 +824,7 @@ pub fn verified_band_c_day_laborer_and_harvest_cards() -> Vec<CardDefinition> {
                     cost_amount: 2,
                     gain_good: Good::Vegetable,
                     gain_amount: 1,
+                    points: 0,
                 },
             ],
             post_play: PostPlayDestination::PlayedArea,

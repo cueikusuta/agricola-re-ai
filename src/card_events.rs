@@ -257,6 +257,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // instantaneous play-time effect — Before phase. The grant itself is
         // recorded and resolved after the play's effect chain finishes.
         CardEffect::OnPlayGrantAction { .. } => TriggerPhase::Before,
+        CardEffect::RegisterRoundEndExtraBreed { .. } => TriggerPhase::Before,
         CardEffect::SpendResource { trigger, .. } => match trigger {
             crate::cards::SpendTrigger::OnPlay => TriggerPhase::Before,
             crate::cards::SpendTrigger::AfterWorkerSpaces { .. }
@@ -1645,6 +1646,26 @@ fn resolve_phase_scan(
                     });
                     EffectResult::Resolved
                 }
+                CardEffect::RegisterRoundEndExtraBreed {
+                    card_id,
+                    trigger_round,
+                    species,
+                    min_animals,
+                    once_per_game,
+                } => {
+                    ctx.player.special_ops.round_end_extra_breeds.push(
+                        crate::card_special_ops::RoundEndExtraBreedRule {
+                            card_id: card_id.clone(),
+                            trigger_round: *trigger_round,
+                            species: *species,
+                            min_animals: *min_animals,
+                            allow_on_harvest_round: true,
+                            once_per_game: *once_per_game,
+                            triggered: false,
+                        },
+                    );
+                    EffectResult::Resolved
+                }
                 CardEffect::AfterOtherPlayerAdjacentFieldGain { .. }
                 | CardEffect::AfterOtherPlayerWorkerBuildRoomDiscount { .. }
                 | CardEffect::AfterOtherPlayerWorkerPayToPlayFreeOccupation { .. }
@@ -2357,6 +2378,7 @@ fn effect_condition_holds(
         // fires when the card is played (trigger site CardPlayed / Before
         // phase).
         CardEffect::OnPlayGrantAction { .. } => trigger.site == EventKind::CardPlayed,
+        CardEffect::RegisterRoundEndExtraBreed { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::SpendResource {
             trigger: spend_trigger,
             ..
@@ -2976,6 +2998,7 @@ pub fn execute_chosen_triggers(
             // dispatched here (see effect_condition_holds).
             CardEffect::RoundEndPayOrBegging { .. } => EffectResult::Resolved,
             CardEffect::DynamicCost(_) => EffectResult::Resolved,
+            CardEffect::RegisterRoundEndExtraBreed { .. } => EffectResult::Resolved,
             CardEffect::RoundEndGain { good, amount, .. } => {
                 ctx.player.supply.gain(*good, *amount);
                 EffectResult::Resolved

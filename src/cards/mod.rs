@@ -36,6 +36,18 @@ pub use band_e::*;
 pub use complex_interactions::*;
 pub use presets::*;
 
+fn default_breed_min_animals() -> u32 {
+    2
+}
+
+fn default_true() -> bool {
+    true
+}
+
+fn i32_is_zero(v: &i32) -> bool {
+    *v == 0
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CardKind {
@@ -1169,14 +1181,18 @@ pub enum CardEffect {
     HarvestFeedingOptionalBakeBread,
     /// At the end of each harvest (after feeding, breeding, and unconditional
     /// after-harvest gains), the owner may optionally pay `cost_amount` of
-    /// `cost_good` to gain `gain_amount` of `gain_good` once per harvest.
-    /// Executed plan-driven via `FeedingPlan::c113_buy_vegetable`.
+    /// `cost_good` to gain `gain_amount` of `gain_good` once per harvest, and
+    /// optionally gain `points` bonus points (C034 ナピアグラス培養機: pay 1
+    /// reed for 1 point).
+    /// Executed plan-driven via `FeedingPlan`.
     /// First used by C113 冬場の管理人 (Winter Caretaker).
     AfterHarvestOptionalExchange {
         cost_good: Good,
         cost_amount: u32,
         gain_good: Good,
         gain_amount: u32,
+        #[serde(default, skip_serializing_if = "i32_is_zero")]
+        points: i32,
     },
     /// After the owner places a worker on `space`, pause with an atomic
     /// `PendingKind::Custom` (`after_worker_choice_exchange`) requiring the
@@ -1517,6 +1533,19 @@ pub enum CardEffect {
     /// Appended at the enum tail so existing serialized saves stay byte-identical.
     AfterRoomConstructionFamilyGrowth {
         cost: Vec<(Good, u32)>,
+    },
+    /// Registers a species-specific round-end extra breeding rule when the card
+    /// is played (e.g. A165 Pig Breeder / 猪飼い: round 12, boar-only, >= 2).
+    /// Resolved by pushing the rule to the player's [`CardSpecialOpsState`],
+    /// evaluated at each round end by [`crate::card_special_ops::resolve_round_end_extra_breeds`].
+    RegisterRoundEndExtraBreed {
+        card_id: String,
+        trigger_round: u8,
+        species: Animal,
+        #[serde(default = "default_breed_min_animals")]
+        min_animals: u32,
+        #[serde(default = "default_true")]
+        once_per_game: bool,
     },
 }
 
@@ -2126,6 +2155,7 @@ impl CardEffect {
             CardEffect::OnPlayGainIfRoundAtMost { .. } => "on_play_gain_if_round_at_most",
             CardEffect::RoundEndPayOrBegging { .. } => "round_end_pay_or_begging",
             CardEffect::DynamicCost(_) => "dynamic_cost",
+            CardEffect::RegisterRoundEndExtraBreed { .. } => "register_round_end_extra_breed",
         }
     }
 }
@@ -2677,6 +2707,7 @@ impl CardSet {
                             .max()
                             .unwrap_or(1),
                         CardEffect::DynamicCost(_) => 1,
+                        CardEffect::RegisterRoundEndExtraBreed { .. } => 0,
                         CardEffect::EndGameBonus { .. }
                         | CardEffect::Prerequisite { .. }
                         | CardEffect::Passive { .. }
