@@ -1317,7 +1317,8 @@ fn card_priority(
                                 // New variants for market followup cards (PR #393)
                                 // New variants for after_worker_space simple gain cards (B017, B047, B051, B060, B063)
                                 CardEffect::AfterWorkerSpendPlowField { .. } => horizon * 4, // plowing is valuable
-                                CardEffect::AfterWorkerOptionalBuyAnimalFromTable { .. } => {
+                                CardEffect::AfterWorkerOptionalBuySpecificAnimal { .. }
+                                | CardEffect::AfterWorkerOptionalBuyAnimalFromTable { .. } => {
                                     horizon * 3
                                 }
                                 CardEffect::AfterAnimalMarketOptionalBuySameAnimal { .. } => {
@@ -1369,6 +1370,7 @@ fn card_priority(
                                         / 4
                                 }
                                 CardEffect::AfterOtherPlayerFifthPersonGain { good, amount } => card_good_value(*good) * i64::from(*amount),
+                                CardEffect::AfterRoomBuildPerRoomFoodPoints { .. } => 0,
                                 CardEffect::AfterAnyWoodRoomBuildGain { good, amount } | CardEffect::AfterOtherPlayerRenovationGain { good, amount } => card_good_value(*good) * i64::from(*amount) * horizon / 3,
                                 CardEffect::AfterAnyWorkerGain { good, amount, .. }
                                 | CardEffect::AfterAnyWorkerOthersGain { good, amount, .. }
@@ -2244,10 +2246,9 @@ pub(crate) fn apply_policy_action(
         };
         // The strict path can commit one of its existing defaults and still
         // fail at a later pause. Retry from the original, not the trial.
-        // A work-resume during harvest currently uses SimpleHarvestDetails,
-        // so leave a harvest-closing interruption to the caller rather than
-        // silently replacing its requested feeding and breeding policy.
-        if game.will_harvest_after_work() {
+        // Harvest resume uses the built-in details. Do not substitute these
+        // for the caller's own feeding and breeding policy.
+        if game.will_harvest_after_work() && !harvest_policy.permits_default_resume_harvest() {
             return Err(original_error);
         }
         let mut next = game.clone();
@@ -2593,13 +2594,41 @@ mod card_choice_tests {
             panic!("E122 still pauses on the final worker")
         };
         assert!(
-            matches!(offer.kind, PendingKind::ChooseGain { source_card, .. } if source_card == "E122")
+            matches!(&offer.kind, PendingKind::ChooseGain { source_card, .. } if source_card == "E122")
         );
         let saved = last.save_json().unwrap();
-        assert!(
-            apply_policy_action(&mut last, action, &crate::harvest::SimpleHarvestDetails).is_err()
-        );
+        struct CustomHarvest;
+        impl HarvestDetailPolicy for CustomHarvest {
+            fn plan_feeding(&self, _: &Observation) -> crate::harvest::FeedingPlan {
+                panic!("an unsupported continuation must not invoke the custom policy")
+            }
+        }
+        assert!(apply_policy_action(&mut last, action.clone(), &CustomHarvest).is_err());
         assert_eq!(last.save_json().unwrap(), saved);
+
+        let PendingKind::ChooseGain { options, .. } = &offer.kind else {
+            unreachable!();
+        };
+        let supply = &interactive.public.players[0].supply;
+        let chosen = options
+            .iter()
+            .min_by_key(|choice| (supply.get(choice.good), choice.good != Good::Wood))
+            .unwrap()
+            .clone();
+        assert!(matches!(
+            interactive
+                .resolve_pending_and_resume(PendingResolution::ChooseGain { chosen })
+                .unwrap(),
+            Transition::Completed
+        ));
+        apply_policy_action(&mut last, action, &crate::harvest::SimpleHarvestDetails).unwrap();
+        assert_eq!(last.public.round, 5);
+        let cpu_save = last.save_json().unwrap();
+        assert_eq!(interactive.save_json().unwrap(), cpu_save);
+        assert_eq!(
+            Game::load_json(&cpu_save).unwrap().save_json().unwrap(),
+            cpu_save
+        );
     }
 
     #[test]

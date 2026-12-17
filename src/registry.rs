@@ -623,7 +623,8 @@ impl CardRegistryBuilder {
                     EventKind::WorkerPlaced
                 }
                 crate::cards::CardEffect::AfterWorkerScheduleFood { .. } => EventKind::WorkerPlaced,
-                crate::cards::CardEffect::AfterWorkerOptionalBuyAnimalFromTable { .. } => {
+                crate::cards::CardEffect::AfterWorkerOptionalBuySpecificAnimal { .. }
+                | crate::cards::CardEffect::AfterWorkerOptionalBuyAnimalFromTable { .. } => {
                     EventKind::WorkerPlaced
                 }
                 crate::cards::CardEffect::AfterAnimalMarketOptionalBuySameAnimal { .. } => {
@@ -646,6 +647,7 @@ impl CardRegistryBuilder {
                 }
                 crate::cards::CardEffect::AfterOtherPlayerFifthPersonGain { .. } => EventKind::AfterFamilyGrowth,
                 crate::cards::CardEffect::AfterOtherPlayerRenovationGain { .. }
+                | crate::cards::CardEffect::AfterRoomBuildPerRoomFoodPoints { .. }
                 | crate::cards::CardEffect::AfterAnyWoodRoomBuildGain { .. } => EventKind::ClayConstruction,
                 crate::cards::CardEffect::BeforeWorkerGainIfAccumulatedWood { .. } => EventKind::WorkerPlaced,
                 crate::cards::CardEffect::AfterAnyWorkerGain { .. }
@@ -953,6 +955,7 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::AfterImprovementGainAnimalIfMajor { amount, .. }
                         | crate::cards::CardEffect::AfterBakeBreadGainIfAnimal { amount, .. } => *amount,
                         crate::cards::CardEffect::OnPlayGainChoice { .. } => 1,
+                        crate::cards::CardEffect::AfterWorkerOptionalBuySpecificAnimal { food_cost, .. } => *food_cost,
                         crate::cards::CardEffect::AfterWorkerOptionalBuyAnimalFromTable {
                             ..
                         } => 1,
@@ -1147,6 +1150,7 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::AfterWorkerGainAnimal { amount, .. }
                         | crate::cards::CardEffect::OnPlayGainIfRound { amount, .. }
                         | crate::cards::CardEffect::OnPlayGainIfPlayerCount { amount, .. }
+                        | crate::cards::CardEffect::AfterRoomBuildPerRoomFoodPoints { food: amount, .. }
                         | crate::cards::CardEffect::AfterAnyWoodRoomBuildGain { amount, .. }
                         | crate::cards::CardEffect::AfterOtherPlayerRenovationGain { amount, .. }
                         | crate::cards::CardEffect::OnPlayGainEachOtherPlayer { amount, .. }

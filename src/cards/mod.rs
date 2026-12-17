@@ -2262,6 +2262,19 @@ pub enum CardEffect {
         animal: Animal,
         amount: u32,
     },
+
+    /// Food and points for each room the owner builds in this material.
+    AfterRoomBuildPerRoomFoodPoints {
+        house: House,
+        food: u32,
+        points: u32,
+    },
+    /// Optional purchase of this one livestock species after using this space.
+    AfterWorkerOptionalBuySpecificAnimal {
+        space: Space,
+        animal: Animal,
+        food_cost: u32,
+    },
 }
 
 /// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
@@ -2660,6 +2673,9 @@ impl CardEffect {
             CardEffect::Passive { .. } => "passive",
             CardEffect::AfterClayConstructionGain { .. } => "after_clay_construction_gain",
             CardEffect::AfterRoomBuildGain { .. } => "after_room_build_gain",
+            CardEffect::AfterRoomBuildPerRoomFoodPoints { .. } => {
+                "after_room_build_per_room_food_points"
+            }
             CardEffect::AfterRenovationInRounds { .. } => "after_renovation_in_rounds",
             CardEffect::OnPlayGainInRounds { .. } => "on_play_gain_in_rounds",
             CardEffect::StartRoundGainInRounds { .. } => "start_round_gain_in_rounds",
@@ -2745,6 +2761,9 @@ impl CardEffect {
             CardEffect::AfterWorkerGainAnimal { .. } => "after_worker_gain_animal",
             CardEffect::AfterWorkerSpendPlowField { .. } => "after_worker_spend_plow_field",
             CardEffect::AfterWorkerScheduleFood { .. } => "after_worker_schedule_food",
+            CardEffect::AfterWorkerOptionalBuySpecificAnimal { .. } => {
+                "after_worker_optional_buy_specific_animal"
+            }
             CardEffect::AfterWorkerOptionalBuyAnimalFromTable { .. } => {
                 "after_worker_optional_buy_animal_from_table"
             }
@@ -4131,6 +4150,9 @@ impl CardSet {
                         | CardEffect::AfterWorkerOptionalPayGoodGainAnimal { amount, .. } => {
                             *amount
                         }
+                        CardEffect::AfterWorkerOptionalBuySpecificAnimal { food_cost, .. } => {
+                            *food_cost
+                        }
                         CardEffect::EndGameBonus { .. }
                         | CardEffect::Prerequisite { .. }
                         | CardEffect::Passive { .. }
@@ -4203,6 +4225,7 @@ impl CardSet {
                             amount, ..
                         }
                         | CardEffect::AfterClayConstructionGain { amount, .. }
+                        | CardEffect::AfterRoomBuildPerRoomFoodPoints { food: amount, .. }
                         | CardEffect::AfterRoomBuildGain { amount, .. }
                         | CardEffect::AfterHarvestBakeGain { amount }
                         | CardEffect::OnPlayGainPerCount { amount, .. }
@@ -7635,7 +7658,7 @@ pub fn start_round_rewards(set: &CardSet, player: &mut Player) -> Result<(), Str
 /// Read pre-harvest state, before any crops are removed. Shared by
 /// C106 じゃがいも収穫者 and B132 地主 (`vegetable_taken_from_field`).
 pub fn vegetable_yield(player: &Player) -> u32 {
-    player
+    let farm_fields = player
         .farm
         .iter()
         .filter(|cell| {
@@ -7647,7 +7670,16 @@ pub fn vegetable_yield(player: &Player) -> u32 {
                 }
             )
         })
-        .count() as u32
+        .count();
+    let card_fields = player
+        .card_fields
+        .iter()
+        .flat_map(|field| field.slots.iter().flatten())
+        .filter(|planting| {
+            planting.crop == crate::card_field::CardFieldCrop::Vegetable && planting.remaining > 0
+        })
+        .count();
+    (farm_fields + card_fields) as u32
 }
 
 /// Grain fields the field phase is about to harvest: fields planted with
