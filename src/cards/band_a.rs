@@ -1525,6 +1525,53 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A126 熟練職人 (Master Workman): occupation, no cost, 0 points. Before
+        // each use of the round card revealed in round 1/2/3/4, gain 1 wood/
+        // clay/reed/stone respectively (agricola.cloudfree.jp ?p=3299; ledger
+        // card_text: ラウンド1/2/3/4のアクションスペースカードを使うたびに、
+        // その前に木材/レンガ/葦/石材を1つ得る). The 2016 stage structure
+        // reveals exactly one stage-1 card per round in rounds 1-4
+        // (MajorImprovement/Fencing/GrainUtilization/SheepMarket shuffled), so
+        // the printed "round N action space card" is the card sitting in the
+        // Nth reveal slot, and the resource depends on that slot. The gain
+        // lands BEFORE the action executes (spec `before_worker_space`), so it
+        // may pay for the action itself; the engine commits it through the
+        // shared pre-placement income point (`grant_placement_income`) that
+        // C158 uses, keyed off the existing
+        // `BeforeWorkerGainIfRevealedInRounds` rows. Every use pays again
+        // (spec `frequency: every_use`, `optional: false`).
+        // Spec: data/bga-card-specs/A126.json, test contract:
+        // data/bga-card-tests/A126.json.
+        CardDefinition {
+            use_limit: None,
+            id: "A126".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::BeforeWorkerGainIfRevealedInRounds {
+                    rounds: vec![1],
+                    good: Good::Wood,
+                    amount: 1,
+                },
+                CardEffect::BeforeWorkerGainIfRevealedInRounds {
+                    rounds: vec![2],
+                    good: Good::Clay,
+                    amount: 1,
+                },
+                CardEffect::BeforeWorkerGainIfRevealedInRounds {
+                    rounds: vec![3],
+                    good: Good::Reed,
+                    amount: 1,
+                },
+                CardEffect::BeforeWorkerGainIfRevealedInRounds {
+                    rounds: vec![4],
+                    good: Good::Stone,
+                    amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
@@ -4279,5 +4326,277 @@ mod a084_silage_tests {
         assert_eq!(game.public.players[0].supply.grain, 0);
         assert_eq!(game.public.players[0].supply.food, 4);
         assert_eq!(game.public.players[0].bonus_points, 0);
+    }
+}
+
+#[cfg(test)]
+mod a126_master_workman_tests {
+    use super::verified_band_a_cards;
+    use crate::cards::{CardEffect, CardKind, CardSet};
+    use crate::engine::{Action, AnimalPlan, Detail};
+    use crate::model::{Animal, Config, Game, Good, RoundCard, Space, Tile};
+
+    /// Two-player game with A126 already in seat 0's played area. The plain
+    /// occupation play path is shared engine code; these tests pin the effect.
+    fn game_with_a126_in_play() -> Game {
+        let mut set = crate::cards::verified_basic_card_set(2).expect("basic set");
+        if set.definition("A126").is_none() {
+            if let Some(a126) = verified_band_a_cards().into_iter().find(|c| c.id == "A126") {
+                set.definitions.push(a126);
+            }
+        }
+        let minors: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|d| d.kind == CardKind::MinorImprovement && d.id != "A126")
+            .map(|d| d.id.clone())
+            .collect();
+        let occupations: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|d| d.kind == CardKind::Occupation)
+            .map(|d| d.id.clone())
+            .collect();
+        let mut hands = vec![Vec::new(), Vec::new()];
+        hands[0].extend(minors[0..7].iter().cloned());
+        hands[1].extend(minors[7..14].iter().cloned());
+        hands[0].extend(occupations[0..7].iter().cloned());
+        hands[1].extend(occupations[7..14].iter().cloned());
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 0xA126,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .expect("game setup");
+        game.public.players[0].played_cards.push("A126".into());
+        game
+    }
+
+    #[test]
+    fn a126_definition_is_a_free_occupation_with_four_slot_rows() {
+        let set = CardSet {
+            definitions: verified_band_a_cards(),
+        };
+        let card = set.definition("A126").expect("A126 defined");
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        let rows: Vec<(u8, Good)> = card
+            .effects
+            .iter()
+            .filter_map(|effect| match effect {
+                CardEffect::BeforeWorkerGainIfRevealedInRounds {
+                    rounds,
+                    good,
+                    amount,
+                } => {
+                    assert_eq!(*amount, 1);
+                    assert_eq!(rounds.len(), 1);
+                    Some((rounds[0], *good))
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            rows,
+            vec![
+                (1, Good::Wood),
+                (2, Good::Clay),
+                (3, Good::Reed),
+                (4, Good::Stone)
+            ]
+        );
+    }
+
+    /// The printed "round N action space card" is the card sitting in the Nth
+    /// reveal slot (2016 stage 1 reveals exactly one card per round in rounds
+    /// 1-4), and each slot carries its own resource: wood/clay/reed/stone.
+    #[test]
+    fn a126_gain_follows_the_revealed_round_slot() {
+        let defs = verified_band_a_cards();
+        let mut game = game_with_a126_in_play();
+        game.public.revealed = vec![
+            RoundCard::Fencing,
+            RoundCard::MajorImprovement,
+            RoundCard::SheepMarket,
+            RoundCard::GrainUtilization,
+        ];
+        let owner = &game.public.players[0];
+        assert_eq!(
+            crate::engine::workman_placement_gain(&defs, owner, &game.public, Space::Fencing),
+            Some((Good::Wood, 1))
+        );
+        assert_eq!(
+            crate::engine::workman_placement_gain(
+                &defs,
+                owner,
+                &game.public,
+                Space::MajorImprovement
+            ),
+            Some((Good::Clay, 1))
+        );
+        assert_eq!(
+            crate::engine::workman_placement_gain(&defs, owner, &game.public, Space::SheepMarket),
+            Some((Good::Reed, 1))
+        );
+        assert_eq!(
+            crate::engine::workman_placement_gain(
+                &defs,
+                owner,
+                &game.public,
+                Space::GrainUtilization
+            ),
+            Some((Good::Stone, 1))
+        );
+        // Slot 5 is beyond the printed rounds 1-4 even though it is a round
+        // card, and fixed board spaces never match.
+        game.public.revealed.push(RoundCard::FamilyGrowthWithRoom);
+        assert_eq!(
+            crate::engine::workman_placement_gain(
+                &defs,
+                owner,
+                &game.public,
+                Space::FamilyGrowthWithRoom
+            ),
+            None
+        );
+        assert_eq!(
+            crate::engine::workman_placement_gain(&defs, owner, &game.public, Space::DayLaborer),
+            None
+        );
+        // The gain is the card owner's: another seat's placement gains nothing.
+        let outsider = &game.public.players[1];
+        assert_eq!(
+            crate::engine::workman_placement_gain(&defs, outsider, &game.public, Space::Fencing),
+            None
+        );
+    }
+
+    /// The gain lands BEFORE the action executes, so it may pay for the action
+    /// itself: three wood plus A126's round-1 wood complete a four-edge
+    /// single-cell pasture that three wood alone could not pay for.
+    #[test]
+    fn a126_round1_card_grants_wood_before_the_action_pays() {
+        let mut game = game_with_a126_in_play();
+        game.public.revealed = vec![RoundCard::Fencing];
+        game.public.players[0].supply.wood = 3;
+        let stone = game.public.players[0].supply.stone;
+        game.apply(Action {
+            space: Space::Fencing,
+            detail: Detail::Fence {
+                pastures: vec![vec![4]],
+            },
+        })
+        .expect("the pre-placement wood must complete the fence payment");
+        let owner = &game.public.players[0];
+        assert_eq!(owner.supply.wood, 0);
+        assert_eq!(owner.supply.stone, stone, "round-1 row grants wood only");
+        assert!(matches!(owner.farm[4].tile, Tile::Pasture { .. }));
+    }
+
+    /// Contract A126-round4 (data/bga-card-tests/A126.json): using the round-4
+    /// card grants stone_delta 1 and the other slot rows stay silent.
+    #[test]
+    fn a126_round4_card_grants_stone_before_the_action() {
+        let mut game = game_with_a126_in_play();
+        game.public.revealed = vec![
+            RoundCard::MajorImprovement,
+            RoundCard::Fencing,
+            RoundCard::GrainUtilization,
+            RoundCard::SheepMarket,
+        ];
+        let (wood, clay, reed, stone) = {
+            let supply = &game.public.players[0].supply;
+            (supply.wood, supply.clay, supply.reed, supply.stone)
+        };
+        // Take whatever sheep the market holds (possibly none) as the pet.
+        let accumulations = &game.public.animal_accumulations;
+        let sheep = accumulations.get(&Space::SheepMarket).copied().unwrap_or(0);
+        let plan = if sheep > 0 {
+            AnimalPlan {
+                animal: Animal::Sheep,
+                pet: true,
+                discard: sheep - 1,
+                cook: 0,
+                to_cards: vec![],
+                to_pastures: vec![],
+                to_stables: vec![],
+            }
+        } else {
+            AnimalPlan::discard_all(Animal::Sheep, 0)
+        };
+        game.apply(Action {
+            space: Space::SheepMarket,
+            detail: Detail::Animals(plan),
+        })
+        .expect("sheep market take succeeds");
+        let owner = &game.public.players[0];
+        assert_eq!(owner.supply.stone, stone + 1, "round-4 slot grants stone");
+        assert_eq!(owner.supply.wood, wood, "round-4 slot grants no wood");
+        assert_eq!(owner.supply.clay, clay, "round-4 slot grants no clay");
+        assert_eq!(owner.supply.reed, reed, "round-4 slot grants no reed");
+        assert_eq!(owner.animal_count(Animal::Sheep), sheep.min(1));
+    }
+
+    /// Non-round-card spaces never trigger, and the gain stays with the card
+    /// owner: the other seat's use of a round card grants seat 0 nothing.
+    #[test]
+    fn a126_not_triggered_by_other_spaces_or_other_players() {
+        let mut game = game_with_a126_in_play();
+        game.public.revealed = vec![
+            RoundCard::MajorImprovement,
+            RoundCard::Fencing,
+            RoundCard::GrainUtilization,
+            RoundCard::SheepMarket,
+        ];
+        let (wood, clay, reed, stone) = {
+            let supply = &game.public.players[0].supply;
+            (supply.wood, supply.clay, supply.reed, supply.stone)
+        };
+        // Contract A126-not-triggered: a non-round action space grants nothing
+        // (day laborer's default gain is food, not a building material).
+        game.apply(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .expect("day laborer succeeds");
+        let owner = &game.public.players[0];
+        assert_eq!(owner.supply.wood, wood);
+        assert_eq!(owner.supply.clay, clay);
+        assert_eq!(owner.supply.reed, reed);
+        assert_eq!(owner.supply.stone, stone);
+        // Seat 1 (no A126) uses the round-4 card: nobody gains.
+        let accumulations = &game.public.animal_accumulations;
+        let sheep = accumulations.get(&Space::SheepMarket).copied().unwrap_or(0);
+        let plan = if sheep > 0 {
+            AnimalPlan {
+                animal: Animal::Sheep,
+                pet: true,
+                discard: sheep - 1,
+                cook: 0,
+                to_cards: vec![],
+                to_pastures: vec![],
+                to_stables: vec![],
+            }
+        } else {
+            AnimalPlan::discard_all(Animal::Sheep, 0)
+        };
+        game.apply(Action {
+            space: Space::SheepMarket,
+            detail: Detail::Animals(plan),
+        })
+        .expect("opponent sheep market take succeeds");
+        let owner = &game.public.players[0];
+        assert_eq!(owner.supply.wood, wood);
+        assert_eq!(owner.supply.clay, clay);
+        assert_eq!(owner.supply.reed, reed);
+        assert_eq!(owner.supply.stone, stone);
+        let rival = &game.public.players[1];
+        assert_eq!(rival.supply.stone, 0, "seat 1 has no A126");
     }
 }
