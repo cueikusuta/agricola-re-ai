@@ -889,7 +889,11 @@ fn card_priority(
                 | CardEffect::PlaceClayOnUnusedFarmyard
                 | CardEffect::FreePlayRoundOneLaborStart
                 | CardEffect::AfterWorkerBonusPoints { .. }
-                | CardEffect::OpenAirFarmer => 0,
+                | CardEffect::OpenAirFarmer
+                | CardEffect::AfterClaySpacePlaceClayToPlow
+                | CardEffect::AfterReedBankExchangeReedForVegetable
+                | CardEffect::BeforeFinalHarvestCollectAllBoardGoods
+                | CardEffect::AfterGrainUtilizationPlaceFoodForBonusPoint => 0,
                 #[cfg(test)]
                 // Test-only probe; never part of a real evaluated pool.
                 CardEffect::PendingProbe { .. } => 0,
