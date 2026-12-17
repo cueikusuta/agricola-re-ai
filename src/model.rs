@@ -6017,7 +6017,7 @@ impl Game {
                         wood_sites,
                         *reed_discount_per_room,
                         Some(&self.card_set),
-                        None,
+                        Some(self.public.round),
                         false,
                     )
                     .map_err(|e| format!("A149 room build failed: {e}"))?;

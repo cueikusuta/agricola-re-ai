@@ -569,7 +569,11 @@ pub(crate) fn build_room_with_payment(
 /// Deterministic legal default for the headless one-shot API: build rooms in
 /// farm-cell order until no further room is affordable or reachable. Interactive
 /// callers can still choose any legal non-empty sequence from the candidates.
-pub(crate) fn default_room_build_sites(p: &Player, reed_discount_per_room: u32) -> Vec<usize> {
+pub(crate) fn default_room_build_sites(
+    p: &Player,
+    reed_discount_per_room: u32,
+    round: Option<u8>,
+) -> Vec<usize> {
     if has_room_bundle_discount(p, 2) {
         let mut sites = adjacent_room_prefix(p, FARM_CELLS);
         while !sites.is_empty() {
@@ -579,7 +583,7 @@ pub(crate) fn default_room_build_sites(p: &Player, reed_discount_per_room: u32) 
                 &[],
                 reed_discount_per_room,
                 None,
-                None,
+                if sites.len() >= 2 { round } else { None },
                 false,
             )
             .is_ok()
@@ -917,6 +921,23 @@ mod a014_bundle_tests {
     }
 
     #[test]
+    fn a014_c128_granted_rooms_use_the_real_round_price() {
+        for (round, wood) in [(5, 8), (6, 6), (7, 6), (8, 4)] {
+            let mut p = Player::new(0, 0);
+            p.played_cards = vec!["A014".into(), "A149".into(), "C128".into()];
+            p.supply.wood = wood;
+            let sites = adjacent_room_prefix(&p, 2);
+            assert_eq!(default_room_build_sites(&p, 1, Some(round)), sites);
+            if round >= 6 {
+                assert!(default_room_build_sites(&p, 1, None).len() < 2);
+            }
+            build_room_bundle(&mut p, &sites, &[], 1, None, Some(round), false).unwrap();
+            assert_eq!(p.supply.wood, 0);
+            assert_eq!(p.supply.reed, 0);
+        }
+    }
+
+    #[test]
     fn a014_granted_build_can_be_affordable_without_a_one_room_payment() {
         let mut p = Player::new(0, 0);
         p.played_cards.push("A014".to_owned());
@@ -924,7 +945,7 @@ mod a014_bundle_tests {
         let sites = adjacent_room_prefix(&p, 2);
         assert!(!can_build_room_with_reed_discount(&p, 1));
         assert_eq!(affordable_room_bundle(&p, 1, None), Some(sites.clone()));
-        assert_eq!(default_room_build_sites(&p, 1), sites);
+        assert_eq!(default_room_build_sites(&p, 1, None), sites);
         assert!(affordable_room_bundle(&p, 0, None).is_none());
     }
 }

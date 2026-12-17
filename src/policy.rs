@@ -624,7 +624,9 @@ impl DetailPolicy for SimpleDetails {
                         rooms: vec![cell],
                         stables: vec![],
                     }
-                } else if let Some(rooms) = crate::engine::affordable_room_bundle(p, 0, None) {
+                } else if let Some(rooms) =
+                    crate::engine::affordable_room_bundle(p, 0, Some(obs.public.round))
+                {
                     Detail::Build {
                         rooms,
                         stables: vec![],

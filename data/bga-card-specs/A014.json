@@ -44,7 +44,7 @@
   },
   "effects": [
     {
-      "trigger": "ongoing",
+      "trigger": "passive",
       "conditions": [
         {
           "predicate": "rooms_built_at_once_at_least",
