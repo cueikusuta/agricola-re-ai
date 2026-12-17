@@ -3100,7 +3100,7 @@ mod verified_b_afterworker_simple_tests {
         use crate::pending::PendingResolution;
 
         let mut set = verified_basic_card_set(2).unwrap();
-        let b063 = verified_band_b_cards()
+        let b063 = verified_b_afterworker_simple_cards()
             .into_iter()
             .find(|c| c.id == "B063")
             .unwrap();
