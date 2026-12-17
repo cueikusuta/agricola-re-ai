@@ -719,7 +719,9 @@ pub(super) fn effect_condition_holds(
             trigger.site == EventKind::WorkPhaseEnd
                 && player.supply.get(*good) > player.supply.get(*than)
         }
-        CardEffect::SpecialBreed { .. } => {
+        CardEffect::SpecialBreed { .. }
+        | CardEffect::NonHarvestRoundEndChooseExchange { .. }
+        | CardEffect::NonHarvestRoundEndBakeBread => {
             trigger.site == EventKind::RoundEnd && !crate::model::HARVEST_ROUNDS.contains(&round)
         }
         // B160 飲み屋の亭主: end of each work phase, every listed space
