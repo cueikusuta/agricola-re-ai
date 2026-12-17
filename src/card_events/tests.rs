@@ -4786,6 +4786,65 @@ fn e107_harvest_field_gain_fires_on_harvest_field() {
             );
 }
 
+#[test]
+fn e107_counts_physical_and_card_fields_at_every_harvest_threshold() {
+    use crate::card_field::{register_card_field, CardFieldSpec};
+
+    let set = CardSet {
+        definitions: crate::cards::verified_band_e_cards(),
+    };
+    // Total counts 1, 2, 4, 6, and 7. A virtual field may count as two
+    // fields even when it is empty, and the other seat's fields never count.
+    for (physical, virtual_fields, expected) in
+        [(1, 0, 0), (0, 2, 1), (2, 2, 2), (4, 2, 3), (5, 2, 4)]
+    {
+        let mut c = Ctx::new();
+        c.players[0].played_cards = vec!["E107".into()];
+        for cell in c.players[0].farm.iter_mut().skip(2).take(physical) {
+            cell.tile = Tile::Field {
+                crop: None,
+                remaining: 0,
+            };
+        }
+        if virtual_fields != 0 {
+            register_card_field(
+                &mut c.players[0],
+                CardFieldSpec::wood_like_grain("D075", virtual_fields, 1),
+            )
+            .unwrap();
+        }
+        c.players.push(Player::new(1, 0));
+        register_card_field(&mut c.players[1], CardFieldSpec::standard("E070")).unwrap();
+        let mut original = c.players[0].clone();
+        let mut legacy = original.clone();
+        let mut market = vec![];
+        let mut well = BTreeMap::new();
+        let mut pending = None;
+        dispatch_harvest_field(
+            &set,
+            0,
+            &mut c.cards,
+            &mut c.players,
+            &mut market,
+            &mut well,
+            4,
+            &std::collections::BTreeSet::new(),
+            &BTreeMap::new(),
+            &mut c.budget,
+            &mut c.uses,
+            &c.limits,
+            &mut pending,
+        )
+        .unwrap();
+        assert_eq!(c.players[0].supply.food, expected);
+        assert_eq!(c.players[1].supply.food, 0);
+        crate::cards::harvest_field_rewards(&set, &mut original).unwrap();
+        super::legacy::harvest_field_rewards_legacy(&set, &mut legacy).unwrap();
+        assert_eq!(original.supply.food, expected);
+        assert_eq!(legacy.supply.food, expected);
+    }
+}
+
 // Test that E111 fires on round start (food, no minor played).
 #[test]
 fn e111_start_round_gain_fires_on_start_round() {
