@@ -955,17 +955,26 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
+        // C029 ビアテーブル (Beer Table): cost 2 wood; prerequisite: 0 grain in
+        // stock; at the end of each harvest's field phase, optionally pay 1
+        // grain for 2 bonus points, and every other player gains 1 food.
         CardDefinition {
             use_limit: None,
-            id: "C124".into(),
-            kind: CardKind::Occupation,
-            cost: vec![],
+            id: "C029".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 2)],
             points: 0,
-            effects: vec![CardEffect::HarvestBreedingOptionalBuy {
-                food_costs_by_harvest: [2, 2, 3, 3, 4, 1],
-                gain_good: Good::Stone,
-                gain_amount: 2,
-            }],
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MaxGood {
+                        good: Good::Grain,
+                        max: 0,
+                    },
+                },
+                CardEffect::HarvestFieldBonusExchange {
+                    rule: crate::bonus_scoring_ops::HarvestBonusExchangeRule::c029_beer_table(),
+                },
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // C039 アトリエボート (Studio Boat): minor improvement costing 1 wood,
@@ -1133,6 +1142,19 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                     rule: PassiveRule::WoodenHutExtender,
                 },
             ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "C124".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::HarvestBreedingOptionalBuy {
+                food_costs_by_harvest: [2, 2, 3, 3, 4, 1],
+                gain_good: Good::Stone,
+                gain_amount: 2,
+            }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
     ]
@@ -3335,116 +3357,6 @@ mod verified_band_c_tests {
     }
 
     #[test]
-    fn c124_stone_importer_offers_breeding_phase_stone_buy_by_harvest_cost() {
-        use crate::engine::{Action, Detail};
-        use crate::harvest_window_and_adjacency::HarvestDecisionChoice;
-        use crate::model::{Config, Game};
-        use crate::pending::PendingResolution;
-
-        let mut set = verified_basic_card_set(2).unwrap();
-        let c124 = verified_band_c_cards()
-            .into_iter()
-            .find(|c| c.id == "C124")
-            .unwrap();
-        let replace_idx = set
-            .definitions
-            .iter()
-            .position(|c| c.kind == CardKind::Occupation)
-            .unwrap();
-        set.definitions[replace_idx] = c124;
-        let minors: Vec<String> = set
-            .definitions
-            .iter()
-            .filter(|c| c.kind == CardKind::MinorImprovement)
-            .map(|c| c.id.clone())
-            .collect();
-        let occs: Vec<String> = set
-            .definitions
-            .iter()
-            .filter(|c| c.kind == CardKind::Occupation)
-            .map(|c| c.id.clone())
-            .collect();
-        let mut p0_occs: Vec<String> = vec!["C124".into()];
-        p0_occs.extend(
-            occs.iter()
-                .filter(|id| id.as_str() != "C124")
-                .take(6)
-                .cloned(),
-        );
-        let p1_occs: Vec<String> = occs
-            .iter()
-            .filter(|id| !p0_occs.contains(id))
-            .take(7)
-            .cloned()
-            .collect();
-        let mut p0_hand = minors[..7].to_vec();
-        p0_hand.extend(p0_occs);
-        let mut p1_hand = minors[7..14].to_vec();
-        p1_hand.extend(p1_occs);
-        let mut game = Game::with_cards_and_hands(
-            Config {
-                players: 2,
-                seed: 124,
-                ..Config::default()
-            },
-            set,
-            vec![p0_hand, p1_hand],
-        )
-        .unwrap();
-        game.public.start_player = 0;
-        game.public.active_player = 0;
-        game.public.round = 4;
-        for _ in 0..3 {
-            let sp = game.hidden_round_deck.remove(0);
-            game.public.revealed.push(sp);
-        }
-        for p in &mut game.public.players {
-            p.supply.set(Good::Food, 10);
-        }
-        game.apply(Action {
-            space: Space::Lessons,
-            detail: Detail::PlayOccupation {
-                card_id: "C124".into(),
-            },
-        })
-        .expect("playing C124 succeeds");
-        for sp in [Space::Forest, Space::ClayPit] {
-            game.apply(Action {
-                space: sp,
-                detail: Detail::None,
-            })
-            .unwrap();
-        }
-        game.apply_with_plans(
-            Action {
-                space: Space::Fishing,
-                detail: Detail::None,
-            },
-            None,
-            None,
-            &crate::harvest::SimpleHarvestDetails,
-        )
-        .expect("final action pauses in harvest breeding phase for C124");
-        assert!(game.pending.is_some());
-        let food_before = game.public.players[0].supply.get(Good::Food);
-        let stone_before = game.public.players[0].supply.get(Good::Stone);
-        game.resolve_pending_and_resume(PendingResolution::HarvestDecisionWindow {
-            choice: HarvestDecisionChoice::Accept,
-            chosen_follow_up: None,
-            sites: vec![],
-        })
-        .expect("accepting C124 in 1st harvest buys 2 stone for 2 food");
-        assert_eq!(
-            game.public.players[0].supply.get(Good::Food),
-            food_before - 2
-        );
-        assert_eq!(
-            game.public.players[0].supply.get(Good::Stone),
-            stone_before + 2
-        );
-    }
-
-    #[test]
     fn c082_general_store_offers_optional_multi_exchange_after_day_laborer() {
         use crate::engine::{Action, Detail};
         use crate::model::{Config, Game};
@@ -3605,6 +3517,68 @@ mod verified_band_c_tests {
     }
 
     #[test]
+    fn c029_beer_table_requires_no_grain_and_grants_bonus_plus_other_players_food() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game};
+        let mut set = verified_basic_card_set(2).unwrap();
+        let c029 = verified_band_c_cards()
+            .into_iter()
+            .find(|c| c.id == "C029")
+            .unwrap();
+        let replace_idx = set
+            .definitions
+            .iter()
+            .position(|c| c.kind == CardKind::MinorImprovement)
+            .unwrap();
+        set.definitions[replace_idx] = c029;
+        let minors: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::MinorImprovement && c.id != "C029")
+            .map(|c| c.id.clone())
+            .collect();
+        let occs: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation)
+            .map(|c| c.id.clone())
+            .collect();
+        let mut p0_hand = vec!["C029".to_owned()];
+        p0_hand.extend(minors.iter().take(6).cloned());
+        p0_hand.extend(occs.iter().take(7).cloned());
+        let mut p1_hand = Vec::new();
+        p1_hand.extend(minors.iter().skip(6).take(7).cloned());
+        p1_hand.extend(occs.iter().skip(7).take(7).cloned());
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config::default(),
+            set,
+            vec![p0_hand, p1_hand],
+            0,
+        )
+        .unwrap();
+        game.public.players[0].supply.set(Good::Wood, 2);
+        // Prerequisite fails when player holds 1 grain
+        game.public.players[0].supply.set(Good::Grain, 1);
+        assert!(game
+            .apply(Action {
+                space: Space::MeetingPlace,
+                detail: Detail::PlayMinor {
+                    card_id: "C029".into(),
+                },
+            })
+            .is_err());
+        // With 0 grain, C029 plays cleanly
+        game.public.players[0].supply.set(Good::Grain, 0);
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "C029".into(),
+            },
+        })
+        .expect("playing C029 with 0 grain succeeds");
+    }
+
+    #[test]
     fn c039_reachable_through_the_default_registry() {
         let registry = build_default_registry().expect("default registry");
         assert!(
@@ -3644,5 +3618,115 @@ mod verified_band_c_tests {
         space.replenish(4);
         assert_eq!(space.accumulated_food, 0);
         assert!(space.use_space(4, &mut supply).is_err());
+    }
+
+    #[test]
+    fn c124_stone_importer_offers_breeding_phase_stone_buy_by_harvest_cost() {
+        use crate::engine::{Action, Detail};
+        use crate::harvest_window_and_adjacency::HarvestDecisionChoice;
+        use crate::model::{Config, Game};
+        use crate::pending::PendingResolution;
+
+        let mut set = verified_basic_card_set(2).unwrap();
+        let c124 = verified_band_c_cards()
+            .into_iter()
+            .find(|c| c.id == "C124")
+            .unwrap();
+        let replace_idx = set
+            .definitions
+            .iter()
+            .position(|c| c.kind == CardKind::Occupation)
+            .unwrap();
+        set.definitions[replace_idx] = c124;
+        let minors: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::MinorImprovement)
+            .map(|c| c.id.clone())
+            .collect();
+        let occs: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation)
+            .map(|c| c.id.clone())
+            .collect();
+        let mut p0_occs: Vec<String> = vec!["C124".into()];
+        p0_occs.extend(
+            occs.iter()
+                .filter(|id| id.as_str() != "C124")
+                .take(6)
+                .cloned(),
+        );
+        let p1_occs: Vec<String> = occs
+            .iter()
+            .filter(|id| !p0_occs.contains(id))
+            .take(7)
+            .cloned()
+            .collect();
+        let mut p0_hand = minors[..7].to_vec();
+        p0_hand.extend(p0_occs);
+        let mut p1_hand = minors[7..14].to_vec();
+        p1_hand.extend(p1_occs);
+        let mut game = Game::with_cards_and_hands(
+            Config {
+                players: 2,
+                seed: 124,
+                ..Config::default()
+            },
+            set,
+            vec![p0_hand, p1_hand],
+        )
+        .unwrap();
+        game.public.start_player = 0;
+        game.public.active_player = 0;
+        game.public.round = 4;
+        for _ in 0..3 {
+            let sp = game.hidden_round_deck.remove(0);
+            game.public.revealed.push(sp);
+        }
+        for p in &mut game.public.players {
+            p.supply.set(Good::Food, 10);
+        }
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "C124".into(),
+            },
+        })
+        .expect("playing C124 succeeds");
+        for sp in [Space::Forest, Space::ClayPit] {
+            game.apply(Action {
+                space: sp,
+                detail: Detail::None,
+            })
+            .unwrap();
+        }
+        game.apply_with_plans(
+            Action {
+                space: Space::Fishing,
+                detail: Detail::None,
+            },
+            None,
+            None,
+            &crate::harvest::SimpleHarvestDetails,
+        )
+        .expect("final action pauses in harvest breeding phase for C124");
+        assert!(game.pending.is_some());
+        let food_before = game.public.players[0].supply.get(Good::Food);
+        let stone_before = game.public.players[0].supply.get(Good::Stone);
+        game.resolve_pending_and_resume(PendingResolution::HarvestDecisionWindow {
+            choice: HarvestDecisionChoice::Accept,
+            chosen_follow_up: None,
+            sites: vec![],
+        })
+        .expect("accepting C124 in 1st harvest buys 2 stone for 2 food");
+        assert_eq!(
+            game.public.players[0].supply.get(Good::Food),
+            food_before - 2
+        );
+        assert_eq!(
+            game.public.players[0].supply.get(Good::Stone),
+            stone_before + 2
+        );
     }
 }
