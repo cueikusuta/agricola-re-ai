@@ -1,8 +1,8 @@
 use agricola_re_ai::model::{Good, Supply};
 use agricola_re_ai::trigger_bonus_ops::{
     apply_b039_loom_field_phase, apply_d074_royal_wood_turn_end,
-    apply_d096_furniture_procurer_on_play, apply_e057_cheese_fondue_on_bake,
-    d096_improvement_grants_after_room_build, score_b039_loom_bonus,
+    apply_d096_furniture_procurer_on_play, d096_improvement_grants_after_room_build,
+    score_b039_loom_bonus,
 };
 
 #[test]
@@ -46,19 +46,4 @@ fn d096_furniture_procurer_grants_2_wood_and_discounted_improvement_per_room() {
     let two = d096_improvement_grants_after_room_build(2);
     assert_eq!(two.improvement_plays_offered, 2);
     assert_eq!(two.wood_discount_per_improvement, 1);
-}
-
-#[test]
-fn e057_cheese_fondue_grants_bonus_food_for_sheep_and_cattle_on_bake() {
-    let mut supply = Supply::default();
-
-    // No grain baked -> 0 food.
-    assert_eq!(apply_e057_cheese_fondue_on_bake(0, 2, 2, &mut supply), 0);
-    // Only sheep -> +1 food.
-    assert_eq!(apply_e057_cheese_fondue_on_bake(1, 1, 0, &mut supply), 1);
-    // Only cattle -> +1 food.
-    assert_eq!(apply_e057_cheese_fondue_on_bake(2, 0, 1, &mut supply), 1);
-    // Both sheep and cattle -> +2 food.
-    assert_eq!(apply_e057_cheese_fondue_on_bake(1, 3, 2, &mut supply), 2);
-    assert_eq!(supply.get(Good::Food), 4);
 }

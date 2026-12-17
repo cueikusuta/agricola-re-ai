@@ -1,5 +1,7 @@
 //! Transactional rule application. Detail policies live outside this module.
 mod construction;
+pub(crate) use construction::{affordable_room_bundle, build_room_bundle};
+
 use construction::*;
 pub(crate) use construction::{
     build_free_stable, build_room_with_payment, build_room_with_reed_discount,
@@ -22,6 +24,7 @@ mod baking;
 pub(crate) use baking::bake_bread_max;
 use baking::*;
 mod animals;
+pub(crate) use animals::cook_value as animal_cooking_food;
 pub use animals::place_animals;
 pub(crate) use animals::rearrange_animals;
 use animals::*;
@@ -558,6 +561,39 @@ pub(crate) fn campaigner_income(
     }
 }
 
+pub(crate) fn stock_protector_income(
+    definitions: &[crate::cards::CardDefinition],
+    player: &Player,
+    space: Space,
+) -> u32 {
+    if space != Space::Fencing || !player.played_cards.iter().any(|id| id == "B094") {
+        return 0;
+    }
+    definitions
+        .iter()
+        .find(|c| c.id == "B094")
+        .and_then(|c| {
+            c.effects.iter().find_map(|e| match e {
+                crate::cards::CardEffect::StockProtectorFencing { wood } => Some(*wood),
+                _ => None,
+            })
+        })
+        .unwrap_or(0)
+}
+
+pub(crate) fn fencing_payer<'a>(
+    definitions: &[crate::cards::CardDefinition],
+    player: &'a Player,
+) -> Option<std::borrow::Cow<'a, Player>> {
+    let wood = stock_protector_income(definitions, player, Space::Fencing);
+    if wood == 0 {
+        return Some(std::borrow::Cow::Borrowed(player));
+    }
+    let mut payer = player.clone();
+    payer.supply.wood = payer.supply.wood.checked_add(wood)?;
+    Some(std::borrow::Cow::Owned(payer))
+}
+
 pub(crate) fn knapper_income(
     defs: &[crate::cards::CardDefinition],
     player: &Player,
@@ -828,6 +864,7 @@ mod site_manager;
 /// A preview settles the same optional play on a disposable clone. Committed
 /// work always records the pause, even when the headless caller will choose
 /// the default immediately.
+#[derive(Clone, Copy)]
 pub(crate) enum PostWorkMode<'a> {
     Commit(bool),
     HarvestPreview {
@@ -840,6 +877,7 @@ pub(crate) enum PostWorkMode<'a> {
 #[derive(Clone, Copy)]
 enum WorkResolution {
     Live { allow_pause: bool },
+    LiveWebRoundBoundary,
     ReplayPaused { offer_trigger_order: bool },
     ReplayComplete,
 }
@@ -1328,12 +1366,12 @@ impl Game {
         crate::field_sow_special_ops::resolve_next_paid_plow_offer(player, decision)
     }
 
-    pub(crate) fn dispatch_wood_room_build_rewards(
+    pub(crate) fn dispatch_room_build_rewards(
         &mut self,
         actor: usize,
         previous: &Player,
     ) -> Result<()> {
-        crate::card_events::dispatch_any_wood_room_build(
+        crate::card_events::dispatch_room_build_rewards(
             &self.card_set,
             actor,
             previous,
@@ -1394,7 +1432,7 @@ impl Game {
         {
             return Ok((Transition::Completed, None));
         }
-        self.dispatch_wood_room_build_rewards(player, previous)?;
+        self.dispatch_room_build_rewards(player, previous)?;
         // Immediate purchases and optional renovations from newly played cards
         // run before the remaining post-work effects.
         // Optional `operation: renovate` on a card played by this action
@@ -1834,7 +1872,49 @@ impl Game {
                 }
             }
         }
+        if let PostWorkMode::Commit(order_is_interactive) = mode {
+            if let Some(mut offer) = self.stock_protector_offer(player, action.space, false) {
+                if !order_is_interactive {
+                    // This offer follows the entire After phase. Preserve the
+                    // mode of that phase even when none of its effects paused.
+                    offer.context[crate::card_events::BYPASSED_TRIGGER_ORDER] =
+                        serde_json::Value::Bool(true);
+                }
+                return Ok((
+                    Transition::Paused(Box::new(offer)),
+                    Some(crate::pending::ChainStep::FinishPlacement),
+                ));
+            }
+        }
         Ok((Transition::Completed, None))
+    }
+
+    pub(crate) fn stock_protector_offer(
+        &self,
+        player: usize,
+        space: Space,
+        placement_already_applied: bool,
+    ) -> Option<crate::pending::PendingDecision> {
+        let placed = self.public.workers_placed[player];
+        if stock_protector_income(
+            &self.card_set.definitions,
+            &self.public.players[player],
+            space,
+        ) == 0
+            || placed + u8::from(!placement_already_applied) >= self.public.work_quota[player]
+        {
+            return None;
+        }
+        Some(crate::pending::PendingDecision::new(
+            0,
+            player,
+            crate::pending::PendingKind::Custom {
+                source_card: "B094".into(),
+                payload: serde_json::json!({"type":"b094_followup"}),
+            },
+            String::new(),
+            serde_json::json!({"phase":"After","card_index":0,"effect_index":0}),
+        ))
     }
 
     /// Spaces that exist on the board for the current mode/round, before the
@@ -2022,8 +2102,12 @@ impl Game {
             }
             match s {
                 Space::Farmland => available_field(me),
-                Space::FarmExpansion => can_build(me),
-                Space::Fencing => can_fence(me),
+                Space::FarmExpansion => {
+                    can_build(me)
+                        || affordable_room_bundle(me, 0, Some(self.public.round)).is_some()
+                }
+                Space::Fencing => fencing_payer(&self.card_set.definitions, me)
+                    .is_some_and(|payer| can_fence(&payer)),
                 Space::GrainUtilization => {
                     let payer = round_space_payer(s);
                     can_sow(&payer)
@@ -2524,6 +2608,22 @@ impl Game {
             .map(|_| ())
     }
 
+    /// Web retains owner E102 offers at the new round without switching
+    /// unrelated post-work decisions to a different execution mode.
+    pub(crate) fn apply_web_round_boundary(
+        &mut self,
+        action: Action,
+        policy: &dyn HarvestDetailPolicy,
+    ) -> Result<Transition> {
+        self.apply_work_with_pause_options(
+            action.canonical_market_detail(),
+            None,
+            None,
+            policy,
+            WorkResolution::LiveWebRoundBoundary,
+        )
+    }
+
     /// Read-only, transactional validation using the exact same engine path as
     /// `apply`. Human input and AI selections share this validator; it never
     /// modifies `self` and rejects illegal details before any state change.
@@ -2688,8 +2788,27 @@ impl Game {
     /// deterministic splits the default policy already finds. The engine still
     /// validates any submitted construction.
     pub fn fence_hints(&self) -> crate::hints::FenceHints {
+        self.fence_hints_for(Space::Fencing)
+    }
+
+    pub(crate) fn fence_hints_for(&self, space: Space) -> crate::hints::FenceHints {
         use crate::hints::{FenceHints, FenceProposal};
-        let p = &self.public.players[self.public.active_player];
+        let owner = &self.public.players[self.public.active_player];
+        let payer = if space == Space::Fencing {
+            fencing_payer(&self.card_set.definitions, owner)
+        } else {
+            Some(std::borrow::Cow::Borrowed(owner))
+        };
+        let Some(payer) = payer else {
+            return FenceHints {
+                available_wood: owner.supply.wood,
+                free_fence_wood: owner.free_fence_wood,
+                remaining_segments: 15usize.saturating_sub(owner.fence_budget_used()),
+                extendable_cells: Vec::new(),
+                proposals: Vec::new(),
+            };
+        };
+        let p = payer.as_ref();
         let free = p.free_fence_wood;
         let budget = p.fence_material_budget();
         let remaining = 15usize.saturating_sub(p.fence_budget_used());
@@ -2845,7 +2964,7 @@ impl Game {
             WorkResolution::ReplayPaused {
                 offer_trigger_order,
             } => (true, offer_trigger_order),
-            WorkResolution::ReplayComplete => (false, false),
+            WorkResolution::LiveWebRoundBoundary | WorkResolution::ReplayComplete => (false, false),
         };
         let player = self.public.active_player;
         if !self.available_spaces().contains(&action.space)
@@ -3132,6 +3251,11 @@ impl Game {
                 let Transition::Paused(ref pending) = current else {
                     return Ok(current);
                 };
+                if matches!(resolution, WorkResolution::LiveWebRoundBoundary)
+                    && crate::round_boundary::acquirer_offer(pending).is_some()
+                {
+                    return Ok(current);
+                }
                 let Some(default) = pending.headless_default_resolution() else {
                     *self = original;
                     return Err("round-start decision requires a player choice".into());
@@ -3786,7 +3910,14 @@ impl Game {
                     .map(|(_, sites)| crate::pending::PendingResolution::PlowFields {
                         site_indices: sites.to_vec(),
                     })
-            } else if matches!(pending.kind, crate::pending::PendingKind::BuildRooms { .. }) {
+            } else if matches!(pending.kind, crate::pending::PendingKind::BuildRooms { .. })
+                || (pending.player == id
+                    && pending.b166_purchase().is_some()
+                    && matches!(
+                        construction,
+                        Some(crate::pending::PendingResolution::Custom { .. })
+                    ))
+            {
                 construction.take().cloned()
             } else {
                 None
@@ -4078,7 +4209,7 @@ impl Game {
         let is_card_anytime = matches!(free, FreeAction::CardAnytime { .. });
         next.execute_free(player, &free)?;
         if is_card_anytime {
-            next.dispatch_wood_room_build_rewards(player, &self.public.players[player])?;
+            next.dispatch_room_build_rewards(player, &self.public.players[player])?;
         }
         next.free_actions_this_turn = next
             .free_actions_this_turn
@@ -5631,16 +5762,28 @@ impl Game {
                     if rooms.is_empty() && stables.is_empty() {
                         return Err("build at least one item".into());
                     }
-                    for &i in rooms {
-                        if wood_sites.contains(&i) {
-                            build_room_paid_at_round(
-                                p,
-                                i,
-                                Some(&self.card_set),
-                                Some(self.public.round),
-                            )?;
-                        } else {
-                            build_room_paid_at_round(p, i, None, Some(self.public.round))?;
+                    if rooms.len() >= 2 && p.played_cards.iter().any(|id| id == "A014") {
+                        build_room_bundle(
+                            p,
+                            rooms,
+                            wood_sites,
+                            0,
+                            Some(&self.card_set),
+                            Some(self.public.round),
+                            true,
+                        )?;
+                    } else {
+                        for &i in rooms {
+                            if wood_sites.contains(&i) {
+                                build_room_paid_at_round(
+                                    p,
+                                    i,
+                                    Some(&self.card_set),
+                                    Some(self.public.round),
+                                )?;
+                            } else {
+                                build_room_paid_at_round(p, i, None, Some(self.public.round))?;
+                            }
                         }
                     }
                     let has_c056 = p.played_cards.iter().any(|id| id == "C056");
