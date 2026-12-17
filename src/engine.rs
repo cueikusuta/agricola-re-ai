@@ -6665,12 +6665,13 @@ fn buy_improvement_on_space(
         let credit = crate::cards::payer_before_improvement_cost(card_defs, p)?;
         let mut supply = credit.supply.clone();
         if exchange.is_none() {
-            let costs = payable_major_cost_with_plan(
+            let costs = payable_major_cost_with_plan_on_space(
                 card_defs,
                 &credit,
                 item,
                 via_minor,
                 substitution_plan,
+                active_space,
             )?;
             for (good, n) in costs {
                 supply.pay(good, n)?;
@@ -6692,18 +6693,6 @@ fn buy_improvement_on_space(
             .expect("validated exchange");
         p.improvements.remove(index);
         market.push(old);
-    } else {
-        let costs = payable_major_cost_with_plan_on_space(
-            card_defs,
-            p,
-            item,
-            via_minor,
-            substitution_plan,
-            active_space,
-        )?;
-        for (good, n) in costs {
-            p.supply.pay(good, n)?;
-        }
     }
     p.supply = paid_supply;
     market.remove(pos);
