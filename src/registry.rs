@@ -118,6 +118,11 @@ impl RegisteredCard {
     /// but a dealt card must have a live engine dispatch path.
     fn has_unwired_gameplay_effect(&self) -> bool {
         use crate::cards::CardEffect::*;
+        // D027 retains the printed prerequisite and points, but no live
+        // end-of-renovation decision offers its improvement exchange.
+        if self.external_id == "D027" {
+            return true;
+        }
         self.effects.iter().any(|effect| {
             matches!(
                 effect,
