@@ -293,6 +293,7 @@
       "C149",
       "C151",
       "C158",
+      "C160",
       "C161",
       "D001",
       "D002",
@@ -17616,6 +17617,63 @@
       }
     },
     {
+      "card_id": "C160",
+      "name_ja": "先行騎手",
+      "name_en": "Outrider",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "before_worker_space"
+      ],
+      "players_code": [
+        4
+      ],
+      "players_spec": [
+        4
+      ],
+      "requirements": [
+        "MinimumPlayers"
+      ],
+      "registered_pools": [
+        "verified_band_c_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_c_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_c.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "C161",
       "name_ja": "芋掘り",
       "name_en": "Potato Digger",
@@ -26202,7 +26260,8 @@
       "points_code": 0,
       "points_spec": 0,
       "hooks_code": [
-        "harvest_start"
+        "harvest_start",
+        "prerequisite"
       ],
       "effects_state": [
         "resolved"
@@ -26210,9 +26269,17 @@
       "hooks_spec": [
         "harvest_start"
       ],
-      "players_code": null,
-      "players_spec": null,
-      "requirements": [],
+      "players_code": [
+        3,
+        4
+      ],
+      "players_spec": [
+        3,
+        4
+      ],
+      "requirements": [
+        "MinimumPlayers"
+      ],
       "registered_pools": [
         "verified_band_e_cards"
       ],
