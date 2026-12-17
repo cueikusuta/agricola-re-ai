@@ -586,7 +586,7 @@ function cardEffectLabel(effect){
  }
  if(t==="AfterAnimalAcquisitionBonusPoints")return "家畜取得後："+good(v.animal)+v.threshold+"頭以上で"+v.points+"点"+(v.food?"・食料"+v.food+"個":"");
  if(t==="EndGameBonus"){const [k]=enumValue(v.rule);const r={pasture_area:"牧場面積",house_material:"家の材質",unfenced_stables:"柵の外の厩",improvement_count:"進歩枚数",spare_pasture_capacity:"牧場の空き容量",later_occupations:"後から出した職業"};return "終了時の追加得点："+(r[k]||"条件あり");}
- if(t==="Passive"){const [k,n]=enumValue(v.rule);const r={construction_reed_for_wood:"増築は1部屋ごと、改築は1回ごとに葦1〜2を木1で代用できます",pasture_capacity:"牧場の収容数＋"+n,fence_wood_discount:"柵の木材コスト軽減",improvement_wood_discount:"進歩の木材コスト軽減",wooden_room_cost:"木の部屋のコスト変更",room_cost:"部屋のコスト変更",major_stone_discount_by_rooms:"大進歩の石材を割引",stone_discount:"石材コスト軽減",housing_space:"居住人数＋"+n};return "継続効果："+(r[k]||"条件あり");}
+ if(t==="Passive"){const [k,n]=enumValue(v.rule);const r={carpenters_hammer:"同じ増築で部屋を2つ以上建てると、合計費用から葦2と建材（木2・レンガ3・石4）を割引",construction_reed_for_wood:"増築は1部屋ごと、改築は1回ごとに葦1〜2を木1で代用できます",pasture_capacity:"牧場の収容数＋"+n,fence_wood_discount:"柵の木材コスト軽減",improvement_wood_discount:"進歩の木材コスト軽減",wooden_room_cost:"木の部屋のコスト変更",room_cost:"部屋のコスト変更",major_stone_discount_by_rooms:"大進歩の石材を割引",stone_discount:"石材コスト軽減",housing_space:"居住人数＋"+n};return "継続効果："+(r[k]||"条件あり");}
  return "効果あり";
 }
 function cardSummary(id){
@@ -1078,6 +1078,7 @@ function tenderOptions(q){
 }
 function roomTenders(){
  const q=state.detail_hints?.farm_expansion?.payment,container=$("roomPayments");
+ const bundle=state.public.players[0].played_cards?.includes("A014");
  if(!container||!q)return;
  let sites;
  try{sites=[...new Set(cells("rooms"))];}catch{sites=[];}
@@ -1088,7 +1089,7 @@ function roomTenders(){
  container.replaceChildren();
  for(const site of sites){
    const id="roomTender"+site;
-   const el=select("マス"+site+"の増築費用",id,tenderOptions(q),old.get(id)??(q.ordinary?"reed":""));
+   const el=select("マス"+site+"の増築費用",id,bundle?paymentLabels(q):tenderOptions(q),old.get(id)??(q.ordinary||bundle?"reed":""));
    container.append(el.parentElement);
  }
 }
@@ -1224,7 +1225,9 @@ function openBuildRooms(){
  const grid=document.createElement("div");grid.className="field pickerCells";picker.append(grid);
  const summary=document.createElement("p");summary.className="pickerPreview";picker.append(summary);
  const q=decision.payment;
- const tender=q?select("次の部屋の支払い","artistTender",tenderOptions(q),q.ordinary?"reed":""):null;
+ const bundleDiscount=player.played_cards?.includes("A014");
+ if(bundleDiscount)note.textContent+=" 大工の金槌：1回に部屋を2つ以上選ぶと、全体から葦2と家の建材を割り引きます。";
+ const tender=q?select("次の部屋の支払い","artistTender",bundleDiscount?paymentLabels(q):tenderOptions(q),q.ordinary||bundleDiscount?"reed":""):null;
  if(tender)tender.onchange=()=>draw();
  const defaultButton=document.createElement("button");defaultButton.type="button";defaultButton.textContent=q?"通常の支払いで最大数を選ぶ":"提示された最大数を選ぶ";
  defaultButton.disabled=!!q&&!decision.default_sites.length;
@@ -1262,7 +1265,7 @@ function openBuildRooms(){
    const wood=tender?.value==="wood";
    const affordable=(!tender||!!tender.value)&&(supply[material]??0)>=amount&&
     (wood?(supply.wood??0)>=q.wood+(material==="wood"?amount:0):(supply.reed??0)>=reed);
-   button.disabled=selectedAt<0&&(!candidate||!canBuildAt(farm,site)||!affordable);
+   button.disabled=selectedAt<0&&(!candidate||!canBuildAt(farm,site)||(!bundleDiscount&&!affordable));
    button.onclick=()=>{
     if(selectedAt>=0)for(const removed of roomBuildSelection.splice(selectedAt))woodRoomSites.delete(removed);
     else {roomBuildSelection.push(site);if(wood)woodRoomSites.add(site);}
@@ -1271,6 +1274,7 @@ function openBuildRooms(){
    button.dataset.site=String(site);grid.append(button);
   }
   const remaining=roomBuildSelection.length?"選択順: "+roomBuildSelection.map(site=>q?site+(woodRoomSites.has(site)?"（木代用）":"（通常）"):site).join(" → "):"建築なし（確定すると辞退）";
+  if(bundleDiscount){summary.textContent=remaining+"\n2部屋以上の割引と支払可否はまとめて判定します。";return;}
   if(q){summary.textContent=remaining+"\n残り：木 "+supply.wood+"、葦 "+supply.reed+(material==="wood"?"":"、"+goods[material]+" "+supply[material]);return;}
   summary.textContent=remaining+"\n残り："+goods[material]+" "+(supply[material]??0)+"、葦 "+(supply.reed??0)+" / 1部屋あたり "+goods[material]+amount+"・葦"+reed;
  };
@@ -1367,7 +1371,7 @@ function attachFarmPicker(space,a020=false){
  }
  const preview=document.createElement("div");preview.className="pickerPreview";preview.id="pickerPreview";preview.setAttribute("role","status");host.append(preview);
  function parts(id){return ($(id)?.value||"").split(",").map(x=>x.trim()).filter(Boolean);}
- function toggleCsv(id,n){const xs=parts(id).map(Number),at=xs.indexOf(n);if(at>=0)xs.splice(at,1);else xs.push(n);$(id).value=xs.sort((a,b)=>a-b).join(",");}
+ function toggleCsv(id,n){const xs=parts(id).map(Number),at=xs.indexOf(n);if(at>=0)xs.splice(at,1);else xs.push(n);$(id).value=(id==="rooms"&&pl.played_cards?.includes("A014")?xs:xs.sort((a,b)=>a-b)).join(",");}
  function selectedMap(){
   const selected=new Set(purpose==="a020"?a020Sites:[]);
   if(purpose==="plow"&&space==="farmland")selected.add(Number($("cell").value));
