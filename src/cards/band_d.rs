@@ -3558,16 +3558,20 @@ mod verified_band_d_tests {
         // Add a 3rd room so seat 0 has an empty room (family = 2, rooms = 3).
         game.public.players[0].farm[1].tile = crate::model::Tile::Room;
 
-        game.apply_with_plans(
-            Action {
-                space: Space::DayLaborer,
-                detail: Detail::None,
-            },
-            None,
-            None,
-            &crate::harvest::SimpleHarvestDetails,
-        )
-        .expect("DayLaborer pauses for D092");
+        let action = Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        };
+        let mut headless = game.clone();
+        headless
+            .apply(action.clone())
+            .expect("headless D092 declines growth");
+        assert!(headless.pending.is_none());
+        assert_eq!(headless.public.players[0].family, 2);
+        assert_eq!(headless.public.players[0].bonus_points, 0);
+
+        game.apply_with_plans(action, None, None, &crate::harvest::SimpleHarvestDetails)
+            .expect("DayLaborer pauses for D092");
         assert!(
             game.pending.is_some(),
             "D092 should pause with a pending decision"
