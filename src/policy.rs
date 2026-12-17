@@ -1785,6 +1785,9 @@ fn card_priority(
                                 CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
                                     ..
                                 } => 2,
+                                CardEffect::OnPlayGainIfOnlyOwnerWithRooms { gains, .. } => {
+                                    gains.iter().map(|(g, a)| card_good_value(*g) * i64::from(*a)).sum::<i64>() / 2
+                                }
                                 // No guaranteed gain: the owner needs standing crops and pays once.
                                 CardEffect::HarvestFieldOptionalAddCrop { .. }
                                 | CardEffect::SkipNextHarvest
@@ -1792,10 +1795,7 @@ fn card_priority(
                                 | CardEffect::StableFertilizerExtraHarvest
                                 | CardEffect::SowYieldDelta { .. }
                                 | CardEffect::HarvestFieldBonusExchange { .. }
-                                | CardEffect::OnPlayGainIfOnlyOwnerWithRooms { gains, .. } => {
-                                    gains.iter().map(|(g, a)| card_good_value(*g) * i64::from(*a)).sum::<i64>() / 2
-                                }
-                                CardEffect::HarvestFinalBonusExchange { .. } => 0,
+                                | CardEffect::HarvestFinalBonusExchange { .. } => 0,
                                 // E139: the policy chooses round 14, so the
                                 // food amount is the remaining-round count.
                                 CardEffect::OnPlayPlaceFoodOnChosenFutureRound => {
