@@ -591,6 +591,48 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A108 キノコ探し (Mushroom Collector): occupation, no cost, no
+        // prerequisites, 0 points. Whenever the owner uses a wood accumulation
+        // space (Forest/Copse/Grove), immediately afterwards they MAY exchange
+        // 1 wood for 2 food; the exchanged wood is placed back onto that action
+        // space (spec `return_to: accumulation_space`,
+        // data/bga-card-specs/A108.json, tests data/bga-card-tests/A108.json).
+        // One effect per space fixes the space gate (the A052 pattern); the
+        // exchange itself rides the shared `AfterWorkerOptionalExchange`
+        // pause (B063/C126 vocabulary) and the A108-specific resolution arm
+        // in `apply_after_worker_optional_decision` returns the paid wood to
+        // the used accumulation space. Available at all player counts.
+        CardDefinition {
+            use_limit: None,
+            id: "A108".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::AfterWorkerOptionalExchange {
+                    space: Space::Forest,
+                    give: Good::Wood,
+                    give_amount: 1,
+                    receive: Good::Food,
+                    receive_amount: 2,
+                },
+                CardEffect::AfterWorkerOptionalExchange {
+                    space: Space::Copse,
+                    give: Good::Wood,
+                    give_amount: 1,
+                    receive: Good::Food,
+                    receive_amount: 2,
+                },
+                CardEffect::AfterWorkerOptionalExchange {
+                    space: Space::Grove,
+                    give: Good::Wood,
+                    give_amount: 1,
+                    receive: Good::Food,
+                    receive_amount: 2,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A068 アスパラガスの贈り物 (Asparagus Gift): no cost, no bonus points.
         // Play precondition: at least one empty (plowed, unplanted, stoneless)
         // field. Each time the owner builds a number of fences equal to or

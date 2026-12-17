@@ -771,6 +771,12 @@ impl PendingKind {
             // The headless policy can decline these known optional payments
             // without choosing a resource or spending anything. Other cards sharing these
             // payload shapes keep their interactive interrupt contract.
+            // A108 キノコ探し (Mushroom Collector) rides the same optional
+            // after-worker exchange shape (B063/C126 vocabulary); the
+            // one-shot headless path declines the printed "may" exchange so
+            // simulations never spend wood without a decision (B017
+            // precedent). Interactive callers confirm the exchange and the
+            // A108 resolution arm returns the wood to the used space.
             Self::Custom {
                 source_card,
                 payload,
@@ -779,7 +785,7 @@ impl PendingKind {
                     source_card.as_str(),
                     payload.get("type").and_then(serde_json::Value::as_str)
                 ),
-                ("B017" | "B060", Some("after_worker_optional"))
+                ("B017" | "B060" | "A108", Some("after_worker_optional"))
                     | ("D092", Some("optional_family_growth_penalty"))
                     | ("A093", Some("optional_family_growth_after_room"))
             ) =>

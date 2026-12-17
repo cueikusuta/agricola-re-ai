@@ -93,7 +93,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "After a wood accumulation space: may exchange 1 wood for 2 food and return the wood there."
+    "implementation_status": "tested",
+    "notes": "After a wood accumulation space: may exchange 1 wood for 2 food and return the wood there. Implemented as one optional AfterWorkerOptionalExchange effect per wood accumulation space (Forest/Copse/Grove); the A108 resolution arm returns the paid wood onto the used space (spec return_to: accumulation_space). Tests: tests/a108_mushroom_collector.rs."
   }
 }
