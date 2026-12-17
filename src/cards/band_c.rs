@@ -764,6 +764,18 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // C003 馬車旅行 (Carriage Trip): free minor improvement, 0 VP.
+        // Requires an unplaced person; when played during the work phase, immediately place
+        // another unplaced person, then pass to the left neighbor's hand.
+        CardDefinition {
+            use_limit: None,
+            id: "C003".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayCarriageTrip],
+            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
+        },
         // C139 籠造りの妻 (Basketmaker's Wife): 3-4p occupation, no cost,
         // 0 printed points. On play, immediately gain 1 reed and 1 food;
         // anytime (and during feeding) may turn 1 reed into 2 food.
@@ -1044,6 +1056,27 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                         receive: vec![(Good::Stone, 1)],
                         receive_animals: vec![],
                     }],
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C052 猟師の帽子 (Huntsman's Hat): 1 reed, prereq cooking improvement, 1 pt.
+        // For each new wild boar gained from an action space effect, also gain 1 food.
+        CardDefinition {
+            use_limit: None,
+            id: "C052".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Reed, 1)],
+            points: 1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::HasCookingImprovement,
+                },
+                CardEffect::AfterWorkerGainPerNewAnimal {
+                    spaces: vec![Space::PigMarket, Space::AnimalMarket],
+                    animal: crate::model::Animal::Boar,
+                    good: Good::Food,
+                    amount: 1,
                 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
@@ -3125,6 +3158,47 @@ mod verified_band_c_tests {
         // Round 2 start: seat 0 collects +1 (C045) + +1 (C043) = +2 food on top of DayLaborer's +2.
         assert_eq!(game.public.round, 2);
         assert_eq!(game.public.players[0].supply.food, food_before + 4);
+    }
+
+    #[test]
+    fn c003_reachable_through_the_default_registry() {
+        let set = set();
+        let def = set
+            .definition("C003")
+            .expect("C003 must be in verified_band_c_cards");
+        assert_eq!(def.kind, CardKind::MinorImprovement);
+        assert!(def.cost.is_empty());
+        assert_eq!(def.points, 0);
+        assert_eq!(def.post_play, PostPlayDestination::LeftNeighborHand);
+        assert_eq!(def.effects, vec![CardEffect::OnPlayCarriageTrip]);
+    }
+
+    #[test]
+    fn c003_carriage_trip_work_phase_extra_placement_and_pass_left() {
+        use crate::anytime_free_action_ops::{apply_carriage_trip_on_play, CarriageTripError};
+
+        let mut unplaced = 2;
+        let out = apply_carriage_trip_on_play(true, &mut unplaced, 1, 3)
+            .expect("work-phase play with unplaced person should succeed");
+        assert!(out.placed_extra_person);
+        assert_eq!(out.remaining_unplaced_people, 1);
+        assert_eq!(unplaced, 1);
+        assert_eq!(out.passed_to_seat, Some(2));
+
+        // Outside work phase: does not place extra person, still passes left (wrapping around).
+        let mut outside = 1;
+        let out_non_work = apply_carriage_trip_on_play(false, &mut outside, 2, 3)
+            .expect("non-work-phase play with unplaced person should still pass left");
+        assert!(!out_non_work.placed_extra_person);
+        assert_eq!(out_non_work.remaining_unplaced_people, 1);
+        assert_eq!(out_non_work.passed_to_seat, Some(0));
+
+        // Requires at least 1 unplaced person.
+        let mut none_left = 0;
+        assert_eq!(
+            apply_carriage_trip_on_play(true, &mut none_left, 0, 3),
+            Err(CarriageTripError::NoUnplacedPerson)
+        );
     }
 
     #[test]
