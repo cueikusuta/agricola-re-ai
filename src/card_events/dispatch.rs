@@ -1878,6 +1878,53 @@ pub fn dispatch_start_round_with_accumulations(
     Ok(Transition::Completed)
 }
 
+/// Pay all owners once per actual wooden-room construction, not per room.
+pub(crate) fn dispatch_any_wood_room_build(
+    card_set: &CardSet,
+    actor: usize,
+    previous: &Player,
+    players: &mut [Player],
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+) -> Result<(), String> {
+    if rooms_built_of_material(previous, &players[actor], House::Wood) == 0 {
+        return Ok(());
+    }
+    for seat in crate::room_renovation_events::dispatch_order_from_actor(players.len(), actor) {
+        let owner = &mut players[seat];
+        // A card acquired by the same action does not observe an earlier build.
+        let played = if seat == actor {
+            &previous.played_cards
+        } else {
+            &owner.played_cards
+        };
+        for id in played {
+            let Some(card) = card_set.definition(id) else {
+                continue;
+            };
+            for effect in &card.effects {
+                if let CardEffect::AfterAnyWoodRoomBuildGain { good, amount } = *effect {
+                    let next = owner
+                        .supply
+                        .get(good)
+                        .checked_add(amount)
+                        .ok_or("resource overflow")?;
+                    consume_budget(event_budget)?;
+                    check_card_use(
+                        card_uses,
+                        id,
+                        EventKind::ClayConstruction,
+                        card_use_limits.get(id).copied().unwrap_or(u32::MAX),
+                    )?;
+                    owner.supply.set(good, next);
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Award the other seats' mandatory gains once when the actor actually
 /// changed house material, before the actor's pending renovation benefits.
 pub(crate) fn dispatch_other_player_renovation(
