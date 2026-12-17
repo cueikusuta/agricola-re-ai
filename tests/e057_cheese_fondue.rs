@@ -38,8 +38,9 @@ fn setup(pet: Option<Animal>, pasture_animal: Option<Animal>, grain: u32) -> Gam
                 seed,
                 ..Config::default()
             })
-            .hidden_round_deck
-            .last()
+            .public
+            .revealed
+            .first()
                 == Some(&RoundCard::GrainUtilization)
         })
         .unwrap();
