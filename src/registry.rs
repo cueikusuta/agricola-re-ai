@@ -803,7 +803,8 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::OnPlayGainPerRemainingRound { .. } => {
                     EventKind::CardPlayed
                 }
-                crate::cards::CardEffect::OtherPlayerReactionCard { .. } => {
+                crate::cards::CardEffect::OtherPlayerReactionCard { .. }
+                | crate::cards::CardEffect::OtherPlayerInterruptCard { .. } => {
                     EventKind::WorkerPlaced
                 }
                 crate::cards::CardEffect::AfterOccupationPlayOrderReward { .. } => {
@@ -1428,6 +1429,7 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::ReplantLastCropAfterHarvest
                         | crate::cards::CardEffect::StableFertilizerExtraHarvest => 1,
                         crate::cards::CardEffect::SowYieldDelta { delta } => delta.unsigned_abs(),
+                        crate::cards::CardEffect::OtherPlayerInterruptCard { .. } => 1,
                         crate::cards::CardEffect::OnPlayGainPerRemainingRound {
                             amount,
                             bonus_points,
