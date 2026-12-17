@@ -38,6 +38,30 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: super::PostPlayDestination::LeftNeighborHand,
         },
+        // A091 焼畑農家 (Shifting Cultivator): occupation, no cost, 0 points.
+        // Each use of a wood accumulation space (Forest/Copse, plus Grove
+        // in 3-4 player games where that space exists) may pay 3 food to
+        // plow 1 additional field, via the shared `PlowField` mechanism
+        // (same family as B090/B091/C020); the food is charged only when
+        // the player accepts the plow decision. Spec:
+        // data/bga-card-specs/A091.json; BGA wiki agricola.cloudfree.jp ?p=3334.
+        CardDefinition {
+            use_limit: None,
+            id: "A091".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::PlowField {
+                trigger: crate::cards::PlowFieldTrigger::AfterWorkerSpaces {
+                    spaces: vec![Space::Forest, Space::Copse, Space::Grove],
+                },
+                amount: 1,
+                optional: true,
+                once_per_game: false,
+                cost: Some((Good::Food, 3)),
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A020 畝立て鋤 (Double-Turn Plow): experimental pool only.
         CardDefinition {
             use_limit: None,
@@ -1696,6 +1720,170 @@ mod verified_band_a_tests {
         // A117自体（職業）はカウントされない。
         p.played_cards.push("A117".into());
         assert_eq!(improvement_count_in_front(&set, &p), 2);
+    }
+
+    fn a091_test_game() -> crate::model::Game {
+        use crate::model::{Config, Game};
+
+        let mut set = verified_basic_card_set(2).expect("verified 2-player set");
+        let a091 = verified_band_a_cards()
+            .into_iter()
+            .find(|c| c.id == "A091")
+            .expect("A091 must be registered in band A");
+        set.definitions.push(a091);
+
+        let mut hand0: Vec<String> = vec!["A091".to_owned()];
+        for card in &set.definitions {
+            if card.kind == CardKind::Occupation && hand0.len() < 7 && card.id != "A091" {
+                hand0.push(card.id.clone());
+            }
+        }
+        for card in &set.definitions {
+            if card.kind == CardKind::MinorImprovement && hand0.len() < 14 {
+                hand0.push(card.id.clone());
+            }
+        }
+        let mut hand1: Vec<String> = Vec::new();
+        for card in &set.definitions {
+            if card.kind == CardKind::Occupation && hand1.len() < 7 && !hand0.contains(&card.id) {
+                hand1.push(card.id.clone());
+            }
+        }
+        for card in &set.definitions {
+            if card.kind == CardKind::MinorImprovement
+                && hand1.len() < 14
+                && !hand0.contains(&card.id)
+            {
+                hand1.push(card.id.clone());
+            }
+        }
+
+        Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 7,
+                additional_action_space_enabled: false,
+            },
+            set,
+            vec![hand0, hand1],
+            0,
+        )
+        .expect("A091 test game setup")
+    }
+
+    #[test]
+    fn a091_definition_is_paid_extra_plow_on_wood_spaces() {
+        let set = CardSet {
+            definitions: verified_band_a_cards(),
+        };
+        let card = set.definition("A091").expect("A091");
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        assert!(card.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::PlowField {
+                trigger: crate::cards::PlowFieldTrigger::AfterWorkerSpaces { spaces },
+                amount: 1,
+                optional: true,
+                once_per_game: false,
+                cost: Some((Good::Food, 3)),
+            } if spaces == &vec![Space::Forest, Space::Copse, Space::Grove]
+        )));
+    }
+
+    #[test]
+    fn a091_plows_extra_on_forest_for_3_food_and_not_without_food() {
+        use crate::engine::{Action, Detail};
+        use crate::pending::{PendingKind, PendingResolution, Transition};
+
+        // With 3 food in stock, using Forest offers the paid extra plow;
+        // accepting pays the food and plows the chosen field.
+        let mut game = a091_test_game();
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "A091".into(),
+            },
+        })
+        .expect("play A091");
+        game.apply(Action {
+            space: Space::ClayPit,
+            detail: Detail::None,
+        })
+        .expect("opponent takes Clay Pit");
+        game.public.players[0].supply.food = 3;
+        let tr = game
+            .apply_with_decisions(Action {
+                space: Space::Forest,
+                detail: Detail::None,
+            })
+            .expect("forest with 3 food");
+        match &tr {
+            Transition::Paused(p) => match &p.kind {
+                PendingKind::PlowFields {
+                    source_card,
+                    amount,
+                    cost,
+                    ..
+                } => {
+                    assert_eq!(source_card, "A091");
+                    assert_eq!(*amount, 1);
+                    assert_eq!(*cost, Some((Good::Food, 3)));
+                }
+                other => panic!("expected PlowFields pending, got {other:?}"),
+            },
+            other => panic!("expected Paused for A091 extra plow, got {other:?}"),
+        }
+        game.resolve_pending_and_resume(PendingResolution::PlowFields {
+            site_indices: vec![0],
+        })
+        .expect("resolve A091 extra plow");
+        let p0 = &game.public.players[0];
+        assert_eq!(p0.supply.food, 0, "3 food paid for the extra field");
+        assert_eq!(
+            p0.farm
+                .iter()
+                .filter(|c| matches!(c.tile, Tile::Field { .. }))
+                .count(),
+            1
+        );
+
+        // With only 2 food, Forest completes with no extra-plow offer and
+        // the food stays unspent.
+        let mut game = a091_test_game();
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "A091".into(),
+            },
+        })
+        .expect("play A091");
+        game.apply(Action {
+            space: Space::ClayPit,
+            detail: Detail::None,
+        })
+        .expect("opponent takes Clay Pit");
+        game.public.players[0].supply.food = 2;
+        let tr = game
+            .apply_with_decisions(Action {
+                space: Space::Forest,
+                detail: Detail::None,
+            })
+            .expect("forest with 2 food");
+        assert!(
+            matches!(tr, Transition::Completed),
+            "no A091 extra plow without 3 food, got {tr:?}"
+        );
+        let p0 = &game.public.players[0];
+        assert_eq!(p0.supply.food, 2);
+        assert_eq!(
+            p0.farm
+                .iter()
+                .filter(|c| matches!(c.tile, Tile::Field { .. }))
+                .count(),
+            0
+        );
     }
 
     #[test]

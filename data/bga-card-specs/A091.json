@@ -93,7 +93,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Use a wood accumulation space, then optionally pay 3 food to plow 1 field. Re-checked 2026-12-17 against agricola.cloudfree.jp/?p=3334 and the base ledger card_text (issue #1790): the printed wording matches the ledger, no cost/prerequisite, printed points 0; the effect row adds grove to the wood-accumulation space set. Implemented through the shared CardEffect::PlowField + PendingKind::PlowFields route with cost food 3 (lib tests a091_*)."
   }
 }
