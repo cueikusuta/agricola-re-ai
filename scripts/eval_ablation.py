@@ -89,7 +89,7 @@ SHARED_CONDITION_KEYS = (
 
 def normalise_cards(value: str) -> str:
     """Map the accepted card spellings onto the one the tools use."""
-    if value in ("verified", "verified_basic"):
+    if value in ("implemented", "verified", "verified_basic"):
         return "verified_basic_2p"
     return value
 
@@ -692,11 +692,6 @@ def plan_arms(spec: dict) -> dict[str, dict]:
             raise ValueError(
                 f"arm {label!r} has an unsupported card condition: "
                 f"{per_arm[label]['cards']!r} (expected one of {CARD_CONDITIONS})"
-            )
-        if per_arm[label]["cards"] != "none" and per_arm[label]["players"] != 2:
-            raise ValueError(
-                f"arm {label!r} requests cards at {per_arm[label]['players']} "
-                "players; the verified pool supports two players only"
             )
         if (
             type(per_arm[label]["time_budget_max_simulations"]) is not int

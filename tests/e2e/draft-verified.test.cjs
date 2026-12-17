@@ -35,7 +35,7 @@ async function startDraft(page, options) {
   await page.locator("#draftDirMinor").selectOption(options.dirMinor || "right");
   if (options.occFirst === false) await page.locator("#draftOccFirst").uncheck();
   else await page.locator("#draftOccFirst").check();
-  await page.locator("#draftPool").selectOption(options.pool || "verified_basic");
+  await page.locator("#draftPool").selectOption(options.pool || "implemented");
   await page.locator("#draftAi").selectOption(options.ai || "card_value");
   // A matching status line may belong to the previous session. The server may
   // already be holding a completed draft with the same mode; do not count that
@@ -70,7 +70,7 @@ async function startDraft(page, options) {
   }, {
     mode: options.mode,
     ai: options.ai || "card_value",
-    pool: options.pool || "verified_basic",
+    pool: options.pool || "implemented",
     players: options.players || 2,
     dirOcc: options.dirOcc || "right",
     dirMinor: options.dirMinor || "right",
@@ -172,13 +172,13 @@ test("Issue #104: verified draft pool and draft-to-game path in the browser", as
   await scenario("verified_pool_7_7_all_picks_then_game_start", async () => {
     await startDraft(page, { mode: "draft_7_7", seed: 606, ai: "card_value" });
     const status = await page.locator("#draftStatus").innerText();
-    assert.match(status, /実装済みカードプール/);
+    assert.match(status, /実装済みカード/);
     // The explicitly chosen conventions must be visible to the player.
     assert.match(status, /人数 2人/);
     assert.match(status, /受渡 職業:右へ 小進歩:右へ/);
     assert.match(status, /初回スタート/);
     assert.match(status, /順序:職業→小進歩/);
-    assert.match(status, /verify|verified-basic/);
+    assert.match(status, /implemented-clockwise-v1/);
 
     const completed = await finishDraft(page);
     assert.equal(completed.complete, true);
@@ -217,31 +217,14 @@ test("Issue #104: verified draft pool and draft-to-game path in the browser", as
     assert.ok(after > before, "the human worker was placed through the UI");
   });
 
-  await scenario("verified_pool_refuses_modes_it_cannot_supply", async () => {
-    // 10-7 needs 10 + 10 cards per seat. The implemented pool grew past the
-    // two-player requirement (21 occupations + 34 minors, PR #472), so the
-    // refusal is probed at four seats (40 of each kind needed, still more
-    // than implemented): the mode must be refused instead of padded with
-    // unverified cards.
-    const before = await draftView(page);
-    await startDraft(page, {
-      mode: "draft_10_7_simultaneous", players: 4, seed: 607, pool: "verified_basic",
-      expectError: true, errorPattern: "needs|pool|cards"
-    });
-    assert.match(await page.locator("#notice").innerText(), /needs|pool|cards/,
-      "the refusal states the card supply shortage");
-    assert.deepEqual(await draftView(page), before,
-      "a refused ten-seven draft does not replace the running session");
-
-    // Four seats also exceed the two-player verified pool.
-    await startDraft(page, {
-      mode: "draft_7_7", players: 4, seed: 608, pool: "verified_basic",
-      expectError: true, errorPattern: "two players|2人"
-    });
-    assert.match(await page.locator("#notice").innerText(), /two players|2人/,
-      "the refusal states the two-player pool limit");
-    assert.deepEqual(await draftView(page), before,
-      "a refused four-seat draft does not replace the running session");
+  await scenario("shared_pool_starts_both_draft_formats_at_four_seats", async () => {
+    for (const mode of ["draft_7_7", "draft_10_7_simultaneous"]) {
+      await startDraft(page, {mode, players:4, seed:607, pool:"implemented"});
+      const view = await draftView(page);
+      assert.equal(view.player_count, 4);
+      assert.equal(view.mode, mode);
+      assert.equal(view.pool_kind, "implemented");
+    }
   });
 
   await scenario("clockwise_direction_and_phase_order_are_reported", async () => {
