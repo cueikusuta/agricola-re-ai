@@ -4,7 +4,7 @@
   "counts": {
     "code_cards": 398,
     "default_registry_cards": 382,
-    "code_definitions": 405,
+    "code_definitions": 404,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
@@ -23,7 +23,7 @@
       "kind-differs-from-preliminary-ledger": 1,
       "kind-differs-from-spec": 1,
       "not-in-default-registry": 16,
-      "player-count-variants": 2,
+      "player-count-variants": 1,
       "points-differ-from-spec": 5,
       "preliminary-says-unimplemented": 346,
       "spec-cost-not-comparable": 3
@@ -18839,18 +18839,16 @@
       "files": [
         "src/cards/band_d.rs"
       ],
-      "definitions": 2,
+      "definitions": 1,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
-        "preliminary-says-unimplemented",
-        "player-count-variants"
+        "preliminary-says-unimplemented"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
-          "preliminary-says-unimplemented",
-          "player-count-variants"
+          "preliminary-says-unimplemented"
         ],
         "parser_gap": []
       }
