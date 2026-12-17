@@ -221,6 +221,77 @@ pub(super) fn handle_after_worker_gain_other_accumulation_food(
     Ok(EffectResult::Resolved)
 }
 
+/// A137 川辺の羊飼い (Riverside Shepherd): after the owner uses Sheep Market
+/// or Reed Bank, the owner MAY take 1 item from the OTHER space — 1 reed from
+/// the Reed Bank when the Sheep Market was used, or 1 sheep from the Sheep
+/// Market when the Reed Bank was used (data/bga-card-specs/A137.json,
+/// agricola.cloudfree.jp ?p=3288).
+///
+/// The printed specification is `optional: true` / `decision_owner: owner`, so
+/// the take is a real owner choice: the handler offers the pause only when the
+/// other space actually holds at least one item, and the item is moved at
+/// resolution (`apply_pending_resolution`) so a decline leaves both public
+/// maps untouched. The pair and the item kind ride in the decision payload
+/// (context type `after_worker_optional_take_other_accumulation`), never in
+/// mutable card state, so replay and resume cannot mis-target the space.
+pub(super) fn handle_after_worker_optional_take_other_accumulation(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    sheep_market: &Space,
+    reed_bank: &Space,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(used) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    // Sheep Market use reads the Reed Bank; Reed Bank use reads the Sheep
+    // Market. `animal_side` names which public ledger the other space lives in.
+    let (other, animal_side) = if used == *sheep_market {
+        (*reed_bank, false)
+    } else if used == *reed_bank {
+        (*sheep_market, true)
+    } else {
+        return Ok(EffectResult::Resolved);
+    };
+    let available = if animal_side {
+        ctx.animal_accumulations
+            .and_then(|map| map.get(&other).copied())
+            .unwrap_or(0)
+            > 0
+    } else {
+        ctx.accumulations
+            .as_deref()
+            .and_then(|map| map.get(&other).copied())
+            .unwrap_or(0)
+            > 0
+    };
+    if !available {
+        // The printed card says "1 item (if possible)": an empty other space
+        // offers no decision at all.
+        return Ok(EffectResult::Resolved);
+    }
+    let context = serde_json::json!({
+        "card": card_id,
+        "type": "after_worker_optional_take_other_accumulation",
+        "other_space": other,
+        "animal_side": animal_side,
+        "owner": ctx.card_owner,
+    });
+    let kind = crate::pending::PendingKind::Custom {
+        source_card: card_id.to_string(),
+        payload: serde_json::json!({
+            "type": "after_worker_optional_take_other_accumulation",
+            "other_space": other,
+            "animal_side": animal_side,
+        }),
+    };
+    let decision = PendingDecision::new(0, ctx.card_owner, kind, String::new(), context);
+    Ok(EffectResult::Pending(decision))
+}
+
 // C142 てき屋 (Market Crier): after the owner uses `space`, pause for the
 // owner's all-or-nothing bundle decision. Yes grants `owner_goods` to the
 // owner and `others_amount` of `others_good` to every other player; no
