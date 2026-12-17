@@ -24,7 +24,7 @@
 use crate::engine::{
     bake_bread_max, build_free_stable, build_room_with_reed_discount, can_bake_bread,
     can_build_room_with_reed_discount, default_room_build_sites, place_animals,
-    stable_site_available, AnimalPlan,
+    stable_site_available, AnimalLocation, AnimalPlan, CardAnimalMove,
 };
 use crate::model::{
     Animal, Config, Game, Good, Improvement, Pasture, Player, RoundCard, Space, Tile, FARM_CELLS,
@@ -743,13 +743,24 @@ impl FarmAnimalExchangeRule {
 
 /// Returns `true` if `player` currently holds at least one `animal` on their farm.
 pub fn has_animal_on_farm(player: &Player, animal: Animal) -> bool {
-    player.animal_count(animal) > 0
+    !crate::hints::animal_locations(player, animal).is_empty()
 }
 
-/// Removes one `animal` from `player`'s farm (pastures -> unfenced stables -> pet -> card holdings).
+/// Removes one animal from pastures, unfenced stables or the house, never a card.
 pub fn remove_one_animal_from_farm(player: &mut Player, animal: Animal) -> Result<(), String> {
+    remove_farm_animal_at(player, animal, None)
+}
+
+fn remove_farm_animal_at(
+    player: &mut Player,
+    animal: Animal,
+    source: Option<&AnimalLocation>,
+) -> Result<(), String> {
     for pasture in &mut player.pastures {
-        if pasture.animal == Some(animal) && pasture.quantity > 0 {
+        if source.is_none_or(|s| *s == AnimalLocation::Pasture(pasture.id))
+            && pasture.animal == Some(animal)
+            && pasture.quantity > 0
+        {
             pasture.quantity -= 1;
             if pasture.quantity == 0 {
                 pasture.animal = None;
@@ -757,8 +768,10 @@ pub fn remove_one_animal_from_farm(player: &mut Player, animal: Animal) -> Resul
             return Ok(());
         }
     }
-    for cell in &mut player.farm {
-        if cell.stable_animal == Some(animal) {
+    for (i, cell) in player.farm.iter_mut().enumerate() {
+        if source.is_none_or(|s| *s == AnimalLocation::Stable(i))
+            && cell.stable_animal == Some(animal)
+        {
             if cell.stable_extra > 0 {
                 cell.stable_extra -= 1;
             } else {
@@ -767,17 +780,11 @@ pub fn remove_one_animal_from_farm(player: &mut Player, animal: Animal) -> Resul
             return Ok(());
         }
     }
-    if player.pet == Some(animal) {
+    if source.is_none_or(|s| *s == AnimalLocation::Pet) && player.pet == Some(animal) {
         player.pet = None;
         return Ok(());
     }
-    for holding in &mut player.card_animal_holdings {
-        if let Some(pos) = holding.animals.iter().position(|&a| a == animal) {
-            holding.animals.remove(pos);
-            return Ok(());
-        }
-    }
-    Err(format!("no {:?} on farm to remove", animal))
+    Err(format!("no {animal:?} at the selected farm location"))
 }
 
 fn place_received_animals_default(
@@ -819,11 +826,22 @@ pub fn apply_farm_animal_exchange(
     option_index: usize,
     animal_plan: Option<&AnimalPlan>,
 ) -> Result<FarmAnimalExchangeOption, String> {
+    exchange_at(player, rule, None, option_index, animal_plan, &[])
+}
+
+fn exchange_at(
+    player: &mut Player,
+    rule: &FarmAnimalExchangeRule,
+    source: Option<&AnimalLocation>,
+    option_index: usize,
+    animal_plan: Option<&AnimalPlan>,
+    definitions: &[crate::cards::CardDefinition],
+) -> Result<FarmAnimalExchangeOption, String> {
     let option = *rule
         .receive_options
         .get(option_index)
         .ok_or_else(|| format!("invalid farm animal exchange option {}", option_index))?;
-    if player.animal_count(rule.give_animal) < rule.give_amount {
+    if !has_animal_on_farm(player, rule.give_animal) {
         return Err(format!(
             "insufficient {:?} on farm (need {})",
             rule.give_animal, rule.give_amount
@@ -833,7 +851,7 @@ pub fn apply_farm_animal_exchange(
     let snapshot = player.clone();
     let result = (|| -> Result<FarmAnimalExchangeOption, String> {
         for _ in 0..rule.give_amount {
-            remove_one_animal_from_farm(player, rule.give_animal)?;
+            remove_farm_animal_at(player, rule.give_animal, source)?;
         }
         match option {
             FarmAnimalExchangeOption::Good { good, amount } => {
@@ -847,7 +865,7 @@ pub fn apply_farm_animal_exchange(
                             plan.animal, animal
                         ));
                     }
-                    place_animals(player, plan, amount, &[])?;
+                    place_animals(player, plan, amount, definitions)?;
                 } else {
                     place_received_animals_default(player, animal, amount)?;
                 }
@@ -860,6 +878,101 @@ pub fn apply_farm_animal_exchange(
         *player = snapshot;
     }
     result
+}
+
+/// A single explicit farm exchange: payment and housing must be chosen together.
+/// No raw resource gains, cooking, discards, or client-provided quantities.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FarmAnimalExchangeChoice {
+    pub source: AnimalLocation,
+    pub option: u8,
+    pub destination: Option<AnimalLocation>,
+}
+
+impl FarmAnimalExchangeRule {
+    pub(crate) fn apply_choice(
+        &self,
+        player: &mut Player,
+        choice: &FarmAnimalExchangeChoice,
+        definitions: &[crate::cards::CardDefinition],
+    ) -> Result<(), String> {
+        let option = usize::from(choice.option);
+        let plan = match (self.receive_options.get(option), &choice.destination) {
+            (Some(FarmAnimalExchangeOption::Good { .. }), None) => None,
+            (Some(FarmAnimalExchangeOption::Animal { animal, amount: 1 }), Some(location)) => {
+                let mut plan = AnimalPlan::discard_all(*animal, 0);
+                match location {
+                    AnimalLocation::Pet => plan.pet = true,
+                    AnimalLocation::Stable(i) => plan.to_stables.push(*i),
+                    AnimalLocation::Pasture(id) => plan.to_pastures.push((*id, 1)),
+                    AnimalLocation::Card(id) => plan.to_cards.push(CardAnimalMove {
+                        card_id: id.clone(),
+                        quantity: 1,
+                    }),
+                }
+                Some(plan)
+            }
+            _ => return Err("invalid farm exchange choice or housing".into()),
+        };
+        exchange_at(
+            player,
+            self,
+            Some(&choice.source),
+            option,
+            plan.as_ref(),
+            definitions,
+        )?;
+        Ok(())
+    }
+
+    pub(crate) fn legal_choices(
+        &self,
+        player: &Player,
+        definitions: &[crate::cards::CardDefinition],
+    ) -> Vec<FarmAnimalExchangeChoice> {
+        let mut choices = Vec::new();
+        for (source, _) in crate::hints::animal_locations(player, self.give_animal) {
+            for (index, outcome) in self.receive_options.iter().enumerate() {
+                let Ok(option) = u8::try_from(index) else {
+                    continue;
+                };
+                let mut offer = |destination| {
+                    let choice = FarmAnimalExchangeChoice {
+                        source: source.clone(),
+                        option,
+                        destination,
+                    };
+                    // Test after removing the sheep: its own pen can be reused
+                    // if empty, but not if another sheep is still there.
+                    if self
+                        .apply_choice(&mut player.clone(), &choice, definitions)
+                        .is_ok()
+                    {
+                        choices.push(choice);
+                    }
+                };
+                match outcome {
+                    FarmAnimalExchangeOption::Good { .. } => offer(None),
+                    FarmAnimalExchangeOption::Animal { .. } => {
+                        offer(Some(AnimalLocation::Pet));
+                        for pasture in &player.pastures {
+                            offer(Some(AnimalLocation::Pasture(pasture.id)));
+                        }
+                        for (i, cell) in player.farm.iter().enumerate() {
+                            if cell.stable {
+                                offer(Some(AnimalLocation::Stable(i)));
+                            }
+                        }
+                        for h in &player.card_animal_holdings {
+                            offer(Some(AnimalLocation::Card(h.card_id.clone())));
+                        }
+                    }
+                }
+            }
+        }
+        choices
+    }
 }
 
 // ---------------------------------------------------------------------------
