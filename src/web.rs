@@ -3181,7 +3181,7 @@ mod tests {
                 } => {
                     // Headless default: take the first `amount` valid sites.
                     let site_indices: Vec<usize> =
-                        valid_sites.into_iter().take(amount as usize).collect();
+                        (0..amount.min(valid_sites.len() as u32) as usize).collect();
                     session
                         .game
                         .resolve_pending_and_resume(PendingResolution::PlowFields { site_indices })
