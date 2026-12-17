@@ -1878,6 +1878,141 @@ pub fn dispatch_start_round_with_accumulations(
     Ok(Transition::Completed)
 }
 
+/// Resolve shared construction rewards once per successful action. E049
+/// pays its owners once on a wooden build; B111 pays only the actor per room.
+pub(crate) fn dispatch_room_build_rewards(
+    card_set: &CardSet,
+    actor: usize,
+    previous: &Player,
+    players: &mut [Player],
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+) -> Result<(), String> {
+    let owner = &mut players[actor];
+    for id in &previous.played_cards {
+        let Some(card) = card_set.definition(id) else {
+            continue;
+        };
+        for effect in &card.effects {
+            let CardEffect::AfterRoomBuildPerRoomFoodPoints {
+                house,
+                food,
+                points,
+            } = *effect
+            else {
+                continue;
+            };
+            let rooms = rooms_built_of_material(previous, owner, house);
+            if rooms == 0 {
+                continue;
+            }
+            let gain_food = rooms.checked_mul(food).ok_or("room food overflow")?;
+            let gain_points = rooms
+                .checked_mul(points)
+                .and_then(|value| i32::try_from(value).ok())
+                .ok_or("room points overflow")?;
+            let food_after = owner
+                .supply
+                .food
+                .checked_add(gain_food)
+                .ok_or("food overflow")?;
+            let points_after = owner
+                .bonus_points
+                .checked_add(gain_points)
+                .ok_or("points overflow")?;
+            consume_budget(event_budget)?;
+            check_card_use(
+                card_uses,
+                id,
+                EventKind::ClayConstruction,
+                card_use_limits.get(id).copied().unwrap_or(u32::MAX),
+            )?;
+            owner.supply.food = food_after;
+            owner.bonus_points = points_after;
+        }
+    }
+    if rooms_built_of_material(previous, &players[actor], House::Wood) == 0 {
+        return Ok(());
+    }
+    for seat in crate::room_renovation_events::dispatch_order_from_actor(players.len(), actor) {
+        let owner = &mut players[seat];
+        // A card acquired by the same action does not observe an earlier build.
+        let played = if seat == actor {
+            &previous.played_cards
+        } else {
+            &owner.played_cards
+        };
+        for id in played {
+            let Some(card) = card_set.definition(id) else {
+                continue;
+            };
+            for effect in &card.effects {
+                if let CardEffect::AfterAnyWoodRoomBuildGain { good, amount } = *effect {
+                    let next = owner
+                        .supply
+                        .get(good)
+                        .checked_add(amount)
+                        .ok_or("resource overflow")?;
+                    consume_budget(event_budget)?;
+                    check_card_use(
+                        card_uses,
+                        id,
+                        EventKind::ClayConstruction,
+                        card_use_limits.get(id).copied().unwrap_or(u32::MAX),
+                    )?;
+                    owner.supply.set(good, next);
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Award the other seats' mandatory gains once when the actor actually
+/// changed house material, before the actor's pending renovation benefits.
+pub(crate) fn dispatch_other_player_renovation(
+    card_set: &CardSet,
+    actor: usize,
+    previous: &Player,
+    players: &mut [Player],
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+) -> Result<(), String> {
+    if previous.house == players[actor].house {
+        return Ok(());
+    }
+    for (seat, owner) in players.iter_mut().enumerate() {
+        if seat == actor {
+            continue;
+        }
+        for id in &owner.played_cards {
+            let Some(card) = card_set.definition(id) else {
+                continue;
+            };
+            for effect in &card.effects {
+                if let CardEffect::AfterOtherPlayerRenovationGain { good, amount } = *effect {
+                    let supply = owner
+                        .supply
+                        .get(good)
+                        .checked_add(amount)
+                        .ok_or("resource overflow")?;
+                    consume_budget(event_budget)?;
+                    check_card_use(
+                        card_uses,
+                        id,
+                        EventKind::ClayConstruction,
+                        card_use_limits.get(id).copied().unwrap_or(u32::MAX),
+                    )?;
+                    owner.supply.set(good, supply);
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 // Dispatch AfterClayConstruction phase when a major improvement is purchased.
 // If `allow_choose_trigger_order_pause` is true, enables ChooseTriggerOrder pause
 // for post-work chain integration (Issue #270).
@@ -1942,6 +2077,15 @@ pub fn dispatch_after_clay_construction_with_accumulations(
     pending: &mut Option<PendingDecision>,
     allow_choose_trigger_order_pause: bool,
 ) -> Result<Transition, String> {
+    dispatch_other_player_renovation(
+        card_set,
+        player,
+        previous,
+        players,
+        event_budget,
+        card_uses,
+        card_use_limits,
+    )?;
     // Clone players for all_players parameter to avoid borrow checker issues
     let all_players = players.to_vec();
     let mut ctx = DispatchContext {

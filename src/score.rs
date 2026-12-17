@@ -112,6 +112,38 @@ pub fn score(p: &Player) -> Score {
         tiebreak_resources: p.supply.building_total(),
     }
 }
+/// C031 awards bonus points rather than removing the original penalties.
+/// Printed negative card points must not be cancelled by positive cards.
+pub(crate) fn writing_chamber_bonus(
+    p: &Player,
+    printed: impl Iterator<Item = i32>,
+    bonus_vegetables: bool,
+    hand_card_penalties: usize,
+) -> i32 {
+    let (printed_sum, printed_penalties) =
+        printed.fold((0_i64, 0_u64), |(sum, penalties), value| {
+            (
+                sum + i64::from(value),
+                penalties + u64::from(value.min(0).unsigned_abs()),
+            )
+        });
+    let other_card_penalties = (printed_sum - i64::from(p.card_points)).max(0) as u64;
+    let penalties = score(p)
+        .categories
+        .into_iter()
+        .filter(|(category, _)| {
+            category != "cards" && !(bonus_vegetables && category == "vegetables")
+        })
+        .map(|(_, points)| u64::from(points.min(0).unsigned_abs()))
+        .sum::<u64>()
+        + printed_penalties
+        + other_card_penalties
+        + hand_card_penalties as u64;
+    crate::end_scoring_c031_c033_ops::writing_chamber_bonus_points(
+        u32::try_from(penalties).unwrap_or(u32::MAX),
+    ) as i32
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Standings {
     pub scores: Vec<Score>,
