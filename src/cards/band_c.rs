@@ -3064,6 +3064,34 @@ mod verified_band_c_tests {
     }
 
     #[test]
+    fn c003_carriage_trip_work_phase_extra_placement_and_pass_left() {
+        use crate::anytime_free_action_ops::{apply_carriage_trip_on_play, CarriageTripError};
+
+        let mut unplaced = 2;
+        let out = apply_carriage_trip_on_play(true, &mut unplaced, 1, 3)
+            .expect("work-phase play with unplaced person should succeed");
+        assert!(out.placed_extra_person);
+        assert_eq!(out.remaining_unplaced_people, 1);
+        assert_eq!(unplaced, 1);
+        assert_eq!(out.passed_to_seat, Some(2));
+
+        // Outside work phase: does not place extra person, still passes left (wrapping around).
+        let mut outside = 1;
+        let out_non_work = apply_carriage_trip_on_play(false, &mut outside, 2, 3)
+            .expect("non-work-phase play with unplaced person should still pass left");
+        assert!(!out_non_work.placed_extra_person);
+        assert_eq!(out_non_work.remaining_unplaced_people, 1);
+        assert_eq!(out_non_work.passed_to_seat, Some(0));
+
+        // Requires at least 1 unplaced person.
+        let mut none_left = 0;
+        assert_eq!(
+            apply_carriage_trip_on_play(true, &mut none_left, 0, 3),
+            Err(CarriageTripError::NoUnplacedPerson)
+        );
+    }
+
+    #[test]
     fn c139_reachable_through_the_default_registry() {
         let registry = build_default_registry().expect("default registry");
         assert!(
