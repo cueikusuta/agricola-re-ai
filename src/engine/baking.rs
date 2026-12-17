@@ -119,12 +119,16 @@ pub(crate) fn bake_bread_max(p: &mut Player) -> Result<(u32, u32)> {
                     .iter()
                     .copied()
                     .find(|i| matches!(i, Improvement::Fireplace2 | Improvement::Fireplace3))
-            })
-            .ok_or("no baking improvement available")?;
-        allocation.push(BakeAllocation {
-            improvement: card,
-            grain: left,
-        });
+            });
+        if let Some(improvement) = card {
+            allocation.push(BakeAllocation {
+                improvement,
+                grain: left,
+            });
+        }
+    }
+    if allocation.is_empty() {
+        return Err("no baking improvement available".into());
     }
     let grain_baked = allocation.iter().map(|a| a.grain).sum();
     // Food is measured from the canonical `bake_allocated` rates rather than
