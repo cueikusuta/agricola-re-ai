@@ -27,8 +27,9 @@ fn config(players: usize, seed: u64, additional: bool) -> Config {
 
 /// A game whose active player owns A108 with `wood` wood in supply.
 fn game_with_a108(cfg: Config, wood: u32) -> Game {
-    let mut game = Game::with_cards(cfg, card_set_for_game(cfg.players, true))
-        .expect("valid card-enabled game");
+    let players = cfg.players;
+    let mut game =
+        Game::with_cards(cfg, card_set_for_game(players, true)).expect("valid card-enabled game");
     let seat = game.public.active_player;
     let owner = &mut game.public.players[seat];
     owner.played_cards.push("A108".to_string());
@@ -41,7 +42,7 @@ fn confirm_pending_a108_exchange(game: &mut Game) {
     let pending = game
         .pending()
         .expect("A108 must pause on the exchange offer");
-    let crate::pending::PendingKind::Custom {
+    let PendingKind::Custom {
         source_card,
         payload,
         ..
