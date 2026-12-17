@@ -3070,7 +3070,11 @@ mod verified_b_afterworker_simple_tests {
         use crate::pending::PendingResolution;
 
         let mut set = verified_basic_card_set(2).unwrap();
-        let b063 = verified_band_b_cards()
+        // B063 味見 lives in the after-worker simple pool (the same pool the
+        // module's `set()` helper and the B033/B109 game tests read it from);
+        // `verified_band_b_cards()` does not carry it, and the lookup used to
+        // panic there before GitHub Actions ran this regression test.
+        let b063 = verified_b_afterworker_simple_cards()
             .into_iter()
             .find(|c| c.id == "B063")
             .unwrap();
