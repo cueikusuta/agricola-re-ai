@@ -2237,6 +2237,11 @@ pub enum CardEffect {
         spaces: Vec<Space>,
         goods: Vec<(Good, u32)>,
     },
+    /// On a completed Bake Bread action, gain food if the owner keeps this animal.
+    AfterBakeBreadGainIfAnimal {
+        animal: Animal,
+        amount: u32,
+    },
 }
 
 /// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
@@ -2975,6 +2980,7 @@ impl CardEffect {
             CardEffect::AfterBakeBreadOptionalExchange { .. } => {
                 "after_bake_bread_optional_exchange"
             }
+            CardEffect::AfterBakeBreadGainIfAnimal { .. } => "after_bake_bread_gain_if_animal",
             CardEffect::WorkPhaseStartGain { .. } => "work_phase_start_gain",
             CardEffect::WorkPhaseStartGainPointsIfResources { .. } => {
                 "work_phase_start_gain_points_if_resources"
@@ -4087,6 +4093,7 @@ impl CardSet {
                         CardEffect::OnPlayGain { amount, .. }
                         | CardEffect::AfterWorkerGain { amount, .. }
                         | CardEffect::AfterImprovementGainAnimalIfMajor { amount, .. }
+                        | CardEffect::AfterBakeBreadGainIfAnimal { amount, .. }
                         | CardEffect::OnPlayGainAnimal { amount, .. }
                         | CardEffect::AfterWorkerGainAnimal { amount, .. }
                         | CardEffect::AfterWorkerSpendPlowField { amount, .. }
