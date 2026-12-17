@@ -18,13 +18,13 @@ python3 scripts/card_impl_diff.py \
 |---|---:|
 | 台帳の行数 | 840 |
 | 一次台帳の行数 | 840 |
-| `src/cards/*.rs` が定義するカードID | 447 |
-| 同・定義の総数（人数別バリアントを含む） | 453 |
-| 既定レジストリに登録されたID | 435 |
+| `src/cards/*.rs` が定義するカードID | 448 |
+| 同・定義の総数（人数別バリアントを含む） | 454 |
+| 既定レジストリに登録されたID | 436 |
 | 一次台帳が「実装済み」と主張するID | 52 |
-| 差分が1件以上あるカード | 416 |
+| 差分が1件以上あるカード | 417 |
 | うち**重い差分**（下記3節） | 18 |
-| 情報提供の差分だけのカード | 397 |
+| 情報提供の差分だけのカード | 398 |
 | パーサ限界だけのカード（効果を判定していない） | 1 |
 
 定義数はコードにある `CardDefinition` を数える。**配布可能でも公式照合済みでもない。**
@@ -35,7 +35,7 @@ JSONの `implemented` は対局向けの既定レジストリへの接続を示�
 
 - コードにあり台帳に無いID: 0 件
 - 一次台帳が実装済みと主張してコードに無いID: 0 件
-- コードにあるが一次台帳が未実装と主張するID: 395 件
+- コードにあるが一次台帳が未実装と主張するID: 396 件
 - `build_default_registry()` に未接続のID: A036, B149, C016, C035, C117, C132, D009, D036, E016, E033, E036, E096
 - うち旧A/B固定回帰用のみ: （なし）
 
@@ -67,7 +67,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | `cost-differs-from-spec` | **重い** | 9 |
 | `cost-modelled-as-requirement` | 情報提供 | 2 |
 | `duplicate-id-across-builders` | **重い** | 4 |
-| `effect-hook-differs-from-spec` | 情報提供 | 144 |
+| `effect-hook-differs-from-spec` | 情報提供 | 145 |
 | `effect-hook-not-modelled-in-parser` | パーサ限界 | 1 |
 | `effect-hook-unresolved-in-code` | **重い** | 1 |
 | `kind-differs-from-audit-ledger` | **重い** | 1 |
@@ -76,7 +76,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | `not-in-default-registry` | 情報提供 | 12 |
 | `player-count-variants` | 情報提供 | 1 |
 | `points-differ-from-spec` | **重い** | 5 |
-| `preliminary-says-unimplemented` | 情報提供 | 395 |
+| `preliminary-says-unimplemented` | 情報提供 | 396 |
 | `spec-cost-not-comparable` | 情報提供 | 4 |
 
 ### 3.1 重い差分の全件
@@ -518,6 +518,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | E038 | 釣竿集め | Rod Collection | minor_improvement/minor_improvement/minor_improvement | 0/0 | 0/1 | after_worker_space, other/after_worker_space, end_scoring | 未記録/未記録 | resolved | counter_cards.rs; pool=verified_band_e_counter_cards | `effect-hook-differs-from-spec`, `points-differ-from-spec` |
 | E041 | 泥水 | Muddy Waters | minor_improvement/minor_improvement/minor_improvement | 0/0 | 1/1 | on_play, round_start/on_play | 未記録/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | E046 | 睡蓮の池 | Waterlily Pond | minor_improvement/minor_improvement/minor_improvement | 0/0 | 1/1 | on_play, round_start/on_play | 未記録/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
+| E049 | 両頭つるはし | Twibil | minor_improvement/minor_improvement/minor_improvement | stone1/stone1 | 1/1 | other/after_room_construction | 未記録/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | E050 | 野草 | Wild Greens | minor_improvement/minor_improvement/minor_improvement | 0/0 | 0/0 | after_sow/after_sow | 未記録/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented` |
 | E051 | 鯨油 | Whale Oil | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 0/0 | after_worker_space, passive/after_worker_space, before_pay_occupation_cost | 未記録/未記録 | resolved | counter_cards.rs; pool=verified_band_e_counter_cards | `effect-hook-differs-from-spec` |
 | E052 | 小部屋 | Cubbyhole | minor_improvement/minor_improvement/minor_improvement | 0/reed1 wood1 | 0/1 | other/after_room_construction | 未記録/未記録 | resolved | counter_cards.rs; pool=verified_band_e_counter_cards | `effect-hook-differs-from-spec`, `cost-differs-from-spec`, `points-differ-from-spec` |

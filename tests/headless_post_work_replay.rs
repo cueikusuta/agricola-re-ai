@@ -138,3 +138,23 @@ fn automatic_fishing_and_human_trigger_order_round_trip_separately() {
 fn automatic_forest_and_human_trigger_order_round_trip_separately() {
     assert_replays(Space::Forest, "A116", agricola_re_ai::model::Good::Wood);
 }
+
+#[test]
+fn a_single_post_work_choice_retains_identical_human_and_automatic_logs() {
+    let mut human = before_placement("A116");
+    let mut batch = human.clone();
+    let Transition::Paused(decision) = human.apply_with_decisions(work(Space::Fishing)).unwrap()
+    else {
+        panic!("D092 must still pause on its own");
+    };
+    assert!(
+        matches!(&decision.kind, PendingKind::Custom { source_card, .. } if source_card == "D092")
+    );
+    human
+        .resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({"confirmed": false}),
+        })
+        .unwrap();
+    batch.apply(work(Space::Fishing)).unwrap();
+    assert_eq!(batch.save_json().unwrap(), human.save_json().unwrap());
+}
