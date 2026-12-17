@@ -67,9 +67,13 @@
       "trigger": "after_worker_space",
       "conditions": [
         {
-          "predicate": "custom",
+          "predicate": "worker_space_used",
           "params": {
-            "kind": "spaces_above_fishing"
+            "spaces": [
+              "forest",
+              "clay_pit",
+              "reed_bank"
+            ]
           }
         }
       ],
@@ -89,7 +93,36 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "Each time you use one of the four action spaces above Fishing on the main board (Round 1 action space card, Forest, Clay Pit, Reed Bank), gain 1 additional food."
+      "notes": "Each use of the three fixed action spaces above Fishing on the main board (Forest, Clay Pit, Reed Bank) gains 1 additional food."
+    },
+    {
+      "trigger": "after_worker_space",
+      "conditions": [
+        {
+          "predicate": "custom",
+          "params": {
+            "kind": "round_slot_space",
+            "slot": 1
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "food",
+            "amount": 1
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "every_use",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 1,
+      "decision_owner": "none",
+      "notes": "The fourth space above Fishing is the Round 1 action space card (whichever stage-1 card is dealt to round slot 1); each use gains 1 additional food. Implemented in src/cards/band_b.rs as AfterWorkerGainIfRevealedInRounds rounds=[1] (the shipped D055 rounds 8-11 / D144 round 4 mechanism)."
     }
   ],
   "post_play": {
@@ -98,7 +131,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects.0.conditions (vocabulary/engine blocker V03): rule semantics are fully resolved (target spaces are Round 1 action space card, forest, clay_pit, reed_bank), but identifying the dynamically shuffled Round 1 action space card by board position (round_slot_space(slot=1)) is not yet an established/implemented vocabulary predicate in docs/bga-card-effect-vocabulary.md."
+      "effects.1.conditions (vocabulary registration V03): rule semantics AND engine support are resolved — the round-1 slot row rides the shipped AfterWorkerGainIfRevealedInRounds predicate (D055 rounds 8-11, D144 round 4; its doc comment already names B056) — but a spec-level predicate that references the dynamically shuffled round slot (round_slot_space(slot=1)) is still not registered in docs/bga-card-effect-vocabulary.md, so review.status stays needs_resolution per the fail-closed rule (E105 precedent)."
     ],
     "test_case_ids": [
       "B056-prereq-ok",
@@ -110,6 +143,6 @@
     "checked_by": "Lane-C C1-2 primary-source cross-check (Rules p.2, Compendium v4.1, BGA forum)",
     "checked_on": "2026-12-13",
     "implementation_status": "not_started",
-    "notes": "Rule semantics resolved: the four spaces above Fishing on the standard main board are the Round 1 action space card (whichever Stage 1 card is dealt to round slot 1), Forest, Clay Pit, and Reed Bank; BGA agrees with printed rules. Kept needs_resolution strictly due to V03 vocabulary/engine blocker for dynamic round-slot-1 space selection."
+    "notes": "Rule semantics resolved: the four spaces above Fishing on the standard main board are the Round 1 action space card (whichever Stage 1 card is dealt to round slot 1), Forest, Clay Pit, and Reed Bank; BGA agrees with printed rules. Implemented in src/cards/band_b.rs as the WorkerOnSpace(fishing) play prerequisite, three fixed AfterWorkerGain rows (forest, clay_pit, reed_bank) and the AfterWorkerGainIfRevealedInRounds rounds=[1] dynamic row; ledger card_text matches the effect wording. Kept needs_resolution strictly for the unregistered spec-level round-slot predicate (V03)."
   }
 }
