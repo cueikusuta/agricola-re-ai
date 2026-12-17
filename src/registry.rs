@@ -460,6 +460,7 @@ impl CardRegistryBuilder {
                                 | crate::cards::CardEffect::OnPlayGainAmountEqualRound { .. }
                                 | crate::cards::CardEffect::OnPlayGainEachOtherPlayer { .. }
                                 | crate::cards::CardEffect::OnPlayChoiceGain { .. }
+                                | crate::cards::CardEffect::OnPlayImmediateAction { .. }
                                 | crate::cards::CardEffect::OnPlayRebuildPasturesWithFreeFences { .. }
                                 | crate::cards::CardEffect::OnPlayAddGoodToSingleRemainingFields
                                 | crate::cards::CardEffect::OnPlayPlowZigzagField
@@ -1227,6 +1228,7 @@ impl CardRegistryBuilder {
                             pay_amount,
                             ..
                         } => (*gain_amount).max(*pay_amount),
+                        crate::cards::CardEffect::OnPlayImmediateAction { .. } => 1,
                         crate::cards::CardEffect::OnPlayDiscardGrainFieldForWood {
                             wood_per_grain,
                         } => *wood_per_grain,

@@ -1013,6 +1013,66 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        CardDefinition {
+            use_limit: None,
+            id: "E078".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(3),
+                },
+                CardEffect::OnPlayImmediateAction {
+                    kind: crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::E078SleightOfHand,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E094 預言者 (Prophet) / E097 受益者 (Beneficiary): the cards are NOT
+        // defined/distributed yet. E094 grants a Build Fences action after its
+        // normal-cost renovate step, and E097 grants an extra occupation /
+        // minor-improvement play when it is the 3rd occupation; both grants
+        // need the shared grant_action base (PendingKind::GrantAction
+        // BuildFences and the occupation-play grant, PR #917), and fence-edge
+        // selection is a player decision that an immediate effect cannot
+        // express (rule decision 2026-12-18, option A). The renovate step
+        // (E094) and the 3rd-occupation eligibility check (E097) remain
+        // implemented in `on_play_immediate_batch_ops`. Recorded as
+        // unresolved in data/bga-card-specs/E094.json and E097.json.
+        CardDefinition {
+            use_limit: None,
+            id: "E106".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayImmediateAction {
+                kind: crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::E106HastySeller,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "E127".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayImmediateAction {
+                kind: crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::E127DiligentFarmerFreeRoom,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "E138".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayImmediateAction {
+                kind: crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::E138LivestockExpert,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

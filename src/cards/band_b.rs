@@ -1143,6 +1143,49 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
 
+        // B088 成功者 (Established Person): the printed effect is a free
+        // renovation when the house has exactly 2 rooms, followed by an
+        // optional Build Fences action. The free-renovation step is
+        // implemented in `on_play_immediate_batch_ops::apply_b088_achiever_renovate`,
+        // but the card itself is NOT defined/distributed yet: the fences
+        // grant needs the shared grant_action base (PendingKind::GrantAction
+        // BuildFences, PR #917), and fence-edge selection is a player
+        // decision that an immediate effect cannot express (rule decision
+        // 2026-12-18, option A). Recorded as unresolved in
+        // data/bga-card-specs/B088.json.
+        CardDefinition {
+            use_limit: None,
+            id: "B123".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayImmediateAction {
+                kind: crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::B123RooferStonePerRoom,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "B127".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayImmediateAction {
+                kind: crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::B127LotharioFamilyGrowth,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "B167".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayImmediateAction {
+                kind: crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::B167StableMasterThreeAnimals,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

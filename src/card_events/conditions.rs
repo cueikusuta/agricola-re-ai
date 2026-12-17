@@ -691,7 +691,8 @@ pub(super) fn effect_condition_holds(
         }
         // On-play effects always trigger when played — condition holds immediately.
         CardEffect::OnPlayChoiceGain { .. } => true,
-        CardEffect::OnPlayRebuildPasturesWithFreeFences { .. }
+        CardEffect::OnPlayImmediateAction { .. }
+        | CardEffect::OnPlayRebuildPasturesWithFreeFences { .. }
         | CardEffect::OnPlayAddGoodToSingleRemainingFields
         | CardEffect::OnPlayPlowZigzagField
         | CardEffect::OnPlayReturnWorkerFromSpace { .. }

@@ -1492,6 +1492,7 @@ fn card_priority(
                                 // are resolved at play time; heuristic assigns neutral value.
                                 CardEffect::OnPlayChoiceGain { .. }
                                 | CardEffect::OnPlayReturnStablesForGood { .. } => 0,
+                                CardEffect::OnPlayImmediateAction { .. } => 0,
                                 CardEffect::OnPlayRebuildPasturesWithFreeFences { .. }
                                 | CardEffect::OnPlayAddGoodToSingleRemainingFields
                                 | CardEffect::OnPlayPlowZigzagField

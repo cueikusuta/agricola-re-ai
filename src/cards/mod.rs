@@ -184,6 +184,11 @@ pub enum CardEffect {
     OnPlayChoiceGain {
         options: Vec<ChoiceGainOption>,
     },
+    /// Issue #573 / Kanban `t_b3cca13c`: immediate on-play actions, exchanges,
+    /// purchases, and constructions (15 cards).
+    OnPlayImmediateAction {
+        kind: crate::on_play_immediate_batch_ops::ImmediateOnPlayKind,
+    },
     /// C001 オーバーホール (Overhaul): raze all fences, add up to `free_fences`
     /// free fences (max 15 total), and rebuild pastures while preserving animals.
     OnPlayRebuildPasturesWithFreeFences {
@@ -2691,6 +2696,7 @@ impl CardEffect {
             CardEffect::AfterAnyWorkerGain { .. } => "after_any_worker_gain",
             CardEffect::AfterAnyWorkerPigMarketGain { .. } => "after_any_worker_pig_market_gain",
             CardEffect::OnPlayChoiceGain { .. } => "on_play_choice_gain",
+            CardEffect::OnPlayImmediateAction { .. } => "on_play_immediate_action",
             CardEffect::OnPlayRebuildPasturesWithFreeFences { .. } => {
                 "on_play_rebuild_pastures_with_free_fences"
             }
@@ -3710,6 +3716,8 @@ pub enum CardRequirement {
     /// E001 簡易納屋 (Pole Barns): at least `fences` fence segments built on
     /// the farm (2016 Lookout caps a farm at 15, so the printed card asks for
     /// all 15). Read from the player's fence set.
+    /// A027 窯置き場 (Oven Site): owner must have both a Fireplace and a Cooking Hearth.
+    HasFireplaceAndCookingHearth,
     /// D001 ジグザグ鍬 (Zigzag Plow): requires at least `n` (3) fields arranged in an L-shape.
     HasLShapedFields(u8),
     /// E003 脱穀棒 (Flail): requires the owner to currently have a worker on `space`.
@@ -4324,6 +4332,7 @@ impl CardSet {
                             wood_per_grain: amount,
                         }
                         | CardEffect::OnPlayAddStoneToEmptyFields { amount, .. } => *amount,
+                        CardEffect::OnPlayImmediateAction { .. } => 1,
                         CardEffect::OnPlayRebuildPasturesWithFreeFences { free_fences } => {
                             u32::from(*free_fences)
                         }
@@ -5880,6 +5889,9 @@ fn prerequisites_met_in_context(
             CardRequirement::ExactFieldCount(n) => player.fields() == usize::from(*n),
             CardRequirement::MaxGood { good, max } => player.supply.get(*good) <= *max,
             CardRequirement::MinimumFields(min) => player.fields() >= usize::from(*min),
+            CardRequirement::HasFireplaceAndCookingHearth => {
+                crate::on_play_immediate_batch_ops::has_fireplace_and_cooking_hearth(player)
+            }
             CardRequirement::HasLShapedFields(_) => {
                 crate::pass_left_special_ops::has_l_shaped_three_fields(player)
             }
@@ -6616,6 +6628,15 @@ pub(crate) fn apply_on_play_effects_at_round(
                 vegetable_only,
             } => {
                 crate::engine::auto_plow_fields(player, *fields, *adjacent, *vegetable_only)?;
+            }
+            CardEffect::OnPlayImmediateAction { kind } => {
+                crate::on_play_immediate_batch_ops::resolve_immediate_on_play(
+                    player,
+                    set,
+                    None,
+                    round.unwrap_or(1),
+                    *kind,
+                )?;
             }
             CardEffect::OnPlayRebuildPasturesWithFreeFences { free_fences } => {
                 crate::pass_left_special_ops::apply_c001_overhaul_auto(

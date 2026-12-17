@@ -300,7 +300,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // On-play choice gain / stone placement — instantaneous at play time — Before phase
         CardEffect::OnPlayChoiceGain { .. } => TriggerPhase::Before,
         CardEffect::OnPlayReturnStablesForGood { .. } => TriggerPhase::Before,
-        CardEffect::OnPlayRebuildPasturesWithFreeFences { .. }
+        CardEffect::OnPlayImmediateAction { .. }
+        | CardEffect::OnPlayRebuildPasturesWithFreeFences { .. }
         | CardEffect::OnPlayAddGoodToSingleRemainingFields
         | CardEffect::OnPlayPlowZigzagField
         | CardEffect::OnPlayReturnWorkerFromSpace { .. }
@@ -1492,6 +1493,9 @@ fn handle_prerequisite(
 ) -> Result<EffectResult, String> {
     let p = &mut ctx.player;
     let ok = match rule {
+        crate::cards::CardRequirement::HasFireplaceAndCookingHearth => {
+            crate::on_play_immediate_batch_ops::has_fireplace_and_cooking_hearth(p)
+        }
         crate::cards::CardRequirement::HasLShapedFields(_) => {
             crate::pass_left_special_ops::has_l_shaped_three_fields(p)
         }
