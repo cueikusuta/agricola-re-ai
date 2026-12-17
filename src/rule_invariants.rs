@@ -1769,8 +1769,8 @@ mod tests {
         ];
         for (count, expected) in field_cases {
             let mut p = base();
-            for cell in 0..count {
-                p.farm[cell].tile = Tile::Field {
+            for cell in p.farm.iter_mut().take(count) {
+                cell.tile = Tile::Field {
                     crop: None,
                     remaining: 0,
                 };
@@ -1885,9 +1885,9 @@ mod tests {
                 animal: None,
                 quantity: 0,
             }];
-            for cell in 1..=count {
-                p.farm[cell].tile = Tile::Pasture { id: 0 };
-                p.farm[cell].stable = true;
+            for cell in p.farm.iter_mut().take(count + 1).skip(1) {
+                cell.tile = Tile::Pasture { id: 0 };
+                cell.stable = true;
             }
             assert_eq!(
                 score(&p).categories["fenced_stables"],
