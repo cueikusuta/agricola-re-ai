@@ -3570,6 +3570,59 @@ mod verified_band_c_tests {
             err.contains("pending decision"),
             "unexpected error from C126 Day Laborer: {err}"
         );
+
+        // The deterministic policy is not the human API. It must log a
+        // real refusal, preserve both mandatory gains, and remain replayable.
+        use crate::pending::{PendingKind, PendingResolution};
+        let action = Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        };
+        let before = game.public.players[0].supply.clone();
+        let mut cpu = game.clone();
+        crate::policy::apply_policy_action(
+            &mut cpu,
+            action.clone(),
+            &crate::harvest::SimpleHarvestDetails,
+        )
+        .expect("headless Day Laborer completes");
+        let stock = &cpu.public.players[0].supply;
+        assert_eq!(stock.wood, before.wood + 1);
+        assert_eq!(stock.clay, before.clay + 1);
+        assert_eq!(stock.food, before.food + 2);
+        assert_eq!(stock.stone, before.stone);
+        game.apply_with_decisions(action).unwrap();
+        assert!(
+            matches!(game.pending().map(|d| &d.kind), Some(PendingKind::ChooseTriggerOrder { triggers, .. }) if triggers.len() == 3)
+        );
+        game.resolve_pending_and_resume(PendingResolution::ChooseTriggerOrder {
+            chosen_order: vec![0, 1, 2],
+        })
+        .unwrap();
+        assert!(
+            matches!(game.pending().map(|d| &d.kind), Some(PendingKind::Custom {source_card, payload}) if source_card == "C126" && payload["card"] == "C126")
+        );
+        let paused = game.save_json().unwrap();
+        for confirmed in [false, true] {
+            let mut manual = Game::load_json(&paused).unwrap();
+            manual
+                .resolve_pending_and_resume(PendingResolution::Custom {
+                    payload: serde_json::json!({"confirmed":confirmed}),
+                })
+                .unwrap();
+            let after = &manual.public.players[0].supply;
+            assert_eq!(after.food, stock.food - u32::from(confirmed));
+            assert_eq!(after.stone, stock.stone + u32::from(confirmed));
+            assert_eq!((after.wood, after.clay), (stock.wood, stock.clay));
+            let save = manual.save_json().unwrap();
+            assert_eq!(
+                Game::load_json(&save).unwrap().state_hash(),
+                manual.state_hash()
+            );
+            if !confirmed {
+                assert!(save == cpu.save_json().unwrap());
+            }
+        }
     }
 
     #[test]

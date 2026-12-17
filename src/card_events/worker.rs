@@ -951,6 +951,8 @@ pub(super) fn handle_after_worker_pay_to_schedule_food(
     Ok(EffectResult::Resolved)
 }
 
+// C126 and B063 both use this exchange. Keep the actual source in the
+// decision so the headless C126 rule cannot affect B063 on Lessons.
 // B063 味見: after using the trigger space (Lessons), the owner MAY exchange
 // `give_amount` of `give` (1 grain) for `receive_amount` of `receive`
 // (4 food).
@@ -967,8 +969,10 @@ pub(super) fn handle_after_worker_pay_to_schedule_food(
 // AGENTS.md §3 (issue cueikusuta/agricola-re-ai#525: the engine's pause
 // machinery is post-work-chain only, so a pre-cost pause inside the Lessons
 // arm would break the one-shot apply/replay paths), not silently dropped.
+#[allow(clippy::too_many_arguments)] // mirrors the typed exchange parameters
 pub(super) fn handle_after_worker_optional_exchange(
     ctx: &mut DispatchContext<'_>,
+    card_id: &str,
     space: &Space,
     give: &Good,
     give_amount: u32,
@@ -977,21 +981,21 @@ pub(super) fn handle_after_worker_optional_exchange(
     trigger: &PhaseTriggerData,
 ) -> Result<EffectResult, String> {
     if trigger.space == Some(*space) {
-        // Offer the choice only when the grain is payable; a decline and an
+        // Offer the choice only when the cost is payable; a decline and an
         // unpayable cost are indistinguishable on the board (nothing happens).
         if ctx.player.supply.get(*give) >= give_amount {
             let decision = PendingDecision::new(
                 0, // stamped by the engine
                 ctx.card_owner,
                 crate::pending::PendingKind::Custom {
-                    source_card: "B063".to_string(),
+                    source_card: card_id.to_owned(),
                     // The parameters ride in the kind payload: the
                     // phase scan overwrites `context` with its resume
                     // bookkeeping (C147 keeps its parameters in the
                     // kind for the same reason).
                     payload: serde_json::json!({
                     "type": "after_worker_optional",
-                    "card": "B063",
+                    "card": card_id,
                     "space": space,
                     "action": "optional_exchange",
                     "cost_good": give,
@@ -1092,7 +1096,7 @@ pub(super) fn handle_after_worker_optional_pay_for_food_per_person_and_good(
 // - B060: pay the grain and reserve well food on the next N round spaces in
 //   BOTH the source of truth (`delayed_well`) and its public mirror
 //   (PR #265 Finding A), capped at round 14.
-// - B063: exchange the goods.
+// - B063/C126: exchange the goods.
 //
 // Shared by the engine's resolution arm (`Game::apply_pending_resolution`)
 // and the synthetic dispatch harness, so both paths apply identical behavior.
@@ -1183,7 +1187,7 @@ pub fn apply_after_worker_optional_decision(
             }
             Ok(())
         }
-        ("B063", "optional_exchange") => {
+        ("B063" | "C126", "optional_exchange") => {
             let receive_good: Good = payload
                 .get("receive_good")
                 .and_then(|v| serde_json::from_value(v.clone()).ok())
