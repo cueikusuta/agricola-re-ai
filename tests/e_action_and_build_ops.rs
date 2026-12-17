@@ -102,7 +102,7 @@ fn e141_vegetable_vendor_triggers_on_major_improvement_and_vegetable_seeds() {
     let mut supply = Supply::default();
 
     assert_eq!(
-        apply_vegetable_vendor(&mut supply, VegetableVendorSpace::MajorImprovement),
+        apply_vegetable_vendor(&mut supply, VegetableVendorSpace::MajorImprovement, false),
         VegetableVendorOutcome {
             vegetable_gained: 1,
             improvement_action_granted: false,
@@ -111,7 +111,7 @@ fn e141_vegetable_vendor_triggers_on_major_improvement_and_vegetable_seeds() {
     assert_eq!(supply.get(Good::Vegetable), 1);
 
     assert_eq!(
-        apply_vegetable_vendor(&mut supply, VegetableVendorSpace::VegetableSeeds),
+        apply_vegetable_vendor(&mut supply, VegetableVendorSpace::VegetableSeeds, true),
         VegetableVendorOutcome {
             vegetable_gained: 0,
             improvement_action_granted: true,
@@ -119,7 +119,21 @@ fn e141_vegetable_vendor_triggers_on_major_improvement_and_vegetable_seeds() {
     );
 
     assert_eq!(
-        apply_vegetable_vendor(&mut supply, VegetableVendorSpace::Other),
+        apply_vegetable_vendor(&mut supply, VegetableVendorSpace::Other, false),
         VegetableVendorOutcome::default()
     );
+}
+
+#[test]
+fn e141_vegetable_vendor_owner_may_decline_the_vegetable_seeds_grant() {
+    let mut supply = Supply::default();
+
+    assert_eq!(
+        apply_vegetable_vendor(&mut supply, VegetableVendorSpace::VegetableSeeds, false),
+        VegetableVendorOutcome {
+            vegetable_gained: 0,
+            improvement_action_granted: false,
+        }
+    );
+    assert_eq!(supply.get(Good::Vegetable), 0);
 }

@@ -4,13 +4,13 @@
 //! Covered cards:
 //! - `E075` 石斧 (Stone Axe): Whenever you use a wood accumulation space, you may return
 //!   1 stone to the general supply to gain 3 wood.
-//! - `E088` 柵作りの達人 (Fence Master): Once you live in a stone house, at the start of each
+//! - `E088` 柵作りの達人 (Master Fencer): Once you live in a stone house, at the start of each
 //!   round you may pay 2 or 3 wood to build 3 or 4 fences respectively.
 //! - `E128` 馬具屋 (Saddler): Whenever you build a major improvement, you may pay 1 food to
 //!   plow 1 field.
 //! - `E141` 野菜販売人 (Vegetable Vendor): Whenever you use the "Major Improvement" action
-//!   space, gain 1 vegetable; whenever you use the "Vegetable Seeds" action space, gain 1
-//!   "Major or Minor Improvement" action.
+//!   space, gain 1 vegetable; whenever you use the "Vegetable Seeds" action space, the owner
+//!   may take 1 "Major or Minor Improvement" action.
 
 use crate::model::{Good, Supply};
 
@@ -29,7 +29,7 @@ pub fn apply_stone_axe_on_wood_accum(
     Ok(3)
 }
 
-/// Fence-building tier selectable at round start with `E088` 柵作りの達人 (Fence Master).
+/// Fence-building tier selectable at round start with `E088` 柵作りの達人 (Master Fencer).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FenceMasterChoice {
     /// Pay 2 wood to build 3 fences.
@@ -48,7 +48,7 @@ impl FenceMasterChoice {
     }
 }
 
-/// Applies `E088` 柵作りの達人 (Fence Master) at round start if living in a stone house.
+/// Applies `E088` 柵作りの達人 (Master Fencer) at round start if living in a stone house.
 /// Returns the number of fences built (`0`, `3`, or `4`).
 pub fn apply_fence_master_round_start(
     supply: &mut Supply,
@@ -96,9 +96,14 @@ pub struct VegetableVendorOutcome {
 }
 
 /// Resolves `E141` 野菜販売人 (Vegetable Vendor) when using `space`.
+///
+/// The +1 vegetable on the Major Improvement space is unconditional, while the Vegetable Seeds
+/// "Major or Minor Improvement" action grant is optional (`decision_owner: owner` in the card
+/// spec) and is taken only when the owner passes `choose_grant_action`.
 pub fn apply_vegetable_vendor(
     supply: &mut Supply,
     space: VegetableVendorSpace,
+    choose_grant_action: bool,
 ) -> VegetableVendorOutcome {
     match space {
         VegetableVendorSpace::MajorImprovement => {
@@ -110,7 +115,7 @@ pub fn apply_vegetable_vendor(
         }
         VegetableVendorSpace::VegetableSeeds => VegetableVendorOutcome {
             vegetable_gained: 0,
-            improvement_action_granted: true,
+            improvement_action_granted: choose_grant_action,
         },
         VegetableVendorSpace::Other => VegetableVendorOutcome::default(),
     }
