@@ -1,5 +1,103 @@
 use super::*;
 
+fn is_building_resource(good: Good) -> bool {
+    matches!(good, Good::Wood | Good::Clay | Good::Reed | Good::Stone)
+}
+
+/// Building resources converted to food by a Major Improvement (for E144 Wares Salesman).
+pub fn building_resources_converted_to_food_by_improvement(
+    imp: crate::model::Improvement,
+) -> &'static [Good] {
+    use crate::model::Improvement;
+    match imp {
+        Improvement::Joinery => &[Good::Wood],
+        Improvement::Pottery => &[Good::Clay],
+        Improvement::Basketry => &[Good::Reed],
+        _ => &[],
+    }
+}
+
+/// Building resources converted to food by a Minor Improvement or Occupation
+/// (for E144 Wares Salesman).
+pub fn building_resources_converted_to_food_by_card(
+    card: &crate::cards::CardDefinition,
+) -> Vec<Good> {
+    let mut goods = Vec::new();
+    let mut push_unique = |g: Good| {
+        if is_building_resource(g) && !goods.contains(&g) {
+            goods.push(g);
+        }
+    };
+    if card.id == "E054" {
+        for g in [Good::Wood, Good::Clay, Good::Reed, Good::Stone] {
+            push_unique(g);
+        }
+    }
+    for eff in &card.effects {
+        match eff {
+            CardEffect::AfterWorkerOptionalExchange {
+                give,
+                receive: Good::Food,
+                ..
+            } => push_unique(*give),
+            CardEffect::OnPlayExchange { give, receive, .. } => {
+                if receive.contains(&crate::cards::ExchangeResource::Good(Good::Food)) {
+                    for r in give {
+                        if let crate::cards::ExchangeResource::Good(g) = r {
+                            push_unique(*g);
+                        }
+                    }
+                }
+            }
+            CardEffect::HarvestFeedingOptionalExchange { options, .. } => {
+                for opt in options {
+                    if opt.receive_food > 0 {
+                        for &(g, amt) in &opt.give {
+                            if amt > 0 {
+                                push_unique(g);
+                            }
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    goods
+}
+
+/// E144 セールスマン (Wares Salesman): whenever any player plays/builds a card
+/// or Major Improvement that converts a building resource to food, every
+/// player with an active `OnAnyPlayerBuildingResourceConverterPlayed` card
+/// gains 1 of that building resource (choosing 1 if multiple apply) and 1 Reed.
+pub fn trigger_wares_salesman_for_building_resources(
+    players: &mut [Player],
+    card_set: &CardSet,
+    goods: &[Good],
+    chosen_override: Option<Good>,
+) {
+    if goods.is_empty() {
+        return;
+    }
+    let chosen = chosen_override
+        .filter(|g| goods.contains(g))
+        .unwrap_or(goods[0]);
+    for p in players.iter_mut() {
+        let has_salesman = p.played_cards.iter().any(|cid| {
+            card_set.definition(cid).is_some_and(|def| {
+                def.effects
+                    .iter()
+                    .any(|e| matches!(e, CardEffect::OnAnyPlayerBuildingResourceConverterPlayed))
+            })
+        });
+        if has_salesman {
+            p.supply.set(chosen, p.supply.get(chosen).saturating_add(1));
+            p.supply
+                .set(Good::Reed, p.supply.get(Good::Reed).saturating_add(1));
+        }
+    }
+}
+
 // Dispatch the after-sow trigger (`EventKind::AfterSow`) for the player who
 // just resolved a Sow. The engine's sow sites (`engine::execute_work`:
 // GrainUtilization / Cultivation) call this right after `engine::sow`
@@ -1001,46 +1099,49 @@ pub fn dispatch_play_with_accumulations_and_space(
     // This ensures points are added before they might be subtracted for pass-left cards.
     if let Some(card) = card_set.definition(new_card_id) {
         crate::cards::update_card_points_on_play(&mut players[player], card.points)?;
+        let converted = building_resources_converted_to_food_by_card(card);
+        if !converted.is_empty() {
+            trigger_wares_salesman_for_building_resources(players, card_set, &converted, None);
+        }
     }
 
     // Post-play destination (2016 Lookout: printed "pass left" cards move to
     // the left neighbour's hand after play). Runs after every phase so the
     // card leaves the played area only once its own on-play effects resolved.
+    // The shared helper accepts both definition encodings (`post_play` field
+    // and the legacy `PostPlayPassLeft` effect), uses the canonical clockwise
+    // left-neighbour seat, and adjusts `card_points` atomically.
     if let Some(card) = card_set.definition(new_card_id) {
-        if matches!(
-            card.post_play,
-            crate::cards::PostPlayDestination::LeftNeighborHand
-        ) && players.len() >= 2
-            // D002 and D003 finish their pending choice before passing left
-            // in the normal worker path; other play routes still pass here.
-            && !(matches!(
+        // D002 and D003 finish their pending choice before passing left
+        // in the normal worker path; other play routes still pass here.
+        let deferred =
+            matches!(
                 played_on_space,
-                Some(Space::MeetingPlace | Space::MajorImprovement
-                    | Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth)
-            ) && (crate::on_play_real_actions::can_defer_dwelling_plan(card, &players[player],card_set)
-                || crate::on_play_real_actions::can_defer_furrows(card, &players[player])))
-        {
-            let left = (player + 1) % players.len();
-            // Use canonical move_card API for zone transition (Issue #266).
+                Some(
+                    Space::MeetingPlace
+                        | Space::MajorImprovement
+                        | Space::FamilyGrowthWithRoom
+                        | Space::ModestFamilyGrowth
+                )
+            ) && (crate::on_play_real_actions::can_defer_dwelling_plan(
+                card,
+                &players[player],
+                card_set,
+            ) || crate::on_play_real_actions::can_defer_furrows(card, &players[player]));
+        if !deferred {
+            let num_players = players.len();
             let mut move_ctx = CardMoveCtx {
                 cards,
                 players,
                 improvement_market,
             };
-            move_card(
+            crate::card_zones::handle_post_play_destination(
                 &mut move_ctx,
+                card_set,
+                player,
                 new_card_id,
-                CardZone::Played { player },
-                CardZone::Hand { player: left },
+                num_players,
             )?;
-            // The card left the owner's played area, so its printed points
-            // (possibly negative) leave the owner's card_points cache with
-            // it (validate_card_points invariant). Points were already added
-            // above, so this subtraction is now safe.
-            players[player].card_points = players[player]
-                .card_points
-                .checked_sub(card.points)
-                .ok_or("card points underflow on pass-left")?;
         }
     }
     Ok(())
