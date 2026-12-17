@@ -2218,6 +2218,11 @@ pub enum CardEffect {
         amount: u32,
         rounds: u8,
     },
+    /// Once per construction action that adds one or more wooden rooms, by any seat.
+    AfterAnyWoodRoomBuildGain {
+        good: Good,
+        amount: u32,
+    },
 }
 
 /// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
@@ -2832,6 +2837,7 @@ impl CardEffect {
             CardEffect::OpenAirFarmer => "open_air_farmer",
             CardEffect::OnPlayGainIfRound { .. } => "on_play_gain_if_round",
             CardEffect::OnPlayGainIfPlayerCount { .. } => "on_play_gain_if_player_count",
+            CardEffect::AfterAnyWoodRoomBuildGain { .. } => "after_any_wood_room_build_gain",
             CardEffect::AfterOtherPlayerRenovationGain { .. } => {
                 "after_other_player_renovation_gain"
             }
@@ -4135,6 +4141,7 @@ impl CardSet {
                         | CardEffect::AfterImprovementPlayedGain { amount, .. }
                         | CardEffect::OnPlayGainIfRound { amount, .. }
                         | CardEffect::OnPlayGainIfPlayerCount { amount, .. }
+                        | CardEffect::AfterAnyWoodRoomBuildGain { amount, .. }
                         | CardEffect::AfterOtherPlayerRenovationGain { amount, .. }
                         | CardEffect::OnPlayGainEachOtherPlayer { amount, .. } => *amount,
                         CardEffect::OnPlayGainAmountEqualRound { .. } => 1,
