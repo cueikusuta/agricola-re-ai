@@ -1,9 +1,9 @@
 //! C-deck band card definitions.
 use super::{
     AccumulationMatcher, CardDefinition, CardEffect, CardKind, CardRequirement, ChoiceGainOption,
-    CountKind, FeedingExchangeOption, HarvestFieldRule, ScoreBonusRule,
+    CountKind, FeedingExchangeOption, HarvestFieldRule, PassiveRule, ScoreBonusRule,
 };
-use crate::model::{Animal, Good, House, Space};
+use crate::model::{Animal, Crop, Good, House, Space};
 
 /// C-deck band 070-120 cards whose printed effects are fully expressible with
 /// the current typed effect vocabulary, sourced from the BGA Agricola card
@@ -347,25 +347,6 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                     amount: 1,
                 },
             ],
-        ),
-        // C073 海藻肥料 (Seaweed Fertilizer): cost 2 food, no prerequisites,
-        // 0 points. After each unconditional Sow action gain 1 grain from
-        // the general supply; from round 11 on, 1 vegetable may be taken
-        // instead (ledger card_text; spec data/bga-card-specs/C073.json
-        // effects split at round 11). The after-sow dispatcher cannot
-        // pause for the choice, so the effect resolves the round switch
-        // deterministically (see the variant doc in cards/mod.rs).
-        card(
-            "C073",
-            minor,
-            vec![(Good::Food, 2)],
-            vec![CardEffect::AfterSowGainWithRoundAlternative {
-                primary_good: Good::Grain,
-                primary_amount: 1,
-                alternate_good: Good::Vegetable,
-                alternate_amount: 1,
-                alternate_from_round: 11,
-            }],
         ),
         // C004 筆記板 (Slate Board): cost 1 food; on play gain 1 wood per occupation played.
         // Its spec destination is left_neighbor_hand, but the existing protected
@@ -1054,6 +1035,86 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // C014 わら葺き屋根 (Straw-Thatched Roof): prereq 3 grain fields; waives reed on room building & renovation.
+        CardDefinition {
+            use_limit: None,
+            id: "C014".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumCropFields {
+                        crop: Crop::Grain,
+                        number: 3,
+                    },
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::StrawThatchedRoof,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C088 見習い大工 (Carpenter's Apprentice): wooden room -2 wood, 3rd/4th stables -1 wood, 13th-15th fences free.
+        CardDefinition {
+            use_limit: None,
+            id: "C088".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::Passive {
+                rule: PassiveRule::CarpentersApprentice,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C122 レンガ貼り (Bricklayer): improvements & renovations -1 clay, clay room -2 clay.
+        CardDefinition {
+            use_limit: None,
+            id: "C122".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::Passive {
+                rule: PassiveRule::Bricklayer,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C128 木の家増築士 (Wooden Hut Extender, 3+): wooden room costs 1 reed + 5/4/3 wood depending on round.
+        CardDefinition {
+            use_limit: None,
+            id: "C128".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::WoodenHutExtender,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C073 海藻肥料 (Seaweed Fertilizer): cost 2 food, no prerequisites,
+        // 0 points. After each unconditional Sow action gain 1 grain from
+        // the general supply; from round 11 on, 1 vegetable may be taken
+        // instead (ledger card_text; spec data/bga-card-specs/C073.json
+        // effects split at round 11). The after-sow dispatcher cannot
+        // pause for the choice, so the effect resolves the round switch
+        // deterministically (see the variant doc in cards/mod.rs).
+        card(
+            "C073",
+            minor,
+            vec![(Good::Food, 2)],
+            vec![CardEffect::AfterSowGainWithRoundAlternative {
+                primary_good: Good::Grain,
+                primary_amount: 1,
+                alternate_good: Good::Vegetable,
+                alternate_amount: 1,
+                alternate_from_round: 11,
+            }],
+        ),
     ]
 }
 #[cfg(test)]
@@ -1202,8 +1263,2259 @@ mod verified_band_c_tests {
         assert_eq!(p.supply.clay, 0);
     }
 
-    /// C073 海藻肥料: dispatch one Sow through the shared after-sow
-    /// dispatcher at `round` and return the owner.
+    #[test]
+    fn c106_gains_three_food_on_play_and_no_cost() {
+        let set = set();
+        let card = set.definition("C106").unwrap();
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        let mut hand = vec!["C106".to_string()];
+        let mut p = Player::new(0, 0);
+        play(&set, &mut hand, &mut p, "C106", CardKind::Occupation, 1, 0).unwrap();
+        assert_eq!(p.supply.food, 3);
+        assert_eq!(p.played_cards, vec!["C106"]);
+    }
+
+    #[test]
+    fn c106_food_per_vegetable_harvested_in_field_phase() {
+        let set = set();
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("C106".into());
+        // 野菜畑2（生育中）＋麦畑1 → 野菜2に対して食料2。
+        p.farm[1].tile = field(Some(Crop::Vegetable), 2);
+        p.farm[2].tile = field(Some(Crop::Vegetable), 1);
+        p.farm[3].tile = field(Some(Crop::Grain), 3);
+        harvest_field_rewards(&set, &mut p).unwrap();
+        assert_eq!(p.supply.food, 2);
+        // 野菜畑が空なら追加食料なし。
+        let mut q = Player::new(0, 0);
+        q.played_cards.push("C106".into());
+        q.farm[1].tile = field(Some(Crop::Grain), 2);
+        q.farm[2].tile = field(None, 0);
+        harvest_field_rewards(&set, &mut q).unwrap();
+        assert_eq!(q.supply.food, 0);
+    }
+
+    #[test]
+    fn c111_has_no_cost_and_zero_points() {
+        let set = set();
+        let card = set.definition("C111").unwrap();
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        let mut hand = vec!["C111".to_string()];
+        let mut p = Player::new(0, 0);
+        play(&set, &mut hand, &mut p, "C111", CardKind::Occupation, 1, 0).unwrap();
+        assert_eq!(p.played_cards, vec!["C111"]);
+    }
+
+    #[test]
+    fn c116_on_play_gains_one_wood_and_is_playable_without_cost() {
+        let set = set();
+        let card = set.definition("C116").unwrap();
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        let mut hand = vec!["C116".to_string()];
+        let mut p = Player::new(0, 0);
+        play(&set, &mut hand, &mut p, "C116", CardKind::Occupation, 1, 0).unwrap();
+        assert_eq!(p.supply.wood, 1);
+        assert_eq!(p.played_cards, vec!["C116"]);
+    }
+
+    #[test]
+    fn band_cards_are_absent_from_the_two_player_preset() {
+        let preset = verified_basic_card_set(2).unwrap();
+        for id in [
+            "C074", "C076", "C077", "C078", "C079", "C106", "C111", "C116", "C118", "C017",
+        ] {
+            assert!(
+                preset.definition(id).is_none(),
+                "{id} must stay out of the A/B two-player preset"
+            );
+        }
+    }
+
+    #[test]
+    fn c006_costs_one_food_and_has_zero_points() {
+        let set = set();
+        let card = set.definition("C006").unwrap();
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![(Good::Food, 1)]);
+        assert_eq!(card.points, 0);
+    }
+
+    #[test]
+    fn c006_requires_one_occupation_and_one_food() {
+        let mut set = set();
+        let card_id = "C006".to_string();
+        // No occupation played → cannot play even with food
+        let mut p = Player::new(0, 0);
+        p.supply.food = 1;
+        let card = set.definition(&card_id).unwrap();
+        assert!(!can_play(&set, card, &p, 1, 0));
+        // One occupation played → can play
+        p.played_cards.push("occ1".into());
+        set.definitions.extend([CardDefinition {
+            use_limit: None,
+            id: "occ1".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        }]);
+        let card = set.definition(&card_id).unwrap();
+        assert!(can_play(&set, card, &p, 1, 0));
+    }
+
+    #[test]
+    fn c006_places_stone_on_each_empty_field() {
+        let mut set = set();
+        let card_id = "C006".to_string();
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("occ1".into());
+        set.definitions.extend([CardDefinition {
+            use_limit: None,
+            id: "occ1".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        }]);
+        p.supply.food = 1;
+        // 2 empty fields + 1 occupied field
+        p.farm[0].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        p.farm[1].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        p.farm[2].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 2,
+        };
+        let mut hand = vec!["C006".to_string()];
+        play(
+            &set,
+            &mut hand,
+            &mut p,
+            &card_id,
+            CardKind::MinorImprovement,
+            1,
+            0,
+        )
+        .unwrap();
+        // Each empty field gets 1 stone
+        assert_eq!(p.farm[0].field_stones, 1);
+        assert_eq!(p.farm[1].field_stones, 1);
+        // Occupied field gets no stone
+        assert_eq!(p.farm[2].field_stones, 0);
+    }
+
+    #[test]
+    fn c006_zero_empty_fields_places_no_stones() {
+        let mut set = set();
+        let card_id = "C006".to_string();
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("occ1".into());
+        set.definitions.extend([CardDefinition {
+            use_limit: None,
+            id: "occ1".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        }]);
+        p.supply.food = 1;
+        // No empty fields
+        p.farm[0].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 2,
+        };
+        p.farm[1].tile = Tile::Field {
+            crop: Some(Crop::Vegetable),
+            remaining: 1,
+        };
+        p.farm[2].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 2,
+        };
+        // All fields occupied — no empty field to place stones on
+        let mut hand = vec!["C006".to_string()];
+        play(
+            &set,
+            &mut hand,
+            &mut p,
+            &card_id,
+            CardKind::MinorImprovement,
+            1,
+            0,
+        )
+        .unwrap();
+        // No empty field means nothing placed
+        assert_eq!(p.farm[2].field_stones, 0);
+    }
+
+    #[test]
+    fn c006_stones_harvested_at_next_field_phase() {
+        let set = set();
+        let mut p = Player::new(0, 0);
+        // 3 stones already on fields
+        p.farm[0].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        p.farm[0].field_stones = 3;
+        p.farm[1].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        p.farm[1].field_stones = 0;
+        p.farm[2].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        p.farm[2].field_stones = 0;
+        harvest_field_rewards(&set, &mut p).unwrap();
+        assert_eq!(p.supply.stone, 3);
+        // Stones consumed after harvest
+        assert_eq!(p.farm[0].field_stones, 0);
+    }
+
+    #[test]
+    fn c007_costs_one_wood_and_has_zero_points() {
+        let set = set();
+        let card = set.definition("C007").unwrap();
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![(Good::Wood, 1)]);
+        assert_eq!(card.points, 0);
+    }
+
+    #[test]
+    fn c007_requires_one_pasture() {
+        let set = set();
+        let card = set.definition("C007").unwrap();
+        // No pastures → cannot play
+        let mut p = Player::new(0, 0);
+        p.supply.wood = 1;
+        assert!(!can_play(&set, card, &p, 1, 0));
+        // One pasture → can play
+        p.pastures.push(Pasture {
+            id: 0,
+            cells: vec![],
+            animal: None,
+            quantity: 0,
+        });
+        assert!(can_play(&set, card, &p, 1, 0));
+    }
+
+    #[test]
+    fn c007_choice_gain_flat_three_food() {
+        let set = set();
+        let mut p = Player::new(0, 0);
+        p.pastures.push(Pasture {
+            id: 0,
+            cells: vec![],
+            animal: None,
+            quantity: 0,
+        });
+        p.supply.wood = 1;
+        p.pastures.push(Pasture {
+            id: 1,
+            cells: vec![],
+            animal: Some(Animal::Sheep),
+            quantity: 1,
+        });
+        let mut hand = vec!["C007".to_string()];
+        play(
+            &set,
+            &mut hand,
+            &mut p,
+            "C007",
+            CardKind::MinorImprovement,
+            1,
+            0,
+        )
+        .unwrap();
+        // First option (flat) applied: 3 food
+        assert_eq!(p.supply.food, 3);
+        // Sheep kept
+        assert_eq!(p.animal_count(Animal::Sheep), 1);
+    }
+
+    #[test]
+    fn c007_choice_gain_per_sheep() {
+        // Custom card definition with per_sheep option first
+        let mut set = set();
+        set.definitions.retain(|c| c.id != "C007");
+        set.definitions.push(CardDefinition {
+            use_limit: None,
+            id: "C007".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::PastureCount(1),
+                },
+                CardEffect::OnPlayChoiceGain {
+                    options: vec![
+                        ChoiceGainOption {
+                            good: Good::Food,
+                            amount: 1,
+                            per_animal: Some(Animal::Sheep),
+                        },
+                        ChoiceGainOption {
+                            good: Good::Food,
+                            amount: 3,
+                            per_animal: None,
+                        },
+                    ],
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        });
+        let mut p = Player::new(0, 0);
+        p.pastures.push(Pasture {
+            id: 0,
+            cells: vec![],
+            animal: None,
+            quantity: 0,
+        });
+        p.supply.wood = 1;
+        p.pastures.push(Pasture {
+            id: 1,
+            cells: vec![],
+            animal: Some(Animal::Sheep),
+            quantity: 4,
+        });
+        let mut hand = vec!["C007".to_string()];
+        play(
+            &set,
+            &mut hand,
+            &mut p,
+            "C007",
+            CardKind::MinorImprovement,
+            1,
+            0,
+        )
+        .unwrap();
+        // per_sheep: 1 food per sheep × 4 sheep = 4 food
+        assert_eq!(p.supply.food, 4);
+        assert_eq!(p.animal_count(Animal::Sheep), 4);
+    }
+
+    #[test]
+    fn c007_choice_gain_zero_sheep() {
+        // Custom card definition with per_sheep option first
+        let mut set = set();
+        set.definitions.retain(|c| c.id != "C007");
+        set.definitions.push(CardDefinition {
+            use_limit: None,
+            id: "C007".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::PastureCount(1),
+                },
+                CardEffect::OnPlayChoiceGain {
+                    options: vec![
+                        ChoiceGainOption {
+                            good: Good::Food,
+                            amount: 1,
+                            per_animal: Some(Animal::Sheep),
+                        },
+                        ChoiceGainOption {
+                            good: Good::Food,
+                            amount: 3,
+                            per_animal: None,
+                        },
+                    ],
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        });
+        let mut p = Player::new(0, 0);
+        p.pastures.push(Pasture {
+            id: 0,
+            cells: vec![],
+            animal: None,
+            quantity: 0,
+        });
+        p.supply.wood = 1;
+        // No sheep — zero-sheep case
+        let mut hand = vec!["C007".to_string()];
+        play(
+            &set,
+            &mut hand,
+            &mut p,
+            "C007",
+            CardKind::MinorImprovement,
+            1,
+            0,
+        )
+        .unwrap();
+        // per_sheep: 1 food per sheep × 0 sheep = 0 food
+        assert_eq!(p.supply.food, 0);
+        assert_eq!(p.animal_count(Animal::Sheep), 0);
+    }
+
+    #[test]
+    fn c083_has_negative_three_points_and_no_cost() {
+        let set = set();
+        let card = set.definition("C083").unwrap();
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, -3);
+        assert_eq!(
+            card.effects,
+            vec![CardEffect::OnPlayGainAnimal {
+                animal: Animal::Cattle,
+                amount: 2,
+            }]
+        );
+    }
+
+    #[test]
+    fn c147_has_zero_points_and_no_cost() {
+        let set = set();
+        let card = set.definition("C147").unwrap();
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        assert_eq!(
+            card.effects,
+            vec![CardEffect::AfterWorkerGainAnimal {
+                space: Space::CattleMarket,
+                animal: Animal::Cattle,
+                amount: 1,
+            }]
+        );
+    }
+    #[test]
+    fn c017_requires_exactly_three_fields() {
+        let set = set();
+        let card = set.definition("C017").unwrap();
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        assert!(card.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::Prerequisite {
+                rule: CardRequirement::ExactFieldCount(3)
+            }
+        )));
+    }
+
+    #[test]
+    fn c017_fails_with_less_than_three_fields() {
+        let set = set();
+        let mut hand = vec!["C017".into()];
+        let mut p = Player::new(0, 0);
+        // Only 2 fields
+        p.farm[1].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        p.farm[2].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        let result = play(
+            &set,
+            &mut hand,
+            &mut p,
+            "C017",
+            CardKind::MinorImprovement,
+            0,
+            0,
+        );
+        assert!(result.is_err(), "C017 should fail with <3 fields");
+    }
+
+    #[test]
+    fn c017_plows_non_adjacent_field_when_exactly_three() {
+        let set = set();
+        let mut hand = vec!["C017".into()];
+        let mut p = Player::new(0, 0);
+        // Exactly 3 fields at positions 1, 2, 3
+        p.farm[1].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        p.farm[2].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        p.farm[3].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        play(
+            &set,
+            &mut hand,
+            &mut p,
+            "C017",
+            CardKind::MinorImprovement,
+            0,
+            0,
+        )
+        .unwrap();
+        assert_eq!(p.fields(), 4, "C017 should plow 1 additional field");
+        // New field is placed at first available empty cell (position 4 is adjacent to 3)
+        // adjacent=false means adjacency is NOT REQUIRED, not that it MUST be non-adjacent
+        let new_field_pos = p
+            .farm
+            .iter()
+            .enumerate()
+            .find(|(i, c)| {
+                ![1, 2, 3].contains(i)
+                    && matches!(
+                        c.tile,
+                        Tile::Field {
+                            crop: None,
+                            remaining: 0
+                        }
+                    )
+            })
+            .map(|(i, _)| i)
+            .expect("new field should exist");
+        // First available cell is position 4 (adjacent to field at 3) - this is valid since adjacent=false
+        assert_eq!(
+            new_field_pos, 4,
+            "C017 places field at first available empty cell"
+        );
+    }
+
+    #[test]
+    fn c017_fails_with_more_than_three_fields() {
+        let set = set();
+        let mut hand = vec!["C017".into()];
+        let mut p = Player::new(0, 0);
+        // 4 fields
+        p.farm[1].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        p.farm[2].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        p.farm[3].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        p.farm[4].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        let result = play(
+            &set,
+            &mut hand,
+            &mut p,
+            "C017",
+            CardKind::MinorImprovement,
+            0,
+            0,
+        );
+        assert!(result.is_err(), "C017 should fail with >3 fields");
+    }
+
+    /// Pad the verified band-C pool up to the validated deck size (7 cards
+    /// of each kind per player) with inert dummy definitions so the contract
+    /// cases can drive the production `Game::apply` path.
+    fn production_definitions() -> Vec<CardDefinition> {
+        // 2-player fixture: cards whose MinimumPlayers prerequisite exceeds the
+        // two seats have no active effects here, so `projected_for_players`
+        // would reject them (C142). Same convention as
+        // `audit_p2_1_exhaustive_tests::all_registry_cards_driven_through_production_paths`.
+        let mut definitions: Vec<CardDefinition> = verified_band_c_cards()
+            .into_iter()
+            .filter(|c| {
+                !c.effects.iter().any(|e| {
+                    matches!(
+                        e,
+                        CardEffect::Prerequisite {
+                            rule: CardRequirement::MinimumPlayers(min)
+                        } if *min > 2
+                    )
+                })
+            })
+            .collect();
+        let minors = definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::MinorImprovement)
+            .count();
+        for i in 0..(14usize.saturating_sub(minors)) {
+            definitions.push(CardDefinition {
+                use_limit: None,
+                id: format!("M9X{i}"),
+                kind: CardKind::MinorImprovement,
+                cost: vec![],
+                points: 0,
+                effects: vec![],
+                post_play: crate::cards::PostPlayDestination::PlayedArea,
+            });
+        }
+        let occupations = definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation)
+            .count();
+        for i in 0..(14usize.saturating_sub(occupations)) {
+            definitions.push(CardDefinition {
+                use_limit: None,
+                id: format!("O9X{i}"),
+                kind: CardKind::Occupation,
+                cost: vec![],
+                points: 0,
+                effects: vec![],
+                post_play: crate::cards::PostPlayDestination::PlayedArea,
+            });
+        }
+        definitions
+    }
+
+    /// Deal a deterministic, valid hand: seat 0 holds the band-C minors and
+    /// occupations it needs (with `focus` injected over a dummy), seat 1
+    /// holds dummies.
+    fn production_hands(focus: &str) -> Vec<Vec<String>> {
+        let definitions = production_definitions();
+        let band_minors: Vec<String> = definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::MinorImprovement && c.id.starts_with('C'))
+            .map(|c| c.id.clone())
+            .collect();
+        let band_occs: Vec<String> = definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation && c.id.starts_with('C'))
+            .map(|c| c.id.clone())
+            .collect();
+        let dummy_minors: Vec<String> = definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::MinorImprovement && c.id.starts_with("M9X"))
+            .map(|c| c.id.clone())
+            .collect();
+        let dummy_occs: Vec<String> = definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation && c.id.starts_with("O9X"))
+            .map(|c| c.id.clone())
+            .collect();
+
+        // Deal up to seven real band-C cards of each kind per seat (always
+        // placing `focus` in seat 0), then top any remaining slots up to seven
+        // per seat from the generated dummy pool. Capping each seat at seven
+        // keeps the two-player deal valid even as band-C grows past 14 minors
+        // or 14 occupations.
+        let mut minors0: Vec<String> = vec![focus.to_string()];
+        let mut minors1: Vec<String> = Vec::new();
+        let mut occs0: Vec<String> = Vec::new();
+        let mut occs1: Vec<String> = Vec::new();
+        // Two-seat minor split computed from the pool size (adding C061
+        // grew the pool past the old fixed take(5)): seat 0 keeps the focus
+        // plus enough minors to leave seat 1 at most seven, capped so seat 0
+        // itself stays within seven real minors plus dummy top-ups.
+        let remaining_minors = band_minors.iter().filter(|id| id.as_str() != focus).count();
+        let seat0_take = remaining_minors.saturating_sub(7).min(6);
+        let mut minors = band_minors.into_iter().filter(|id| id != focus);
+        minors0.extend(minors.by_ref().take(seat0_take));
+        minors1.extend(minors.take(7));
+        let mut occs = band_occs.into_iter();
+        occs0.extend(occs.by_ref().take(7));
+        occs1.extend(occs.take(7));
+        let mut dummy_minors = dummy_minors.into_iter();
+        while minors0.len() < 7 {
+            minors0.push(
+                dummy_minors
+                    .next()
+                    .expect("dummy minor pool must top seat 0 up to seven"),
+            );
+        }
+        while minors1.len() < 7 {
+            minors1.push(
+                dummy_minors
+                    .next()
+                    .expect("dummy minor pool must top seat 1 up to seven"),
+            );
+        }
+        let mut dummy_occs = dummy_occs.into_iter();
+        while occs0.len() < 7 {
+            occs0.push(
+                dummy_occs
+                    .next()
+                    .expect("dummy occupation pool must top seat 0 up to seven"),
+            );
+        }
+        while occs1.len() < 7 {
+            occs1.push(
+                dummy_occs
+                    .next()
+                    .expect("dummy occupation pool must top seat 1 up to seven"),
+            );
+        }
+        minors0.extend(occs0);
+        minors1.extend(occs1);
+        assert_eq!(
+            minors0.len(),
+            14,
+            "seat 0 must hold seven minors + seven occupations"
+        );
+        assert_eq!(
+            minors1.len(),
+            14,
+            "seat 1 must hold seven minors + seven occupations"
+        );
+        vec![minors0, minors1]
+    }
+
+    #[test]
+    fn c006_production_path_places_stones_and_passes_left() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game, Space};
+
+        // band_c pool + a played occupation to satisfy the prerequisite.
+        let set = CardSet {
+            definitions: production_definitions(),
+        };
+        let mut game = Game::with_cards_and_hands(
+            Config {
+                seed: 7, // round 1 reveals the Major Improvement space
+                ..Config::default()
+            },
+            set,
+            production_hands("C006"),
+        )
+        .unwrap();
+        let p = &mut game.public.players[0];
+        // Prerequisite: one played occupation (from the dealt hand).
+        let occ = game.cards.hands[0]
+            .iter()
+            .find(|id| {
+                game.card_set
+                    .definition(id)
+                    .is_some_and(|c| c.kind == CardKind::Occupation)
+            })
+            .cloned()
+            .expect("seat 0 holds occupations");
+        game.cards.hands[0].retain(|id| id != &occ);
+        p.played_cards.push(occ.clone());
+        p.supply.food = 1;
+        // Contract case C006-normal setup: 2 empty fields + 1 occupied.
+        p.farm[0].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        p.farm[1].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        p.farm[2].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 2,
+        };
+        let action = Action {
+            space: Space::MajorImprovement,
+            detail: Detail::PlayMinor {
+                card_id: "C006".into(),
+            },
+        };
+        game.validate_action(&action).unwrap();
+        game.apply(action).unwrap();
+
+        let owner = &game.public.players[0];
+        // Contract: stones_on_fields == 2, occupied field got none.
+        assert_eq!(owner.farm[0].field_stones, 1);
+        assert_eq!(owner.farm[1].field_stones, 1);
+        assert_eq!(owner.farm[2].field_stones, 0);
+        // Cost paid: food 1 -> 0.
+        assert_eq!(owner.supply.food, 0);
+        // Contract: post_play destination = left_neighbor_hand. Two players:
+        // the left neighbor of seat 0 is seat 1.
+        assert!(
+            !owner.played_cards.iter().any(|c| c == "C006"),
+            "C006 must not stay in front of the owner"
+        );
+        assert!(
+            game.cards.hands[1].iter().any(|c| c == "C006"),
+            "C006 must be in the left neighbor's hand"
+        );
+        // The occupation stays in front of the owner.
+        assert!(owner.played_cards.iter().any(|c| c == &occ));
+    }
+
+    #[test]
+    fn c006_production_path_harvests_stones_at_field_phase() {
+        use crate::model::{Config, Game};
+
+        let set = CardSet {
+            definitions: production_definitions(),
+        };
+        let mut game = Game::with_cards_and_hands(
+            Config {
+                seed: 7, // round 1 reveals the Major Improvement space
+                ..Config::default()
+            },
+            set,
+            production_hands("C006"),
+        )
+        .unwrap();
+        let p = &mut game.public.players[0];
+        // Contract case C006-harvest setup: 3 stones standing on fields.
+        p.farm[0].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        p.farm[0].field_stones = 3;
+        let stone_before = p.supply.stone;
+        game.public.round = 4; // a field-phase (harvest) round
+        game.harvest_fields().unwrap();
+        let p = &game.public.players[0];
+        // Contract: owner_stone_delta == 3 and the fields are cleared.
+        assert_eq!(p.supply.stone, stone_before + 3);
+        assert_eq!(p.farm[0].field_stones, 0);
+    }
+
+    #[test]
+    fn c007_production_path_choice_flat_and_per_sheep() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game, Pasture, Space};
+
+        let set = CardSet {
+            definitions: production_definitions(),
+        };
+        let hands = production_hands("C007");
+        let mut game = Game::with_cards_and_hands(
+            Config {
+                seed: 7, // round 1 reveals the Major Improvement space
+                ..Config::default()
+            },
+            set,
+            hands,
+        )
+        .unwrap();
+        {
+            let p = &mut game.public.players[0];
+            // Contract prerequisites: pasture_count == 1. Build legal fenced
+            // pastures on non-adjacent cells 10 and 12.
+            p.farm[10].tile = Tile::Pasture { id: 0 };
+            p.farm[12].tile = Tile::Pasture { id: 1 };
+            p.pastures.push(Pasture {
+                id: 0,
+                cells: vec![10],
+                animal: None,
+                quantity: 0,
+            });
+            p.supply.wood = 1;
+            // Contract case C007-flat setup: 1 sheep.
+            p.pastures.push(Pasture {
+                id: 1,
+                cells: vec![12],
+                animal: Some(Animal::Sheep),
+                quantity: 1,
+            });
+            let mut fences = crate::model::pasture_border(&[10]);
+            fences.extend(crate::model::pasture_border(&[12]));
+            p.fences = fences;
+        }
+        // Plain PlayMinor must fail closed for the choice card.
+        let plain = Action {
+            space: Space::MajorImprovement,
+            detail: Detail::PlayMinor {
+                card_id: "C007".into(),
+            },
+        };
+        assert!(game.apply(plain).is_err());
+
+        // Choice index 0 = flat 3 food.
+        let food_before = game.public.players[0].supply.food;
+        let action = Action {
+            space: Space::MajorImprovement,
+            detail: Detail::PlayMinorChoice {
+                card_id: "C007".into(),
+                option: 0,
+            },
+        };
+        game.apply(action).unwrap();
+        let owner = &game.public.players[0];
+        // Contract C007-flat: food_delta == 3, sheep kept.
+        assert_eq!(owner.supply.food, food_before + 3);
+        assert_eq!(owner.animal_count(Animal::Sheep), 1);
+        assert_eq!(owner.supply.wood, 0);
+        // Post-play pass.
+        assert!(!owner.played_cards.iter().any(|c| c == "C007"));
+        assert!(game.cards.hands[1].iter().any(|c| c == "C007"));
+    }
+
+    #[test]
+    fn c007_production_path_per_sheep_and_zero_sheep() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game, Pasture, Space};
+
+        let set = CardSet {
+            definitions: production_definitions(),
+        };
+        // 4 sheep case: per_sheep option (index 1) grants 4 food.
+        let hands = production_hands("C007");
+        let mut game = Game::with_cards_and_hands(
+            Config {
+                seed: 7, // round 1 reveals the Major Improvement space
+                ..Config::default()
+            },
+            set,
+            hands,
+        )
+        .unwrap();
+        {
+            let p = &mut game.public.players[0];
+            // One two-cell pasture: capacity 2 cells * 2 = 4 slots for the
+            // 4 sheep, and pasture_count == 1 satisfies the prerequisite.
+            p.farm[10].tile = Tile::Pasture { id: 0 };
+            p.farm[11].tile = Tile::Pasture { id: 0 };
+            p.supply.wood = 1;
+            p.pastures.push(Pasture {
+                id: 0,
+                cells: vec![10, 11],
+                animal: Some(Animal::Sheep),
+                quantity: 4,
+            });
+            p.fences = crate::model::pasture_border(&[10, 11]);
+        }
+        let action = Action {
+            space: Space::MajorImprovement,
+            detail: Detail::PlayMinorChoice {
+                card_id: "C007".into(),
+                option: 1,
+            },
+        };
+        let food_before = game.public.players[0].supply.food;
+        game.apply(action).unwrap();
+        // Contract C007-per-sheep: food_delta == 4, sheep kept.
+        assert_eq!(game.public.players[0].supply.food, food_before + 4);
+        assert_eq!(game.public.players[0].animal_count(Animal::Sheep), 4);
+
+        // Out-of-range option fails closed.
+        let set = CardSet {
+            definitions: production_definitions(),
+        };
+        let mut game = Game::with_cards_and_hands(
+            Config {
+                seed: 7, // round 1 reveals the Major Improvement space
+                ..Config::default()
+            },
+            set,
+            production_hands("C007"),
+        )
+        .unwrap();
+        {
+            let p = &mut game.public.players[0];
+            p.farm[10].tile = Tile::Pasture { id: 0 };
+            p.pastures.push(Pasture {
+                id: 0,
+                cells: vec![10],
+                animal: None,
+                quantity: 0,
+            });
+            p.fences = crate::model::pasture_border(&[10]);
+            p.supply.wood = 1;
+        }
+        let bad = Action {
+            space: Space::MajorImprovement,
+            detail: Detail::PlayMinorChoice {
+                card_id: "C007".into(),
+                option: 2,
+            },
+        };
+        assert!(game.apply(bad).is_err());
+
+        // Contract C007-zero-sheep: per_sheep with 0 sheep -> 0 food (playable).
+        let set = CardSet {
+            definitions: production_definitions(),
+        };
+        let mut game = Game::with_cards_and_hands(
+            Config {
+                seed: 7, // round 1 reveals the Major Improvement space
+                ..Config::default()
+            },
+            set,
+            production_hands("C007"),
+        )
+        .unwrap();
+        {
+            let p = &mut game.public.players[0];
+            p.farm[10].tile = Tile::Pasture { id: 0 };
+            p.pastures.push(Pasture {
+                id: 0,
+                cells: vec![10],
+                animal: None,
+                quantity: 0,
+            });
+            p.fences = crate::model::pasture_border(&[10]);
+            p.supply.wood = 1;
+        }
+        let action = Action {
+            space: Space::MajorImprovement,
+            detail: Detail::PlayMinorChoice {
+                card_id: "C007".into(),
+                option: 1,
+            },
+        };
+        let food_before = game.public.players[0].supply.food;
+        game.apply(action).unwrap();
+        assert_eq!(game.public.players[0].supply.food, food_before);
+    }
+
+    #[test]
+    fn c006_zero_empty_fields_production_path_still_playable() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game, Space};
+
+        let set = CardSet {
+            definitions: production_definitions(),
+        };
+        let mut game = Game::with_cards_and_hands(
+            Config {
+                seed: 7, // round 1 reveals the Major Improvement space
+                ..Config::default()
+            },
+            set,
+            production_hands("C006"),
+        )
+        .unwrap();
+        {
+            let p = &mut game.public.players[0];
+            let occ = game.cards.hands[0]
+                .iter()
+                .find(|id| {
+                    game.card_set
+                        .definition(id)
+                        .is_some_and(|c| c.kind == CardKind::Occupation)
+                })
+                .cloned()
+                .expect("seat 0 holds occupations");
+            game.cards.hands[0].retain(|id| id != &occ);
+            p.played_cards.push(occ);
+            p.supply.food = 1;
+            // Contract case C006-zero-empty: no empty fields (3 occupied).
+            p.farm[0].tile = Tile::Field {
+                crop: Some(Crop::Grain),
+                remaining: 1,
+            };
+            p.farm[1].tile = Tile::Field {
+                crop: Some(Crop::Vegetable),
+                remaining: 1,
+            };
+            p.farm[2].tile = Tile::Field {
+                crop: Some(Crop::Grain),
+                remaining: 1,
+            };
+        }
+        let action = Action {
+            space: Space::MajorImprovement,
+            detail: Detail::PlayMinor {
+                card_id: "C006".into(),
+            },
+        };
+        // Contract: play_allowed with zero empty fields, stones_on_fields == 0.
+        game.apply(action).unwrap();
+        let owner = &game.public.players[0];
+        assert_eq!(owner.farm[0].field_stones, 0);
+        assert_eq!(owner.farm[1].field_stones, 0);
+        assert_eq!(owner.farm[2].field_stones, 0);
+        // Still consumed cost + passed left.
+        assert_eq!(owner.supply.food, 0);
+        assert!(!owner.played_cards.iter().any(|c| c == "C006"));
+        assert!(game.cards.hands[1].iter().any(|c| c == "C006"));
+    }
+
+    #[test]
+    fn c006_prerequisite_enforced_on_production_path() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game, Space};
+
+        let set = CardSet {
+            definitions: production_definitions(),
+        };
+        let mut game = Game::with_cards_and_hands(
+            Config {
+                seed: 7, // round 1 reveals the Major Improvement space
+                ..Config::default()
+            },
+            set,
+            production_hands("C006"),
+        )
+        .unwrap();
+        game.public.players[0].supply.food = 1;
+        // No occupation played: the contract's prerequisite must reject.
+        let action = Action {
+            space: Space::MajorImprovement,
+            detail: Detail::PlayMinor {
+                card_id: "C006".into(),
+            },
+        };
+        assert!(game.apply(action).is_err());
+        // Also fails without the food cost.
+        let mut game = Game::with_cards_and_hands(
+            Config::default(),
+            CardSet {
+                definitions: production_definitions(),
+            },
+            production_hands("C006"),
+        )
+        .unwrap();
+        game.public.players[0].supply.wood = 1; // wrong good
+        let action = Action {
+            space: Space::MajorImprovement,
+            detail: Detail::PlayMinor {
+                card_id: "C006".into(),
+            },
+        };
+        assert!(game.apply(action).is_err());
+    }
+
+    /// C059 end-game scoring: the 5th vegetable scores 1 point and the 6th
+    /// another (1 at 5+, 2 at 6+); fewer than 5 scores nothing.
+    #[test]
+    fn c059_end_game_scores_fifth_and_sixth_vegetable() {
+        let set = set();
+        let score_with_veg = |vegetables: u32| {
+            let mut p = Player::new(0, 0);
+            p.played_cards.push("C059".into());
+            p.supply.vegetable = vegetables;
+            end_game_bonus(&set, &p)
+        };
+        assert_eq!(score_with_veg(0), 0);
+        assert_eq!(score_with_veg(4), 0, "4 vegetables: no bonus");
+        assert_eq!(score_with_veg(5), 1, "5th vegetable: 1 point");
+        assert_eq!(score_with_veg(6), 2, "6th vegetable: 2 points total");
+        assert_eq!(score_with_veg(9), 2, "extra vegetables add nothing");
+    }
+
+    /// C059 has no end-game bonus when it is not in the played area.
+    #[test]
+    fn c059_end_game_requires_owned_card() {
+        let set = set();
+        let mut p = Player::new(0, 0);
+        p.supply.vegetable = 6;
+        assert_eq!(end_game_bonus(&set, &p), 0);
+    }
+
+    #[test]
+    fn c161_definition_has_no_cost_zero_points_and_four_player_guard() {
+        let set = set();
+        let card = set.definition("C161").expect("C161 missing from band_c");
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
+        assert!(card.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(4)
+            }
+        )));
+    }
+
+    #[test]
+    fn c161_empty_field_threshold_boundaries() {
+        let set = set();
+        let cases = [
+            (0usize, 0u32),
+            (1, 0),
+            (2, 1),
+            (3, 1),
+            (4, 2),
+            (5, 3),
+            (6, 3),
+        ];
+        for (empty_count, expected_veg) in cases {
+            let mut p = Player::new(0, 0);
+            let mut hand = vec!["C161".to_string()];
+            // Cells 0 and 5 are starting wood rooms; place fields on empty cells.
+            let mut placed = 0usize;
+            for cell in &mut p.farm {
+                if placed == empty_count {
+                    break;
+                }
+                if matches!(cell.tile, Tile::Empty) {
+                    cell.tile = field(None, 0);
+                    placed += 1;
+                }
+            }
+            assert_eq!(placed, empty_count);
+            play(&set, &mut hand, &mut p, "C161", CardKind::Occupation, 1, 0)
+                .expect("C161 should be playable");
+            assert_eq!(
+                p.supply.vegetable, expected_veg,
+                "C161 with {empty_count} empty fields should grant {expected_veg} vegetable(s)"
+            );
+        }
+    }
+
+    #[test]
+    fn c161_sown_and_stone_fields_do_not_count_as_empty() {
+        let set = set();
+        let mut p = Player::new(0, 0);
+        let mut hand = vec!["C161".to_string()];
+        // 2 empty fields + 1 grain field + 1 vegetable field + 1 C006 stone field
+        // = 5 total fields, but only 2 truly empty fields -> tier 1 (1 vegetable).
+        p.farm[1].tile = field(None, 0);
+        p.farm[2].tile = field(None, 0);
+        p.farm[3].tile = field(Some(Crop::Grain), 3);
+        p.farm[4].tile = field(Some(Crop::Vegetable), 2);
+        p.farm[6].tile = field(None, 0);
+        p.farm[6].field_stones = 1;
+
+        play(&set, &mut hand, &mut p, "C161", CardKind::Occupation, 1, 0)
+            .expect("C161 should be playable");
+        assert_eq!(
+            p.supply.vegetable, 1,
+            "sown and stone-occupied fields must not count toward C161 empty-field tiers"
+        );
+    }
+
+    #[test]
+    fn c020_definition_has_round_9_gate_and_plow_field_after_farmland_or_cultivation() {
+        let set = set();
+        let card = set.definition("C020").expect("C020 missing from band_c");
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![(Good::Wood, 3), (Good::Food, 1)]);
+        assert_eq!(card.points, 0);
+        assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
+        assert!(card.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumRound(9)
+            }
+        )));
+        assert!(card.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::PlowField {
+                trigger: crate::cards::PlowFieldTrigger::AfterWorkerSpaces { spaces },
+                amount: 1,
+                optional: true,
+                once_per_game: false,
+                cost: None,
+            } if spaces == &vec![Space::Farmland, Space::Cultivation]
+        )));
+    }
+
+    #[test]
+    fn c020_round_9_prerequisite_blocks_earlier_rounds_and_allows_round_9() {
+        let set = set();
+        let mut p = Player::new(0, 0);
+        p.supply.wood = 3;
+        p.supply.food = 1;
+        let mut hand = vec!["C020".to_string()];
+        assert!(
+            play(
+                &set,
+                &mut hand,
+                &mut p,
+                "C020",
+                CardKind::MinorImprovement,
+                8,
+                0
+            )
+            .is_err(),
+            "C020 must not be playable before round 9"
+        );
+        assert_eq!(hand, vec!["C020".to_string()]);
+        play(
+            &set,
+            &mut hand,
+            &mut p,
+            "C020",
+            CardKind::MinorImprovement,
+            9,
+            0,
+        )
+        .expect("C020 must be playable in round 9");
+        assert!(hand.is_empty());
+        assert_eq!(p.played_cards, vec!["C020".to_string()]);
+    }
+
+    #[test]
+    fn c020_plows_extra_field_on_farmland_and_cultivation_but_not_forest() {
+        use crate::engine::{Action, Detail};
+        use crate::model::Config;
+        use crate::pending::{PendingKind, PendingResolution, Transition};
+        use crate::Game;
+
+        let mut definitions = verified_basic_card_set(2).expect("base 2p set").definitions;
+        let c020 = set().definition("C020").expect("C020").clone();
+        definitions.push(c020);
+        let occs: Vec<String> = definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation)
+            .map(|c| c.id.clone())
+            .collect();
+        let minors: Vec<String> = definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::MinorImprovement && c.id != "C020")
+            .map(|c| c.id.clone())
+            .collect();
+        let mut hand0 = occs[0..7].to_vec();
+        hand0.push("C020".to_string());
+        hand0.extend(minors[0..6].iter().cloned());
+        let mut hand1 = occs[7..14].to_vec();
+        hand1.extend(minors[6..13].iter().cloned());
+
+        let mut g = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 7,
+                additional_action_space_enabled: false,
+            },
+            CardSet { definitions },
+            vec![hand0, hand1],
+            0,
+        )
+        .expect("C020 game setup");
+
+        while g.public.round < 12 {
+            g.start_round().expect("advance round");
+        }
+        g.public.players[0].supply.wood = 3;
+        g.public.players[0].supply.food = 1;
+        g.public.active_player = 0;
+
+        let tr_play = g
+            .apply_with_decisions(Action {
+                space: Space::MeetingPlace,
+                detail: Detail::PlayMinor {
+                    card_id: "C020".to_string(),
+                },
+            })
+            .expect("play C020 at round 9");
+        assert_eq!(tr_play, Transition::Completed);
+
+        // Forest must not trigger C020.
+        g.public.active_player = 0;
+        g.public.workers_placed[0] = 0;
+        let tr_forest = g
+            .apply_with_decisions(Action {
+                space: Space::Forest,
+                detail: Detail::None,
+            })
+            .expect("forest action");
+        assert_eq!(tr_forest, Transition::Completed);
+
+        // Farmland triggers C020 optional plow 1 extra field.
+        g.public.active_player = 0;
+        g.public.workers_placed[0] = 0;
+        let tr_farmland = g
+            .apply_with_decisions(Action {
+                space: Space::Farmland,
+                detail: Detail::Plow { cell: 1 },
+            })
+            .expect("farmland action");
+        let valid_len = match tr_farmland {
+            Transition::Paused(ref p) => match &p.kind {
+                PendingKind::PlowFields {
+                    source_card,
+                    amount,
+                    valid_sites,
+                    ..
+                } => {
+                    assert_eq!(source_card, "C020");
+                    assert_eq!(*amount, 1);
+                    valid_sites.len()
+                }
+                other => panic!("expected PlowFields pending, got {other:?}"),
+            },
+            other => panic!("expected Paused for C020 on Farmland, got {other:?}"),
+        };
+        assert!(valid_len >= 1);
+        g.resolve_pending_and_resume(PendingResolution::PlowFields {
+            site_indices: vec![0],
+        })
+        .expect("resolve C020 plow on Farmland");
+
+        // Cultivation triggers C020 optional plow 1 extra field as well.
+        g.public.active_player = 0;
+        g.public.workers_placed[0] = 0;
+        let tr_cultivation = g
+            .apply_with_decisions(Action {
+                space: Space::Cultivation,
+                detail: Detail::Cultivate {
+                    plow: Some(3),
+                    plantings: vec![],
+                },
+            })
+            .expect("cultivation action");
+        assert!(matches!(tr_cultivation, Transition::Paused(_)));
+        g.resolve_pending_and_resume(PendingResolution::PlowFields {
+            site_indices: vec![0],
+        })
+        .expect("resolve C020 plow on Cultivation");
+
+        let field_count = g.public.players[0]
+            .farm
+            .iter()
+            .filter(|c| matches!(c.tile, Tile::Field { .. }))
+            .count();
+        assert_eq!(field_count, 4, "2 base plows + 2 C020 bonus plows");
+    }
+
+    #[test]
+    fn c074_requires_one_occupation_and_schedules_wood_on_remaining_even_rounds() {
+        let mut set = set();
+        set.definitions.push(CardDefinition {
+            use_limit: None,
+            id: "occ1".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        });
+        let card = set.definition("C074").unwrap();
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![(Good::Food, 2)]);
+        assert_eq!(card.points, 0);
+
+        let mut p = Player::new(0, 0);
+        p.supply.food = 2;
+        assert!(!can_play(&set, card, &p, 3, 0));
+
+        p.played_cards.push("occ1".into());
+        assert!(can_play(&set, card, &p, 3, 0));
+        play_via_dispatch(&set, &mut p, "C074", CardKind::MinorImprovement, 3);
+        assert_eq!(p.supply.food, 0);
+        let scheduled_rounds: Vec<u8> = p.round_space_deliveries.keys().copied().collect();
+        assert_eq!(scheduled_rounds, vec![4, 6, 8, 10, 12, 14]);
+        for r in [4u8, 6, 8, 10, 12, 14] {
+            let entries = &p.round_space_deliveries[&r];
+            assert_eq!(entries.len(), 1);
+            assert_eq!(entries[0].card_id, "C074");
+            assert_eq!(
+                entries[0].payload,
+                crate::model::RoundSpacePayload::Good {
+                    good: Good::Wood,
+                    amount: 1
+                }
+            );
+        }
+
+        let mut p_round2 = Player::new(0, 0);
+        p_round2.supply.food = 2;
+        p_round2.played_cards.push("occ1".into());
+        play_via_dispatch(&set, &mut p_round2, "C074", CardKind::MinorImprovement, 2);
+        assert_eq!(
+            p_round2
+                .round_space_deliveries
+                .keys()
+                .copied()
+                .collect::<Vec<_>>(),
+            vec![4, 6, 8, 10, 12, 14]
+        );
+
+        let mut p_round14 = Player::new(0, 0);
+        p_round14.supply.food = 2;
+        p_round14.played_cards.push("occ1".into());
+        play_via_dispatch(&set, &mut p_round14, "C074", CardKind::MinorImprovement, 14);
+        assert!(p_round14.round_space_deliveries.is_empty());
+    }
+
+    #[test]
+    fn c077_costs_one_food_and_schedules_clay_on_next_three_rounds() {
+        let set = set();
+        let card = set.definition("C077").unwrap();
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![(Good::Food, 1)]);
+        assert_eq!(card.points, 0);
+
+        let mut p = Player::new(0, 0);
+        p.supply.food = 1;
+        play_via_dispatch(&set, &mut p, "C077", CardKind::MinorImprovement, 5);
+        assert_eq!(p.supply.food, 0);
+        assert_eq!(
+            p.round_space_deliveries.keys().copied().collect::<Vec<_>>(),
+            vec![6, 7, 8]
+        );
+        for r in [6u8, 7, 8] {
+            assert_eq!(
+                p.round_space_deliveries[&r][0].payload,
+                crate::model::RoundSpacePayload::Good {
+                    good: Good::Clay,
+                    amount: 1
+                }
+            );
+        }
+
+        let mut p_late = Player::new(0, 0);
+        p_late.supply.food = 1;
+        play_via_dispatch(&set, &mut p_late, "C077", CardKind::MinorImprovement, 13);
+        assert_eq!(
+            p_late
+                .round_space_deliveries
+                .keys()
+                .copied()
+                .collect::<Vec<_>>(),
+            vec![14]
+        );
+    }
+
+    #[test]
+    fn c078_costs_one_food_and_schedules_reed_at_offsets_5_7_9_11_13() {
+        let set = set();
+        let card = set.definition("C078").unwrap();
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![(Good::Food, 1)]);
+        assert_eq!(card.points, 0);
+
+        let mut p = Player::new(0, 0);
+        p.supply.food = 1;
+        play_via_dispatch(&set, &mut p, "C078", CardKind::MinorImprovement, 1);
+        assert_eq!(p.supply.food, 0);
+        assert_eq!(
+            p.round_space_deliveries.keys().copied().collect::<Vec<_>>(),
+            vec![6, 8, 10, 12, 14]
+        );
+        for r in [6u8, 8, 10, 12, 14] {
+            assert_eq!(
+                p.round_space_deliveries[&r][0].payload,
+                crate::model::RoundSpacePayload::Good {
+                    good: Good::Reed,
+                    amount: 1
+                }
+            );
+        }
+
+        let mut p_overflow = Player::new(0, 0);
+        p_overflow.supply.food = 1;
+        play_via_dispatch(&set, &mut p_overflow, "C078", CardKind::MinorImprovement, 6);
+        assert_eq!(
+            p_overflow
+                .round_space_deliveries
+                .keys()
+                .copied()
+                .collect::<Vec<_>>(),
+            vec![11, 13]
+        );
+    }
+
+    #[test]
+    fn c079_requires_two_occupations_and_schedules_stone_on_remaining_even_rounds() {
+        let mut set = set();
+        for id in ["occ1", "occ2"] {
+            set.definitions.push(CardDefinition {
+                use_limit: None,
+                id: id.into(),
+                kind: CardKind::Occupation,
+                cost: vec![],
+                points: 0,
+                effects: vec![],
+                post_play: crate::cards::PostPlayDestination::PlayedArea,
+            });
+        }
+        let card = set.definition("C079").unwrap();
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![(Good::Wood, 2)]);
+        assert_eq!(card.points, 0);
+
+        let mut p = Player::new(0, 0);
+        p.supply.wood = 2;
+        p.played_cards.push("occ1".into());
+        assert!(!can_play(&set, card, &p, 3, 0));
+
+        p.played_cards.push("occ2".into());
+        assert!(can_play(&set, card, &p, 3, 0));
+        play_via_dispatch(&set, &mut p, "C079", CardKind::MinorImprovement, 3);
+        assert_eq!(p.supply.wood, 0);
+        assert_eq!(
+            p.round_space_deliveries.keys().copied().collect::<Vec<_>>(),
+            vec![4, 6, 8, 10, 12, 14]
+        );
+        for r in [4u8, 6, 8, 10, 12, 14] {
+            assert_eq!(
+                p.round_space_deliveries[&r][0].payload,
+                crate::model::RoundSpacePayload::Good {
+                    good: Good::Stone,
+                    amount: 1
+                }
+            );
+        }
+    }
+
+    #[test]
+    fn c118_is_free_occupation_and_schedules_wood_on_next_five_rounds() {
+        let set = set();
+        let card = set.definition("C118").unwrap();
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert_eq!(card.cost, vec![]);
+        assert_eq!(card.points, 0);
+
+        let mut p = Player::new(0, 0);
+        play_via_dispatch(&set, &mut p, "C118", CardKind::Occupation, 1);
+        assert_eq!(
+            p.round_space_deliveries.keys().copied().collect::<Vec<_>>(),
+            vec![2, 3, 4, 5, 6]
+        );
+        for r in [2u8, 3, 4, 5, 6] {
+            assert_eq!(
+                p.round_space_deliveries[&r][0].payload,
+                crate::model::RoundSpacePayload::Good {
+                    good: Good::Wood,
+                    amount: 1
+                }
+            );
+        }
+
+        let mut p_overflow = Player::new(0, 0);
+        play_via_dispatch(&set, &mut p_overflow, "C118", CardKind::Occupation, 12);
+        assert_eq!(
+            p_overflow
+                .round_space_deliveries
+                .keys()
+                .copied()
+                .collect::<Vec<_>>(),
+            vec![13, 14]
+        );
+    }
+
+    #[test]
+    fn c077_c078_c118_deliver_at_round_start_in_real_engine() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game};
+
+        let mut set = verified_basic_card_set(2).unwrap();
+        for id in ["C077", "C078", "C118"] {
+            let def = verified_band_c_cards()
+                .into_iter()
+                .find(|c| c.id == id)
+                .unwrap();
+            set.definitions.push(def);
+        }
+        set.definitions
+            .sort_by_key(|card| !matches!(card.id.as_str(), "C077" | "C078" | "C118"));
+        let mut hands = vec![Vec::new(); 2];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut cards = set.definitions.iter().filter(|c| c.kind == kind);
+            for hand in &mut hands {
+                hand.extend(cards.by_ref().take(7).map(|c| c.id.clone()));
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 0,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .unwrap();
+
+        // Round 1: seat 0 plays C118 (free 1st occupation) and C077 (1 food).
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "C118".into(),
+            },
+        })
+        .unwrap();
+        game.apply(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .unwrap();
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "C077".into(),
+            },
+        })
+        .unwrap();
+        game.apply(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .unwrap();
+
+        // Round 2 start: C118 grants 1 wood and C077 grants 1 clay.
+        assert_eq!(game.public.round, 2);
+        assert_eq!(game.public.players[0].supply.wood, 1);
+        assert_eq!(game.public.players[0].supply.clay, 1);
+        assert!(!game.public.players[0]
+            .round_space_deliveries
+            .contains_key(&2));
+
+        // Round 2: seat 0 plays C078 (1 food -> reed on 7, 9, 11, 13; +13=15 discarded).
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "C078".into(),
+            },
+        })
+        .unwrap();
+        assert_eq!(game.public.workers_placed[0], 1);
+        assert_eq!(game.public.players[0].supply.food, 0);
+        assert!(game.public.players[0]
+            .round_space_deliveries
+            .get(&7)
+            .unwrap()
+            .iter()
+            .any(|d| d.card_id == "C078"));
+        assert!(game.public.players[0]
+            .round_space_deliveries
+            .get(&13)
+            .unwrap()
+            .iter()
+            .any(|d| d.card_id == "C078"));
+        assert!(!game.public.players[0]
+            .round_space_deliveries
+            .contains_key(&15));
+    }
+
+    #[test]
+    fn c074_and_c079_collect_on_even_rounds_in_real_engine() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game};
+
+        let mut set = verified_basic_card_set(2).unwrap();
+        for id in ["C074", "C079", "C116", "C118"] {
+            let def = verified_band_c_cards()
+                .into_iter()
+                .find(|c| c.id == id)
+                .unwrap();
+            set.definitions.push(def);
+        }
+        set.definitions
+            .sort_by_key(|card| !matches!(card.id.as_str(), "C074" | "C079" | "C116" | "C118"));
+        let mut hands = vec![Vec::new(); 2];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut cards = set.definitions.iter().filter(|c| c.kind == kind);
+            for hand in &mut hands {
+                hand.extend(cards.by_ref().take(7).map(|c| c.id.clone()));
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 0,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .unwrap();
+
+        // Round 1: seat 0 plays C116 (free 1st occupation, +1 wood) and C074 (2 food).
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "C116".into(),
+            },
+        })
+        .unwrap();
+        game.apply(Action {
+            space: Space::ClayPit,
+            detail: Detail::None,
+        })
+        .unwrap();
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "C074".into(),
+            },
+        })
+        .unwrap();
+        game.apply(Action {
+            space: Space::ReedBank,
+            detail: Detail::None,
+        })
+        .unwrap();
+
+        // Round 2 start: C074 delivers 1 wood for even round 2 (total 2 wood).
+        assert_eq!(game.public.round, 2);
+        assert_eq!(game.public.players[0].supply.wood, 2);
+        assert_eq!(
+            game.public.players[0]
+                .round_space_deliveries
+                .keys()
+                .copied()
+                .collect::<Vec<_>>(),
+            vec![4, 6, 8, 10, 12, 14]
+        );
+
+        // Round 2: seat 0 takes DayLaborer (+2 food) and plays C118 (1 food, 2nd occ;
+        // C116 grants +1 wood for the food paid as that occupation's cost).
+        game.apply(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .unwrap();
+        game.apply(Action {
+            space: Space::ReedBank,
+            detail: Detail::None,
+        })
+        .unwrap();
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "C118".into(),
+            },
+        })
+        .unwrap();
+        game.apply(Action {
+            space: Space::ClayPit,
+            detail: Detail::None,
+        })
+        .unwrap();
+
+        // Round 3 start: odd round, so C118 delivers 1 wood while C074 waits.
+        // Wood is 4: C116 on-play 1 + C074 at round 2 + C116's bonus for the
+        // food paid to play C118 (2nd occupation) in round 2 + C118 at round 3.
+        assert_eq!(game.public.round, 3);
+        assert_eq!(game.public.players[0].supply.wood, 4);
+
+        // Round 3: seat 0 plays C079 (2 wood, 2 occupations satisfied -> stone on 4,6,8,10,12,14).
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "C079".into(),
+            },
+        })
+        .unwrap();
+        assert_eq!(game.public.workers_placed[0], 1);
+        assert_eq!(game.public.players[0].supply.wood, 2);
+        game.apply(Action {
+            space: Space::ReedBank,
+            detail: Detail::None,
+        })
+        .unwrap();
+        game.apply(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .unwrap();
+        game.apply(Action {
+            space: Space::ClayPit,
+            detail: Detail::None,
+        })
+        .unwrap();
+
+        // Round 4 start: even round 4 delivers 1 stone (C079) and 2 wood
+        // (C074 + C118), taking wood from 2 (after C079's cost) to 4.
+        assert_eq!(game.public.round, 4);
+        assert_eq!(game.public.players[0].supply.stone, 1);
+        assert_eq!(game.public.players[0].supply.wood, 4);
+    }
+
+    #[test]
+    fn c043_farm_building_and_c045_stew_place_food_on_future_rounds() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game, Improvement};
+
+        let mut set = verified_basic_card_set(2).unwrap();
+        for cid in ["C043", "C045"] {
+            let def = verified_band_c_cards()
+                .into_iter()
+                .find(|c| c.id == cid)
+                .unwrap();
+            set.definitions.push(def);
+        }
+        set.definitions
+            .sort_by_key(|card| card.id != "C043" && card.id != "C045");
+        let mut hands = vec![Vec::new(); 2];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut cards = set.definitions.iter().filter(|c| c.kind == kind);
+            for hand in &mut hands {
+                hand.extend(cards.by_ref().take(7).map(|c| c.id.clone()));
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 0,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .unwrap();
+        // Put C043 (1 VP) and C045 (0 VP) into seat 0's played area cleanly.
+        for cid in ["C043", "C045"] {
+            game.cards.hands[0].retain(|id| id != cid);
+            game.public.players[0].played_cards.push(cid.into());
+        }
+        game.public.players[0].card_points += 1;
+        game.public.players[0].supply.clay = 2;
+        let food_before = game.public.players[0].supply.food;
+
+        // Round 1: seat 0 uses DayLaborer (+2 food immediately, C045 places 1 food on R2..=R5).
+        game.apply(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .unwrap();
+        game.apply(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .unwrap();
+        // Seat 0 builds Fireplace2 via MajorImprovement (C043 places 1 food on R2..=R4).
+        if let Some(pos) = game
+            .hidden_round_deck
+            .iter()
+            .position(|&c| c == crate::model::RoundCard::MajorImprovement)
+        {
+            std::mem::swap(
+                &mut game.public.revealed[0],
+                &mut game.hidden_round_deck[pos],
+            );
+        }
+        game.apply(Action {
+            space: Space::MajorImprovement,
+            detail: Detail::Buy {
+                improvement: Improvement::Fireplace2,
+                instant_bake: 0,
+            },
+        })
+        .unwrap();
+        game.apply(Action {
+            space: Space::ClayPit,
+            detail: Detail::None,
+        })
+        .unwrap();
+        // Round 2 start: seat 0 collects +1 (C045) + +1 (C043) = +2 food on top of DayLaborer's +2.
+        assert_eq!(game.public.round, 2);
+        assert_eq!(game.public.players[0].supply.food, food_before + 4);
+    }
+
+    #[test]
+    fn c003_reachable_through_the_default_registry() {
+        let set = set();
+        let def = set
+            .definition("C003")
+            .expect("C003 must be in verified_band_c_cards");
+        assert_eq!(def.kind, CardKind::MinorImprovement);
+        assert!(def.cost.is_empty());
+        assert_eq!(def.points, 0);
+        assert_eq!(def.post_play, PostPlayDestination::LeftNeighborHand);
+        assert_eq!(def.effects, vec![CardEffect::OnPlayCarriageTrip]);
+    }
+
+    #[test]
+    fn c003_carriage_trip_work_phase_extra_placement_and_pass_left() {
+        use crate::anytime_free_action_ops::{apply_carriage_trip_on_play, CarriageTripError};
+
+        let mut unplaced = 2;
+        let out = apply_carriage_trip_on_play(true, &mut unplaced, 1, 3)
+            .expect("work-phase play with unplaced person should succeed");
+        assert!(out.placed_extra_person);
+        assert_eq!(out.remaining_unplaced_people, 1);
+        assert_eq!(unplaced, 1);
+        assert_eq!(out.passed_to_seat, Some(2));
+
+        // Outside work phase: does not place extra person, still passes left (wrapping around).
+        let mut outside = 1;
+        let out_non_work = apply_carriage_trip_on_play(false, &mut outside, 2, 3)
+            .expect("non-work-phase play with unplaced person should still pass left");
+        assert!(!out_non_work.placed_extra_person);
+        assert_eq!(out_non_work.remaining_unplaced_people, 1);
+        assert_eq!(out_non_work.passed_to_seat, Some(0));
+
+        // Requires at least 1 unplaced person.
+        let mut none_left = 0;
+        assert_eq!(
+            apply_carriage_trip_on_play(true, &mut none_left, 0, 3),
+            Err(CarriageTripError::NoUnplacedPerson)
+        );
+    }
+
+    #[test]
+    fn c139_reachable_through_the_default_registry() {
+        let registry = build_default_registry().expect("default registry");
+        assert!(
+            registry.iter().any(|c| c.external_id == "C139"),
+            "C139 must be registered from verified_band_c_cards"
+        );
+    }
+
+    #[test]
+    fn c143_reachable_through_the_default_registry() {
+        let registry = build_default_registry().expect("default registry");
+        assert!(
+            registry.iter().any(|c| c.external_id == "C143"),
+            "C143 must be registered from verified_band_c_cards"
+        );
+    }
+
+    #[test]
+    fn c139_basketmakers_wife_conversion_and_definition() {
+        let cards = verified_band_c_cards();
+        let def = cards
+            .iter()
+            .find(|c| c.id == "C139")
+            .expect("C139 must exist");
+        assert_eq!(def.kind, CardKind::Occupation);
+        assert!(def.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(3)
+            }
+        )));
+        let mut supply = crate::model::Supply::default();
+        supply.set(Good::Reed, 3);
+        let gained =
+            crate::anytime_free_action_ops::apply_basketmakers_wife_conversion(&mut supply, 2)
+                .unwrap();
+        assert_eq!(gained, 4);
+        assert_eq!(supply.get(Good::Reed), 1);
+        assert_eq!(supply.get(Good::Food), 4);
+        assert!(
+            crate::anytime_free_action_ops::apply_basketmakers_wife_conversion(&mut supply, 2)
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn c143_stone_buyer_definition_and_round_purchase() {
+        let cards = verified_band_c_cards();
+        let def = cards
+            .iter()
+            .find(|c| c.id == "C143")
+            .expect("C143 must exist");
+        assert_eq!(def.kind, CardKind::Occupation);
+        assert!(def.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(3)
+            }
+        )));
+        assert!(def.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::OnPlayExchangeGain {
+                give: Good::Food,
+                give_amount: 1,
+                receive: Good::Stone,
+                receive_amount: 2,
+            }
+        )));
+        let mut supply = crate::model::Supply::default();
+        supply.set(Good::Food, 3);
+        crate::anytime_free_action_ops::apply_stone_buyer_round_purchase(&mut supply).unwrap();
+        assert_eq!(supply.get(Good::Food), 1);
+        assert_eq!(supply.get(Good::Stone), 1);
+        assert!(
+            crate::anytime_free_action_ops::apply_stone_buyer_round_purchase(&mut supply).is_err()
+        );
+    }
+
+    #[test]
+    fn c082_general_store_offers_optional_multi_exchange_after_day_laborer() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game};
+        let mut set = verified_basic_card_set(2).unwrap();
+        let c082 = verified_band_c_cards()
+            .into_iter()
+            .find(|c| c.id == "C082")
+            .unwrap();
+        let replace_idx = set
+            .definitions
+            .iter()
+            .position(|c| c.kind == CardKind::MinorImprovement)
+            .unwrap();
+        set.definitions[replace_idx] = c082;
+        let minors: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::MinorImprovement && c.id != "C082")
+            .map(|c| c.id.clone())
+            .collect();
+        let occs: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation)
+            .map(|c| c.id.clone())
+            .collect();
+        let mut p0_hand = vec!["C082".to_owned()];
+        p0_hand.extend(minors.iter().take(6).cloned());
+        p0_hand.extend(occs.iter().take(7).cloned());
+        let mut p1_hand = Vec::new();
+        p1_hand.extend(minors.iter().skip(6).take(7).cloned());
+        p1_hand.extend(occs.iter().skip(7).take(7).cloned());
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config::default(),
+            set,
+            vec![p0_hand, p1_hand],
+            0,
+        )
+        .unwrap();
+        game.public.players[0].supply.set(Good::Wood, 1);
+        game.public.players[0].supply.set(Good::Clay, 1);
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "C082".into(),
+            },
+        })
+        .expect("playing C082 succeeds");
+        game.apply(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .unwrap();
+        // Seat 0 uses Day Laborer (gains 2 food -> total 4 food) and triggers C082 pending decision
+        game.apply_with_decisions(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .expect("DayLaborer pauses for C082 optional exchange");
+        assert!(game.pending.is_some());
+        let pending = game.pending.clone().unwrap();
+        crate::card_events::apply_after_worker_optional_decision(
+            &pending,
+            &mut game.public.players[0],
+            &mut game.delayed_well,
+            &mut game.public.well_food_schedule,
+            None,
+            game.public.round,
+            true,
+        )
+        .expect("confirming C082 succeeds");
+        assert_eq!(game.public.players[0].supply.get(Good::Wood), 1);
+        assert_eq!(game.public.players[0].supply.get(Good::Clay), 1);
+        assert_eq!(game.public.players[0].supply.get(Good::Reed), 1);
+        assert_eq!(game.public.players[0].supply.get(Good::Stone), 1);
+    }
+
+    #[test]
+    fn c109_schnapps_distiller_definition_and_feeding_exchange() {
+        let set = set();
+        let def = set.definition("C109").expect("C109 missing from band_c");
+        assert_eq!(def.kind, CardKind::Occupation);
+        assert!(def.cost.is_empty());
+        assert_eq!(def.points, 0);
+        assert!(def.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::HarvestFeedingOptionalExchange { options }
+                if options.len() == 1
+                    && options[0].give == vec![(Good::Vegetable, 1)]
+                    && options[0].receive_food == 5
+        )));
+    }
+
+    #[test]
+    fn c126_excavator_grants_wood_clay_and_optional_stone_after_day_laborer() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game};
+
+        let mut set = verified_basic_card_set(2).unwrap();
+        set.definitions.extend(
+            verified_band_c_cards()
+                .into_iter()
+                .filter(|c| c.id == "C126"),
+        );
+        let mut minors: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::MinorImprovement)
+            .map(|c| c.id.clone())
+            .collect();
+        let mut occs: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation && c.id != "C126")
+            .map(|c| c.id.clone())
+            .collect();
+        minors.sort();
+        occs.sort();
+        let mut p0_hand = Vec::new();
+        p0_hand.extend(minors.iter().take(7).cloned());
+        p0_hand.push("C126".to_owned());
+        p0_hand.extend(occs.iter().take(6).cloned());
+        let mut p1_hand = Vec::new();
+        p1_hand.extend(minors.iter().skip(7).take(7).cloned());
+        p1_hand.extend(occs.iter().skip(6).take(7).cloned());
+
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config::default(),
+            set,
+            vec![p0_hand, p1_hand],
+            0,
+        )
+        .unwrap();
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "C126".into(),
+            },
+        })
+        .expect("playing C126 succeeds");
+        game.apply(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .unwrap();
+
+        // Day Laborer triggers C126's optional 1 food -> 1 stone exchange interrupt.
+        let err = game
+            .apply(Action {
+                space: Space::DayLaborer,
+                detail: Detail::None,
+            })
+            .expect_err("Day Laborer with C126 pauses for optional stone exchange");
+        assert!(
+            err.contains("pending decision"),
+            "unexpected error from C126 Day Laborer: {err}"
+        );
+    }
+
+    #[test]
+    fn c039_reachable_through_the_default_registry() {
+        let registry = build_default_registry().expect("default registry");
+        assert!(
+            registry.iter().any(|c| c.external_id == "C039"),
+            "C039 must be registered from verified_band_c_cards"
+        );
+    }
+
+    #[test]
+    fn c039_studio_boat_traveling_players_bonus_and_virtual_space() {
+        use crate::anytime_free_action_ops::StudioBoatSpaceState;
+        let cards = verified_band_c_cards();
+        let def = cards
+            .iter()
+            .find(|c| c.id == "C039")
+            .expect("C039 must exist");
+        assert_eq!(def.kind, CardKind::MinorImprovement);
+        assert_eq!(def.cost, vec![(Good::Wood, 1)]);
+        assert!(def.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::AfterWorkerBonusPoints {
+                space: Some(Space::TravelingPlayers),
+                amount: 1,
+            }
+        )));
+
+        let mut space = StudioBoatSpaceState::default();
+        space.replenish(2);
+        space.replenish(3);
+        assert_eq!(space.accumulated_food, 2);
+        let mut supply = crate::model::Supply::default();
+        let (food, bp) = space.use_space(2, &mut supply).unwrap();
+        assert_eq!((food, bp), (2, 1));
+        assert_eq!(supply.get(Good::Food), 2);
+        assert_eq!(space.accumulated_food, 0);
+        // 4-player games do not activate the virtual space.
+        space.replenish(4);
+        assert_eq!(space.accumulated_food, 0);
+        assert!(space.use_space(4, &mut supply).is_err());
+    }
+
     fn c073_after_sow(
         round: u8,
         unconditional: bool,
