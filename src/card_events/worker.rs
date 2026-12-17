@@ -259,6 +259,38 @@ pub(super) fn handle_after_worker_optional_bundle_gain(
     Ok(EffectResult::Pending(decision))
 }
 
+pub(super) fn can_offer_growth_for_penalty(ctx: &DispatchContext<'_>, min_round: u8) -> bool {
+    ctx.round >= min_round
+        && ctx.player.family < 5
+        && usize::from(ctx.player.family) < ctx.player.rooms()
+}
+
+/// D092 児童相談員 (Child Ombudsman): from `min_round` onward, after any own
+/// worker action, if the owner has an empty room and fewer than 5 family
+/// members, offers optional family growth at the cost of `bonus_point_delta`
+/// bonus points (-2).
+pub(super) fn handle_after_worker_optional_family_growth_for_penalty(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    min_round: u8,
+    bonus_point_delta: i32,
+) -> Result<EffectResult, String> {
+    if !can_offer_growth_for_penalty(ctx, min_round) {
+        return Ok(EffectResult::Resolved);
+    }
+    let context = serde_json::json!({
+        "card": card_id,
+        "type": "optional_family_growth_penalty",
+        "bonus_point_delta": bonus_point_delta,
+    });
+    let kind = crate::pending::PendingKind::Custom {
+        source_card: card_id.to_string(),
+        payload: context.clone(),
+    };
+    let decision = PendingDecision::new(0, ctx.card_owner, kind, String::new(), context);
+    Ok(EffectResult::Pending(decision))
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn handle_after_worker_optional_buy_animal_from_table(
     ctx: &mut DispatchContext<'_>,
@@ -429,6 +461,28 @@ pub(super) fn handle_after_worker_ordinal_accumulation_gain(
     Ok(EffectResult::Resolved)
 }
 
+// Use the same pre-placement snapshot and tier selection before ordering
+// triggers and when paying the grant. A missing snapshot is not a match.
+pub(super) fn accumulation_count_gains<'a>(
+    ctx: &DispatchContext<'_>,
+    space: Space,
+    matcher: AccumulationMatcher,
+    mode: AccumulationCountMode,
+    tiers: &'a [(u32, Vec<(Good, u32)>)],
+) -> Option<&'a [(Good, u32)]> {
+    if !accumulation_matcher_accepts(matcher, space) {
+        return None;
+    }
+    let pre_count = accumulation_pre_count(ctx, space)?;
+    tiers
+        .iter()
+        .find(|(count, _)| match mode {
+            AccumulationCountMode::Exact => pre_count == *count,
+            AccumulationCountMode::AtLeast => pre_count >= *count,
+        })
+        .map(|(_, gains)| gains.as_slice())
+}
+
 // A146 倉庫管理係 (Storehouse Steward) / B162 伐採人 (Forest Clearer) /
 // D140 大口たたき (Loudmouth) / D143 木材裁断師 (Tree Cutter) /
 // D146 荷物運搬人 (Porter) / E055 石の堰 (Stone Weir): after the owner uses
@@ -452,23 +506,7 @@ pub(super) fn handle_after_worker_accumulation_count_gain(
     let Some(space) = trigger.space else {
         return Ok(EffectResult::Resolved);
     };
-    if !accumulation_matcher_accepts(*matcher, space) {
-        return Ok(EffectResult::Resolved);
-    }
-    let Some(pre_count) = accumulation_pre_count(ctx, space) else {
-        return Ok(EffectResult::Resolved);
-    };
-    let matched = match mode {
-        AccumulationCountMode::Exact => tiers
-            .iter()
-            .find(|(count, _)| *count == pre_count)
-            .map(|(_, gains)| gains),
-        AccumulationCountMode::AtLeast => tiers
-            .iter()
-            .find(|(count, _)| pre_count >= *count)
-            .map(|(_, gains)| gains),
-    };
-    let Some(gains) = matched else {
+    let Some(gains) = accumulation_count_gains(ctx, space, *matcher, mode, tiers) else {
         return Ok(EffectResult::Resolved);
     };
     grant_goods(ctx, gains)?;
@@ -922,6 +960,8 @@ pub(super) fn handle_after_worker_pay_to_schedule_food(
     Ok(EffectResult::Resolved)
 }
 
+// C126 and B063 both use this exchange. Keep the actual source in the
+// decision so the headless C126 rule cannot affect B063 on Lessons.
 // B063 味見: after using the trigger space (Lessons), the owner MAY exchange
 // `give_amount` of `give` (1 grain) for `receive_amount` of `receive`
 // (4 food).
@@ -938,8 +978,10 @@ pub(super) fn handle_after_worker_pay_to_schedule_food(
 // AGENTS.md §3 (issue cueikusuta/agricola-re-ai#525: the engine's pause
 // machinery is post-work-chain only, so a pre-cost pause inside the Lessons
 // arm would break the one-shot apply/replay paths), not silently dropped.
+#[allow(clippy::too_many_arguments)] // mirrors the typed exchange parameters
 pub(super) fn handle_after_worker_optional_exchange(
     ctx: &mut DispatchContext<'_>,
+    card_id: &str,
     space: &Space,
     give: &Good,
     give_amount: u32,
@@ -948,21 +990,21 @@ pub(super) fn handle_after_worker_optional_exchange(
     trigger: &PhaseTriggerData,
 ) -> Result<EffectResult, String> {
     if trigger.space == Some(*space) {
-        // Offer the choice only when the grain is payable; a decline and an
+        // Offer the choice only when the cost is payable; a decline and an
         // unpayable cost are indistinguishable on the board (nothing happens).
         if ctx.player.supply.get(*give) >= give_amount {
             let decision = PendingDecision::new(
                 0, // stamped by the engine
                 ctx.card_owner,
                 crate::pending::PendingKind::Custom {
-                    source_card: "B063".to_string(),
+                    source_card: card_id.to_owned(),
                     // The parameters ride in the kind payload: the
                     // phase scan overwrites `context` with its resume
                     // bookkeeping (C147 keeps its parameters in the
                     // kind for the same reason).
                     payload: serde_json::json!({
                     "type": "after_worker_optional",
-                    "card": "B063",
+                    "card": card_id,
                     "space": space,
                     "action": "optional_exchange",
                     "cost_good": give,
@@ -976,6 +1018,75 @@ pub(super) fn handle_after_worker_optional_exchange(
             );
             return Ok(EffectResult::Pending(decision));
         }
+    }
+    Ok(EffectResult::Resolved)
+}
+
+pub(super) fn handle_after_worker_optional_multi_exchange(
+    ctx: &mut DispatchContext<'_>,
+    space: &Space,
+    give: &Good,
+    give_amount: u32,
+    gains: &[(Good, u32)],
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.space == Some(*space) && ctx.player.supply.get(*give) >= give_amount {
+        let decision = PendingDecision::new(
+            0,
+            ctx.card_owner,
+            crate::pending::PendingKind::Custom {
+                source_card: "C082".to_string(),
+                payload: serde_json::json!({
+                    "type": "after_worker_optional",
+                    "card": "C082",
+                    "space": space,
+                    "action": "optional_multi_exchange",
+                    "cost_good": give,
+                    "cost_amount": give_amount,
+                    "gains": gains,
+                }),
+            },
+            String::new(),
+            serde_json::json!({}),
+        );
+        return Ok(EffectResult::Pending(decision));
+    }
+    Ok(EffectResult::Resolved)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn handle_after_worker_optional_pay_for_food_per_person_and_good(
+    ctx: &mut DispatchContext<'_>,
+    space: &Space,
+    give: &Good,
+    give_amount: u32,
+    food_per_person: u32,
+    bonus_good: &Good,
+    bonus_amount: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.space == Some(*space) && ctx.player.supply.get(*give) >= give_amount {
+        let decision = PendingDecision::new(
+            0,
+            ctx.card_owner,
+            crate::pending::PendingKind::Custom {
+                source_card: "A138".to_string(),
+                payload: serde_json::json!({
+                    "type": "after_worker_optional",
+                    "card": "A138",
+                    "space": space,
+                    "action": "optional_food_per_person_and_good",
+                    "cost_good": give,
+                    "cost_amount": give_amount,
+                    "food_per_person": food_per_person,
+                    "bonus_good": bonus_good,
+                    "bonus_amount": bonus_amount,
+                }),
+            },
+            String::new(),
+            serde_json::json!({}),
+        );
+        return Ok(EffectResult::Pending(decision));
     }
     Ok(EffectResult::Resolved)
 }
@@ -994,7 +1105,7 @@ pub(super) fn handle_after_worker_optional_exchange(
 // - B060: pay the grain and reserve well food on the next N round spaces in
 //   BOTH the source of truth (`delayed_well`) and its public mirror
 //   (PR #265 Finding A), capped at round 14.
-// - B063: exchange the goods.
+// - B063/C126: exchange the goods.
 //
 // Shared by the engine's resolution arm (`Game::apply_pending_resolution`)
 // and the synthetic dispatch harness, so both paths apply identical behavior.
@@ -1085,7 +1196,7 @@ pub fn apply_after_worker_optional_decision(
             }
             Ok(())
         }
-        ("B063", "optional_exchange") => {
+        ("B063" | "C126", "optional_exchange") => {
             let receive_good: Good = payload
                 .get("receive_good")
                 .and_then(|v| serde_json::from_value(v.clone()).ok())
@@ -1136,6 +1247,70 @@ pub fn apply_after_worker_optional_decision(
             player.pay_fence_materials(fence_amount)?;
             player.supply = supply;
             player.bonus_points = bonus;
+            Ok(())
+        }
+        ("B109", "optional_food_per_occupation") => {
+            let food_gain = payload
+                .get("food_gain")
+                .and_then(|v| v.as_u64())
+                .ok_or("after-worker optional decision missing food_gain")?
+                as u32;
+            player.supply.pay(cost_good, cost_amount)?;
+            let next_food = player
+                .supply
+                .get(Good::Food)
+                .checked_add(food_gain)
+                .ok_or("resource overflow")?;
+            player.supply.set(Good::Food, next_food);
+            Ok(())
+        }
+        ("C082", "optional_multi_exchange") => {
+            let gains: Vec<(Good, u32)> = payload
+                .get("gains")
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .ok_or("after-worker optional decision missing gains")?;
+            player.supply.pay(cost_good, cost_amount)?;
+            for (good, amount) in gains {
+                let next = player
+                    .supply
+                    .get(good)
+                    .checked_add(amount)
+                    .ok_or("resource overflow")?;
+                player.supply.set(good, next);
+            }
+            Ok(())
+        }
+        ("A138", "optional_food_per_person_and_good") => {
+            let food_per_person = payload
+                .get("food_per_person")
+                .and_then(|v| v.as_u64())
+                .ok_or("after-worker optional decision missing food_per_person")?
+                as u32;
+            let bonus_good: Good = payload
+                .get("bonus_good")
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .ok_or("after-worker optional decision missing bonus_good")?;
+            let bonus_amount = payload
+                .get("bonus_amount")
+                .and_then(|v| v.as_u64())
+                .ok_or("after-worker optional decision missing bonus_amount")?
+                as u32;
+            player.supply.pay(cost_good, cost_amount)?;
+            let food_gain = u32::from(player.family)
+                .checked_mul(food_per_person)
+                .ok_or("resource overflow")?;
+            let next_food = player
+                .supply
+                .get(Good::Food)
+                .checked_add(food_gain)
+                .ok_or("resource overflow")?;
+            player.supply.set(Good::Food, next_food);
+            let next_bonus = player
+                .supply
+                .get(bonus_good)
+                .checked_add(bonus_amount)
+                .ok_or("resource overflow")?;
+            player.supply.set(bonus_good, next_bonus);
             Ok(())
         }
         _ => Err(format!(
