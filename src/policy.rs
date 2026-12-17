@@ -899,6 +899,8 @@ fn card_priority(
                                 | CardEffect::AdditionalPlayCostInRounds { .. } | CardEffect::PlayCostPerFamilyMember { .. }
                                 | CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
                                 | CardEffect::AfterImprovementGainAnimalIfMajor { .. }
+                                // This static estimate does not predict whether a player bakes.
+                                | CardEffect::AfterBakeBreadGainIfAnimal { .. }
                                 // t_45273004: conditional before/after-worker
                                 // gains are not simulated by the projection
                                 // (the round-card condition needs game state
@@ -928,6 +930,10 @@ fn card_priority(
                     // Bounded heuristic: one animal worth ~4 points per
                     // remaining round (scoring + breeding value).
                     horizon * 4
+                }
+                CardEffect::AfterWorkerGainBundle { spaces, goods } => {
+                    goods.iter().map(|(good, amount)| card_good_value(*good) * i64::from(*amount))
+                        .sum::<i64>() * (spaces.len() as i64) * horizon
                 }
                 CardEffect::AfterWorkerGain { good, amount, .. }
                 | CardEffect::StartRoundGain { good, amount, .. }
@@ -2207,7 +2213,62 @@ pub(crate) fn apply_policy_action(
             .iter()
             .any(|id| id == "C126")
     {
-        return game.apply_with_harvest_policy(action, harvest_policy);
+        if !game.public.players[actor]
+            .played_cards
+            .iter()
+            .any(|id| id == "E122")
+        {
+            return game.apply_with_harvest_policy(action, harvest_policy);
+        }
+        let mut first = game.clone();
+        let original_error = match first.apply_with_harvest_policy(action.clone(), harvest_policy) {
+            Ok(()) => {
+                *game = first;
+                return Ok(());
+            }
+            Err(error) => error,
+        };
+        // The strict path can commit one of its existing defaults and still
+        // fail at a later pause. Retry from the original, not the trial.
+        // A work-resume during harvest currently uses SimpleHarvestDetails,
+        // so leave a harvest-closing interruption to the caller rather than
+        // silently replacing its requested feeding and breeding policy.
+        if game.will_harvest_after_work() {
+            return Err(original_error);
+        }
+        let mut next = game.clone();
+        let answer = match next.apply_with_plans(action, None, None, harvest_policy) {
+            Ok(Transition::Paused(decision)) if decision.player == actor => {
+                let PendingKind::ChooseGain {
+                    source_card,
+                    options,
+                } = &decision.kind
+                else {
+                    return Err(original_error);
+                };
+                if source_card != "E122" {
+                    return Err(original_error);
+                }
+                let supply = &next.public.players[actor].supply;
+                options
+                    .iter()
+                    .filter(|choice| matches!(choice.good, Good::Wood | Good::Clay))
+                    .min_by_key(|choice| (supply.get(choice.good), choice.good != Good::Wood))
+                    .cloned()
+            }
+            _ => return Err(original_error),
+        };
+        let Some(chosen) = answer else {
+            return Err(original_error);
+        };
+        return match next.resolve_pending_and_resume(PendingResolution::ChooseGain { chosen }) {
+            Ok(Transition::Completed) => {
+                *game = next;
+                Ok(())
+            }
+            Ok(Transition::Paused(_)) => Err(original_error),
+            Err(error) => Err(error),
+        };
     }
 
     // Commit only if the entire action can be resolved without another
@@ -2376,6 +2437,156 @@ pub(crate) fn resolve_decision_with_clock(
 mod card_choice_tests {
     use super::*;
     use crate::cards::{CardDefinition, CardEffect, CardKind};
+
+    #[test]
+    fn e122_cpu_records_its_own_gain_without_removing_the_human_choice() {
+        use crate::model::Config;
+        use crate::pending::{PendingKind, PendingResolution, Transition};
+
+        let set = crate::cards::card_set_for_game(2, true);
+        let mut hands = vec![Vec::new(); 2];
+        for (kind, chosen) in [
+            (CardKind::Occupation, "E122"),
+            (CardKind::MinorImprovement, "A016"),
+        ] {
+            let mut ids: Vec<_> = set
+                .definitions
+                .iter()
+                .filter(|card| card.kind == kind)
+                .map(|card| card.id.clone())
+                .collect();
+            let first = ids.iter().position(|id| id == chosen).unwrap();
+            ids.swap(0, first);
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                hand.extend_from_slice(&ids[seat * 7..(seat + 1) * 7]);
+            }
+        }
+        let mut original = (0..100)
+            .find_map(|seed| {
+                let g = Game::with_cards_and_hands_with_start_player(
+                    Config {
+                        players: 2,
+                        seed,
+                        ..Config::default()
+                    },
+                    set.clone(),
+                    hands.clone(),
+                    0,
+                )
+                .unwrap();
+                g.public
+                    .revealed
+                    .contains(&crate::model::RoundCard::MajorImprovement)
+                    .then_some(g)
+            })
+            .expect("seed revealing Major Improvement in R1");
+        original
+            .apply(Action {
+                space: Space::Lessons,
+                detail: Detail::PlayOccupation {
+                    card_id: "E122".into(),
+                },
+            })
+            .unwrap();
+        original
+            .apply(Action {
+                space: Space::Fishing,
+                detail: Detail::None,
+            })
+            .unwrap();
+        let action = Action {
+            space: Space::MajorImprovement,
+            detail: Detail::PlayMinor {
+                card_id: "A016".into(),
+            },
+        };
+        let saved = original.save_json().unwrap();
+        assert!(original.apply(action.clone()).is_err());
+        assert_eq!(original.save_json().unwrap(), saved);
+
+        let mut human = original.clone();
+        let Transition::Paused(offer) = human.apply_with_decisions(action.clone()).unwrap() else {
+            panic!("interactive E122 must pause")
+        };
+        let PendingKind::ChooseGain {
+            source_card,
+            options,
+        } = &offer.kind
+        else {
+            panic!("expected the printed gain choice")
+        };
+        assert_eq!(source_card, "E122");
+        assert_eq!(options.len(), 2);
+        let wood = options
+            .iter()
+            .find(|option| option.good == Good::Wood)
+            .unwrap()
+            .clone();
+        let clay = options
+            .iter()
+            .find(|option| option.good == Good::Clay)
+            .unwrap()
+            .clone();
+        let mut manual_clay = human.clone();
+        manual_clay
+            .resolve_pending_and_resume(PendingResolution::ChooseGain { chosen: clay })
+            .unwrap();
+        assert_eq!(manual_clay.public.players[0].supply.clay, 2);
+
+        human
+            .resolve_pending_and_resume(PendingResolution::ChooseGain { chosen: wood })
+            .unwrap();
+        apply_policy_action(&mut original, action, &crate::harvest::SimpleHarvestDetails).unwrap();
+        let ai = original.save_json().unwrap();
+        assert_eq!(human.save_json().unwrap(), ai);
+        assert_eq!(Game::load_json(&ai).unwrap().save_json().unwrap(), ai);
+
+        // From the same legal setup, let the other player take the start
+        // marker in R3. The fixture E122 owner then works last in R4.
+        let mut last = Game::load_json(&saved).unwrap();
+        for space in [
+            Space::GrainSeeds,
+            Space::DayLaborer,
+            Space::DayLaborer,
+            Space::Fishing,
+            Space::ClayPit,
+            Space::ReedBank,
+            Space::DayLaborer,
+            Space::MeetingPlace,
+            Space::ClayPit,
+            Space::Fishing,
+            Space::Fishing,
+            Space::DayLaborer,
+            Space::ReedBank,
+        ] {
+            last.apply(Action {
+                space,
+                detail: Detail::None,
+            })
+            .unwrap();
+        }
+        let action = Action {
+            space: Space::MajorImprovement,
+            detail: Detail::PlayMinor {
+                card_id: "A016".into(),
+            },
+        };
+        assert_eq!((last.public.round, last.public.active_player), (4, 0));
+        assert!(last.will_harvest_after_work());
+        let mut interactive = last.clone();
+        let Transition::Paused(offer) = interactive.apply_with_decisions(action.clone()).unwrap()
+        else {
+            panic!("E122 still pauses on the final worker")
+        };
+        assert!(
+            matches!(offer.kind, PendingKind::ChooseGain { source_card, .. } if source_card == "E122")
+        );
+        let saved = last.save_json().unwrap();
+        assert!(
+            apply_policy_action(&mut last, action, &crate::harvest::SimpleHarvestDetails).is_err()
+        );
+        assert_eq!(last.save_json().unwrap(), saved);
+    }
 
     #[test]
     fn card_choice_uses_best_affordable_known_card_not_first() {

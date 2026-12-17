@@ -320,6 +320,10 @@ pub(super) fn resolve_effect(
             good,
             amount,
         } => handle_after_worker_gain(ctx, player, space, good, *amount, trigger_data)?,
+        CardEffect::AfterWorkerGainBundle { goods, .. } => {
+            crate::cards::gain_worker_goods(ctx.player, goods)?;
+            EffectResult::Resolved
+        }
         CardEffect::AfterWorkerGainIfUsed {
             space,
             required_space,
@@ -1623,7 +1627,8 @@ pub(super) fn resolve_effect(
                 trigger_data,
             )?
         }
-        CardEffect::AfterImprovementGainAnimalIfMajor { .. } => EffectResult::Resolved,
+        CardEffect::AfterImprovementGainAnimalIfMajor { .. }
+        | CardEffect::AfterBakeBreadGainIfAnimal { .. } => EffectResult::Resolved,
         CardEffect::AfterAnyImprovementPlaceOnCard { good, amount, .. } => {
             handle_after_any_improvement_place_on_card(
                 ctx,
