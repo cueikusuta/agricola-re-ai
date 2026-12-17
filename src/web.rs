@@ -547,6 +547,9 @@ fn finish_web_followups(game: &mut Game, mut transition: Transition) -> Result<(
         if matches!(pending.kind, PendingKind::FinalHarvestBonus { .. }) {
             return finish_cpu_final_bonus(game);
         }
+        if crate::round_boundary::acquirer_offer(&pending).is_some() {
+            return Ok(());
+        }
         if pending.player == 0 && plow_sites(&pending).is_some() {
             return Err("先に種子図鑑の支払いか辞退を確定してください。".into());
         }
@@ -615,7 +618,9 @@ impl Session {
         if self.game.will_harvest_after_work() {
             self.queue_harvest(HarvestWork::Ordinary(action))
         } else {
-            self.game.apply(action)
+            self.game
+                .apply_web_round_boundary(action, &SimpleHarvestDetails)
+                .map(|_| ())
         }
     }
 
@@ -737,6 +742,15 @@ impl Session {
         };
         let space: &dyn SpacePolicy = if self.mcts { &mcts } else { &evaluation };
         for _ in 0..320 {
+            if let Some(pending) = self.game.pending() {
+                if pending.player != 0 && crate::round_boundary::acquirer_offer(pending).is_some() {
+                    let choice = pending
+                        .headless_default_resolution()
+                        .ok_or("missing E102 default")?;
+                    self.game.resolve_pending_and_resume(choice)?;
+                    continue;
+                }
+            }
             self.bind_stage_id();
             if self.drafting()
                 || self.decision_pending()
@@ -844,6 +858,16 @@ impl Session {
                 offer_id, offer, ..
             }) => offer_id.map(|id| offer.decision(id)),
             _ => self.game.pending().map(|pending| match &pending.kind {
+                PendingKind::Custom { source_card, .. } if source_card == "E102" && pending.player == 0 => {
+                    use crate::round_boundary::{acquirer_offer, RoundBoundaryOfferKind};
+                    match acquirer_offer(pending).map(|offer| offer.kind) {
+                        Some(RoundBoundaryOfferKind::AcquirerPurchase { cost, options }) => json!({
+                            "type":"acquirer_purchase", "player":0, "source_card":"E102",
+                            "decision_id":pending.id, "cost":cost, "options":options
+                        }),
+                        _ => json!({"type":"unsupported"}),
+                    }
+                },
                 PendingKind::BuildRooms {
                     source_card,
                     valid_sites,
@@ -1455,7 +1479,8 @@ impl Session {
                     let own_c098 = self.has_cube_cutter_rule()
                         && self.game.will_harvest_after_work()
                         && player.played_cards.iter().any(|id| id == "C098");
-                    (price.is_some() || own_c098).then(|| ConstructionOffer::Rooms {
+                    let own_a014 = player.played_cards.iter().any(|id| id == "A014");
+                    (price.is_some() || own_c098 || own_a014).then(|| ConstructionOffer::Rooms {
                         valid_sites: valid_sites.clone(),
                         default_sites: default_sites.clone(),
                         discount: *reed_discount_per_room,
@@ -1735,8 +1760,7 @@ impl Session {
                                 transition
                             }
                         } else {
-                            next.game.apply_with_harvest_policy(action, &policy)?;
-                            Transition::Completed
+                            next.game.apply_web_round_boundary(action, &policy)?
                         }
                     }
                 };
@@ -1744,6 +1768,13 @@ impl Session {
                 next.pending = None;
                 match transition {
                     Transition::Completed => next.advance_cpu()?,
+                    Transition::Paused(_)
+                        if next.game.pending().is_some_and(|p| {
+                            crate::round_boundary::acquirer_offer(p).is_some()
+                        }) =>
+                    {
+                        next.advance_cpu()?
+                    }
                     Transition::Paused(_) if !next.game.has_pending() => next.advance_cpu()?,
                     Transition::Paused(_) => {}
                 }
@@ -1903,6 +1934,32 @@ impl Session {
             next.game
                 .resolve_pending_and_resume(PendingResolution::FinalHarvestBonus { count })?;
             finish_cpu_final_bonus(&mut next.game)?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if crate::round_boundary::acquirer_offer(pending).is_some() {
+            use crate::round_boundary::{AcquirerPurchase, RoundBoundaryResolution};
+            if pending.player != 0
+                || input.get("decision_id").and_then(Value::as_u64) != Some(pending.id)
+            {
+                return Err("現在の購入選択ではありません。".into());
+            }
+            let purchase: Option<AcquirerPurchase> = serde_json::from_value(
+                input
+                    .get("purchase")
+                    .cloned()
+                    .ok_or("品物を選ぶか、辞退してください。")?,
+            )
+            .map_err(|_| "この品物は選択できません。")?;
+            let choice = purchase.map_or(RoundBoundaryResolution::Decline, |purchase| {
+                RoundBoundaryResolution::AcceptAcquirerPurchase { purchase }
+            });
+            let mut next = self.clone();
+            next.game
+                .resolve_pending_and_resume(PendingResolution::Custom {
+                    payload: serde_json::to_value(choice).map_err(|err| err.to_string())?,
+                })?;
             next.advance_cpu()?;
             *self = next;
             return Ok(());
@@ -2393,6 +2450,60 @@ pub fn serve_on(config: Config, port: u16) -> Result<(), String> {
 mod tests {
     use super::*;
     use crate::evaluation::EvaluationPolicy;
+
+    #[test]
+    fn e102_web_accepts_goods_or_decline_and_rejects_stale_answers() {
+        let mut session = Session {
+            game: Game::with_cards(
+                Config {
+                    players: 2,
+                    seed: 42,
+                    additional_action_space_enabled: false,
+                },
+                crate::cards::card_set_for_game(2, true),
+            )
+            .unwrap(),
+            mcts: false,
+            budget: 8,
+            pending: None,
+            draft: None,
+        };
+        session.game.public.start_player = 0;
+        let owner = &mut session.game.public.players[0];
+        owner.played_cards.push("E102".into());
+        owner.supply.food = 2;
+        session.game.start_round().unwrap();
+        let decision = session.view()["decision"].clone();
+        assert_eq!(decision["type"], "acquirer_purchase");
+        let id = decision["decision_id"].as_u64().unwrap();
+        assert_eq!(decision["cost"], 2);
+        assert!(decision["options"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("cattle")));
+        let original = session.game.state_hash();
+        assert!(session
+            .resolve_decision(&json!({"decision_id":id+1,"purchase":"reed"}))
+            .is_err());
+        assert!(session
+            .resolve_decision(&json!({"decision_id":id,"purchase":"food"}))
+            .is_err());
+        assert_eq!(session.game.state_hash(), original);
+        let mut decline = session.clone();
+        decline
+            .resolve_decision(&json!({"decision_id":id,"purchase":null}))
+            .unwrap();
+        assert_eq!(decline.game.public.players[0].supply.food, 2);
+        assert!(!decline.game.has_pending());
+        session
+            .resolve_decision(&json!({"decision_id":id,"purchase":"reed"}))
+            .unwrap();
+        assert_eq!(session.game.public.players[0].supply.food, 0);
+        assert_eq!(session.game.public.players[0].supply.reed, 1);
+        assert!(session
+            .resolve_decision(&json!({"decision_id":id,"purchase":"reed"}))
+            .is_err());
+    }
 
     fn ready_cpu_session(players: usize, mcts: bool) -> Session {
         let mut session = Session::new(Config {
