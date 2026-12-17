@@ -554,7 +554,7 @@ const animals={sheep:"羊",boar:"猪",cattle:"牛"};
 function animalId(label){return Object.entries(animals).find(([,ja])=>ja===label)?.[0]||label;}
 const improvements={fireplace2:"かまど2",fireplace3:"かまど3",hearth4:"調理場4",hearth5:"調理場5",clay_oven:"レンガ暖炉",stone_oven:"石の暖炉",well:"井戸",joinery:"製材所",pottery:"製陶所",basketry:"かご製作所"};
 
-const cardNames={"D099":"土器作り","A005":"粘土積み場","A149":"塗装美術家","B145":"柴結び","A012":"水飲み場","A032":"かいば桶","A038":"羊の毛布","A063":"オランダ式風車","A067":"穀物スコップ","A075":"木挽水車","A078":"カヌー","A080":"石ばさみ","A088":"生け垣管理人","A098":"厩建築士","A110":"仕立屋","A116":"木こり","A119":"薪集め","A125":"聖職者","A133":"ほら吹き","A143":"石切り","A155":"奇術師","B010":"移動住宅","B013":"家具職人小屋","B050":"撹乳器","B057":"食器洗い場","B061":"三圃式農業","B062":"フォーク型くわ","B077":"粘土層の窪地","B095":"レンガ積み職人","B098":"有機農業者","B099":"家庭教師","B102":"女性顧問","B107":"召使","B118":"小作人","B121":"地質学者","B126":"大工","B142":"八百屋"};
+const cardNames={"B080":"硬磁器","D099":"土器作り","A005":"粘土積み場","A149":"塗装美術家","B145":"柴結び","A012":"水飲み場","A032":"かいば桶","A038":"羊の毛布","A063":"オランダ式風車","A067":"穀物スコップ","A075":"木挽水車","A078":"カヌー","A080":"石ばさみ","A088":"生け垣管理人","A098":"厩建築士","A110":"仕立屋","A116":"木こり","A119":"薪集め","A125":"聖職者","A133":"ほら吹き","A143":"石切り","A155":"奇術師","B010":"移動住宅","B013":"家具職人小屋","B050":"撹乳器","B057":"食器洗い場","B061":"三圃式農業","B062":"フォーク型くわ","B077":"粘土層の窪地","B095":"レンガ積み職人","B098":"有機農業者","B099":"家庭教師","B102":"女性顧問","B107":"召使","B118":"小作人","B121":"地質学者","B126":"大工","B142":"八百屋"};
 function cardLabel(id){return cardNames[id]?cardNames[id]+"（"+id+"）":id;}
 function enumValue(x){return typeof x==="string"?[x,null]:Object.entries(x||{})[0]||["",null];}
 function cardEffectLabel(effect){
@@ -1412,12 +1412,28 @@ const stables=pairs("arrStables").map(([cell,animal])=>[Number(cell),animalId(an
 function openFree(){
 openEditor("任意の操作","ワーカーを使わない操作です。","free",null);
 const fh=state.free_action_hints;if(fh){const p=document.createElement("p");p.className="minor";const crops=fh.convertible_crops.filter(x=>x[1]>0).map(x=>goods[x[0]]+"×"+x[1]+"→食料"+(x[1]*x[2]));const cook=fh.cookable_animals.map(x=>animals[x[0]]+"×"+x[1]+"→食料"+(x[1]*x[2]));p.textContent="通常のフリーアクションで変換可能: "+(crops.concat(cook).join("、")||"なし")+"（工房加工は収穫時の給餌で指定します）";$("fields").append(p);}
-select("操作","freeKind",[["ConvertCrop","作物を食料へ"],["CookAnimal","家畜を調理"],["DiscardGood","資源を返す"],["DiscardAnimal","家畜を返す"],["RearrangeAnimals","家畜を配置換え"]]);
+// Offer only the engine's legal, single-tier actions. The exact rates
+// belong to the played card, not to a second price table in the browser.
+const exchanges=(fh?.exchanges||[]).map(({CardAnytime:choice},i)=>{
+ const card=state.card_definitions.find(c=>c.id===choice.card_id);
+ const exchange=card.effects[choice.effect_index].Anytime.action.exchange;
+ const rate=exchange.rates[choice.payload.rate_mix[0][0]];
+ const bundle=list=>list.map(([g,n])=>goods[g]+n).join("・");
+ return ["exchange:"+i,cardLabel(card.id)+" "+bundle(rate.cost)+" → "+bundle(rate.gain)];
+});
+const picker=select("操作","freeKind",[["ConvertCrop","作物を食料へ"],["CookAnimal","家畜を調理"],["DiscardGood","資源を返す"],["DiscardAnimal","家畜を返す"],["RearrangeAnimals","家畜を配置換え"],...exchanges]);
+const firstInput=$("fields").children.length;
 select("資源","good",Object.entries(goods));select("家畜","animal",Object.entries(animals));
 add("個数","quantity","number",1);sourceField();arrangeFields();
+picker.onchange=()=>{
+ const fixed=picker.value.startsWith("exchange:");
+ for(const field of Array.from($("fields").children).slice(firstInput))field.style.display=fixed?"none":"";
+};
 }
 function freeAction(){
-const kind=val("freeKind");if(kind==="RearrangeAnimals")return {[kind]:getArrangement()};
+const kind=val("freeKind");
+if(kind.startsWith("exchange:"))return state.free_action_hints.exchanges[Number(kind.slice(9))];
+if(kind==="RearrangeAnimals")return {[kind]:getArrangement()};
 if(kind==="ConvertCrop"||kind==="DiscardGood")return {[kind]:{good:val("good"),quantity:num("quantity")}};
 const location=val("sourceType"),source=location==="Pet"?"Pet":{[location]:num("sourceIndex")};
 return {[kind]:{animal:val("animal"),source,quantity:num("quantity")}};
