@@ -3458,7 +3458,7 @@ mod verified_band_d_tests {
     }
 
     #[test]
-    fn d098_negotiating_envoy_collects_all_board_goods_only_before_final_harvest() {
+    fn d098_transactor_collects_only_building_resources_before_final_harvest() {
         let mut set = verified_basic_card_set(2).unwrap();
         for def in verified_band_d_cards() {
             if def.id == "D098" && set.definition("D098").is_none() {
@@ -3498,6 +3498,16 @@ mod verified_band_d_tests {
         game.public.accumulations.clear();
         game.public.accumulations.insert(Space::Forest, 3);
         game.public.accumulations.insert(Space::ClayPit, 2);
+        game.public.accumulations.insert(Space::Fishing, 4);
+        crate::accum_hetero_ops::place_good_on_space(
+            &mut game.public,
+            2,
+            Space::GrainUtilization,
+            Good::Stone,
+            2,
+            crate::accum_hetero_ops::ItemSource::GeneralSupply,
+        )
+        .unwrap();
         crate::accum_hetero_ops::place_good_on_space(
             &mut game.public,
             2,
@@ -3551,9 +3561,31 @@ mod verified_band_d_tests {
         let wood_before = game.public.players[0].supply.wood;
         let clay_before = game.public.players[0].supply.clay;
         let grain_before = game.public.players[0].supply.grain;
+        let stone_before = game.public.players[0].supply.stone;
 
-        // Round 14 (final) harvest: D098 collects all board goods (accumulations + extra goods),
-        // leaving animal accumulations untouched.
+        // Overflow cannot partially remove goods from either board store.
+        let mut saturated = game.search_clone();
+        saturated.public.round = 14;
+        saturated.public.players[0].supply.stone = u32::MAX;
+        assert!(saturated
+            .run_harvest_from_stage(
+                crate::harvest_window_and_adjacency::HarvestSubStage::FieldPhase,
+                &feeding,
+                &breeding,
+                None,
+                true,
+            )
+            .is_err());
+        assert_eq!(saturated.public.accumulations, game.public.accumulations);
+        assert_eq!(
+            saturated.public.space_extra_goods,
+            game.public.space_extra_goods
+        );
+        assert_eq!(saturated.public.players[0].supply.wood, wood_before);
+        assert_eq!(saturated.public.players[0].supply.stone, u32::MAX);
+
+        // Both native and added building resources are taken; the grain,
+        // fishing food, and animals remain on the board.
         game.public.round = 14;
         game.run_harvest_from_stage(
             crate::harvest_window_and_adjacency::HarvestSubStage::FieldPhase,
@@ -3565,9 +3597,13 @@ mod verified_band_d_tests {
         .unwrap();
         assert_eq!(game.public.players[0].supply.wood, wood_before + 3);
         assert_eq!(game.public.players[0].supply.clay, clay_before + 2);
-        assert_eq!(game.public.players[0].supply.grain, grain_before + 1);
-        assert!(game.public.accumulations.is_empty());
-        assert!(game.public.space_extra_goods.is_empty());
+        assert_eq!(game.public.players[0].supply.grain, grain_before);
+        assert_eq!(game.public.players[0].supply.stone, stone_before + 2);
+        assert_eq!(game.public.accumulations.get(&Space::Fishing), Some(&4));
+        assert_eq!(
+            game.public.space_extra_goods[&Space::GrainUtilization],
+            std::collections::BTreeMap::from([(Good::Grain, 1)])
+        );
         assert_eq!(
             game.public.animal_accumulations.get(&Space::SheepMarket),
             Some(&2)
