@@ -151,6 +151,17 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterWorkerGain { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
+        CardEffect::AfterWorkerGainPerNewAnimal { spaces, animal, .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| spaces.contains(&s))
+                && trigger
+                    .previous_player
+                    .as_ref()
+                    .is_some_and(|prev| player.animal_count(*animal) > prev.animal_count(*animal))
+        }
+        CardEffect::AfterWorkerSpaceIfOtherSpaceAccumulationGain { space, .. } => {
+            trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
+        }
         CardEffect::BeforeWorkerGainIfRevealedInRounds { rounds, .. }
         | CardEffect::AfterWorkerGainIfRevealedInRounds { rounds, .. } => {
             trigger.site == EventKind::WorkerPlaced && used_space_is_revealed_in(trigger, rounds)
@@ -480,7 +491,10 @@ pub(super) fn effect_condition_holds(
         CardEffect::OnPlayReturnStablesForGood { .. } => true,
         // Only the committed worker-play path has an improvement decision
         // continuation; the direct play dispatcher must not buy here.
-        CardEffect::OnPlayBuildFireplace | CardEffect::OnPlaySiteManagerPurchase | CardEffect::OnPlayFurrows => false,
+        CardEffect::OnPlayBuildFireplace
+        | CardEffect::OnPlaySiteManagerPurchase
+        | CardEffect::OnPlayFurrows
+        | CardEffect::OnPlayCarriageTrip => false,
         CardEffect::OnPlayRenovate { .. } => true,
         // On-play exchange triggers on card play (Before phase via dispatch_play).
         CardEffect::OnPlayExchange { .. } => trigger.site == EventKind::CardPlayed,
@@ -705,7 +719,9 @@ pub(super) fn effect_condition_holds(
             trigger.site == EventKind::WorkPhaseEnd
                 && player.supply.get(*good) > player.supply.get(*than)
         }
-        CardEffect::SpecialBreed { .. } => {
+        CardEffect::SpecialBreed { .. }
+        | CardEffect::NonHarvestRoundEndChooseExchange { .. }
+        | CardEffect::NonHarvestRoundEndBakeBread => {
             trigger.site == EventKind::RoundEnd && !crate::model::HARVEST_ROUNDS.contains(&round)
         }
         // B160 飲み屋の亭主: end of each work phase, every listed space

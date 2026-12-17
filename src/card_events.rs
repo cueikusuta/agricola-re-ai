@@ -144,7 +144,10 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // instantaneous at play time — Before phase.
         CardEffect::OnPlayBuildStable { .. } => TriggerPhase::Before,
         // The Fireplace purchase waits for the post-play continuation.
-        CardEffect::OnPlayBuildFireplace | CardEffect::OnPlaySiteManagerPurchase | CardEffect::OnPlayFurrows => TriggerPhase::After,
+        CardEffect::OnPlayBuildFireplace
+        | CardEffect::OnPlaySiteManagerPurchase
+        | CardEffect::OnPlayFurrows
+        | CardEffect::OnPlayCarriageTrip => TriggerPhase::After,
         CardEffect::OnPlayRenovate { .. } => TriggerPhase::Before,
         // B-deck on-play chapter 1 (B002/B003/B005/B008/B009) — Before phase.
         // The hand-dependent ones (B003/B005) resolve deterministically from
@@ -177,6 +180,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         | CardEffect::AfterWorkerChoiceGain { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerGainIfUsed { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed { .. } => TriggerPhase::After,
+        CardEffect::AfterWorkerGainPerNewAnimal { .. } => TriggerPhase::After,
+        CardEffect::AfterWorkerSpaceIfOtherSpaceAccumulationGain { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerGainAnimal { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerSpendPlowField { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerScheduleFood { .. } => TriggerPhase::After,
@@ -356,7 +361,9 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // C084 ライ麦飼料 family — After phase of the round-end site
         // (`EventKind::RoundEnd`); the condition scan keeps it to
         // non-harvest rounds only.
-        CardEffect::SpecialBreed { .. } => TriggerPhase::After,
+        CardEffect::SpecialBreed { .. }
+        | CardEffect::NonHarvestRoundEndChooseExchange { .. }
+        | CardEffect::NonHarvestRoundEndBakeBread => TriggerPhase::After,
         // A041 キッチンスライサー: fireplace -> cooking-hearth upgrade —
         // After phase, on the same ClayConstruction site as the
         // D081/B016/A120 renovation follow-ups.
@@ -1432,6 +1439,9 @@ fn handle_prerequisite(
     let p = &mut ctx.player;
     let ok = match rule {
         crate::cards::CardRequirement::MinimumFences(min) => p.fences.len() >= usize::from(*min),
+        crate::cards::CardRequirement::HasCookingImprovement => {
+            crate::vocab_ext_ops::has_cooking_improvement(p)
+        }
         crate::cards::CardRequirement::MinimumOccupations(min) => {
             let occ_count = p
                 .played_cards
@@ -1672,6 +1682,27 @@ fn handle_passive(
             }),
         crate::cards::PassiveRule::ForbidRenovation => p.renovation_forbidden = true,
         crate::cards::PassiveRule::CardHousingLatch => p.grant_card_housing(card_id),
+        crate::cards::PassiveRule::StrawThatchedRoof => {
+            crate::persistent_effects::register_cost_waiver(
+                p,
+                crate::persistent_effects::CostWaiverRule::c014_straw_thatched_roof(),
+            );
+        }
+        crate::cards::PassiveRule::HuntingTrophy => {
+            for rule in crate::field_sow_occ_ops::SpaceScopedDiscountRule::d082_hunting_trophy() {
+                crate::field_sow_occ_ops::register_space_scoped_discount(p, rule);
+            }
+        }
+        crate::cards::PassiveRule::Millwright => {
+            for rule in crate::field_sow_occ_ops::FlexibleCostSubstitutionRule::d088_millwright() {
+                crate::field_sow_occ_ops::register_flexible_cost_substitution(p, rule);
+            }
+        }
+        crate::cards::PassiveRule::CarpentersApprentice
+        | crate::cards::PassiveRule::Bricklayer
+        | crate::cards::PassiveRule::WoodenHutExtender
+        | crate::cards::PassiveRule::ClayPlasterer
+        | crate::cards::PassiveRule::ChimneySweep => {}
     }
     Ok(EffectResult::Resolved)
 }
@@ -2414,6 +2445,40 @@ fn handle_special_breed(
         return Ok(EffectResult::Resolved);
     }
     crate::breeding::special_breed_one(ctx.player, grain, allow_field_grain);
+    Ok(EffectResult::Resolved)
+}
+
+fn handle_non_harvest_round_end_choose_exchange(
+    ctx: &mut DispatchContext<'_>,
+    options: &[(crate::model::Good, u32, crate::model::Good, u32)],
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::RoundEnd || crate::model::HARVEST_ROUNDS.contains(&ctx.round) {
+        return Ok(EffectResult::Resolved);
+    }
+    let best = options
+        .iter()
+        .filter(|(give, give_amt, _, _)| ctx.player.supply.get(*give) >= *give_amt)
+        .max_by_key(|(_, _, _, recv_amt)| *recv_amt);
+    if let Some(&(give, give_amt, recv, recv_amt)) = best {
+        let cur_give = ctx.player.supply.get(give);
+        ctx.player.supply.set(give, cur_give - give_amt);
+        let cur_recv = ctx.player.supply.get(recv);
+        ctx.player
+            .supply
+            .set(recv, cur_recv.saturating_add(recv_amt));
+    }
+    Ok(EffectResult::Resolved)
+}
+
+fn handle_non_harvest_round_end_bake_bread(
+    ctx: &mut DispatchContext<'_>,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::RoundEnd || crate::model::HARVEST_ROUNDS.contains(&ctx.round) {
+        return Ok(EffectResult::Resolved);
+    }
+    let _ = crate::engine::bake_bread_max(ctx.player)?;
     Ok(EffectResult::Resolved)
 }
 

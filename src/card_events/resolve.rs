@@ -218,7 +218,8 @@ pub(super) fn resolve_effect(
         } => handle_on_play_build_stable(ctx, player, *amount, *wood_cost, *scope)?,
         CardEffect::OnPlayBuildFireplace
         | CardEffect::OnPlaySiteManagerPurchase
-        | CardEffect::OnPlayFurrows => EffectResult::Resolved,
+        | CardEffect::OnPlayFurrows
+        | CardEffect::OnPlayCarriageTrip => EffectResult::Resolved,
         CardEffect::OnPlayRenovate {
             cost,
             optional,
@@ -323,6 +324,50 @@ pub(super) fn resolve_effect(
         )?,
         CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed { good, amount } => {
             handle_after_worker_gain_same_good_accumulation(ctx, good, *amount, trigger_data)?
+        }
+        CardEffect::AfterWorkerGainPerNewAnimal {
+            spaces,
+            animal,
+            good,
+            amount,
+        } => {
+            if trigger_data.site == EventKind::WorkerPlaced
+                && trigger_data.space.is_some_and(|s| spaces.contains(&s))
+            {
+                if let Some(prev) = trigger_data.previous_player.as_ref() {
+                    let gained = ctx
+                        .player
+                        .animal_count(*animal)
+                        .saturating_sub(prev.animal_count(*animal));
+                    if gained > 0 {
+                        let total = gained.saturating_mul(*amount);
+                        let cur = ctx.player.supply.get(*good);
+                        ctx.player.supply.set(*good, cur.saturating_add(total));
+                    }
+                }
+            }
+            EffectResult::Resolved
+        }
+        CardEffect::AfterWorkerSpaceIfOtherSpaceAccumulationGain {
+            space,
+            inspected_space,
+            min_accumulated,
+            max_accumulated,
+            good,
+            amount,
+        } => {
+            if trigger_data.site == EventKind::WorkerPlaced && trigger_data.space == Some(*space) {
+                if let Some(accums) = ctx.accumulations.as_deref() {
+                    let count = accums.get(inspected_space).copied().unwrap_or(0);
+                    let min_ok = min_accumulated.is_none_or(|m| count >= m);
+                    let max_ok = max_accumulated.is_none_or(|m| count <= m);
+                    if min_ok && max_ok {
+                        let cur = ctx.player.supply.get(*good);
+                        ctx.player.supply.set(*good, cur.saturating_add(*amount));
+                    }
+                }
+            }
+            EffectResult::Resolved
         }
         CardEffect::AfterWorkerGainOtherAccumulationFood { space, good } => {
             handle_after_worker_gain_other_accumulation_food(
@@ -1302,6 +1347,12 @@ pub(super) fn resolve_effect(
             grain,
             allow_field_grain,
         } => handle_special_breed(ctx, *grain, *allow_field_grain, trigger_data)?,
+        CardEffect::NonHarvestRoundEndChooseExchange { options } => {
+            handle_non_harvest_round_end_choose_exchange(ctx, options, trigger_data)?
+        }
+        CardEffect::NonHarvestRoundEndBakeBread => {
+            handle_non_harvest_round_end_bake_bread(ctx, trigger_data)?
+        }
         CardEffect::AfterFireplaceUpgradeGain { wood, vegetable } => {
             handle_after_fireplace_upgrade_gain(ctx, *wood, *vegetable, trigger_data)?
         }

@@ -1205,6 +1205,24 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// C052 猟師の帽子 (Huntsman's Hat): after using an action space in `spaces`,
+    /// gain `amount` of `good` for each newly gained `animal` compared to `previous_player`.
+    AfterWorkerGainPerNewAnimal {
+        spaces: Vec<Space>,
+        animal: Animal,
+        good: Good,
+        amount: u32,
+    },
+    /// D110 養魚家 (Fish Farmer): after using `space`, if `inspected_space` has
+    /// accumulated goods within `[min_accumulated, max_accumulated]`, gain `amount` of `good`.
+    AfterWorkerSpaceIfOtherSpaceAccumulationGain {
+        space: Space,
+        inspected_space: Space,
+        min_accumulated: Option<u32>,
+        max_accumulated: Option<u32>,
+        good: Good,
+        amount: u32,
+    },
     /// Reusable `after_renovation` + `predicate: round_in` (+ optional
     /// `house_is` and `once_per_game`) effect (e.g., B134 名家録の編纂者 /
     /// Housebook Master). Fires when the owner completes a renovation in a
@@ -1906,6 +1924,15 @@ pub enum CardEffect {
         good: Good,
         cap: u32,
     },
+    /// B053 彫刻学科 (Sculpture Course): at the end of each round without a
+    /// harvest, the owner may perform at most one exchange from `options`
+    /// (`(give, give_amount, receive, receive_amount)`).
+    NonHarvestRoundEndChooseExchange {
+        options: Vec<(Good, u32, Good, u32)>,
+    },
+    /// D064 焼き菓子教室 (Baking Course): at the end of each round without a
+    /// harvest, the owner may take one Bake Bread action.
+    NonHarvestRoundEndBakeBread,
     /// Offer one optional exchange after field effects and before feeding.
     HarvestFieldBonusExchange {
         rule: crate::bonus_scoring_ops::HarvestBonusExchangeRule,
@@ -1994,6 +2021,9 @@ pub enum CardEffect {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         sites: Option<Vec<usize>>,
     },
+    /// C003 馬車旅行 (Carriage Trip): when played during the work phase with at least 1 unplaced
+    /// person, immediately place another unplaced person before passing this card to the left.
+    OnPlayCarriageTrip,
     /// D095: mandatory immediate major purchase when payable, with each
     /// building material replaceable by one food once for this purchase.
     OnPlaySiteManagerPurchase,
@@ -2501,6 +2531,10 @@ impl CardEffect {
             CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed { .. } => {
                 "after_worker_gain_if_same_good_accumulation_used"
             }
+            CardEffect::AfterWorkerGainPerNewAnimal { .. } => "after_worker_gain_per_new_animal",
+            CardEffect::AfterWorkerSpaceIfOtherSpaceAccumulationGain { .. } => {
+                "after_worker_space_if_other_space_accumulation_gain"
+            }
             CardEffect::Passive { .. } => "passive",
             CardEffect::AfterClayConstructionGain { .. } => "after_clay_construction_gain",
             CardEffect::AfterRoomBuildGain { .. } => "after_room_build_gain",
@@ -2671,6 +2705,7 @@ impl CardEffect {
             CardEffect::OnPlayBuildFireplace => "on_play_build_fireplace",
             CardEffect::OnPlaySiteManagerPurchase => "on_play_site_manager_purchase",
             CardEffect::OnPlayFurrows => "on_play_furrows",
+            CardEffect::OnPlayCarriageTrip => "on_play_carriage_trip",
             CardEffect::OnPlayRenovate { .. } => "on_play_renovate",
             CardEffect::AfterWorkerGainIfOwnsAnimal { .. } => "after_worker_gain_if_owns_animal",
             CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => {
@@ -2825,6 +2860,10 @@ impl CardEffect {
                 "after_renovation_place_on_round_spaces"
             }
             CardEffect::SpecialBreed { .. } => "special_breed",
+            CardEffect::NonHarvestRoundEndChooseExchange { .. } => {
+                "non_harvest_round_end_choose_exchange"
+            }
+            CardEffect::NonHarvestRoundEndBakeBread => "non_harvest_round_end_bake_bread",
             CardEffect::AfterFireplaceUpgradeGain { .. } => "after_fireplace_upgrade_gain",
             CardEffect::OnPlayPlaceOnCard { .. } => "on_play_place_on_card",
             CardEffect::AfterWorkerPlaceOnCard { .. } => "after_worker_place_on_card",
@@ -3175,6 +3214,22 @@ pub enum PassiveRule {
     ForbidOccupationPlay,
     /// The owner can explicitly replace the 1–2 reed due per room or renovation with one wood.
     ConstructionReedForWood,
+    /// C014 わら葺き屋根: waives reed cost on room building and renovation.
+    StrawThatchedRoof,
+    /// C088 見習い大工: wooden room -2 wood, 3rd/4th stables -1 wood, 13th-15th fences free.
+    CarpentersApprentice,
+    /// C122 レンガ貼り: improvements and renovations -1 clay, clay room -2 clay.
+    Bricklayer,
+    /// C128 木の家増築士: wooden room costs 1 reed + 5/4/3 wood depending on round.
+    WoodenHutExtender,
+    /// D082 狩りの記念品: -1 building resource on HouseRedevelopment improvements, -3 wood on FarmRedevelopment fences.
+    HuntingTrophy,
+    /// D088 石臼職人: substitute up to 2 building resources with 1 grain each on construction/fencing/renovation.
+    Millwright,
+    /// D121 左官: clay renovation costs 1 clay + 1 reed, clay room costs 3 clay + 2 reed.
+    ClayPlasterer,
+    /// D154 煙突掃除人: stone renovation -2 stone, +1 VP per other player in stone house.
+    ChimneySweep,
     /// A physical field tile gained by the player who already owns this card.
     OwnFieldGain(crate::field_sow_special_ops::AfterFieldGainedRule),
     /// E017: two fields may replace the single Farmland/Cultivation plow,
@@ -3525,6 +3580,8 @@ pub enum CardRequirement {
     MinimumUnusedFarmSpaces(u8),
     /// B052 成育農場 (Growing Farm): pasture spaces >= completed rounds (round - 1).
     PastureCountAtLeastCompletedRounds,
+    /// C052 猟師の帽子: player must own a cooking improvement (Fireplace or Cooking Hearth).
+    HasCookingImprovement,
     /// A030 パン焼き天板 (Baking Sheet): `grain_field_count = 0` — the owner
     /// must have exactly `number` fields planted with `crop` (`0` grain fields).
     /// Appended at the enum tail so existing variants' serialized representation
@@ -3981,6 +4038,7 @@ impl CardSet {
                         CardEffect::OnPlayBuildFireplace
                         | CardEffect::OnPlaySiteManagerPurchase
                         | CardEffect::OnPlayFurrows
+                        | CardEffect::OnPlayCarriageTrip
                         | CardEffect::OnPlayRenovate { .. } => 1,
                         CardEffect::OnPlayGainEachWithAtLeast { amount, .. } => *amount,
                         // A006 納屋: every matching pair grants one unit, so
@@ -4143,6 +4201,13 @@ impl CardSet {
                         // grant; bound it like any other amount (0 is valid
                         // for D167 純血種の育成者, so map to a neutral 1).
                         CardEffect::SpecialBreed { grain, .. } => (*grain).clamp(1, 30),
+                        CardEffect::NonHarvestRoundEndChooseExchange { options } => options
+                            .iter()
+                            .map(|(_, _, _, receive)| *receive)
+                            .max()
+                            .unwrap_or(1)
+                            .clamp(1, 30),
+                        CardEffect::NonHarvestRoundEndBakeBread => 1,
                         // A041 キッチンスライサー: two goods are granted per
                         // upgrade; the larger printed amount bounds the check.
                         CardEffect::AfterFireplaceUpgradeGain { wood, vegetable } => {
@@ -4153,6 +4218,10 @@ impl CardSet {
                         CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 1,
                         CardEffect::AfterWorkerSpaceImprovementAction { .. }
                         | CardEffect::AfterWorkerSpaceBakeBread { .. } => 1,
+                        CardEffect::AfterWorkerGainPerNewAnimal { amount, .. }
+                        | CardEffect::AfterWorkerSpaceIfOtherSpaceAccumulationGain {
+                            amount, ..
+                        } => *amount,
                         CardEffect::BeforeBakeBread {
                             give_amount,
                             receive_amount,
@@ -4781,8 +4850,14 @@ pub(crate) fn card_costs(
         }
     }
     if card.kind == CardKind::MinorImprovement {
+        let clay_discount = if player.played_cards.iter().any(|id| id == "C122") {
+            1
+        } else {
+            0
+        };
         for (good, discount) in [
             (Good::Wood, player.improvement_wood_discount),
+            (Good::Clay, clay_discount),
             (Good::Stone, player.stone_cost_discount),
         ] {
             if let Some(total) = amounts.get_mut(&good) {
@@ -4926,6 +5001,22 @@ pub(crate) fn projected_card_supply(
         CardKind::MinorImprovement => payer_before_improvement_cost(definitions, player)?,
         CardKind::Occupation => payer_before_card_cost(definitions, card, player)?,
     };
+    if card.id == "D082" {
+        let animal_cost = crate::field_sow_occ_ops::AnimalPlayCost::d082_hunting_trophy();
+        let can_cook = crate::field_sow_occ_ops::can_pay_animal_play_cost(
+            &payer,
+            &animal_cost,
+            crate::field_sow_occ_ops::AnimalPaymentMode::Cook,
+        );
+        let can_return = crate::field_sow_occ_ops::can_pay_animal_play_cost(
+            &payer,
+            &animal_cost,
+            crate::field_sow_occ_ops::AnimalPaymentMode::ReturnToSupply,
+        );
+        if !can_cook && !can_return {
+            return Err("cannot pay animal play cost".into());
+        }
+    }
     let mut supply = payer.supply.clone();
     for (good, amount) in payable_costs_with_plan(card, &payer, extra_food, Some(round), plan)? {
         supply.pay(good, amount)?;
@@ -5542,6 +5633,9 @@ fn prerequisites_met_in_context(
                 .farm
                 .iter()
                 .all(|cell| !matches!(cell.tile, Tile::Empty) || cell.stable),
+            CardRequirement::HasCookingImprovement => {
+                crate::vocab_ext_ops::has_cooking_improvement(player)
+            }
             CardRequirement::ExactCropFields { crop, number } => {
                 player
                     .farm
@@ -5698,6 +5792,19 @@ pub(crate) fn play_validate_pay_with_plan(args: PlayValidatePayArgs<'_>) -> Resu
         context.round(),
         substitution_plan,
     )?;
+    if card.id == "D082" {
+        let animal_cost = crate::field_sow_occ_ops::AnimalPlayCost::d082_hunting_trophy();
+        let mode = if crate::field_sow_occ_ops::can_pay_animal_play_cost(
+            player,
+            &animal_cost,
+            crate::field_sow_occ_ops::AnimalPaymentMode::Cook,
+        ) {
+            crate::field_sow_occ_ops::AnimalPaymentMode::Cook
+        } else {
+            crate::field_sow_occ_ops::AnimalPaymentMode::ReturnToSupply
+        };
+        crate::field_sow_occ_ops::pay_animal_play_cost(player, &animal_cost, mode)?;
+    }
     Ok(())
 }
 
@@ -6183,6 +6290,31 @@ pub(crate) fn apply_on_play_effects_at_round(
                 PassiveRule::CardHousingLatch => {
                     player.grant_card_housing(id);
                 }
+                PassiveRule::StrawThatchedRoof => {
+                    crate::persistent_effects::register_cost_waiver(
+                        player,
+                        crate::persistent_effects::CostWaiverRule::c014_straw_thatched_roof(),
+                    );
+                }
+                PassiveRule::HuntingTrophy => {
+                    for rule in
+                        crate::field_sow_occ_ops::SpaceScopedDiscountRule::d082_hunting_trophy()
+                    {
+                        crate::field_sow_occ_ops::register_space_scoped_discount(player, rule);
+                    }
+                }
+                PassiveRule::Millwright => {
+                    for rule in
+                        crate::field_sow_occ_ops::FlexibleCostSubstitutionRule::d088_millwright()
+                    {
+                        crate::field_sow_occ_ops::register_flexible_cost_substitution(player, rule);
+                    }
+                }
+                PassiveRule::CarpentersApprentice
+                | PassiveRule::Bricklayer
+                | PassiveRule::WoodenHutExtender
+                | PassiveRule::ClayPlasterer
+                | PassiveRule::ChimneySweep => {}
             },
             CardEffect::OnPlayPlowField {
                 fields,
@@ -6747,6 +6879,7 @@ pub fn compute_cross_player_end_game_bonuses(
         })
     };
 
+    // D157: +3 VP if the player is the sole owner of 5 family members.
     let mut five = players.iter().enumerate().filter(|(_, p)| p.family == 5);
     if let Some((i, owner)) = five.next() {
         if five.next().is_none() && holds(owner, ScoreBonusRule::SoleFivePeople) {
@@ -6754,36 +6887,52 @@ pub fn compute_cross_player_end_game_bonuses(
         }
     }
 
+    // MostTotalVegetables: +3 VP to each card holder tied for most total vegetables.
     let has_card: Vec<bool> = players
         .iter()
         .map(|p| holds(p, ScoreBonusRule::MostTotalVegetables))
         .collect();
-    if !has_card.iter().any(|&x| x) {
-        return bonuses;
+    if has_card.iter().any(|&x| x) {
+        // Compute total vegetables for each player (field vegetables + supply vegetables).
+        let veg_counts: Vec<u32> = players
+            .iter()
+            .map(|p| {
+                p.total_crop(Crop::Vegetable)
+                    .saturating_add(p.supply.vegetable)
+            })
+            .collect();
+
+        // Find the maximum vegetable count only among players who have the card.
+        let max_veg = veg_counts
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| has_card[*i])
+            .map(|(_, &count)| count)
+            .max()
+            .unwrap_or(0);
+
+        // Award 3 points to all players with the card who are tied for maximum.
+        for (i, (&count, &has)) in veg_counts.iter().zip(has_card.iter()).enumerate() {
+            if has && count == max_veg {
+                bonuses[i] += 3;
+            }
+        }
     }
 
-    // Compute total vegetables for each player (field vegetables + supply vegetables).
-    let veg_counts: Vec<u32> = players
+    // D154 煙突掃除人 (Chimney Sweep): +1 VP per other player living in a Stone house.
+    let player_houses: Vec<crate::construction_cost_pipeline::HouseMaterial> = players
         .iter()
-        .map(|p| {
-            p.total_crop(Crop::Vegetable)
-                .saturating_add(p.supply.vegetable)
+        .map(|p| match p.house {
+            House::Wood => crate::construction_cost_pipeline::HouseMaterial::Wood,
+            House::Clay => crate::construction_cost_pipeline::HouseMaterial::Clay,
+            House::Stone => crate::construction_cost_pipeline::HouseMaterial::Stone,
         })
         .collect();
-
-    // Find the maximum vegetable count only among players who have the card.
-    let max_veg = veg_counts
-        .iter()
-        .enumerate()
-        .filter(|(i, _)| has_card[*i])
-        .map(|(_, &count)| count)
-        .max()
-        .unwrap_or(0);
-
-    // Award 3 points to all players with the card who are tied for maximum.
-    for (i, (&count, &has)) in veg_counts.iter().zip(has_card.iter()).enumerate() {
-        if has && count == max_veg {
-            bonuses[i] += 3;
+    for (i, p) in players.iter().enumerate() {
+        if p.played_cards.iter().any(|id| id == "D154") {
+            let extra =
+                crate::construction_cost_pipeline::score_d154_other_stone_houses(i, &player_houses);
+            bonuses[i] += extra as i32;
         }
     }
 
