@@ -6715,12 +6715,17 @@ impl Game {
         food_cost: u32,
         trigger_space: Space,
     ) -> Result<()> {
+        let context = crate::cards::CardPlayContext::with_worker_spaces(
+            self.public.round,
+            self.public.used_by_player.get(player_id),
+        );
         crate::cards::play_validate_pay_with_plan(crate::cards::PlayValidatePayArgs {
             set: &self.card_set,
             hand: &mut self.cards.hands[player_id],
             player: &mut self.public.players[player_id],
             id: card_id,
             kind: crate::cards::CardKind::Occupation,
+            context,
             extra_food: food_cost,
             substitution_plan: None,
         })?;
