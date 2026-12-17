@@ -2198,6 +2198,27 @@ pub enum CardEffect {
         space: Space,
         max_food: u32,
     },
+    /// Reusable `operation: plow_field` foundation gated on another action
+    /// space being occupied: each time the owner uses one of `trigger`'s
+    /// spaces (`AfterWorkerSpaces`) while `required_occupied` is occupied
+    /// (a worker stands there this round — the round's used-space set),
+    /// optionally plow `amount` additional field(s) through the shared typed
+    /// `PendingKind::PlowFields` decision. `cost` is charged only when the
+    /// offer is accepted (e.g. B090 組合の鋤手: free, requires the Grain
+    /// Seeds space to be occupied; B091 鋤手助手: free, no occupancy gate;
+    /// A091 焼畑農家 pays 3 food). Only the `AfterWorkerSpaces` trigger is
+    /// registered; every other trigger stays fail-closed dormant. Appended
+    /// at the enum tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical.
+    PlowFieldIfSpaceOccupied {
+        trigger: PlowFieldTrigger,
+        /// The action space that must be occupied (used this round) when
+        /// `trigger` fires.
+        required_occupied: Space,
+        amount: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cost: Option<(Good, u32)>,
+    },
 }
 
 /// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
@@ -2976,6 +2997,7 @@ impl CardEffect {
                 "exchange_card_counter_for_boar_on_card"
             }
             CardEffect::PlowField { .. } => "plow_field",
+            CardEffect::PlowFieldIfSpaceOccupied { .. } => "plow_field_if_space_occupied",
             CardEffect::AfterImprovementGain { .. } => "after_improvement_gain",
             CardEffect::AfterImprovementChooseGain { .. } => "after_improvement_choose_gain",
             CardEffect::AfterFenceBuildStable { .. } => "after_fence_build_stable",
@@ -4419,6 +4441,7 @@ impl CardSet {
                         | CardEffect::BeforeCookingImprovementMoveFromCard { max: amount }
                         | CardEffect::AfterAnyImprovementPlaceOnCard { amount, .. }
                         | CardEffect::PlowField { amount, .. }
+                        | CardEffect::PlowFieldIfSpaceOccupied { amount, .. }
                         | CardEffect::AfterImprovementGain { amount, .. }
                         | CardEffect::AfterFenceBuildStable { amount, .. } => *amount,
                         CardEffect::AfterImprovementChooseGain { options } => {

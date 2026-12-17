@@ -47,6 +47,34 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B090 組合の鋤手 (Cooperative Plower): while the Grain Seeds action
+        // space is occupied, each time the owner uses the Farmland action
+        // space they may plow 1 additional field (ledger
+        // data/bga-card-base-ledger.csv row B090, transcribed from the BGA
+        // wiki ja page ?p=3167: 「小麦の種」占有中に「農地」を使うたび畑1追加耕作;
+        // PR #558's pending fix replaces the out-of-vocabulary
+        // on_use_cultivation trigger with after_worker_space + farmland and
+        // makes the plow optional). The offer rides the shared
+        // `PendingKind::PlowFields` machinery through the occupancy-gated
+        // `PlowFieldIfSpaceOccupied` twin of the `PlowField` foundation
+        // (A091/B091/E019's common additional-plow mechanism, PR #558).
+        // Spec: data/bga-card-specs/B090.json.
+        CardDefinition {
+            use_limit: None,
+            id: "B090".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::PlowFieldIfSpaceOccupied {
+                trigger: crate::cards::PlowFieldTrigger::AfterWorkerSpaces {
+                    spaces: vec![Space::Farmland],
+                },
+                required_occupied: Space::GrainSeeds,
+                amount: 1,
+                cost: None,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // B075 木工作業場 (Wood Workshop): one occupation, one clay.
         // The wood credit applies only to later improvement commitments.
         CardDefinition {

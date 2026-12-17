@@ -871,6 +871,36 @@ pub(super) fn effect_condition_holds(
                 | crate::cards::PlowFieldTrigger::BeforeUnconditionalSow => false,
             }
         }
+        // Occupancy-gated plow-field foundation (B090 組合の鋤手): the owner
+        // uses one of the trigger spaces while `required_occupied` is
+        // occupied — "occupied" means a worker stands there this round, the
+        // same round-used-set reading as `AfterWorkerGainIfUsed` above and
+        // `EndOfWorkPhaseGainIfSpacesOccupied` below. Only the
+        // `AfterWorkerSpaces` trigger is registered; other triggers fail
+        // closed so no dispatch path can guess one.
+        CardEffect::PlowFieldIfSpaceOccupied {
+            trigger: plow_trigger,
+            required_occupied,
+            amount,
+            cost,
+        } => {
+            if let Some((good, cost_amt)) = cost {
+                if player.supply.get(*good) < *cost_amt {
+                    return false;
+                }
+            }
+            if super::worker::valid_plow_sites_for_player(player).len() < *amount as usize {
+                return false;
+            }
+            match plow_trigger {
+                crate::cards::PlowFieldTrigger::AfterWorkerSpaces { spaces } => {
+                    trigger.site == EventKind::WorkerPlaced
+                        && trigger.space.is_some_and(|s| spaces.contains(&s))
+                        && used_spaces.contains(required_occupied)
+                }
+                _ => false,
+            }
+        }
         CardEffect::AfterFenceBuildExchange { wood_amount, fence_amount, .. } => {
             can_offer_fence_build_exchange(trigger, player, card_id, *wood_amount, *fence_amount)
         }

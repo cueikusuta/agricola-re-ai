@@ -781,6 +781,12 @@ impl CardRegistryBuilder {
                         EventKind::WorkerPlaced
                     }
                 },
+                // Occupancy-gated plow-field foundation (B090 組合の鋤手):
+                // only the after-worker-space trigger is registered, so the
+                // event index pins the worker-placement site.
+                crate::cards::CardEffect::PlowFieldIfSpaceOccupied { .. } => {
+                    EventKind::WorkerPlaced
+                }
                 crate::cards::CardEffect::AfterImprovementGain { .. }
                 | crate::cards::CardEffect::AfterImprovementChooseGain { .. } => {
                     EventKind::ClayConstruction
@@ -1390,6 +1396,7 @@ impl CardRegistryBuilder {
                             amount, ..
                         }
                         | crate::cards::CardEffect::PlowField { amount, .. }
+                        | crate::cards::CardEffect::PlowFieldIfSpaceOccupied { amount, .. }
                         | crate::cards::CardEffect::AfterImprovementGain { amount, .. }
                         | crate::cards::CardEffect::AfterFenceBuildStable { amount, .. } => *amount,
                         crate::cards::CardEffect::AfterImprovementChooseGain { options } => {

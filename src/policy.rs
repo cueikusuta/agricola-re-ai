@@ -1701,6 +1701,23 @@ fn card_priority(
                                 CardEffect::PlowField { amount, .. } => {
                                     card_good_value(Good::Food) * i64::from(*amount) * horizon / 2
                                 }
+                                // Occupancy-gated twin (B090 組合の鋤手): same
+                                // extra-field value minus the printed cost,
+                                // halved again because the Grain-Seeds
+                                // occupancy gate does not always hold.
+                                CardEffect::PlowFieldIfSpaceOccupied { amount, cost, .. } => {
+                                    let cost_value = cost
+                                        .map(|(good, units)| {
+                                            card_good_value(*good) * i64::from(*units)
+                                        })
+                                        .unwrap_or(0);
+                                    (card_good_value(Good::Food)
+                                        * i64::from(*amount)
+                                        * horizon
+                                        / 2
+                                        - cost_value)
+                                        .max(0)
+                                }
                                 CardEffect::AfterImprovementGain { good, amount, .. } => {
                                     card_good_value(*good) * i64::from(*amount) * horizon
                                 }

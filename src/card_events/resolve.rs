@@ -1621,6 +1621,26 @@ pub(super) fn resolve_effect(
             *cost,
             trigger_data,
         )?,
+        // B090 組合の鋤手: same shared plow-field offer machinery as
+        // `PlowField`; the occupancy gate itself lives in
+        // `effect_condition_holds` (both the phase scan and the chosen-order
+        // executor re-check it), so the handler only needs the plain
+        // after-worker-space offer parameters.
+        CardEffect::PlowFieldIfSpaceOccupied {
+            trigger,
+            amount,
+            cost,
+            ..
+        } => handle_plow_field(
+            ctx,
+            card_id,
+            trigger,
+            *amount,
+            true,
+            false,
+            *cost,
+            trigger_data,
+        )?,
         CardEffect::AfterImprovementGain { good, amount, .. } => {
             if trigger_data.site == EventKind::ClayConstruction
                 && trigger_data.improvement.is_some()
