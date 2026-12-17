@@ -243,6 +243,21 @@ pub fn resolve_round_end_extra_breeds(
     Ok(outcomes)
 }
 
+/// Idempotently register `rule` on `player`'s special-ops state. A rule with
+/// the same `card_id` is left untouched (its `triggered` flag is preserved),
+/// so deriving a registration from the owner's played cards can never reset a
+/// fired once-per-game breed.
+pub fn register_round_end_extra_breed_rule(player: &mut Player, rule: RoundEndExtraBreedRule) {
+    if !player
+        .special_ops
+        .round_end_extra_breeds
+        .iter()
+        .any(|existing| existing.card_id == rule.card_id)
+    {
+        player.special_ops.round_end_extra_breeds.push(rule);
+    }
+}
+
 // ============================================================================
 // 2. Decline Improvement Action with Tiered Grant (B103 pattern)
 // ============================================================================
