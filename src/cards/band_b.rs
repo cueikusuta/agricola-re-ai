@@ -29,6 +29,15 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
     vec![
         CardDefinition {
             use_limit: None,
+            id: "B094".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::StockProtectorFencing { wood: 2 }],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
             id: "B111".into(),
             kind: CardKind::Occupation,
             cost: vec![],

@@ -679,7 +679,18 @@ impl PendingDecision {
         Some((cost, options))
     }
 
+    pub(crate) fn is_stock_protector_offer(&self) -> bool {
+        matches!(&self.kind, PendingKind::Custom { source_card, payload }
+            if source_card == "B094" && payload["type"] == "b094_followup")
+    }
+
     pub(crate) fn headless_default_resolution(&self) -> Option<PendingResolution> {
+        if self.is_stock_protector_offer() {
+            return Some(PendingResolution::Custom {
+                payload: serde_json::json!({"confirmed":false}),
+            });
+        }
+
         if self.b166_purchase().is_some() {
             return Some(PendingResolution::Custom {
                 payload: serde_json::json!({"option":null}),
