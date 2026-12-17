@@ -29,6 +29,17 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
     vec![
         CardDefinition {
             use_limit: None,
+            id: "B036".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 4,
+            effects: vec![CardEffect::PlayCostPerFamilyMember {
+                goods: vec![(Good::Clay, 1), (Good::Food, 1)],
+            }],
+            post_play: PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
             id: "B164".to_owned(),
             kind: CardKind::Occupation,
             cost: vec![],

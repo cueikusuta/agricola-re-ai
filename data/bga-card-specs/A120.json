@@ -67,7 +67,38 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "once, when the house is no longer wooden"
+      "notes": "Only when a wooden house becomes non-wooden; an upgrade from clay to stone does not qualify."
+    },
+    {
+      "trigger": "on_play",
+      "conditions": [
+        {
+          "predicate": "house_is",
+          "params": {
+            "house": "wood",
+            "negate": true
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "place_on_round_spaces",
+            "good": "clay",
+            "amount": 2,
+            "rounds": 5
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "once_per_game",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 1,
+      "decision_owner": "none",
+      "notes": "Schedule immediately if the owner already lives in clay or stone."
     },
     {
       "trigger": "round_start",
@@ -93,7 +124,7 @@
       "frequency": "every_round",
       "duration": "permanent",
       "snapshot": "after_event",
-      "order": 1,
+      "order": 2,
       "decision_owner": "none"
     }
   ],
@@ -105,12 +136,13 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "A120-normal",
+      "A120-play-after-renovation",
       "A120-round",
       "A120-not-triggered"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "in_progress",
+    "implementation_status": "tested",
     "notes": "Once the house is no longer wooden: place 2 clay on each of the next 5 round spaces and collect it at those round starts."
   }
 }
