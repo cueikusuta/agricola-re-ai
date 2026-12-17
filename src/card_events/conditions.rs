@@ -1040,8 +1040,16 @@ pub(super) fn effect_condition_holds(
         CardEffect::HarvestFieldOptionalAddCrop { .. }
         // The dedicated harvest window owns this decision. Ordinary field
         // dispatch also runs on previews and must not open a second window.
-        | CardEffect::HarvestFieldBonusExchange { .. }
-        | CardEffect::EndScoringGainVegetablesByCardSets => false,
+        | CardEffect::HarvestFieldBonusExchange { .. } => false,
+        CardEffect::AfterWorkerSpaceAddUnderCrop { spaces, .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| spaces.contains(&s))
+        }
+        CardEffect::BeforeHarvestGrainFieldsToBoar
+        | CardEffect::AnytimeTurnplow
+        | CardEffect::AnytimeLandConsolidation => false,
+        CardEffect::OnPlayHarvestFestivalPlan => trigger.site == EventKind::CardPlayed,
+        CardEffect::EndScoringGainVegetablesByCardSets => false,
         CardEffect::SkipNextHarvest | CardEffect::SowYieldDelta { .. } => {
             trigger.site == EventKind::CardPlayed
         }

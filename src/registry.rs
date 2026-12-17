@@ -862,6 +862,13 @@ impl CardRegistryBuilder {
                 }
                 crate::cards::CardEffect::HarvestFieldOptionalAddCrop { .. }
                 | crate::cards::CardEffect::HarvestFieldBonusExchange { .. } => EventKind::Harvest,
+                crate::cards::CardEffect::AfterWorkerSpaceAddUnderCrop { .. } => {
+                    EventKind::WorkerPlaced
+                }
+                crate::cards::CardEffect::BeforeHarvestGrainFieldsToBoar => EventKind::Harvest,
+                crate::cards::CardEffect::AnytimeTurnplow
+                | crate::cards::CardEffect::AnytimeLandConsolidation
+                | crate::cards::CardEffect::OnPlayHarvestFestivalPlan => EventKind::CardPlayed,
                 crate::cards::CardEffect::AfterOccupationPlayOptionalPayForFoodPerOccupation {
                     ..
                 } => EventKind::CardPlayed,
@@ -1473,6 +1480,11 @@ impl CardRegistryBuilder {
                         } => (*food_amount).saturating_add((*points).max(0) as u32),
                         crate::cards::CardEffect::AfterStableOrdinalGain { .. } => 1,
                         crate::cards::CardEffect::HarvestFieldOptionalAddCrop { rule } => u32::from(rule.amount_per_field) * u32::from(rule.max_fields),
+                        crate::cards::CardEffect::AfterWorkerSpaceAddUnderCrop { .. }
+                        | crate::cards::CardEffect::BeforeHarvestGrainFieldsToBoar
+                        | crate::cards::CardEffect::AnytimeTurnplow
+                        | crate::cards::CardEffect::AnytimeLandConsolidation
+                        | crate::cards::CardEffect::OnPlayHarvestFestivalPlan => 1,
                         crate::cards::CardEffect::OtherPlayerReactionCard { .. } => 1,
                         crate::cards::CardEffect::SkipNextHarvest
                         | crate::cards::CardEffect::ReplantLastCropAfterHarvest

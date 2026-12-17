@@ -1908,6 +1908,25 @@ pub enum CardEffect {
     AfterWorkerRoundGatedGain {
         rule: crate::vocab_ext_ops::RoundGatedGainRule,
     },
+    /// A113 異端教師 (Heresy Teacher): after using Lessons, place 1 vegetable
+    /// underneath each field holding grain with `remaining >= min_grain` and no
+    /// existing under-crop vegetable.
+    AfterWorkerSpaceAddUnderCrop {
+        spaces: Vec<Space>,
+        min_grain: u8,
+    },
+    /// B165 獲物調達人 (Game Provider): before harvest, discard 1 grain each
+    /// from 1/3/4 distinct grain fields to gain 1/2/3 boar (plan-driven).
+    BeforeHarvestGrainFieldsToBoar,
+    /// C018 回転鋤 (Roll-Over Plow): anytime with >= 3 planted fields, discard
+    /// all crops from 1 planted field and plow 1 empty space.
+    AnytimeTurnplow,
+    /// C069 区画整理 (Land Consolidation): anytime replace 3 grain in 1 field
+    /// with 1 vegetable.
+    AnytimeLandConsolidation,
+    /// C072 収穫祭計画 (Harvest Festival Planning): on play, run a field harvest
+    /// for own farm and grant a Major or Minor Improvement action.
+    OnPlayHarvestFestivalPlan,
     /// D019 粉砕鋤 (Crusher Plow): after using a clay accumulation space,
     /// optionally pay 1 clay (placed onto that space) to plow 1 field.
     AfterClaySpacePlaceClayToPlow,
@@ -3089,6 +3108,11 @@ impl CardEffect {
                 "after_worker_build_room_and_stable_gain_animal_by_house"
             }
             CardEffect::HarvestFieldOptionalAddCrop { .. } => "harvest_field_optional_add_crop",
+            CardEffect::AfterWorkerSpaceAddUnderCrop { .. } => "after_worker_space_add_under_crop",
+            CardEffect::BeforeHarvestGrainFieldsToBoar => "before_harvest_grain_fields_to_boar",
+            CardEffect::AnytimeTurnplow => "anytime_turnplow",
+            CardEffect::AnytimeLandConsolidation => "anytime_land_consolidation",
+            CardEffect::OnPlayHarvestFestivalPlan => "on_play_harvest_festival_plan",
             CardEffect::SkipNextHarvest => "skip_next_harvest",
             CardEffect::ReplantLastCropAfterHarvest => "replant_last_crop_after_harvest",
             CardEffect::StableFertilizerExtraHarvest => "stable_fertilizer_extra_harvest",
@@ -4554,6 +4578,11 @@ impl CardSet {
                         CardEffect::HarvestFieldOptionalAddCrop { rule } => {
                             u32::from(rule.amount_per_field) * u32::from(rule.max_fields)
                         }
+                        CardEffect::AfterWorkerSpaceAddUnderCrop { .. }
+                        | CardEffect::BeforeHarvestGrainFieldsToBoar
+                        | CardEffect::AnytimeTurnplow
+                        | CardEffect::AnytimeLandConsolidation
+                        | CardEffect::OnPlayHarvestFestivalPlan => 1,
                         CardEffect::OtherPlayerReactionCard { .. } => 1,
                         CardEffect::SkipNextHarvest
                         | CardEffect::ReplantLastCropAfterHarvest

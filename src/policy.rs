@@ -1827,6 +1827,11 @@ fn card_priority(
                                 } => 2,
                                 // No guaranteed gain: the owner needs standing crops and pays once.
                                 CardEffect::HarvestFieldOptionalAddCrop { .. }
+                                | CardEffect::AfterWorkerSpaceAddUnderCrop { .. }
+                                | CardEffect::BeforeHarvestGrainFieldsToBoar
+                                | CardEffect::AnytimeTurnplow
+                                | CardEffect::AnytimeLandConsolidation
+                                | CardEffect::OnPlayHarvestFestivalPlan
                                 | CardEffect::SkipNextHarvest
                                 | CardEffect::ReplantLastCropAfterHarvest
                                 | CardEffect::StableFertilizerExtraHarvest

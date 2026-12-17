@@ -658,6 +658,14 @@ pub struct Player {
         skip_serializing_if = "crate::field_sow_special_ops::FieldSowSpecialState::is_empty"
     )]
     pub field_sow_special: crate::field_sow_special_ops::FieldSowSpecialState,
+    /// A113 異端教師 (Heresy Teacher) two-layer under-crop vegetable overlay.
+    /// Excluded from `PlayerHashMaterialV5` and skipped when empty so
+    /// `LOG_VERSION=5` `state_hash`, saves, and MCTS digests stay byte-identical.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::field_crop_batch2_ops::UnderCropFieldOverlay::is_empty"
+    )]
+    pub under_crop_overlay: crate::field_crop_batch2_ops::UnderCropFieldOverlay,
 }
 /// What a card places on a future round space.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -817,6 +825,7 @@ impl Player {
             action_timing_rules: Vec::new(),
             played_card_rounds: BTreeMap::new(),
             field_sow_special: crate::field_sow_special_ops::FieldSowSpecialState::default(),
+            under_crop_overlay: crate::field_crop_batch2_ops::UnderCropFieldOverlay::default(),
         }
     }
 
@@ -6259,6 +6268,34 @@ impl Game {
                 }
                 crate::on_play_real_actions::finish_furrows(self, pending.player, planting.as_ref())
             }
+            (
+                PendingKind::HarvestFestivalImprovementAction {
+                    available_majors,
+                    available_minors,
+                    ..
+                },
+                PendingResolution::HarvestFestivalImprovementAction { choice },
+            ) => match choice {
+                None => Ok(()),
+                Some(crate::pending::MajorOrMinorChoice::Major { improvement_index }) => {
+                    // Main unified the major purchase path behind
+                    // `buy_offered_major_improvement` (index/id revalidation,
+                    // canonical PurchaseMode::Pay); C072's festival choice
+                    // imposes no stone requirement.
+                    self.buy_offered_major_improvement(
+                        pending.player,
+                        available_majors,
+                        *improvement_index,
+                        false,
+                    )
+                }
+                Some(crate::pending::MajorOrMinorChoice::Minor { card_id }) => {
+                    if !available_minors.iter().any(|id| id == card_id) {
+                        return Err("chosen minor improvement is not available".into());
+                    }
+                    self.play_minor_from_pending(pending.player, card_id)
+                }
+            },
             (
                 PendingKind::HarvestDecisionWindow(payload),
                 PendingResolution::HarvestBonusAndRefreshPlans { choice },

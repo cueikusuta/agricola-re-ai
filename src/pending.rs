@@ -373,6 +373,15 @@ pub enum PendingKind {
     FurrowsSow {
         options: Vec<crate::engine::Plant>,
     },
+    /// C072 収穫祭計画 (Harvest Festival Planning): choose a payable Major or
+    /// Minor Improvement, or decline. Named distinctly from
+    /// [`PendingKind::MajorOrMinorImprovementAction`] (A095) because the two
+    /// decisions carry different payloads and different resolution shapes.
+    HarvestFestivalImprovementAction {
+        source_card: String,
+        available_majors: Vec<ImprovementOption>,
+        available_minors: Vec<String>,
+    },
     /// A wood-for-reed option is affordable. Never spend wood as a default.
     RenovationPayment {
         source_card: String,
@@ -415,6 +424,14 @@ pub enum PendingKind {
         /// Whether an empty answer (decline) is accepted.
         declinable: bool,
     },
+}
+
+/// Choice for [`PendingKind::HarvestFestivalImprovementAction`] (C072).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum MajorOrMinorChoice {
+    Major { improvement_index: usize },
+    Minor { card_id: String },
 }
 
 /// A single gain option.
@@ -580,6 +597,10 @@ pub enum PendingResolution {
     /// Choose one offered planting or decline Furrows without spending seed.
     FurrowsSow {
         planting: Option<crate::engine::Plant>,
+    },
+    /// C072: choose a payable Major or Minor Improvement, or decline (`None`).
+    HarvestFestivalImprovementAction {
+        choice: Option<MajorOrMinorChoice>,
     },
     BuildRoomsWithWood {
         sites: Vec<usize>,
@@ -844,6 +865,9 @@ impl PendingKind {
             }),
             // No player input: decline rather than choose a crop or field.
             Self::FurrowsSow { .. } => Some(PendingResolution::FurrowsSow { planting: None }),
+            Self::HarvestFestivalImprovementAction { .. } => {
+                Some(PendingResolution::HarvestFestivalImprovementAction { choice: None })
+            }
             Self::FinalHarvestBonus { .. } => {
                 Some(PendingResolution::FinalHarvestBonus { count: 0 })
             }
@@ -1053,6 +1077,30 @@ impl PendingDecision {
                     Err("planting was not offered by Furrows".into())
                 }
             }
+            (
+                PendingKind::HarvestFestivalImprovementAction {
+                    available_majors,
+                    available_minors,
+                    ..
+                },
+                PendingResolution::HarvestFestivalImprovementAction { choice },
+            ) => match choice {
+                None => Ok(()),
+                Some(MajorOrMinorChoice::Major { improvement_index }) => {
+                    if *improvement_index < available_majors.len() {
+                        Ok(())
+                    } else {
+                        Err("invalid major improvement index".into())
+                    }
+                }
+                Some(MajorOrMinorChoice::Minor { card_id }) => {
+                    if available_minors.iter().any(|id| id == card_id) {
+                        Ok(())
+                    } else {
+                        Err("chosen minor improvement is not available".into())
+                    }
+                }
+            },
             (
                 PendingKind::AfterRenovationBuildStable { cells, .. },
                 PendingResolution::AfterRenovationBuildStable { cell },

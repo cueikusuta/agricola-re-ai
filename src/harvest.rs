@@ -117,14 +117,24 @@ pub struct FeedingPlan {
     /// (1 field or empty/decline is allowed).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub d070_fields: Vec<usize>,
-    /// D071 植え替え (Replanting): after harvest field phase, for each `(cell, new_crop)`
-    /// where `cell` has 1 crop remaining, discard that 1 crop and sow `new_crop` from supply.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub d071_replants: Vec<(usize, crate::model::Crop)>,
     /// D072 厩舎肥料 (Stable Fertilizer): during harvest field phase, harvest up to
     /// `count_unfenced_stables(farm)` additional crops from these distinct field indices.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub d072_extra_harvest_fields: Vec<usize>,
+    /// B165 獲物調達人 (Game Provider): immediately before each harvest,
+    /// discard 1 grain each from 1, 3, or 4 distinct grain fields to gain
+    /// 1, 2, or 3 boar respectively.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub b165_boar_exchange: Option<B165HarvestPlan>,
+}
+
+/// Harvest-start exchange plan for B165 (Game Provider).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct B165HarvestPlan {
+    pub fields: Vec<usize>,
+    pub animal_plan: crate::engine::AnimalPlan,
 }
 impl Default for FeedingPlan {
     fn default() -> Self {
@@ -147,6 +157,7 @@ impl Default for FeedingPlan {
             d070_fields: vec![],
             d071_replants: vec![],
             d072_extra_harvest_fields: vec![],
+            b165_boar_exchange: None,
         }
     }
 }
@@ -210,6 +221,11 @@ impl FeedingPlan {
                 + cattle_plan.to_cards.iter().map(|x| x.quantity).sum::<u32>();
             if assigned != 1 {
                 return Err("a166 cattle buy must place exactly 1 cattle".into());
+            }
+        }
+        if let Some(ref b165) = self.b165_boar_exchange {
+            if b165.animal_plan.animal != Animal::Boar {
+                return Err("b165 boar exchange must place boar".into());
             }
         }
         Ok(())
@@ -368,6 +384,35 @@ impl Game {
             }
             apply_d070_straw_fertilizer(&mut player.farm, &mut player.supply, &plan.d070_fields)?;
         }
+        if self.card_set.enabled() {
+            for (id, plan) in plans.iter().enumerate() {
+                if let Some(ref b165) = plan.b165_boar_exchange {
+                    plan.validate()?;
+                    let Some(player) = self.public.players.get_mut(id) else {
+                        return Err("b165 boar exchange player index out of bounds".into());
+                    };
+                    let has_b165 = player.played_cards.iter().any(|card_id| card_id == "B165")
+                        && self.card_set.definition("B165").is_some_and(|def| {
+                            def.effects
+                                .contains(&CardEffect::BeforeHarvestGrainFieldsToBoar)
+                        });
+                    if !has_b165 {
+                        return Err("b165 boar exchange requires a played B165".into());
+                    }
+                    let boar_gained = crate::field_crop_batch2_ops::apply_b165_game_catcher(
+                        &mut player.farm,
+                        &b165.fields,
+                    )?;
+                    crate::engine::place_animals(
+                        player,
+                        &b165.animal_plan,
+                        boar_gained,
+                        &self.card_set.definitions,
+                    )?;
+                    crate::card_events::award_animal_acquisition_bonuses(&self.card_set, player)?;
+                }
+            }
+        }
         self.harvest_fields()?;
         for (player, plan) in self.public.players.iter_mut().zip(plans) {
             if player.c108_next_harvest_skip.armed {
@@ -473,28 +518,15 @@ impl Game {
                 )?;
             }
             let p = &mut self.public.players[p];
-            for cell in &mut p.farm {
-                if let Tile::Field {
-                    crop: Some(kind),
-                    remaining,
-                } = &mut cell.tile
-                {
-                    if *remaining > 0 {
-                        let good = if *kind == Crop::Grain {
-                            Good::Grain
-                        } else {
-                            Good::Vegetable
-                        };
-                        p.supply.gain(good, 1);
-                        *remaining -= 1;
-                        if *remaining == 0 {
-                            cell.tile = Tile::Field {
-                                crop: None,
-                                remaining: 0,
-                            };
-                        }
-                    }
+            for idx in 0..p.farm.len() {
+                if !matches!(p.farm[idx].tile, Tile::Field { .. }) {
+                    continue;
                 }
+                let _ = p.under_crop_overlay.harvest_one_with_promotion(
+                    &mut p.farm,
+                    &mut p.supply,
+                    idx,
+                )?;
             }
             // C006 石取り作業 / Stone Clearing (BGA spec
             // `harvest_at: "next_field_phase"`): stones placed on fields are
