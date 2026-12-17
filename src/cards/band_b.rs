@@ -2877,6 +2877,36 @@ mod verified_b_afterworker_simple_tests {
     }
 
     #[test]
+    fn b060_headless_fishing_declines_the_grain_payment() {
+        let config = crate::model::Config::default();
+        let mut game =
+            crate::model::Game::with_cards(config, crate::cards::card_set_for_game(2, true))
+                .unwrap();
+        let seat = game.public.active_player;
+        game.public.players[seat].played_cards.push("B060".into());
+        game.public.players[seat].supply.grain = 1;
+        let action = crate::engine::Action {
+            space: Space::Fishing,
+            detail: crate::engine::Detail::None,
+        };
+        let mut headless = game.clone();
+        let crate::pending::Transition::Paused(pending) =
+            game.apply_with_decisions(action.clone()).unwrap()
+        else {
+            panic!("the interactive payment must remain available")
+        };
+        assert_eq!(pending.player, seat);
+        game.resolve_pending_and_resume(crate::pending::PendingResolution::Custom {
+            payload: serde_json::json!({"confirmed": false}),
+        })
+        .unwrap();
+        headless.apply(action).unwrap();
+        assert!(!headless.has_pending());
+        assert_eq!(headless.public.players[seat].supply.grain, 1);
+        assert_eq!(headless.state_hash(), game.state_hash());
+    }
+
+    #[test]
     fn b060_not_triggered_by_other_spaces() {
         let s = set();
         let mut well = BTreeMap::new();
@@ -3498,16 +3528,26 @@ mod verified_b_afterworker_simple_tests {
         // Round 2: play 2nd occupation -> B109 pauses for 1 wood -> 1 food
         let food_before = game.public.players[0].supply.get(Good::Food);
         let wood_before = game.public.players[0].supply.get(Good::Wood);
-        game.apply_with_plans(
-            Action {
-                space: Space::Lessons,
-                detail: Detail::PlayOccupation { card_id: occ1 },
-            },
-            None,
-            None,
-            &crate::harvest::SimpleHarvestDetails,
-        )
-        .expect("2nd occupation triggers B109 pending decision");
+        let action = Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation { card_id: occ1 },
+        };
+        let mut headless = game.clone();
+        headless
+            .apply(action.clone())
+            .expect("headless B109 declines");
+        assert!(!headless.has_pending());
+        assert_eq!(headless.public.players[0].supply.wood, wood_before);
+
+        game.apply_with_plans(action, None, None, &crate::harvest::SimpleHarvestDetails)
+            .expect("2nd occupation triggers B109 pending decision");
+        let mut declined = game.clone();
+        declined
+            .resolve_pending_and_resume(crate::pending::PendingResolution::Custom {
+                payload: serde_json::json!({ "confirmed": false }),
+            })
+            .expect("decline B109 through the real engine");
+        assert_eq!(declined.state_hash(), headless.state_hash());
         assert!(game.pending.is_some());
         let pending = game.pending.clone().unwrap();
         crate::card_events::apply_after_worker_optional_decision(
