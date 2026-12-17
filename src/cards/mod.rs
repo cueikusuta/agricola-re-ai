@@ -3525,6 +3525,14 @@ pub enum CardRequirement {
     MinimumUnusedFarmSpaces(u8),
     /// B052 成育農場 (Growing Farm): pasture spaces >= completed rounds (round - 1).
     PastureCountAtLeastCompletedRounds,
+    /// A030 パン焼き天板 (Baking Sheet): `grain_field_count = 0` — the owner
+    /// must have exactly `number` fields planted with `crop` (`0` grain fields).
+    /// Appended at the enum tail so existing variants' serialized representation
+    /// is unaffected.
+    ExactCropFields {
+        crop: Crop,
+        number: u8,
+    },
 }
 
 /// How a card-triggered `operation: renovate` pays for the renovation.
@@ -5534,6 +5542,22 @@ fn prerequisites_met_in_context(
                 .farm
                 .iter()
                 .all(|cell| !matches!(cell.tile, Tile::Empty) || cell.stable),
+            CardRequirement::ExactCropFields { crop, number } => {
+                player
+                    .farm
+                    .iter()
+                    .filter(|cell| {
+                        matches!(
+                            cell.tile,
+                            Tile::Field {
+                                crop: Some(found),
+                                ..
+                            } if found == *crop
+                        )
+                    })
+                    .count()
+                    == usize::from(*number)
+            }
         }
     })
 }
