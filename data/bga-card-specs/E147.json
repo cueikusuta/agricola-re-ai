@@ -104,7 +104,12 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "E147-play",
-      "E147-printed-eligibility"
+      "E147-printed-eligibility",
+      "E147-no-fenced-stables",
+      "E147-one-fenced-stable",
+      "E147-two-fenced-stables",
+      "E147-three-or-more-fenced-stables",
+      "E147-unfenced-stable-excluded"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-08",
