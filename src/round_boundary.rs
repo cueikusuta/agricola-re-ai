@@ -18,6 +18,9 @@
 //! deterministic clockwise seat order, played-card order, decline handling,
 //! serde save/restore, and `LOG_VERSION=5` `state_hash` compatibility.
 
+mod acquirer;
+pub use acquirer::Purchase as AcquirerPurchase;
+
 use serde::{Deserialize, Serialize};
 
 use crate::model::{Game, Player, Supply};
@@ -185,6 +188,10 @@ pub enum RoundBoundaryOfferKind {
         #[serde(default)]
         free_action: bool,
     },
+    AcquirerPurchase {
+        cost: u32,
+        options: Vec<AcquirerPurchase>,
+    },
     /// Optional resource exchange at a round boundary (e.g. `B070`).
     OptionalExchange {
         give: ResourceBundle,
@@ -219,6 +226,7 @@ pub enum RoundBoundaryResolution {
     AcceptAnimalChoice { option_index: usize },
     AcceptActionGrant,
     AcceptExchange,
+    AcceptAcquirerPurchase { purchase: AcquirerPurchase },
 }
 
 /// Outcome record produced when a round-boundary offer is resolved.
@@ -346,6 +354,80 @@ pub fn round_boundary_timing_for(card_id: &str) -> Option<RoundBoundaryCardTimin
         .find(|entry| entry.card_id == card_id)
 }
 
+/// Collect payable E102 choices while the round is opening, before work and
+/// delayed benefits. This does not commit any purchase.
+pub(crate) fn start_acquirer_offers(game: &mut Game) -> Result<Transition, String> {
+    let mut queue = RoundBoundaryQueue::new();
+    if !game.card_set.definition("E102").is_some_and(|card| {
+        card.effects.iter().any(|effect| {
+            matches!(
+                effect,
+                crate::cards::CardEffect::StartRoundBuyGoodForFamilyFood { .. }
+            )
+        })
+    }) {
+        return Ok(Transition::Completed);
+    }
+    for player in &game.public.players {
+        let Some(played_order) = player.played_cards.iter().position(|id| id == "E102") else {
+            continue;
+        };
+        let options = acquirer::choices(player, &game.card_set.definitions);
+        if !options.is_empty() {
+            queue.enqueue(RoundBoundaryOffer {
+                stage: RoundBoundaryStage::BeforeRoundStart,
+                player: player.id,
+                card_id: "E102".into(),
+                played_order,
+                kind: RoundBoundaryOfferKind::AcquirerPurchase {
+                    cost: u32::from(player.family),
+                    options,
+                },
+                optional: true,
+            });
+        }
+    }
+    start_round_boundary_channel(game, queue)
+}
+
+pub(crate) fn acquirer_offer(pending: &PendingDecision) -> Option<RoundBoundaryOffer> {
+    if !matches!(
+        &pending.kind, PendingKind::Custom { source_card, .. } if source_card == "E102"
+    ) || pending.context.get("type")?.as_str()? != ROUND_BOUNDARY_OFFER_CONTEXT_TYPE
+    {
+        return None;
+    }
+    let offer: RoundBoundaryOffer =
+        serde_json::from_value(pending.context.get("offer")?.clone()).ok()?;
+    (offer.card_id == "E102"
+        && offer.player == pending.player
+        && matches!(offer.kind, RoundBoundaryOfferKind::AcquirerPurchase { .. }))
+    .then_some(offer)
+}
+
+pub(crate) fn resolve_acquirer(
+    game: &mut Game,
+    offer: &RoundBoundaryOffer,
+    resolution: RoundBoundaryResolution,
+) -> Result<(), String> {
+    let RoundBoundaryOfferKind::AcquirerPurchase { cost, options } = &offer.kind else {
+        return Err("invalid E102 offer".into());
+    };
+    let player = &mut game.public.players[offer.player];
+    if !player.played_cards.iter().any(|id| id == "E102") || *cost != u32::from(player.family) {
+        return Err("stale E102 purchase".into());
+    }
+    match resolution {
+        RoundBoundaryResolution::Decline => Ok(()),
+        RoundBoundaryResolution::AcceptAcquirerPurchase { purchase }
+            if options.contains(&purchase) =>
+        {
+            acquirer::buy(player, purchase, &game.card_set)
+        }
+        _ => Err("invalid E102 purchase choice".into()),
+    }
+}
+
 /// Builds a `PendingDecision` for `offer` with `continuation` attached.
 pub fn build_pending_decision(
     decision_id: u64,
@@ -391,14 +473,16 @@ pub fn start_round_boundary_channel(
     let Some(first) = queue.pop_next() else {
         return Ok(Transition::Completed);
     };
+    let decision_id = game.next_decision_id.max(1);
+    game.next_decision_id = decision_id.checked_add(1).ok_or("decision ID overflow")?;
     let cont = RoundBoundaryContinuation {
         round: game.public.round,
         current_stage: first.stage,
         remaining: queue.offers,
-        next_decision_id: 2,
+        next_decision_id: game.next_decision_id,
     };
     let hash_before = game.state_hash();
-    let decision = build_pending_decision(1, &first, cont, hash_before);
+    let decision = build_pending_decision(decision_id, &first, cont, hash_before);
     game.pending = Some(decision.clone());
     Ok(Transition::Paused(Box::new(decision)))
 }
@@ -474,6 +558,9 @@ pub fn apply_offer_resolution(
             }
             _ => Err("AcceptActionGrant does not match offer kind".to_string()),
         },
+        RoundBoundaryResolution::AcceptAcquirerPurchase { .. } => {
+            Err("E102 requires the game purchase resolver".into())
+        }
         RoundBoundaryResolution::AcceptExchange => match &offer.kind {
             RoundBoundaryOfferKind::OptionalExchange { give, receive } => {
                 give.deduct_from(&mut player.supply)?;
@@ -504,9 +591,10 @@ pub fn resume_round_boundary(
         return Ok(Transition::Completed);
     }
     let next_offer = cont.remaining.remove(0);
-    let decision_id = cont.next_decision_id.max(1);
+    let decision_id = game.next_decision_id.max(cont.next_decision_id).max(1);
+    game.next_decision_id = decision_id.checked_add(1).ok_or("decision ID overflow")?;
     cont.current_stage = next_offer.stage;
-    cont.next_decision_id = decision_id.saturating_add(1);
+    cont.next_decision_id = game.next_decision_id;
     let hash_before = game.state_hash();
     let decision = build_pending_decision(decision_id, &next_offer, cont, hash_before);
     game.pending = Some(decision.clone());

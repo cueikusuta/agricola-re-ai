@@ -286,7 +286,8 @@ CARDS = {
             effect("on_play", [gain("food", per(count("grain_field"), 1)),
                                gain("grain", per(count("vegetable_field"), 1))])
         ],
-        "notes": "Gain 1 food per grain field and 1 grain per vegetable field; pass left.",
+        "notes": "One food per growing grain field and one grain per growing vegetable field, including virtual fields explicitly identified as fields under Lookout Appendix p. 3. Empty fields, loose crops and non-food goods on fields do not qualify. The traveling arrow sends the card to the left neighbor after the gain.",
+        "implementation_status": "tested",
         "tests": [
             case("A007-normal", {"grain_fields": 2, "vegetable_fields": 1}, {"play": "A007"},
                  {"food_delta": 2, "grain_delta": 1}),
@@ -3861,18 +3862,19 @@ CARDS = {
         ],
     },
     "A014": {
+        "implementation_status": "in_progress",
         "post": "played_area",
         "effects": [
-            effect("after_room_construction",
+            effect("passive",
                    [discount_cost(good="reed", amount=2, scope="room_building"),
                     discount_cost(good=table("house", {"wood": "wood", "clay": "clay",
                                                        "stone": "stone"}),
                                   amount=table("house", {"wood": 2, "clay": 3, "stone": 4}),
                                   scope="room_building")],
                    cond=[cond("rooms_built_at_once_at_least", n=2)],
-                   freq="every_use", dur="permanent"),
+                   freq="every_use", dur="permanent", snap="before_event"),
         ],
-        "notes": "Building at least 2 rooms at once: 2 reed and 2 wood/3 clay/4 stone cheaper.",
+        "notes": "Reduce the total payment before building at least two rooms together: two reed and, according to the house material, two wood, three clay, or four stone. Once per action, not a rebate.",
         "tests": [
             case("A014-normal", {"rooms_built": 2, "house": "wood"}, {"build_rooms": 2},
                  {"reed_discount": 2, "wood_discount": 2}),
@@ -4584,6 +4586,7 @@ CARDS = {
     },
     "A122": {
         "post": "played_area",
+        "implementation_status": "tested",
         "effects": [
             effect("after_worker_space", [gain("clay", 2), gain("wood", 1)],
                    cond=[cond("worker_space_used", space="grain_utilization")],
@@ -4704,6 +4707,7 @@ CARDS = {
                    freq="every_use", dur="permanent"),
         ],
         "notes": "Before using an action space card on rounds 1/2/3/4: 1 wood/clay/reed/stone.",
+        "implementation_status": "tested",
         "tests": [
             case("A126-round1", {"round": 6}, {"use_round_space": 1}, {"wood_delta": 1}),
             case("A126-round4", {"round": 6}, {"use_round_space": 4}, {"stone_delta": 1}),

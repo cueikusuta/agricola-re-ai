@@ -1099,6 +1099,17 @@ pub fn dispatch_play_with_accumulations_and_space(
     // This ensures points are added before they might be subtracted for pass-left cards.
     if let Some(card) = card_set.definition(new_card_id) {
         crate::cards::update_card_points_on_play(&mut players[player], card.points)?;
+        // E082 不当利得 (Profiteering): the printed post-Day-Laborer
+        // building-resource exchange is applied by the owner through
+        // `Game::apply_post_space_building_exchanges` (rule, validation and
+        // application live in `card_special_ops.rs`). The play path registers
+        // that rule here so the exchange works exactly from the play onward;
+        // registration is idempotent and never moves the LOG_VERSION=5
+        // state hash.
+        crate::card_special_ops::register_played_card_special_ops(
+            &mut players[player],
+            new_card_id,
+        );
         let converted = building_resources_converted_to_food_by_card(card);
         if !converted.is_empty() {
             trigger_wares_salesman_for_building_resources(players, card_set, &converted, None);
@@ -1876,6 +1887,97 @@ pub fn dispatch_start_round_with_accumulations(
         }
     }
     Ok(Transition::Completed)
+}
+
+/// Resolve shared construction rewards once per successful action. E049
+/// pays its owners once on a wooden build; B111 pays only the actor per room.
+pub(crate) fn dispatch_room_build_rewards(
+    card_set: &CardSet,
+    actor: usize,
+    previous: &Player,
+    players: &mut [Player],
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+) -> Result<(), String> {
+    let owner = &mut players[actor];
+    for id in &previous.played_cards {
+        let Some(card) = card_set.definition(id) else {
+            continue;
+        };
+        for effect in &card.effects {
+            let CardEffect::AfterRoomBuildPerRoomFoodPoints {
+                house,
+                food,
+                points,
+            } = *effect
+            else {
+                continue;
+            };
+            let rooms = rooms_built_of_material(previous, owner, house);
+            if rooms == 0 {
+                continue;
+            }
+            let gain_food = rooms.checked_mul(food).ok_or("room food overflow")?;
+            let gain_points = rooms
+                .checked_mul(points)
+                .and_then(|value| i32::try_from(value).ok())
+                .ok_or("room points overflow")?;
+            let food_after = owner
+                .supply
+                .food
+                .checked_add(gain_food)
+                .ok_or("food overflow")?;
+            let points_after = owner
+                .bonus_points
+                .checked_add(gain_points)
+                .ok_or("points overflow")?;
+            consume_budget(event_budget)?;
+            check_card_use(
+                card_uses,
+                id,
+                EventKind::ClayConstruction,
+                card_use_limits.get(id).copied().unwrap_or(u32::MAX),
+            )?;
+            owner.supply.food = food_after;
+            owner.bonus_points = points_after;
+        }
+    }
+    if rooms_built_of_material(previous, &players[actor], House::Wood) == 0 {
+        return Ok(());
+    }
+    for seat in crate::room_renovation_events::dispatch_order_from_actor(players.len(), actor) {
+        let owner = &mut players[seat];
+        // A card acquired by the same action does not observe an earlier build.
+        let played = if seat == actor {
+            &previous.played_cards
+        } else {
+            &owner.played_cards
+        };
+        for id in played {
+            let Some(card) = card_set.definition(id) else {
+                continue;
+            };
+            for effect in &card.effects {
+                if let CardEffect::AfterAnyWoodRoomBuildGain { good, amount } = *effect {
+                    let next = owner
+                        .supply
+                        .get(good)
+                        .checked_add(amount)
+                        .ok_or("resource overflow")?;
+                    consume_budget(event_budget)?;
+                    check_card_use(
+                        card_uses,
+                        id,
+                        EventKind::ClayConstruction,
+                        card_use_limits.get(id).copied().unwrap_or(u32::MAX),
+                    )?;
+                    owner.supply.set(good, next);
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Award the other seats' mandatory gains once when the actor actually
