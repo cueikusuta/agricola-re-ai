@@ -4364,7 +4364,8 @@ mod verified_band_d_tests {
     /// docs/vocab-design/anytime-free-actions.md §5.3.
     #[test]
     fn d162_definition_matches_bga_spec() {
-        let card = d162_set().definition("D162").expect("D162 implemented");
+        let set = d162_set();
+        let card = set.definition("D162").expect("D162 implemented");
         assert_eq!(card.kind, CardKind::Occupation);
         assert_eq!(card.cost, vec![]);
         assert_eq!(card.points, 0);
