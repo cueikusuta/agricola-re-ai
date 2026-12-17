@@ -2376,6 +2376,7 @@ pub struct Observation {
 enum RoomEventSource<'a> {
     Live,
     Preview,
+    GrainSequenceBeforeHarvest,
     Replay {
         recorded: Option<&'a crate::room_renovation_events::RoomConstructionEvent>,
         expected_after: &'a str,
@@ -3904,6 +3905,13 @@ impl Game {
         self.resume_pending_with_room_event(resolution, RoomEventSource::Preview)
     }
 
+    pub(crate) fn preview_resume_grain_sequence(
+        &mut self,
+        resolution: PendingResolution,
+    ) -> Result<Transition, String> {
+        self.resume_pending_with_room_event(resolution, RoomEventSource::GrainSequenceBeforeHarvest)
+    }
+
     /// Only replay may choose the historical rules for an unannotated A149
     /// event. Live pending input can never supply the replay override.
     pub(crate) fn replay_pending_room_event(
@@ -4185,7 +4193,14 @@ impl Game {
                     {
                         completion.site_manager_baked = true;
                     }
-                    match self.resume_post_work(player, resume, completion) {
+                    match self.resume_post_work(
+                        player,
+                        resume,
+                        completion,
+                        matches!(room_source, RoomEventSource::GrainSequenceBeforeHarvest),
+                        pending.is_stock_protector_offer()
+                            && matches!(&resolution, PendingResolution::Custom { payload } if payload["confirmed"] == true),
+                    ) {
                         Err(err) => {
                             // Restore all state on error
                             *self = state_snapshot;
@@ -4221,6 +4236,8 @@ impl Game {
         player: usize,
         resume: crate::pending::PostWorkResume,
         completion: crate::pending::WorkCompletion,
+        stop_before_harvest: bool,
+        keep_fencing_actor: bool,
     ) -> Result<Transition, String> {
         // The paused space must still be legal at resume time: a stale save (or
         // a tampered one) must not smuggle a space that is no longer revealed /
@@ -4937,6 +4954,44 @@ impl Game {
             self.public.players[player].family,
         )?;
 
+        if stop_before_harvest {
+            if !will_harvest || space != Space::GrainSeeds {
+                return Err("expected the final Grain Seeds worker before harvest".into());
+            }
+            *self = next;
+            return Ok(Transition::Completed);
+        }
+
+        if resume.step != crate::pending::ChainStep::FinishPlacement
+            && !will_harvest
+            && next.pending.is_none()
+        {
+            if let Some(mut offer) = next.stock_protector_offer(player, space, true) {
+                offer.id = next.next_decision_id;
+                next.next_decision_id = offer.id.checked_add(1).ok_or("decision ID overflow")?;
+                return self.commit_second_pause(
+                    next,
+                    &offer,
+                    player,
+                    crate::pending::ChainStep::FinishPlacement,
+                    &completion,
+                );
+            }
+        }
+        if keep_fencing_actor {
+            if will_harvest || next.pending.is_some() {
+                return Err("cannot continue this fencing turn".into());
+            }
+            next.public.active_player = player;
+            next.free_actions_this_turn = 0;
+            next.card_uses_turn.clear();
+            if next.legal_spaces().is_empty() {
+                return Err("there is no legal placement for your remaining person".into());
+            }
+            crate::validation::check_stock_protector_followup(&next, self, resume.space_applied)?;
+            *self = next;
+            return Ok(Transition::Completed);
+        }
         // Feeding/breeding plans from the original action (or generated now)
         let policy = crate::harvest::SimpleHarvestDetails;
         let harvest_plans = if will_harvest {
@@ -5211,10 +5266,7 @@ impl Game {
     ) -> Result<(), String> {
         use crate::field_sow_occ_ops::{settle_field_gains, FieldGainSource};
         self.apply_pending_resolution(pending, resolution)?;
-        self.dispatch_wood_room_build_rewards(
-            pending.player,
-            &previous.public.players[pending.player],
-        )?;
+        self.dispatch_room_build_rewards(pending.player, &previous.public.players[pending.player])?;
         let mut chosen = Vec::new();
         let source = match (&pending.kind, resolution) {
             (
@@ -5438,6 +5490,74 @@ impl Game {
                 )
             }
             (PendingKind::Custom { .. }, PendingResolution::Custom { payload }) => {
+                if pending.is_stock_protector_offer() {
+                    let crate::pending::Continuation::PostWork {
+                        player,
+                        completion,
+                        resume,
+                    } = &pending.continuation
+                    else {
+                        return Err("B094 requires a real fencing work action".into());
+                    };
+                    if *player != pending.player
+                        || completion.action.space != Space::Fencing
+                        || resume.step != crate::pending::ChainStep::FinishPlacement
+                        || self
+                            .stock_protector_offer(*player, Space::Fencing, resume.space_applied)
+                            .is_none()
+                        || payload
+                            .get("confirmed")
+                            .and_then(serde_json::Value::as_bool)
+                            .is_none()
+                    {
+                        return Err("invalid fencing follow-up".into());
+                    }
+                    return Ok(());
+                }
+
+                if let Some((cost, options)) = pending.b166_purchase() {
+                    let choice = payload
+                        .get("option")
+                        .ok_or("choose a cattle destination or decline")?;
+                    if choice.is_null() {
+                        return Ok(());
+                    }
+                    let choice = choice
+                        .as_u64()
+                        .and_then(|i| usize::try_from(i).ok())
+                        .and_then(|i| options.get(i))
+                        .ok_or("invalid cattle destination")?;
+                    let player = &mut self.public.players[pending.player];
+                    let mut settled = player.clone();
+                    settled.supply.pay(Good::Food, cost)?;
+                    if choice.cook == 1 {
+                        let gain = crate::future_delivery_ops::cook_value_for_player(
+                            &settled,
+                            Animal::Cattle,
+                        )
+                        .ok_or("cannot cook the purchased cattle")?;
+                        settled
+                            .supply
+                            .food
+                            .checked_add(gain)
+                            .ok_or("food count overflow")?;
+                    }
+                    crate::engine::place_animals(
+                        &mut settled,
+                        choice,
+                        1,
+                        &self.card_set.definitions,
+                    )?;
+                    if choice.cook == 0 {
+                        crate::card_events::award_animal_acquisition_bonuses(
+                            &self.card_set,
+                            &mut settled,
+                        )?;
+                    }
+                    *player = settled;
+                    return Ok(());
+                }
+
                 // C142 てき屋 (Market Crier): atomic owner yes/no on the
                 // grain+vegetable bundle; other players' grain rides on the
                 // same decision. Declined => nothing at all. The state-hash
@@ -6007,31 +6127,49 @@ impl Game {
                     _ => &[][..],
                 };
                 let mut projected = self.public.players[pending.player].clone();
-                for &site in sites {
-                    if !valid_sites.contains(&site) {
+                if sites.len() >= 2 && projected.played_cards.iter().any(|id| id == "A014") {
+                    if !sites.iter().all(|site| valid_sites.contains(site)) {
                         return Err("chosen room site was not offered by the A149 action".into());
                     }
-                    if wood_sites.contains(&site) {
-                        crate::engine::build_room_with_payment(
+                    crate::engine::build_room_bundle(
+                        &mut projected,
+                        sites,
+                        wood_sites,
+                        *reed_discount_per_room,
+                        Some(&self.card_set),
+                        Some(self.public.round),
+                        false,
+                    )
+                    .map_err(|e| format!("A149 room build failed: {e}"))?;
+                } else {
+                    for &site in sites {
+                        if !valid_sites.contains(&site) {
+                            return Err(
+                                "chosen room site was not offered by the A149 action".into()
+                            );
+                        }
+                        if wood_sites.contains(&site) {
+                            crate::engine::build_room_with_payment(
+                                &mut projected,
+                                site,
+                                *reed_discount_per_room,
+                                Some(&self.card_set),
+                            )?;
+                            continue;
+                        }
+                        if !crate::engine::can_build_room_with_reed_discount(
+                            &projected,
+                            *reed_discount_per_room,
+                        ) {
+                            return Err("room is not affordable during the A149 action".into());
+                        }
+                        crate::engine::build_room_with_reed_discount(
                             &mut projected,
                             site,
                             *reed_discount_per_room,
-                            Some(&self.card_set),
-                        )?;
-                        continue;
+                        )
+                        .map_err(|e| format!("A149 room build failed: {e}"))?;
                     }
-                    if !crate::engine::can_build_room_with_reed_discount(
-                        &projected,
-                        *reed_discount_per_room,
-                    ) {
-                        return Err("room is not affordable during the A149 action".into());
-                    }
-                    crate::engine::build_room_with_reed_discount(
-                        &mut projected,
-                        site,
-                        *reed_discount_per_room,
-                    )
-                    .map_err(|e| format!("A149 room build failed: {e}"))?;
                 }
                 if !sites.is_empty() {
                     crate::card_events::award_pending_room_build_gains(
