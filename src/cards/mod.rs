@@ -1915,7 +1915,7 @@ pub enum CardEffect {
     /// 1 reed for 1 vegetable; in 4+ player games, place the paid reed onto ReedBank.
     AfterReedBankExchangeReedForVegetable,
     /// D098 交渉使節 (Negotiating Envoy): immediately before the final harvest
-    /// (round 14), collect all goods currently on the game board.
+    /// (round 14), collect all building resources still on the game board.
     BeforeFinalHarvestCollectAllBoardGoods,
     /// D101 菓子職人 (Confectioner): after using GrainUtilization, optionally
     /// pay 1 food (placed onto GrainUtilization) to gain 1 bonus point.
@@ -2211,6 +2211,12 @@ pub enum CardEffect {
     BeforeWorkerGainIfAccumulatedWood {
         minimum: u32,
         food: u32,
+    },
+    /// Schedule deliveries when played by a player already in a non-wood house.
+    OnPlayScheduleNonWoodHouse {
+        good: Good,
+        amount: u32,
+        rounds: u8,
     },
 }
 
@@ -2872,6 +2878,7 @@ impl CardEffect {
             }
             // Round-space placement chapter (A019/A044/A047/B020/B045/D043)
             CardEffect::OnPlayPlaceOnRoundSpaces { .. } => "on_play_place_on_round_spaces",
+            CardEffect::OnPlayScheduleNonWoodHouse { .. } => "on_play_schedule_non_wood_house",
             CardEffect::OnPlayPlaceAlternatingPayloads { .. } => {
                 "on_play_place_alternating_payloads"
             }
@@ -4104,6 +4111,7 @@ impl CardSet {
                         #[cfg(test)]
                         CardEffect::PendingProbe { .. } => 1,
                         CardEffect::OnPlayGainPerStored { amount, .. }
+                        | CardEffect::OnPlayScheduleNonWoodHouse { amount, .. }
                         | CardEffect::OnPlayGainIfHouse { amount, .. }
                         | CardEffect::StartRoundGain { amount, .. }
                         | CardEffect::StartRoundGainIfFoodAtLeastRound { amount, .. }

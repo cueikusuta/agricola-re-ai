@@ -455,6 +455,7 @@ fn project_action(obs: &Observation, action: &Action) -> Option<Player> {
         &obs.card_definitions,
         obs.public.players.get(obs.player_id)?,
         &obs.public,
+        Some(action.space),
     )
     .into_owned();
     match (&action.space, &action.detail) {

@@ -57,6 +57,8 @@ pub enum ChainStep {
     AfterWorker,
     AfterCardPlay,
     AfterMinorFromHand,
+    /// All card dispatch has finished; commit the placement and continue the round.
+    FinishPlacement,
 }
 
 /// Which stage of the pre-work interruption chain (`Continuation::BeforeWork`)
@@ -676,6 +678,14 @@ impl PendingDecision {
             });
         }
         self.kind.default_resolution()
+    }
+
+    pub(crate) fn is_b060_fishing_offer(&self) -> bool {
+        matches!(&self.kind, PendingKind::Custom { source_card, payload }
+            if source_card == "B060"
+                && payload.get("type").and_then(serde_json::Value::as_str) == Some("after_worker_optional")
+                && payload.get("action").and_then(serde_json::Value::as_str) == Some("pay_to_schedule_food")
+                && payload.get("space").and_then(serde_json::Value::as_str) == Some("fishing"))
     }
 
     pub(crate) fn is_a149_room_offer(&self) -> bool {
