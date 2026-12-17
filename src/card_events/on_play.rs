@@ -436,7 +436,11 @@ pub(super) fn handle_on_play_gain_animal(
         remaining -= 1;
     }
     if remaining > 0 {
-        let plan = auto_animal_plan(ctx.player, *animal, remaining);
+        let plan = if card_id == "E165" {
+            crate::engine::animal_plan_with_cooked_overflow(ctx.player, *animal, remaining)
+        } else {
+            auto_animal_plan(ctx.player, *animal, remaining)
+        };
         crate::engine::place_animals(ctx.player, &plan, remaining, &ctx.card_set.definitions)
             .map_err(|e| format!("on-play animal placement failed: {e}"))?;
     }

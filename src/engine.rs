@@ -7359,6 +7359,19 @@ fn buy_improvement_on_space(
     grant_animals_after_major_improvement(p, card_defs)
 }
 
+pub(crate) fn animal_plan_with_cooked_overflow(
+    player: &Player,
+    animal: Animal,
+    amount: u32,
+) -> AnimalPlan {
+    let mut plan = crate::card_events::auto_animal_plan(player, animal, amount);
+    // Preserve housed animals; cook only overflow that would be discarded.
+    if plan.discard > 0 && cook_value(player, animal).is_some() {
+        plan.cook = std::mem::take(&mut plan.discard);
+    }
+    plan
+}
+
 pub(crate) fn grant_animals_after_major_improvement(
     player: &mut Player,
     definitions: &[crate::cards::CardDefinition],
@@ -7374,13 +7387,7 @@ pub(crate) fn grant_animals_after_major_improvement(
                 continue;
             };
             let before = player.animal_count(animal);
-            let mut plan = crate::card_events::auto_animal_plan(player, animal, amount);
-            // The newly acquired Fireplace/Hearth is already on the table.
-            // Follow the existing automated livestock delivery policy: keep
-            // animals first; cook overflow where legal before discarding it.
-            if plan.discard > 0 && cook_value(player, animal).is_some() {
-                plan.cook = std::mem::take(&mut plan.discard);
-            }
+            let plan = animal_plan_with_cooked_overflow(player, animal, amount);
             place_animals(player, &plan, amount, definitions)?;
             if player.animal_count(animal) > before {
                 crate::card_events::award_animal_acquisition_bonuses_with_definitions(

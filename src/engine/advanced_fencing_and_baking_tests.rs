@@ -343,3 +343,59 @@ fn e165_uses_the_new_fireplace_for_overflow_without_discarding_the_pet() {
         assert_eq!(player.supply.food, expected_food);
     }
 }
+
+#[test]
+fn e165_play_and_major_purchase_share_the_overflow_rule() {
+    use crate::cards::CardKind;
+    for fire in [false, true] {
+        let set = crate::cards::card_set_for_game(2, true);
+        let mut occupations = vec!["E165".to_owned()];
+        occupations.extend(
+            set.definitions
+                .iter()
+                .filter(|c| c.kind == CardKind::Occupation && c.id != "E165")
+                .map(|c| c.id.clone())
+                .take(13),
+        );
+        let minors: Vec<_> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::MinorImprovement)
+            .map(|c| c.id.clone())
+            .take(14)
+            .collect();
+        let hands = (0..2)
+            .map(|seat| {
+                occupations[seat * 7..(seat + 1) * 7]
+                    .iter()
+                    .chain(&minors[seat * 7..(seat + 1) * 7])
+                    .cloned()
+                    .collect()
+            })
+            .collect();
+        let config = crate::model::Config {
+            players: 2,
+            seed: 2,
+            additional_action_space_enabled: false,
+        };
+        let mut game = Game::with_cards_and_hands_with_start_player(config, set, hands, 0).unwrap();
+        let player = &mut game.public.players[0];
+        player.pet = Some(Animal::Boar);
+        player.supply.food = 3;
+        if fire {
+            player.improvements.push(Improvement::Fireplace2);
+            game.public
+                .improvement_market
+                .retain(|&item| item != Improvement::Fireplace2);
+        }
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "E165".into(),
+            },
+        })
+        .unwrap();
+        assert_eq!(game.public.players[0].animal_count(Animal::Boar), 1);
+        assert_eq!(game.public.players[0].supply.food, if fire { 5 } else { 3 });
+    }
+}
