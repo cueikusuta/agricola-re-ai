@@ -1,5 +1,13 @@
-# PR #854（D帯9枚の仕様確定・実装・保留）独立検証記録
+# PR #854（D帯9枚）の独立検証記録
 
+現在の状態（2026-12-18時点）:
+
+- 検証対象のPR #854 はマージされずにクローズ済みです。
+- 実装4枚（D042教育手当、D055新しい市場、D089厩番、D123改築準備）は main に入っています。
+- 保留5枚（D020折り返し鋤、D023開拓者の魂、D027再教育、D051アーチ道、D127稼ぎ頭）は未着手で、保留の結論は現在の状態と一致しています。
+- この記録は、D089厩番の任意と強制を取り違えた誤り（2007年旧版テキストの混入）と、D027再教育の未裏付けの注記を、将来の実装で同じ誤りを繰り返さないために残すものです。
+
+---
 - **検証日**: 2026-12-08
 - **検証対象**: PR [#854](https://github.com/cueikusuta/agricola-re-ai/pull/854)（ブランチ `arena/e383416a-agricola-re-ai` → `main`、2026-12-08 着手時点で **OPEN・未マージ**）
 - **正本基準**: 『アグリコラ リバイズド（Agricola: Revised Edition, 2016）』Lookout Games 公式ルール／Appendix／Consul Dirigens ルール、および BGA カード情報 Wiki（`agricola.cloudfree.jp`）・Agricola Revised Edition Unofficial Compendium v4.1 の相互照合
