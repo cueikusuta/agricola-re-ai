@@ -2,21 +2,21 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 463,
-    "default_registry_cards": 451,
-    "code_definitions": 469,
+    "code_cards": 465,
+    "default_registry_cards": 453,
+    "code_definitions": 471,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 432,
+    "cards_with_findings": 434,
     "cards_with_hard_findings": 18,
-    "cards_with_informational_findings_only": 413,
+    "cards_with_informational_findings_only": 415,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 9,
       "cost-modelled-as-requirement": 2,
       "duplicate-id-across-builders": 4,
-      "effect-hook-differs-from-spec": 151,
+      "effect-hook-differs-from-spec": 152,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 1,
       "kind-differs-from-audit-ledger": 1,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 12,
       "player-count-variants": 1,
       "points-differ-from-spec": 5,
-      "preliminary-says-unimplemented": 411,
+      "preliminary-says-unimplemented": 413,
       "spec-cost-not-comparable": 5
     },
     "hard_finding_counts": {
@@ -382,6 +382,7 @@
       "D154",
       "D157",
       "D160",
+      "D162",
       "D164",
       "D165",
       "D166",
@@ -445,6 +446,7 @@
       "E122",
       "E135",
       "E137",
+      "E138",
       "E139",
       "E144",
       "E145",
@@ -22934,6 +22936,65 @@
       }
     },
     {
+      "card_id": "D162",
+      "name_ja": "レンガ焼き",
+      "name_en": "Clay Firer",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "on_play",
+        "other",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "on_play",
+        "passive"
+      ],
+      "players_code": [
+        4
+      ],
+      "players_spec": [
+        4
+      ],
+      "requirements": [
+        "MinimumPlayers"
+      ],
+      "registered_pools": [
+        "verified_band_d_three_plus_player_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_d_three_plus_player_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_d.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "D164",
       "name_ja": "ペット育成人",
       "name_en": "Pet Grower",
@@ -26693,6 +26754,54 @@
       ],
       "hooks_spec": [
         "after_worker_space"
+      ],
+      "players_code": null,
+      "players_spec": null,
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_e_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_e_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_e.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "E138",
+      "name_ja": "家畜の専門家",
+      "name_en": "Livestock Expert",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "on_play"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "on_play"
       ],
       "players_code": null,
       "players_spec": null,
