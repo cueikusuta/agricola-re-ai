@@ -801,7 +801,9 @@ pub(super) fn effect_condition_holds(
         }
         CardEffect::CardEmptyTrigger { .. } => trigger.site == EventKind::WorkerPlaced,
         CardEffect::CardThresholdTrigger { .. } => trigger.site == EventKind::WorkerPlaced,
-        CardEffect::EndGameScoreFromCard { .. } => true,
+        // A score rule never fires in the runtime effect scan. In particular,
+        // E038's Fishing counter is the only effect that fires on that action.
+        CardEffect::EndGameScoreFromCard { .. } => false,
         CardEffect::OnPlayOccupationGainAllFromCard { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::StartRoundGainFromCard { condition, .. } => {
             trigger.site == EventKind::RoundStart
