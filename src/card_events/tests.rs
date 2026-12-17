@@ -4296,6 +4296,58 @@ fn b061_harvest_field_gain_does_not_fire_on_after_worker() {
 // Reproduction test for PR #326 P0: A106 HarvestFieldGain should NOT fire on
 // dispatch_after_worker.
 #[test]
+fn a106_counters_include_last_card_field_crops_in_all_harvest_routes() {
+    use crate::card_field::{
+        register_card_field, resow_card_field_free, CardFieldCrop, CardFieldSpec,
+    };
+
+    let set = CardSet {
+        definitions: crate::cards::verified_band_a_cards(),
+    };
+    for (grain, vegetable, expected) in [(1, 1, 3), (2, 1, 1), (1, 2, 2), (2, 2, 0)] {
+        let mut c = Ctx::new();
+        let p = &mut c.players[0];
+        p.played_cards.push("A106".into());
+        p.supply.grain = 4;
+        p.supply.vegetable = 4;
+        for (id, crop, remaining) in [
+            ("grain-field", CardFieldCrop::Grain, grain),
+            ("vegetable-field", CardFieldCrop::Vegetable, vegetable),
+        ] {
+            register_card_field(p, CardFieldSpec::standard(id)).unwrap();
+            resow_card_field_free(p, id, 0, crop).unwrap();
+            p.card_fields.last_mut().unwrap().slots[0]
+                .as_mut()
+                .unwrap()
+                .remaining = remaining;
+        }
+        let mut legacy = p.clone();
+        let mut card_helper = p.clone();
+        dispatch_harvest_field(
+            &set,
+            0,
+            &mut c.cards,
+            &mut c.players,
+            &mut vec![],
+            &mut BTreeMap::new(),
+            4,
+            &BTreeSet::new(),
+            &BTreeMap::new(),
+            &mut c.budget,
+            &mut c.uses,
+            &c.limits,
+            &mut None,
+        )
+        .unwrap();
+        super::legacy::harvest_field_rewards_legacy(&set, &mut legacy).unwrap();
+        crate::cards::harvest_field_rewards(&set, &mut card_helper).unwrap();
+        assert_eq!(c.players[0].supply.food, expected);
+        assert_eq!(legacy.supply.food, expected);
+        assert_eq!(card_helper.supply.food, expected);
+    }
+}
+
+#[test]
 fn a106_harvest_field_gain_does_not_fire_on_after_worker() {
     let set = CardSet {
         definitions: crate::cards::verified_band_a_cards(),
