@@ -357,6 +357,18 @@ pub enum CardEffect {
         space: Space,
         rounds: u32,
     },
+    /// D092 児童相談員 (Child Ombudsman): from `min_round` onward, after any
+    /// own worker action, if the owner has an empty room and fewer than 5
+    /// family members, may grow family at the cost of `bonus_point_delta`
+    /// bonus points (-2).
+    AfterWorkerOptionalFamilyGrowthForPenalty {
+        min_round: u8,
+        bonus_point_delta: i32,
+    },
+    /// E144 セールスマン (Wares Salesman): whenever any player plays/builds a
+    /// card or improvement that converts a building resource (Wood/Clay/Reed/
+    /// Stone) to food, the owner receives 1 of that building resource and 1 Reed.
+    OnAnyPlayerBuildingResourceConverterPlayed,
     /// A168 動物訓練士 (Animal Trainer): after using `space` (Lessons),
     /// optionally buy 1 sheep/boar/cattle for `sheep_food`/`boar_food`/`cattle_food` food.
     AfterWorkerOptionalBuyAnimalFromTable {
@@ -2558,6 +2570,12 @@ impl CardEffect {
             CardEffect::OnPlayExchange { .. } => "on_play_exchange",
             CardEffect::OnPlayGainOrExchangeAnimal { .. } => "on_play_gain_or_exchange_animal",
             CardEffect::AfterImprovementPlayedGain { .. } => "after_improvement_played_gain",
+            CardEffect::AfterWorkerOptionalFamilyGrowthForPenalty { .. } => {
+                "after_worker_optional_family_growth_for_penalty"
+            }
+            CardEffect::OnAnyPlayerBuildingResourceConverterPlayed => {
+                "on_any_player_building_resource_converter_played"
+            }
             CardEffect::AfterPlacementGainIfImprovementsEqualOccupations { .. } => {
                 "after_placement_gain_if_improvements_equal_occupations"
             }
@@ -3817,7 +3835,9 @@ impl CardSet {
                         | CardEffect::AfterWorkerGainAnimalIfHomeEmpty { .. }
                         | CardEffect::AfterWorkerGainIfStockAtMost { .. }
                         | CardEffect::AfterWorkerGainPerMarketAnimal { .. }
-                        | CardEffect::AfterWorkerGainPerBakingImprovement { .. } => 1,
+                        | CardEffect::AfterWorkerGainPerBakingImprovement { .. }
+                        | CardEffect::AfterWorkerOptionalFamilyGrowthForPenalty { .. }
+                        | CardEffect::OnAnyPlayerBuildingResourceConverterPlayed => 1,
                         CardEffect::AfterWorkerGainByOtherAccumulation { tiers } => tiers
                             .iter()
                             .map(|tier| tier.reward_amount)
