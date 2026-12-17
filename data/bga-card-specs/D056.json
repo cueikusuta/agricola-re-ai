@@ -88,7 +88,7 @@
     ],
     "checked_by": "AI source comparison (printed text + BGA)",
     "checked_on": "2026-12-09",
-    "implementation_status": "not_started",
-    "notes": "Printed text (JA/EN) confirms the scope: any cooking improvement that turns a sheep or wild boar into food (fireplace, cooking hearth, and improvements with the same conversion text) grants 1 additional food per conversion event; conversions of other animals and card effects that merely discard animals do not. effects was null. post_play corrected to played_area (Issue #715). Vocabulary: trigger after_cooking_conversion, new predicate converted_animal_in(animals), gain_resource(food, 1). The JA wiki commentary (sheep -> 3 food with a fireplace) corroborates the +1 food on BGA."
+    "implementation_status": "tested",
+    "notes": "Printed text (JA/EN) confirms the scope: any cooking improvement that turns a sheep or wild boar into food (fireplace, cooking hearth, and improvements with the same conversion text) grants 1 additional food per conversion event; conversions of other animals and card effects that merely discard animals do not. effects was null. post_play corrected to played_area (Issue #715). Vocabulary: trigger after_cooking_conversion, new predicate converted_animal_in(animals), gain_resource(food, 1). The JA wiki commentary (sheep -> 3 food with a fireplace) corroborates the +1 food on BGA. Implemented on the engine cooking-conversion routes (FreeAction::CookAnimal, place_animals cook plans, harvest feeding feed_animals) via d_round_and_cooking_ops; the feeding bonus joins the conversion yield before the owed split, so the extra food can also cover meals. Behaviour pinned by tests/d056_slaughterhouse.rs."
   }
 }
