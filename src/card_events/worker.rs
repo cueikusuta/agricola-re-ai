@@ -259,6 +259,35 @@ pub(super) fn handle_after_worker_optional_bundle_gain(
     Ok(EffectResult::Pending(decision))
 }
 
+/// D092 児童相談員 (Child Ombudsman): from `min_round` onward, after any own
+/// worker action, if the owner has an empty room and fewer than 5 family
+/// members, offers optional family growth at the cost of `bonus_point_delta`
+/// bonus points (-2).
+pub(super) fn handle_after_worker_optional_family_growth_for_penalty(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    min_round: u8,
+    bonus_point_delta: i32,
+) -> Result<EffectResult, String> {
+    if ctx.round < min_round {
+        return Ok(EffectResult::Resolved);
+    }
+    if ctx.player.family >= 5 || usize::from(ctx.player.family) >= ctx.player.rooms() {
+        return Ok(EffectResult::Resolved);
+    }
+    let context = serde_json::json!({
+        "card": card_id,
+        "type": "optional_family_growth_penalty",
+        "bonus_point_delta": bonus_point_delta,
+    });
+    let kind = crate::pending::PendingKind::Custom {
+        source_card: card_id.to_string(),
+        payload: context.clone(),
+    };
+    let decision = PendingDecision::new(0, ctx.card_owner, kind, String::new(), context);
+    Ok(EffectResult::Pending(decision))
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn handle_after_worker_optional_buy_animal_from_table(
     ctx: &mut DispatchContext<'_>,
