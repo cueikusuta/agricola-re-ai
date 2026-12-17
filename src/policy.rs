@@ -1317,7 +1317,8 @@ fn card_priority(
                                 // New variants for market followup cards (PR #393)
                                 // New variants for after_worker_space simple gain cards (B017, B047, B051, B060, B063)
                                 CardEffect::AfterWorkerSpendPlowField { .. } => horizon * 4, // plowing is valuable
-                                CardEffect::AfterWorkerOptionalBuyAnimalFromTable { .. } => {
+                                CardEffect::AfterWorkerOptionalBuySpecificAnimal { .. }
+                                | CardEffect::AfterWorkerOptionalBuyAnimalFromTable { .. } => {
                                     horizon * 3
                                 }
                                 CardEffect::AfterAnimalMarketOptionalBuySameAnimal { .. } => {
