@@ -589,6 +589,34 @@ pub(crate) fn knapper_income(
         .unwrap_or_default()
 }
 
+pub(crate) fn outrider_income(
+    defs: &[crate::cards::CardDefinition],
+    player: &Player,
+    public: &PublicState,
+    space: Space,
+) -> u32 {
+    if public
+        .revealed
+        .last()
+        .is_none_or(|card| Space::from(*card) != space)
+        || !player.played_cards.iter().any(|id| id == "C160")
+    {
+        return 0;
+    }
+    defs.iter()
+        .find(|card| card.id == "C160")
+        .and_then(|card| {
+            card.effects.iter().find_map(|effect| match effect {
+                crate::cards::CardEffect::BeforeWorkerGainIfMostRecentRoundCard {
+                    good: Good::Grain,
+                    amount,
+                } => Some(*amount),
+                _ => None,
+            })
+        })
+        .unwrap_or_default()
+}
+
 pub(crate) fn placement_payer<'a>(
     defs: &[crate::cards::CardDefinition],
     p: &'a Player,
@@ -597,17 +625,20 @@ pub(crate) fn placement_payer<'a>(
 ) -> std::borrow::Cow<'a, Player> {
     let food = campaigner_income(defs, p, public);
     let stone = space.map_or(0, |space| knapper_income(defs, p, public, space));
-    if food == 0 && stone == 0 {
+    let grain = space.map_or(0, |space| outrider_income(defs, p, public, space));
+    if food == 0 && stone == 0 && grain == 0 {
         return std::borrow::Cow::Borrowed(p);
     }
     match (
         p.supply.food.checked_add(food),
         p.supply.stone.checked_add(stone),
+        p.supply.grain.checked_add(grain),
     ) {
-        (Some(food), Some(stone)) => {
+        (Some(food), Some(stone), Some(grain)) => {
             let mut credited = p.clone();
             credited.supply.food = food;
             credited.supply.stone = stone;
+            credited.supply.grain = grain;
             std::borrow::Cow::Owned(credited)
         }
         _ => std::borrow::Cow::Borrowed(p),
@@ -1885,11 +1916,21 @@ impl Game {
             .count();
         let play_context =
             crate::cards::CardPlayContext::for_seat(&self.public, self.public.active_player);
-        let can_minor = own_cards.iter().any(|c| {
-            c.kind == crate::cards::CardKind::MinorImprovement
-                && crate::cards::can_play_in_context(&self.card_set, c, me, play_context, 0)
-                && self.engine_card_prereqs_met(c, self.public.active_player)
-        });
+        let minor_affordable = |payer: &Player| {
+            own_cards.iter().any(|c| {
+                c.kind == crate::cards::CardKind::MinorImprovement
+                    && crate::cards::can_play_in_context(&self.card_set, c, payer, play_context, 0)
+                    && self.engine_card_prereqs_met(c, self.public.active_player)
+            })
+        };
+        let round_space_payer = |space| {
+            placement_payer(
+                &self.card_set.definitions,
+                &self.public.players[self.public.active_player],
+                &self.public,
+                Some(space),
+            )
+        };
         // Check for A025 (Bassinet) and A026 (Sleeping Corner) passive effects.
         let has_bassinet = self.player_has_passive(
             self.public.active_player,
@@ -1984,16 +2025,18 @@ impl Game {
                 Space::FarmExpansion => can_build(me),
                 Space::Fencing => can_fence(me),
                 Space::GrainUtilization => {
-                    can_sow(me)
-                        || can_bake(me)
+                    let payer = round_space_payer(s);
+                    can_sow(&payer)
+                        || can_bake(&payer)
                         || self.can_unlock_bake_before_work(self.public.active_player)
                 }
                 Space::MajorImprovement => {
+                    let payer = round_space_payer(s);
                     can_buy(
                         &self.card_set.definitions,
-                        me,
+                        &payer,
                         &self.public.improvement_market,
-                    ) || can_minor
+                    ) || minor_affordable(&payer)
                 }
                 Space::Lessons => own_cards.iter().any(|c| {
                     c.kind == crate::cards::CardKind::Occupation
@@ -2039,7 +2082,7 @@ impl Game {
                             self.public.round,
                         )
                 }
-                Space::Cultivation => available_field(me) || can_sow(me),
+                Space::Cultivation => available_field(me) || can_sow(&round_space_payer(s)),
                 Space::HouseRedevelopment | Space::FarmRedevelopment => {
                     let payer = placement_payer(
                         &self.card_set.definitions,
@@ -2559,6 +2602,12 @@ impl Game {
             .count();
         let hand = &self.cards.hands[active];
         let play_context = crate::cards::CardPlayContext::for_seat(&self.public, active);
+        let grown = matches!(
+            space,
+            Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth
+        )
+        .then(|| me.clone())
+        .and_then(|mut p| grow(&mut p, true, self.public.round).ok().map(|()| p));
         let playable = |kind: CardKind, fee: u32| -> Vec<String> {
             hand.iter()
                 .filter(|id| {
@@ -2567,7 +2616,16 @@ impl Game {
                             && crate::cards::can_play_in_context(
                                 &self.card_set,
                                 card,
-                                me,
+                                if card.effects.iter().any(|effect| {
+                                    matches!(
+                                        effect,
+                                        crate::cards::CardEffect::PlayCostPerFamilyMember { .. }
+                                    )
+                                }) {
+                                    grown.as_ref().unwrap_or(me)
+                                } else {
+                                    me
+                                },
                                 play_context,
                                 fee,
                             )

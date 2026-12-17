@@ -92,7 +92,8 @@ pub(super) fn resolve_effect(
         CardEffect::PendingProbe { options } => {
             handle_pending_probe(ctx, player, card_id, options.clone(), trigger_data)?
         }
-        CardEffect::AdditionalPlayCostInRounds { .. } => EffectResult::Resolved,
+        CardEffect::AdditionalPlayCostInRounds { .. }
+        | CardEffect::PlayCostPerFamilyMember { .. } => EffectResult::Resolved,
         CardEffect::OnPlayPlowUpTo { maximum, sites } => {
             let sites = sites
                 .as_deref()
@@ -255,6 +256,20 @@ pub(super) fn resolve_effect(
             *pay_amount,
             animal,
         )?,
+        CardEffect::Passive {
+            rule: crate::cards::PassiveRule::SpecialFoodFirstAccumulationLivestock,
+        } => {
+            let points = special_food_points(ctx, card_id, trigger_data);
+            if points > 0 {
+                ctx.player.bonus_points = ctx
+                    .player
+                    .bonus_points
+                    .checked_add(i32::try_from(points).map_err(|_| "bonus points overflow")?)
+                    .ok_or("bonus points overflow")?;
+                ctx.card_uses_game.insert(card_id.to_owned(), 1);
+            }
+            EffectResult::Resolved
+        }
         CardEffect::Passive { rule } => handle_passive(ctx, player, card_id, rule)?,
         CardEffect::OnPlayGainEachWithAtLeast {
             goods,

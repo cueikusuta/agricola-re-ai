@@ -29,6 +29,17 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
     vec![
         CardDefinition {
             use_limit: None,
+            id: "B036".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 4,
+            effects: vec![CardEffect::PlayCostPerFamilyMember {
+                goods: vec![(Good::Clay, 1), (Good::Food, 1)],
+            }],
+            post_play: PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
             id: "B164".to_owned(),
             kind: CardKind::Occupation,
             cost: vec![],
@@ -1448,8 +1459,7 @@ pub fn verified_b_afterworker_simple_cards() -> Vec<CardDefinition> {
         },
         // B034 特別な餌 (Special Food): free minor improvement, 0 VP, prerequisite: no livestock.
         // First time all livestock gained from an accumulation space are accommodated on the farm,
-        // gain bonus points equal to the number of animals (modeled in
-        // `anytime_free_action_ops::SpecialFoodState`).
+        // gain bonus points equal to the number taken on that action.
         CardDefinition {
             use_limit: None,
             id: "B034".to_owned(),
