@@ -454,13 +454,13 @@ pub(super) fn resolve_effect(
                     source_card: card_id.to_owned(),
                     payload: payload.clone(),
                 };
-                EffectResult::Pending(PendingDecision::new(
+                EffectResult::Pending(Box::new(PendingDecision::new(
                     0,
                     ctx.card_owner,
                     kind,
                     String::new(),
                     payload,
-                ))
+                )))
             }
         }
         CardEffect::AfterWorkerOptionalBuyAnimalFromTable {

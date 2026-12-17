@@ -288,7 +288,7 @@ pub(super) fn handle_after_worker_optional_family_growth_for_penalty(
         payload: context.clone(),
     };
     let decision = PendingDecision::new(0, ctx.card_owner, kind, String::new(), context);
-    Ok(EffectResult::Pending(decision))
+    Ok(EffectResult::Pending(Box::new(decision)))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1112,7 +1112,7 @@ pub(super) fn handle_after_worker_optional_multi_exchange(
             String::new(),
             serde_json::json!({}),
         );
-        return Ok(EffectResult::Pending(decision));
+        return Ok(EffectResult::Pending(Box::new(decision)));
     }
     Ok(EffectResult::Resolved)
 }
@@ -1149,7 +1149,7 @@ pub(super) fn handle_after_worker_optional_pay_for_food_per_person_and_good(
             String::new(),
             serde_json::json!({}),
         );
-        return Ok(EffectResult::Pending(decision));
+        return Ok(EffectResult::Pending(Box::new(decision)));
     }
     Ok(EffectResult::Resolved)
 }
@@ -1975,7 +1975,7 @@ pub(super) fn handle_after_worker_accumulation_at_most_grant_improvement_action(
         String::new(),
         serde_json::json!({ "card": "A095", "space": space, "max_food": max_food }),
     );
-    Ok(EffectResult::Pending(decision))
+    Ok(EffectResult::Pending(Box::new(decision)))
 }
 
 // A050 (others half): each time ANY player uses the specified space,
