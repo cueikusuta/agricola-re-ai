@@ -2994,7 +2994,7 @@ mod verified_b_afterworker_simple_tests {
         use crate::model::{Config, Game};
 
         let mut set = verified_basic_card_set(2).expect("verified 2-player set");
-        let b033 = verified_band_b_cards()
+        let b033 = verified_b_afterworker_simple_cards()
             .into_iter()
             .find(|c| c.id == "B033")
             .expect("B033 must be registered in band B");
@@ -3048,7 +3048,7 @@ mod verified_b_afterworker_simple_tests {
 
     #[test]
     fn b033_definition_matches_spec() {
-        let b033 = verified_band_b_cards()
+        let b033 = verified_b_afterworker_simple_cards()
             .into_iter()
             .find(|c| c.id == "B033")
             .expect("B033 must be registered in band B");
