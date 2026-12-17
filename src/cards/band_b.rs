@@ -1413,6 +1413,25 @@ pub fn verified_b_afterworker_simple_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B163 牧師 (Pastor): on play, if you are the only player with exactly
+        // 2 rooms, gain 3 wood, 2 clay, 1 reed, and 1 stone.
+        CardDefinition {
+            use_limit: None,
+            id: "B163".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayGainIfOnlyOwnerWithRooms {
+                rooms: 2,
+                gains: vec![
+                    (Good::Wood, 3),
+                    (Good::Clay, 2),
+                    (Good::Reed, 1),
+                    (Good::Stone, 1),
+                ],
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
@@ -2919,7 +2938,7 @@ mod verified_b_afterworker_simple_tests {
     fn afterworker_simple_cards_absent_from_two_player_preset() {
         let preset = verified_basic_card_set(2).unwrap();
         for id in [
-            "B017", "B047", "B051", "B060", "B063", "B067", "B075", "B133",
+            "B017", "B047", "B051", "B060", "B063", "B067", "B075", "B133", "B163",
         ] {
             assert!(
                 preset.definition(id).is_none(),
@@ -3456,5 +3475,83 @@ mod verified_b_afterworker_simple_tests {
             wood_before - 1
         );
         assert_eq!(game.public.players[0].supply.get(Good::Food), food_before);
+    }
+
+    #[test]
+    fn b163_pastor_grants_resources_only_when_sole_two_room_player() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game, Tile};
+        let mut set = verified_basic_card_set(2).unwrap();
+        let b163 = verified_b_afterworker_simple_cards()
+            .into_iter()
+            .find(|c| c.id == "B163")
+            .unwrap();
+        let replace_idx = set
+            .definitions
+            .iter()
+            .position(|c| c.kind == CardKind::Occupation)
+            .unwrap();
+        set.definitions[replace_idx] = b163;
+        let minors: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::MinorImprovement)
+            .map(|c| c.id.clone())
+            .collect();
+        let occs: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation && c.id != "B163")
+            .map(|c| c.id.clone())
+            .collect();
+        let mut p0_hand = Vec::new();
+        p0_hand.extend(minors.iter().take(7).cloned());
+        p0_hand.push("B163".to_owned());
+        p0_hand.extend(occs.iter().take(6).cloned());
+        let mut p1_hand = Vec::new();
+        p1_hand.extend(minors.iter().skip(7).take(7).cloned());
+        p1_hand.extend(occs.iter().skip(6).take(7).cloned());
+
+        // Case 1: opponent has 3 rooms, owner has 2 rooms -> triggers
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config::default(),
+            set.clone(),
+            vec![p0_hand.clone(), p1_hand.clone()],
+            0,
+        )
+        .unwrap();
+        game.public.players[1].farm[1].tile = Tile::Room;
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "B163".into(),
+            },
+        })
+        .expect("playing B163 succeeds");
+        assert_eq!(game.public.players[0].supply.get(Good::Wood), 3);
+        assert_eq!(game.public.players[0].supply.get(Good::Clay), 2);
+        assert_eq!(game.public.players[0].supply.get(Good::Reed), 1);
+        assert_eq!(game.public.players[0].supply.get(Good::Stone), 1);
+
+        // Case 2: both players have 2 rooms -> does not trigger
+        let mut game2 = Game::with_cards_and_hands_with_start_player(
+            Config::default(),
+            set,
+            vec![p0_hand, p1_hand],
+            0,
+        )
+        .unwrap();
+        game2
+            .apply(Action {
+                space: Space::Lessons,
+                detail: Detail::PlayOccupation {
+                    card_id: "B163".into(),
+                },
+            })
+            .expect("playing B163 succeeds without bonus");
+        assert_eq!(game2.public.players[0].supply.get(Good::Wood), 0);
+        assert_eq!(game2.public.players[0].supply.get(Good::Clay), 0);
+        assert_eq!(game2.public.players[0].supply.get(Good::Reed), 0);
+        assert_eq!(game2.public.players[0].supply.get(Good::Stone), 0);
     }
 }
