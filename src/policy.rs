@@ -2240,9 +2240,32 @@ pub(crate) fn apply_policy_action(
                     *game = next;
                     return Ok(());
                 };
-                let answer = decision
-                    .headless_default_resolution()
-                    .ok_or("policy action needs a player decision")?;
+                let answer = match &decision.kind {
+                    PendingKind::ChooseTriggerOrder { triggers, .. }
+                        if decision.player == actor =>
+                    {
+                        PendingResolution::ChooseTriggerOrder {
+                            chosen_order: (0..triggers.len()).collect(),
+                        }
+                    }
+                    PendingKind::ChooseGain { options, .. } if decision.player == actor => {
+                        let chosen = options
+                            .first()
+                            .cloned()
+                            .ok_or("policy action needs a player decision")?;
+                        PendingResolution::ChooseGain { chosen }
+                    }
+                    PendingKind::ChoosePayment { options, .. } if decision.player == actor => {
+                        let chosen = options
+                            .first()
+                            .cloned()
+                            .ok_or("policy action needs a player decision")?;
+                        PendingResolution::ChoosePayment { chosen }
+                    }
+                    _ => decision
+                        .headless_default_resolution()
+                        .ok_or("policy action needs a player decision")?,
+                };
                 step = next.resolve_pending_and_resume(answer)?;
             }
             return Err("policy action did not converge".into());

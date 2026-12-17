@@ -3748,7 +3748,13 @@ impl Game {
             }
             let player = &p.players[*player_idx];
             for (card_id, resource_map) in card_map {
-                if !player.played_cards.contains(card_id) {
+                // `CardEmptyTrigger` keeps its one-shot fired latch as a
+                // `<card_id>_empty_fired` bookkeeping key next to the card's
+                // counters; accept it when the base card is played.
+                let empty_trigger_latch = card_id
+                    .strip_suffix("_empty_fired")
+                    .is_some_and(|base| player.played_cards.iter().any(|id| id == base));
+                if !player.played_cards.contains(card_id) && !empty_trigger_latch {
                     return Err(format!(
                         "card_accumulations: player {player_idx} has accumulation on unplayed card {card_id}"
                     ));
