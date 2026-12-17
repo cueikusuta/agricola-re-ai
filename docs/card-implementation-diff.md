@@ -18,13 +18,13 @@ python3 scripts/card_impl_diff.py \
 |---|---:|
 | 台帳の行数 | 840 |
 | 一次台帳の行数 | 840 |
-| `src/cards/*.rs` が定義するカードID | 462 |
-| 同・定義の総数（人数別バリアントを含む） | 468 |
-| 既定レジストリに登録されたID | 450 |
+| `src/cards/*.rs` が定義するカードID | 463 |
+| 同・定義の総数（人数別バリアントを含む） | 469 |
+| 既定レジストリに登録されたID | 451 |
 | 一次台帳が「実装済み」と主張するID | 52 |
-| 差分が1件以上あるカード | 431 |
+| 差分が1件以上あるカード | 432 |
 | うち**重い差分**（下記3節） | 18 |
-| 情報提供の差分だけのカード | 412 |
+| 情報提供の差分だけのカード | 413 |
 | パーサ限界だけのカード（効果を判定していない） | 1 |
 
 定義数はコードにある `CardDefinition` を数える。**配布可能でも公式照合済みでもない。**
@@ -35,7 +35,7 @@ JSONの `implemented` は対局向けの既定レジストリへの接続を示�
 
 - コードにあり台帳に無いID: 0 件
 - 一次台帳が実装済みと主張してコードに無いID: 0 件
-- コードにあるが一次台帳が未実装と主張するID: 410 件
+- コードにあるが一次台帳が未実装と主張するID: 411 件
 - `build_default_registry()` に未接続のID: A036, B149, C016, C035, C117, C132, D009, D036, E016, E033, E036, E096
 - うち旧A/B固定回帰用のみ: （なし）
 
@@ -76,7 +76,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | `not-in-default-registry` | 情報提供 | 12 |
 | `player-count-variants` | 情報提供 | 1 |
 | `points-differ-from-spec` | **重い** | 5 |
-| `preliminary-says-unimplemented` | 情報提供 | 410 |
+| `preliminary-says-unimplemented` | 情報提供 | 411 |
 | `spec-cost-not-comparable` | 情報提供 | 5 |
 
 ### 3.1 重い差分の全件
@@ -534,6 +534,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | E052 | 小部屋 | Cubbyhole | minor_improvement/minor_improvement/minor_improvement | 0/reed1 wood1 | 0/1 | other/after_room_construction | 未記録/未記録 | resolved | counter_cards.rs; pool=verified_band_e_counter_cards | `effect-hook-differs-from-spec`, `cost-differs-from-spec`, `points-differ-from-spec` |
 | E055 | 石の堰 | Stone Weir | minor_improvement/minor_improvement/minor_improvement | stone1/stone1 | 1/1 | after_worker_space, prerequisite/after_worker_space | 未記録/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented` |
 | E056 | ローマ土器 | Roman Pot | minor_improvement/minor_improvement/minor_improvement | 0/clay1 | 0/1 | on_play, round_start/on_play, round_start | 未記録/未記録 | resolved | counter_cards.rs; pool=verified_band_e_counter_cards | `cost-differs-from-spec`, `points-differ-from-spec` |
+| E057 | チーズフォンデュ | Cheese Fondue | minor_improvement/minor_improvement/minor_improvement | clay1/clay1 | 1/1 | after_bake_bread/after_bake_bread | 未記録/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented` |
 | E059 | 刃付き櫛 | Comb and Cutter | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 0/0 | after_worker_space/after_worker_space | 未記録/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented` |
 | E061 | 揚げ床 | Raised Bed | minor_improvement/minor_improvement/minor_improvement | clay2 stone2/clay2 stone2 | 1/1 | harvest_start, prerequisite/harvest_start | 未記録/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented` |
 | E065 | お布施袋 | Almsbag | minor_improvement/minor_improvement/minor_improvement | 0/0 | 0/0 | on_play, prerequisite/on_play | 未記録/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented` |
