@@ -4,7 +4,7 @@ use super::{
     CardRequirement, CountKind, HarvestFieldRule, PostPlayDestination, RenovateCost,
     ScoreBonusRule,
 };
-use crate::model::{Animal, Good, Space};
+use crate::model::{Animal, Good, House, Space};
 
 /// B-deck band cards with typed effects (BGA Agricola card wiki;
 /// B122 p=3135, B142 p=3207, B144 p=3113). Kept out of the A/B two-player
@@ -27,6 +27,78 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        CardDefinition {
+            use_limit: None,
+            id: "B094".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::StockProtectorFencing { wood: 2 }],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "B111".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterRoomBuildPerRoomFoodPoints {
+                house: House::Clay,
+                food: 2,
+                points: 1,
+            }],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "B166".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite { rule: CardRequirement::MinimumPlayers(4) },
+                CardEffect::AfterWorkerOptionalBuySpecificAnimal {
+                    space: Space::GrainSeeds,
+                    animal: Animal::Cattle,
+                    food_cost: 1,
+                },
+            ],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "B036".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 4,
+            effects: vec![CardEffect::PlayCostPerFamilyMember {
+                goods: vec![(Good::Clay, 1), (Good::Food, 1)],
+            }],
+            post_play: PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "B164".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::OnPlayPlaceOnRoundSpaces {
+                    targets: crate::cards::RoundSpaceTargets::Offsets(vec![2, 5, 8, 10]),
+                    payloads: vec![crate::model::RoundSpacePayload::Animal {
+                        animal: Animal::Sheep,
+                        amount: 1,
+                    }],
+                    action: None,
+                    from_supply: false,
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: PostPlayDestination::PlayedArea,
+        },
         // B158 森林地区管理 (District Manager), 4+: the owner has to
         // use both Forest and Grove during this same work phase.
         CardDefinition {
@@ -46,6 +118,25 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B104 夢羊病者 (Sheep Walker): only sheep already on the farm
+        // may be traded. A boar must have a legal place after payment.
+        CardDefinition {
+            use_limit: None,
+            id: "B104".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::Anytime(super::AnytimeSpec {
+                allowed_windows: vec![super::AnytimeWindowKind::OwnTurnBeforeWork],
+                frequency: super::AnytimeFrequency::Unlimited,
+                commit_boundary: super::CommitBoundary::ReversibleUntilBarrier,
+                triggers_downstream: false,
+                action: super::AnytimeActionKind::ExchangeFarmAnimal(
+                    crate::action_timing_ops::FarmAnimalExchangeRule::b104_sheep_exchange(),
+                ),
+            })],
+            post_play: PostPlayDestination::PlayedArea,
         },
         // B080 硬磁器 (Hard Porcelain): pay one clay to play. On the
         // owner's turn each exchange is a separate, repeatable free action.
@@ -876,9 +967,7 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
         // Reed Bank accumulation space grants 1 grain and 1 wood in addition
         // to the space's own payout (agricola.cloudfree.jp ?p=3217; ledger
         // card_text: 累積スペース「漁」か「葦原」を使うたびに、追加で小麦1と
-        // 木材1). The gain is the plain owner-only AfterWorkerGain resolved
-        // after the core action; one row per (space, good) pair because the
-        // variant is single-space.
+        // 木材1). The two goods are one printed payout, not orderable effects.
         CardDefinition {
             use_limit: None,
             id: "B040".to_owned(),
@@ -889,25 +978,9 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                 CardEffect::Prerequisite {
                     rule: CardRequirement::MinimumOccupations(2),
                 },
-                CardEffect::AfterWorkerGain {
-                    space: Space::Fishing,
-                    good: Good::Grain,
-                    amount: 1,
-                },
-                CardEffect::AfterWorkerGain {
-                    space: Space::Fishing,
-                    good: Good::Wood,
-                    amount: 1,
-                },
-                CardEffect::AfterWorkerGain {
-                    space: Space::ReedBank,
-                    good: Good::Grain,
-                    amount: 1,
-                },
-                CardEffect::AfterWorkerGain {
-                    space: Space::ReedBank,
-                    good: Good::Wood,
-                    amount: 1,
+                CardEffect::AfterWorkerGainBundle {
+                    spaces: vec![Space::Fishing, Space::ReedBank],
+                    goods: vec![(Good::Grain, 1), (Good::Wood, 1)],
                 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
@@ -1364,6 +1437,55 @@ pub fn verified_b_afterworker_simple_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B090 組合の鋤手 (Cooperative Plower): occupation, no cost, 0 points.
+        // While Grain Seeds is occupied, each use of the Farmland action
+        // space may plow 1 additional field. The ledger card_text and the
+        // BGA wiki page (agricola.cloudfree.jp ?p=3167) both name the
+        // Farmland space (農地), so the trigger is Farmland — not the
+        // Cultivation space the earlier spec draft recorded. Rides the
+        // shared `CardEffect::PlowField` extra-plow mechanism (same family
+        // as A091/B091/C020) gated on Grain Seeds already used this round.
+        // Spec: data/bga-card-specs/B090.json.
+        CardDefinition {
+            use_limit: None,
+            id: "B090".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::PlowField {
+                trigger: crate::cards::PlowFieldTrigger::AfterWorkerSpacesIfUsed {
+                    spaces: vec![Space::Farmland],
+                    required_space: Space::GrainSeeds,
+                },
+                amount: 1,
+                optional: true,
+                once_per_game: false,
+                cost: None,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B091 鋤手助手 (Assistant Tiller): occupation, no cost, 0 points.
+        // Each use of the Day Laborer action space may plow 1 additional
+        // field, via the same shared `PlowField` mechanism as B090 (no
+        // extra condition, no cost). Spec: data/bga-card-specs/B091.json;
+        // BGA wiki agricola.cloudfree.jp ?p=3166.
+        CardDefinition {
+            use_limit: None,
+            id: "B091".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::PlowField {
+                trigger: crate::cards::PlowFieldTrigger::AfterWorkerSpaces {
+                    spaces: vec![Space::DayLaborer],
+                },
+                amount: 1,
+                optional: true,
+                once_per_game: false,
+                cost: None,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // B047 ニシン鍋 (Herring Pot): cost 1 clay; after using Fishing,
         // place 1 food on each of the next 3 round spaces.
         CardDefinition {
@@ -1468,8 +1590,7 @@ pub fn verified_b_afterworker_simple_cards() -> Vec<CardDefinition> {
         },
         // B034 特別な餌 (Special Food): free minor improvement, 0 VP, prerequisite: no livestock.
         // First time all livestock gained from an accumulation space are accommodated on the farm,
-        // gain bonus points equal to the number of animals (modeled in
-        // `anytime_free_action_ops::SpecialFoodState`).
+        // gain bonus points equal to the number taken on that action.
         CardDefinition {
             use_limit: None,
             id: "B034".to_owned(),
@@ -3517,6 +3638,250 @@ mod verified_b_afterworker_simple_tests {
             "unexpected error: {err}"
         );
         assert_eq!(game.public.players[0].house, crate::model::House::Clay);
+    }
+
+    fn extra_plow_test_game(card_id: &str) -> crate::model::Game {
+        use crate::model::{Config, Game};
+
+        let mut set = verified_basic_card_set(2).expect("verified 2-player set");
+        let defn = verified_b_afterworker_simple_cards()
+            .into_iter()
+            .find(|c| c.id == card_id)
+            .unwrap_or_else(|| panic!("{card_id} must be registered in band B"));
+        set.definitions.push(defn);
+
+        let mut hand0: Vec<String> = vec![card_id.to_owned()];
+        for card in &set.definitions {
+            if card.kind == CardKind::Occupation && hand0.len() < 7 && card.id != card_id {
+                hand0.push(card.id.clone());
+            }
+        }
+        for card in &set.definitions {
+            if card.kind == CardKind::MinorImprovement && hand0.len() < 14 {
+                hand0.push(card.id.clone());
+            }
+        }
+        let mut hand1: Vec<String> = Vec::new();
+        for card in &set.definitions {
+            if card.kind == CardKind::Occupation && hand1.len() < 7 && !hand0.contains(&card.id) {
+                hand1.push(card.id.clone());
+            }
+        }
+        for card in &set.definitions {
+            if card.kind == CardKind::MinorImprovement
+                && hand1.len() < 14
+                && !hand0.contains(&card.id)
+            {
+                hand1.push(card.id.clone());
+            }
+        }
+
+        Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 7,
+                additional_action_space_enabled: false,
+            },
+            set,
+            vec![hand0, hand1],
+            0,
+        )
+        .expect("extra-plow test game setup")
+    }
+
+    fn field_count(game: &crate::model::Game, player: usize) -> usize {
+        game.public.players[player]
+            .farm
+            .iter()
+            .filter(|c| matches!(c.tile, crate::model::Tile::Field { .. }))
+            .count()
+    }
+
+    #[test]
+    fn b090_definition_is_farmland_extra_plow_gated_on_grain_seeds() {
+        let set = CardSet {
+            definitions: verified_b_afterworker_simple_cards(),
+        };
+        let card = set.definition("B090").expect("B090");
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        assert!(card.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::PlowField {
+                trigger: crate::cards::PlowFieldTrigger::AfterWorkerSpacesIfUsed {
+                    spaces,
+                    required_space: Space::GrainSeeds,
+                },
+                amount: 1,
+                optional: true,
+                once_per_game: false,
+                cost: None,
+            } if spaces == &vec![Space::Farmland]
+        )));
+    }
+
+    #[test]
+    fn b090_plows_extra_on_farmland_only_when_grain_seeds_occupied() {
+        use crate::engine::{Action, Detail};
+        use crate::pending::{PendingKind, PendingResolution, Transition};
+
+        // Grain Seeds occupied by the opponent earlier this round: using
+        // Farmland offers the B090 extra-field plow decision.
+        let mut game = extra_plow_test_game("B090");
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "B090".into(),
+            },
+        })
+        .expect("play B090");
+        game.apply(Action {
+            space: Space::GrainSeeds,
+            detail: Detail::None,
+        })
+        .expect("opponent occupies Grain Seeds");
+        let tr = game
+            .apply_with_decisions(Action {
+                space: Space::Farmland,
+                detail: Detail::Plow { cell: 1 },
+            })
+            .expect("farmland with Grain Seeds occupied");
+        match &tr {
+            Transition::Paused(p) => match &p.kind {
+                PendingKind::PlowFields {
+                    source_card,
+                    amount,
+                    ..
+                } => {
+                    assert_eq!(source_card, "B090");
+                    assert_eq!(*amount, 1);
+                }
+                other => panic!("expected PlowFields pending, got {other:?}"),
+            },
+            other => panic!("expected Paused for B090 extra plow, got {other:?}"),
+        }
+        game.resolve_pending_and_resume(PendingResolution::PlowFields {
+            site_indices: vec![0],
+        })
+        .expect("resolve B090 extra plow");
+        assert_eq!(
+            field_count(&game, 0),
+            2,
+            "Farmland base plow plus B090 additional field"
+        );
+
+        // Grain Seeds free: Farmland completes with no extra-plow offer.
+        let mut game = extra_plow_test_game("B090");
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "B090".into(),
+            },
+        })
+        .expect("play B090");
+        game.apply(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .expect("opponent passes on Day Laborer");
+        let tr = game
+            .apply_with_decisions(Action {
+                space: Space::Farmland,
+                detail: Detail::Plow { cell: 1 },
+            })
+            .expect("farmland with Grain Seeds free");
+        assert!(
+            matches!(tr, Transition::Completed),
+            "no B090 extra plow while Grain Seeds is free, got {tr:?}"
+        );
+        assert_eq!(field_count(&game, 0), 1, "only the Farmland base plow");
+    }
+
+    #[test]
+    fn b091_plows_extra_on_day_laborer_but_not_forest() {
+        use crate::engine::{Action, Detail};
+        use crate::pending::{PendingKind, PendingResolution, Transition};
+
+        let set = CardSet {
+            definitions: verified_b_afterworker_simple_cards(),
+        };
+        let card = set.definition("B091").expect("B091");
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        assert!(card.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::PlowField {
+                trigger: crate::cards::PlowFieldTrigger::AfterWorkerSpaces { spaces },
+                amount: 1,
+                optional: true,
+                once_per_game: false,
+                cost: None,
+            } if spaces == &vec![Space::DayLaborer]
+        )));
+
+        let mut game = extra_plow_test_game("B091");
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "B091".into(),
+            },
+        })
+        .expect("play B091");
+        game.apply(Action {
+            space: Space::ClayPit,
+            detail: Detail::None,
+        })
+        .expect("opponent takes Clay Pit");
+        let tr = game
+            .apply_with_decisions(Action {
+                space: Space::DayLaborer,
+                detail: Detail::None,
+            })
+            .expect("day laborer");
+        match &tr {
+            Transition::Paused(p) => match &p.kind {
+                PendingKind::PlowFields {
+                    source_card,
+                    amount,
+                    ..
+                } => {
+                    assert_eq!(source_card, "B091");
+                    assert_eq!(*amount, 1);
+                }
+                other => panic!("expected PlowFields pending, got {other:?}"),
+            },
+            other => panic!("expected Paused for B091 extra plow, got {other:?}"),
+        }
+        game.resolve_pending_and_resume(PendingResolution::PlowFields {
+            site_indices: vec![0],
+        })
+        .expect("resolve B091 extra plow");
+        assert_eq!(field_count(&game, 0), 1);
+
+        // A non-Day-Laborer space does not trigger the extra plow.
+        let mut game = extra_plow_test_game("B091");
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "B091".into(),
+            },
+        })
+        .expect("play B091");
+        game.apply(Action {
+            space: Space::ClayPit,
+            detail: Detail::None,
+        })
+        .expect("opponent takes Clay Pit");
+        let tr = game
+            .apply_with_decisions(Action {
+                space: Space::Forest,
+                detail: Detail::None,
+            })
+            .expect("forest");
+        assert!(matches!(tr, Transition::Completed));
+        assert_eq!(field_count(&game, 0), 0);
     }
 
     #[test]
