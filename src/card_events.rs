@@ -431,6 +431,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
             crate::cards::PlowFieldTrigger::OnPlay => TriggerPhase::Before,
             crate::cards::PlowFieldTrigger::AfterMinorFromHand
             | crate::cards::PlowFieldTrigger::AfterWorkerSpaces { .. }
+            | crate::cards::PlowFieldTrigger::AfterWorkerSpacesIfUsed { .. }
             | crate::cards::PlowFieldTrigger::BeforeUnconditionalSow
             | crate::cards::PlowFieldTrigger::AfterAccumulatedAnimalsAccommodated => {
                 TriggerPhase::After
@@ -683,7 +684,13 @@ fn check_card_use(
     Ok(())
 }
 
-/// Commit automatic income before payment or collection changes the board.
+/// Commit the pre-placement income before payment and before the action can
+/// empty the board. Two cards share this commit point:
+/// - C158 森林活動家 (Forest Campaigner): food when the wood accumulations
+///   hold at least the printed minimum (space-independent board condition).
+/// - A126 熟練職人 (Master Workman): 1 wood/clay/reed/stone before using the
+///   round card revealed in rounds 1/2/3/4 (the gain may pay for the action
+///   itself, so it must land before `execute_work` charges the cost).
 pub(crate) fn grant_placement_income(
     set: &CardSet,
     public: &mut crate::model::PublicState,
@@ -696,6 +703,9 @@ pub(crate) fn grant_placement_income(
     let food = crate::engine::campaigner_income(&set.definitions, player, public);
     let stone = crate::engine::knapper_income(&set.definitions, player, public, space);
     let grain = crate::engine::outrider_income(&set.definitions, player, public, space);
+    let (workman_good, workman_amount) =
+        crate::engine::workman_placement_gain(&set.definitions, player, public, space)
+            .unwrap_or((Good::Wood, 0));
     let gains = [
         ("C158", Good::Food, food),
         ("A124", Good::Stone, stone),
@@ -705,6 +715,7 @@ pub(crate) fn grant_placement_income(
             Good::Wood,
             crate::engine::stock_protector_income(&set.definitions, player, space),
         ),
+        ("A126", workman_good, workman_amount),
     ];
     for (id, good, amount) in gains {
         if amount == 0 {
