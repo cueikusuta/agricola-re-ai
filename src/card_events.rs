@@ -682,7 +682,12 @@ pub(crate) fn grant_placement_income(
     let player = &public.players[actor];
     let food = crate::engine::campaigner_income(&set.definitions, player, public);
     let stone = crate::engine::knapper_income(&set.definitions, player, public, space);
-    let gains = [("C158", Good::Food, food), ("A124", Good::Stone, stone)];
+    let grain = crate::engine::outrider_income(&set.definitions, player, public, space);
+    let gains = [
+        ("C158", Good::Food, food),
+        ("A124", Good::Stone, stone),
+        ("C160", Good::Grain, grain),
+    ];
     for (id, good, amount) in gains {
         if amount == 0 {
             continue;
