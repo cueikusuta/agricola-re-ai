@@ -4032,7 +4032,7 @@ impl Game {
                         return Err(err);
                     }
                 }
-            },
+            }
             crate::pending::Continuation::BeforeWork {
                 player,
                 stage,
