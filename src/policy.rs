@@ -2218,14 +2218,22 @@ pub(crate) fn apply_policy_action(
         {
             return game.apply_with_harvest_policy(action, harvest_policy);
         }
-        let first = game.apply_with_harvest_policy(action.clone(), harvest_policy);
-        let original_error = match first {
-            Ok(()) => return Ok(()),
+        let mut first = game.clone();
+        let original_error = match first.apply_with_harvest_policy(action.clone(), harvest_policy) {
+            Ok(()) => {
+                *game = first;
+                return Ok(());
+            }
             Err(error) => error,
         };
-        // The strict API is transactional. A failed attempt may be retried on
-        // a copy, but only the CPU's own E122 wood/clay choice is supported
-        // here; a different pending choice must not be auto-answered.
+        // The strict path can commit one of its existing defaults and still
+        // fail at a later pause. Retry from the original, not the trial.
+        // A work-resume during harvest currently uses SimpleHarvestDetails,
+        // so leave a harvest-closing interruption to the caller rather than
+        // silently replacing its requested feeding and breeding policy.
+        if game.will_harvest_after_work() {
+            return Err(original_error);
+        }
         let mut next = game.clone();
         let answer = match next.apply_with_plans(action, None, None, harvest_policy) {
             Ok(Transition::Paused(decision)) if decision.player == actor => {
@@ -2530,6 +2538,52 @@ mod card_choice_tests {
         let ai = original.save_json().unwrap();
         assert_eq!(human.save_json().unwrap(), ai);
         assert_eq!(Game::load_json(&ai).unwrap().save_json().unwrap(), ai);
+
+        // From the same legal setup, let the other player take the start
+        // marker in R3. The fixture E122 owner then works last in R4.
+        let mut last = Game::load_json(&saved).unwrap();
+        for space in [
+            Space::GrainSeeds,
+            Space::DayLaborer,
+            Space::DayLaborer,
+            Space::Fishing,
+            Space::ClayPit,
+            Space::ReedBank,
+            Space::DayLaborer,
+            Space::MeetingPlace,
+            Space::ClayPit,
+            Space::Fishing,
+            Space::Fishing,
+            Space::DayLaborer,
+            Space::ReedBank,
+        ] {
+            last.apply(Action {
+                space,
+                detail: Detail::None,
+            })
+            .unwrap();
+        }
+        let action = Action {
+            space: Space::MajorImprovement,
+            detail: Detail::PlayMinor {
+                card_id: "A016".into(),
+            },
+        };
+        assert_eq!((last.public.round, last.public.active_player), (4, 0));
+        assert!(last.will_harvest_after_work());
+        let mut interactive = last.clone();
+        let Transition::Paused(offer) = interactive.apply_with_decisions(action.clone()).unwrap()
+        else {
+            panic!("E122 still pauses on the final worker")
+        };
+        assert!(
+            matches!(offer.kind, PendingKind::ChooseGain { source_card, .. } if source_card == "E122")
+        );
+        let saved = last.save_json().unwrap();
+        assert!(
+            apply_policy_action(&mut last, action, &crate::harvest::SimpleHarvestDetails).is_err()
+        );
+        assert_eq!(last.save_json().unwrap(), saved);
     }
 
     #[test]
