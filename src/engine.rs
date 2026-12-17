@@ -813,6 +813,38 @@ enum WorkResolution {
     ReplayComplete,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PostWorkStamp {
+    None,
+    B060,
+    Default,
+}
+
+impl PostWorkStamp {
+    fn from_headless(space: Space, pending: &crate::pending::PendingDecision) -> Self {
+        if space == Space::Fishing && pending.is_b060_fishing_offer() {
+            Self::B060
+        } else if pending
+            .context
+            .get(crate::card_events::BYPASSED_TRIGGER_ORDER)
+            == Some(&serde_json::Value::Bool(true))
+            && pending.headless_default_resolution().is_some()
+        {
+            Self::Default
+        } else {
+            Self::None
+        }
+    }
+
+    fn marker(self) -> Option<&'static str> {
+        match self {
+            Self::None => None,
+            Self::B060 => Some("headless_b060_fishing"),
+            Self::Default => Some("headless_post_work"),
+        }
+    }
+}
+
 impl Game {
     /// List currently executable alternative-action options for `player_id` when
     /// gaining `trigger` (e.g. C140 Minor Improvement -> Bake Bread).
@@ -2881,7 +2913,7 @@ impl Game {
                             .into(),
                     );
                 };
-                let headless_b060 = pending.is_b060_fishing_offer();
+                let post_work_stamp = PostWorkStamp::from_headless(action.space, &pending);
                 self.commit_pause_decision(
                     next,
                     pending,
@@ -2892,7 +2924,7 @@ impl Game {
                     pause_step,
                     before,
                     record,
-                    headless_b060,
+                    post_work_stamp,
                 )?;
                 // Resolve the default and run its continuation. The resumed
                 // chain may pause again on another default-resolvable decision
@@ -2916,9 +2948,15 @@ impl Game {
                 return Err("headless default resolution did not converge".into());
             }
             Transition::Paused(pending) => {
-                // Replaying a recorded automatic B060 pause must reconstruct
-                // the same log if the resulting game is saved again.
-                let headless_b060 = !offer_trigger_order && pending.is_b060_fishing_offer();
+                // Preserve the original headless post-work entry in replayed saves.
+                let post_work_stamp = if offer_trigger_order {
+                    PostWorkStamp::None
+                } else {
+                    PostWorkStamp::from_headless(action.space, &pending)
+                };
+                if !offer_trigger_order && post_work_stamp == PostWorkStamp::None {
+                    return Err("recorded automatic post-work mode did not bypass an order".into());
+                }
                 let transition = self.commit_pause_decision(
                     next,
                     pending,
@@ -2929,7 +2967,7 @@ impl Game {
                     pause_step,
                     before,
                     record,
-                    headless_b060,
+                    post_work_stamp,
                 )?;
                 return Ok(transition);
             }
@@ -3145,8 +3183,11 @@ impl Game {
         pause_step: Option<crate::pending::ChainStep>,
         before: String,
         record: bool,
-        headless_b060: bool,
+        post_work_stamp: PostWorkStamp,
     ) -> Result<Transition> {
+        if let Some(context) = pending.context.as_object_mut() {
+            context.remove(crate::card_events::BYPASSED_TRIGGER_ORDER);
+        }
         // P1-3 FIX (origin/main): capture the pre-action player BEFORE the
         // commit, so the ClayConstruction trigger on resume sees the player
         // without the improvement this action bought.
@@ -3240,8 +3281,8 @@ impl Game {
                 breeding_plans: forced_breeding.clone(),
             })
             .map_err(|e| e.to_string())?;
-            if headless_b060 {
-                payload["Work"]["headless_b060_fishing"] = serde_json::Value::Bool(true);
+            if let Some(marker) = post_work_stamp.marker() {
+                payload["Work"][marker] = serde_json::Value::Bool(true);
             }
             self.log.events.push(Event {
                 player: Some(player),
@@ -4121,8 +4162,26 @@ impl Game {
                 return Err("recorded B060 decline is required".into());
             }
         }
+        let next = events.get(index + 1);
+        let headless_post_work = match event
+            .payload
+            .get("Work")
+            .and_then(|work| work.get("headless_post_work"))
+        {
+            None => false,
+            Some(serde_json::Value::Bool(true)) => true,
+            Some(_) => return Err("invalid recorded automatic post-work mode".into()),
+        };
+        let stamp = match (headless_b060, headless_post_work) {
+            (true, false) => PostWorkStamp::B060,
+            (false, true) if next.is_some_and(|event| event.kind == "pending_resolution") => {
+                PostWorkStamp::Default
+            }
+            (false, false) => PostWorkStamp::None,
+            _ => return Err("invalid recorded automatic post-work continuation".into()),
+        };
         if paused {
-            self.apply_recorded_with_pause(event, headless_b060)
+            self.apply_recorded_with_pause(event, stamp, next)
         } else {
             self.apply_recorded_no_pause(event)
         }
@@ -4255,7 +4314,12 @@ impl Game {
     /// original game. Uses `apply_with_plans` (allow_pause=true) to match
     /// the pausing behavior, and expects the next event to be a
     /// `pending_resolution` that will resolve the pause.
-    fn apply_recorded_with_pause(&mut self, event: &Event, headless_b060: bool) -> Result<()> {
+    fn apply_recorded_with_pause(
+        &mut self,
+        event: &Event,
+        stamp: PostWorkStamp,
+        next: Option<&Event>,
+    ) -> Result<()> {
         if self.state_hash() != event.before {
             return Err("replay prestate hash mismatch".into());
         }
@@ -4275,7 +4339,7 @@ impl Game {
                     return Err("replay work metadata/player mismatch".into());
                 }
                 // Preserve the submitted detail and original pause contract.
-                if headless_b060 && action.space != Space::Fishing {
+                if stamp == PostWorkStamp::B060 && action.space != Space::Fishing {
                     return Err("recorded B060 decision requires Fishing".into());
                 }
                 let transition = self.apply_work_with_pause_options(
@@ -4284,13 +4348,39 @@ impl Game {
                     breeding_plans.clone(),
                     &SimpleHarvestDetails,
                     WorkResolution::ReplayPaused {
-                        offer_trigger_order: !headless_b060,
+                        offer_trigger_order: stamp == PostWorkStamp::None,
                     },
                 )?;
-                if headless_b060
+                if stamp == PostWorkStamp::B060
                     && !matches!(&transition, Transition::Paused(pending) if pending.is_b060_fishing_offer())
                 {
                     return Err("recorded B060 decision does not match Fishing".into());
+                }
+                if stamp == PostWorkStamp::Default {
+                    let Transition::Paused(pending) = &transition else {
+                        return Err("recorded automatic post-work mode did not pause".into());
+                    };
+                    if !matches!(
+                        pending.continuation,
+                        crate::pending::Continuation::PostWork { .. }
+                    ) {
+                        return Err("recorded automatic decision is not post-work".into());
+                    }
+                    let expected = pending
+                        .headless_default_resolution()
+                        .filter(|_| !pending.is_b060_fishing_offer())
+                        .ok_or("recorded post-work choice has no supported default")?;
+                    let following =
+                        next.ok_or("recorded default post-work resolution is required")?;
+                    let decoded: RecordedAction = serde_json::from_value(following.payload.clone())
+                        .map_err(|err| err.to_string())?;
+                    if following.player != Some(pending.player)
+                        || !matches!(decoded, RecordedAction::PendingResolution {
+                            player, decision_id, resolution, from_resume: true, ..
+                        } if player == pending.player && decision_id == pending.id && resolution == expected)
+                    {
+                        return Err("recorded default post-work resolution is required".into());
+                    }
                 }
                 // The work event's `after` hash should be the paused state (if paused)
                 // or the final state (if completed). Since we detected a pending_resolution
