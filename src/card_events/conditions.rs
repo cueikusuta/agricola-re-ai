@@ -223,6 +223,7 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterAnyWorkerOthersGain { .. } => false,
         CardEffect::AfterOtherPlayerWorkerGain { .. }
         | CardEffect::AfterOtherPlayerFifthPersonGain { .. }
+        | CardEffect::AfterAnyWoodRoomBuildGain { .. }
         | CardEffect::AfterOtherPlayerRenovationGain { .. }
         | CardEffect::AfterAnyWorkerWoodlandPairGain { .. } => false,
         CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => false,
@@ -327,9 +328,17 @@ pub(super) fn effect_condition_holds(
                 && player.house == crate::model::House::Stone
                 && (*min_round..=*max_round).contains(&round)
         }
-        CardEffect::AfterRenovationPlaceOnRoundSpaces { .. }
-        | CardEffect::AfterRenovationPlaceOnRoundSpacesRepeating { .. } => {
+        CardEffect::AfterRenovationPlaceOnRoundSpaces { .. } => {
+            let schedules_on_play = ctx.card_set.definition(card_id).is_some_and(|definition|
+                definition.effects.iter().any(|effect| matches!(effect, CardEffect::OnPlayScheduleNonWoodHouse { .. })));
             renovation_qualifies(player, trigger) && player.house != House::Wood
+                && (!schedules_on_play || trigger.previous_player.as_ref().is_some_and(|prev| prev.house == House::Wood))
+        }
+        CardEffect::AfterRenovationPlaceOnRoundSpacesRepeating { .. } => {
+            renovation_qualifies(player, trigger) && player.house != House::Wood
+        }
+        CardEffect::OnPlayScheduleNonWoodHouse { .. } => {
+            trigger.site == EventKind::CardPlayed && player.house != House::Wood
         }
         CardEffect::AfterFireplaceUpgradeGain { .. } => {
             fireplace_upgrade_qualifies(player, trigger)
@@ -805,7 +814,9 @@ pub(super) fn effect_condition_holds(
         }
         CardEffect::CardEmptyTrigger { .. } => trigger.site == EventKind::WorkerPlaced,
         CardEffect::CardThresholdTrigger { .. } => trigger.site == EventKind::WorkerPlaced,
-        CardEffect::EndGameScoreFromCard { .. } => true,
+        // A score rule never fires in the runtime effect scan. In particular,
+        // E038's Fishing counter is the only effect that fires on that action.
+        CardEffect::EndGameScoreFromCard { .. } => false,
         CardEffect::OnPlayOccupationGainAllFromCard { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::StartRoundGainFromCard { condition, .. } => {
             trigger.site == EventKind::RoundStart

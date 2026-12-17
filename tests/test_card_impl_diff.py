@@ -202,7 +202,7 @@ class ReportHonestyTests(unittest.TestCase):
             [
                 "A037", "B021", "B048", "B054", "B055", "B117", "B151",
                 "B160", "C075", "C117", "C120", "D020", "D043", "D082", "E031", "E038",
-                "E051", "E052", "E056",
+                "E052", "E056",
             ],
         )
         self.assertEqual(
@@ -220,7 +220,7 @@ class ReportHonestyTests(unittest.TestCase):
         self.assertIn("cost-differs-from-spec", hard["D020"])
         self.assertIn("cost-differs-from-spec", hard["E031"])
         self.assertIn("points-differ-from-spec", hard["E038"])
-        self.assertIn("cost-differs-from-spec", hard["E051"])
+        self.assertNotIn("E051", hard)  # Printed wood cost now matches the compiled card.
         self.assertIn("cost-differs-from-spec", hard["E052"])
         self.assertIn("points-differ-from-spec", hard["E052"])
         self.assertIn("cost-differs-from-spec", hard["E056"])
