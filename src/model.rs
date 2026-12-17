@@ -1820,6 +1820,22 @@ impl Space {
             _ => None,
         }
     }
+
+    /// True if `self` is an accumulation space (either good accumulation or
+    /// animal accumulation) under the given player count and card-set mode.
+    /// In card-enabled Revised Edition, `MeetingPlace` does not accumulate food.
+    pub fn is_accumulation_space(self, players: usize, cards_enabled: bool) -> bool {
+        if matches!(
+            self,
+            Self::SheepMarket | Self::PigMarket | Self::CattleMarket
+        ) {
+            return true;
+        }
+        if self == Self::MeetingPlace && cards_enabled {
+            return false;
+        }
+        self.accumulation_for(players).is_some()
+    }
 }
 
 /// Layer 0: the single canonical structure of public game state.
@@ -2523,6 +2539,22 @@ impl Game {
             card_definitions: self.card_set.definitions.clone(),
         })
     }
+
+    /// Count how many of `player`'s family members are currently occupying an
+    /// accumulation space in the active work phase (used by `before_bake_bread`
+    /// cards such as B067 手押し台車).
+    pub fn count_player_workers_on_accumulation_spaces(&self, player: usize) -> u32 {
+        let players = self.config.players;
+        let cards_enabled = self.card_set.enabled();
+        self.public
+            .space_occupant_owner
+            .iter()
+            .filter(|(&space, &owner)| {
+                owner == player && space.is_accumulation_space(players, cards_enabled)
+            })
+            .count() as u32
+    }
+
     pub fn state_hash(&self) -> String {
         // Event log is intentionally omitted; this is the full game state, including hidden cards and RNG.
         // LOG_VERSION=5 compatibility: the hash tuple MUST stay identical to the
@@ -4007,6 +4039,25 @@ impl Game {
                     }
                 }
             }
+            crate::pending::Continuation::BeforeWork {
+                player,
+                stage,
+                next_owner,
+                next_card_index,
+                completion,
+            } => match self.resume_before_work(
+                player,
+                stage,
+                next_owner,
+                next_card_index,
+                *completion,
+            ) {
+                Err(err) => {
+                    *self = state_snapshot;
+                    return Err(err);
+                }
+                Ok(t) => t,
+            },
             crate::pending::Continuation::PostWork {
                 player,
                 resume,
@@ -4042,17 +4093,6 @@ impl Game {
                     }
                 }
             }
-            crate::pending::Continuation::BeforeWork {
-                player,
-                next_card_index,
-                completion,
-            } => match self.resume_before_work(player, next_card_index, *completion) {
-                Err(err) => {
-                    *self = state_snapshot;
-                    return Err(err);
-                }
-                Ok(t) => t,
-            },
         };
         // The resolution event spans the whole resume, so it is logged last:
         // before == the paused hash the event chain already reached, after ==
@@ -5105,6 +5145,29 @@ impl Game {
         resolution: &PendingResolution,
     ) -> Result<(), String> {
         match (&pending.kind, resolution) {
+            (
+                PendingKind::BeforeWorkerExchange {
+                    pay_good,
+                    pay_amount,
+                    gain_good,
+                    gain_amount,
+                    ..
+                },
+                PendingResolution::BeforeWorkerExchange { take },
+            ) => {
+                if !*take {
+                    return Ok(());
+                }
+                let player = &mut self.public.players[pending.player];
+                player.supply.pay(*pay_good, *pay_amount)?;
+                let next_val = player
+                    .supply
+                    .get(*gain_good)
+                    .checked_add(*gain_amount)
+                    .ok_or("resource overflow")?;
+                player.supply.set(*gain_good, next_val);
+                Ok(())
+            }
             (
                 PendingKind::RoundSpace { round, entries },
                 PendingResolution::RoundSpace { entry, detail },
