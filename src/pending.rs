@@ -754,9 +754,11 @@ impl PendingKind {
     /// and the re-run hash stay exact.
     ///
     /// Returns `None` for decisions that genuinely need a player choice
-    /// (gain selection, payment selection, trigger order, animal
-    /// placement): those keep the precise "cannot represent an interrupt"
-    /// error on the one-shot path.
+    /// (payment selection, trigger order, animal placement): those keep the
+    /// precise "cannot represent an interrupt" error on the one-shot path.
+    /// `ChooseGain` is not one of them: its offered gains are the printed
+    /// free options of a mandatory choice, so headless play deterministically
+    /// takes the first offer.
     pub fn default_resolution(&self) -> Option<PendingResolution> {
         match self {
             // A015: the handler only lists legal stable sites; take the first.
@@ -862,6 +864,17 @@ impl PendingKind {
             // A095/A023 precedent). An empty list never reaches this method
             // (the handler resolves it without pausing).
             Self::SowOneField { .. } => Some(PendingResolution::SowOneField { option: 0 }),
+            // E122 Cottar (and the same kind from E105/B156): the offered
+            // gains are the printed free options and the choice is mandatory,
+            // so the ONE-SHOT headless path takes the first offered option
+            // (the A023/BuildStable precedent). The options are fixed by the
+            // card definition, so every entry is legal and the offer is never
+            // empty on a reachable path.
+            Self::ChooseGain { options, .. } if !options.is_empty() => {
+                Some(PendingResolution::ChooseGain {
+                    chosen: options[0].clone(),
+                })
+            }
             _ => None,
         }
     }

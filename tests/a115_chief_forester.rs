@@ -644,15 +644,16 @@ fn a115_granted_sow_fires_the_after_sow_trigger() {
 #[test]
 fn a115_paused_decision_survives_save_load_and_resolves_once() {
     let mut game = game_with_a115_played();
+    // Seat 1 answers the Lessons placement before seat 0's second action.
+    opponent_places(&mut game);
     // Round 1: seat 0 plows the field its granted sow will use.
     game.apply(Action {
         space: Space::Farmland,
         detail: Detail::Plow { cell: 1 },
     })
     .expect("Farmland must be legal for seat 0");
-    // Seat 1 empties its quota (Day Laborer, then Fishing) and the round
-    // advances; the marker stays with seat 0, who opens round 2.
-    seat1_takes(&mut game, Space::DayLaborer);
+    // Seat 1's remaining worker (Fishing) empties the round quota and the
+    // round advances; the marker stays with seat 0, who opens round 2.
     seat1_takes(&mut game, Space::Fishing);
     assert_eq!(game.public.round, 2);
     assert_eq!(game.public.active_player, 0, "seat 0 starts round 2");
