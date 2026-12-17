@@ -986,6 +986,47 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B056 小川 (Brook): no cost, 0 points, prerequisite: one of your own
+        // family members on 漁 (Fishing). Each use of one of the FOUR action
+        // spaces standing above Fishing on the standard main board — the
+        // round-1 action space card, 森林 (Forest), 粘土採掘場 (Clay Pit) and
+        // 葦原 (Reed Bank) — grants 1 additional food
+        // (agricola.cloudfree.jp ?p=3201; ledger card_text: 累積スペース「漁」
+        // の上部にある4つのアクションスペースのいずれかを使うたびに、追加で
+        // 食料1を得る。docs/rule-decisions.md 2026-12-04/2026-12-13 pin the
+        // target set from the official rulebook p.2 board layout). The three
+        // fixed accumulation spaces are plain AfterWorkerGain rows; the
+        // round-1 slot holds whichever stage-1 card was dealt there, so that
+        // row is the dynamic AfterWorkerGainIfRevealedInRounds predicate
+        // (rounds=[1]; the same mechanism D055 rounds 8-11 and D144 round 4
+        // use — its doc comment already names B056). The round-1 slot only
+        // ever holds stage-1 cards (MajorImprovement / Fencing /
+        // GrainUtilization / SheepMarket), which never coincide with the
+        // three fixed spaces, so the rows cannot double-pay. The spec JSON
+        // keeps needs_resolution: its round_slot_space(slot=1) predicate is
+        // still unregistered in docs/bga-card-effect-vocabulary.md (V03),
+        // fail-closed like E105's most-recently-revealed row.
+        CardDefinition {
+            use_limit: None,
+            id: "B056".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::WorkerOnSpace(Space::Fishing),
+                },
+                gain(Space::Forest, Good::Food, 1),
+                gain(Space::ClayPit, Good::Food, 1),
+                gain(Space::ReedBank, Good::Food, 1),
+                CardEffect::AfterWorkerGainIfRevealedInRounds {
+                    rounds: vec![1],
+                    good: Good::Food,
+                    amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
@@ -2945,5 +2986,204 @@ mod verified_b_afterworker_simple_tests {
         p.played_cards.push(occs[0].clone());
         let s2 = score_with_cards(&p, &set);
         assert_eq!(s2.categories["vegetables"], 2);
+    }
+
+    // --- B056 小川 (Brook) ---------------------------------------------------
+    //
+    // The plain `after_worker` helper only runs AfterWorkerGain rows, so the
+    // dynamic round-1 row needs the production dispatcher with the revealed
+    // round-card list (the same harness tests/t_45273004 drives for D144's
+    // round-4 row). `revealed[i]` is the card revealed in round i + 1.
+
+    fn b056_after_worker_dispatch(
+        space: Space,
+        revealed: &[crate::model::RoundCard],
+        round: u8,
+    ) -> Player {
+        use crate::card_events::dispatch_after_worker_with_previous;
+        let set = CardSet {
+            definitions: verified_band_b_cards(),
+        };
+        let mut players = vec![Player::new(0, 0)];
+        players[0].played_cards.push("B056".to_owned());
+        let mut cards = crate::cards::CardState::default();
+        let mut market = Vec::new();
+        let mut well: BTreeMap<u8, Vec<usize>> = BTreeMap::new();
+        let used: std::collections::BTreeSet<Space> = std::collections::BTreeSet::new();
+        let mut accumulations: BTreeMap<Space, u32> = BTreeMap::new();
+        let animal_accumulations: BTreeMap<Space, u32> = BTreeMap::new();
+        let mut budget = 64u32;
+        let mut uses: BTreeMap<String, u32> = BTreeMap::new();
+        let mut uses_game: BTreeMap<String, u32> = BTreeMap::new();
+        let limits: BTreeMap<String, u32> = BTreeMap::new();
+        let mut pending = None;
+        let mut well_schedule: BTreeMap<u8, Vec<usize>> = BTreeMap::new();
+        let _transition = dispatch_after_worker_with_previous(
+            &set,
+            0,
+            space,
+            None,
+            &mut cards,
+            &mut players,
+            &mut market,
+            &mut well,
+            round,
+            0,
+            &used,
+            &mut accumulations,
+            &animal_accumulations,
+            &mut budget,
+            &mut uses,
+            &mut uses_game,
+            &limits,
+            &mut pending,
+            false,
+            &mut well_schedule,
+            None,
+            None,
+            None,
+            0,
+            revealed.to_vec(),
+        )
+        .expect("after-worker dispatch resolves");
+        players.remove(0)
+    }
+
+    /// Definition shape: minor improvement, no cost, 0 points, the
+    /// WorkerOnSpace(Fishing) play prerequisite, the three fixed gains and
+    /// the dynamic round-1 row.
+    #[test]
+    fn b056_definition_shape_matches_the_printed_card() {
+        let set = CardSet {
+            definitions: verified_band_b_cards(),
+        };
+        let card = set.definition("B056").expect("B056 defined");
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert!(card.cost.is_empty(), "no printed cost");
+        assert_eq!(card.points, 0);
+        assert!(matches!(
+            card.effects.first(),
+            Some(CardEffect::Prerequisite {
+                rule: CardRequirement::WorkerOnSpace(Space::Fishing)
+            })
+        ));
+        let fixed: Vec<(Space, Good, u32)> = card
+            .effects
+            .iter()
+            .filter_map(|effect| match effect {
+                CardEffect::AfterWorkerGain {
+                    space,
+                    good,
+                    amount,
+                } => Some((*space, *good, *amount)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            fixed,
+            vec![
+                (Space::Forest, Good::Food, 1),
+                (Space::ClayPit, Good::Food, 1),
+                (Space::ReedBank, Good::Food, 1),
+            ]
+        );
+        let Some(CardEffect::AfterWorkerGainIfRevealedInRounds { rounds, .. }) =
+            card.effects.last()
+        else {
+            panic!("B056 must end with the dynamic round-1 row");
+        };
+        assert_eq!(rounds.as_slice(), [1u8], "only the round-1 slot");
+    }
+
+    /// Each of the three fixed spaces above Fishing pays exactly 1 food.
+    #[test]
+    fn b056_forest_clay_pit_reed_bank_pay_one_food() {
+        for space in [Space::Forest, Space::ClayPit, Space::ReedBank] {
+            let p = b056_after_worker_dispatch(space, &[], 1);
+            assert_eq!(p.supply.food, 1, "{space:?} pays the printed food");
+            assert_eq!(p.supply.wood, 0, "{space:?} leaks nothing else");
+            assert_eq!(p.supply.clay, 0, "{space:?} leaks nothing else");
+            assert_eq!(p.supply.reed, 0, "{space:?} leaks nothing else");
+            assert_eq!(p.supply.grain, 0, "{space:?} leaks nothing else");
+        }
+    }
+
+    /// Fishing itself is NOT above Fishing, and neither Day Laborer nor the
+    /// Meeting Place belongs to the four target spaces.
+    #[test]
+    fn b056_non_target_spaces_pay_nothing() {
+        for space in [Space::Fishing, Space::DayLaborer, Space::MeetingPlace] {
+            let p = b056_after_worker_dispatch(space, &[], 1);
+            assert_eq!(p.supply.food, 0, "{space:?} pays nothing");
+        }
+    }
+
+    /// The fourth space above Fishing is the round-1 slot card: it pays in
+    /// round 1, its identity persists into later rounds (D144's round-4
+    /// reading), and the other stage-1 cards never pay.
+    #[test]
+    fn b056_round1_card_pays_and_other_stage1_cards_do_not() {
+        let revealed = [
+            crate::model::RoundCard::Fencing,
+            crate::model::RoundCard::GrainUtilization,
+            crate::model::RoundCard::SheepMarket,
+            crate::model::RoundCard::MajorImprovement,
+        ];
+        let p = b056_after_worker_dispatch(Space::Fencing, &revealed, 1);
+        assert_eq!(p.supply.food, 1, "round-1 card food");
+        let p = b056_after_worker_dispatch(Space::Fencing, &revealed, 5);
+        assert_eq!(p.supply.food, 1, "round-1 card keeps paying");
+        for space in [
+            Space::GrainUtilization,
+            Space::SheepMarket,
+            Space::MajorImprovement,
+        ] {
+            let p = b056_after_worker_dispatch(space, &revealed, 1);
+            assert_eq!(p.supply.food, 0, "{space:?} is not the round-1 card");
+        }
+    }
+
+    /// A dispatch path without a reveal list must not guess the round-1
+    /// card: the dynamic row stays silent (fail closed).
+    #[test]
+    fn b056_without_a_revealed_list_the_round1_row_stays_silent() {
+        let p = b056_after_worker_dispatch(Space::Fencing, &[], 1);
+        assert_eq!(p.supply.food, 0);
+    }
+
+    /// Play prerequisite: one own family member on Fishing. Without board
+    /// context a standalone helper cannot certify the requirement (fail
+    /// closed), mirroring E029's Day Laborer prerequisite.
+    #[test]
+    fn b056_requires_an_own_worker_on_fishing() {
+        let set = CardSet {
+            definitions: verified_band_b_cards(),
+        };
+        let card = set.definition("B056").unwrap();
+        let owner = Player::new(0, 0);
+        let mut fishing_used: std::collections::BTreeSet<Space> = std::collections::BTreeSet::new();
+        fishing_used.insert(Space::Fishing);
+        assert!(super::super::can_play_in_context(
+            &set,
+            card,
+            &owner,
+            super::super::CardPlayContext::with_worker_spaces(1, Some(&fishing_used)),
+            0,
+        ));
+        let empty: std::collections::BTreeSet<Space> = std::collections::BTreeSet::new();
+        assert!(!super::super::can_play_in_context(
+            &set,
+            card,
+            &owner,
+            super::super::CardPlayContext::with_worker_spaces(1, Some(&empty)),
+            0,
+        ));
+        assert!(!super::super::can_play_in_context(
+            &set,
+            card,
+            &owner,
+            super::super::CardPlayContext::without_board(1),
+            0,
+        ));
     }
 }
