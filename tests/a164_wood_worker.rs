@@ -249,9 +249,11 @@ fn a164_engine_path_confirms_exchange_and_replays() {
     }
 
     // Round 1: seat 0 gathers the Forest wood, then plays A164 from hand at
-    // Lessons (the first occupation is free at this player count). Seats 1-3
-    // fill their quotas, round 2 opens with Forest refilled. Rounds 1-3 carry
-    // no harvest, so no feeding/breeding plans are involved.
+    // Lessons (the first occupation is free at this player count). The active
+    // seat rotates once per placement, so seats 1-3 take their first workers
+    // BEFORE seat 0's second worker reaches Lessons. Seats 1-3 then fill
+    // their remaining quotas, and round 2 opens with Forest refilled. Rounds
+    // 1-3 carry no harvest, so no feeding/breeding plans are involved.
     fn drive_to_round_two_with_a164_played(game: &mut Game) {
         assert_eq!(game.public.active_player, 0, "seat 0 starts");
         game.apply(Action {
@@ -263,6 +265,17 @@ fn a164_engine_path_confirms_exchange_and_replays() {
             game.pending().is_none(),
             "A164 is not in play yet, so no exchange is offered"
         );
+        // Seats 1-3 place their first workers with three DISTINCT simple
+        // spaces (each action space takes one worker per round).
+        let first_fillers = [Space::GrainSeeds, Space::DayLaborer, Space::ClayPit];
+        for space in first_fillers {
+            game.apply(Action {
+                space,
+                detail: Detail::None,
+            })
+            .expect("filler placement keeps the rotation moving");
+        }
+        assert_eq!(game.public.active_player, 0, "seat 0's second worker");
         game.apply(Action {
             space: Space::Lessons,
             detail: Detail::PlayOccupation {
@@ -281,17 +294,10 @@ fn a164_engine_path_confirms_exchange_and_replays() {
                 .any(|id| id == "A164"),
             "A164 must reach the played area"
         );
-        // Fill the remaining 4-player quota with six DISTINCT simple spaces
-        // (each action space takes one worker per round).
-        let fillers = [
-            Space::GrainSeeds,
-            Space::DayLaborer,
-            Space::ClayPit,
-            Space::ReedBank,
-            Space::Fishing,
-            Space::TravelingPlayers,
-        ];
-        for space in fillers {
+        // Seats 1-3 fill their remaining quota with three more DISTINCT
+        // simple spaces.
+        let second_fillers = [Space::ReedBank, Space::Fishing, Space::TravelingPlayers];
+        for space in second_fillers {
             game.apply(Action {
                 space,
                 detail: Detail::None,
