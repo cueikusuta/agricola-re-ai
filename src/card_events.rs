@@ -2500,7 +2500,9 @@ fn handle_non_harvest_round_end_bake_bread(
     if trigger.site != EventKind::RoundEnd || crate::model::HARVEST_ROUNDS.contains(&ctx.round) {
         return Ok(EffectResult::Resolved);
     }
-    let _ = crate::engine::bake_bread_max(ctx.player)?;
+    if crate::engine::can_bake_bread(ctx.player) {
+        crate::engine::bake_bread_max(ctx.player)?;
+    }
     Ok(EffectResult::Resolved)
 }
 

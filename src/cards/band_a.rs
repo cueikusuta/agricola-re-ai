@@ -1424,6 +1424,50 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
 }
 
 #[cfg(test)]
+mod a093_headless_regression {
+    use crate::engine::{Action, Detail};
+    use crate::model::{Config, Game, Space};
+    use crate::pending::{PendingResolution, Transition};
+
+    #[test]
+    fn farming_expansion_finishes_when_headless_player_declines_a093() {
+        let mut interactive =
+            Game::with_cards(Config::default(), crate::cards::card_set_for_game(2, true)).unwrap();
+        let seat = interactive.public.active_player;
+        let owner = &mut interactive.public.players[seat];
+        owner.played_cards.push("A093".into());
+        owner.supply.wood = 6;
+        owner.supply.reed = 2;
+        owner.supply.grain = 1;
+        let cell = interactive.detail_hints(Space::FarmExpansion).room_cells[0];
+        let action = Action {
+            space: Space::FarmExpansion,
+            detail: Detail::Build {
+                rooms: vec![cell],
+                stables: vec![],
+            },
+        };
+        let mut automatic = interactive.clone();
+        let Transition::Paused(pending) = interactive.apply_with_decisions(action.clone()).unwrap()
+        else {
+            panic!("an interactive player must still get A093's offer")
+        };
+        assert_eq!(pending.player, seat);
+        interactive
+            .resolve_pending_and_resume(PendingResolution::Custom {
+                payload: serde_json::json!({"confirmed":false}),
+            })
+            .unwrap();
+        automatic.apply(action).unwrap();
+        assert!(!automatic.has_pending());
+        assert_eq!(automatic.public.players[seat].family, 2);
+        assert_eq!(automatic.public.players[seat].supply.grain, 1);
+        assert_eq!(automatic.public.players[seat].rooms(), 3);
+        assert_eq!(automatic.state_hash(), interactive.state_hash());
+    }
+}
+
+#[cfg(test)]
 mod verified_band_a_tests {
     use super::super::*;
     use crate::model::{Improvement, Pasture};
