@@ -765,7 +765,10 @@ impl PendingKind {
             // trajectories so a policy first reached "E122 owner plays an
             // improvement via the MajorImprovement space" while the one-shot
             // apply contract had no default for this decision shape.
-            Self::ChooseGain { options, .. } if !options.is_empty() => {
+            Self::ChooseGain {
+                source_card,
+                options,
+            } if !options.is_empty() && source_card != "PROBE" => {
                 Some(PendingResolution::ChooseGain {
                     chosen: options[0].clone(),
                 })
