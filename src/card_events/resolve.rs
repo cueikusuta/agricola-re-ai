@@ -1783,8 +1783,7 @@ pub(super) fn resolve_effect(
             };
             handle_on_play_gain(ctx, player, good, amount)?
         }
-        CardEffect::HarvestFieldOptionalAddCrop { .. }
-        | CardEffect::HarvestFieldBonusExchange { .. } => EffectResult::Resolved,
+        CardEffect::HarvestFieldOptionalAddCrop { .. } => EffectResult::Resolved,
         CardEffect::AfterWorkerSpaceAddUnderCrop { .. } => {
             let _ = ctx
                 .player
@@ -1803,7 +1802,6 @@ pub(super) fn resolve_effect(
             )?;
             EffectResult::Resolved
         }
-        CardEffect::EndScoringGainVegetablesByCardSets => EffectResult::Resolved,
         CardEffect::HarvestFieldBonusExchange { .. }
         | CardEffect::AfterOccupationPlayOptionalPayForFoodPerOccupation { .. }
         | CardEffect::EndScoringGainVegetablesByCardSets => EffectResult::Resolved,
