@@ -4333,7 +4333,8 @@ mod verified_band_d_tests {
     /// Fencing after-worker boar grant, played-area destination.
     #[test]
     fn d083_definition_alternative_cost_and_fencing_boar() {
-        let card = set().definition("D083").expect("D083 defined");
+        let set = set();
+        let card = set.definition("D083").expect("D083 defined");
         assert_eq!(card.kind, CardKind::MinorImprovement);
         assert!(card.cost.is_empty());
         assert_eq!(card.points, 0);
