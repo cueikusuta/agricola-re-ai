@@ -31,8 +31,8 @@ fn game_with_a108(cfg: Config, wood: u32) -> Game {
     let mut game =
         Game::with_cards(cfg, card_set_for_game(players, true)).expect("valid card-enabled game");
     let seat = game.public.active_player;
-    for p in &mut game.public.players {
-        p.hand.retain(|id| id != "A108");
+    for hand in &mut game.cards.hands {
+        hand.retain(|id| id != "A108");
     }
     let owner = &mut game.public.players[seat];
     owner.played_cards.push("A108".to_string());
