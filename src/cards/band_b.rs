@@ -1357,6 +1357,18 @@ pub fn verified_b_afterworker_simple_cards() -> Vec<CardDefinition> {
         },
         CardDefinition {
             use_limit: None,
+            id: "B067".to_owned(),
+            kind: minor,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![CardEffect::BeforeBakeBreadGainPerAccumulationWorker {
+                good: Good::Grain,
+                amount: 1,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
             id: "B133".to_owned(),
             kind: CardKind::Occupation,
             cost: vec![],
@@ -2886,12 +2898,123 @@ mod verified_b_afterworker_simple_tests {
     #[test]
     fn afterworker_simple_cards_absent_from_two_player_preset() {
         let preset = verified_basic_card_set(2).unwrap();
-        for id in ["B017", "B047", "B051", "B060", "B063", "B133"] {
+        for id in [
+            "B017", "B047", "B051", "B060", "B063", "B067", "B075", "B133",
+        ] {
             assert!(
                 preset.definition(id).is_none(),
                 "{id} must stay out of the A/B two-player preset"
             );
         }
+    }
+
+    #[test]
+    fn b067_handcart_grants_grain_per_accumulation_worker_before_bake_bread() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game, Improvement};
+
+        let mut set = verified_basic_card_set(2).unwrap();
+        set.definitions.extend(
+            verified_b_afterworker_simple_cards()
+                .into_iter()
+                .filter(|c| c.id == "B067"),
+        );
+        let mut minors: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::MinorImprovement && c.id != "B067")
+            .map(|c| c.id.clone())
+            .collect();
+        let mut occs: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation)
+            .map(|c| c.id.clone())
+            .collect();
+        minors.sort();
+        occs.sort();
+        let mut p0_hand = vec!["B067".to_owned()];
+        p0_hand.extend(minors.iter().take(6).cloned());
+        p0_hand.extend(occs.iter().take(7).cloned());
+        let mut p1_hand = Vec::new();
+        p1_hand.extend(minors.iter().skip(6).take(7).cloned());
+        p1_hand.extend(occs.iter().skip(7).take(7).cloned());
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config::default(),
+            set,
+            vec![p0_hand, p1_hand],
+            0,
+        )
+        .unwrap();
+
+        game.public.players[0].supply.set(Good::Wood, 1);
+        game.public
+            .improvement_market
+            .retain(|&imp| imp != Improvement::Fireplace2);
+        game.public.players[0]
+            .improvements
+            .push(Improvement::Fireplace2);
+        game.public.players[0].supply.set(Good::Grain, 0);
+
+        // Round 1: Seat 0 plays B067 via MeetingPlace and advances cleanly to Round 2.
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "B067".into(),
+            },
+        })
+        .expect("playing B067 succeeds");
+        game.apply(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .unwrap();
+        game.apply(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .unwrap();
+        game.apply(Action {
+            space: Space::ClayPit,
+            detail: Detail::None,
+        })
+        .unwrap();
+
+        // Round 2: Seat 0 (start player) places 1 worker on an accumulation space (Forest),
+        // then takes GrainUtilization and bakes the 1 grain granted by B067.
+        if !game
+            .public
+            .revealed
+            .contains(&crate::model::RoundCard::GrainUtilization)
+        {
+            game.public
+                .revealed
+                .push(crate::model::RoundCard::GrainUtilization);
+        }
+        let food_before = game.public.players[0].supply.get(Good::Food);
+        game.apply(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .unwrap();
+        game.apply(Action {
+            space: Space::ClayPit,
+            detail: Detail::None,
+        })
+        .unwrap();
+        game.apply(Action {
+            space: Space::GrainUtilization,
+            detail: Detail::Sow {
+                plantings: vec![],
+                bake: 1,
+            },
+        })
+        .expect("B067 grants 1 grain before baking bread");
+        assert_eq!(game.public.players[0].supply.get(Good::Grain), 0);
+        assert_eq!(
+            game.public.players[0].supply.get(Good::Food),
+            food_before + 2
+        );
     }
 
     #[test]
