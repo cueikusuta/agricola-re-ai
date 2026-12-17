@@ -758,8 +758,8 @@ impl PendingKind {
             Self::BeforeWorkerExchange { auto_take, .. } => {
                 Some(PendingResolution::BeforeWorkerExchange { take: *auto_take })
             }
-            // The headless policy declines optional payments on B017/B060 and
-            // D092's optional point penalty. Other cards sharing these
+            // The headless policy can decline these known optional payments
+            // without choosing a resource or spending anything. Other cards sharing these
             // payload shapes keep their interactive interrupt contract.
             Self::Custom {
                 source_card,
@@ -771,6 +771,7 @@ impl PendingKind {
                 ),
                 ("B017" | "B060", Some("after_worker_optional"))
                     | ("D092", Some("optional_family_growth_penalty"))
+                    | ("A093", Some("optional_family_growth_after_room"))
             ) =>
             {
                 Some(PendingResolution::Custom {

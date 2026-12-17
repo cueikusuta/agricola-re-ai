@@ -1102,7 +1102,10 @@ case "meeting_place":case "family_growth_with_room":case "modest_family_growth":
 default:return "None";
 }}
 let editorRestoreFocus=null;
-function openEditor(title,hint,what,space){editorRestoreFocus=document.activeElement;mode=what;selectedSpace=space;
+function openEditor(title,hint,what,space){
+pendingEditorFocus=null;
+editorRestoreFocus={element:document.activeElement,space:what==="work"?space:null};
+mode=what;selectedSpace=space;
 invalidateActionPreview();$("actionPreview").hidden=what!=="work"&&what!=="free";
 $("fields").oninput=null;$("fields").onchange=null;$("fields").replaceChildren();$("editorTitle").textContent=title;$("editorHint").textContent=hint;$("editor").showModal();const first=$("fields").querySelector("input:not([disabled]),select:not([disabled]),textarea:not([disabled])");if(first)first.focus();}
 function plowOfferName(decision){
@@ -1230,7 +1233,26 @@ function openBuildRooms(){
  draw();$("fields").append(picker);
  picker.querySelector("[data-site]")?.focus();
 }
-$("editor").addEventListener("close",()=>{invalidateActionPreview();const target=editorRestoreFocus&&editorRestoreFocus.isConnected?editorRestoreFocus:$("actions").querySelector("button:not([disabled])")||$("free");if(target&&!target.disabled)target.focus();editorRestoreFocus=null;});
+let pendingEditorFocus=null;
+function restoreEditorFocus(){
+ const opener=pendingEditorFocus;
+ if(!opener||$("editor").open||busy)return;
+ pendingEditorFocus=null;
+ const active=document.activeElement;
+ if(active!==document.body&&!$("editor").contains(active)&&active!==opener.element)return;
+ const workButton=opener.space
+  ? $("actions").querySelector(`button[data-space="${CSS.escape(opener.space)}"]:not([disabled])`)
+  : null;
+ const target=workButton||(opener.element?.isConnected&&!opener.element.disabled?opener.element:null)
+  ||$("actions").querySelector("button:not([disabled])")||(!$("free").disabled?$("free"):null);
+ target?.focus({preventScroll:true});
+}
+$("editor").addEventListener("close",()=>{
+ invalidateActionPreview();
+ pendingEditorFocus=editorRestoreFocus;
+ editorRestoreFocus=null;
+ restoreEditorFocus();
+});
 function appendHint(space,hints){
 const parts=[];if(!(state.legal||[]).includes(space))parts.push("このスペースは現在のAI候補に含まれません。合法な詳細を入力すれば実行できます。");
 if(hints.plow_cells&&hints.plow_cells.length)parts.push("耕せるマス: "+hints.plow_cells.join(","));
@@ -1527,7 +1549,7 @@ if(["/api/play","/api/free","/api/harvest","/api/decision"].includes(path)){
 if(first){$("players").value=String(state.public.players.length);$("extra").checked=state.public.additional_action_space_enabled;$("ai").value=state.mcts?"mcts":"eval";$("seed").value=String(state.seed);}
 viewPlayer=Math.min(viewPlayer,state.public.players.length-1);if(path!=="/api/state")actionPage=0;refreshed=true;clearAlert();return true;
 }catch(e){$("notice").textContent=e.message;$("editorHint").textContent=e.message;showAlert(e.message);return false;
-}finally{busy=false;$("new").disabled=false;$("confirm").disabled=false;if(refreshed)render();}
+}finally{busy=false;$("new").disabled=false;$("confirm").disabled=false;if(refreshed)render();restoreEditorFocus();}
 }
 function showAlert(message){const box=$("alert");box.textContent=message;box.hidden=false;}
 function clearAlert(){const box=$("alert");box.hidden=true;box.textContent="";}

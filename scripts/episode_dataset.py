@@ -28,8 +28,9 @@ MAX_SEED = 10**12
 EXPORT_TIMEOUT_SECONDS = 3000
 INSPECT_TIMEOUT_SECONDS = 900
 POLICIES = ("eval", "greedy", "random")
-# A verified production card pool exists for two players only (#105/#115), so
-# card episodes cannot be generated for 3-4 players yet.
+# Preserve the existing two-player card-episode format. Ordinary games and
+# cardless episodes have their own player-count support.
+CARD_PLAYERS = (2,)
 
 
 def shard_folder_name(index: int) -> str:
@@ -120,6 +121,8 @@ def expected_meta(
 
 def run_shard(args: argparse.Namespace) -> int:
     rows = plan(args.episodes, args.players, args.seed_start, args.shards)
+    if args.cards and args.players not in CARD_PLAYERS:
+        raise ValueError("card episodes currently support two players only")
     row = rows[args.shard]
     folder = Path(args.out)
     folder.mkdir(parents=True, exist_ok=True)

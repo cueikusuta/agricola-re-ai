@@ -115,6 +115,10 @@ fn main() {
             std::process::exit(2);
         }
     };
+    if options.cards && options.players != 2 {
+        eprintln!("episode_export: card episodes currently support two players only");
+        std::process::exit(2);
+    }
     let card_set = card_set_for_game(options.players, options.cards);
     let detail_policy: &dyn agricola_re_ai::policy::DetailPolicy = if card_set.enabled() {
         &CardChoiceDetails

@@ -17,7 +17,8 @@ test("Issue #241: responsive layout, keyboard action and private card view in Ch
     await page.locator("#cards").selectOption("implemented");
     await page.locator("#seed").fill("42");
     await page.locator("#new").click();
-    await page.waitForFunction(()=>document.querySelector("#summary")?.textContent.includes("カードあり"));
+    await page.waitForFunction(()=>!document.querySelector("#new").disabled
+      && document.querySelector("#summary")?.textContent.includes("カードあり"));
     const dimensions=await page.evaluate(()=>({
       documentWidth:document.documentElement.scrollWidth,
       viewWidth:document.documentElement.clientWidth
@@ -37,6 +38,10 @@ test("Issue #241: responsive layout, keyboard action and private card view in Ch
     await target.focus();
     await page.keyboard.press("Enter");
     await page.locator("#editor").waitFor({state:"visible"});
+    if(size.width===768) {
+      // A redraw can replace the opener while the dialog is still visible.
+      await page.evaluate(()=>render());
+    }
     await page.keyboard.press("Escape");
     await page.locator("#editor").waitFor({state:"hidden"});
     // The dialog's close event restores focus asynchronously after it hides.
