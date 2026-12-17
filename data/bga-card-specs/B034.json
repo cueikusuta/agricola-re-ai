@@ -34,6 +34,18 @@
         "language": "en",
         "checked_on": "2026-12-13",
         "note": "Unofficial Compendium v4.1 B034 entry; confirms once-per-game trigger on accommodating all animals taken from an accumulation space, and that not accommodating all animals (including cooking) neither triggers nor voids the effect"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/wp-content/uploads/B034.jpg",
+        "language": "ja",
+        "checked_on": "2026-12-17",
+        "note": "Printed B034: no livestock required; first full accommodation of livestock from an accumulation space scores one point per animal."
+      },
+      {
+        "url": "https://lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf#page=5",
+        "language": "en",
+        "checked_on": "2026-12-17",
+        "note": "On your farm includes animals on a card when the card provides a place for animals that already belong to you."
       }
     ]
   },
@@ -88,12 +100,8 @@
     "notes": "Stays in play area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "play.prerequisites[0]: V02 predicate no_livestock_on_farm lacks CardRequirement engine support",
-      "effects[0].steps[0].params.points: event-scoped count source animals_accommodated_this_event is not yet registered in core count vocabulary or Rust engine",
-      "effects[0].trigger: after_animal_accommodation / all_accumulated_animals_accommodated once_per_game hook lacks Rust engine support"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "B034-livestock-accommodated",
       "B034-partial-accommodation-keeps-active",
@@ -102,7 +110,7 @@
     ],
     "checked_by": "Unofficial Compendium v4.1 cross-check",
     "checked_on": "2026-12-13",
-    "implementation_status": "not_started",
-    "notes": "Semantics resolved (Compendium v4.1, BGA wiki ?p=3223): free, 0 VP, prerequisite 0 animals on farm. Mandatory once-per-game bonus points equal to the number of animals taken from an accumulation space the first time all such animals are accommodated on the farm; intentionally not accommodating all of them (e.g. cooking with a Fireplace) neither triggers nor voids the effect. Fixed spec trigger to after_animal_accommodation and operation to gain_points. Kept needs_resolution pending V02 no_livestock_on_farm, event-scoped animal count, and accommodation hook engine support."
+    "implementation_status": "tested",
+    "notes": "Uses the accepted worker placement and its real pre-action animal count. Fully accommodated accumulation animals, including legitimate card housing, score once. Discard/cooking, cheaper animal market, and subsequent placements do not score. The prerequisite counts all owned livestock."
   }
 }
