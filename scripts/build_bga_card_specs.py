@@ -753,20 +753,48 @@ CARDS = {
         ],
     },
     "B004": {
+        # Rule semantics verified via Unofficial Compendium v4.1 + Official Appendix.
         # Held as needs_resolution: accumulation-space headcount is not
-        # exposed in PublicState; decision deferred to Issue #347.
+        # exposed in PublicState / DispatchContext; decision deferred to Issue #347.
         "post": "left_neighbor_hand",
-        "effects": None,
+        "checked_on": "2026-12-13",
+        "checked_by": "AI primary source comparison (Unofficial Compendium v4.1 + Official Appendix)",
+        "extra_references": [
+            {
+                "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf",
+                "language": "en",
+                "checked_on": "2026-12-13",
+                "note": "Official Revised Edition Appendix PDF; defines accumulation spaces vs non-accumulation action spaces",
+            },
+            {
+                "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+                "language": "en",
+                "checked_on": "2026-12-13",
+                "note": "Unofficial Compendium v4.1; confirms 1 wood per own person currently on accumulation spaces on play and pass to left neighbor",
+            },
+        ],
+        "effects": [
+            effect(
+                "on_play",
+                [gain("wood", per(count("person_on_accumulation_space"), 1))],
+                optional=False,
+                snap="before_effect",
+            ),
+        ],
         "status": "needs_resolution",
         "unresolved": [
-            "person_on_accumulation_space の累積スペース別人数が PublicState に露出していない（Issue #347）"
+            "person_on_accumulation_space の累積スペース別人数が PublicState / DispatchContext に露出していない（Issue #347）"
         ],
-        "notes": "Gain 1 wood per own person standing on accumulation spaces. Held as needs_resolution: DispatchContext exposes used_spaces but not the number of people on accumulation spaces, so the effect cannot be computed from public state; held per docs/bga-card-effect-vocabulary.md rule 5 (no dummy no-op registration), decision deferred to Issue #347.",
+        "notes": "Rule semantics resolved (2026-12-13): on play, gain 1 wood per own person currently placed on accumulation spaces (non-accumulation spaces do not count), then pass Wood Pile to the left neighbor's hand. Held as needs_resolution: DispatchContext exposes used_spaces but not the count of own people standing on accumulation spaces (Issue #347).",
         "tests": [
             case("B004-normal", {"people_on_accumulation_spaces": 2}, {"play": "B004"},
-                 {"wood_delta": 2}),
+                 {"wood_delta": 2, "post_play": "left_neighbor_hand"}),
             case("B004-zero", {"people_on_accumulation_spaces": 0}, {"play": "B004"},
-                 {"wood_delta": 0}),
+                 {"wood_delta": 0, "post_play": "left_neighbor_hand"}),
+            case("B004-non-accumulation-ignored",
+                 {"people_on_accumulation_spaces": 1, "people_on_non_accumulation_spaces": 2},
+                 {"play": "B004"},
+                 {"wood_delta": 1, "post_play": "left_neighbor_hand"}),
         ],
     },
     "B005": {

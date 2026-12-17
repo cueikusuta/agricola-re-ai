@@ -2040,6 +2040,41 @@ pub enum CardEffect {
         round_max: u8,
         allowed_rounds: Option<Vec<u8>>,
     },
+    /// C082 General Store: after using `space`, optionally pay `give_amount`
+    /// of `give` to gain every `(good, amount)` in `gains`.
+    AfterWorkerOptionalMultiExchange {
+        space: Space,
+        give: Good,
+        give_amount: u32,
+        gains: Vec<(Good, u32)>,
+    },
+    /// A138 Harpooner: after using `space`, optionally pay `give_amount` of
+    /// `give` to gain `food_per_person` food per family member plus
+    /// `bonus_amount` of `bonus_good`.
+    AfterWorkerOptionalPayForFoodPerPersonAndGood {
+        space: Space,
+        give: Good,
+        give_amount: u32,
+        food_per_person: u32,
+        bonus_good: Good,
+        bonus_amount: u32,
+    },
+    /// A095 釣り師 (Angler): after the owner uses `space` (printed: the Fishing
+    /// accumulation space), if that space held AT MOST `max_food` food in its
+    /// PRE-placement snapshot (printed: 食料2以下しかない — the accumulation is
+    /// judged before the action collects it, spec `snapshot: before_event`),
+    /// grant one "Major or Minor Improvement" action: either buy a market
+    /// major improvement or play a minor improvement from hand. A missing
+    /// pre-placement snapshot fails closed (grants nothing) rather than
+    /// guessing a zero. See `docs/bga-card-effect-vocabulary.md`'s
+    /// `accumulation_at_most` row and `grant_action` row
+    /// (`major_or_minor_improvement`). Appended at the enum tail so existing
+    /// serde variants, saved-game bytes and `CardSet::content_hash` stay
+    /// byte-identical.
+    AfterWorkerAccumulationAtMostGrantImprovementAction {
+        space: Space,
+        max_food: u32,
+    },
 }
 
 /// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the

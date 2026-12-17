@@ -32,12 +32,14 @@ mod counter_card_tests;
 mod dispatch;
 pub(crate) use dispatch::work_phase_end_ledger_key;
 pub use dispatch::{
-    dispatch_after_bake_bread, dispatch_after_clay_construction,
-    dispatch_after_clay_construction_with_accumulations, dispatch_after_harvest_bake,
-    dispatch_after_harvest_bake_with_accumulations, dispatch_after_harvest_complete,
-    dispatch_after_harvest_complete_with_accumulations, dispatch_after_sow,
-    dispatch_after_sow_with_accumulations, dispatch_after_sow_with_payload, dispatch_after_worker,
-    dispatch_after_worker_with_accumulations, dispatch_after_worker_with_board_context,
+    building_resources_converted_to_food_by_card,
+    building_resources_converted_to_food_by_improvement, dispatch_after_bake_bread,
+    dispatch_after_clay_construction, dispatch_after_clay_construction_with_accumulations,
+    dispatch_after_harvest_bake, dispatch_after_harvest_bake_with_accumulations,
+    dispatch_after_harvest_complete, dispatch_after_harvest_complete_with_accumulations,
+    dispatch_after_sow, dispatch_after_sow_with_accumulations, dispatch_after_sow_with_payload,
+    dispatch_after_worker, dispatch_after_worker_with_accumulations,
+    dispatch_after_worker_with_board_context,
     dispatch_after_worker_with_board_context_and_accumulations,
     dispatch_after_worker_with_previous, dispatch_before_bake_bread, dispatch_before_work_step,
     dispatch_harvest_field, dispatch_harvest_field_with_accumulations, dispatch_play,
@@ -46,6 +48,7 @@ pub use dispatch::{
     dispatch_start_round_with_accumulations, dispatch_work_phase_end,
     dispatch_work_phase_end_with_accumulations, dispatch_work_phase_start,
     dispatch_work_phase_start_with_accumulations, WorkPhaseEndFacts,
+    trigger_wares_salesman_for_building_resources,
 };
 
 use crate::card_zones::{move_card, CardMoveCtx, CardZone};
@@ -412,7 +415,10 @@ CardEffect::Anytime(_) => TriggerPhase::After,
         | CardEffect::WorkPhaseEndOfferBuildRooms
         | CardEffect::WorkPhaseEndOfferPlow { .. }
         | CardEffect::WorkPhaseEndOfferSow { .. }
-        | CardEffect::WorkPhaseEndOfferRenovate { .. } => TriggerPhase::After,
+        | CardEffect::WorkPhaseEndOfferRenovate { .. }
+        // C082 General Store / A138 Harpooner — After phase of after-worker site.
+        | CardEffect::AfterWorkerOptionalMultiExchange { .. }
+        | CardEffect::AfterWorkerOptionalPayForFoodPerPersonAndGood { .. } => TriggerPhase::After,
     }
 }
 

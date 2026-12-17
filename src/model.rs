@@ -465,7 +465,7 @@ pub struct Player {
     pub vegetable_only_fields: BTreeSet<usize>,
     /// Deliveries this player's played cards scheduled on FUTURE round
     /// spaces (spec `place_on_round_spaces`, e.g. A019 手押し鋤 / A044 池の小屋 /
-    /// A047 格子垣 / B020 鎖状農具 / B041 ハウベルグ / D043 ウサギ小屋):
+    /// A047 格子垣 / B020 鎖状農具 / B041 ハウベルグ / B045 イチゴ花壇 / D043 ウサギ小屋):
     /// round number -> one entry
     /// per card placement. Every entry names the card that placed it, so the
     /// round-start collector only takes that card's own markers, and entries
@@ -666,7 +666,7 @@ pub enum RoundSpacePayload {
     /// Animals the owner acquires when that round starts (B041 Hauberg).
     Animal { animal: Animal, amount: u32 },
     /// Goods the owner collects when that round starts (A044 池の小屋 /
-    /// A047 格子垣 / D043 ウサギ小屋).
+    /// A047 格子垣 / B045 イチゴ花壇 / D043 ウサギ小屋).
     Good { good: Good, amount: u32 },
     /// A field tile the owner plows when that round starts (A019 手押し鋤 /
     /// B020 鎖状農具).
@@ -2586,7 +2586,7 @@ impl Game {
     /// compatibility): empty ledger uses the 8-element tuple, non-empty ledger
     /// uses the 9-element tuple and any tampering is detected. The round-space
     /// delivery schedule (`Player::round_space_deliveries`, the
-    /// `place_on_round_spaces` cards A019/A044/A047/B020/D043) follows the same
+    /// `place_on_round_spaces` cards A019/A044/A047/B020/B045/D043) follows the same
     /// non-empty pattern: a game where every seat scheduled nothing keeps the
     /// 8-element tuple, and any non-empty schedule adds the per-seat material
     /// so a tampered future-round delivery is rejected on load. `card_uses_game`
@@ -5408,6 +5408,35 @@ impl Game {
                     &pending.kind,
                     crate::pending::PendingKind::Custom { payload, .. }
                         if payload.get("type").and_then(|v| v.as_str())
+                            == Some("optional_family_growth_penalty")
+                ) {
+                    let crate::pending::PendingKind::Custom {
+                        payload: pending_payload,
+                        ..
+                    } = &pending.kind
+                    else {
+                        unreachable!()
+                    };
+                    let delta = pending_payload
+                        .get("bonus_point_delta")
+                        .and_then(|v| v.as_i64())
+                        .unwrap_or(-2) as i32;
+                    let confirmed = payload
+                        .get("confirmed")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false);
+                    if confirmed {
+                        let p = &mut self.public.players[pending.player];
+                        if p.family < 5 && usize::from(p.family) < p.rooms() {
+                            p.family += 1;
+                            p.bonus_points += delta;
+                        }
+                    }
+                    Ok(())
+                } else if matches!(
+                    &pending.kind,
+                    crate::pending::PendingKind::Custom { payload, .. }
+                        if payload.get("type").and_then(|v| v.as_str())
                             == Some("after_worker_optional")
                 ) {
                     // B017/B060/B063 optional after-worker effects: the
@@ -5649,6 +5678,106 @@ impl Game {
                 *improvement_index,
                 *must_spend_stone,
             ),
+            (
+                PendingKind::MajorOrMinorImprovementAction { options, .. },
+                PendingResolution::MajorOrMinorImprovementAction { option },
+            ) => {
+                // A095 釣り師: the granted "Major or Minor Improvement" action
+                // plays exactly one improvement and nothing else. `None`
+                // declines (only a declinable decision may offer that; the
+                // pattern `validate_resolution` already refused it otherwise).
+                let Some(position) = option else {
+                    return Ok(());
+                };
+                let candidate = options
+                    .get(*position)
+                    .ok_or("invalid major-or-minor improvement index")?;
+                match candidate {
+                    crate::pending::MajorOrMinorOption::Major { improvement_id, .. } => {
+                        // Re-resolve the offered market entry from its stable
+                        // ID, never from the stored index: the market shrinks
+                        // as improvements are bought, so a stale index could
+                        // otherwise name a different improvement. The engine's
+                        // canonical purchase applies the same cost/discount
+                        // rules as the Major Improvement space (and its Well
+                        // schedule side effect); instant baking stays 0 —
+                        // the granted action does not bake.
+                        let item = *Improvement::ALL
+                            .iter()
+                            .find(|improvement| improvement.id() == improvement_id.as_str())
+                            .ok_or("unknown major improvement in decision")?;
+                        let round = self.public.round;
+                        let player = &mut self.public.players[pending.player];
+                        crate::engine::buy_major_improvement(
+                            player,
+                            &mut self.public.improvement_market,
+                            &mut self.delayed_well,
+                            &mut self.public.well_food_schedule,
+                            round,
+                            item,
+                            &self.card_set.definitions,
+                        )
+                    }
+                    crate::pending::MajorOrMinorOption::Minor { card_id, .. } => {
+                        // A minor improvement is a hand card, played through
+                        // the same chain as every other "Major or Minor
+                        // Improvement" action: validate + pay, move hand ->
+                        // played, then dispatch its own Replace/Before phases
+                        // as an improvement action (so A109's after-improvement
+                        // trigger and the printed pass-left destination both
+                        // apply). The pending slot is empty here by
+                        // construction, so the dispatcher cannot re-enter it.
+                        crate::cards::play_validate_pay(
+                            &self.card_set,
+                            &mut self.cards.hands[pending.player],
+                            &mut self.public.players[pending.player],
+                            card_id,
+                            crate::cards::CardKind::MinorImprovement,
+                            self.public.round,
+                            0,
+                        )?;
+                        let mut ctx = crate::card_zones::CardMoveCtx {
+                            cards: &mut self.cards,
+                            players: &mut self.public.players,
+                            improvement_market: &mut self.public.improvement_market,
+                        };
+                        crate::card_zones::play_from_hand(&mut ctx, pending.player, card_id)
+                            .map_err(|e| e.to_string())?;
+                        crate::card_events::dispatch_play(
+                            &self.card_set,
+                            pending.player,
+                            card_id,
+                            0,
+                            &mut self.cards,
+                            &mut self.public.players,
+                            &mut self.public.improvement_market,
+                            &mut self.delayed_well,
+                            self.public.round,
+                            &self.public.used,
+                            &mut self.event_budget,
+                            &mut self.public.card_uses,
+                            &self.card_use_limits,
+                            &mut self.pending,
+                            true, // a Major-or-Minor Improvement action
+                        )?;
+                        let num_players = self.public.players.len();
+                        let card_set = self.card_set.clone();
+                        let mut ctx = crate::card_zones::CardMoveCtx {
+                            cards: &mut self.cards,
+                            players: &mut self.public.players,
+                            improvement_market: &mut self.public.improvement_market,
+                        };
+                        crate::card_zones::handle_post_play_destination(
+                            &mut ctx,
+                            &card_set,
+                            pending.player,
+                            card_id,
+                            num_players,
+                        )
+                        .map_err(|e| e.to_string())
+                    }
+                }
+            }
             (
                 PendingKind::SiteManagerPurchase { options },
                 PendingResolution::SiteManagerPurchase {
