@@ -1,6 +1,70 @@
+# PROGRESS — 台帳16枚の実装状況照合
+
+- ブランチ: `research/deepai-ledger16-reconcile`
+- 基点: `origin/main` = `6650320`
+- 対象: A008 / A062 / A066 / A068 / A104 / A109 / A112 / A134 / A140 / A153 / A052 / A065 / A099 / A101 / A106 / A117
+- 目的: コード内にIDがあるのに台帳が `not_started` のカードを、定義・効果接続・テストの実態に合わせて記録する。
+
+## 完了
+
+- [x] 16枚の `src/` 出現箇所をファイル別に列挙（定義・効果実装・テスト・コメント・プリセット）。
+- [x] `CardDefinition` の有無、ディスパッチ接続、カード固有テストを確認。
+- [x] 台帳15行の状態を更新（A109はPR #564のため保留）。
+- [x] 仕様JSON 11ファイルの `review.implementation_status` を更新。
+- [x] `scripts/build_bga_card_specs.py` の対応エントリを更新。
+- [x] 根拠を `result-ledger16-reconcile.md` に記録。
+
+## 判定
+
+- `tested`（9）: A066 / A068 / A104 / A112 / A134 / A140 / A099 / A106 / A117
+- `in_progress`（6）: A008 / A062 / A153 / A052 / A065 / A101
+- 保留（1）: A109（オープンPR #564と競合）
+
+## 次
+
+- [x] ローカル対象テストとPythonゲートを実行（95 + 15 + 13 + 4 テスト pass）
+- [x] コミット・push
+- [x] PR作成（本文に1枚ずつの根拠、`in_progress` の理由、A109保留を記載）
+- [x] Actionsの結果を確認（Rust CI / Pipeline Gates / BGA Spec Contract / Script suites すべて pass）
+
+## 注意
+
+- このブランチではRustコードを変更しない。
+- A109の台帳・仕様はPR #564の決着まで触らない。
+- `in_progress` の6枚は、前提・対象範囲・発動時点の追加を別タスクに分離し、本ブランチでは推測実装しない。
 # PROGRESS
 
 作業現在地の記録。各タスクの進捗・コミット・次の作業を残す。
+
+## atelier/rebuild-pr-1390 — 実装済み10枚のRustシナリオテスト追加（2026-12-17）
+
+- **目的**: 実装済み（`data/bga-card-specs/` の `review.implementation_status` が `implemented`）かつ `tests/` 配下にRustのシナリオテストが1件も無いカードのうち10枚へ、実エンジン経由のシナリオテストを追加する。カード実装そのものは変更しない。
+- **対象10枚**: A032 かいば桶／A067 穀物スコップ／A080 石ばさみ／A088 森の開拓者／A098 厩建築士／A116 木こり／A119 薪集め／B077 粘土層の窪地／B098 有機農業者／B099 家庭教師。
+- **選定の除外**: 開いているPR・Issueの見出しにカードIDが出るものは、実装・仕様修正の進行中とみなして除外した。仕様修正・監査・台帳同期の本文でのみ言及されるものは、シナリオテスト追加とは作業が重ならないため対象に残した（B098／B099 は仕様JSONの語彙統一、A088 は監査記録のみ）。
+- **追加ファイル**: `tests/card_scenarios/preset_gain_and_scoring_cards.rs`（`tests/card_scenarios.rs` へモジュール登録）。使用時獲得6枚は `card_events::dispatch_after_worker` と `Game::apply`（カード無しの対照ゲームとの差分）で、終了時得点4枚は `score_with_cards` の `card_bonus` で検証する。
+- **境界条件**: 対象外スペース・他プレイヤーの使用・前提（B077は職業3枚）・牧場面積のしきい値（5/6/7/8/9/10）・柵の無料区間3本の上限・牧場余剰容量3の境界（3は加点、2以下は不加点）・B099のプレイ順序。
+- **現在地**: テスト追加とローカルで実行可能なPythonゲートまで完了。Rustのコンパイル・テストはGitHub Actions（`ci.yml`）で確認する。
+
+## arena/b8f51706-agricola-re-ai — PR #913 置換: A帯カード仕様確定（A055）（2026-12-15）
+
+- **目的**: PR #913 の仕様変更を最新 `origin/main`（`1157fe8`）上へクリーンに移植する。A005 はすでに main で `bga_checked` 化済みのため変更せず、未反映だった A055 の仕様確定のみを差分として再構築する。実装（Rustコード）は行わない。
+- **対象と外した理由**: この置換PRの差分対象は A055 だけ。PR #913 の元調査では、A004/A009/A060/A064（PR #662・#710・Hermes記録）、A071（PR #681）、A089/A092/A094/A097/A103（PR #812・#809）は重複するため対象外としていた。
+- **A005 粘土積み場**: 費用 食料1、前提なし、印刷勝利点0、効果は「手元のレンガ2につきレンガ1を獲得」、プレイ後は左隣の手札へ。BGA Wiki・AgricolaDB（公式日本語カード本文の転記）・Compendium v4.1（Cost 1F）の3系統が一致。台帳行も `food:1` / 0点。
+- **A055 物置**: 費用 木材1かつ粘土1（選択ではなく両方）、前提なし、印刷勝利点0、効果は「自分の大進歩・小進歩の建設後（このカード自身を含む）に食料1」。Issue #91 が保留していた支払い資源を、AgricolaDB掲載の公式日本語カード本文の転記・BGA Wiki・Compendium v4.1（Cost 1W 1C）で確定。印刷カード原本は直接確認しておらず、公式照合（`verified`）は別軸のため未実施。
+- **この置換PRの変更**: `scripts/build_bga_card_specs.py` の A055 エントリ（source of truth）と `data/bga-card-specs/A055.json`（`--force` 再生成）。A005 の仕様JSON・テスト契約は最新 main の既存内容を維持し、このPRでは変更しない。
+- **触っていない範囲**: Rustコード、`data/bga-card-base-ledger.csv`、`docs/card-catalog-ae-audit.csv`、`docs/card-verification-blockers.json`（公式照合軸の台帳で、A005 は引き続き未確認）。
+- **申し送り**: `src/cards/presets.rs` の A005 定義は費用・得点・効果が仕様と一致するが `post_play` が `PlayedArea` で、確定した「左隣の手札へ」と食い違う。実装側の修正は本依頼の範囲外。
+- **main からの再構築**: A005 は Lane-C Batch C0（2026-12-14）で `bga_checked` 化済みで、公式Appendix参照とテストケース3件を含む main 版を維持（旧PR内容への巻き戻しなし）。A055 は main 上で未確定だったため、ビルダー変更と再生成JSONだけを移植した。保護パス（`.github/workflows/`、`Cargo.toml`、`tests/`）は変更しない。
+
+## DeepAI — 台帳×コード実装状態の同期（ブランチ `research/deepai-ledger-code-sync`）
+
+- 基点: `origin/main` = `6650320`。成果物: `result-deepai-ledger-code-sync.md`、台帳13行、仕様13ファイル、`scripts/build_bga_card_specs.py`。
+- 対象: コードにIDがあるが台帳 `implementation_status=not_started` の19枚。
+- 現在地: 19枚を全件調査し、**13枚を更新**（implemented 10 / in_progress 3）。**6枚はオープンPRが同一カードを編集中のため保留**（D004 #395/#560、D005 #414/#560、D062 #502、D100 #414、D105 #414、D109 #428）。
+- implemented: D030, D032, D034, D035, D054, D061, D063, D065, D081, D084。
+- in_progress: D009（定義はあるが `build_default_registry()` 未接続）、D012（家畜の家収容禁止が未実装）、D026（「両方を大進歩1回で」が未実装）。
+- 検証: `python scripts/validate_bga_card_specs.py` = errors 0、`python -m unittest tests.test_bga_card_specs_builder` = 3 tests OK、`cargo fmt --check` = OK。Rustコードは無変更。Actions（HEAD `2d3db7b`）: Rust CI / Pipeline Gates / Script test suites すべて success（run URLは結果ファイル参照）。
+- 次: **PR #616 を作成済み（マージしない）**。保留6枚は各PR着地後に同じ同期を1回かける。詳細と根拠は結果ファイル参照。
 
 ## research/qwen-ai-eval-design — 対戦AI評価基盤 設計書（2026-11-20 開始）
 
@@ -21,6 +85,7 @@
 - PR: 未作成。
 - 次の作業: 第4章（10-7ドラフトの評価）を書く。
 - 自己レビュー時の修正予定: 第1章「ルール engines」→「ルールエンジン」、第2章「学習Data」→「学習データ」、第3章§3.1表の「§3.6 の10秒観測」→「§3.5」（表記ゆれ・相互参照）。
+
 ## docs/deepai-test-audit-deck-b — B帯54枚のテスト網羅性監査（文書のみ）
 
 - **目的**: 現在の main で Rust 実装済みの B帯54枚について、カード定義（`src/cards/*.rs`）・イベント配線（`src/card_events.rs` / `src/engine.rs`）・`src/cards/` 単体テスト・`tests/` 統合テスト・`data/bga-card-tests/` テスト契約の5点を突き合わせ、発動・非発動・コスト・前提条件・人数制限・境界条件のテスト抜け漏れを監査し、`docs/audit/deepai-test-audit-deck-b.md` にまとめる。ソースと `data/` は変更しない。1タスク＝1PR、マージしない。

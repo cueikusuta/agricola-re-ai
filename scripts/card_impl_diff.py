@@ -7,7 +7,7 @@ nothing compared that statement with the code. This tool does only that:
 
 * reads the `CardDefinition` values in `src/cards/*.rs` with test modules and
   comments removed, in all three shapes the files use: struct literals, local
-  constructors (`card(..)`, `minor(..)`, `scoring(..)`, `occupation(..)`,
+  constructors (functions and closures such as `card(..)`, `minor(..)`, `scoring(..)`, `occupation(..)`,
   `def(..)`) and table entries plus `match id` arms;
 * records, per card, the kind, cost, printed points, effect hooks and the
   player-count requirement the code actually declares;
@@ -76,13 +76,20 @@ KIND_EXPRESSIONS = {
 # all listen to a worker placement).
 VARIANT_FAMILIES = (
     ("AfterRenovation", "after_renovation"),
+    ("AfterOtherPlayerRenovation", "after_renovation"),
     ("AfterClayConstruction", "after_clay_construction"),
     ("AfterImprovement", "after_improvement"),
+    ("AfterRoomBuildPerRoomFoodPoints", "build_room"),
     ("AfterOccupation", "after_occupation"),
+    ("BeforeBakeBread", "before_bake_bread"),
+    ("BeforeBakeGain", "before_bake_bread"),
+    ("BeforeBakeOptionalExchange", "before_bake_bread"),
     ("AfterBakeBread", "after_bake_bread"),
     ("AfterHarvest", "after_harvest"),
     ("AfterSow", "after_sow"),
     ("AfterPlacement", "after_placement"),
+    ("BeforeWorkerGainIfAccumulatedWood", "before_worker_space"),
+    ("BeforeWorkerGainIfRevealedInRounds", "before_worker_space"),
     ("AfterWorkerSpace", "after_worker_space"),
     ("AfterWorker", "after_worker_space"),
     ("AfterAnyWorker", "after_worker_space"),
@@ -402,6 +409,12 @@ def variant_family(variant: str) -> str:
     return "other"
 
 
+def variant_families(variant: str) -> tuple[str, ...]:
+    if variant == "StockProtectorFencing":
+        return ("before_worker_space", "after_worker_space")
+    return (variant_family(variant),)
+
+
 def requirement_constraints(text: str) -> dict[str, object]:
     """Player window and raw `CardRequirement` uses declared by one card."""
     minimum = [int(value) for value in re.findall(r"MinimumPlayers\s*\(\s*(\d+)\s*\)", text)]
@@ -536,11 +549,8 @@ def function_call_graph(sources: dict[str, str], registry_code: str) -> set[str]
                 )
             )
     seeds = set(re.findall(r"crate::cards::([a-z_0-9]+)\s*\(", registry_code))
-    # The two-player preset builds its CardSet from pool functions without ever
-    # naming `CardDefinition` itself; other `verified_*` builders are only
-    # seeds when something actually calls them, so a builder used exclusively
-    # by a test module stays out.
-    seeds.add("verified_basic_card_set")
+    # A preset is not a registry root. In particular the A/B preset uses
+    # only a filtered subset of a builder absent from the registry.
     reachable: set[str] = set()
     pending = list(seeds)
     while pending:
@@ -769,6 +779,34 @@ class SourceIndex:
                         helper=helper_name,
                     )
 
+            # A local closure can be a constructor too (animal_holding.rs).
+            # Expand calls in its enclosing fn, not same-named calls elsewhere.
+            for match in re.finditer(
+                r"\blet\s+(\w+)\s*=\s*\|([^|;]*)\|\s*(?=CardDefinition\s*\{)", code
+            ):
+                name, signature = match.groups()
+                params = [p.split(":", 1)[0].strip() for p in split_top_level(signature)]
+                start = code.index("{", match.end())
+                end = balanced(code, start, "{", "}")
+                if end < 0:
+                    continue
+                fields = literal_fields(code[start + 1 : end])
+                if fields.get("id", "").split(".")[0].strip() not in params:
+                    continue
+                scope_end = min(
+                    (
+                        fn.body_end for group in self.functions.values() for fn in group
+                        if fn.file == file and fn.contains(match.start())
+                    ),
+                    default=0,
+                )
+                for offset, args in find_calls(code[end + 1 : scope_end], name):
+                    if len(args) == len(params):
+                        build(
+                            fields, offset=end + 1 + offset,
+                            mapping=dict(zip(params, args)), helper=name,
+                        )
+
             for entry in table_literals(code):
                 if entry["kind"] is None:
                     raise ParseError(
@@ -787,13 +825,7 @@ class SourceIndex:
         return cards
 
     def registered_names(self, registry_code: str) -> list[str]:
-        """Functions `build_default_registry` collects, in source order.
-
-        `new_mechanism_card_definitions` and `verified_exchange_cards` are not
-        collected directly; they reach the default registry through
-        `verified_basic_card_set`, so the closure walk below finds them once a
-        preset function is seeded.
-        """
+        """Direct pool calls in the default registry builder."""
         return sorted(
             set(re.findall(r"crate::cards::([a-z_0-9]+)\s*\(", registry_code))
         )
@@ -809,7 +841,6 @@ class SourceIndex:
     def reachable_names(self) -> set[str]:
         """Closure of card-returning functions from the registry seeds."""
         seeds = set(self.registered_names(REGISTRY_USAGE))
-        seeds |= set(self.preset_names())
         reachable: set[str] = set()
         pending = list(seeds)
         while pending:
@@ -840,20 +871,51 @@ def collect_sources() -> dict[str, str]:
     return sources
 
 
+def basic_preset_builders(index: SourceIndex) -> dict[str, set[str]]:
+    """A/B-only calls in the two-player preset, with the builder's 2p exclusions."""
+    preset = index.resolve("verified_basic_card_set")
+    if preset is None:
+        return {}
+    result = {}
+    for deck_call in re.finditer(
+        r"(\w+)\(\w*\)\.into_iter\(\)\.filter\(\|(\w+)\|"
+        r"\2\.id\.starts_with\('A'\)\|\|\2\.id\.starts_with\('B'\)\)",
+        re.sub(r"\s+", "", preset.body),
+    ):
+        builder = index.resolve(deck_call[1])
+        if builder is None:
+            continue
+        excluded = set()
+        body = re.sub(r"\s+", "", builder.body)
+        # Match the actual predicate used to filter the (id, effects) table,
+        # not an unrelated matches! arm for card kind or cost.
+        predicate = re.search(r"\.filter\(\|\((\w+),_\)\|!(\w+)\(\1\)\)", body)
+        if predicate:
+            limit = re.search(
+                rf"let{predicate[2]}=\|(\w+)[^|]*\|players==2&&matches!\(\1,([^)]+)\)",
+                body,
+            )
+            if limit is None:
+                raise ParseError(f"unrecognized 2p exclusions in {builder.name}")
+            excluded.update(CARD_ID_RE.findall(limit[2]))
+        result[builder.name] = excluded
+    return result
+
+
 def index_cards(sources: dict[str, str]) -> tuple[list[dict], dict]:
     """Definitions plus the function that encloses each one and its reachability.
 
-    A definition is `implemented` when the innermost function holding it is a
-    pool builder the default registry collects, or when it sits in a preset
-    builder / helper those builders call (the closure of `reachable_names`).
-    `verified_b_onplay_simple_cards_extended` is a good example of the second
-    shape: nothing registers it, but its cards have their own definitions.
+    Preserve the normal two-player A/B preset as a separate path. It is
+    neither a root for the default registry nor a source of review status.
     """
     index = SourceIndex(sources)
     definitions = index.definitions()
     definitions.sort(key=lambda item: (item["card_id"], item["file"], item["offset"]))
     registered = set(index.registered_names(REGISTRY_USAGE))
     reachable = function_call_graph(sources, REGISTRY_USAGE)
+    live = re.search(r"const\s+LIVE_MECHANISM_CARD_IDS\s*:[^=]+=(.*?);", REGISTRY_USAGE, re.S)
+    live_ids = set(CARD_ID_RE.findall(live[1])) if live else None
+    basic_only = basic_preset_builders(index)
     enclosing_of: dict[tuple[str, int], list[Function]] = defaultdict(list)
     for functions in index.functions.values():
         for function in functions:
@@ -868,11 +930,21 @@ def index_cards(sources: dict[str, str]) -> tuple[list[dict], dict]:
             key=lambda function: function.body_end - function.body_start,
         )
         definition["enclosing_functions"] = [function.name for function in enclosing]
+        applicable = [
+            fn for fn in enclosing if fn.name != "new_mechanism_card_definitions"
+            or live_ids is None or definition["card_id"] in live_ids
+        ]
         definition["registered_pools"] = sorted(
-            function.name for function in enclosing if function.name in registered
+            fn.name for fn in applicable if fn.name in registered
         )
-        definition["implemented"] = any(
-            function.name in reachable for function in enclosing
+        in_registry = any(fn.name in reachable for fn in applicable)
+        definition["in_default_registry"] = in_registry
+        definition["implemented"] = in_registry or (
+            definition["card_id"].startswith(("A", "B"))
+            and any(
+                fn.name in basic_only and definition["card_id"] not in basic_only[fn.name]
+                for fn in enclosing
+            )
         )
     return definitions, {
         "registered_functions": sorted(registered),
@@ -950,6 +1022,9 @@ def _cost_expr_items(expression) -> list[dict[str, object]] | None:
     kind = expression.get("type")
     if kind == "item":
         item = expression.get("item") or {}
+        if isinstance(item.get("amount"), dict):
+            # A live quantity (such as family_count) is not a fixed price.
+            return None
         if item.get("kind") == "animal":
             # Animals cannot appear in `Vec<(Good, u32)>`; the card carries
             # them as a consumed prerequisite (see cost-modelled-as-requirement).
@@ -1100,7 +1175,7 @@ def compare_cards(
         declared = preliminary_row.get("implementation_reference", "")
         if declared not in IMPLEMENTED_REFERENCES:
             findings.append("preliminary-says-unimplemented")
-        if not any(entry["implemented"] for entry in entries):
+        if not any(entry.get("in_default_registry", entry["implemented"]) for entry in entries):
             findings.append("not-in-default-registry")
         distinct = {
             (
@@ -1150,9 +1225,10 @@ def compare_cards(
             if spec_kind and spec_kind != primary["kind"]:
                 findings.append("kind-differs-from-spec")
             code_hooks = {
-                variant_family(variant)
+                family
                 for entry in entries
                 for variant in entry["variants"]
+                for family in variant_families(variant)
             }
             code_hooks -= {"post_play", "prerequisite"}
             if any(entry["effects_state"] == "unresolved" for entry in entries):
@@ -1219,9 +1295,10 @@ def compare_cards(
                 "points_spec": spec_points_value,
                 "hooks_code": sorted(
                     {
-                        variant_family(variant)
+                        family
                         for entry in entries
                         for variant in entry["variants"]
+                        for family in variant_families(variant)
                     }
                 ),
                 "effects_state": sorted({entry["effects_state"] for entry in entries}),
@@ -1258,7 +1335,11 @@ def compare_cards(
         "declared_but_missing_in_code": sorted(declared_ids - code_ids),
         "implemented_but_not_declared": sorted(code_ids - declared_ids),
         "code_ids_not_in_default_registry": sorted(
-            row["card_id"] for row in rows if not row["implemented"]
+            row["card_id"] for row in rows if "not-in-default-registry" in row["findings"]
+        ),
+        "two_player_ab_only": sorted(
+            row["card_id"] for row in rows
+            if row["implemented"] and "not-in-default-registry" in row["findings"]
         ),
         # Issue #115 names these explicitly; state presence, not just findings.
         "high_risk_cards": {
@@ -1283,6 +1364,7 @@ def compare_cards(
         "note": REPORT_NOTE,
         "counts": {
             "code_cards": len(code_ids),
+            "default_registry_cards": len(code_ids) - len(consistency["code_ids_not_in_default_registry"]),
             "code_definitions": len(definitions),
             "ledger_rows": len(audit),
             "preliminary_rows": len(preliminary),
@@ -1393,13 +1475,15 @@ def render_markdown(report: dict) -> str:
         f"| 一次台帳の行数 | {counts['preliminary_rows']} |",
         f"| `src/cards/*.rs` が定義するカードID | {counts['code_cards']} |",
         f"| 同・定義の総数（人数別バリアントを含む） | {counts['code_definitions']} |",
+        f"| 既定レジストリに登録されたID | {counts['default_registry_cards']} |",
         f"| 一次台帳が「実装済み」と主張するID | {counts['declared_implemented_by_preliminary']} |",
         f"| 差分が1件以上あるカード | {counts['cards_with_findings']} |",
         f"| うち**重い差分**（下記3節） | {counts['cards_with_hard_findings']} |",
         f"| 情報提供の差分だけのカード | {counts['cards_with_informational_findings_only']} |",
         f"| パーサ限界だけのカード（効果を判定していない） | {counts['cards_with_parser_gap_only']} |",
         "",
-        "「実装」はコードに `CardDefinition` があることを指す。**配布可能でも公式照合済みでもない。**",
+        "定義数はコードにある `CardDefinition` を数える。**配布可能でも公式照合済みでもない。**",
+        "JSONの `implemented` は対局向けの既定レジストリへの接続を示す。",
         "`build_default_registry()` から到達できない定義は `not-in-default-registry` として別に数える。",
         "",
         "## 2. 台帳とコードの整合性",
@@ -1413,6 +1497,10 @@ def render_markdown(report: dict) -> str:
         f"{len(consistency['implemented_but_not_declared'])} 件",
         f"- `build_default_registry()` に未接続のID: "
         f"{format_list(consistency['code_ids_not_in_default_registry'])}",
+        f"- うち旧A/B固定回帰用のみ: {format_list(consistency['two_player_ab_only'])}",
+        "",
+        "全登録数は人数条件を適用した実対局の配布枚数とは異なる。"
+        "公式照合の状態で配布セットを分けない。",
         "",
         "Issue #115 が名指しした高リスクカードの在処:",
         "",

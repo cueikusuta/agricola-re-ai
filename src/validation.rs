@@ -96,7 +96,83 @@ pub fn check_full(game: &Game) -> Result<(), String> {
 /// validator arbitrates. A `Pass` is never reachable from a post state that
 /// `check_full` rejects.
 pub fn check_incremental(post: &Game, pre: &Game) -> Verdict {
+    if pre.public.round == post.public.round && flail_passed_left(pre, post) {
+        return check_flail_placement(pre, post);
+    }
     check_incremental_impl(post, pre, PLAIN_MOVE)
+}
+
+// E003 passes to the next seat. A zero worker delta, possession alone
+// or the disappearance of a used space is not evidence of a return.
+fn flail_passed_left(pre: &Game, post: &Game) -> bool {
+    let actor = pre.public.active_player;
+    let holds = |game: &Game, seat: usize| {
+        game.cards
+            .hands
+            .get(seat)
+            .is_some_and(|h| h.iter().any(|id| id == "E003"))
+    };
+    let Some(left) =
+        crate::post_play_destination::left_neighbor_seat(actor, pre.public.players.len())
+    else {
+        return false;
+    };
+    holds(pre, actor)
+        && !holds(post, actor)
+        && !holds(pre, left)
+        && holds(post, left)
+        && pre.card_set.definition("E003").is_some_and(|card| {
+            card.effects
+                .contains(&crate::cards::CardEffect::OnPlayReturnWorkerFromSpace {
+                    space: crate::model::Space::GrainUtilization,
+                })
+        })
+}
+
+fn check_flail_placement(pre: &Game, post: &Game) -> Verdict {
+    use crate::model::Space;
+    use crate::worker_relocation::{retrieve_worker_mid_round, ReturnHomeSpacePolicy};
+
+    let actor = pre.public.active_player;
+    let Some(placement) = post.public.round_placement_history.records.last() else {
+        return Verdict::Fail("missing placement for Flail".into());
+    };
+    if placement.player != actor
+        || !matches!(
+            placement.space,
+            Space::MeetingPlace
+                | Space::MajorImprovement
+                | Space::FamilyGrowthWithRoom
+                | Space::ModestFamilyGrowth
+        )
+    {
+        return Verdict::Fail("invalid placement for Flail".into());
+    }
+
+    // Reproduce the return before running the ordinary one-placement
+    // checks. The retrieved space can still hold a different player's worker.
+    let mut returned = pre.search_clone();
+    if let Err(e) = retrieve_worker_mid_round(
+        &mut returned.public,
+        actor,
+        Space::GrainUtilization,
+        ReturnHomeSpacePolicy::VacateSpace,
+    ) {
+        return Verdict::Fail(e);
+    }
+    let mut expected = returned.search_clone();
+    expected.commit_worker_placement(actor, placement.space);
+    let (want, got) = (&expected.public, &post.public);
+    if want.workers_placed != got.workers_placed
+        || want.used != got.used
+        || want.used_by_player != got.used_by_player
+        || want.space_occupants != got.space_occupants
+        || want.space_occupant_owner != got.space_occupant_owner
+        || want.round_placement_history != got.round_placement_history
+    {
+        return Verdict::Fail("Flail worker return and placement disagree".into());
+    }
+    check_incremental_impl(post, &returned, PLAIN_MOVE)
 }
 
 /// Incremental validation for the completion segment of a resumed work
@@ -223,6 +299,12 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
         &post.public.deferred_placements,
     );
     if expected >= n {
+        if matches!(
+            post.pending.as_ref().map(|p| &p.continuation),
+            Some(crate::pending::Continuation::HarvestWindow(_))
+        ) {
+            return Verdict::Unsure;
+        }
         // All workers placed but round hasn't advanced — engine invariant broken.
         return Verdict::Fail("all workers placed but round not advanced".into());
     }
@@ -352,7 +434,7 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
         if i != actor {
             if player.farm.len() != crate::model::FARM_CELLS
                 || player.stables_committed() > 4
-                || player.fences.len() > 15
+                || player.fence_budget_used() > 15
                 || player.family < 2
                 || player.family > 5
                 || player.newborns > player.family
@@ -418,6 +500,12 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
     //      mirroring the soundness contract applied to other bookkeeping
     //      ledgers (PR #327's bonus_points pattern).
     if post.public.card_accumulations != pre.public.card_accumulations {
+        return Verdict::Unsure;
+    }
+    // 11c. `space_extra_goods` (Issue #794): card effects or worker collection
+    //      may legally add/remove heterogeneous goods on action spaces; defer
+    //      to the full validator when the ledger changed.
+    if post.public.space_extra_goods != pre.public.space_extra_goods {
         return Verdict::Unsure;
     }
     // 12. post.cards: mid-round checks.
@@ -597,6 +685,34 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
 }
 
 /// Incremental validation with automatic fallback to full validation.
+pub(crate) fn check_stock_protector_followup(
+    post: &Game,
+    pre: &Game,
+    placement_already_applied: bool,
+) -> Result<(), String> {
+    let actor = pre.public.active_player;
+    if post.public.active_player != actor
+        || post.public.workers_placed[actor] >= post.public.work_quota[actor]
+        || post.public.round != pre.public.round
+    {
+        return Err("invalid B094 turn continuation".into());
+    }
+    // Validate everything else against the ordinary rotation. This exception
+    // is reachable only from the resolved, actor-owned B094 continuation.
+    let mut ordinary = post.clone();
+    ordinary.public.active_player = expected_active_player(
+        actor,
+        &ordinary.public.workers_placed,
+        &ordinary.public.work_quota,
+    );
+    if placement_already_applied {
+        check_incremental_resume_completion_or_full(&ordinary, pre)?;
+    } else {
+        check_incremental_or_full(&ordinary, pre)?;
+    }
+    check_full(post)
+}
+
 pub fn check_incremental_or_full(post: &Game, pre: &Game) -> Result<(), String> {
     match check_incremental(post, pre) {
         Verdict::Pass => Ok(()),
@@ -740,7 +856,7 @@ pub fn check_free_action(post: &Game, pre: &Game, actor: usize) -> Verdict {
         if i != actor {
             if player.farm.len() != crate::model::FARM_CELLS
                 || player.stables_committed() > 4
-                || player.fences.len() > 15
+                || player.fence_budget_used() > 15
                 || player.family < 2
                 || player.family > 5
                 || player.newborns > player.family
@@ -816,6 +932,9 @@ pub fn check_free_action(post: &Game, pre: &Game, actor: usize) -> Verdict {
     //      so any difference is a definite violation.
     if post.public.card_accumulations != pre.public.card_accumulations {
         return Verdict::Fail("card_accumulations changed in free action".into());
+    }
+    if post.public.space_extra_goods != pre.public.space_extra_goods {
+        return Verdict::Unsure;
     }
     // 12. active_player must not change in a free action.
     if post.public.active_player != pre.public.active_player {
@@ -904,6 +1023,23 @@ pub fn check_free_action_or_full(post: &Game, pre: &Game, actor: usize) -> Resul
         Verdict::Fail(e) => Err(e),
         Verdict::Unsure => check_full(post),
     }
+}
+
+/// Validation for V10 \FreeAction::CardAnytime\ actions, which may legitimately
+/// update \card_uses\, \card_uses_game\, \card_accumulations\,
+/// ound_space_deliveries\, \improvement_market\, or house material while
+/// keeping \ctive_player\, hands, and \played_cards\ intact.
+pub fn check_card_anytime_or_full(post: &Game, pre: &Game, actor: usize) -> Result<(), String> {
+    if post.public.active_player != pre.public.active_player {
+        return Err("active_player changed in card anytime free action".into());
+    }
+    if post.cards.hands != pre.cards.hands {
+        return Err("hands changed in card anytime free action".into());
+    }
+    if post.public.players[actor].played_cards != pre.public.players[actor].played_cards {
+        return Err("actor played_cards changed in card anytime free action".into());
+    }
+    check_full(post)
 }
 
 // =====================================================================
