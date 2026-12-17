@@ -758,6 +758,25 @@ pub(super) fn effect_condition_holds(
             trigger.site == EventKind::WorkPhaseEnd
                 && spaces.iter().all(|space| used_spaces.contains(space))
         }
+        // D130 日曜大工 and similar: end of work phase, optional action if predicate holds.
+        CardEffect::EndOfWorkPhaseOptionalAction {
+            predicate,
+            round_window,
+            ..
+        } => {
+            trigger.site == EventKind::WorkPhaseEnd
+                && round_window.as_ref().is_none_or(|w| w.is_active(round))
+                && crate::work_phase_end_triggers::evaluate_predicate(
+                    &crate::work_phase_end_triggers::WorkPhaseEndSnapshot {
+                        round,
+                        player_id: player.id,
+                        occupied_spaces: used_spaces.iter().copied().collect(),
+                        new_farmyard_items_placed: 0, // Not tracked per-player in this context
+                        meeting_place_used_this_round: used_spaces.contains(&Space::MeetingPlace),
+                    },
+                    *predicate,
+                )
+        }
         // Round-start / preparation-phase cards (B070/B110/A096/B116/B089/
         // C103/E102): only the site is gated here, because every one of them
         // needs the round number (B070 harvest round, B110 round 14), the

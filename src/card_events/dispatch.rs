@@ -480,7 +480,7 @@ pub fn dispatch_work_phase_end_with_accumulations(
             actor: player,
             card_owner: player,
             beneficiary: player,
-            pause_permitted: false,
+            pause_permitted: true,
             previous_accumulations: None,
             previous_animal_accumulations: None,
             worker_ordinal: 0,

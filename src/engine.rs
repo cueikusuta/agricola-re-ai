@@ -6098,6 +6098,40 @@ impl Game {
         Ok(())
     }
 
+    /// Execute a free work-phase-end action (e.g., BuildRoom, PlowField, Renovate)
+    /// without placing a worker. Used by D130 日曜大工 and similar cards.
+    pub(crate) fn execute_free_work_phase_end_action(
+        &mut self,
+        player: &mut Player,
+        action_str: &str,
+        card_defs: &[crate::cards::CardDefinition],
+    ) -> Result<()> {
+        match action_str {
+            "BuildRoom" => {
+                // Build a room with normal costs (no person placement required)
+                // Use the deterministic first legal site
+                let sites = crate::engine::construction::default_room_build_sites(player, 0);
+                if let Some(&site) = sites.first() {
+                    crate::engine::build_room_with_payment(player, site, 0, Some(card_defs))?;
+                }
+            }
+            "PlowField" => {
+                // Plow a field with normal rules
+                crate::engine::auto_plow_up_to_fields(player, 1, true)?;
+            }
+            "Renovate" => {
+                // Renovate with default cost for current house type
+                let cost = crate::cards::RenovateCost::for_house(player.house);
+                crate::engine::settle_renovation_decision(player, cost, None, true)?;
+            }
+            "TakeExactSingleItem" => {
+                // Not implemented for D130
+            }
+            _ => return Err(format!("unknown free work phase end action: {action_str}")),
+        }
+        Ok(())
+    }
+
     fn execute_card_anytime(
         &mut self,
         id: usize,

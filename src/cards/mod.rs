@@ -2150,6 +2150,19 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// D130 日曜大工 (Recreational Carpenter) and similar cards: at the end of
+    /// each work phase, if a predicate holds (e.g., the owner did not use the
+    /// Meeting Place), the owner MAY take a free action (e.g., Build Room)
+    /// without placing a person. This is an optional decision that pauses the
+    /// engine for player input. Fired from the end-of-work-phase dispatcher
+    /// (`EventKind::WorkPhaseEnd`). Appended at the enum tail so existing
+    /// serde variants, saved-game bytes and `CardSet::content_hash` stay
+    /// byte-identical.
+    EndOfWorkPhaseOptionalAction {
+        predicate: crate::work_phase_end_triggers::WorkPhaseEndPredicate,
+        round_window: Option<crate::work_phase_end_triggers::RoundWindow>,
+        action: crate::work_phase_end_triggers::FreeWorkPhaseEndAction,
+    },
     /// The next time another seat gains a fifth person, once per game.
     AfterOtherPlayerFifthPersonGain {
         good: Good,

@@ -5,6 +5,7 @@ use super::{
     ScoreBonusRule,
 };
 use crate::model::{Animal, CostSubstitutionScope, Good, House, Space};
+use crate::work_phase_end_triggers::{FreeWorkPhaseEndAction, WorkPhaseEndPredicate};
 
 /// D-deck band 070-120 cards whose printed effects are fully expressible with
 /// the current typed effect vocabulary (BGA Agricola card wiki;
@@ -1388,6 +1389,28 @@ pub fn verified_band_d_three_plus_player_cards() -> Vec<CardDefinition> {
                 CardEffect::SpecialBreed {
                     grain: 0,
                     allow_field_grain: false,
+                },
+            ],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
+        // D130 日曜大工 (Recreational Carpenter): occupation, no cost, 0 points,
+        // 3+ players. At the end of each work phase in which the owner did not
+        // use the Meeting Place action space, the owner may take a Build Rooms
+        // action without placing a person (paying normal room costs).
+        CardDefinition {
+            use_limit: None,
+            id: "D130".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::EndOfWorkPhaseOptionalAction {
+                    predicate: crate::work_phase_end_triggers::WorkPhaseEndPredicate::MeetingPlaceUnusedThisRound,
+                    round_window: None,
+                    action: crate::work_phase_end_triggers::FreeWorkPhaseEndAction::BuildRoom,
                 },
             ],
             post_play: super::PostPlayDestination::PlayedArea,

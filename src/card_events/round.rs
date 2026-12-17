@@ -804,3 +804,41 @@ pub(super) fn handle_after_placement_gain_if_improvements_equal_occupations(
     ctx.player.supply.set(good, next);
     Ok(())
 }
+
+/// D130 日曜大工 (Recreational Carpenter) and similar cards: at the end of
+/// each work phase, if the predicate holds (e.g., owner did not use Meeting
+/// Place), the owner MAY take a free action (e.g., Build Room) without placing
+/// a person. This is an optional decision that pauses the engine for player
+/// input.
+pub(super) fn handle_end_of_work_phase_optional_action(
+    ctx: &mut DispatchContext<'_>,
+    player: usize,
+    card_id: &str,
+    action: crate::work_phase_end_triggers::FreeWorkPhaseEndAction,
+    trigger_data: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    // Build the pending decision for the optional action.
+    // The context includes everything needed to execute the action on resolution.
+    let context = serde_json::json!({
+        "card": card_id,
+        "action": format!("{:?}", action),
+        "trigger_data": serde_json::to_value(trigger_data).map_err(|e| e.to_string())?,
+    });
+
+    let decision = PendingDecision::new(
+        0, // Will be stamped by engine
+        player,
+        PendingKind::Custom {
+            source_card: card_id.to_string(),
+            payload: serde_json::json!({
+                "type": "end_of_work_phase_optional_action",
+                "action": format!("{:?}", action),
+            }),
+        },
+        String::new(), // Will be stamped by engine
+        serde_json::Value::Object(context.as_object().cloned().unwrap_or_default()),
+    );
+
+    *ctx.pending = Some(decision.clone());
+    Ok(EffectResult::Pending(Box::new(decision)))
+}

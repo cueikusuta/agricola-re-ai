@@ -5680,6 +5680,30 @@ impl Game {
                     Ok(())
                 }
             }
+            // D130 日曜大工 and similar: end-of-work-phase optional action.
+            (PendingKind::Custom { .. }, PendingResolution::Custom { payload })
+                if pending.context.get("type").and_then(|v| v.as_str())
+                    == Some("end_of_work_phase_optional_action") =>
+            {
+                let confirmed = payload
+                    .get("confirmed")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
+                if confirmed {
+                    let action_str = pending
+                        .context
+                        .get("action")
+                        .and_then(|v| v.as_str())
+                        .ok_or("missing action in end_of_work_phase_optional_action context")?;
+                    // Execute the granted action without placing a worker
+                    crate::engine::execute_free_work_phase_end_action(
+                        &mut self.public.players[pending.player],
+                        action_str,
+                        &self.card_set.definitions,
+                    )?;
+                }
+                Ok(())
+            }
             (
                 PendingKind::BuildStable {
                     valid_sites,

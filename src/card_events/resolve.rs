@@ -1365,6 +1365,11 @@ pub(super) fn resolve_effect(
             *amount,
             trigger_data,
         )?,
+        CardEffect::EndOfWorkPhaseOptionalAction {
+            predicate: _,
+            round_window: _,
+            action,
+        } => handle_end_of_work_phase_optional_action(ctx, player, card_id, *action, trigger_data)?,
         // Round-start / preparation-phase cards (B070/B110/A096/B116/
         // B089/C103/E102) and the work-phase-start card (A076).
         CardEffect::StartRoundBuyCropsIfHarvestRound { offers } => {
