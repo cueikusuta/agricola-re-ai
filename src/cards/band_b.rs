@@ -975,9 +975,7 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
         // Reed Bank accumulation space grants 1 grain and 1 wood in addition
         // to the space's own payout (agricola.cloudfree.jp ?p=3217; ledger
         // card_text: 累積スペース「漁」か「葦原」を使うたびに、追加で小麦1と
-        // 木材1). The gain is the plain owner-only AfterWorkerGain resolved
-        // after the core action; one row per (space, good) pair because the
-        // variant is single-space.
+        // 木材1). The two goods are one printed payout, not orderable effects.
         CardDefinition {
             use_limit: None,
             id: "B040".to_owned(),
@@ -988,25 +986,9 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                 CardEffect::Prerequisite {
                     rule: CardRequirement::MinimumOccupations(2),
                 },
-                CardEffect::AfterWorkerGain {
-                    space: Space::Fishing,
-                    good: Good::Grain,
-                    amount: 1,
-                },
-                CardEffect::AfterWorkerGain {
-                    space: Space::Fishing,
-                    good: Good::Wood,
-                    amount: 1,
-                },
-                CardEffect::AfterWorkerGain {
-                    space: Space::ReedBank,
-                    good: Good::Grain,
-                    amount: 1,
-                },
-                CardEffect::AfterWorkerGain {
-                    space: Space::ReedBank,
-                    good: Good::Wood,
-                    amount: 1,
+                CardEffect::AfterWorkerGainBundle {
+                    spaces: vec![Space::Fishing, Space::ReedBank],
+                    goods: vec![(Good::Grain, 1), (Good::Wood, 1)],
                 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
