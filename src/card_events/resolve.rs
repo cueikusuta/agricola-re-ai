@@ -1046,6 +1046,22 @@ pub(super) fn resolve_effect(
         // B041's user choice is materialized by the action layer before
         // play dispatch; a raw metadata effect is intentionally inert.
         CardEffect::OnPlayPlaceAlternatingPayloads { .. } => EffectResult::Resolved,
+        // E139's chosen future round is materialized by the action layer
+        // (`selected_round_space_card_set`) before play dispatch, exactly
+        // like B041 above. A raw metadata effect therefore only reaches
+        // here when the card was played without an explicit selection:
+        // in round 14 there is no future round to choose, so it resolves
+        // as a no-op; earlier rounds fail closed instead of silently
+        // dropping the placement.
+        CardEffect::OnPlayPlaceFoodOnChosenFutureRound => {
+            if ctx.round >= 14 {
+                EffectResult::Resolved
+            } else {
+                return Err(
+                    "E139 future-round placement requires an explicit play-time selection".into(),
+                );
+            }
+        }
         // A019/B020 (+ A044/A047/D043): collect this card's own
         // deliveries for the round that just opened.
         CardEffect::StartRoundCollectOwnRoundSpace => {
