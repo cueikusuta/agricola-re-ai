@@ -869,6 +869,7 @@ fn card_priority(
                                 | CardEffect::OnPlaySiteManagerPurchase
                                 // The headless default declines without choosing a crop.
                                 | CardEffect::OnPlayFurrows
+                                | CardEffect::OnPlayCarriageTrip
                                 // A006 納屋: the owned-pair gains are simulated
                                 // exactly by the cards::play projection above.
                                 | CardEffect::OnPlayGainPerMatchingImprovement { .. }
