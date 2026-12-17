@@ -30,6 +30,7 @@ use counters::*;
 #[cfg(test)]
 mod counter_card_tests;
 mod dispatch;
+pub(crate) use dispatch::dispatch_other_player_renovation;
 pub use dispatch::{
     building_resources_converted_to_food_by_card,
     building_resources_converted_to_food_by_improvement, dispatch_after_bake_bread,
@@ -135,6 +136,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // D007 三つ又の矛: instantaneous on-play gain; the exact-round row is
         // selected by effect_condition_holds.
         CardEffect::OnPlayGainIfRound { .. }
+        | CardEffect::OnPlayGainIfPlayerCount { .. }
         | CardEffect::OnPlayGainAmountEqualRound { .. }
         | CardEffect::OnPlayGainEachOtherPlayer { .. } => TriggerPhase::Before,
         // On-play plow fields are instantaneous play-time effects — Before
@@ -244,6 +246,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterAnyWorkerOthersGain { .. } => TriggerPhase::After,
         CardEffect::AfterOtherPlayerWorkerGain { .. }
         | CardEffect::AfterOtherPlayerFifthPersonGain { .. }
+        | CardEffect::AfterOtherPlayerRenovationGain { .. }
         | CardEffect::AfterAnyWorkerWoodlandPairGain { .. } => TriggerPhase::After,
         // AfterWorkerSpace triggers — After phase
         CardEffect::AfterWorkerSpaceBuildStable { .. } => TriggerPhase::After,
@@ -760,7 +763,7 @@ fn resolve_phase_scan(
 
             // Evaluate the trigger condition FIRST (EventTrigger integration / Issue #270).
             // Only consume budget and card_use if the condition holds.
-            if !effect_condition_holds(effect, trigger_data, ctx, card_id) {
+            if !effect_condition_holds(effect, trigger_data, ctx, card_id, all_players.len()) {
                 effect_index += 1;
                 continue; // Condition not met: skip this effect entirely, no budget/use consumed
             }
@@ -1003,7 +1006,7 @@ fn resolve_phase_scan(
             }
 
             // Re-check condition (should still hold, but verify)
-            if !effect_condition_holds(effect, trigger_data, ctx, card_id) {
+            if !effect_condition_holds(effect, trigger_data, ctx, card_id, all_players.len()) {
                 effect_index += 1;
                 continue;
             }
@@ -1314,7 +1317,7 @@ pub(crate) fn execute_ordered_effects<'a>(
         }
 
         // Double-check condition (should still hold, but verify)
-        if !effect_condition_holds(effect, trigger_data, ctx, &trigger.card_id) {
+        if !effect_condition_holds(effect, trigger_data, ctx, &trigger.card_id, player_count) {
             continue;
         }
 

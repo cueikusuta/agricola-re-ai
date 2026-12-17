@@ -204,7 +204,8 @@ pub(super) fn resolve_effect(
         }
         // D007: effect_condition_holds selected the current round's
         // single exact-match row, so grant that row unconditionally.
-        CardEffect::OnPlayGainIfRound { good, amount, .. } => {
+        CardEffect::OnPlayGainIfRound { good, amount, .. }
+        | CardEffect::OnPlayGainIfPlayerCount { good, amount, .. } => {
             handle_on_play_gain(ctx, player, good, *amount)?
         }
         CardEffect::OnPlayGainAmountEqualRound { good } => {
@@ -1002,6 +1003,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterAnyWorkerPigMarketGain { .. }
         | CardEffect::AfterAnyWorkerOthersGain { .. }
         | CardEffect::AfterOtherPlayerFifthPersonGain { .. }
+        | CardEffect::AfterOtherPlayerRenovationGain { .. }
         | CardEffect::AfterOtherPlayerWorkerGain { .. }
         | CardEffect::AfterAnyWorkerWoodlandPairGain { .. }
         | CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => {

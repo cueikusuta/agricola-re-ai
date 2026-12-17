@@ -616,6 +616,12 @@ pub fn handle_moonshine(
             &chosen,
             Some(ctx.round),
         )?;
+        crate::cards::apply_player_count_play_gains(
+            ctx.card_set,
+            ctx.player,
+            &chosen,
+            num_players,
+        )?;
         if let Some(card) = ctx.card_set.definition(&chosen) {
             crate::cards::update_card_points_on_play(ctx.player, card.points)?;
         }
