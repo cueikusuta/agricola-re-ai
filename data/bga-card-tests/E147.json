@@ -17,6 +17,27 @@
         "printed_points": 0
       },
       "notes": "Verify occupation can be played for free with no prerequisites."
+    },
+    {
+      "id": "E147-printed-eligibility",
+      "scope": "legal_play",
+      "setup": {
+        "player_counts": [
+          2,
+          3,
+          4
+        ]
+      },
+      "action": {
+        "deal": true
+      },
+      "expected": {
+        "eligible": [
+          3,
+          4
+        ]
+      },
+      "notes": "The 3+ symbol excludes two players; at least one fenced stable still determines the harvest effect in legal games."
     }
   ]
 }

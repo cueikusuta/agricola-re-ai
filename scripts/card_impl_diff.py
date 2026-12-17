@@ -79,6 +79,7 @@ VARIANT_FAMILIES = (
     ("AfterOtherPlayerRenovation", "after_renovation"),
     ("AfterClayConstruction", "after_clay_construction"),
     ("AfterImprovement", "after_improvement"),
+    ("AfterRoomBuildPerRoomFoodPoints", "build_room"),
     ("AfterOccupation", "after_occupation"),
     ("BeforeBakeBread", "before_bake_bread"),
     ("BeforeBakeGain", "before_bake_bread"),
@@ -88,6 +89,7 @@ VARIANT_FAMILIES = (
     ("AfterSow", "after_sow"),
     ("AfterPlacement", "after_placement"),
     ("BeforeWorkerGainIfAccumulatedWood", "before_worker_space"),
+    ("BeforeWorkerGainIfRevealedInRounds", "before_worker_space"),
     ("AfterWorkerSpace", "after_worker_space"),
     ("AfterWorker", "after_worker_space"),
     ("AfterAnyWorker", "after_worker_space"),
@@ -420,6 +422,12 @@ def variant_family(variant: str) -> str:
         if variant.startswith(prefix):
             return family
     return "other"
+
+
+def variant_families(variant: str) -> tuple[str, ...]:
+    if variant == "StockProtectorFencing":
+        return ("before_worker_space", "after_worker_space")
+    return (variant_family(variant),)
 
 
 def requirement_constraints(text: str) -> dict[str, object]:
@@ -1029,6 +1037,9 @@ def _cost_expr_items(expression) -> list[dict[str, object]] | None:
     kind = expression.get("type")
     if kind == "item":
         item = expression.get("item") or {}
+        if isinstance(item.get("amount"), dict):
+            # A live quantity (such as family_count) is not a fixed price.
+            return None
         if item.get("kind") == "animal":
             # Animals cannot appear in `Vec<(Good, u32)>`; the card carries
             # them as a consumed prerequisite (see cost-modelled-as-requirement).
@@ -1229,9 +1240,10 @@ def compare_cards(
             if spec_kind and spec_kind != primary["kind"]:
                 findings.append("kind-differs-from-spec")
             code_hooks = {
-                variant_family(variant)
+                family
                 for entry in entries
                 for variant in entry["variants"]
+                for family in variant_families(variant)
             }
             code_hooks -= {"post_play", "prerequisite"}
             if any(entry["effects_state"] == "unresolved" for entry in entries):
@@ -1298,9 +1310,10 @@ def compare_cards(
                 "points_spec": spec_points_value,
                 "hooks_code": sorted(
                     {
-                        variant_family(variant)
+                        family
                         for entry in entries
                         for variant in entry["variants"]
+                        for family in variant_families(variant)
                     }
                 ),
                 "effects_state": sorted({entry["effects_state"] for entry in entries}),
