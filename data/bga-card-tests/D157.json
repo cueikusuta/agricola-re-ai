@@ -4,31 +4,125 @@
   "cases": [
     {
       "id": "D157-other-player-5th-person",
-      "scope": "effect_only",
+      "scope": "integration",
       "setup": {
-        "card_played": true
+        "card_played": true,
+        "other_family": 4
       },
       "action": {
-        "verify_effect": "D157-other-player-5th-person"
+        "other_family_after_growth": 5
       },
       "expected": {
-        "effect_verified": true
-      },
-      "notes": "Test case for D157: D157-other-player-5th-person"
+        "owner_food_delta": 8,
+        "other_food_reward": 0
+      }
     },
     {
       "id": "D157-scoring-solo-5",
       "scope": "effect_only",
       "setup": {
-        "card_played": true
+        "card_played": true,
+        "owner_family": 5,
+        "other_families": [
+          4,
+          4,
+          4
+        ]
       },
       "action": {
-        "verify_effect": "D157-scoring-solo-5"
+        "end_scoring": true
       },
       "expected": {
-        "effect_verified": true
+        "owner_bonus_points": 3
+      }
+    },
+    {
+      "id": "D157-already-five",
+      "scope": "integration",
+      "setup": {
+        "owner_family": 4,
+        "other_families": [
+          5,
+          4,
+          4
+        ]
       },
-      "notes": "Test case for D157: D157-scoring-solo-5"
+      "action": {
+        "play_occupation": "D157"
+      },
+      "expected": {
+        "owner_food_reward": 0,
+        "reward_spent": false
+      }
+    },
+    {
+      "id": "D157-own-growth",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "owner_family": 4
+      },
+      "action": {
+        "owner_family_after_growth": 5
+      },
+      "expected": {
+        "owner_food_delta": 0,
+        "reward_spent": false
+      }
+    },
+    {
+      "id": "D157-next-only",
+      "scope": "saved_replay",
+      "setup": {
+        "card_played": true,
+        "reward_spent": true
+      },
+      "action": {
+        "reload": true,
+        "next_other_family_after_growth": 5
+      },
+      "expected": {
+        "owner_food_delta": 0
+      }
+    },
+    {
+      "id": "D157-score-tie",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "owner_family": 5,
+        "other_families": [
+          2,
+          5,
+          3
+        ]
+      },
+      "action": {
+        "end_scoring": true
+      },
+      "expected": {
+        "owner_bonus_points": 0
+      }
+    },
+    {
+      "id": "D157-score-not-owner",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "owner_family": 4,
+        "other_families": [
+          2,
+          5,
+          3
+        ]
+      },
+      "action": {
+        "end_scoring": true
+      },
+      "expected": {
+        "owner_bonus_points": 0,
+        "other_bonus_points": 0
+      }
     }
   ]
 }
