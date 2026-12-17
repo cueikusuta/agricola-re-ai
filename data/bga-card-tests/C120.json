@@ -15,7 +15,96 @@
       "expected": {
         "card_clay": 8
       },
-      "notes": "On play, 8 clay are stacked on the card (D118 pattern)."
+      "notes": "On play, 8 clay are placed on this card from the general supply."
+    },
+    {
+      "id": "C120-harvest-batch-per-grain",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "card_clay": 8,
+        "clay": 0
+      },
+      "action": {
+        "obtain_grain": 3,
+        "source": "harvest_field_phase"
+      },
+      "expected": {
+        "clay_delta": 3,
+        "card_clay": 5
+      },
+      "notes": "Harvesting 3 grain in the Field Phase counts as obtaining 3 grain, yielding 3 clay from this card (1 per grain)."
+    },
+    {
+      "id": "C120-cap-at-8",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "card_clay": 2,
+        "clay": 0
+      },
+      "action": {
+        "obtain_grain": 3,
+        "source": "harvest_field_phase"
+      },
+      "expected": {
+        "clay_delta": 2,
+        "card_clay": 0
+      },
+      "notes": "Clay gained is capped by the remaining clay on this card (max 8 total)."
+    },
+    {
+      "id": "C120-grain-seeds",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "card_clay": 8,
+        "clay": 0
+      },
+      "action": {
+        "obtain_grain": 2,
+        "source": "grain_seeds"
+      },
+      "expected": {
+        "clay_delta": 2,
+        "card_clay": 6
+      },
+      "notes": "Grain Seeds action placing grain into personal supply counts as Obtain (1 clay per grain)."
+    },
+    {
+      "id": "C120-card-effect-grain",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "card_clay": 8,
+        "clay": 0
+      },
+      "action": {
+        "obtain_grain": 1,
+        "source": "card_effect"
+      },
+      "expected": {
+        "clay_delta": 1,
+        "card_clay": 7
+      },
+      "notes": "Grain obtained via card effect into personal supply counts as Obtain."
+    },
+    {
+      "id": "C120-grain-to-field-not-obtain",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "card_clay": 8,
+        "clay": 0
+      },
+      "action": {
+        "gain_grain_to_field": 2
+      },
+      "expected": {
+        "clay_delta": 0,
+        "card_clay": 8
+      },
+      "notes": "Grain placed directly onto fields (e.g. Sow action) does NOT enter personal supply, so it does not trigger Agricultural Labourer (Obtain definition requires personal supply)."
     },
     {
       "id": "C120-edge",
@@ -31,7 +120,7 @@
         "review_status": "needs_resolution",
         "automatic_effect_execution_allowed": false
       },
-      "notes": "The per-grain-gain trigger granularity is unresolved; that effect is dropped until a gain trigger exists (vocabulary rule 5)."
+      "notes": "Rule semantics are resolved (per-grain obtain from any source), but core vocabulary lacks after_good_gain (V01) and take_from_card_storage (V07)."
     }
   ]
 }

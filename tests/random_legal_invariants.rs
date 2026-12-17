@@ -32,9 +32,11 @@ fn detail_kind(detail: &Detail) -> &'static str {
         Detail::None => "None",
         Detail::MarketChoice(_) => "MarketChoice",
         Detail::PlayOccupation { .. } => "PlayOccupation",
-        Detail::PlayOccupationWithCostSubstitution { .. } => "PlayOccupationWithCostSubstitution",
-        Detail::BakeBreadInsteadOfMinor { .. } => "BakeBreadInsteadOfMinor",
+        Detail::PlayOccupationChoice { .. } => "PlayOccupationChoice",
+        Detail::PlayOccupationWithRoundSpaces { .. } => "PlayOccupationWithRoundSpaces",
         Detail::PlayMinor { .. } => "PlayMinor",
+        Detail::PlayMinorWithRoundSpaces { .. } => "PlayMinorWithRoundSpaces",
+        Detail::PlayMinorRoundSpaceOrder { .. } => "PlayMinorRoundSpaceOrder",
         Detail::PlayMinorChoice { .. } => "PlayMinorChoice",
         Detail::GrowWithMinor { .. } => "GrowWithMinor",
         Detail::Plow { .. } => "Plow",
@@ -50,7 +52,12 @@ fn detail_kind(detail: &Detail) -> &'static str {
         Detail::Renovate { .. } => "Renovate",
         Detail::RenovateDetailed { .. } => "RenovateDetailed",
         Detail::Animals(_) => "Animals",
-        Detail::PlayOccupationBake { .. } => "PlayOccupationBake",
+        Detail::WithCostSubstitution { .. } => "WithCostSubstitution",
+        Detail::DayLaborerGain(_) => "DayLaborerGain",
+        Detail::WithConstructionPayment { .. } => "WithConstructionPayment",
+        Detail::PlayMinorWithPlow { .. } => "PlayMinorWithPlow",
+        Detail::PlowTwo { .. } => "PlowTwo",
+        Detail::CultivateTwo { .. } => "CultivateTwo",
     }
 }
 

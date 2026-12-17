@@ -39,12 +39,18 @@ class Batch2TimingRegression(unittest.TestCase):
         self.assertEqual(overlapping["expected"]["food_round_markers_by_card_after"]["A111"], 0)
 
     def test_unresolved_effects_are_blocked(self) -> None:
-        for card in ("A092", "A103"):
+        for card in ("A092",):
             with self.subTest(card=card):
                 spec = get(card)
                 self.assertEqual(spec["review"]["status"], "needs_resolution")
                 self.assertTrue(spec["review"]["unresolved_fields"])
                 self.assertIsNone(spec["effects"])
+
+    def test_portmonger_a103_resolved_to_bga_checked(self) -> None:
+        spec = get("A103")
+        self.assertEqual(spec["review"]["status"], "bga_checked")
+        self.assertEqual(spec["review"]["unresolved_fields"], [])
+        self.assertIsNotNone(spec["effects"])
 
 
 if __name__ == "__main__":

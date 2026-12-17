@@ -18,9 +18,9 @@
     },
     "references": [
       {
-        "url": "https://agricola.cloudfree.jp/?p=3207",
+        "url": "https://agricola.cloudfree.jp/?p=3131",
         "language": "ja",
-        "checked_on": "2026-11-13",
+        "checked_on": "2026-12-04",
         "note": "third-party BGA wiki card page; cost, points and effect"
       },
       {
@@ -39,24 +39,28 @@
   },
   "effects": [
     {
-      "trigger": "on_play",
+      "trigger": "passive",
       "conditions": [],
       "steps": [
         {
           "operation": "discount_cost",
           "target": "owner",
           "params": {
-            "cost_type": "room",
-            "amount": 3
+            "target_action": "build_room",
+            "room_type": "matching_house_material",
+            "mode": "fixed_cost",
+            "material_amount": 3,
+            "reed_amount": 2
           }
         }
       ],
       "optional": false,
-      "frequency": "once",
-      "duration": "persistent",
-      "snapshot": "after_event",
+      "frequency": "always",
+      "duration": "permanent",
+      "snapshot": "live_state",
       "order": 0,
-      "decision_owner": "none"
+      "decision_owner": "none",
+      "notes": "Each new room only costs you 3 of the appropriate building resource (wood, clay, or stone) and 2 reed (replaces the base 5 resource + 2 reed room cost)."
     }
   ],
   "post_play": {
@@ -69,8 +73,8 @@
       "B126-room-cost"
     ],
     "checked_by": "AI source comparison vs Rust CardDefinition",
-    "checked_on": "2026-11-13",
+    "checked_on": "2026-12-04",
     "implementation_status": "implemented",
-    "notes": "Verified against Rust CardDefinition in verified_passive_cards(): Occupation, cost [], points 0, Passive RoomCost(3). Zero diff."
+    "notes": "Verified against BGA wiki (?p=3131) and Rust CardDefinition (Passive RoomCost(3): rooms cost 3 matching resource + 2 reed instead of 5 + 2)."
   }
 }

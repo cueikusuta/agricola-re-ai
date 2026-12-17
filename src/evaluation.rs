@@ -298,7 +298,11 @@ fn sow(p: &mut Player, plantings: &[crate::engine::Plant]) {
         p.supply.set(good, p.supply.get(good) - 1);
         p.farm[planting.cell].tile = Tile::Field {
             crop: Some(planting.crop),
-            remaining: if planting.crop == Crop::Grain { 3 } else { 2 },
+            remaining: crate::field_sow_occ_ops::sow_yield_per_field(
+                planting.crop,
+                0,
+                p.sow_yield_delta,
+            ),
         };
     }
 }
@@ -329,7 +333,7 @@ fn fence(
     p: &mut Player,
     groups: &[Vec<usize>],
     occupancy: Option<&[crate::engine::PastureOccupancy]>,
-) {
+) -> Option<()> {
     let affected = groups
         .iter()
         .flatten()
@@ -345,11 +349,24 @@ fn fence(
     for group in groups {
         edges.extend(pasture_boundary(group));
     }
+    if !p.fence_layout_fits(edges.len()) {
+        return None;
+    }
     let added = edges.difference(&p.fences).count() as u32;
-    p.supply.wood = p
-        .supply
-        .wood
-        .saturating_sub(added.saturating_sub(p.free_fence_wood));
+    let effective_wood = added.saturating_sub(p.free_fence_wood);
+    if p.cost_substitutions.is_empty() {
+        p.supply.wood = p.supply.wood.saturating_sub(effective_wood);
+    } else if let Some(resolved) = p.resolve_cost_with_substitutions(
+        crate::model::CostSubstitutionScope::FenceBuilding,
+        &std::collections::BTreeMap::from([(Good::Wood, effective_wood)]),
+    ) {
+        for (good, amount) in resolved {
+            let stock = p.supply.get(good);
+            p.supply.set(good, stock.saturating_sub(amount));
+        }
+    } else {
+        p.supply.wood = p.supply.wood.saturating_sub(effective_wood);
+    }
 
     let mut next_id = p
         .pastures
@@ -410,6 +427,7 @@ fn fence(
     p.pastures.retain(|old| !affected.contains(&old.id));
     p.pastures.extend(changed);
     p.fences = edges;
+    Some(())
 }
 
 /// Apply a card to the observer's own projected state. The hand and card
@@ -425,7 +443,7 @@ fn project_play_card(
         definitions: obs.card_definitions.clone(),
     };
     let mut hand = obs.hand.clone();
-    crate::cards::play(&set, &mut hand, player, id, kind, fee, obs.public.round).ok()?;
+    crate::cards::play(&set, &mut hand, player, id, kind, obs.public.round, fee).ok()?;
     Some(())
 }
 
@@ -448,7 +466,10 @@ fn project_action(obs: &Observation, action: &Action) -> Option<Player> {
             | Space::TravelingPlayers,
             Detail::None,
         ) => add_accumulation(obs, &mut p, action.space),
-        (Space::Lessons | Space::ExtraLessons, Detail::PlayOccupation { card_id }) => {
+        (
+            Space::Lessons | Space::ExtraLessons,
+            Detail::PlayOccupation { card_id } | Detail::PlayOccupationChoice { card_id, .. },
+        ) => {
             let count = p
                 .played_cards
                 .iter()
@@ -473,7 +494,10 @@ fn project_action(obs: &Observation, action: &Action) -> Option<Player> {
                 fee,
             )?;
         }
-        (Space::MeetingPlace | Space::MajorImprovement, Detail::PlayMinor { card_id }) => {
+        (
+            Space::MeetingPlace | Space::MajorImprovement,
+            Detail::PlayMinor { card_id } | Detail::PlayMinorRoundSpaceOrder { card_id, .. },
+        ) => {
             project_play_card(
                 obs,
                 &mut p,
@@ -523,6 +547,11 @@ fn project_action(obs: &Observation, action: &Action) -> Option<Player> {
                 0,
             )?;
         }
+        (Space::Farmland, Detail::PlowTwo { cells }) => {
+            for &cell in cells {
+                crate::engine::plow_at(&mut p, cell, true).ok()?;
+            }
+        }
         (Space::Farmland, Detail::Plow { cell }) => {
             p.farm[*cell].tile = Tile::Field {
                 crop: None,
@@ -552,20 +581,41 @@ fn project_action(obs: &Observation, action: &Action) -> Option<Player> {
                 p.supply.wood = p.supply.wood.saturating_sub(2);
             }
         }
-        (Space::Fencing, Detail::Fence { pastures }) => fence(&mut p, pastures, None),
+        // An explicit payment must be priced exactly as submitted. On this
+        // observation-local clone, reuse the engine's edge discounts, payment
+        // checks and animal relocation instead of assuming an automatic split.
+        (Space::Fencing, Detail::WithCostSubstitution { detail, plan }) => {
+            let (pastures, occupancy) = match detail.as_ref() {
+                Detail::Fence { pastures } => (pastures, None),
+                Detail::FenceDetailed {
+                    pastures,
+                    occupancy,
+                } => (pastures, Some(occupancy.as_slice())),
+                _ => return None,
+            };
+            crate::engine::build_pastures_with_plan(&mut p, pastures, occupancy, Some(plan))
+                .ok()?;
+        }
+        (Space::Fencing, Detail::Fence { pastures }) => fence(&mut p, pastures, None)?,
         (
             Space::Fencing,
             Detail::FenceDetailed {
                 pastures,
                 occupancy,
             },
-        ) => fence(&mut p, pastures, Some(occupancy)),
+        ) => fence(&mut p, pastures, Some(occupancy))?,
         (Space::GrainUtilization, Detail::SowDetailed { plantings, baking }) => {
             sow(&mut p, plantings);
             for allocation in baking {
                 p.supply.grain = p.supply.grain.saturating_sub(allocation.grain);
                 p.supply.food += allocation.grain * baking_rate(allocation.improvement)?;
             }
+        }
+        (Space::Cultivation, Detail::CultivateTwo { cells, plantings }) => {
+            for &cell in cells {
+                crate::engine::plow_at(&mut p, cell, true).ok()?;
+            }
+            sow(&mut p, plantings);
         }
         (Space::Cultivation, Detail::Cultivate { plow, plantings }) => {
             if let Some(cell) = plow {
@@ -589,6 +639,7 @@ fn project_action(obs: &Observation, action: &Action) -> Option<Player> {
             if let Some(index) = exchange {
                 p.improvements.remove(index);
             } else {
+                let mut base = std::collections::BTreeMap::<Good, u32>::new();
                 for (good, n) in improvement.cost() {
                     let cost = match good {
                         Good::Wood => n.saturating_sub(p.improvement_wood_discount),
@@ -602,6 +653,15 @@ fn project_action(obs: &Observation, action: &Action) -> Option<Player> {
                         }
                         _ => n,
                     };
+                    *base.entry(good).or_default() += cost;
+                }
+                let resolved = p
+                    .resolve_cost_with_substitutions(
+                        crate::model::CostSubstitutionScope::ImprovementCost,
+                        &base,
+                    )
+                    .unwrap_or(base);
+                for (good, cost) in resolved {
                     let stock = p.supply.get(good);
                     p.supply.set(good, stock.saturating_sub(cost));
                 }
@@ -969,6 +1029,81 @@ mod projection_tests {
     }
 
     #[test]
+    fn explicit_fence_projection_respects_the_selected_split_and_edge_discounts() {
+        // A016 substitutes clay per fence. The same edge may be free with
+        // C016/E016 or require an extra wood with B030. Price the plan on
+        // a fresh observation each time; never fall back when it overpays.
+        for (field, outside, palisade, free, due) in [
+            (false, false, false, 0, 6),
+            (false, false, false, 2, 4),
+            (true, false, false, 0, 5),
+            (false, true, false, 0, 3),
+            (false, false, true, 0, 9),
+        ] {
+            let obs = observed(|p| {
+                p.supply.wood = 20;
+                p.supply.clay = 10;
+                p.free_fence_wood = free;
+                p.free_outer_edge_fences = outside;
+                p.palisade_perimeter_fences = palisade;
+                p.free_field_fences_once = field;
+                p.farm[12].tile = Tile::Field {
+                    crop: None,
+                    remaining: 0,
+                };
+                p.cost_substitutions.push(CostSubstitutionRule {
+                    scope: CostSubstitutionScope::FenceBuilding,
+                    material_from: Good::Wood,
+                    material_to: Good::Clay,
+                    max_per_action: None,
+                });
+            });
+            let before = &obs.public.players[obs.player_id];
+            let original = before.clone();
+            for amount in [1, due, due + 1] {
+                let pastures = vec![vec![13, 14]];
+                let detail = if amount == 1 {
+                    Detail::Fence { pastures }
+                } else {
+                    Detail::FenceDetailed {
+                        pastures,
+                        occupancy: vec![PastureOccupancy {
+                            animal: None,
+                            quantity: 0,
+                        }],
+                    }
+                };
+                let action = Action {
+                    space: Space::Fencing,
+                    detail: Detail::WithCostSubstitution {
+                        detail: Box::new(detail),
+                        plan: CostSubstitutionPlan::new(vec![CostSubstitutionEntry {
+                            material_from: Good::Wood,
+                            material_to: Good::Clay,
+                            amount,
+                        }]),
+                    },
+                };
+                let next = project_action(&obs, &action);
+                assert_eq!(*before, original);
+                if amount > due {
+                    assert!(next.is_none());
+                    continue;
+                }
+                let next = next.unwrap();
+                assert_eq!(next.supply.wood, 20 - (due - amount));
+                assert_eq!(next.supply.clay, 10 - amount);
+                assert_eq!(next.fences.len(), 6);
+                assert!(!next.free_field_fences_once);
+                assert_eq!(
+                    next.perimeter_fence_wood_substitutions,
+                    if palisade { 3 } else { 0 }
+                );
+            }
+        }
+    }
+
+    #[test]
     fn card_end_game_bonus_affects_occupation_action_value() {
         use crate::cards::{CardDefinition, CardEffect, CardKind, ScoreBonusRule};
         let mut obs = observed(|_| {});
@@ -1196,6 +1331,22 @@ impl WeightedEvaluationPolicy {
         details: &dyn DetailPolicy,
         variant: EvaluationVariant,
     ) -> Option<Space> {
+        self.select_with_variant_before(obs, legal, rng, details, variant, None)
+    }
+
+    fn select_with_variant_before(
+        &self,
+        obs: &Observation,
+        legal: &[Space],
+        rng: &mut ChaCha8Rng,
+        details: &dyn DetailPolicy,
+        variant: EvaluationVariant,
+        deadline: Option<std::time::Instant>,
+    ) -> Option<Space> {
+        let expired = || deadline.is_some_and(|end| std::time::Instant::now() >= end);
+        if expired() {
+            return None;
+        }
         let mut best = f64::NEG_INFINITY;
         let mut candidates = Vec::new();
         // State-only terms do not depend on the candidate action, so they are
@@ -1211,11 +1362,17 @@ impl WeightedEvaluationPolicy {
             obs.public.players.get(obs.player_id)?,
         );
         for &space in legal {
+            if expired() {
+                break;
+            }
             let Some(state_delta) =
                 action_value_with_baseline(obs, space, details, before, card_bonus_before, variant)
             else {
                 continue;
             };
+            if expired() {
+                break;
+            }
             let value =
                 self.state_weight * state_delta + self.prior_weight * f64::from(weight(obs, space));
             if value > best + 1e-9 {
@@ -1264,6 +1421,23 @@ impl SpacePolicy for DetailAwareEvaluationPolicy<'_> {
     fn select(&self, obs: &Observation, legal: &[Space], rng: &mut ChaCha8Rng) -> Option<Space> {
         self.weights
             .select_with_details(obs, legal, rng, self.details)
+    }
+
+    fn select_with_deadline(
+        &self,
+        obs: &Observation,
+        legal: &[Space],
+        rng: &mut ChaCha8Rng,
+        deadline: Option<std::time::Instant>,
+    ) -> Option<Space> {
+        self.weights.select_with_variant_before(
+            obs,
+            legal,
+            rng,
+            self.details,
+            EvaluationVariant::Baseline,
+            deadline,
+        )
     }
 }
 

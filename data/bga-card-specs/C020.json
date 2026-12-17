@@ -20,14 +20,20 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=3069",
         "language": "ja",
-        "checked_on": "2026-11-09",
+        "checked_on": "2026-12-13",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-09",
+        "checked_on": "2026-12-13",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-13",
+        "note": "Unofficial Compendium v4.1 C020 entry confirming Round 9+ prerequisite and optional additional field plow on Farmland or Cultivation"
       }
     ]
   },
@@ -43,7 +49,21 @@
         "amount": 1
       }
     ],
-    "prerequisites": [],
+    "prerequisites": [
+      {
+        "predicate": "round_in",
+        "params": {
+          "values": [
+            9,
+            10,
+            11,
+            12,
+            13,
+            14
+          ]
+        }
+      }
+    ],
     "printed_points": 0
   },
   "effects": [
@@ -74,24 +94,27 @@
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "none",
-      "notes": "Each time you use the Farmland or Cultivation accumulation space, plow 1 additional field."
+      "decision_owner": "owner",
+      "notes": "Each time you use the Farmland or Cultivation action space, you may plow 1 additional field."
     }
   ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "partial",
+    "status": "bga_checked",
     "unresolved_fields": [],
     "test_case_ids": [
       "C020-normal",
       "C020-cultivation",
-      "C020-not-triggered"
+      "C020-declined",
+      "C020-not-triggered",
+      "C020-round8-rejected",
+      "C020-round9-allowed"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-09",
-    "implementation_status": "implemented",
-    "notes": "Cost: 3 wood + 1 food. Prerequisite: playable only in round 9 or later (wiki: ラウンド9またはその後に出す). No established predicate for round gate. Effect: each time you use Farmland or Cultivation space, plow 1 additional field. Verified via BGA Wiki (wiki_literature - complex card with round-dependent play restriction). Source: https://agricola.cloudfree.jp/?p=3069 (ja, 2026-11-16). 条件：ラウンド9またはその後に出す。コスト：3木、1食料。効果：アクションスペース「農地」または「耕作」を使用するたび、畑1を追加で耕せる。プレイエリアに残る。 Implemented (PR): after_worker_space on farmland/cultivation grants a PlowFields(1) pending; the round>=9 printed gate stays a play.prerequisites note (vocabulary gap unchanged)."
+    "checked_by": "secondary source cross-reference (Compendium v4.1, BGA wiki)",
+    "checked_on": "2026-12-13",
+    "implementation_status": "tested",
+    "notes": "Cost: 3 wood + 1 food. Prerequisite: round_in [9..14] (established vocabulary, CardRequirement::RoundIn). Effect: each time you use Farmland or Cultivation, optionally plow 1 additional field (decision_owner: owner). Verified against Compendium v4.1 and BGA wiki (?p=3069); promoted to bga_checked. Live play is verified by tests/plow_field_foundation.rs and the Web cases in #1736: the round-nine gate and optional extra field on Farmland or Cultivation remain in place."
   }
 }

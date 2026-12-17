@@ -1,0 +1,144 @@
+{
+  "schema_version": 1,
+  "card_id": "E109",
+  "identity": {
+    "kind": "occupation",
+    "name_ja": "編みひも作り",
+    "name_en": "Braid Maker"
+  },
+  "bga": {
+    "listed": "yes",
+    "playable": "yes",
+    "ban_status": "none",
+    "base_2016": "no",
+    "eligibility": {
+      "2": "unknown",
+      "3": "unknown",
+      "4": "unknown"
+    },
+    "references": [
+      {
+        "url": "https://agricola.cloudfree.jp/?p=2644",
+        "language": "ja",
+        "checked_on": "2026-12-14",
+        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/cardlist_en/",
+        "language": "en",
+        "checked_on": "2026-11-30",
+        "note": "English list page row used to cross-check the card id, name and effect text"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; harvest 1 reed -> 2 food and Basketmaker's Workshop cost override"
+      },
+      {
+        "url": "https://en.boardgamearena.com/bug?id=110323",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "BGA bug #110323 (Fixed by developer Huang-Yuxiao on 2024-01-12): confirms BGA text and classification as a reed-to-food conversion card"
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Official Revised Edition Appendix PDF p.2; Basketmaker's Workshop standard cost (2 reed + 2 stone) and once-per-harvest workshop conversion convention"
+      }
+    ]
+  },
+  "play": {
+    "action": "occupation",
+    "cost": [],
+    "prerequisites": [],
+    "printed_points": 0
+  },
+  "effects": [
+    {
+      "trigger": "harvest",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "exchange",
+          "target": "owner",
+          "params": {
+            "give": [
+              {
+                "good": "reed",
+                "amount": 1
+              }
+            ],
+            "receive": [
+              {
+                "good": "food",
+                "amount": 2
+              }
+            ]
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "once_per_harvest",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "owner",
+      "notes": "Once per harvest, the owner may exchange 1 reed for 2 food (same once-per-harvest conversion window as workshops; counts as a reed-to-food conversion card per BGA #110323)."
+    },
+    {
+      "trigger": "passive",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "allow_major_via_minor",
+            "improvements": [
+              "basketry"
+            ],
+            "cost_override": [
+              {
+                "good": "reed",
+                "amount": 1
+              },
+              {
+                "good": "stone",
+                "amount": 1
+              }
+            ],
+            "applies_to_major_action_too": true
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "always",
+      "duration": "permanent",
+      "snapshot": "live_state",
+      "order": 1,
+      "decision_owner": "none",
+      "notes": "The owner may build the Basketmaker's Workshop (basketry) for 1 reed and 1 stone (instead of 2 reed and 2 stone) on both Major Improvement actions and Minor Improvement actions."
+    }
+  ],
+  "post_play": {
+    "destination": "played_area"
+  },
+  "review": {
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "effects (V01 + V04 vocabulary/engine blockers): 規則意味論は確定済み（各収穫1回限り1葦→2食料の交換、および大進歩・小進歩アクションのいずれでもカゴ製作所を1葦+1石で建設可能）。未解決は V01（収穫中1回変換トリガー・once_per_harvest 頻度制御）および V04（allow_major_via_minor の cost_override と大進歩アクション側への同時適用）の語彙・エンジン未実装のみ。"
+    ],
+    "test_case_ids": [
+      "E109-reed-to-food",
+      "E109-no-reed-no-conversion",
+      "E109-basketry-via-minor-action",
+      "E109-basketry-via-major-action"
+    ],
+    "checked_by": "AI source comparison",
+    "checked_on": "2026-12-14",
+    "implementation_status": "not_started",
+    "notes": "規則意味論確定（Compendium v4.1 / BGA wiki / BGA bug #110323 / Official Appendix p.2）: 各収穫中に1回限り葦1→食料2に変換できる（BGA #110323 により建築資材→食料変換カード扱い）。また大進歩・小進歩いずれのアクションでもカゴ製作所を葦1・石1で建設できる。残課題は V01・V04 の語彙・エンジン基盤不足のみ。"
+  }
+}

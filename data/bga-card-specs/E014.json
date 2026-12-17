@@ -44,7 +44,7 @@
   },
   "effects": [
     {
-      "trigger": "any_time",
+      "trigger": "anytime",
       "conditions": [
         {
           "predicate": "all_other_players_more_family",
@@ -63,7 +63,7 @@
         }
       ],
       "optional": true,
-      "frequency": "each_time",
+      "frequency": "every_use",
       "duration": "instant",
       "snapshot": "live_state",
       "order": 0,

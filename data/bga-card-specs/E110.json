@@ -18,16 +18,16 @@
     },
     "references": [
       {
-        "url": "https://agricola.cloudfree.jp/cardlist_en/",
-        "language": "en",
-        "checked_on": "2026-12-08",
-        "note": "English list page row used for the card id, name, cost and effect text"
+        "url": "https://agricola.cloudfree.jp/?p=2643",
+        "language": "ja",
+        "checked_on": "2026-11-30",
+        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
-        "url": "https://agricola.cloudfree.jp/cardlist/",
-        "language": "ja",
-        "checked_on": "2026-12-08",
-        "note": "Japanese list page row used to cross-check the printed effect"
+        "url": "https://agricola.cloudfree.jp/cardlist_en/",
+        "language": "en",
+        "checked_on": "2026-11-30",
+        "note": "English list page row used to cross-check the card id, name and effect text"
       }
     ]
   },
@@ -44,22 +44,24 @@
       "steps": [
         {
           "operation": "other",
-          "target": "owner",
+          "target": "card",
           "params": {
-            "kind": "place_goods_on_card",
+            "kind": "place_wood_on_card",
             "good": "wood",
             "amount": 1,
-            "source": "owner_stock"
-          }
+            "source": "owner_supply",
+            "irretrievable": true
+          },
+          "notes": "The wood leaves the owner's personal supply and can never be taken back."
         }
       ],
       "optional": true,
-      "frequency": "every_use",
+      "frequency": "every_harvest",
       "duration": "permanent",
-      "snapshot": "after_event",
+      "snapshot": "before_event",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "Engine policy: auto-place 1 wood from the stock when available; irretrievable."
+      "notes": "At the start of each harvest the owner may place exactly 1 wood from the personal supply on this card."
     },
     {
       "trigger": "harvest_feeding",
@@ -76,34 +78,36 @@
                 "wood_on_card"
               ]
             },
-            "source": "general_supply"
+            "source": "supply"
           }
         }
       ],
       "optional": false,
-      "frequency": "every_use",
-      "duration": "permanent",
-      "snapshot": "after_event",
-      "order": 0,
+      "frequency": "every_harvest",
+      "duration": "instant",
+      "snapshot": "live_state",
+      "order": 1,
       "decision_owner": "none",
-      "notes": "1 food per wood parked; the wood is NOT consumed."
+      "notes": "In each feeding phase the owner gains 1 food per wood on this card (count source wood_on_card, as E038)."
     }
   ],
   "post_play": {
-    "destination": "played_area",
-    "notes": ""
+    "destination": "played_area"
   },
   "review": {
     "status": "bga_checked",
     "unresolved_fields": [],
     "test_case_ids": [
-      "E110-harvest-wood-park",
-      "E110-feeding-per-wood",
-      "E110-wood-irretrievable"
+      "E110-place-wood-at-harvest-start",
+      "E110-decline-placement",
+      "E110-feeding-gain-per-wood",
+      "E110-wood-remains-on-card",
+      "E110-no-wood-in-supply",
+      "E110-empty-card-feeding"
     ],
-    "checked_by": "lb-worker",
-    "checked_on": "2026-12-08",
-    "implementation_status": "implemented",
-    "notes": "Occupation cost 1 food. Harvest-start placement implemented from the owner stock (deterministic auto reading of the optional \"can place\"); the wood is irretrievable (Take semantics only via the feeding gain, which does not consume). Feeding-phase gain via GainPerGoodsOnCard (wood stays)."
+    "checked_by": "AI source comparison",
+    "checked_on": "2026-12-05",
+    "implementation_status": "not_started",
+    "notes": "Free cost; no prerequisite; 0 printed points. Encoded from the BGA wiki: at the start of each harvest the owner may place 1 wood from the personal supply on the card, that wood can never be taken back, and in each feeding phase the owner gains 1 food per wood on the card (count source wood_on_card, as E038). The irretrievable placement (place_wood_on_card) is new data; the engine does not implement it. bga_checked reflects the third-party BGA wiki comparison, not official Lookout verification."
   }
 }

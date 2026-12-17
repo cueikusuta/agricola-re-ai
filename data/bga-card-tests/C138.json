@@ -39,16 +39,16 @@
       "scope": "effect_only",
       "setup": {
         "food": 2,
-        "wild_boar": 0,
+        "boar": 0,
         "boar_capacity": 1
       },
       "action": {
         "use_space": "day_laborer",
-        "choose": "buy_wild_boar"
+        "choose": "buy_boar"
       },
       "expected": {
         "food_delta": -1,
-        "wild_boar_delta": 1
+        "boar_delta": 1
       }
     },
     {

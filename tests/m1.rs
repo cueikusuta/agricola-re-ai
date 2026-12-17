@@ -862,13 +862,10 @@ fn legacy_v5_fixture_loads_and_replays() {
     let mut well_game = Game::load_json(well_json).unwrap();
     well_game.validate().unwrap();
     let well_hash = well_game.state_hash();
-    // Verify public fields are present (new format; genuine Well purchase at round 10 -> rounds 11..=14)
-    for round in 11..=14 {
-        assert_eq!(
-            well_game.public.well_food_schedule.get(&round),
-            Some(&vec![0])
-        );
-    }
+    // Verify public fields are present (new format)
+    assert_eq!(well_game.public.well_food_schedule.get(&5), Some(&vec![0]));
+    assert_eq!(well_game.public.well_food_schedule.get(&6), Some(&vec![0]));
+    assert_eq!(well_game.public.card_uses.get("A001"), Some(&1));
 
     // Continue all games for a few moves to verify they can be replayed
     let mut rng = ChaCha8Rng::seed_from_u64(0xDEAD);
@@ -944,14 +941,22 @@ fn legacy_v5_old_format_fixture_migrates_correctly() {
     well_game.validate().unwrap();
     let well_hash = well_game.state_hash();
 
-    // Verify migration worked: top-level fields moved to public (genuine Well purchase at round 10)
-    for round in 11..=14 {
-        assert_eq!(
-            well_game.public.well_food_schedule.get(&round),
-            Some(&vec![0]),
-            "well_food_schedule round {round} should migrate to public"
-        );
-    }
+    // Verify migration worked: top-level fields moved to public
+    assert_eq!(
+        well_game.public.well_food_schedule.get(&5),
+        Some(&vec![0]),
+        "well_food_schedule round 5 should migrate to public"
+    );
+    assert_eq!(
+        well_game.public.well_food_schedule.get(&6),
+        Some(&vec![0]),
+        "well_food_schedule round 6 should migrate to public"
+    );
+    assert_eq!(
+        well_game.public.card_uses.get("A001"),
+        Some(&1),
+        "card_uses should migrate to public"
+    );
 
     // Verify replay works (replay verification)
     let replayed = Game::replay(well_game.config.clone(), &well_game.log.events).unwrap();

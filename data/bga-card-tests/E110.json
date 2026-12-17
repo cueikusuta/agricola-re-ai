@@ -3,57 +3,108 @@
   "card_id": "E110",
   "cases": [
     {
-      "id": "E110-harvest-wood-park",
+      "id": "E110-place-wood-at-harvest-start",
       "scope": "effect_only",
       "setup": {
-        "played": [
-          "E110"
-        ],
-        "supply_wood": 2
+        "card_played": true,
+        "owner_wood": 2,
+        "wood_on_card": 0
       },
       "action": {
-        "harvest_start": true
+        "harvest_start": true,
+        "place_wood": true
       },
       "expected": {
-        "wood_on_card": 1,
-        "supply_wood": 1
+        "owner_wood_delta": -1,
+        "wood_on_card": 1
       },
-      "notes": "At each harvest start 1 wood moves from the stock onto the card."
+      "notes": "At the harvest start the owner may move 1 wood from the personal supply onto the card."
     },
     {
-      "id": "E110-feeding-per-wood",
+      "id": "E110-decline-placement",
       "scope": "effect_only",
       "setup": {
-        "played": [
-          "E110"
-        ],
-        "wood_on_card": 3
+        "card_played": true,
+        "owner_wood": 2,
+        "wood_on_card": 0
       },
       "action": {
-        "feeding_phase": true
+        "harvest_start": true,
+        "place_wood": false
       },
       "expected": {
-        "food_gained": 3,
-        "wood_on_card": 3
+        "owner_wood_delta": 0,
+        "wood_on_card": 0
       },
-      "notes": "Each feeding phase yields 1 food per wood parked; the wood stays."
+      "notes": "The placement is optional and may be declined."
     },
     {
-      "id": "E110-wood-irretrievable",
+      "id": "E110-no-wood-in-supply",
       "scope": "effect_only",
       "setup": {
-        "played": [
-          "E110"
-        ],
+        "card_played": true,
+        "owner_wood": 0,
+        "wood_on_card": 0
+      },
+      "action": {
+        "harvest_start": true,
+        "place_wood": true
+      },
+      "expected": {
+        "place_wood_rejected": true,
+        "owner_wood_delta": 0,
+        "wood_on_card": 0
+      },
+      "notes": "Without wood in the personal supply the placement cannot happen; the card stays empty."
+    },
+    {
+      "id": "E110-feeding-gain-per-wood",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "wood_on_card": 3,
+        "owner_food": 0
+      },
+      "action": {
+        "harvest_feeding": true
+      },
+      "expected": {
+        "owner_food_delta": 3
+      },
+      "notes": "In each feeding phase the owner gains 1 food per wood on the card."
+    },
+    {
+      "id": "E110-wood-remains-on-card",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
         "wood_on_card": 2
       },
       "action": {
-        "feeding_phase": true
+        "harvest_feeding": true
       },
       "expected": {
+        "owner_food_delta": 2,
         "wood_on_card": 2
       },
-      "notes": "Parked wood is irretrievable: the feeding gain never consumes it."
+      "notes": "The wood is irretrievable: it stays on the card and only produces food."
+    },
+    {
+      "id": "E110-empty-card-feeding",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "wood_on_card": 0,
+        "owner_food": 0
+      },
+      "action": {
+        "harvest_feeding": true
+      },
+      "expected": {
+        "owner_food_delta": 0,
+        "wood_on_card": 0
+      },
+      "notes": "Lower boundary: an empty card gives no food."
     }
   ]
 }
