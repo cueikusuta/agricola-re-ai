@@ -203,7 +203,7 @@ fn plantings(p: &Player, new_field: Option<usize>) -> Vec<Plant> {
     }
     let mut result = vec![];
     for cell in fields {
-        if gr > 0 {
+        if gr > 0 && !p.vegetable_only_fields.contains(&cell) {
             result.push(Plant {
                 cell,
                 crop: Crop::Grain,
@@ -318,6 +318,7 @@ fn policy_card_field_sites(player: &Player, maximum: u8) -> Vec<usize> {
 
 fn card_play_detail(
     obs: &Observation,
+    space: Space,
     card_id: String,
     occupation: bool,
     fee: u32,
@@ -328,7 +329,13 @@ fn card_play_detail(
         .card_definitions
         .iter()
         .find(|card| card.id == card_id)?;
-    let player = &obs.public.players[obs.player_id];
+    let payer = crate::engine::placement_payer(
+        &obs.card_definitions,
+        &obs.public.players[obs.player_id],
+        &obs.public,
+        Some(space),
+    );
+    let player = payer.as_ref();
     if !occupation {
         if let Some(first_payload) = card.effects.iter().find_map(|effect| match effect {
             CardEffect::OnPlayPlaceAlternatingPayloads { first, .. } => Some(*first),
@@ -345,7 +352,7 @@ fn card_play_detail(
         card,
         player,
         fee,
-        obs.public.round,
+        crate::cards::CardPlayContext::for_seat(&obs.public, obs.player_id),
         None,
     )
     .ok()?;
@@ -519,7 +526,13 @@ fn choice_index(
 
 impl DetailPolicy for SimpleDetails {
     fn produce(&self, obs: &Observation, space: Space) -> Option<Action> {
-        let p = &obs.public.players[obs.player_id];
+        let payer = crate::engine::placement_payer(
+            &obs.card_definitions,
+            &obs.public.players[obs.player_id],
+            &obs.public,
+            Some(space),
+        );
+        let p = payer.as_ref();
         let play_context = crate::cards::CardPlayContext::for_seat(&obs.public, obs.player_id);
         let card_set = crate::cards::CardSet {
             definitions: obs.card_definitions.clone(),
@@ -559,7 +572,7 @@ impl DetailPolicy for SimpleDetails {
                         })
                     })?
                     .clone();
-                card_play_detail(obs, card_id, true, fee)?
+                card_play_detail(obs, space, card_id, true, fee)?
             }
             Space::Forest
             | Space::ClayPit
@@ -710,6 +723,9 @@ impl DetailPolicy for SimpleDetails {
                         });
                     }
                 }
+                if plant.is_empty() && baking.is_empty() {
+                    return None;
+                }
                 Detail::SowDetailed {
                     plantings: plant,
                     baking,
@@ -760,7 +776,7 @@ impl DetailPolicy for SimpleDetails {
                             })
                         })?
                         .clone();
-                    card_play_detail(obs, card_id, false, 0)?
+                    card_play_detail(obs, space, card_id, false, 0)?
                 }
             }
             Space::HouseRedevelopment | Space::FarmRedevelopment => Detail::Renovate {
@@ -858,6 +874,7 @@ fn card_priority(
                                 | CardEffect::OnPlayGainEachWithAtLeast { .. }
                                 | CardEffect::OnPlayGainAmountEqualRound { .. }
                                 | CardEffect::OnPlayGainIfRound { .. }
+                                | CardEffect::OnPlayGainIfPlayerCount { .. }
                                 // The single-player projection cannot update the opponents.
                                 | CardEffect::OnPlayGainEachOtherPlayer { .. }
                                 // This projection has no improvement market;
@@ -870,6 +887,7 @@ fn card_priority(
                                 // A006 納屋: the owned-pair gains are simulated
                                 // exactly by the cards::play projection above.
                                 | CardEffect::OnPlayGainPerMatchingImprovement { .. }
+                                | CardEffect::OnPlayScheduleNonWoodHouse { .. }
                                 | CardEffect::Prerequisite { .. }
                                 | CardEffect::AdditionalPlayCostInRounds { .. }
                                 | CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
@@ -891,7 +909,7 @@ fn card_priority(
                 | CardEffect::AfterClaySpacePlaceClayToPlow
                 | CardEffect::AfterReedBankExchangeReedForVegetable
                 | CardEffect::BeforeFinalHarvestCollectAllBoardGoods
-                | CardEffect::AfterGrainUtilizationPlaceFoodForBonusPoint => 0,
+                | CardEffect::AfterGrainUtilizationPlaceFoodForBonusPoint
                 | CardEffect::AfterWorkPhaseGainIfFarmyardPlaced { .. }
                 | CardEffect::AfterWorkPhaseGainIfOwnerOnSpaceAndOtherUnoccupied { .. }
                 | CardEffect::AfterWorkPhaseGainIfAllClaySpacesUnoccupied { .. }
@@ -901,6 +919,9 @@ fn card_priority(
                 | CardEffect::AfterWorkPhaseSowSingleCrop
                 | CardEffect::AfterWorkPhaseSowInRounds { .. }
                 | CardEffect::AfterWorkPhaseRenovateDiscountedInRounds { .. } => 0,
+                CardEffect::BeforeWorkerGainIfAccumulatedWood { food, .. } => {
+                    card_good_value(Good::Food) * i64::from(*food) * horizon
+                }
                 #[cfg(test)]
                 // Test-only probe; never part of a real evaluated pool.
                 CardEffect::PendingProbe { .. } => 0,
@@ -1328,6 +1349,7 @@ fn card_priority(
                                     (gain - cost) * horizon / 4
                                 }
                                 CardEffect::AfterOtherPlayerFifthPersonGain { good, amount } => card_good_value(*good) * i64::from(*amount),
+                                CardEffect::AfterOtherPlayerRenovationGain { good, amount } => card_good_value(*good) * i64::from(*amount) * horizon / 3,
                                 CardEffect::AfterAnyWorkerGain { good, amount, .. }
                                 | CardEffect::AfterAnyWorkerOthersGain { good, amount, .. }
                                 | CardEffect::AfterOtherPlayerWorkerGain { good, amount, .. }
@@ -1835,10 +1857,17 @@ fn card_priority(
 
 fn preferred_card(
     obs: &Observation,
+    space: Space,
     kind: crate::cards::CardKind,
     fee: u32,
 ) -> Option<(String, i64)> {
-    let player = obs.public.players.get(obs.player_id)?;
+    let payer = crate::engine::placement_payer(
+        &obs.card_definitions,
+        obs.public.players.get(obs.player_id)?,
+        &obs.public,
+        Some(space),
+    );
+    let player = payer.as_ref();
     let play_context = crate::cards::CardPlayContext::for_seat(&obs.public, obs.player_id);
     let set = crate::cards::CardSet {
         definitions: obs.card_definitions.clone(),
@@ -1916,10 +1945,10 @@ impl DetailPolicy for CardChoiceDetails {
                 } else {
                     1
                 };
-                let (card_id, _) = preferred_card(obs, CardKind::Occupation, fee)?;
+                let (card_id, _) = preferred_card(obs, space, CardKind::Occupation, fee)?;
                 return Some(Action {
                     space,
-                    detail: card_play_detail(obs, card_id, true, fee)?,
+                    detail: card_play_detail(obs, space, card_id, true, fee)?,
                 });
             }
             Space::MeetingPlace => {
@@ -1930,35 +1959,40 @@ impl DetailPolicy for CardChoiceDetails {
                     return Some(action);
                 }
                 if let Some((card_id, priority)) =
-                    preferred_card(obs, CardKind::MinorImprovement, 0)
+                    preferred_card(obs, space, CardKind::MinorImprovement, 0)
                 {
                     if priority >= 12 {
                         return Some(Action {
                             space,
-                            detail: card_play_detail(obs, card_id, false, 0)?,
+                            detail: card_play_detail(obs, space, card_id, false, 0)?,
                         });
                     }
                 }
             }
             Space::MajorImprovement => {
                 if let Some((card_id, priority)) =
-                    preferred_card(obs, CardKind::MinorImprovement, 0)
+                    preferred_card(obs, space, CardKind::MinorImprovement, 0)
                 {
                     if priority >= 12 {
                         return Some(Action {
                             space,
-                            detail: card_play_detail(obs, card_id, false, 0)?,
+                            detail: card_play_detail(obs, space, card_id, false, 0)?,
                         });
                     }
                 }
             }
             Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth => {
                 if let Some((card_id, priority)) =
-                    preferred_card(obs, CardKind::MinorImprovement, 0)
+                    preferred_card(obs, space, CardKind::MinorImprovement, 0)
                 {
                     if priority >= 12 {
-                        let detail = match card_play_detail(obs, card_id.clone(), false, 0) {
+                        let detail = match card_play_detail(obs, space, card_id.clone(), false, 0) {
                             Some(chosen @ Detail::PlayMinorWithPlow { .. }) => chosen,
+                            Some(Detail::PlayMinorChoice { card_id, option })
+                                if card_id == "C044" =>
+                            {
+                                Detail::PlayMinorChoice { card_id, option }
+                            }
                             Some(Detail::PlayMinor { .. }) => Detail::GrowWithMinor { card_id },
                             _ => Detail::None,
                         };
@@ -2132,7 +2166,7 @@ pub fn play_to_end_with_budget(
         )?;
         on_decision(outcome);
         let chosen = action.space;
-        game.apply_with_harvest_policy(action, harvest_policy)
+        apply_policy_action(game, action, harvest_policy)
             .map_err(|e| format!("policy action {:?} failed: {}", chosen, e))?;
     }
     if game.public.finished {
@@ -2140,6 +2174,64 @@ pub fn play_to_end_with_budget(
     } else {
         Err("move limit exceeded".into())
     }
+}
+
+/// C126 is a voluntary exchange, not permission to guess a human's answer.
+/// The simulation policy takes the printed effects in order, retaining the
+/// wood and clay and declining the optional stone. Use the same transactions
+/// as a player so the log contains every choice and can be replayed.
+pub(crate) fn apply_policy_action(
+    game: &mut Game,
+    action: Action,
+    harvest_policy: &dyn HarvestDetailPolicy,
+) -> Result<(), String> {
+    use crate::pending::{PendingKind, PendingResolution, Transition};
+    let actor = game.public.active_player;
+    if action.space != Space::DayLaborer
+        || !game.public.players[actor]
+            .played_cards
+            .iter()
+            .any(|id| id == "C126")
+    {
+        return game.apply_with_harvest_policy(action, harvest_policy);
+    }
+
+    // Commit only if the entire action can be resolved without another
+    // player's input. Interactive and strict one-shot APIs remain unchanged.
+    let mut next = game.clone();
+    let mut step = next.apply_with_plans(action, None, None, harvest_policy)?;
+    for _ in 0..DEFAULT_EVENT_BUDGET {
+        let Transition::Paused(ref decision) = step else {
+            *game = next;
+            return Ok(());
+        };
+        let answer = match &decision.kind {
+            PendingKind::ChooseTriggerOrder { triggers, .. }
+                if decision.player == actor && triggers.iter().any(|(id, _, _)| id == "C126") =>
+            {
+                PendingResolution::ChooseTriggerOrder {
+                    chosen_order: (0..triggers.len()).collect(),
+                }
+            }
+            PendingKind::Custom {
+                source_card,
+                payload,
+            } if decision.player == actor
+                && source_card == "C126"
+                && payload["type"] == "after_worker_optional"
+                && payload["action"] == "optional_exchange" =>
+            {
+                PendingResolution::Custom {
+                    payload: serde_json::json!({ "confirmed": false }),
+                }
+            }
+            _ => decision
+                .headless_default_resolution()
+                .ok_or("policy action needs a player decision")?,
+        };
+        step = next.resolve_pending_and_resume(answer)?;
+    }
+    Err("policy action did not converge".into())
 }
 
 /// Resolve exactly one decision under an optional whole-decision budget.
@@ -2181,11 +2273,26 @@ pub(crate) fn resolve_decision_with_clock(
     rng: &mut ChaCha8Rng,
     budget: Option<DecisionBudget>,
 ) -> Result<(Action, DecisionOutcome), String> {
+    let decision_start = Instant::now();
+    // A manual D066 bake is a real action, but its optional exchange is not
+    // a guaranteed source of grain for the automatic detail policy.
+    let filtered;
+    let legal = if legal.contains(&Space::GrainUtilization)
+        && fallback_detail(obs, Space::GrainUtilization).is_none()
+    {
+        filtered = legal
+            .iter()
+            .copied()
+            .filter(|space| *space != Space::GrainUtilization)
+            .collect::<Vec<_>>();
+        filtered.as_slice()
+    } else {
+        legal
+    };
     if legal.is_empty() {
         return Err("no legal move".into());
     }
     let acting = obs.player_id;
-    let decision_start = Instant::now();
     let selected = space_policy.select_with_deadline(
         obs,
         legal,
@@ -2382,7 +2489,7 @@ mod card_choice_tests {
         };
         obs.card_definitions.push(card.clone());
         assert!(matches!(
-            card_play_detail(&obs, card.id.clone(), false, 0),
+            card_play_detail(&obs, Space::MeetingPlace, card.id.clone(), false, 0),
             Some(Detail::PlayMinor { .. })
         ));
         card.effects.push(CardEffect::OnPlayPlaceOnRoundSpaces {
@@ -2397,7 +2504,7 @@ mod card_choice_tests {
         });
         obs.card_definitions[0] = card.clone();
         assert!(
-            matches!(card_play_detail(&obs, card.id, false, 0), Some(Detail::PlayMinorWithRoundSpaces { rounds, .. }) if rounds == [4])
+            matches!(card_play_detail(&obs, Space::MeetingPlace, card.id, false, 0), Some(Detail::PlayMinorWithRoundSpaces { rounds, .. }) if rounds == [4])
         );
     }
 

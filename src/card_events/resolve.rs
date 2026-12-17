@@ -198,7 +198,8 @@ pub(super) fn resolve_effect(
         }
         // D007: effect_condition_holds selected the current round's
         // single exact-match row, so grant that row unconditionally.
-        CardEffect::OnPlayGainIfRound { good, amount, .. } => {
+        CardEffect::OnPlayGainIfRound { good, amount, .. }
+        | CardEffect::OnPlayGainIfPlayerCount { good, amount, .. } => {
             handle_on_play_gain(ctx, player, good, *amount)?
         }
         CardEffect::OnPlayGainAmountEqualRound { good } => {
@@ -463,6 +464,7 @@ pub(super) fn resolve_effect(
             receive_amount,
         } => handle_after_worker_optional_exchange(
             ctx,
+            card_id,
             space,
             give,
             *give_amount,
@@ -992,10 +994,12 @@ pub(super) fn resolve_effect(
         // AfterAnyWorkerGain / AfterAnyWorkerOthersGain are handled in
         // dispatch_after_worker_any_player, not the generic phase scan.
         // HarvestStartGainIfFields is handled in dispatch_harvest_field via the generic scan.
-        CardEffect::AfterAnyWorkerGain { .. }
+        CardEffect::BeforeWorkerGainIfAccumulatedWood { .. }
+        | CardEffect::AfterAnyWorkerGain { .. }
         | CardEffect::AfterAnyWorkerPigMarketGain { .. }
         | CardEffect::AfterAnyWorkerOthersGain { .. }
         | CardEffect::AfterOtherPlayerFifthPersonGain { .. }
+        | CardEffect::AfterOtherPlayerRenovationGain { .. }
         | CardEffect::AfterOtherPlayerWorkerGain { .. }
         | CardEffect::AfterAnyWorkerWoodlandPairGain { .. }
         | CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => {
@@ -1120,6 +1124,14 @@ pub(super) fn resolve_effect(
         )?,
         // A019/A044/A047/B020/D043: place the payload(s) on the upcoming
         // round spaces and record them on the owner.
+        CardEffect::OnPlayScheduleNonWoodHouse {
+            good,
+            amount,
+            rounds,
+        } => {
+            schedule_next_round_goods(ctx, card_id, *good, *amount, *rounds);
+            EffectResult::Resolved
+        }
         CardEffect::OnPlayPlaceOnRoundSpaces {
             targets,
             payloads,

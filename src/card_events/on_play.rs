@@ -585,7 +585,12 @@ pub fn handle_moonshine(
             .card_set
             .definition(&chosen)
             .ok_or("unknown occupation")?;
-        match crate::cards::payer_before_card_cost(&ctx.card_set.definitions, card, ctx.player) {
+        match crate::cards::payer_before_card_cost(
+            &ctx.card_set.definitions,
+            card,
+            ctx.player,
+            ctx.card_accumulations.get(&actor),
+        ) {
             Err(crate::cards::BeforeCardCostError::OccupationForbidden)
                 if matches!(decision, MoonshineDecision::Auto) =>
             {
@@ -615,6 +620,12 @@ pub fn handle_moonshine(
             ctx.player,
             &chosen,
             Some(ctx.round),
+        )?;
+        crate::cards::apply_player_count_play_gains(
+            ctx.card_set,
+            ctx.player,
+            &chosen,
+            num_players,
         )?;
         if let Some(card) = ctx.card_set.definition(&chosen) {
             crate::cards::update_card_points_on_play(ctx.player, card.points)?;

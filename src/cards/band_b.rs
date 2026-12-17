@@ -27,6 +27,29 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        CardDefinition {
+            use_limit: None,
+            id: "B164".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::OnPlayPlaceOnRoundSpaces {
+                    targets: crate::cards::RoundSpaceTargets::Offsets(vec![2, 5, 8, 10]),
+                    payloads: vec![crate::model::RoundSpacePayload::Animal {
+                        animal: Animal::Sheep,
+                        amount: 1,
+                    }],
+                    action: None,
+                    from_supply: false,
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: PostPlayDestination::PlayedArea,
+        },
         // B158 森林地区管理 (District Manager), 4+: the owner has to
         // use both Forest and Grove during this same work phase.
         CardDefinition {
@@ -46,6 +69,52 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B104 夢羊病者 (Sheep Walker): only sheep already on the farm
+        // may be traded. A boar must have a legal place after payment.
+        CardDefinition {
+            use_limit: None,
+            id: "B104".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::Anytime(super::AnytimeSpec {
+                allowed_windows: vec![super::AnytimeWindowKind::OwnTurnBeforeWork],
+                frequency: super::AnytimeFrequency::Unlimited,
+                commit_boundary: super::CommitBoundary::ReversibleUntilBarrier,
+                triggers_downstream: false,
+                action: super::AnytimeActionKind::ExchangeFarmAnimal(
+                    crate::action_timing_ops::FarmAnimalExchangeRule::b104_sheep_exchange(),
+                ),
+            })],
+            post_play: PostPlayDestination::PlayedArea,
+        },
+        // B080 硬磁器 (Hard Porcelain): pay one clay to play. On the
+        // owner's turn each exchange is a separate, repeatable free action.
+        CardDefinition {
+            use_limit: None,
+            id: "B080".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Clay, 1)],
+            points: 0,
+            effects: vec![CardEffect::Anytime(super::AnytimeSpec {
+                allowed_windows: vec![super::AnytimeWindowKind::OwnTurnBeforeWork],
+                frequency: super::AnytimeFrequency::Unlimited,
+                commit_boundary: super::CommitBoundary::ReversibleUntilBarrier,
+                triggers_downstream: false,
+                action: super::AnytimeActionKind::Exchange {
+                    rates: crate::action_timing_ops::TieredAnytimeExchangeRule::b080_hard_porcelain()
+                        .rates
+                        .into_iter()
+                        .map(|r| super::AnytimeExchangeRate {
+                            cost: vec![(r.give_good, r.give_amount)],
+                            gain: vec![(r.receive_good, r.receive_amount)],
+                        })
+                        .collect(),
+                    allow_batch_quantity: false,
+                },
+            })],
+            post_play: PostPlayDestination::PlayedArea,
         },
         // B075 木工作業場 (Wood Workshop): one occupation, one clay.
         // The wood credit applies only to later improvement commitments.

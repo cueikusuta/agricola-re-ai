@@ -34,6 +34,64 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
     let minor = CardKind::MinorImprovement;
     let occupation = CardKind::Occupation;
     vec![
+        card(
+            "C031",
+            minor,
+            vec![(Good::Wood, 2)],
+            vec![CardEffect::EndGameBonus { rule: ScoreBonusRule::OffsetNegativePoints }],
+        ),
+        card(
+            "C158",
+            occupation,
+            vec![],
+            vec![
+                CardEffect::Prerequisite { rule: CardRequirement::MinimumPlayers(4) },
+                CardEffect::BeforeWorkerGainIfAccumulatedWood { minimum: 8, food: 1 },
+            ],
+        ),
+        CardDefinition {
+            use_limit: None,
+            id: "C044".to_owned(),
+            kind: minor,
+            cost: vec![(Good::Reed, 1)],
+            points: 1,
+            effects: vec![
+                CardEffect::OnPlayPayAlternativeCost {
+                    options: vec![vec![(Good::Wood, 2)], vec![(Good::Clay, 2)]],
+                },
+                CardEffect::OnPlayPlaceOnRoundSpaces {
+                    targets: crate::cards::RoundSpaceTargets::Offsets((1..=8).collect()),
+                    payloads: vec![crate::model::RoundSpacePayload::Good {
+                        good: Good::Food,
+                        amount: 1,
+                    }],
+                    action: None,
+                    from_supply: false,
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C144 葦屋根の改装業者 (Reed Roof Renovator), 3+.
+        card(
+            "C144",
+            occupation,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::OnPlayGainIfPlayerCount {
+                    players: 3,
+                    good: Good::Reed,
+                    amount: 1,
+                },
+                CardEffect::AfterOtherPlayerRenovationGain {
+                    good: Good::Reed,
+                    amount: 1,
+                },
+            ],
+        ),
         // C145 森林評論家 (Forest Reviewer), 3+: reed on the first use
         // of the second of the Grove/Forest accumulation spaces.
         card(
@@ -3524,6 +3582,59 @@ mod verified_band_c_tests {
             err.contains("pending decision"),
             "unexpected error from C126 Day Laborer: {err}"
         );
+
+        // The deterministic policy is not the human API. It must log a
+        // real refusal, preserve both mandatory gains, and remain replayable.
+        use crate::pending::{PendingKind, PendingResolution};
+        let action = Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        };
+        let before = game.public.players[0].supply.clone();
+        let mut cpu = game.clone();
+        crate::policy::apply_policy_action(
+            &mut cpu,
+            action.clone(),
+            &crate::harvest::SimpleHarvestDetails,
+        )
+        .expect("headless Day Laborer completes");
+        let stock = &cpu.public.players[0].supply;
+        assert_eq!(stock.wood, before.wood + 1);
+        assert_eq!(stock.clay, before.clay + 1);
+        assert_eq!(stock.food, before.food + 2);
+        assert_eq!(stock.stone, before.stone);
+        game.apply_with_decisions(action).unwrap();
+        assert!(
+            matches!(game.pending().map(|d| &d.kind), Some(PendingKind::ChooseTriggerOrder { triggers, .. }) if triggers.len() == 3)
+        );
+        game.resolve_pending_and_resume(PendingResolution::ChooseTriggerOrder {
+            chosen_order: vec![0, 1, 2],
+        })
+        .unwrap();
+        assert!(
+            matches!(game.pending().map(|d| &d.kind), Some(PendingKind::Custom {source_card, payload}) if source_card == "C126" && payload["card"] == "C126")
+        );
+        let paused = game.save_json().unwrap();
+        for confirmed in [false, true] {
+            let mut manual = Game::load_json(&paused).unwrap();
+            manual
+                .resolve_pending_and_resume(PendingResolution::Custom {
+                    payload: serde_json::json!({"confirmed":confirmed}),
+                })
+                .unwrap();
+            let after = &manual.public.players[0].supply;
+            assert_eq!(after.food, stock.food - u32::from(confirmed));
+            assert_eq!(after.stone, stock.stone + u32::from(confirmed));
+            assert_eq!((after.wood, after.clay), (stock.wood, stock.clay));
+            let save = manual.save_json().unwrap();
+            assert_eq!(
+                Game::load_json(&save).unwrap().state_hash(),
+                manual.state_hash()
+            );
+            if !confirmed {
+                assert!(save == cpu.save_json().unwrap());
+            }
+        }
     }
 
     #[test]
