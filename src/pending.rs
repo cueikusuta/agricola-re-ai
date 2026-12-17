@@ -826,6 +826,15 @@ impl PendingKind {
                     payload.get("type").and_then(serde_json::Value::as_str)
                 ),
                 ("B017" | "B060" | "B063", Some("after_worker_optional"))
+                    // C082 よろず屋 (General Store) offers the printed 「食料2を
+                    // 支払って木材・レンガ・葦・石を1ずつ得てもよい」 exchange
+                    // after every Day Laborer use; without the decline default
+                    // the one-shot `apply` contract (batch runs, the AI and the
+                    // m7 seeded benchmark) aborts the whole Day Laborer with
+                    // "action paused on a pending decision" (the E136 PR's
+                    // seeded-deal shift finally reached a C082 owner), so the
+                    // optional exchange declines on the headless path.
+                    | ("C082", Some("after_worker_optional"))
                     | ("D092", Some("optional_family_growth_penalty"))
                     | ("A093", Some("optional_family_growth_after_room"))
             ) =>
@@ -2584,5 +2593,116 @@ mod tests {
         let trigger: crate::card_events::PhaseTriggerData = serde_json::from_str(json).unwrap();
         assert_eq!(trigger.site, EventKind::WorkerPlaced);
         assert_eq!(trigger.event_kind, EventKind::WorkerPlaced);
+    }
+
+    /// Regression (E136 PR #901 m7 seeded benchmark): a C082 よろず屋 owner's
+    /// Day Laborer with 2+ food pauses the post-work chain for the printed
+    /// 「食料2を支払って木材・レンガ・葦・石を1ずつ得てもよい」 optional
+    /// exchange, and the one-shot `apply` contract (batch runs, the AI
+    /// policies and the seeded benchmark) cannot represent that pause — the
+    /// seeded-deal shift finally reached a C082 owner and the whole Day
+    /// Laborer aborted with "action paused on a pending decision". The
+    /// headless default now declines the optional exchange, while the
+    /// interactive path keeps the real decision; both answers must land on
+    /// the same state hash. Distinct from the sibling B063 test in
+    /// band_b.rs so both PRs merge without a duplicate symbol.
+    #[test]
+    fn headless_day_laborer_declines_c082_general_store_exchange() {
+        use crate::cards::{verified_band_c_cards, verified_basic_card_set, CardKind};
+        use crate::engine::{Action, Detail};
+        use crate::harvest::SimpleHarvestDetails;
+
+        let mut set = verified_basic_card_set(2).unwrap();
+        let c082 = verified_band_c_cards()
+            .into_iter()
+            .find(|c| c.id == "C082")
+            .unwrap();
+        let replace_idx = set
+            .definitions
+            .iter()
+            .position(|c| c.kind == CardKind::MinorImprovement)
+            .unwrap();
+        set.definitions[replace_idx] = c082;
+        let minors: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::MinorImprovement && c.id != "C082")
+            .map(|c| c.id.clone())
+            .collect();
+        let occs: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation)
+            .map(|c| c.id.clone())
+            .collect();
+        let mut p0_hand = vec!["C082".to_owned()];
+        p0_hand.extend(minors.iter().take(6).cloned());
+        p0_hand.extend(occs.iter().take(7).cloned());
+        let mut p1_hand: Vec<String> = minors.iter().skip(6).take(7).cloned().collect();
+        p1_hand.extend(occs.iter().skip(7).take(7).cloned());
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config::default(),
+            set,
+            vec![p0_hand, p1_hand],
+            0,
+        )
+        .unwrap();
+        // C082's play cost (1 wood + 1 clay) and its 2-food exchange cost.
+        game.public.players[0].supply.set(Good::Wood, 1);
+        game.public.players[0].supply.set(Good::Clay, 1);
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "C082".into(),
+            },
+        })
+        .expect("playing C082 succeeds");
+        game.apply(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .unwrap();
+        let pre = game.public.players[0].supply.clone();
+        let action = Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        };
+
+        let mut headless = game.clone();
+        headless
+            .apply(action.clone())
+            .expect("headless C082 declines the optional exchange");
+        assert!(!headless.has_pending());
+        let stock = &headless.public.players[0].supply;
+        assert_eq!(
+            stock.get(Good::Food),
+            pre.get(Good::Food) + 2,
+            "the Day Laborer gain still applies"
+        );
+        assert_eq!(
+            stock.get(Good::Stone),
+            pre.get(Good::Stone),
+            "a decline receives no stone"
+        );
+        assert_eq!(
+            stock.get(Good::Wood) + stock.get(Good::Clay) + stock.get(Good::Reed),
+            pre.get(Good::Wood) + pre.get(Good::Clay) + pre.get(Good::Reed),
+            "a decline pays and receives no other building resource"
+        );
+
+        let transition = game
+            .apply_with_plans(action, None, None, &SimpleHarvestDetails)
+            .expect("the interactive Day Laborer pauses for the printed choice");
+        assert!(matches!(transition, Transition::Paused(_)));
+        assert!(game.pending.is_some());
+        game.resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({ "confirmed": false }),
+        })
+        .expect("declining C082 resumes the Day Laborer");
+        assert_eq!(
+            game.state_hash(),
+            headless.state_hash(),
+            "declined interactive play and the headless default agree"
+        );
     }
 }
