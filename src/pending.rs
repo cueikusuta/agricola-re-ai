@@ -580,7 +580,7 @@ pub enum PendingResolution {
     /// worker on `action.space` with `action.detail`; `None` declines.
     PlaceAdditionalWorker {
         action: Option<Action>,
-    },,
+    },
     BeforeBakeBreadOptionalExchange {
         confirmed: bool,
     },
@@ -887,7 +887,6 @@ impl PendingKind {
             // method (the handler resolves it without pausing).
             Self::MajorOrMinorImprovementAction { .. } => {
                 Some(PendingResolution::MajorOrMinorImprovementAction { option: Some(0) })
-            }
             }
             _ => None,
         }
