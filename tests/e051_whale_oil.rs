@@ -103,7 +103,7 @@ fn fishing_food_is_copied_before_each_occupation_payment() {
     .unwrap();
     assert_eq!(game.public.players[0].supply.food, first_food + 1);
     assert_eq!(game.public.card_accumulations[&0]["E051"][&Good::Food], 1);
-    assert!(game.public.card_accumulations.get(&1).is_none());
+    assert!(!game.public.card_accumulations.contains_key(&1));
 
     game.apply(take(Space::ReedBank)).unwrap();
     let quantity = game.public.players[0].supply.food;
