@@ -4858,6 +4858,58 @@ fn e111_harvest_field_gain_fires_on_harvest_field() {
 
 // Test that E117 fires on harvest field phase.
 #[test]
+fn e117_counts_growing_wheat_on_card_fields_but_not_stock_or_other_crops() {
+    use crate::card_field::{
+        register_card_field, resow_card_field_free, CardFieldCrop, CardFieldSpec,
+    };
+
+    let set = CardSet {
+        definitions: crate::cards::verified_band_e_cards(),
+    };
+    for crop in [
+        None,
+        Some(CardFieldCrop::Grain),
+        Some(CardFieldCrop::Vegetable),
+    ] {
+        let mut c = Ctx::new();
+        c.players[0].played_cards.push("E117".into());
+        c.players[0].supply.grain = 5;
+        register_card_field(&mut c.players[0], CardFieldSpec::standard("fixture-field")).unwrap();
+        if let Some(crop) = crop {
+            resow_card_field_free(&mut c.players[0], "fixture-field", 0, crop).unwrap();
+        }
+        let mut legacy = c.players[0].clone();
+        let mut cards_helper = legacy.clone();
+        let expected = if crop == Some(CardFieldCrop::Grain) {
+            2
+        } else {
+            0
+        };
+        dispatch_harvest_field(
+            &set,
+            0,
+            &mut c.cards,
+            &mut c.players,
+            &mut vec![],
+            &mut BTreeMap::new(),
+            4,
+            &BTreeSet::new(),
+            &BTreeMap::new(),
+            &mut c.budget,
+            &mut c.uses,
+            &c.limits,
+            &mut None,
+        )
+        .unwrap();
+        super::legacy::harvest_field_rewards_legacy(&set, &mut legacy).unwrap();
+        crate::cards::harvest_field_rewards(&set, &mut cards_helper).unwrap();
+        assert_eq!(c.players[0].supply.wood, expected);
+        assert_eq!(legacy.supply.wood, expected);
+        assert_eq!(cards_helper.supply.wood, expected);
+    }
+}
+
+#[test]
 fn e117_harvest_field_gain_fires_on_harvest_field() {
     let set = CardSet {
         definitions: crate::cards::verified_band_e_cards(),

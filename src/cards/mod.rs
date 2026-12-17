@@ -7574,15 +7574,7 @@ pub fn harvest_field_rewards(set: &CardSet, player: &mut Player) -> Result<(), S
                         u32::from(has(Some(Crop::Grain)) && has(Some(Crop::Vegetable)) && has(None))
                     }
                     HarvestFieldRule::VegetablesHarvested => vegetable_yield(player),
-                    HarvestFieldRule::HasWheatField => u32::from(player.farm.iter().any(|cell| {
-                        matches!(
-                            cell.tile,
-                            Tile::Field {
-                                crop: Some(Crop::Grain),
-                                ..
-                            }
-                        )
-                    })),
+                    HarvestFieldRule::HasWheatField => u32::from(player.has_growing_wheat_field()),
                     HarvestFieldRule::FieldCountThresholds {
                         thresholds,
                         amounts,

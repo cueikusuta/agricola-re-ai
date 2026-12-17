@@ -462,15 +462,7 @@ pub fn harvest_field_rewards_legacy(set: &CardSet, player: &mut Player) -> Resul
                             .count() as u32
                     }
                     crate::cards::HarvestFieldRule::HasWheatField => {
-                        u32::from(player.farm.iter().any(|cell| {
-                            matches!(
-                                cell.tile,
-                                crate::model::Tile::Field {
-                                    crop: Some(crate::model::Crop::Grain),
-                                    ..
-                                }
-                            )
-                        }))
+                        u32::from(player.has_growing_wheat_field())
                     }
                     crate::cards::HarvestFieldRule::FieldCountThresholds {
                         thresholds,

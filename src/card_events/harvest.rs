@@ -157,15 +157,7 @@ pub(super) fn handle_harvest_field_gain(
                 })
                 .count() as u32
         }
-        crate::cards::HarvestFieldRule::HasWheatField => u32::from(p.farm.iter().any(|cell| {
-            matches!(
-                cell.tile,
-                crate::model::Tile::Field {
-                    crop: Some(Crop::Grain),
-                    ..
-                }
-            )
-        })),
+        crate::cards::HarvestFieldRule::HasWheatField => u32::from(p.has_growing_wheat_field()),
         crate::cards::HarvestFieldRule::FieldCountThresholds {
             thresholds,
             amounts,

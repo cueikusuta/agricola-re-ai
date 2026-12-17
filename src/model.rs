@@ -1371,6 +1371,23 @@ impl Player {
     pub fn total_card_field_goods(&self) -> u32 {
         self.card_fields.iter().map(|cf| cf.total_goods()).sum()
     }
+    /// Whether wheat is growing on this player's farm or virtual card fields.
+    /// Unplanted grain in supply does not qualify.
+    pub(crate) fn has_growing_wheat_field(&self) -> bool {
+        self.farm.iter().any(|cell| {
+            matches!(
+                cell.tile,
+                Tile::Field {
+                    crop: Some(Crop::Grain),
+                    remaining: 1..,
+                }
+            )
+        }) || self
+            .card_fields
+            .iter()
+            .any(|field| field.crop_total(crate::card_field::CardFieldCrop::Grain) > 0)
+    }
+
     pub fn fields(&self) -> usize {
         self.farm_fields() + self.card_field_count()
     }
