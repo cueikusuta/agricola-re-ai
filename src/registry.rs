@@ -969,8 +969,20 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::AfterHarvestOptionalExchange {
                             cost_amount,
                             gain_amount,
+                            points,
                             ..
-                        } => crate::cards::optional_exchange_max_amount(*cost_amount, *gain_amount),
+                        } => {
+                            let base =
+                                crate::cards::optional_exchange_max_amount(*cost_amount, *gain_amount);
+                            // C034 ナピアグラス培養機: the gain is bonus points,
+                            // not a good, so `gain_amount` is 0; a positive `points`
+                            // still makes the effect a valid, bounded exchange.
+                            if *points > 0 {
+                                base.max(1)
+                            } else {
+                                base
+                            }
+                        }
                         crate::cards::CardEffect::AfterWorkerChoiceExchange { options, .. } => {
                             crate::cards::choice_exchange_max_amount(options)
                         }
