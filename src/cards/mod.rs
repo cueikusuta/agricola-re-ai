@@ -3594,6 +3594,14 @@ pub enum CardRequirement {
         crop: Crop,
         number: u8,
     },
+    /// B033 暖炉 (Mantlepiece): prerequisite 「レンガか石の家」 — the owner no
+    /// longer lives in a wooden house (clay or stone). The negated mirror of
+    /// [`CardRequirement::HouseIs`]; the same "no longer wooden" condition the
+    /// A045 防火用貯水池 / A120 レンガ大工 handlers judge internally. With the
+    /// three-value [`House`] ladder, `HouseIsNot(Wood)` is exactly "clay or
+    /// stone". Appended at the enum tail so existing variants' serialized
+    /// representation is unaffected.
+    HouseIsNot(House),
 }
 
 /// How a card-triggered `operation: renovate` pays for the renovation.
@@ -5655,6 +5663,7 @@ fn prerequisites_met_in_context(
                     .count()
                     == usize::from(*number)
             }
+            CardRequirement::HouseIsNot(house) => player.house != *house,
         }
     })
 }
