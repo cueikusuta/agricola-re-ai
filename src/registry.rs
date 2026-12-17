@@ -457,7 +457,8 @@ impl CardRegistryBuilder {
                                 | crate::cards::CardEffect::OnPlayPlaceOnRoundSpaces { .. }
                                 | crate::cards::CardEffect::OnPlayPlaceAlternatingPayloads {
                                     ..
-                                } => {
+                                }
+                                | crate::cards::CardEffect::OnPlayPlaceFoodOnChosenFutureRound => {
                                     EventKind::CardPlayed
                                 }
                                 crate::cards::CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => {
@@ -1223,6 +1224,9 @@ impl CardRegistryBuilder {
                                 .max()
                                 .unwrap_or(1)
                         }
+                        // E139: the placed food amount is the chosen round
+                        // offset, at most 13 (round 1 -> round 14).
+                        crate::cards::CardEffect::OnPlayPlaceFoodOnChosenFutureRound => 13,
                         crate::cards::CardEffect::StartRoundCollectOwnRoundSpace => 1,
                         crate::cards::CardEffect::AfterRenovationInRounds {
                             goods, points, ..
