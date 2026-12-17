@@ -2326,6 +2326,14 @@ pub enum PlowFieldTrigger {
     /// A subsequent minor improvement from this owner's hand, including a
     /// traveling card that has already left the player's tableau.
     AfterMinorFromHand,
+    /// After the owner uses one of `spaces` while `required_space` has
+    /// already been used this round (B090 Cooperative Plower: Farmland
+    /// while Grain Seeds is occupied). Appended at the enum tail so
+    /// existing serialized variants keep their exact bytes.
+    AfterWorkerSpacesIfUsed {
+        spaces: Vec<Space>,
+        required_space: Space,
+    },
 }
 
 /// Reusable predicate for `predicate: round_in` — checks whether the current
