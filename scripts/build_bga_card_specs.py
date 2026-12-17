@@ -4441,25 +4441,6 @@ CARDS = {
                  {"grain_delta": 0, "food_delta": 0}),
         ],
     },
-    "A064": {
-        "post": "played_area",
-        "status": "needs_resolution",
-        "unresolved": [
-            "play.cost: the wiki shows only alternative costs (1 wood + 4 clay / 2 stone); the base resource cost is not stated"
-        ],
-        "effects": [
-            effect("harvest_field_phase",
-                   [gain("food", per(count("harvested_grain_field"), 1))],
-                   freq="every_harvest", dur="permanent"),
-        ],
-        "notes": "Field phase: 1 food per grain field harvested.",
-        "tests": [
-            case("A064-normal", {"harvested_grain_fields": 2}, {"run_harvest": True},
-                 {"food_delta": 2}),
-            case("A064-zero", {"harvested_grain_fields": 0}, {"run_harvest": True},
-                 {"food_delta": 0}),
-        ],
-    },
     "A065": {
         "post": "played_area",
         "implementation_status": "in_progress",
@@ -5949,6 +5930,7 @@ def one_of(*options):
 # not rebuilt here; their cost_expr is covered by the contract validator tests.
 COST_EXPR_ONLY = {
     "A060",
+    "A064",
     "B036",
     "B044",
     "B046",
@@ -6025,13 +6007,6 @@ update_cost_spec(
     ],
     notes="Playable only in rounds 1-5. Pay 1 grain in rounds 1-3 or 1 grain and 1 food in rounds 4-5. "
           "Immediately plow up to 2 fields.",
-)
-update_cost_spec(
-    "A064",
-    one_of(all_of(good_cost("wood", 1), good_cost("clay", 4)), good_cost("stone", 2)),
-    unresolved=[UNRESOLVED_ALT_COST],
-    notes="Cost: 1 wood + 4 clay / 2 stone (alternative, from the third-party wiki list). "
-    "Field phase: 1 food per grain field harvested.",
 )
 update_cost_spec(
     "C054",
