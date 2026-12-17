@@ -1513,7 +1513,7 @@ impl Session {
                         self.pending = Some(PendingHarvest::Furrows {
                             action,
                             decision_id: pending.id,
-                            options,
+                            options: options.clone(),
                         });
                     } else {
                         self.game.apply_with_decisions(action)?;
@@ -2730,12 +2730,7 @@ mod tests {
                 | PendingHarvest::CubeCutter(_) => {
                     panic!("no card-specific Web choice in this fixture")
                 }
-                PendingHarvest::PlowFields {
-                    _decision_id,
-                    _valid_sites,
-                    amount,
-                    ..
-                } => {
+                PendingHarvest::PlowFields { amount, .. } => {
                     // Headless default: take the first `amount` sites.
                     let site_indices: Vec<usize> = (0..amount as usize).collect();
                     session
