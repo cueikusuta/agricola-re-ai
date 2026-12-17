@@ -295,3 +295,51 @@ fn e165_major_purchase_and_same_count_exchange_award_only_the_owner() {
         }
     }
 }
+
+#[test]
+fn e165_uses_the_new_fireplace_for_overflow_without_discarding_the_pet() {
+    let cards = crate::cards::card_set_for_game(2, true);
+    let mut market = vec![
+        Improvement::ClayOven,
+        Improvement::Fireplace2,
+        Improvement::Hearth4,
+    ];
+    let mut player = Player::new(0, 0);
+    player.played_cards.push("E165".into());
+    player.pet = Some(Animal::Boar);
+    player.supply.clay = 5;
+    player.supply.stone = 1;
+    let mut delayed_well = BTreeMap::new();
+    let mut well_food = BTreeMap::new();
+    let outcomes = [
+        (Improvement::ClayOven, PurchaseMode::Pay, 0),
+        (Improvement::Fireplace2, PurchaseMode::Pay, 2),
+        (
+            Improvement::Hearth4,
+            PurchaseMode::Exchange(Improvement::Fireplace2),
+            5,
+        ),
+    ];
+    for (improvement, mode, expected_food) in outcomes {
+        buy_improvement(
+            &mut player,
+            &mut market,
+            &mut delayed_well,
+            &mut well_food,
+            4,
+            improvement,
+            PurchaseArgs {
+                instant_bake: 0,
+                allocation: None,
+                mode,
+                substitution_plan: None,
+                card_defs: &cards.definitions,
+                via_minor: false,
+            },
+        )
+        .unwrap();
+        assert_eq!(player.pet, Some(Animal::Boar));
+        assert_eq!(player.animal_count(Animal::Boar), 1);
+        assert_eq!(player.supply.food, expected_food);
+    }
+}
