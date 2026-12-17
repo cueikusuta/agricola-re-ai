@@ -7,10 +7,10 @@
 //! deltas (wood -1 / food +2 / space wood +1) and the non-wood silence. The
 //! engine cases run the production dispatcher path (`Game::apply` and
 //! `apply_with_decisions`), pin the headless decline (B017 precedent: the
-//! one-shot default never spends), the non-owner silence, every wood space
-//! variant (Forest / Copse / Grove), and save/load integrity of the
-//! confirmed exchange. The end-to-end case plays A108 through the Lessons
-//! action so the logged-action replay reproduces the granted exchange.
+//! one-shot default never spends), the non-owner silence, and every wood
+//! space variant (Forest / Copse / Grove). The end-to-end case plays A108
+//! through the Lessons action so the logged-action replay and save/load
+//! reproduce the granted exchange.
 
 use agricola_re_ai::cards::{card_set_for_game, CardKind, CardSet};
 use agricola_re_ai::engine::{Action, Detail};
@@ -31,9 +31,14 @@ fn game_with_a108(cfg: Config, wood: u32) -> Game {
     let mut game =
         Game::with_cards(cfg, card_set_for_game(players, true)).expect("valid card-enabled game");
     let seat = game.public.active_player;
+    // Teleport A108 into exactly one zone (the B058/PR-#385 pattern): clear
+    // every hand AND the undealt pile, otherwise a seed that did not deal
+    // A108 leaves it in `undealt` while it also sits in the played area, and
+    // the one-zone card partition breaks at the next full validation.
     for hand in &mut game.cards.hands {
         hand.retain(|id| id != "A108");
     }
+    game.cards.undealt.retain(|id| id != "A108");
     let owner = &mut game.public.players[seat];
     owner.played_cards.push("A108".to_string());
     owner.supply.wood = wood;
@@ -126,6 +131,11 @@ fn a108_normal_copse_exchange_returns_wood_to_space() {
 
 /// The always-available Forest (2-player additional OFF) fires the same
 /// exchange: round-1 Forest holds 3 wood, the confirmed exchange returns 1.
+///
+/// No save/load assertion here: A108 was teleported into play, and a state
+/// reached outside the action log cannot be reproduced by the logged-action
+/// replay (the B058 precedent). The Lessons end-to-end case below covers
+/// save/load + replay integrity on the fully-logged path.
 #[test]
 fn a108_forest_round1_exchange_returns_wood_to_space() {
     let mut game = game_with_a108(config(2, 0xC0FFEE, false), 0);
@@ -152,16 +162,6 @@ fn a108_forest_round1_exchange_returns_wood_to_space() {
         game.public.accumulations.get(&Space::Forest),
         Some(&1),
         "the exchanged wood is placed back onto Forest"
-    );
-
-    // Save/load must reproduce the post-exchange state exactly.
-    let hash = game.state_hash();
-    let loaded = Game::load_json(&game.save_json().expect("save")).expect("load");
-    assert_eq!(loaded.state_hash(), hash);
-    assert_eq!(
-        loaded.public.accumulations.get(&Space::Forest),
-        Some(&1),
-        "the returned wood survives save/load"
     );
 }
 
@@ -275,6 +275,12 @@ fn a108_non_owner_use_is_ignored() {
         .expect("valid card-enabled game");
     let actor = game.public.active_player;
     let owner = 1 - actor;
+    // Teleport A108 into the owner's played area so it still occupies
+    // exactly one zone (see `game_with_a108`).
+    for hand in &mut game.cards.hands {
+        hand.retain(|id| id != "A108");
+    }
+    game.cards.undealt.retain(|id| id != "A108");
     game.public.players[owner]
         .played_cards
         .push("A108".to_string());

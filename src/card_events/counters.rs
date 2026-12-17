@@ -243,15 +243,16 @@ pub(super) fn handle_card_empty_trigger(
                 }
                 CardEffect::GrowFamilyNoRoom => {
                     // "家族を増やす。住む場所がなくてもよい" — the family cap (5)
-                    // still applies; only the room requirement is waived.
+                    // still applies; only the room requirement is waived. At the
+                    // cap the printed growth action is simply unusable, so the
+                    // trigger resolves as a no-op instead of failing the whole
+                    // carrier action: the family total never decreases, so the
+                    // once-marked trigger is never re-offered.
                     let p = &mut ctx.player;
-                    if p.family >= 5 {
-                        return Err(format!(
-                            "card {card_id}: family is already at the maximum of 5"
-                        ));
+                    if p.family < 5 {
+                        p.family += 1;
+                        p.newborns += 1;
                     }
-                    p.family += 1;
-                    p.newborns += 1;
                 }
                 other => {
                     return Err(format!(
