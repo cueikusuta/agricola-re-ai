@@ -1,9 +1,9 @@
 //! C-deck band card definitions.
 use super::{
     AccumulationMatcher, CardDefinition, CardEffect, CardKind, CardRequirement, ChoiceGainOption,
-    CountKind, FeedingExchangeOption, HarvestFieldRule, PassiveRule, ScoreBonusRule,
+    CountKind, FeedingExchangeOption, HarvestFieldRule, ScoreBonusRule,
 };
-use crate::model::{Animal, Crop, Good, House, Space};
+use crate::model::{Animal, Good, House, Space};
 
 /// C-deck band 070-120 cards whose printed effects are fully expressible with
 /// the current typed effect vocabulary, sourced from the BGA Agricola card
@@ -115,6 +115,21 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                     spaces: vec![Space::Farmland, Space::Cultivation],
                 },
             ],
+        ),
+        // C030 木骨の屋敷 (Half-Timbered House): cost 1 wood + 1 clay + 2 stone + 1 reed;
+        // at scoring, +1 bonus point per stone room (exclusive `stone_house_bonus`).
+        card(
+            "C030",
+            minor,
+            vec![
+                (Good::Wood, 1),
+                (Good::Clay, 1),
+                (Good::Stone, 2),
+                (Good::Reed, 1),
+            ],
+            vec![CardEffect::EndGameBonus {
+                rule: ScoreBonusRule::StoneRooms,
+            }],
         ),
         // C061 ビールジョッキ (Beer Stein): cost 1 clay, no prerequisite,
         // 0 printed points. Once after each Bake Bread action, the owner may
@@ -809,54 +824,12 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // C014 わら葺き屋根 (Straw-Thatched Roof): prereq 3 grain fields; waives reed on room building & renovation.
+        // C143 石買い付け人 (Stone Buyer): 3-4p occupation, no cost, 0 points.
+        // On play, may immediately pay 1 food for exactly 2 stone. Starting
+        // from the next round, once per round may pay 2 food to buy 1 stone.
         CardDefinition {
             use_limit: None,
-            id: "C014".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![],
-            points: 1,
-            effects: vec![
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::MinimumCropFields {
-                        crop: Crop::Grain,
-                        number: 3,
-                    },
-                },
-                CardEffect::Passive {
-                    rule: PassiveRule::StrawThatchedRoof,
-                },
-            ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
-        // C088 見習い大工 (Carpenter's Apprentice): wooden room -2 wood, 3rd/4th stables -1 wood, 13th-15th fences free.
-        CardDefinition {
-            use_limit: None,
-            id: "C088".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![CardEffect::Passive {
-                rule: PassiveRule::CarpentersApprentice,
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
-        // C122 レンガ貼り (Bricklayer): improvements & renovations -1 clay, clay room -2 clay.
-        CardDefinition {
-            use_limit: None,
-            id: "C122".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![CardEffect::Passive {
-                rule: PassiveRule::Bricklayer,
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
-        // C128 木の家増築士 (Wooden Hut Extender, 3+): wooden room costs 1 reed + 5/4/3 wood depending on round.
-        CardDefinition {
-            use_limit: None,
-            id: "C128".to_owned(),
+            id: "C143".to_owned(),
             kind: CardKind::Occupation,
             cost: vec![],
             points: 0,
@@ -864,8 +837,41 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 CardEffect::Prerequisite {
                     rule: CardRequirement::MinimumPlayers(3),
                 },
+                CardEffect::OnPlayExchangeGain {
+                    give: Good::Food,
+                    give_amount: 1,
+                    receive: Good::Stone,
+                    receive_amount: 2,
+                },
+                CardEffect::StartRoundChooseExchange {
+                    options: vec![super::StartRoundExchangeOption {
+                        give: vec![(Good::Food, 2)],
+                        give_animals: vec![],
+                        receive: vec![(Good::Stone, 1)],
+                        receive_animals: vec![],
+                    }],
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C056 給餌柵 (Feeding Fence): minor improvement, cost 1 wood, 0 VP.
+        CardDefinition {
+            use_limit: None,
+            id: "C056".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::AfterStableBuiltGainFood {
+                    amount: 1,
+                    last_stable_amount: 3,
+                },
                 CardEffect::Passive {
-                    rule: PassiveRule::WoodenHutExtender,
+                    rule: crate::cards::PassiveRule::BuildStableAlternateCost {
+                        good: Good::Clay,
+                        amount: 1,
+                        once_per_build: true,
+                    },
                 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
@@ -896,28 +902,6 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 CardEffect::OnPlayGainEachOtherPlayer {
                     good: Good::Food,
                     amount: 1,
-                },
-            ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
-        // C056 給餌柵 (Feeding Fence): minor improvement, cost 1 wood, 0 VP.
-        CardDefinition {
-            use_limit: None,
-            id: "C056".into(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![(Good::Wood, 1)],
-            points: 0,
-            effects: vec![
-                CardEffect::AfterStableBuiltGainFood {
-                    amount: 1,
-                    last_stable_amount: 3,
-                },
-                CardEffect::Passive {
-                    rule: crate::cards::PassiveRule::BuildStableAlternateCost {
-                        good: Good::Clay,
-                        amount: 1,
-                        once_per_build: true,
-                    },
                 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
@@ -1030,36 +1014,6 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
-        // C143 石買い付け人 (Stone Buyer): 3-4p occupation, no cost, 0 points.
-        // On play, may immediately pay 1 food for exactly 2 stone. Starting
-        // from the next round, once per round may pay 2 food to buy 1 stone.
-        CardDefinition {
-            use_limit: None,
-            id: "C143".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::MinimumPlayers(3),
-                },
-                CardEffect::OnPlayExchangeGain {
-                    give: Good::Food,
-                    give_amount: 1,
-                    receive: Good::Stone,
-                    receive_amount: 2,
-                },
-                CardEffect::StartRoundChooseExchange {
-                    options: vec![super::StartRoundExchangeOption {
-                        give: vec![(Good::Food, 2)],
-                        give_animals: vec![],
-                        receive: vec![(Good::Stone, 1)],
-                        receive_animals: vec![],
-                    }],
-                },
-            ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
         // C052 猟師の帽子 (Huntsman's Hat): 1 reed, prereq cooking improvement, 1 pt.
         // For each new wild boar gained from an action space effect, also gain 1 food.
         CardDefinition {
@@ -1077,6 +1031,67 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                     animal: crate::model::Animal::Boar,
                     good: Good::Food,
                     amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C014 わら葺き屋根 (Straw-Thatched Roof): prereq 3 grain fields; waives reed on room building & renovation.
+        CardDefinition {
+            use_limit: None,
+            id: "C014".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumCropFields {
+                        crop: Crop::Grain,
+                        number: 3,
+                    },
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::StrawThatchedRoof,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C088 見習い大工 (Carpenter's Apprentice): wooden room -2 wood, 3rd/4th stables -1 wood, 13th-15th fences free.
+        CardDefinition {
+            use_limit: None,
+            id: "C088".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::Passive {
+                rule: PassiveRule::CarpentersApprentice,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C122 レンガ貼り (Bricklayer): improvements & renovations -1 clay, clay room -2 clay.
+        CardDefinition {
+            use_limit: None,
+            id: "C122".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::Passive {
+                rule: PassiveRule::Bricklayer,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C128 木の家増築士 (Wooden Hut Extender, 3+): wooden room costs 1 reed + 5/4/3 wood depending on round.
+        CardDefinition {
+            use_limit: None,
+            id: "C128".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::WoodenHutExtender,
                 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
@@ -2335,7 +2350,7 @@ mod verified_band_c_tests {
             production_hands("C006"),
         )
         .unwrap();
-        game.public.players[0].supply.food = 0;
+        game.public.players[0].supply.wood = 1; // wrong good
         let action = Action {
             space: Space::MajorImprovement,
             detail: Detail::PlayMinor {
