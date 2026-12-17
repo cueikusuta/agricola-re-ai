@@ -505,6 +505,10 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterWorkerGainAnimal { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
+        CardEffect::AfterWorkerOptionalFamilyGrowthForPenalty { min_round, .. } => {
+            trigger.site == EventKind::WorkerPlaced && round >= *min_round
+        }
+        CardEffect::OnAnyPlayerBuildingResourceConverterPlayed => false,
         CardEffect::AfterWorkerSpendPlowField { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }

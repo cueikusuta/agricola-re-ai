@@ -5341,6 +5341,35 @@ impl Game {
                     &pending.kind,
                     crate::pending::PendingKind::Custom { payload, .. }
                         if payload.get("type").and_then(|v| v.as_str())
+                            == Some("optional_family_growth_penalty")
+                ) {
+                    let crate::pending::PendingKind::Custom {
+                        payload: pending_payload,
+                        ..
+                    } = &pending.kind
+                    else {
+                        unreachable!()
+                    };
+                    let delta = pending_payload
+                        .get("bonus_point_delta")
+                        .and_then(|v| v.as_i64())
+                        .unwrap_or(-2) as i32;
+                    let confirmed = payload
+                        .get("confirmed")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false);
+                    if confirmed {
+                        let p = &mut self.public.players[pending.player];
+                        if p.family < 5 && usize::from(p.family) < p.rooms() {
+                            p.family += 1;
+                            p.bonus_points += delta;
+                        }
+                    }
+                    Ok(())
+                } else if matches!(
+                    &pending.kind,
+                    crate::pending::PendingKind::Custom { payload, .. }
+                        if payload.get("type").and_then(|v| v.as_str())
                             == Some("after_worker_optional")
                 ) {
                     // B017/B060/B063 optional after-worker effects: the
