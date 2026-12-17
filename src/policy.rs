@@ -359,6 +359,19 @@ fn card_play_detail(
         }
     }
     let mut selected = None;
+    // E139 ウサギ飼い: the placed food amount grows with the chosen round's
+    // offset, so the deterministic policy chooses the last round (14) for
+    // the maximum amount. In round 14 there is no future round to choose
+    // and the plain occupation detail resolves as a no-op.
+    if occupation
+        && obs.public.round < 14
+        && card
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, CardEffect::OnPlayPlaceFoodOnChosenFutureRound))
+    {
+        selected = Some(vec![14]);
+    }
     for effect in &card.effects {
         let CardEffect::OnPlayPlaceOnRoundSpaces {
             targets,
@@ -1736,6 +1749,12 @@ fn card_priority(
                                 | CardEffect::SowYieldDelta { .. }
                                 | CardEffect::HarvestFieldBonusExchange { .. }
                                 | CardEffect::HarvestFinalBonusExchange { .. } => 0,
+                                // E139: the policy chooses round 14, so the
+                                // food amount is the remaining-round count.
+                                CardEffect::OnPlayPlaceFoodOnChosenFutureRound => {
+                                    card_good_value(Good::Food)
+                                        * i64::from(14u8.saturating_sub(round))
+                                }
                                 CardEffect::AfterWorkerOptionalMultiExchange {
                                     give,
                                     give_amount,
