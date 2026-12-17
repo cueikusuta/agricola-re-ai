@@ -873,6 +873,27 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B125 Estate Worker: ordered deliveries for the next four actual rounds.
+        CardDefinition {
+            use_limit: None,
+            id: "B125".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayPlaceOnRoundSpaces {
+                    targets: crate::cards::RoundSpaceTargets::Offsets(vec![1, 2, 3, 4]),
+                    action: None,
+                    from_supply: false,
+                    payloads: [Good::Wood, Good::Clay, Good::Reed, Good::Stone]
+                        .into_iter()
+                        .map(|good| crate::model::RoundSpacePayload::Good { good, amount: 1 })
+                        .collect(),
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // B066 荷車 (Sack Cart): minor improvement costing 2 wood, 0 points,
         // prerequisite 2 occupations (spec play.prerequisites occupation_count
         // n=2, read as "at least 2 in play", the same reading A008/B006/B068
