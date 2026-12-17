@@ -933,6 +933,7 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::AfterWorkerGainByOtherAccumulation { tiers } =>
                             tiers.iter().map(|rule| rule.reward_amount).max().unwrap_or(0),
                         crate::cards::CardEffect::OnPlayGainAnimal { .. } => 1,
+                        crate::cards::CardEffect::AfterImprovementGainAnimalIfMajor { amount, .. } => *amount,
                         crate::cards::CardEffect::OnPlayGainChoice { .. } => 1,
                         crate::cards::CardEffect::AfterWorkerOptionalBuyAnimalFromTable {
                             ..
