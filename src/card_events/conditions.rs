@@ -141,12 +141,13 @@ pub(super) fn used_space_is_pre_harvest_revealed_card(
 pub(super) fn effect_condition_holds(
     effect: &CardEffect,
     trigger: &PhaseTriggerData,
-    player: &Player,
-    previous_accumulations: Option<&BTreeMap<Space, u32>>,
-    used_spaces: &std::collections::BTreeSet<Space>,
-    round: u8,
+    ctx: &DispatchContext<'_>,
     card_id: &str,
 ) -> bool {
+    let player = &*ctx.player;
+    let previous_accumulations = ctx.previous_accumulations;
+    let used_spaces = ctx.used_spaces;
+    let round = ctx.round;
     match effect {
         CardEffect::AfterWorkerGain { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
@@ -446,10 +447,16 @@ pub(super) fn effect_condition_holds(
         CardEffect::AnimalHolding { .. } => true,
         CardEffect::OnPlayGainPerStored { .. } => true,
         CardEffect::OnPlayGainPerImprovementPlayed { .. } => true,
-        CardEffect::OnPlayFirstOccupationImprovementBonus
-        | CardEffect::OnPlayUnstartedStageBonus
-        | CardEffect::OnPlayPayAnimal { .. } => trigger.site == EventKind::CardPlayed,
-        | CardEffect::OnPlayGainPerCompletedRoundDiv { .. }
+        // Zero points is a non-trigger, not a use of the CardPlayed effect.
+        CardEffect::OnPlayFirstOccupationImprovementBonus => {
+            trigger.site == EventKind::CardPlayed
+                && crate::cards::first_occupation_improvement_bonus(ctx.card_set, player, card_id) > 0
+        }
+        CardEffect::OnPlayUnstartedStageBonus => {
+            trigger.site == EventKind::CardPlayed && crate::cards::unstarted_stage_bonus(round) > 0
+        }
+        CardEffect::OnPlayPayAnimal { .. } => trigger.site == EventKind::CardPlayed,
+        CardEffect::OnPlayGainPerCompletedRoundDiv { .. }
         | CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { .. }
         | CardEffect::OnPlayGainPerOtherOccupationIfFirstOwn { .. } => {
             trigger.site == EventKind::CardPlayed
@@ -731,9 +738,13 @@ pub(super) fn effect_condition_holds(
                 && player.supply.get(*good) > player.supply.get(*than)
         }
         CardEffect::SpecialBreed { .. }
-        | CardEffect::NonHarvestRoundEndChooseExchange { .. }
-        | CardEffect::NonHarvestRoundEndBakeBread => {
+        | CardEffect::NonHarvestRoundEndChooseExchange { .. } => {
             trigger.site == EventKind::RoundEnd && !crate::model::HARVEST_ROUNDS.contains(&round)
+        }
+        CardEffect::NonHarvestRoundEndBakeBread => {
+            trigger.site == EventKind::RoundEnd
+                && !crate::model::HARVEST_ROUNDS.contains(&round)
+                && crate::engine::can_bake_bread(player)
         }
         // B160 飲み屋の亭主: end of each work phase, every listed space
         // occupied (present in the round's used set).

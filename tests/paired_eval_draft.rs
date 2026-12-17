@@ -1,5 +1,5 @@
 //! Issue #676: exercise the actual binary against the existing verified pool.
-use agricola_re_ai::cards::verified_basic_card_set;
+use agricola_re_ai::cards::card_set_for_game;
 use agricola_re_ai::draft::{Direction, DraftMode, DraftRuleset, DraftSetup};
 use agricola_re_ai::draft_ai::{run_draft, DraftAiKind};
 use agricola_re_ai::draft_game::{card_catalog, pool_from_card_set, start_game_from_draft};
@@ -32,7 +32,7 @@ fn both_arms_and_both_seats_use_the_same_real_draft_and_replay() {
 
     // Compute the expected deal via the independent, untimed draft AI runner.
     // A random redeal with identical metadata in all four rows must fail.
-    let cards = verified_basic_card_set(2).unwrap();
+    let cards = card_set_for_game(2, true);
     let mut ruleset = DraftRuleset::explicit(
         "paired-2p-10-7-right-v1",
         Direction::Right,
@@ -93,7 +93,6 @@ fn invalid_draft_conditions_are_rejected_before_writing_output() {
         std::env::temp_dir().join(format!("paired-676-invalid-{}.jsonl", std::process::id()));
     for args in [
         "--players 2 --draft 10_7",
-        "--players 4 --cards verified --draft 10_7",
         "--players 2 --cards verified --draft choose_10_7",
         "--players 2 --cards verified --draft-pick-budget-ms 5",
         "--players 2 --cards verified --draft 10_7 --draft-pick-budget-ms 0",

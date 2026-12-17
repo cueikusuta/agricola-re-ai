@@ -8088,18 +8088,18 @@ pub fn improvement_count_in_front(set: &CardSet, player: &Player) -> u32 {
 
 /// E098: normal dispatch and B003 have moved the occupation into play;
 /// policy projection has not. Exclude the new occupation in either case.
-pub(crate) fn award_first_occupation_improvement_bonus(
+pub(crate) fn first_occupation_improvement_bonus(
     set: &CardSet,
-    player: &mut Player,
+    player: &Player,
     source: &str,
-) -> Result<(), String> {
+) -> usize {
     let mut count = player.improvements.len();
     for id in &player.played_cards {
         let Some(card) = set.definition(id) else {
             continue;
         };
         match card.kind {
-            CardKind::Occupation if id != source => return Ok(()),
+            CardKind::Occupation if id != source => return 0,
             // A traveling improvement is not owned, even during its own
             // resolution while it is provisionally in the played zone (B003).
             CardKind::MinorImprovement
@@ -8111,14 +8111,27 @@ pub(crate) fn award_first_occupation_improvement_bonus(
             _ => {}
         }
     }
-    award_play_bonus(player, count)
+    count
+}
+
+pub(crate) fn award_first_occupation_improvement_bonus(
+    set: &CardSet,
+    player: &mut Player,
+    source: &str,
+) -> Result<(), String> {
+    let amount = first_occupation_improvement_bonus(set, player, source);
+    award_play_bonus(player, amount)
+}
+
+pub(crate) fn unstarted_stage_bonus(round: u8) -> usize {
+    // Every stage ends at a harvest, including the current, already-started stage.
+    crate::model::HARVEST_ROUNDS
+        .len()
+        .saturating_sub(completed_harvest_count(round) as usize + 1)
 }
 
 pub(crate) fn award_unstarted_stage_bonus(player: &mut Player, round: u8) -> Result<(), String> {
-    // Every stage ends at a harvest, including the current, already-started stage.
-    let unstarted = (crate::model::HARVEST_ROUNDS.len() as u32)
-        .saturating_sub(completed_harvest_count(round) + 1);
-    award_play_bonus(player, unstarted as usize)
+    award_play_bonus(player, unstarted_stage_bonus(round))
 }
 
 fn award_play_bonus(player: &mut Player, amount: usize) -> Result<(), String> {
@@ -8285,22 +8298,18 @@ pub fn default_registry() -> Arc<CardRegistry> {
     build_default_registry().expect("default registry must build")
 }
 
-/// Get a CardPool for the given player count and mode.
-///
-/// - `experimental_mode = false`: Official pool (verified + eligible only, fail-closed)
-/// - `experimental_mode = true`: Experimental pool (all implemented cards)
-pub fn card_pool(players: usize, experimental_mode: bool) -> CardPool {
-    CardPool::new(&default_registry(), players, experimental_mode)
+/// The shared dealing pool for a given player count.
+pub fn card_pool(players: usize) -> CardPool {
+    CardPool::new(&default_registry(), players)
 }
 
-/// Get a legacy CardSet for the given player count and mode (compat adapter).
-///
-/// This builds a CardSet from the pool's eligible cards, suitable for
-/// existing APIs that expect CardSet (saves, observations, legacy engine paths).
-pub fn card_set_for_game(players: usize, experimental_mode: bool) -> CardSet {
+/// Select the shared dealing pool, or opt out of cards entirely.
+pub fn card_set_for_game(players: usize, cards_enabled: bool) -> CardSet {
+    if !cards_enabled {
+        return CardSet::default();
+    }
     let registry = default_registry();
-    let pool = card_pool(players, experimental_mode);
-    card_set_from_pool(&registry, &pool)
+    card_set_from_pool(&registry, &CardPool::new(&registry, players))
 }
 
 /// Get a legacy CardSet with ALL implemented cards (for full-catalog observations).
@@ -8382,7 +8391,7 @@ mod p1_2_repro_tests {
         // the minor improvement count is below 7*4=28. This test documents the
         // current count without enforcing a specific number (which would brittle).
         let registry = default_registry();
-        let pool = crate::registry::CardPool::new(&registry, 4, true);
+        let pool = crate::registry::CardPool::new(&registry, 4);
         let minor_ids: Vec<_> = pool.eligible_kind(&registry, CardKind::MinorImprovement);
         println!(
             "4p experimental minors (implemented catalog): {}",
@@ -8706,7 +8715,15 @@ mod p1_2_repro_tests {
         }
 
         for players in [2usize, 3, 4] {
-            let pool = CardPool::new(&registry, players, true);
+            let live_mechanism_cards: Vec<_> = new_mechanism_card_definitions(players)
+                .into_iter()
+                .filter(|card| matches!(card.id.as_str(), "A040" | "B030" | "B038" | "B100"))
+                .collect();
+            insert_cards(players, &live_mechanism_cards);
+        }
+
+        for players in [2usize, 3, 4] {
+            let pool = CardPool::new(&registry, players);
             let set = card_set_for_game(players, true);
             assert!(
                 set.validate(players).is_ok(),
@@ -8821,7 +8838,7 @@ mod p1_2_repro_tests {
         // 主アサーションは「cards.rs カタログと registry の person-count 整合」の欠落/過剰ゼロ
         //（上のループの field-parity チェック）であり、総数・不適格セットの厳密な列挙は
         // コメントの実測値を参照する。
-        let pool2 = CardPool::new(&registry, 2, true);
+        let pool2 = CardPool::new(&registry, 2);
         let ineligible_2: Vec<_> = registry
             .iter()
             .filter(|c| !pool2.contains(c.id))
@@ -8833,7 +8850,7 @@ mod p1_2_repro_tests {
                 "{id} must be pool-ineligible at 2 players"
             );
         }
-        let pool3 = CardPool::new(&registry, 3, true);
+        let pool3 = CardPool::new(&registry, 3);
         let ineligible_3: Vec<_> = registry
             .iter()
             .filter(|c| !pool3.contains(c.id))
@@ -8843,7 +8860,7 @@ mod p1_2_repro_tests {
             ineligible_3.contains(&"A155".to_string()),
             "A155 must be pool-ineligible at 3 players"
         );
-        let pool4 = CardPool::new(&registry, 4, true);
+        let pool4 = CardPool::new(&registry, 4);
         let ineligible_4: Vec<_> = registry
             .iter()
             .filter(|c| !pool4.contains(c.id))

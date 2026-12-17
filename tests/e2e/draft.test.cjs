@@ -144,7 +144,9 @@ test("Issue #104: Japanese draft UI completes every pick", async (t) => {
   await scenario("seven_seven_all_picks", async () => {
     await page.goto(baseUrl);
     await startDraft(page, { mode: "draft_7_7", seed: 101 });
-    assert.match(await page.locator("#draftStatus").innerText(), /テスト用フィクスチャ/);
+    assert.match(await page.locator("#draftStatus").innerText(), /実装済みカード/);
+    const firstOffer = (await offeredButtons(page)).find(card => card.kind === "occupation");
+    assert.match(firstOffer?.id ?? "", /^[A-E]\d{3}$/);
     // Invalid confirm: nothing selected, the draft must not advance.
     const tokenBefore = await page.evaluate(() => state.draft.request_token);
     await page.locator("#draftConfirm").click();
@@ -161,7 +163,9 @@ test("Issue #104: Japanese draft UI completes every pick", async (t) => {
     assert.match(await page.locator("#draftLog").innerText(), /観測履歴 \d+件/);
     await page.locator("#draftLog details summary").click();
     const history = await page.locator("#draftHistoryEntries li").allTextContents();
-    assert.ok(history.some(line => line.includes("見た束") && line.includes("FIX-OCC-")),
+    const observedCard = view.history.find(event => event.event === "seen_packet" && event.ids.length)?.ids[0];
+    assert.match(observedCard ?? "", /^[A-E]\d{3}$/);
+    assert.ok(history.some(line => line.includes("見た束") && line.includes(observedCard)),
       "own observed packet cards must be visible in the history");
     assert.ok(history.some(line => line.includes("自分の選択")),
       "own picks must be visible in the history");
