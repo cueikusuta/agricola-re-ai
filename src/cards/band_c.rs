@@ -3829,6 +3829,8 @@ mod verified_band_c_tests {
         assert_eq!(space.accumulated_food, 0);
         assert!(space.use_space(4, &mut supply).is_err());
     }
+
+    #[test]
     fn c040_canvas_sack_on_play_grain_and_reed_paths() {
         use crate::engine::{Action, Detail};
         use crate::model::{Config, Game};
