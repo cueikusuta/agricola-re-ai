@@ -1,0 +1,6 @@
+{
+  "stop_reason": "state_mismatch",
+  "mismatch_kind": "other",
+  "target_card": "cueikusuta/agricola-re-ai#1863",
+  "summary": "A067穀物スコップは Issue #1863 より前にmainへ実装済みで、本カードの実装・コミット・PRは不要。根拠: (1) 定義 src/cards/presets.rs:343-349 verified_minor_worker_cards — MinorImprovement/木1/0点/AfterWorkerGain{GrainSeeds→Grain 1}、build_default_registry (src/registry.rs:1816) が2〜4人用で登録、本番dispatcher src/card_events/resolve.rs:303-307 handle_after_worker_gain が発火(#1828で順序確定済み)。(2) テスト3層: ユニット src/cards/presets.rs:428、シナリオ tests/card_scenarios/band_a.rs:338 a067_grain_seeds_vs_other_space、dispatcher直接+full engine tests/card_scenarios/preset_gain_and_scoring_cards.rs:79-125（監査推奨#11はPR #1778=commit 9ad939ff8で解消済み、HEAD祖先確認）。(3) 台帳 data/bga-card-base-ledger.csv:68 implementation_status=implemented、効果文「小麦の種」のアクションスペースを使うたびに追加で小麦1＝実装と一致。(4) 仕様 data/bga-card-specs/A067.json bga_checked/implemented。(5) main HEAD 9f8281196 の Rust CI success (run 50030622263)、BGA Card Spec Contract success。完了条件「A067がmainの仕組みで動き、テストが成功」はmain自体が既に満たす。実装済みゆえ開くべきPRは存在しない。バランサ側でのカード・Issue片付け（archive/クローズ）を推奨。"
+}
