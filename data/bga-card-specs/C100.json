@@ -20,14 +20,20 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2989",
         "language": "ja",
-        "checked_on": "2026-11-23",
+        "checked_on": "2026-12-13",
         "note": "third-party BGA wiki card page; effect rephrased in own words, no verbatim text kept"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-23",
+        "checked_on": "2026-12-13",
         "note": "English list row used to cross-check the card id, name and effect summary"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-13",
+        "note": "Unofficial Compendium v4.1 (p.33, C100 Butler): confirms no play restriction in rounds 12-14, and +4 bonus points at scoring if played in round 11 or before and rooms strictly exceed people"
       }
     ]
   },
@@ -44,7 +50,7 @@
         {
           "predicate": "raw_text",
           "params": {
-            "text": "このカードをラウンド11以前に出していること（JA ページは得点条件として明記）"
+            "text": "このカードをラウンド11以前に出していること（JA ページ・Compendium v4.1 ともに得点条件として明記）"
           }
         },
         {
@@ -67,7 +73,7 @@
       "snapshot": "live_state",
       "order": 0,
       "decision_owner": "none",
-      "notes": "Both sources state the bonus as conditional on two things: the card was played in round 11 or before, and at scoring the owner has more rooms than family members. Equal room and people counts do not qualify (the comparison is strict)."
+      "notes": "Both BGA wiki and Compendium v4.1 agree: no play prerequisite (card may be played in rounds 12-14 for 0 bonus), and at final scoring the owner gains 4 bonus points if both (1) this card was played in round 11 or before and (2) the owner's house rooms strictly exceed their family members."
     }
   ],
   "post_play": {
@@ -76,7 +82,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects[0].conditions[0]: 'played in round 11 or before' has no established predicate (vocabulary round_number supports n/min only; D099 uses max for an on-play condition; B014/B023/B038 round_lte is flagged as needing formalization); raw_text keeps the source's summary of the play window"
+      "vocabulary/engine blocker (V02): evaluating 'played_round <= 11' at end_scoring has no registered predicate in the active vocabulary (round_number supports n/min only, round_in checks current round, and V02 round_lte is an unimplemented proposal that checks current round rather than the round a card was played); raw_text retains the resolved play-window condition until a played_round_lte predicate and per-card play-round tracking are registered"
     ],
     "test_case_ids": [
       "C100-early-play-rooms-exceed",
@@ -85,8 +91,8 @@
       "C100-rooms-equal-people"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-23",
+    "checked_on": "2026-12-13",
     "implementation_status": "not_started",
-    "notes": "Cost: none. Prereq: none. Printed points: 0. Ban: none. Own-word summary of the third-party wiki effect: if this card was played in round 11 or before, then at scoring the owner gains 4 bonus points when their farm has more rooms than family members. Classification (docs/all-cards-classification-final.md, PR #377 source): stage 3, rooms (room count compared with people count), ROOM. Sources: BGA wiki JA page and English list row, cross-checked; not official Lookout verification."
+    "notes": "Rule semantics resolved via Compendium v4.1 (p.33) and BGA wiki (?p=2989): no play prerequisite (playable in rounds 12-14 without bonus); if played in round 11 or before and at final scoring house rooms strictly exceed people, gain 4 bonus points (stacks with stone-house scoring cards; non-house room slots like Den Builder are not house rooms). Cost: none. Prereq: none. Printed points: 0. Ban: none. Kept needs_resolution solely due to missing played_round_lte predicate / play-round state tracking in active vocabulary."
   }
 }

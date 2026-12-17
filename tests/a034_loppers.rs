@@ -4,9 +4,10 @@
 //! Spec: data/bga-card-specs/A034.json (trigger `after_fence_build`,
 //! `optional: true`, `frequency: every_use`). The ストックの柵 payment is an
 //! unbuilt fence MATERIAL booked on `Player::fences_paid`, so one payment
-//! lowers the usable 15-segment budget to 14 — the common fence-payment
-//! mechanism decided 2026-11-30 (built fences may never be demolished, so the
-//! payment can only ever come from the unbuilt stock).
+//! lowers the usable 15-segment budget to 14 — main's shared fence-payment
+//! ledger (`after_fence_build_exchange`, also used by the A034/E074-class
+//! designs; built fences may never be demolished, so the payment can only
+//! ever come from the unbuilt stock).
 //!
 //! The contract cases (A034-normal / A034-declined) are covered end to end in
 //! `tests/card_scenarios/band_a.rs` and at effect scope in
@@ -184,13 +185,12 @@ fn a034_decision_survives_save_load_and_resolves_once() {
                 payload: json!({
                     "type": "after_worker_optional",
                     "card": "A034",
-                    "action": "fence_exchange",
+                    "action": "after_fence_build_exchange",
                     "cost_good": "wood",
                     "cost_amount": 1,
-                    "cost_fence_amount": 1,
-                    "receive_good": "food",
-                    "receive_amount": 2,
-                    "receive_points": 1,
+                    "fence_amount": 1,
+                    "food_amount": 2,
+                    "points": 1,
                 }),
             },
             state_hash_before.to_string(),
