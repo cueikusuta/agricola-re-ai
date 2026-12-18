@@ -5809,6 +5809,88 @@ impl Game {
                 } else if matches!(
                     &pending.kind,
                     crate::pending::PendingKind::Custom { payload: p, .. }
+                        if p.get("type").and_then(|v| v.as_str())
+                            == Some("after_worker_optional_animal_exchange")
+                ) {
+                    // A164 柴刈り (Wood Worker): confirmed => pay the wood,
+                    // return it to the used accumulation space (spec
+                    // `return_to: accumulation_space`), and place the gained
+                    // animal through the derived plan with the card set (the
+                    // acquisition-bonus scan needs it, so this branch is
+                    // resolved here instead of in the shared B017 resolver).
+                    // Declined => nothing at all.
+                    let confirmed = payload
+                        .get("confirmed")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false);
+                    if !confirmed {
+                        return Ok(());
+                    }
+                    let crate::pending::PendingKind::Custom {
+                        payload: kind_payload,
+                        ..
+                    } = &pending.kind
+                    else {
+                        unreachable!()
+                    };
+                    let cost_good: Good = serde_json::from_value(
+                        kind_payload
+                            .get("cost_good")
+                            .cloned()
+                            .unwrap_or(serde_json::Value::Null),
+                    )
+                    .map_err(|e| format!("invalid cost_good in pending kind: {e}"))?;
+                    let cost_amount = kind_payload
+                        .get("cost_amount")
+                        .and_then(|v| v.as_u64())
+                        .ok_or("after-worker animal exchange missing cost_amount")?
+                        as u32;
+                    let space: Space = serde_json::from_value(
+                        kind_payload
+                            .get("space")
+                            .cloned()
+                            .unwrap_or(serde_json::Value::Null),
+                    )
+                    .map_err(|e| format!("invalid space in pending kind: {e}"))?;
+                    let space_return_amount = kind_payload
+                        .get("space_return_amount")
+                        .and_then(|v| v.as_u64())
+                        .unwrap_or(u64::from(cost_amount))
+                        as u32;
+                    let animal: Animal = serde_json::from_value(
+                        kind_payload
+                            .get("animal")
+                            .cloned()
+                            .unwrap_or(serde_json::Value::Null),
+                    )
+                    .map_err(|e| format!("invalid animal in pending kind: {e}"))?;
+                    let animal_amount = kind_payload
+                        .get("animal_amount")
+                        .and_then(|v| v.as_u64())
+                        .ok_or(
+                        "after-worker animal exchange missing animal_amount",
+                    )? as u32;
+                    {
+                        let player = &mut self.public.players[pending.player];
+                        player.supply.pay(cost_good, cost_amount)?;
+                    }
+                    if space_return_amount > 0 {
+                        *self.public.accumulations.entry(space).or_insert(0) += space_return_amount;
+                    }
+                    let player = &mut self.public.players[pending.player];
+                    let plan = crate::card_events::auto_animal_plan(player, animal, animal_amount);
+                    crate::engine::place_animals(
+                        player,
+                        &plan,
+                        animal_amount,
+                        &self.card_set.definitions,
+                    )
+                    .map_err(|e| format!("animal placement failed: {e}"))?;
+                    crate::card_events::award_animal_acquisition_bonuses(&self.card_set, player)?;
+                    Ok(())
+                } else if matches!(
+                    &pending.kind,
+                    crate::pending::PendingKind::Custom { payload: p, .. }
                         if matches!(
                             p.get("type").and_then(|v| v.as_str()),
                             Some("optional_buy_animal" | "optional_family_growth_after_room")
@@ -5927,6 +6009,86 @@ impl Game {
                         player.family += 1;
                         Ok(())
                     }
+                } else if pending.context.get("type").and_then(|v| v.as_str())
+                    == Some("after_worker_optional_take_other_accumulation")
+                {
+                    // A137 川辺の羊飼い (Riverside Shepherd): the owner confirmed
+                    // the optional take from the paired accumulation space. One
+                    // item moves from that space (goods ledger for the Reed
+                    // Bank, animal-market ledger for the Sheep Market) to the
+                    // owner; a decline changes nothing. The state-hash check on
+                    // resolve_pending/replay keeps this from moving twice.
+                    let confirmed = payload
+                        .get("confirmed")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false);
+                    if !confirmed {
+                        return Ok(());
+                    }
+                    let other_space: Space = pending
+                        .context
+                        .get("other_space")
+                        .cloned()
+                        .and_then(|v| serde_json::from_value(v).ok())
+                        .ok_or("A137 decision missing other_space")?;
+                    let animal_side = pending
+                        .context
+                        .get("animal_side")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false);
+                    if animal_side {
+                        // Reed Bank use: 1 sheep standing on the Sheep Market.
+                        let standing = self
+                            .public
+                            .animal_accumulations
+                            .get(&other_space)
+                            .copied()
+                            .unwrap_or(0);
+                        match standing {
+                            0 => return Err("A137 cannot take sheep from an empty space".into()),
+                            1 => {
+                                let _ = self.public.animal_accumulations.remove(&other_space);
+                            }
+                            _ => {
+                                self.public
+                                    .animal_accumulations
+                                    .insert(other_space, standing - 1);
+                            }
+                        }
+                        let player = &mut self.public.players[pending.player];
+                        let plan = crate::card_events::auto_animal_plan(player, Animal::Sheep, 1);
+                        crate::engine::place_animals(player, &plan, 1, &self.card_set.definitions)
+                            .map_err(|e| format!("A137 sheep placement failed: {e}"))?;
+                        crate::card_events::award_animal_acquisition_bonuses(
+                            &self.card_set,
+                            player,
+                        )?;
+                    } else {
+                        // Sheep Market use: 1 reed standing on the Reed Bank.
+                        let standing = self
+                            .public
+                            .accumulations
+                            .get(&other_space)
+                            .copied()
+                            .unwrap_or(0);
+                        match standing {
+                            0 => return Err("A137 cannot take reed from an empty space".into()),
+                            1 => {
+                                let _ = self.public.accumulations.remove(&other_space);
+                            }
+                            _ => {
+                                self.public.accumulations.insert(other_space, standing - 1);
+                            }
+                        }
+                        let player = &mut self.public.players[pending.player];
+                        let next = player
+                            .supply
+                            .get(Good::Reed)
+                            .checked_add(1)
+                            .ok_or("resource overflow")?;
+                        player.supply.set(Good::Reed, next);
+                    }
+                    Ok(())
                 } else {
                     if pending.context.get("type").and_then(|v| v.as_str())
                         == Some(crate::round_boundary::ROUND_BOUNDARY_OFFER_CONTEXT_TYPE)
