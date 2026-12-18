@@ -45,8 +45,8 @@ pub use dispatch::{
     dispatch_play_with_accumulations, dispatch_play_with_accumulations_and_space,
     dispatch_round_end, dispatch_round_end_with_accumulations, dispatch_start_round,
     dispatch_start_round_with_accumulations, dispatch_work_phase_end,
-    dispatch_work_phase_end_with_accumulations, dispatch_work_phase_start,
-    dispatch_work_phase_start_with_accumulations, trigger_wares_salesman_for_building_resources,
+    dispatch_work_phase_end_with_accumulations, dispatch_work_phase_start_with_accumulations,
+    trigger_wares_salesman_for_building_resources,
 };
 pub(crate) use dispatch::{dispatch_other_player_renovation, dispatch_room_build_rewards};
 
@@ -195,6 +195,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // space — After phase, same as the sibling spend/exchange variants.
         CardEffect::AfterWorkerSpendAnimalExchange { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerScheduleFood { .. } => TriggerPhase::After,
+        CardEffect::HarvestBreedingOptionalBuy { .. } => TriggerPhase::After,
+        CardEffect::AfterWorkerOptionalBuyBuildingResource { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerOptionalFamilyGrowthForPenalty { .. } => TriggerPhase::After,
         CardEffect::OnAnyPlayerBuildingResourceConverterPlayed => TriggerPhase::After,
         CardEffect::AfterWorkerOptionalBuyAnimalFromTable { .. }
@@ -204,6 +206,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterWorkerGainPerAnimal { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerPayToScheduleFood { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerOptionalExchange { .. } => TriggerPhase::After,
+        // B147 緑衣の狩人: after-worker optional pay-for-animal — After phase.
+        CardEffect::AfterWorkerOptionalPayGoodGainAnimal { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerGainOtherAccumulationFood { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerOptionalTakeOtherAccumulation { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerOptionalBundleGain { .. } => TriggerPhase::After,
@@ -250,6 +254,9 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterHarvestGainPointsIfHouse { .. } => TriggerPhase::After,
         // C066: conditional choice at the harvest tail — After phase
         CardEffect::AfterHarvestChooseGainIfAtLeast { .. } => TriggerPhase::After,
+        // C113 冬場の管理人: the end-of-harvest purchase fires with the other
+        // "end of each harvest" cards — After phase of the harvest tail.
+        CardEffect::AfterHarvestOptionalExchange { .. } => TriggerPhase::After,
         // A118 optional exchange — Interrupt phase (requires player decision)
         CardEffect::HarvestFieldOptionalExchange { .. } => TriggerPhase::Interrupt,
         // Any-player worker triggers — After phase (fired by dispatch_after_worker_any_player)
@@ -257,6 +264,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         | CardEffect::AfterAnyWorkerPigMarketGain { .. } => TriggerPhase::After,
         CardEffect::AfterAnyWorkerOthersGain { .. } => TriggerPhase::After,
         CardEffect::AfterOtherPlayerWorkerGain { .. }
+        | CardEffect::AfterOwnFamilyGrowthGain { .. }
         | CardEffect::AfterOtherPlayerFifthPersonGain { .. }
         | CardEffect::AfterRoomBuildPerRoomFoodPoints { .. }
         | CardEffect::StockProtectorFencing { .. }
@@ -491,6 +499,7 @@ CardEffect::Anytime(_) => TriggerPhase::After,
         // scan (the play executor cannot pause, Issue #268); the phase only
         // documents that it fires on the play turn itself.
         CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => TriggerPhase::Before,
+        CardEffect::BeforeHarvestDiscardFieldGrainForBoars { .. } => TriggerPhase::Before,
     }
 }
 
@@ -632,12 +641,52 @@ pub(crate) fn dispatch_work_phase_owner_usage(
 /// Observe an actual family change, not the name of the space: an occupation
 /// or an ordered card effect can also add a person. Run on the same working
 /// copy as the growth so a failed payment never commits a partial action.
+pub(crate) fn settle_own_family_growth(
+    game: &mut crate::model::Game,
+    actor: usize,
+    before: u8,
+) -> Result<(), String> {
+    let after = game.public.players[actor].family;
+    if before >= after {
+        return Ok(());
+    }
+    let owner = &mut game.public.players[actor];
+    for id in &owner.played_cards {
+        let Some(card) = game.card_set.definition(id) else {
+            continue;
+        };
+        for effect in &card.effects {
+            let CardEffect::AfterOwnFamilyGrowthGain { good, amount } = effect else {
+                continue;
+            };
+            let total = owner
+                .supply
+                .get(*good)
+                .checked_add(*amount)
+                .ok_or("resource overflow")?;
+            consume_budget(&mut game.event_budget)?;
+            let limit = game.card_use_limits.get(id).copied().unwrap_or(u32::MAX);
+            check_card_use(
+                &mut game.public.card_uses,
+                id,
+                EventKind::AfterFamilyGrowth,
+                limit,
+            )?;
+            owner.supply.set(*good, total);
+        }
+    }
+
+    Ok(())
+}
+
 pub(crate) fn settle_family_growth(
     game: &mut crate::model::Game,
     actor: usize,
     before: u8,
 ) -> Result<(), String> {
-    if before != 4 || game.public.players[actor].family != 5 {
+    settle_own_family_growth(game, actor, before)?;
+    let after = game.public.players[actor].family;
+    if before != 4 || after != 5 {
         return Ok(());
     }
     for (seat, owner) in game.public.players.iter_mut().enumerate() {
@@ -1677,6 +1726,9 @@ fn handle_passive(
         crate::cards::PassiveRule::StoneDiscount(n) => p.stone_cost_discount += n,
         crate::cards::PassiveRule::HousingSpace(n) => p.extra_housing += n,
         crate::cards::PassiveRule::FutureBuildingSite => p.future_building_site = true,
+        crate::cards::PassiveRule::FrameBuilderRoomAndRenovationSubstitution => {
+            p.frame_builder_substitution = true
+        }
         crate::cards::PassiveRule::PalisadePerimeterFences => p.palisade_perimeter_fences = true,
         crate::cards::PassiveRule::FreeOuterEdgeFences => p.free_outer_edge_fences = true,
         crate::cards::PassiveRule::FreeFieldFencesOnce => p.free_field_fences_once = true,
@@ -1748,6 +1800,12 @@ fn handle_passive(
         // D081 屋根梯子: each renovation pays `n` less reed. The engine's
         // renovation gate and payment consult the accumulated field.
         crate::cards::PassiveRule::RenovationReedDiscount(n) => p.renovation_reed_discount += n,
+        // E017 地ならし鋤: sown field stacks start `per_field` goods lower.
+        // Consulted by `engine::sow` through `Player::sow_yield_delta`; the
+        // 1-good sowing payment is unchanged.
+        crate::cards::PassiveRule::SowFieldGoodsReduction { per_field } => {
+            p.sow_yield_delta = p.sow_yield_delta.saturating_sub(*per_field as i32);
+        }
         crate::cards::PassiveRule::PastureWithoutStableBonus(n) => {
             p.pasture_without_stable_bonus += n
         }
@@ -1756,7 +1814,6 @@ fn handle_passive(
         crate::cards::PassiveRule::PastureWithStableBonus(n) => p.pasture_with_stable_bonus += n,
         crate::cards::PassiveRule::BuildStableAlternateCost { .. } => {}
         crate::cards::PassiveRule::ExtraSowCropPerField(n) => p.extra_sow_crop_per_field += n,
-        crate::cards::PassiveRule::SkimmerPlow => p.sow_yield_delta -= 1,
         crate::cards::PassiveRule::SheepBreedingRequirement(n) => {
             p.sheep_breeding_requirement = Some(*n)
         }
@@ -2605,7 +2662,14 @@ fn handle_special_breed(
     if trigger.site != EventKind::RoundEnd || crate::model::HARVEST_ROUNDS.contains(&ctx.round) {
         return Ok(EffectResult::Resolved);
     }
-    crate::breeding::special_breed_one(ctx.player, grain, allow_field_grain);
+    let bred = crate::breeding::special_breed_one(ctx.player, grain, allow_field_grain);
+    // A153/B154: a special-breed birth is an animal acquisition too — the
+    // spec trigger `after_animal_acquisition` evaluates after every birth
+    // route (harvest breeding, D167/A084/C084 special breed), not only the
+    // breeding phase. The once-per-game guard lives in the bonus tracker.
+    if bred.is_some() {
+        crate::card_events::award_animal_acquisition_bonuses(ctx.card_set, ctx.player)?;
+    }
     Ok(EffectResult::Resolved)
 }
 

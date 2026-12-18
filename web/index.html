@@ -559,7 +559,7 @@ const animals={sheep:"羊",boar:"猪",cattle:"牛"};
 function animalId(label){return Object.entries(animals).find(([,ja])=>ja===label)?.[0]||label;}
 const improvements={fireplace2:"かまど2",fireplace3:"かまど3",hearth4:"調理場4",hearth5:"調理場5",clay_oven:"レンガ暖炉",stone_oven:"石の暖炉",well:"井戸",joinery:"製材所",pottery:"製陶所",basketry:"かご製作所"};
 
-const cardNames={D056:"屠畜場",E057:"チーズフォンデュ",C160:"先行騎手",B036:"ガラスビン",E049:"両頭つるはし",C044:"鶏小屋",B164:"羊使い","B104":"夢羊病者","B080":"硬磁器","C144":"葦屋根の改装業者","D099":"土器作り","A005":"粘土積み場","A149":"塗装美術家","B145":"柴結び","A012":"水飲み場","A032":"かいば桶","A038":"羊の毛布","A063":"オランダ式風車","A067":"穀物スコップ","A075":"木挽水車","A078":"カヌー","A080":"石ばさみ","A088":"生け垣管理人","A098":"厩建築士","A110":"仕立屋","A116":"木こり","A119":"薪集め","A125":"聖職者","A133":"ほら吹き","A143":"石切り","A155":"奇術師","B010":"移動住宅","B013":"家具職人小屋","B050":"撹乳器","B057":"食器洗い場","B061":"三圃式農業","B062":"フォーク型くわ","B077":"粘土層の窪地","B095":"レンガ積み職人","B098":"有機農業者","B099":"家庭教師","B102":"女性顧問","B107":"召使","B118":"小作人","B121":"地質学者","B126":"大工","B142":"八百屋"};
+const cardNames={C113:"冬場の管理人",D056:"屠畜場",E057:"チーズフォンデュ",C160:"先行騎手",B036:"ガラスビン",E049:"両頭つるはし",C044:"鶏小屋",B164:"羊使い","B104":"夢羊病者","B080":"硬磁器","C144":"葦屋根の改装業者","D099":"土器作り","A005":"粘土積み場","A149":"塗装美術家","B145":"柴結び","A012":"水飲み場","A032":"かいば桶","A038":"羊の毛布","A063":"オランダ式風車","A067":"穀物スコップ","A075":"木挽水車","A078":"カヌー","A080":"石ばさみ","A088":"生け垣管理人","A098":"厩建築士","A110":"仕立屋","A116":"木こり","A119":"薪集め","A125":"聖職者","A133":"ほら吹き","A143":"石切り","A155":"奇術師","B010":"移動住宅","B013":"家具職人小屋","B050":"撹乳器","B057":"食器洗い場","B061":"三圃式農業","B062":"フォーク型くわ","B077":"粘土層の窪地","B095":"レンガ積み職人","B098":"有機農業者","B099":"家庭教師","B102":"女性顧問","B107":"召使","B118":"小作人","B121":"地質学者","B126":"大工","B142":"八百屋"};
 function cardLabel(id){return cardNames[id]?cardNames[id]+"（"+id+"）":id;}
 function enumValue(x){return typeof x==="string"?[x,null]:Object.entries(x||{})[0]||["",null];}
 function cardEffectLabel(effect){
@@ -584,6 +584,7 @@ function cardEffectLabel(effect){
  if(t==="AfterClayConstructionGain")return "建築・改築の条件達成後："+good(v.good)+v.amount+"個";
  if(t==="AfterHarvestBakeGain")return "収穫後のパン焼きで食料"+v.amount+"追加";
  if(t==="AfterBakeBreadGainIfAnimal")return "1つ以上の小麦をパンに焼くたび、"+good(v.animal)+"が1頭以上いれば食料"+v.amount+"個";
+ if(t==="AfterHarvestOptionalExchange")return "各収穫の終わり："+good(v.cost)+v.cost_amount+"個ちょうどを払って"+good(v.gain)+v.gain_amount+"個を購入（支払えるとき）";
  if(t==="Prerequisite"){const [k,n]=enumValue(v.rule);const r={minimum_occupations:"職業"+n+"枚以上",maximum_occupations:"職業"+n+"枚以下",minimum_players:n+"人以上",minimum_animals:n?.number+"頭以上の"+good(n?.animal),animal_count_less:n?.number+"頭未満の"+good(n?.animal),minimum_crop_fields:n?.number+"畑以上の"+good(n?.crop)};return "使用条件："+(r[k]||"条件あり");}
  if(t==="Anytime"&&v.action?.exchange_farm_animal){
   const rule=v.action.exchange_farm_animal;
@@ -1653,12 +1654,13 @@ const section=document.createElement("div");section.className="chips";$("fields"
 for(const id of ["joinery","pottery","basketry"]){const label=document.createElement("label");const c=document.createElement("input");c.type="checkbox";c.id="craft_"+id;label.append(c,document.createTextNode("追加で"+improvements[id]+"を使用"));section.append(label);}
 }
 function breedingFields(){
-const p=state.harvest.preview.players[0];const eligible=Object.keys(animals).filter(x=>countAnimal(p,x)>=2);
-const bh=state.breeding_hints;if(bh){const note=document.createElement("p");note.className="minor";const name=d=>{if(typeof d==="string")return d==="Discard"?"返す":d==="Pet"?"家":d;const k=Object.keys(d)[0];return k==="Pasture"?"牧場"+d.Pasture:k==="Stable"?"厩"+d.Stable:k;};note.textContent="収容先: "+(bh.eligible.map(e=>animals[e.species]+" → "+e.destinations.map(d=>name(d.destination)+"(空き"+(d.free_space===4294967295?"∞":d.free_space)+")").join(", ")).join(" / ")||"なし");$("fields").append(note);}
+const p=state.harvest.preview.players[0];
+const bh=state.breeding_hints;
+const eligible=bh?.eligible.map(entry=>entry.species)||[];
+if(bh){const note=document.createElement("p");note.className="minor";const name=d=>{if(typeof d==="string")return d==="Discard"?"返す":d==="Pet"?"家":d;const k=Object.keys(d)[0];return k==="Pasture"?"牧場"+d.Pasture:k==="Stable"?"厩"+d.Stable:k;};note.textContent="収容先: "+(bh.eligible.map(e=>animals[e.species]+" → "+e.destinations.map(d=>name(d.destination)+"(空き"+(d.free_space===4294967295?"∞":d.free_space)+")").join(", ")).join(" / ")||"なし");$("fields").append(note);}
 for(const species of eligible){const destinations=[["Discard","返す"],["Pet","家"]];for(const pasture of p.pastures)destinations.push(["Pasture:"+pasture.id,"牧場"+pasture.id]);for(let i=0;i<p.farm.length;i++)if(p.farm[i].stable)destinations.push(["Stable:"+i,"厩"+i]);select(animals[species]+"の子の置き場","birth_"+species,destinations);}
 $("fields").dataset.eligible=eligible.join(",");add("繁殖前の家畜配置換えも指定する","arrange","checkbox",false);arrangeFields();
 }
-function countAnimal(p,species){return p.pastures.filter(x=>x.animal===species).reduce((a,x)=>a+x.quantity,0)+p.farm.filter(x=>x.stable_animal===species).length+(p.pet===species?1:0);}
 function openHarvest(){const phase=state.harvest.phase;openEditor(phase==="feeding"?"収穫：給餌・加工":"収穫：繁殖","今回の収穫に使う指定はログにも残り、再演時に同じ結果になります。",phase,null);if(phase==="feeding")feedingFields();else breedingFields();}
 function harvestPayload(){
 const id=state.harvest?.decision_id;

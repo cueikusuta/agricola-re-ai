@@ -130,6 +130,7 @@ SUPPORTED_PREDICATES: frozenset[str] = frozenset(
         "goods_on_upcoming_round_spaces",
         "space_occupied",
         "other_player_uses",
+        "other_player_only",
         "min_players",
         "max_players",
         "all_accumulated_animals_accommodated",
