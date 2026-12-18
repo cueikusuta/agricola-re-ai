@@ -4174,6 +4174,14 @@ impl Game {
                     PendingResolution::HarvestBonusAndRefreshPlans { .. }
                 ) {
                     self.begin_harvest_replan(pending.player, *cont)
+                } else if matches!(
+                    &resolution,
+                    PendingResolution::GameProvider {
+                        refresh_plans: true,
+                        ..
+                    }
+                ) {
+                    self.resume_game_provider_for_web(pending.player, *cont)
                 } else {
                     self.resume_harvest_window(*cont)
                 };
@@ -6570,6 +6578,30 @@ impl Game {
                 ) =>
             {
                 self.apply_harvest_bonus_offer(pending, payload, *choice)
+            }
+            (
+                PendingKind::GameProvider { fields },
+                PendingResolution::GameProvider { choice, .. },
+            ) => {
+                use crate::harvest_window_and_adjacency::HarvestSubStage;
+                let players = self.public.players.len();
+                let owner = &mut self.public.players[pending.player];
+                if !matches!(&pending.continuation, crate::pending::Continuation::HarvestWindow(window)
+                    if window.round == self.public.round && window.paused_stage == HarvestSubStage::FieldPhase)
+                    || !crate::game_provider_harvest::eligible(owner, &self.card_set, players)
+                    || crate::game_provider_harvest::choices(owner) != *fields
+                {
+                    return Err("Game Provider requires its active pre-harvest offer".into());
+                }
+                if let Some(choice) = choice {
+                    crate::game_provider_harvest::exchange(
+                        owner,
+                        &choice.payment,
+                        Some(&choice.boars),
+                        &self.card_set,
+                    )?;
+                }
+                Ok(())
             }
             (
                 PendingKind::FinalHarvestBonus { card_id, maximum },

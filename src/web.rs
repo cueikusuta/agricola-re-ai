@@ -16,7 +16,7 @@ use crate::harvest_window_and_adjacency::{
 
 use crate::evaluation::{DetailAwareEvaluationPolicy, WeightedEvaluationPolicy};
 use crate::mcts::MctsPolicy;
-use crate::model::{Config, Game, Good, Observation, PublicState, Space};
+use crate::model::{Animal, Config, Game, Good, Observation, PublicState, Space};
 use crate::pending::OwnerPlowSource;
 use crate::pending::{PendingKind, PendingResolution, Transition};
 use crate::policy::{
@@ -224,6 +224,17 @@ impl CubeCutterHarvest {
                     && window.offer.optional
                     && window.offer.follow_up == Some(HarvestFollowUpAction::BonusPointExchange))
         })
+    }
+
+    fn game_provider_fields(game: &Game) -> Option<&[crate::game_provider_harvest::GrainField]> {
+        let pending = game.pending()?;
+        if pending.player != 0 {
+            return None;
+        }
+        match &pending.kind {
+            PendingKind::GameProvider { fields } => Some(fields),
+            _ => None,
+        }
     }
 
     fn phase(&self) -> Option<&'static str> {
@@ -940,7 +951,7 @@ impl Session {
     /// Bring genuine recorded work and its explicit pre-harvest answer to an
     /// owned C098 offer. Never adopt this clone if the ordinary route applies.
     fn prepare_cube_cutter(&self, work: &HarvestWork) -> Result<Option<Box<Game>>, String> {
-        if !self.has_cube_cutter_rule() {
+        if !self.has_cube_cutter_rule() && self.game.card_set.definition("B165").is_none() {
             return Ok(None);
         }
         let mut staged = Box::new(self.game.clone());
@@ -987,7 +998,18 @@ impl Session {
                 resolve_web_construction(&mut staged, *decision_id, (**choice).clone())?;
             }
         }
-        Ok(CubeCutterHarvest::is_offer(&staged).then_some(staged))
+        if staged
+            .pending()
+            .is_some_and(|p| p.player != 0 && matches!(p.kind, PendingKind::GameProvider { .. }))
+        {
+            staged.resolve_pending_and_resume(PendingResolution::GameProvider {
+                choice: None,
+                refresh_plans: false,
+            })?;
+        }
+        Ok((CubeCutterHarvest::is_offer(&staged)
+            || CubeCutterHarvest::game_provider_fields(&staged).is_some())
+        .then_some(staged))
     }
 
     fn queue_harvest(&mut self, work: HarvestWork) -> Result<(), String> {
@@ -1174,6 +1196,10 @@ impl Session {
             Some(PendingHarvest::PaidPlow(offer))=>offer.view(),
             Some(PendingHarvest::MushroomSequence(stage)) => stage.view(),
             Some(PendingHarvest::CattleSequence { game, offer_id, .. }) => offer_id.and_then(|id| cattle_sequence_offer(game, id)),
+            Some(PendingHarvest::CubeCutter(stage)) if CubeCutterHarvest::game_provider_fields(&stage.staged).is_some() =>
+                stage.id.map(|id| json!({"type":"game_provider","player":0,"source_card":"B165","decision_id":id,
+                    "fields":CubeCutterHarvest::game_provider_fields(&stage.staged),
+                    "can_cook":crate::engine::animal_cooking_food(&stage.staged.public.players[0], Animal::Boar).is_some()})),
             Some(PendingHarvest::CubeCutter(stage)) if CubeCutterHarvest::is_offer(&stage.staged) =>
                 stage.id.map(|id| json!({"type":"cube_cutter","player":0,"source_card":"C098","decision_id":id})),
             Some(PendingHarvest::Furrows {
@@ -2355,9 +2381,83 @@ impl Session {
         Ok(())
     }
 
+    fn resolve_game_provider(&mut self, input: &Value) -> Result<(), String> {
+        use crate::future_delivery_ops::{build_livestock_delivery_plan, AnimalOverflowPolicy};
+        use crate::game_provider_harvest::{Choice, GrainField};
+        let mut next = self.clone();
+        let Some(PendingHarvest::CubeCutter(mut stage)) = next.pending.take() else {
+            return Err("獲物調達人の選択ではありません。".into());
+        };
+        stage.check_id(input)?;
+        if CubeCutterHarvest::game_provider_fields(&stage.staged).is_none() {
+            return Err("獲物調達人の選択ではありません。".into());
+        }
+        if input.as_object().is_none_or(|map| {
+            map.keys()
+                .any(|key| !["decision_id", "game_provider", "cook_all"].contains(&key.as_str()))
+        }) {
+            return Err("異なる選択は同時に指定できません。".into());
+        }
+        let choice = match input.get("game_provider") {
+            Some(Value::Null) if input.get("cook_all").is_none() => None,
+            Some(Value::Array(_)) => {
+                let payment: Vec<GrainField> =
+                    serde_json::from_value(input["game_provider"].clone())
+                        .map_err(|e| e.to_string())?;
+                let amount = match payment.len() {
+                    1 => 1,
+                    3 => 2,
+                    4 => 3,
+                    _ => return Err("畑を1・3・4枚から選んでください。".into()),
+                };
+                let player = &stage.staged.public.players[0];
+                let mode = input
+                    .get("cook_all")
+                    .map(|value| value.as_bool().ok_or("調理指定が不正です。"))
+                    .transpose()?
+                    .unwrap_or(false);
+                let boars = if mode {
+                    if crate::engine::animal_cooking_food(player, Animal::Boar).is_none() {
+                        return Err("猪を調理できません。".into());
+                    }
+                    let mut plan = crate::engine::AnimalPlan::discard_all(Animal::Boar, amount);
+                    plan.cook = amount;
+                    plan.discard = 0;
+                    plan
+                } else {
+                    build_livestock_delivery_plan(
+                        player,
+                        Animal::Boar,
+                        amount,
+                        AnimalOverflowPolicy::CookIfPossibleThenDiscard,
+                    )?
+                };
+                Some(Choice { payment, boars })
+            }
+            _ => return Err("畑を選ぶか辞退してください。".into()),
+        };
+        stage
+            .staged
+            .resolve_pending_and_resume(PendingResolution::GameProvider {
+                choice,
+                refresh_plans: true,
+            })?;
+        if stage.phase() != Some("feeding") && !CubeCutterHarvest::is_offer(&stage.staged) {
+            return Err("給餌前の盤面を確認できません。".into());
+        }
+        stage.id = None;
+        next.pending = Some(PendingHarvest::CubeCutter(stage));
+        next.bind_stage_id();
+        *self = next;
+        Ok(())
+    }
+
     /// Resolve a supported card decision belonging to the human player.
     /// The engine remains the authority for legal choices and continuation.
     pub fn resolve_decision(&mut self, input: &Value) -> Result<(), String> {
+        if input.get("game_provider").is_some() {
+            return self.resolve_game_provider(input);
+        }
         if let Some(value) = input.get("d091_stable_entry") {
             let pending = self
                 .game
