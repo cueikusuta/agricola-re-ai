@@ -126,20 +126,7 @@ pub(super) fn handle_harvest_field_gain(
         } => (p.animal_count(Animal::Sheep) / *sheep_per)
             .checked_add(p.animal_count(Animal::Cattle) / *cattle_per)
             .ok_or("harvest animal bonus overflow")?,
-        crate::cards::HarvestFieldRule::MixedFields => {
-            let has = |crop: Option<Crop>| {
-                p.farm.iter().any(|cell| {
-                    matches!(
-                        cell.tile,
-                        crate::model::Tile::Field {
-                            crop: found,
-                            ..
-                        } if found == crop
-                    )
-                })
-            };
-            u32::from(has(Some(Crop::Grain)) && has(Some(Crop::Vegetable)) && has(None))
-        }
+        crate::cards::HarvestFieldRule::MixedFields => u32::from(crate::cards::has_mixed_fields(p)),
         crate::cards::HarvestFieldRule::VegetablesHarvested => crate::cards::vegetable_yield(p),
         crate::cards::HarvestFieldRule::HasWheatField => u32::from(p.has_growing_wheat_field()),
         crate::cards::HarvestFieldRule::FieldCountThresholds {
@@ -306,6 +293,31 @@ pub(super) fn handle_after_harvest_gain_if_at_least(
             .checked_add(amount)
             .ok_or("resource overflow")?;
         p.supply.set(*gain, next);
+    }
+    Ok(EffectResult::Resolved)
+}
+
+// E099 無関心な親 (Uncaring Parents): bonus-point gain at the end of each
+// harvest while the owner lives in a house of the printed material (stone).
+// The generic condition scan already verified the site
+// (EventKind::AfterHarvestComplete), the harvest round and the house
+// material; the handler re-checks the house and only grants the points to
+// `Player::bonus_points`. Printed `card_points` is deliberately untouched —
+// it must always equal the sum of printed points of played cards (same
+// pattern as `handle_work_phase_start_gain_points_if_resources` for E100).
+pub(super) fn handle_after_harvest_gain_points_if_house(
+    ctx: &mut DispatchContext<'_>,
+    house: &House,
+    points: u32,
+) -> Result<EffectResult, String> {
+    if ctx.player.house == *house {
+        let add = i32::try_from(points).map_err(|_| "bonus point overflow".to_owned())?;
+        let p = &mut ctx.player;
+        let next = p
+            .bonus_points
+            .checked_add(add)
+            .ok_or("bonus point overflow")?;
+        p.bonus_points = next;
     }
     Ok(EffectResult::Resolved)
 }
