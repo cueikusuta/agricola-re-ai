@@ -568,6 +568,11 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterHarvestGainPointsIfHouse { .. } => {
                     EventKind::AfterHarvestComplete
                 }
+                // C113 冬場の管理人: "at the end of each harvest" — the same
+                // harvest-tail site as the A145/C066 family.
+                crate::cards::CardEffect::AfterHarvestOptionalExchange { .. } => {
+                    EventKind::AfterHarvestComplete
+                }
                 crate::cards::CardEffect::HarvestFieldOptionalExchange { .. } => EventKind::Harvest,
                 crate::cards::CardEffect::AfterClayConstructionGain { .. }
                 | crate::cards::CardEffect::AfterRoomBuildGain { .. } => {
@@ -1158,6 +1163,14 @@ impl CardRegistryBuilder {
                                                 | crate::cards::CardEffect::AfterHarvestGain { amount, .. }
                                                 | crate::cards::CardEffect::AfterHarvestGainIfAtLeast { amount, .. } => {
                                                     *amount
+                                                }
+                                                // C113 冬場の管理人: the purchased amount bounds the
+                                                // gain; the paid food is a cost, not a grant.
+                                                crate::cards::CardEffect::AfterHarvestOptionalExchange {
+                                                    gain_amount,
+                                                    ..
+                                                } => {
+                                                    *gain_amount
                                                 }
                         // A041 キッチンスライサー: 一回の改良で二種の資源を得る。
                         // 両方の量が上限を超えるほど大きいことはないので、大きい量が上限となる。
