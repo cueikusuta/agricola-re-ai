@@ -2307,6 +2307,46 @@ pub fn play_to_end_with_budget(
     }
 }
 
+/// Headless fallback for decisions the one-shot `apply` contract cannot
+/// represent. The m7 seeded benchmark drives the policy through
+/// [`apply_policy_action`]; after the post-work dispatch pauses on an
+/// after-worker animal grant (e.g. D083 残飯 on Fencing) the one-shot call
+/// fails with "action paused on a pending decision". Resolve those pauses on
+/// a cloned game with the same deterministic default the engine computes for
+/// the handler (`auto_animal_plan`), mirroring the C126/E122 fallbacks:
+/// the choice travels as a real `pending_resolution` event, and on any
+/// failure the caller's game is left untouched.
+fn apply_with_headless_pause_resolution(
+    game: &mut Game,
+    action: Action,
+    harvest_policy: &dyn HarvestDetailPolicy,
+) -> Result<(), String> {
+    use crate::pending::{PendingKind, PendingResolution, Transition};
+    let mut next = game.clone();
+    let mut transition = next.apply_with_plans(action, None, None, harvest_policy)?;
+    for _ in 0..crate::model::DEFAULT_EVENT_BUDGET {
+        let Transition::Paused(decision) = transition else {
+            *game = next;
+            return Ok(());
+        };
+        let resolution = match &decision.kind {
+            PendingKind::ChooseAnimalPlacement { animal, amount, .. } => {
+                let plan = crate::card_events::auto_animal_plan(
+                    &next.public.players[decision.player],
+                    *animal,
+                    *amount,
+                );
+                PendingResolution::ChooseAnimalPlacement { plan }
+            }
+            _ => decision
+                .headless_default_resolution()
+                .ok_or_else(|| "policy action needs a player decision".to_string())?,
+        };
+        transition = next.resolve_pending_and_resume(resolution)?;
+    }
+    Err("policy action did not converge".into())
+}
+
 /// C126 is a voluntary exchange, not permission to guess a human's answer.
 /// The simulation policy takes the printed effects in order, retaining the
 /// wood and clay and declining the optional stone. Use the same transactions
@@ -2329,7 +2369,14 @@ pub(crate) fn apply_policy_action(
             .iter()
             .any(|id| id == "E122")
         {
-            return game.apply_with_harvest_policy(action, harvest_policy);
+            return match game.apply_with_harvest_policy(action.clone(), harvest_policy) {
+                Ok(()) => Ok(()),
+                // The one-shot path is transactional: on a pause without a
+                // headless default it errors before committing, so retrying on
+                // a clone with explicit pause resolution is safe.
+                Err(err) => apply_with_headless_pause_resolution(game, action, harvest_policy)
+                    .map_err(|_| err),
+            };
         }
         let mut first = game.clone();
         let original_error = match first.apply_with_harvest_policy(action.clone(), harvest_policy) {
