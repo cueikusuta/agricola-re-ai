@@ -33,7 +33,7 @@ use crate::breeding::BreedingPlan;
 use crate::card_events::{
     dispatch_play_with_accumulations, dispatch_play_with_accumulations_and_space,
 };
-use crate::card_zones::{play_from_hand, CardMoveCtx};
+use crate::card_zones::{play_from_hand_in_round, CardMoveCtx};
 use crate::harvest::{FeedingPlan, HarvestDetailPolicy, SimpleHarvestDetails};
 use crate::model::*;
 use crate::pending::Transition;
@@ -5190,7 +5190,7 @@ impl Game {
                             players: &mut self.public.players,
                             improvement_market: &mut self.public.improvement_market,
                         };
-                        play_from_hand(&mut ctx, player, card_id)?;
+                        play_from_hand_in_round(&mut ctx, player, card_id, self.public.round)?;
                         dispatch_play_with_accumulations_and_space(
                             &self.card_set,
                             player,
@@ -5276,7 +5276,7 @@ impl Game {
                             players: &mut self.public.players,
                             improvement_market: &mut self.public.improvement_market,
                         };
-                        play_from_hand(&mut ctx, player, card_id)?;
+                        play_from_hand_in_round(&mut ctx, player, card_id, self.public.round)?;
                         dispatch_play_with_accumulations(
                             &self.card_set,
                             player,
@@ -5317,7 +5317,7 @@ impl Game {
                             players: &mut self.public.players,
                             improvement_market: &mut self.public.improvement_market,
                         };
-                        play_from_hand(&mut ctx, player, card_id)?;
+                        play_from_hand_in_round(&mut ctx, player, card_id, self.public.round)?;
                         dispatch_play_with_accumulations(
                             &self.card_set,
                             player,
@@ -5799,7 +5799,7 @@ impl Game {
                             players: &mut self.public.players,
                             improvement_market: &mut self.public.improvement_market,
                         };
-                        play_from_hand(&mut ctx, id, card_id)?;
+                        play_from_hand_in_round(&mut ctx, id, card_id, self.public.round)?;
                         // Dispatch Replace/Before phases for the new card only
                         // MeetingPlace + PlayMinor is a "Minor Improvement" action → improvement action path
                         dispatch_play_with_accumulations_and_space(
@@ -5908,7 +5908,7 @@ impl Game {
                             players: &mut self.public.players,
                             improvement_market: &mut self.public.improvement_market,
                         };
-                        play_from_hand(&mut ctx, id, card_id)?;
+                        play_from_hand_in_round(&mut ctx, id, card_id, self.public.round)?;
                         dispatch_play_with_accumulations_and_space(
                             &self.card_set,
                             id,
@@ -6157,7 +6157,7 @@ impl Game {
                     players: &mut self.public.players,
                     improvement_market: &mut self.public.improvement_market,
                 };
-                play_from_hand(&mut ctx, id, card_id)?;
+                play_from_hand_in_round(&mut ctx, id, card_id, self.public.round)?;
                 // Dispatch Replace/Before phases for the new card only
                 // Lessons/ExtraLessons + PlayOccupation is an occupation action → NOT improvement action path
                 dispatch_play_with_accumulations_and_space(
@@ -6395,7 +6395,7 @@ impl Game {
                         players: &mut self.public.players,
                         improvement_market: &mut self.public.improvement_market,
                     };
-                    play_from_hand(&mut ctx, id, card_id)?;
+                    play_from_hand_in_round(&mut ctx, id, card_id, self.public.round)?;
                     // Dispatch Replace/Before phases
                     // FamilyGrowthWithRoom/ModestFamilyGrowth + GrowWithMinor is a family growth action → NOT improvement action path
                     dispatch_play_with_accumulations_and_space(
@@ -6607,7 +6607,7 @@ impl Game {
                         players: &mut self.public.players,
                         improvement_market: &mut self.public.improvement_market,
                     };
-                    play_from_hand(&mut ctx, id, card_id)?;
+                    play_from_hand_in_round(&mut ctx, id, card_id, self.public.round)?;
                     // Dispatch Replace/Before phases
                     // MajorImprovement + PlayMinor is a "Minor Improvement" action (on Major Improvement space) → improvement action path
                     dispatch_play_with_accumulations_and_space(
@@ -6714,7 +6714,7 @@ impl Game {
                         players: &mut self.public.players,
                         improvement_market: &mut self.public.improvement_market,
                     };
-                    play_from_hand(&mut ctx, id, card_id)?;
+                    play_from_hand_in_round(&mut ctx, id, card_id, self.public.round)?;
                     // Dispatch Replace/Before phases
                     dispatch_play_with_accumulations_and_space(
                         &self.card_set,
@@ -7695,19 +7695,12 @@ fn require_none(d: &Detail) -> Result<()> {
         Ok(())
     }
 }
-pub(crate) fn may_plow_two(p: &Player, defs: &[crate::cards::CardDefinition]) -> bool {
-    p.played_cards.iter().any(|id| id == "E017")
-        && defs.iter().any(|d| {
-            d.id == "E017"
-                && d.effects.iter().any(|e| {
-                    matches!(
-                        e,
-                        crate::cards::CardEffect::Passive {
-                            rule: crate::cards::PassiveRule::SkimmerPlow
-                        }
-                    )
-                })
-        })
+// E017's ordered double plow now rides the generic
+// `CardEffect::PlowField { trigger: AfterWorkerSpaces }` on the card
+// definition (PR #900 supersedes #1740's engine-specific path), so no
+// definition enables the `PlowTwo`/`CultivateTwo` details anymore.
+pub(crate) fn may_plow_two(_p: &Player, _defs: &[crate::cards::CardDefinition]) -> bool {
+    false
 }
 
 pub(crate) fn skimmer_plow_pairs(p: &Player) -> impl Iterator<Item = [usize; 2]> + '_ {

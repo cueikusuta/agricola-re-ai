@@ -3237,7 +3237,7 @@ impl Game {
             matches!(
                 effect,
                 CardEffect::Passive {
-                    rule: crate::cards::PassiveRule::SkimmerPlow
+                    rule: crate::cards::PassiveRule::SowFieldGoodsReduction { .. }
                 }
             )
         });
