@@ -4313,8 +4313,12 @@ mod b091_assistant_tiller_tests {
         owner_food: u32,
         prepare: impl FnOnce(&mut Player),
     ) -> (Player, Option<PendingDecision>) {
+        // B091 is registered in `verified_b_afterworker_simple_cards` (the
+        // set `b091_plows_extra_on_day_laborer_but_not_forest` already
+        // uses), not in `verified_band_b_cards`; a dispatch set without the
+        // card can never offer its plow.
         let set = CardSet {
-            definitions: verified_band_b_cards(),
+            definitions: verified_b_afterworker_simple_cards(),
         };
         let mut players = vec![Player::new(0, owner_food)];
         prepare(&mut players[0]);
