@@ -18,6 +18,12 @@
     },
     "references": [
       {
+        "url": "https://agricola.cloudfree.jp/wp-content/uploads/D091.jpg",
+        "language": "ja",
+        "checked_on": "2026-12-18",
+        "note": "Printed Japanese D091 card; confirms 1+ eligibility, offsets 4/7/10, and optional one-food plowing at each marked round start."
+      },
+      {
         "url": "https://agricola.cloudfree.jp/?p=2830",
         "language": "ja",
         "checked_on": "2026-11-20",
@@ -127,19 +133,17 @@
     "notes": "職業: stays in play area with round reservations"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: V09 schedule (offsets 4/7/10, rounds past 14 discarded) and the pay-1-food-or-decline round-start action are captured as a data contract; Rust engine support, the headless AI decision path and an executable regression are not shipped by this non-Rust change, so review.status stays fail-closed"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D091-on-play-place-markers",
       "D091-round-start-plow-pay-food",
       "D091-round-start-decline",
       "D091-overflow"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-12-11",
-    "implementation_status": "not_started",
+    "checked_by": "Printed card and live Web/engine regressions",
+    "checked_on": "2026-12-18",
+    "implementation_status": "tested",
     "notes": "On play, place field-tile markers on round spaces current+4/+7/+10 (rounds past 14 discarded). At each marked round start, the owner may pay 1 food to plow 1 field with the reserved tile or decline; the marker is consumed in both cases."
   }
 }

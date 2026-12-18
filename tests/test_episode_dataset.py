@@ -1,4 +1,5 @@
 """No-network tests for the M12 episode-dataset pipeline (Issue #106)."""
+from argparse import Namespace
 from pathlib import Path
 import json
 import tempfile
@@ -10,6 +11,7 @@ from scripts.episode_dataset import (
     build_export_command,
     build_inspect_command,
     plan,
+    run_shard,
     shard_folder_name,
 )
 
@@ -74,6 +76,13 @@ class PlanTests(unittest.TestCase):
             self.assertFalse(covered.intersection(seeds))
             covered.update(seeds)
         self.assertEqual(covered, set(range(400, 408)))
+
+    def test_card_episodes_keep_the_supported_two_player_boundary(self):
+        for players in (3, 4):
+            with self.subTest(players=players):
+                args = Namespace(episodes=1, players=players, seed_start=92, shards=1, cards=True)
+                with self.assertRaisesRegex(ValueError, "two players only"):
+                    run_shard(args)
 
     def test_rejects_unverifiable_runs(self):
         with self.assertRaises(ValueError):

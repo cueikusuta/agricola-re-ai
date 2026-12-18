@@ -54,6 +54,45 @@
         "grain_delta": 0,
         "vegetable_delta": 0
       }
+    },
+    {
+      "id": "A142-any-player",
+      "scope": "integration",
+      "setup": {
+        "card_played": true,
+        "actor": 1,
+        "owner": 0,
+        "reed_taken": 2,
+        "owner_food": 0
+      },
+      "action": {
+        "use_space": "reed_bank"
+      },
+      "expected": {
+        "owner_grain_delta": 1,
+        "actor_grain_delta": 0
+      },
+      "notes": "The owner receives the reward when another player takes at least 2 reed."
+    },
+    {
+      "id": "A142-unaffordable-fallback",
+      "scope": "integration",
+      "setup": {
+        "card_played": true,
+        "actor": 1,
+        "owner": 0,
+        "reed_taken": 2,
+        "owner_food": 1
+      },
+      "action": {
+        "use_space": "reed_bank"
+      },
+      "expected": {
+        "owner_food_delta": 0,
+        "owner_grain_delta": 1,
+        "owner_vegetable_delta": 0
+      },
+      "notes": "When the 2-food purchase is unaffordable, choose the printed grain option."
     }
   ]
 }

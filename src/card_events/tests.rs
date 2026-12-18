@@ -2,7 +2,7 @@ use super::*;
 use crate::cards::{verified_band_a_cards, CardDefinition, CardKind, CardSet};
 use crate::model::{Animal, Crop, Good, Improvement, Pasture, Player, Space, Tile};
 use crate::pending::Transition;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 fn setup_game() -> (CardSet, Vec<Player>, crate::cards::CardState) {
     let set = CardSet {
@@ -95,6 +95,7 @@ fn resolution_routes_preserve_special_cases() {
             effect,
             &trigger,
             2,
+            &[],
             ResolutionRoute::ChosenOrder,
         )
         .unwrap();
@@ -108,6 +109,7 @@ fn resolution_routes_preserve_special_cases() {
             effect,
             &trigger,
             2,
+            &[],
             ResolutionRoute::PhaseScan,
         )
         .unwrap();
@@ -121,6 +123,7 @@ fn resolution_routes_preserve_special_cases() {
         &effects[2],
         &trigger,
         2,
+        &[],
         ResolutionRoute::PhaseScan
     )
     .is_err());
@@ -1822,6 +1825,82 @@ fn a078_two_fishing_effects_apply_after_engine_pause_resume() {
     assert!(
         game.public.used.contains(&Space::Fishing),
         "the action space must be marked used by the resume"
+    );
+}
+
+// --- Engine-path e2e test for the REAL A051 (Drift-Net Boat / 流し網船) ---
+//
+// A051 (verified pool, src/cards/presets.rs `verified_minor_worker_cards`)
+// costs wood 1 + reed 1, is worth 1 point, and grants its owner +2 food every
+// time the accumulated "Fishing" action space is used
+// (`CardEffect::AfterWorkerGain` on Fishing — the same dispatcher variant as
+// A078). This pins the card-specific space wiring on the production engine
+// path (worker placement -> dispatch_after_worker), which the presets-only
+// `after_worker` tests cannot see.
+//
+// Contract: data/bga-card-tests/A051.json A051-normal (use_space=fishing ->
+// food_delta 2) and A051-not-triggered (use_space=forest -> food_delta 0),
+// mapped 1:1 below. The +2 is asserted differentially against an identical
+// seed game without A051, so the assertion stays independent of the Fishing
+// space's own accumulation.
+#[test]
+fn a051_drift_net_boat_engine_path_fishing_only() {
+    use crate::cards::verified_basic_card_set;
+    use crate::engine::{Action, Detail};
+    use crate::model::Config;
+
+    let run = |with_card: bool| -> u32 {
+        let set = verified_basic_card_set(2).expect("verified card set");
+        let mut hands = vec![Vec::new(); 2];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut cards = set.definitions.iter().filter(|c| c.kind == kind);
+            for hand in &mut hands {
+                hand.extend(cards.by_ref().take(7).map(|c| c.id.clone()));
+            }
+        }
+        let config = Config {
+            players: 2,
+            seed: 7,
+            additional_action_space_enabled: false,
+        };
+        let mut game =
+            crate::model::Game::with_cards_and_hands_with_start_player(config, set, hands, 0)
+                .expect("game creation must succeed");
+        if with_card {
+            game.public.players[0].played_cards.push("A051".into());
+        }
+        let place = |game: &mut crate::model::Game, space: Space| {
+            game.apply(Action {
+                space,
+                detail: Detail::None,
+            })
+            .unwrap();
+        };
+
+        // A051-normal: player 0 takes Fishing and gains the space's own food
+        // plus exactly +2 from A051 (differential assert below).
+        place(&mut game, Space::Fishing);
+        let food_after_fishing = game.public.players[0].supply.food;
+        // A051 belongs to player 0 only, and no harvest occurs in these
+        // early rounds, so player 0's food must sit still from here on.
+        place(&mut game, Space::DayLaborer);
+
+        // A051-not-triggered: Forest is not Fishing, so A051 must not fire
+        // (Forest itself yields wood, not food).
+        place(&mut game, Space::Forest);
+        assert_eq!(
+            game.public.players[0].supply.food, food_after_fishing,
+            "A051 must not fire outside the Fishing space"
+        );
+        food_after_fishing
+    };
+
+    let with_card = run(true);
+    let without_card = run(false);
+    assert_eq!(
+        with_card - without_card,
+        2,
+        "A051 must add exactly +2 food per Fishing use"
     );
 }
 
@@ -4293,6 +4372,58 @@ fn b061_harvest_field_gain_does_not_fire_on_after_worker() {
 // Reproduction test for PR #326 P0: A106 HarvestFieldGain should NOT fire on
 // dispatch_after_worker.
 #[test]
+fn a106_counters_include_last_card_field_crops_in_all_harvest_routes() {
+    use crate::card_field::{
+        register_card_field, resow_card_field_free, CardFieldCrop, CardFieldSpec,
+    };
+
+    let set = CardSet {
+        definitions: crate::cards::verified_band_a_cards(),
+    };
+    for (grain, vegetable, expected) in [(1, 1, 3), (2, 1, 1), (1, 2, 2), (2, 2, 0)] {
+        let mut c = Ctx::new();
+        let p = &mut c.players[0];
+        p.played_cards.push("A106".into());
+        p.supply.grain = 4;
+        p.supply.vegetable = 4;
+        for (id, crop, remaining) in [
+            ("grain-field", CardFieldCrop::Grain, grain),
+            ("vegetable-field", CardFieldCrop::Vegetable, vegetable),
+        ] {
+            register_card_field(p, CardFieldSpec::standard(id)).unwrap();
+            resow_card_field_free(p, id, 0, crop).unwrap();
+            p.card_fields.last_mut().unwrap().slots[0]
+                .as_mut()
+                .unwrap()
+                .remaining = remaining;
+        }
+        let mut legacy = p.clone();
+        let mut card_helper = p.clone();
+        dispatch_harvest_field(
+            &set,
+            0,
+            &mut c.cards,
+            &mut c.players,
+            &mut vec![],
+            &mut BTreeMap::new(),
+            4,
+            &BTreeSet::new(),
+            &BTreeMap::new(),
+            &mut c.budget,
+            &mut c.uses,
+            &c.limits,
+            &mut None,
+        )
+        .unwrap();
+        super::legacy::harvest_field_rewards_legacy(&set, &mut legacy).unwrap();
+        crate::cards::harvest_field_rewards(&set, &mut card_helper).unwrap();
+        assert_eq!(c.players[0].supply.food, expected);
+        assert_eq!(legacy.supply.food, expected);
+        assert_eq!(card_helper.supply.food, expected);
+    }
+}
+
+#[test]
 fn a106_harvest_field_gain_does_not_fire_on_after_worker() {
     let set = CardSet {
         definitions: crate::cards::verified_band_a_cards(),
@@ -4783,6 +4914,65 @@ fn e107_harvest_field_gain_fires_on_harvest_field() {
             );
 }
 
+#[test]
+fn e107_counts_physical_and_card_fields_at_every_harvest_threshold() {
+    use crate::card_field::{register_card_field, CardFieldSpec};
+
+    let set = CardSet {
+        definitions: crate::cards::verified_band_e_cards(),
+    };
+    // Total counts 1, 2, 4, 6, and 7. A virtual field may count as two
+    // fields even when it is empty, and the other seat's fields never count.
+    for (physical, virtual_fields, expected) in
+        [(1, 0, 0), (0, 2, 1), (2, 2, 2), (4, 2, 3), (5, 2, 4)]
+    {
+        let mut c = Ctx::new();
+        c.players[0].played_cards = vec!["E107".into()];
+        for cell in c.players[0].farm.iter_mut().skip(2).take(physical) {
+            cell.tile = Tile::Field {
+                crop: None,
+                remaining: 0,
+            };
+        }
+        if virtual_fields != 0 {
+            register_card_field(
+                &mut c.players[0],
+                CardFieldSpec::wood_like_grain("D075", virtual_fields, 1),
+            )
+            .unwrap();
+        }
+        c.players.push(Player::new(1, 0));
+        register_card_field(&mut c.players[1], CardFieldSpec::standard("E070")).unwrap();
+        let mut original = c.players[0].clone();
+        let mut legacy = original.clone();
+        let mut market = vec![];
+        let mut well = BTreeMap::new();
+        let mut pending = None;
+        dispatch_harvest_field(
+            &set,
+            0,
+            &mut c.cards,
+            &mut c.players,
+            &mut market,
+            &mut well,
+            4,
+            &std::collections::BTreeSet::new(),
+            &BTreeMap::new(),
+            &mut c.budget,
+            &mut c.uses,
+            &c.limits,
+            &mut pending,
+        )
+        .unwrap();
+        assert_eq!(c.players[0].supply.food, expected);
+        assert_eq!(c.players[1].supply.food, 0);
+        crate::cards::harvest_field_rewards(&set, &mut original).unwrap();
+        super::legacy::harvest_field_rewards_legacy(&set, &mut legacy).unwrap();
+        assert_eq!(original.supply.food, expected);
+        assert_eq!(legacy.supply.food, expected);
+    }
+}
+
 // Test that E111 fires on round start (food, no minor played).
 #[test]
 fn e111_start_round_gain_fires_on_start_round() {
@@ -4854,6 +5044,58 @@ fn e111_harvest_field_gain_fires_on_harvest_field() {
 }
 
 // Test that E117 fires on harvest field phase.
+#[test]
+fn e117_counts_growing_wheat_on_card_fields_but_not_stock_or_other_crops() {
+    use crate::card_field::{
+        register_card_field, resow_card_field_free, CardFieldCrop, CardFieldSpec,
+    };
+
+    let set = CardSet {
+        definitions: crate::cards::verified_band_e_cards(),
+    };
+    for crop in [
+        None,
+        Some(CardFieldCrop::Grain),
+        Some(CardFieldCrop::Vegetable),
+    ] {
+        let mut c = Ctx::new();
+        c.players[0].played_cards.push("E117".into());
+        c.players[0].supply.grain = 5;
+        register_card_field(&mut c.players[0], CardFieldSpec::standard("fixture-field")).unwrap();
+        if let Some(crop) = crop {
+            resow_card_field_free(&mut c.players[0], "fixture-field", 0, crop).unwrap();
+        }
+        let mut legacy = c.players[0].clone();
+        let mut cards_helper = legacy.clone();
+        let expected = if crop == Some(CardFieldCrop::Grain) {
+            2
+        } else {
+            0
+        };
+        dispatch_harvest_field(
+            &set,
+            0,
+            &mut c.cards,
+            &mut c.players,
+            &mut vec![],
+            &mut BTreeMap::new(),
+            4,
+            &BTreeSet::new(),
+            &BTreeMap::new(),
+            &mut c.budget,
+            &mut c.uses,
+            &c.limits,
+            &mut None,
+        )
+        .unwrap();
+        super::legacy::harvest_field_rewards_legacy(&set, &mut legacy).unwrap();
+        crate::cards::harvest_field_rewards(&set, &mut cards_helper).unwrap();
+        assert_eq!(c.players[0].supply.wood, expected);
+        assert_eq!(legacy.supply.wood, expected);
+        assert_eq!(cards_helper.supply.wood, expected);
+    }
+}
+
 #[test]
 fn e117_harvest_field_gain_fires_on_harvest_field() {
     let set = CardSet {
@@ -6343,6 +6585,244 @@ fn c066_grain_three_food_if_opt_in() {
     assert!(pending.is_none());
 }
 
+// --- D111 内装業者 (Interior Decorator): repeating renovation placement ---
+//
+// Regression tests for `AfterRenovationPlaceOnRoundSpacesRepeating` and the
+// sibling `StartRoundCollectOwnRoundSpace` collection. The A120 precedent
+// lives in tests/a120_clay_hut_builder.rs; the D111 contract
+// (data/bga-card-tests/D111.json: D111-renovation-rounds /
+// D111-multiple-renovations / D111-overflow, spec
+// data/bga-card-specs/D111.json) is pinned here at dispatcher level, driving
+// the production dispatchers the same way the engine drives a renovation
+// (`dispatch_after_clay_construction`) and a round start
+// (`dispatch_start_round`).
+
+fn d111_set() -> CardSet {
+    CardSet {
+        definitions: crate::cards::verified_band_d_cards()
+            .into_iter()
+            .filter(|card| card.id == "D111")
+            .collect(),
+    }
+}
+
+/// Seat 0 owns D111 (occupation, no cost) and lives in `house`.
+fn d111_player(house: House) -> Player {
+    let mut player = Player::new(0, 0);
+    player.played_cards.push("D111".into());
+    player.house = house;
+    player
+}
+
+/// The food D111 has standing on each round space as `(round, total food)`
+/// pairs, sorted by round. The ledger keeps one entry per renovation marker
+/// (`src/model.rs`: round number -> one entry per card placement), so repeated
+/// renovations stack separate entries on the same round; this helper reports
+/// the standing total per round, which is what the spec contract
+/// (`data/bga-card-tests/D111.json` `round_markers`) pins.
+fn d111_scheduled_food(player: &Player) -> Vec<(u8, u32)> {
+    let mut totals: BTreeMap<u8, u32> = BTreeMap::new();
+    for (round, deliveries) in &player.round_space_deliveries {
+        for delivery in deliveries {
+            if delivery.card_id != "D111" {
+                continue;
+            }
+            match &delivery.payload {
+                crate::model::RoundSpacePayload::Good { good, amount } => {
+                    assert_eq!(good, &Good::Food, "D111 schedules food only");
+                    *totals.entry(*round).or_insert(0) += amount;
+                }
+                other => panic!("unexpected D111 payload: {other:?}"),
+            }
+        }
+    }
+    totals.into_iter().collect()
+}
+
+/// Drive the production renovation dispatcher for seat 0: `previous` is the
+/// pre-action snapshot the engine threads through the clay-construction
+/// After scan, `house_after` is the post-renovation material.
+fn d111_dispatch_renovation(
+    set: &CardSet,
+    previous: &Player,
+    house_after: House,
+    round: u8,
+) -> Player {
+    let mut players = vec![previous.clone(), Player::new(1, 0)];
+    players[0].house = house_after;
+    let mut cards = crate::cards::CardState::default();
+    let mut market = Vec::new();
+    let mut well = BTreeMap::new();
+    let mut budget = 64u32;
+    let mut uses = BTreeMap::new();
+    let mut uses_game = BTreeMap::new();
+    let mut pending = None;
+    dispatch_after_clay_construction(
+        set,
+        0,
+        previous,
+        None,
+        &mut cards,
+        &mut players,
+        &mut market,
+        &mut well,
+        round,
+        &std::collections::BTreeSet::new(),
+        &mut budget,
+        &mut uses,
+        &mut uses_game,
+        &BTreeMap::new(),
+        &mut pending,
+        false,
+    )
+    .expect("the renovation dispatch resolves");
+    assert!(pending.is_none(), "D111 never needs a decision");
+    assert!(
+        uses_game.is_empty(),
+        "D111 repeats every renovation: no once-per-game ledger"
+    );
+    players.remove(0)
+}
+
+/// Drive the production round-start dispatcher (seat 0) for `round`.
+fn d111_dispatch_start_round(set: &CardSet, player: &Player, round: u8) -> Player {
+    let mut players = vec![player.clone(), Player::new(1, 0)];
+    let mut cards = crate::cards::CardState::default();
+    let mut market = Vec::new();
+    let mut well = BTreeMap::new();
+    let mut accumulations = BTreeMap::new();
+    let mut budget = 64u32;
+    let mut uses = BTreeMap::new();
+    let mut uses_game = BTreeMap::new();
+    let mut pending = None;
+    dispatch_start_round(
+        set,
+        &mut players,
+        &mut cards,
+        &mut market,
+        &mut well,
+        round,
+        &std::collections::BTreeSet::new(),
+        &mut accumulations,
+        &mut budget,
+        &mut uses,
+        &mut uses_game,
+        &BTreeMap::new(),
+        &mut pending,
+        &[],
+    )
+    .expect("the round-start dispatch resolves");
+    assert!(pending.is_none(), "the collection never needs a decision");
+    players.remove(0)
+}
+
+/// `D111-renovation-rounds`: a wood -> clay renovation in round 5 places
+/// 1 food on each of rounds 6..11.
+#[test]
+fn d111_renovation_schedules_one_food_on_each_of_the_next_six_rounds() {
+    let set = d111_set();
+    let previous = d111_player(House::Wood);
+    let player = d111_dispatch_renovation(&set, &previous, House::Clay, 5);
+    assert_eq!(player.house, House::Clay);
+    assert_eq!(
+        d111_scheduled_food(&player),
+        vec![(6, 1), (7, 1), (8, 1), (9, 1), (10, 1), (11, 1)],
+        "rounds 6..11 each carry one D111 marker of 1 food"
+    );
+}
+
+/// Room work without a material change is no renovation: nothing is
+/// scheduled (the trigger is after_renovation, judged on the house change).
+#[test]
+fn d111_without_a_material_change_schedules_nothing() {
+    let set = d111_set();
+    let wooden = d111_player(House::Wood);
+    let player = d111_dispatch_renovation(&set, &wooden, House::Wood, 5);
+    assert!(player.round_space_deliveries.is_empty());
+    // Adding rooms to a clay house is not a renovation either.
+    let clay = d111_player(House::Clay);
+    let player = d111_dispatch_renovation(&set, &clay, House::Clay, 6);
+    assert!(player.round_space_deliveries.is_empty());
+}
+
+/// `D111-multiple-renovations`: two renovations (round 3 -> clay, round 5
+/// -> stone) stack their markers on the overlapping rounds 6..9, and the
+/// second renovation must schedule again (the repeating variant carries no
+/// once-per-game cutoff, unlike A045/A120).
+#[test]
+fn d111_multiple_renovations_stack_food_on_overlapping_rounds() {
+    let set = d111_set();
+    let first = d111_dispatch_renovation(&set, &d111_player(House::Wood), House::Clay, 3);
+    assert_eq!(
+        d111_scheduled_food(&first),
+        vec![(4, 1), (5, 1), (6, 1), (7, 1), (8, 1), (9, 1)],
+    );
+    let second = d111_dispatch_renovation(&set, &first, House::Stone, 5);
+    assert_eq!(
+        d111_scheduled_food(&second),
+        vec![
+            (4, 1),
+            (5, 1),
+            (6, 2),
+            (7, 2),
+            (8, 2),
+            (9, 2),
+            (10, 1),
+            (11, 1),
+        ],
+        "overlapping rounds 6..9 carry 2 food (one marker per renovation)"
+    );
+}
+
+/// `D111-overflow`: a round-11 renovation can only reach rounds 12..14;
+/// rounds past the last one are dropped, never stored.
+#[test]
+fn d111_overflow_drops_rounds_past_the_last_one() {
+    let set = d111_set();
+    let previous = d111_player(House::Clay);
+    let player = d111_dispatch_renovation(&set, &previous, House::Stone, 11);
+    assert_eq!(
+        d111_scheduled_food(&player),
+        vec![(12, 1), (13, 1), (14, 1)],
+        "rounds 12..14 carry 1 food; 15..16 are past the last round"
+    );
+}
+
+/// Collection half (`StartRoundCollectOwnRoundSpace` via
+/// `dispatch_start_round`): each marked round start pays this card's own
+/// markers, a stacked round pays both, and unmarked rounds pay nothing.
+#[test]
+fn d111_round_start_collects_the_placed_food() {
+    let set = d111_set();
+    // Round 3 -> rounds 4..9, round 5 -> rounds 6..11 (the two-renovation
+    // board above), so round 6 carries a stacked 2 food.
+    let first = d111_dispatch_renovation(&set, &d111_player(House::Wood), House::Clay, 3);
+    let scheduled = d111_dispatch_renovation(&set, &first, House::Stone, 5);
+    assert_eq!(
+        scheduled.supply.food, 0,
+        "placement reserves markers, pays nothing yet"
+    );
+
+    let player = d111_dispatch_start_round(&set, &scheduled, 6);
+    assert_eq!(player.supply.food, 2, "round 6 collects its stacked 2 food");
+    assert_eq!(
+        d111_scheduled_food(&player),
+        vec![(4, 1), (5, 1), (7, 2), (8, 2), (9, 2), (10, 1), (11, 1)],
+        "round 6's markers are consumed, every other round keeps its food"
+    );
+
+    // A round without this card's marker never pays.
+    let player = d111_dispatch_start_round(&set, &player, 12);
+    assert_eq!(player.supply.food, 2);
+
+    let player = d111_dispatch_start_round(&set, &player, 11);
+    assert_eq!(player.supply.food, 3, "round 11 collects its 1 food");
+    assert_eq!(
+        d111_scheduled_food(&player),
+        vec![(4, 1), (5, 1), (7, 2), (8, 2), (9, 2), (10, 1)],
+    );
+}
+
 // C066: grain 5 -> still only food 1 + grain 1 (second trigger doesn't fire again).
 #[test]
 fn c066_grain_five_capped() {
@@ -6380,4 +6860,287 @@ fn c066_grain_five_capped() {
         "C066 grain=5 default: +1 grain only (5 -> 6), not +2"
     );
     assert!(pending.is_none());
+}
+
+#[test]
+fn d064_round_end_bakes_only_when_possible_within_oven_capacity() {
+    let (set, mut players, mut cards) = setup_game();
+    let mut set = set;
+    set.definitions.push(
+        crate::cards::card_set_for_game(2, true)
+            .definition("D064")
+            .expect("D064 is available in two-player games")
+            .clone(),
+    );
+    let cases = [
+        (1, None, 3, 3, 0, 0),
+        (1, Some(Improvement::ClayOven), 0, 0, 0, 0),
+        (1, Some(Improvement::ClayOven), 3, 2, 5, 1),
+        (1, Some(Improvement::StoneOven), 3, 1, 8, 1),
+        (1, Some(Improvement::Hearth4), 3, 0, 9, 1),
+        (4, Some(Improvement::ClayOven), 3, 3, 0, 0),
+    ];
+    for (round, oven, grain, grain_left, food_gained, uses) in cases {
+        let mut player = Player::new(0, 0);
+        player.played_cards.push("D064".into());
+        player.improvements.extend(oven);
+        player.supply.grain = grain;
+        let initial_food = player.supply.food;
+        players[0] = player;
+
+        let mut budget = 8;
+        let mut card_uses = BTreeMap::new();
+        let mut game_uses = BTreeMap::new();
+        assert_eq!(
+            dispatch_round_end(
+                &set,
+                &mut cards,
+                &mut players,
+                &mut vec![],
+                &mut BTreeMap::new(),
+                round,
+                &BTreeSet::new(),
+                // D064's bake effect reads no board condition; the empty
+                // ledger is only the required shape here.
+                &mut BTreeMap::new(),
+                &mut budget,
+                &mut card_uses,
+                &mut game_uses,
+                &BTreeMap::new(),
+                &mut None,
+            )
+            .unwrap(),
+            Transition::Completed
+        );
+        assert_eq!(players[0].supply.grain, grain_left);
+        assert_eq!(players[0].supply.food, initial_food + food_gained);
+        assert_eq!(card_uses.values().sum::<u32>(), uses);
+    }
+}
+
+#[test]
+fn harvest_vegetable_bonuses_count_only_slots_that_yield_in_this_phase() {
+    use crate::card_field::{
+        harvest_card_fields, register_card_field, resow_card_field_free, CardFieldCrop,
+        CardFieldSpec,
+    };
+
+    let set = CardSet {
+        definitions: crate::cards::card_set_for_game(4, true).definitions,
+    };
+    let mut ctx = Ctx::new();
+    let p = &mut ctx.players[0];
+    p.played_cards.extend(["C106".into(), "B058".into()]);
+    p.supply.vegetable = 8;
+    p.farm[5].tile = Tile::Field {
+        crop: Some(Crop::Vegetable),
+        remaining: 2,
+    };
+    for (id, planting) in [
+        ("veg-field", Some(CardFieldCrop::Vegetable)),
+        ("grain-field", Some(CardFieldCrop::Grain)),
+        ("empty-field", None),
+    ] {
+        register_card_field(p, CardFieldSpec::standard(id)).unwrap();
+        if let Some(crop) = planting {
+            resow_card_field_free(p, id, 0, crop).unwrap();
+        }
+    }
+    let harvest = harvest_card_fields(&mut p.clone());
+    assert_eq!(harvest.len(), 2); // one vegetable and one grain
+    assert_eq!(crate::cards::vegetable_yield(p), 2); // farm plus card, not all supply
+    let mut legacy = p.clone();
+    let mut helper = p.clone();
+    let food_before = p.supply.food;
+    dispatch_harvest_field(
+        &set,
+        0,
+        &mut ctx.cards,
+        &mut ctx.players,
+        &mut vec![],
+        &mut BTreeMap::new(),
+        4,
+        &BTreeSet::new(),
+        &BTreeMap::new(),
+        &mut ctx.budget,
+        &mut ctx.uses,
+        &ctx.limits,
+        &mut None,
+    )
+    .unwrap();
+    super::legacy::harvest_field_rewards_legacy(&set, &mut legacy).unwrap();
+    crate::cards::harvest_field_rewards(&set, &mut helper).unwrap();
+    for player in [&ctx.players[0], &legacy, &helper] {
+        assert_eq!(player.supply.food, food_before + 4);
+        assert_eq!(player.supply.vegetable, 8);
+    }
+}
+
+#[test]
+fn harvested_grain_field_bonuses_share_declared_field_counts() {
+    use crate::card_field::{
+        register_card_field, resow_card_field_free, CardFieldCrop, CardFieldSpec,
+    };
+    let set = crate::cards::card_set_for_game(4, true);
+    let mut ctx = Ctx::new();
+    let p = &mut ctx.players[0];
+    p.played_cards.extend(["A112".into(), "A064".into()]);
+    p.supply.grain = 8;
+    p.farm[2].tile = Tile::Field {
+        crop: Some(Crop::Grain),
+        remaining: 1,
+    };
+
+    let mut field = CardFieldSpec::standard("one-declared-field");
+    field.plants_as_fields = 2;
+    register_card_field(p, field).unwrap();
+    for slot in [0, 1] {
+        resow_card_field_free(p, "one-declared-field", slot, CardFieldCrop::Grain).unwrap();
+    }
+    let before = p.supply.clone();
+    let mut legacy = p.clone();
+    let mut helper = p.clone();
+    dispatch_harvest_field(
+        &set,
+        0,
+        &mut ctx.cards,
+        &mut ctx.players,
+        &mut vec![],
+        &mut BTreeMap::new(),
+        4,
+        &BTreeSet::new(),
+        &BTreeMap::new(),
+        &mut ctx.budget,
+        &mut ctx.uses,
+        &ctx.limits,
+        &mut None,
+    )
+    .unwrap();
+    super::legacy::harvest_field_rewards_legacy(&set, &mut legacy).unwrap();
+    crate::cards::harvest_field_rewards(&set, &mut helper).unwrap();
+    for player in [&ctx.players[0], &legacy, &helper] {
+        assert_eq!(player.supply.grain, before.grain + 2);
+        assert_eq!(player.supply.food, before.food + 2);
+    }
+}
+
+fn dispatch_a142_for_test(
+    actor: usize,
+    space: Space,
+    owner_food: u32,
+    reed_before: Option<u32>,
+) -> Vec<Player> {
+    let card = verified_band_a_cards()
+        .into_iter()
+        .find(|card| card.id == "A142")
+        .expect("A142 definition");
+    let set = CardSet {
+        definitions: vec![card],
+    };
+    let mut players = vec![Player::new(0, 0), Player::new(1, 0)];
+    players[0].played_cards.push("A142".into());
+    players[0].supply.set(Good::Food, owner_food);
+
+    let previous_accumulations =
+        reed_before.map(|count| BTreeMap::from([(Space::ReedBank, count)]));
+    let mut cards = crate::cards::CardState::default();
+    let mut market = vec![];
+    let mut delayed_well = BTreeMap::new();
+    let mut accumulations = BTreeMap::new();
+    let animal_accumulations = BTreeMap::new();
+    let mut budget = 64;
+    let mut card_uses = BTreeMap::new();
+    let mut card_uses_game = BTreeMap::new();
+    let card_use_limits = BTreeMap::new();
+    let mut pending = None;
+    let mut well_food_schedule = BTreeMap::new();
+    let used_spaces = BTreeSet::new();
+    let used_by_player = vec![BTreeSet::new(), BTreeSet::new()];
+    let player_count = players.len();
+
+    crate::card_events::dispatch_after_worker_with_board_context(
+        &set,
+        actor,
+        space,
+        None,
+        &mut cards,
+        &mut players,
+        &mut market,
+        &mut delayed_well,
+        1,
+        0,
+        &used_spaces,
+        &used_by_player,
+        player_count,
+        false,
+        &mut accumulations,
+        &animal_accumulations,
+        &mut budget,
+        &mut card_uses,
+        &mut card_uses_game,
+        &card_use_limits,
+        &mut pending,
+        false,
+        &mut well_food_schedule,
+        None,
+        previous_accumulations.as_ref(),
+        None,
+        0,
+        Vec::new(),
+    )
+    .expect("A142 after-worker dispatch");
+
+    players
+}
+
+#[test]
+fn a142_definition_matches_printed_occupation_cost_and_points() {
+    let card = verified_band_a_cards()
+        .into_iter()
+        .find(|card| card.id == "A142")
+        .expect("A142 definition");
+    assert_eq!(card.kind, CardKind::Occupation);
+    assert!(card.cost.is_empty());
+    assert_eq!(card.points, 0);
+    assert_eq!(
+        card.effects,
+        vec![CardEffect::OtherPlayerInterruptCard {
+            kind: crate::other_player_interrupt_t3_ops::OtherPlayerInterruptCardKind::A142CordMaker,
+        }]
+    );
+}
+
+#[test]
+fn a142_triggers_for_another_players_reedbank_take_and_targets_owner() {
+    let players = dispatch_a142_for_test(1, Space::ReedBank, 0, Some(2));
+    assert_eq!(players[0].supply.get(Good::Grain), 1);
+    assert_eq!(players[0].supply.get(Good::Vegetable), 0);
+    assert_eq!(players[1].supply.get(Good::Grain), 0);
+}
+
+#[test]
+fn a142_includes_owner_and_pays_exactly_two_food_for_vegetable_when_affordable() {
+    let players = dispatch_a142_for_test(0, Space::ReedBank, 2, Some(3));
+    assert_eq!(players[0].supply.get(Good::Food), 0);
+    assert_eq!(players[0].supply.get(Good::Vegetable), 1);
+    assert_eq!(players[0].supply.get(Good::Grain), 0);
+
+    let players = dispatch_a142_for_test(1, Space::ReedBank, 1, Some(2));
+    assert_eq!(players[0].supply.get(Good::Food), 1);
+    assert_eq!(players[0].supply.get(Good::Grain), 1);
+    assert_eq!(players[0].supply.get(Good::Vegetable), 0);
+}
+
+#[test]
+fn a142_does_not_trigger_below_threshold_on_other_spaces_or_without_snapshot() {
+    for (space, snapshot) in [
+        (Space::ReedBank, Some(1)),
+        (Space::Forest, Some(3)),
+        (Space::ReedBank, None),
+    ] {
+        let players = dispatch_a142_for_test(1, space, 1, snapshot);
+        assert_eq!(players[0].supply.get(Good::Food), 1);
+        assert_eq!(players[0].supply.get(Good::Grain), 0);
+        assert_eq!(players[0].supply.get(Good::Vegetable), 0);
+    }
 }

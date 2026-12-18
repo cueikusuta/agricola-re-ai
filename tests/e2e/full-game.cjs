@@ -232,31 +232,23 @@ async function verifyRanking(page, players) {
   }
 }
 
-// The implemented A/B pool is two-player only. A four-player card game must be
-// refused with a message instead of silently starting without cards.
-async function verifyUnsupportedFourPlayerCardsRejected(page) {
-  await page.goto(baseUrl);
-  await page.locator("#players").selectOption("4");
-  await page.locator("#cards").selectOption("verified");
-  await page.locator("#seed").fill("46");
-  // The running server may already hold an earlier session; record what the
-  // page shows so the rejection can be proven not to replace it.
-  const summaryBefore = await page.locator("#summary").innerText();
-  const turnBefore = await page.locator("#turn").innerText();
-  const responsePromise = page.waitForResponse(response =>
-    new URL(response.url()).pathname === "/api/new"
-      && response.request().method() === "POST", { timeout: 15000 });
-  await page.locator("#new").click();
-  const response = await responsePromise;
-  assert.equal(response.ok(), false,
-    "the server refuses a four-player game with the two-player card pool");
-  const notice = await page.locator("#notice").innerText();
-  assert.match(notice, /two players|2人/,
-    "the refusal explains the two-player pool limit");
-  assert.equal(await page.locator("#summary").innerText(), summaryBefore,
-    "the refused request does not start a four-player card game");
-  assert.equal(await page.locator("#turn").innerText(), turnBefore,
-    "the refused request does not advance any game");
+async function verifyMultiplayerCardsAreDealt(page) {
+  for (const players of [3, 4]) {
+    await page.goto(baseUrl);
+    await page.locator("#players").selectOption(String(players));
+    await page.locator("#cards").selectOption("implemented");
+    await page.locator("#seed").fill("46");
+    const pending = page.waitForResponse(r => new URL(r.url()).pathname === "/api/new"
+      && r.request().method() === "POST");
+    await page.locator("#new").click();
+    const response = await pending;
+    assert.ok(response.ok(), await response.text());
+    const view = await response.json();
+    assert.equal(view.public.players.length, players);
+    assert.equal(view.hand.length, 14);
+    assert.ok(view.card_definitions.some(c => c.id === "A040"));
+    assert.equal(view.card_definitions.some(c => c.id === "D157"), players === 4);
+  }
 }
 
 async function doHarvest(page, coverage) {
@@ -530,7 +522,7 @@ async function attemptManualOperations(page, coverage, roomAndHearthFallback = f
 
 async function runGame(page, options) {
   const players = options.players || 2;
-  const cards = options.cards || (players === 2 ? "verified" : "none");
+  const cards = options.cards || (players === 2 ? "implemented" : "none");
   await page.goto(baseUrl);
   await page.locator("#players").selectOption(String(players));
   await page.locator("#cards").selectOption(cards);
@@ -543,11 +535,11 @@ async function runGame(page, options) {
     const summary = document.querySelector("#summary")?.textContent || "";
     const turn = document.querySelector("#turn")?.textContent || "";
     return summary.includes(expected.players + "人戦")
-      && summary.includes(expected.cards === "verified" ? "カードあり" : "カードなし")
+      && summary.includes(expected.cards === "implemented" ? "カードあり" : "カードなし")
       && summary.includes(expected.extra ? "ON" : "OFF") && turn.includes("ラウンド 1/14");
   }, { players, cards, extra: options.extra });
   assert.equal(await page.locator("#tabs button").count(), players);
-  if (cards === "verified") {
+  if (cards === "implemented") {
     assert.match(await page.locator("#hand").innerText(), /^手札: (?!なし)/);
   }
   await verifyPrivateHand(page);
@@ -609,7 +601,7 @@ async function runGame(page, options) {
         "manualSow", "manualAnimal", "manualImprovement"]) {
         assert.ok(coverage[key] >= 1, "manual UI operation was never executed: " + key);
       }
-      if (cards === "verified") {
+      if (cards === "implemented") {
         assert.equal(coverage.cardPlayed, true, "verified-card match must play an occupation");
       }
       // Issue #92: the operations the acceptance list names must actually have
@@ -695,8 +687,8 @@ test("Issue #92 / M9: actual Chromium UI completes 14 rounds", async (t) => {
   const browser = await chromium.launch({ channel: "chrome", headless: true });
   t.after(() => browser.close());
   const games = [
-    { seed: 42, extra: false, players: 2, cards: "verified" },
-    { seed: 43, extra: true, players: 2, cards: "verified" },
+    { seed: 42, extra: false, players: 2, cards: "implemented" },
+    { seed: 43, extra: true, players: 2, cards: "implemented" },
     { seed: 44, extra: true, players: 4, cards: "none" },
     // Issue #92: four-player games are supported without cards only until the
     // M10 pool is large enough, so both additional-tile settings run here.
@@ -704,10 +696,10 @@ test("Issue #92 / M9: actual Chromium UI completes 14 rounds", async (t) => {
     // cheap fireplaces, so it needs a different route through the same UI.
     { seed: 45, extra: false, players: 4, cards: "none", roomAndHearthFallback: true }
   ];
-  await t.test("four player verified card pool is refused", async () => {
+  await t.test("three and four players deal from the shared pool", async () => {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, locale: "ja-JP" });
     try {
-      await verifyUnsupportedFourPlayerCardsRejected(page);
+      await verifyMultiplayerCardsAreDealt(page);
     } finally {
       await page.close();
     }
@@ -715,7 +707,7 @@ test("Issue #92 / M9: actual Chromium UI completes 14 rounds", async (t) => {
 
   for (const options of games) {
     const label = options.players + " players, "
-      + (options.cards === "verified" ? "verified cards" : "no cards")
+      + (options.cards === "implemented" ? "verified cards" : "no cards")
       + ", additional tile " + (options.extra ? "ON" : "OFF");
     await t.test(label, async () => {
       const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, locale: "ja-JP" });
