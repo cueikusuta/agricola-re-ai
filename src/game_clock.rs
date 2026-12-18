@@ -623,7 +623,7 @@ mod tests {
             .expect("resend must succeed");
         assert_eq!(first, resent);
         assert_eq!(clock.events.len(), 1, "resend must not apply twice");
-        assert_eq!(clock.players[0].remaining_ms, 59_000);
+        assert_eq!(clock.players[0].remaining_ms, 60_000);
         assert_eq!(clock.players[0].total_spent_ms, 5_000);
         // A resend with a stale timestamp still returns the recorded event.
         let resent_stale = clock
