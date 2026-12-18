@@ -365,17 +365,6 @@ pub enum PendingKind {
         receive_amount: u32,
         bonus_points: i32,
     },
-    /// Optional return of built farm stables back to supply (e.g., E076 Timber
-    /// Pile; `docs/vocab-design/fence-stable-livestock-six-cards.md` D-4 / §5.5).
-    /// `valid_sites` holds the farm cell indices carrying stables when the
-    /// decision was created; an empty resolution declines the effect.
-    ReturnStables {
-        source_card: String,
-        valid_sites: Vec<usize>,
-        max: u32,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        gain_per_stable: Option<(Good, u32)>,
-    },
     /// Harvest-phase optional decision window (Issue #871, e.g. D129 Lumber
     /// Virtuoso): optionally discard resources down to `keep_max` and/or take
     /// an exclusive follow-up action at normal cost.
@@ -452,6 +441,18 @@ pub enum PendingKind {
         options: Vec<crate::engine::Plant>,
         /// The wood accumulation space that triggered the effect.
         trigger_space: crate::model::Space,
+    },
+    /// Optional return of built farm stables back to supply (e.g., E076 Timber
+    /// Pile; `docs/vocab-design/fence-stable-livestock-six-cards.md` D-4 / §5.5).
+    /// `valid_sites` holds the farm cell indices carrying stables when the
+    /// decision was created; an empty resolution declines the effect.
+    /// Appended at the enum tail so pre-existing saves keep loading.
+    ReturnStables {
+        source_card: String,
+        valid_sites: Vec<usize>,
+        max: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        gain_per_stable: Option<(Good, u32)>,
     },
 }
 
@@ -621,12 +622,6 @@ pub enum PendingResolution {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         animal_plan: Option<crate::engine::AnimalPlan>,
     },
-    /// Optional return of built farm stables back to supply (`D-4` / §5.5).
-    /// `site_indices` addresses positions in `PendingKind::ReturnStables::valid_sites`;
-    /// empty declines the optional effect.
-    ReturnStables {
-        site_indices: Vec<usize>,
-    },
     /// Resolution for `PendingKind::HarvestDecisionWindow` (Issue #871).
     HarvestDecisionWindow {
         choice: crate::harvest_window_and_adjacency::HarvestDecisionChoice,
@@ -661,6 +656,10 @@ pub enum PendingResolution {
     },
     FinalHarvestBonus {
         count: u32,
+    },
+    /// Optional return of built farm stables back to supply (D-4 / §5.5).
+    ReturnStables {
+        site_indices: Vec<usize>,
     },
 }
 

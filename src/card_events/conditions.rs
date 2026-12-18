@@ -125,7 +125,6 @@ pub(super) fn a068_fence_count_reaches_round(
 ) -> bool {
     match fences_built_this_event(trigger, player) {
         Some(built) => built > 0 && usize::from(round) <= built,
-        None if trigger.previous_player.is_none() => usize::from(round) <= player.fences.len(),
         None => false,
     }
 }

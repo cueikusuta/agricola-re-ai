@@ -8422,8 +8422,10 @@ pub fn after_clay_construction(
 /// Breeding Stock Buyer) do not need ad-hoc per-call-site closures.
 pub fn card_allowed_for_player_count(card_id: &str, players: usize) -> bool {
     match card_id {
-        "B149" | "C132" | "A145" => players >= 3,
-        "A157" | "A167" => players >= 4,
+        // B149/C132: 2p不可、A145: 3p+可
+        // A157/A167: 4p専用
+        "A157" | "A167" | "B149" => players >= 4,
+        "A145" | "C132" => players >= 3,
         _ => true,
     }
 }
@@ -8447,6 +8449,7 @@ pub fn new_mechanism_card_definitions(players: usize) -> Vec<CardDefinition> {
         }
     }
     let no_2p = |id: &str| players == 2 && matches!(id, "B149" | "C132");
+    let no_3p = |id: &str| matches!(id, "B149"); // B149 is 4p-only per spec
     [
         ("A040", vec![CardEffect::PlaceClayOnUnusedFarmyard]),
         (
@@ -8535,7 +8538,7 @@ pub fn new_mechanism_card_definitions(players: usize) -> Vec<CardDefinition> {
         ("E096", vec![CardEffect::FreePlayRoundOneLaborStart]),
     ]
     .into_iter()
-    .filter(|(id, _)| !no_2p(id))
+    .filter(|(id, _)| !no_2p(id) && !no_3p(id))
     .map(|(id, effects)| {
         let kind = if matches!(
             id,
