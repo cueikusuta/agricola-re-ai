@@ -180,6 +180,8 @@ pub enum Continuation {
         next_card_index: usize,
         completion: Box<WorkCompletion>,
     },
+    /// Resume a paused returning-home / round-end effect queue (Issues #633 & #685).
+    ReturningHome(Box<crate::returning_home::ReturningHomeContinuation>),
     /// Resume queued harvest-phase decision windows and finish the remaining
     /// harvest, round-end dispatch, and round transition (Issue #871).
     HarvestWindow(Box<crate::harvest_window_and_adjacency::HarvestWindowContinuation>),
@@ -442,6 +444,18 @@ pub enum PendingKind {
         /// The wood accumulation space that triggered the effect.
         trigger_space: crate::model::Space,
     },
+    /// Optional return of built farm stables back to supply (e.g., E076 Timber
+    /// Pile; `docs/vocab-design/fence-stable-livestock-six-cards.md` D-4 / §5.5).
+    /// `valid_sites` holds the farm cell indices carrying stables when the
+    /// decision was created; an empty resolution declines the effect.
+    /// Appended at the enum tail so pre-existing saves keep loading.
+    ReturnStables {
+        source_card: String,
+        valid_sites: Vec<usize>,
+        max: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        gain_per_stable: Option<(Good, u32)>,
+    },
 }
 
 /// A single gain option.
@@ -645,6 +659,10 @@ pub enum PendingResolution {
     FinalHarvestBonus {
         count: u32,
     },
+    /// Optional return of built farm stables back to supply (D-4 / §5.5).
+    ReturnStables {
+        site_indices: Vec<usize>,
+    },
 }
 
 /// Optional single-field offers this Web editor can present. The formal engine
@@ -755,6 +773,21 @@ impl PendingDecision {
             return Some(PendingResolution::Custom {
                 payload: serde_json::json!({ "confirmed": false }),
             });
+        }
+        // Animal-placement decisions carry a fully derived `auto_plan` in
+        // their context (see `auto_animal_plan`); the one-shot headless path
+        // takes it, so simulations and the seeded benchmarks never stall on
+        // a mandatory animal placement. Interactive callers still receive
+        // the decision.
+        if matches!(&self.kind, PendingKind::ChooseAnimalPlacement { .. }) {
+            if let Some(plan) = self
+                .context
+                .get("auto_plan")
+                .cloned()
+                .and_then(|v| serde_json::from_value::<crate::engine::AnimalPlan>(v).ok())
+            {
+                return Some(PendingResolution::ChooseAnimalPlacement { plan });
+            }
         }
         self.kind.default_resolution()
     }
@@ -929,6 +962,11 @@ impl PendingKind {
             Self::FinalHarvestBonus { .. } => {
                 Some(PendingResolution::FinalHarvestBonus { count: 0 })
             }
+            // Optional stable return (e.g., E076): decline on the one-shot
+            // headless path (matches B016's decline default per §5.5).
+            Self::ReturnStables { .. } => Some(PendingResolution::ReturnStables {
+                site_indices: Vec::new(),
+            }),
             Self::HarvestDecisionWindow(payload) if payload.offer.optional => {
                 Some(PendingResolution::HarvestDecisionWindow {
                     choice: crate::harvest_window_and_adjacency::HarvestDecisionChoice::Decline,
@@ -1172,6 +1210,30 @@ impl PendingDecision {
                 } else {
                     Err("planting was not offered by Furrows".into())
                 }
+            }
+            (
+                PendingKind::ReturnStables {
+                    valid_sites, max, ..
+                },
+                PendingResolution::ReturnStables { site_indices },
+            ) => {
+                if site_indices.is_empty() {
+                    return Ok(());
+                }
+                if site_indices.len() > *max as usize {
+                    return Err("cannot return more stables than the card limit".into());
+                }
+                let mut seen = vec![false; valid_sites.len()];
+                for &idx in site_indices {
+                    if idx >= valid_sites.len() {
+                        return Err("invalid site index for return stables".into());
+                    }
+                    if seen[idx] {
+                        return Err("duplicate site index for return stables".into());
+                    }
+                    seen[idx] = true;
+                }
+                Ok(())
             }
             (
                 PendingKind::AfterRenovationBuildStable { cells, .. },

@@ -111,6 +111,7 @@ pub mod puct_teacher_labels;
 pub mod registry;
 pub mod repeat_plow_policy_ops;
 pub mod return_home_and_round_end_ops;
+pub mod returning_home;
 pub mod room_and_renovation_triggers;
 pub mod room_renovation_events;
 pub mod round_boundary;

@@ -331,7 +331,7 @@ CARDS = {
             "post": "left_neighbor_hand",
             "effects": [effect("on_play", [gain("grain", 1), gain("vegetable", 1)])],
             "notes": "Gain 1 grain and 1 vegetable; pass left.",
-            "implementation_status": "in_progress",
+            "implementation_status": "tested",
             "tests": [
                 case("A008-normal", {"grain": 0, "vegetable": 0}, {"play": "A008"},
                      {"grain_delta": 1, "vegetable_delta": 1}),
@@ -955,6 +955,7 @@ CARDS = {
                    freq="always", dur="permanent", snap="live_state", order=1),
         ],
         "notes": "Gain 1 point per complete round left; may no longer renovate.",
+        "implementation_status": "tested",
         "tests": [
             case("B033-normal", {"remaining_rounds": 4}, {"play": "B033"},
                  {"points_delta": 4}),
@@ -1127,6 +1128,7 @@ CARDS = {
                    optional=True, order=1, decision="owner"),
         ],
         "notes": "Gain 3 clay; immediately after, may renovate without paying building resources.",
+        "implementation_status": "implemented",
         "tests": [
             case("A013-normal", {"clay": 0}, {"play": "A013", "renovate": True},
                  {"clay_delta": 3, "house": "clay", "building_resources_spent": 0}),
@@ -4646,6 +4648,7 @@ CARDS = {
         ],
     },
     "A123": {
+        "implementation_status": "tested",
         "post": "played_area",
         "effects": [
             effect("passive",

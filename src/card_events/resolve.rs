@@ -49,13 +49,13 @@ pub(super) fn handle_bake_bread_optional_exchange(
         },
         _ => return Ok(EffectResult::Resolved),
     };
-    Ok(EffectResult::Pending(PendingDecision::new(
+    Ok(EffectResult::Pending(Box::new(PendingDecision::new(
         0,
         ctx.card_owner,
         kind,
         String::new(),
         context,
-    )))
+    ))))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -97,6 +97,10 @@ pub(super) fn resolve_effect(
             handle_pending_probe(ctx, player, card_id, options.clone(), trigger_data)?
         }
         CardEffect::BeforeHarvestDiscardFieldGrainForBoars { .. } => EffectResult::Resolved,
+        // D126 畑の耕作者: the stack lives in `PublicState::card_stacks` and is
+        // created by the engine's play executor, so the dispatcher resolves it
+        // as a no-op (never a double creation).
+        CardEffect::CardStackLoad { .. } => EffectResult::Resolved,
         CardEffect::AdditionalPlayCostInRounds { .. }
         | CardEffect::PlayCostPerFamilyMember { .. } => EffectResult::Resolved,
         CardEffect::OnPlayPlowUpTo { maximum, sites } => {
@@ -115,6 +119,7 @@ pub(super) fn resolve_effect(
         CardEffect::Prerequisite { rule } => {
             handle_prerequisite(ctx, player, card_id, rule, trigger_data)?
         }
+        CardEffect::PlayCost { .. } => EffectResult::Resolved,
         CardEffect::OnPlayGain { good, amount } => handle_on_play_gain(ctx, player, good, *amount)?,
         CardEffect::OnPlayGainChoice { options } => {
             if let Some((good, amount)) = options.first() {
@@ -179,6 +184,12 @@ pub(super) fn resolve_effect(
         }
         CardEffect::OnPlayUnstartedStageBonus => {
             crate::cards::award_unstarted_stage_bonus(ctx.player, round_now)?;
+            EffectResult::Resolved
+        }
+        CardEffect::OnPlayPayAnimal { animal, amount } => {
+            crate::field_sow_occ_ops::remove_animals_from_any_location(
+                ctx.player, *animal, *amount,
+            )?;
             EffectResult::Resolved
         }
         CardEffect::OnPlayGainPerImprovementPlayed { good, amount } => {
@@ -499,13 +510,13 @@ pub(super) fn resolve_effect(
                     source_card: card_id.to_owned(),
                     payload: payload.clone(),
                 };
-                EffectResult::Pending(PendingDecision::new(
+                EffectResult::Pending(Box::new(PendingDecision::new(
                     0,
                     ctx.card_owner,
                     kind,
                     String::new(),
                     payload,
-                ))
+                )))
             }
         }
         CardEffect::AfterWorkerOptionalBuyAnimalFromTable {
@@ -1835,7 +1846,7 @@ pub(super) fn resolve_effect(
                     String::new(),
                     serde_json::json!({ "card": card_id }),
                 );
-                EffectResult::Pending(decision)
+                EffectResult::Pending(Box::new(decision))
             } else {
                 EffectResult::Resolved
             }
@@ -2016,7 +2027,20 @@ pub(super) fn resolve_effect(
                 String::new(),
                 serde_json::json!({ "card": card_id, "auto_plan": plan }),
             );
-            return Ok(EffectResult::Pending(decision));
+            return Ok(EffectResult::Pending(Box::new(decision)));
         }
+        // E140 荷馬車の運転手: food per building resource taken from a
+        // building-resource accumulation space, one round only. Both the
+        // phase-scan and chosen-order routes reach this single arm, so the
+        // >=2-triggerable fallback path behaves identically.
+        CardEffect::AfterWorkerGainPerBuildingResourceTaken {
+            amount_per_resource,
+        } => handle_after_worker_gain_per_building_resource_taken(
+            ctx,
+            *amount_per_resource,
+            card_id,
+            trigger_data,
+            round_now,
+        )?,
     })
 }
