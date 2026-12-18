@@ -1996,6 +1996,11 @@ pub enum CardEffect {
     OnPlayFirstOccupationImprovementBonus,
     /// One bonus point per stage not yet started when this occupation is played.
     OnPlayUnstartedStageBonus,
+    /// Pay `amount` of `animal` from anywhere on the player's farm on play (e.g., E021).
+    OnPlayPayAnimal {
+        animal: Animal,
+        amount: u32,
+    },
     OnPlayGainPerCompletedRoundDiv {
         good: Good,
         divisor: u32,
@@ -2432,6 +2437,13 @@ pub enum CardEffect {
     StockProtectorFencing {
         wood: u32,
     },
+    /// Generalized play cost (`V08_PLAY_COST`): supports OR alternatives
+    /// (`one_of`), conjunctions (`all_of`), round-banded costs (`by_round`),
+    /// animal payment (`animal`), and returning a farm stable (`return_stable`).
+    /// Evaluated during `can_play` / `play_validate_pay`; no-op in event dispatch.
+    PlayCost {
+        expr: PlayCostExpr,
+    },
     /// B163 Pastor: on play, if the owner is the ONLY player with exactly
     /// `rooms` rooms, gain all `(good, amount)` entries. Appended at the enum
     /// tail so existing serde variants, saved-game bytes and
@@ -2501,6 +2513,40 @@ pub enum CardEffect {
     CardStackLoad {
         tokens: Vec<CardStackToken>,
     },
+}
+/// Atomic play-cost item in [`PlayCostExpr`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum PlayCostAtom {
+    Good { good: Good, amount: u32 },
+    Animal { animal: Animal, amount: u32 },
+    ReturnStable { amount: u32 },
+}
+
+/// Inclusive round band for [`PlayCostExpr::ByRound`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RoundCostBand {
+    pub min_round: u8,
+    pub max_round: u8,
+    pub cost: Box<PlayCostExpr>,
+}
+
+/// Algebraic play-cost expression matching `play.cost_expr` in BGA card specs.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum PlayCostExpr {
+    Item { item: PlayCostAtom },
+    AllOf { items: Vec<PlayCostExpr> },
+    OneOf { options: Vec<PlayCostExpr> },
+    ByRound { bands: Vec<RoundCostBand> },
+}
+
+/// Concrete flattened cost option produced by expanding [`PlayCostExpr`] for a round.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ResolvedPlayCostOption {
+    pub goods: std::collections::BTreeMap<Good, u32>,
+    pub animals: std::collections::BTreeMap<Animal, u32>,
+    pub return_stables: u32,
 }
 
 /// The action spaces that both accumulate a building resource and hand out
@@ -2916,6 +2962,7 @@ impl CardEffect {
             CardEffect::AfterWorkerGainBundle { .. } => "after_worker_gain_bundle",
             CardEffect::EndGameBonus { .. } => "end_game_bonus",
             CardEffect::Prerequisite { .. } => "prerequisite",
+            CardEffect::PlayCost { .. } => "play_cost",
             CardEffect::AdditionalPlayCostInRounds { .. } => "additional_play_cost_in_rounds",
             CardEffect::PlayCostPerFamilyMember { .. } => "play_cost_per_family_member",
             CardEffect::OnPlayPlowUpTo { .. } => "on_play_plow_up_to",
@@ -3271,6 +3318,7 @@ impl CardEffect {
                 "on_play_first_occupation_improvement_bonus"
             }
             CardEffect::OnPlayUnstartedStageBonus => "on_play_unstarted_stage_bonus",
+            CardEffect::OnPlayPayAnimal { .. } => "on_play_pay_animal",
             CardEffect::OnPlayGainPerCompletedRoundDiv { .. } => {
                 "on_play_gain_per_completed_round_div"
             }
@@ -3702,6 +3750,23 @@ pub enum PassiveRule {
     OtherFieldGain(crate::field_sow_occ_ops::CrossPlayerFieldGainTrigger),
     /// After this card enters the played area, its owner cannot play another occupation.
     ForbidOccupationPlay,
+    /// A028 Forest School: ignore occupation on Lessons / ExtraLessons.
+    IgnoreOccupationLessons,
+    /// B129 Seatmate: ignore occupation on round 13 space if occupied by neighbors only.
+    IgnoreOccupationNeighborRound13,
+    /// C129 Second Spouse: ignore occupation on Urgent Wish for Children if occupied only
+    /// by other players' first person placed this round and owner is not present.
+    IgnoreOccupationUrgentWishFirstPerson,
+    /// E021 Sheep Rug: ignore occupation on Basic Wish for Children if occupied by others.
+    IgnoreOccupationWishForChildren,
+    /// E129 Imitator: in rounds 1..=9, if owner has a person on Day Laborer, ignore
+    /// occupation by others on any non-accumulating action space.
+    IgnoreOccupationDayLaborerNonAccumulatingR1To9,
+    /// E150 Rock Beater: ignore occupation by others on spaces providing Stone + another
+    /// building resource (`Space::ResourceMarket`).
+    IgnoreOccupationStoneAndBuildingResource,
+    /// E150 Rock Beater: stone room construction costs `n` fewer stone.
+    StoneRoomDiscount(u32),
     /// The owner can explicitly replace the 1–2 reed due per room or renovation with one wood.
     ConstructionReedForWood,
     /// C014 わら葺き屋根: waives reed cost on room building and renovation.
@@ -4484,6 +4549,7 @@ impl CardSet {
                         }
                         CardEffect::EndGameBonus { .. }
                         | CardEffect::Prerequisite { .. }
+                        | CardEffect::PlayCost { .. }
                         | CardEffect::Passive { .. }
                         | CardEffect::PlaceClayOnUnusedFarmyard
                         | CardEffect::FreePlayRoundOneLaborStart
@@ -4499,6 +4565,7 @@ impl CardSet {
                         | CardEffect::OnPlayGainChoice { .. }
                         | CardEffect::OnPlayFirstOccupationImprovementBonus
                         | CardEffect::OnPlayUnstartedStageBonus
+                        | CardEffect::OnPlayPayAnimal { .. }
                         | CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { .. }
                         | CardEffect::OnPlayGainPerOtherOccupationIfFirstOwn { .. }
                         | CardEffect::HarvestFieldBonusExchange { .. }
@@ -5569,6 +5636,68 @@ pub(crate) fn payer_before_improvement_cost<'a>(
     Ok(payer)
 }
 
+/// Expand a [`PlayCostExpr`] into its flat list of concrete cost options for
+/// `round`. Returns an empty `Vec` if a `ByRound` expression has no band
+/// covering `round` (fail-closed, e.g. A020 after round 5).
+pub fn expand_play_cost_expr(expr: &PlayCostExpr, round: u8) -> Vec<ResolvedPlayCostOption> {
+    match expr {
+        PlayCostExpr::Item { item } => {
+            let mut opt = ResolvedPlayCostOption::default();
+            match *item {
+                PlayCostAtom::Good { good, amount } => {
+                    if amount > 0 {
+                        opt.goods.insert(good, amount);
+                    }
+                }
+                PlayCostAtom::Animal { animal, amount } => {
+                    if amount > 0 {
+                        opt.animals.insert(animal, amount);
+                    }
+                }
+                PlayCostAtom::ReturnStable { amount } => {
+                    opt.return_stables = amount;
+                }
+            }
+            vec![opt]
+        }
+        PlayCostExpr::AllOf { items } => {
+            let mut acc = vec![ResolvedPlayCostOption::default()];
+            for sub in items {
+                let sub_opts = expand_play_cost_expr(sub, round);
+                if sub_opts.is_empty() {
+                    return Vec::new();
+                }
+                let mut next = Vec::with_capacity(acc.len().saturating_mul(sub_opts.len()));
+                for base in &acc {
+                    for add in &sub_opts {
+                        if let Some(merged) = merge_cost_options(base, add) {
+                            next.push(merged);
+                        }
+                    }
+                }
+                acc = next;
+            }
+            acc
+        }
+        PlayCostExpr::OneOf { options } => {
+            let mut out = Vec::new();
+            for sub in options {
+                out.extend(expand_play_cost_expr(sub, round));
+            }
+            out
+        }
+        PlayCostExpr::ByRound { bands } => {
+            let Some(band) = bands
+                .iter()
+                .find(|b| round >= b.min_round && round <= b.max_round)
+            else {
+                return Vec::new();
+            };
+            expand_play_cost_expr(&band.cost, round)
+        }
+    }
+}
+
 pub(crate) enum BeforeCardCostError {
     OccupationForbidden,
     GainOverflow,
@@ -5581,6 +5710,264 @@ impl From<BeforeCardCostError> for String {
             BeforeCardCostError::GainOverflow => "card resource overflow".into(),
         }
     }
+}
+
+fn merge_cost_options(
+    a: &ResolvedPlayCostOption,
+    b: &ResolvedPlayCostOption,
+) -> Option<ResolvedPlayCostOption> {
+    let mut out = a.clone();
+    for (&good, &amount) in &b.goods {
+        let entry = out.goods.entry(good).or_insert(0);
+        *entry = entry.checked_add(amount)?;
+    }
+    for (&animal, &amount) in &b.animals {
+        let entry = out.animals.entry(animal).or_insert(0);
+        *entry = entry.checked_add(amount)?;
+    }
+    out.return_stables = out.return_stables.checked_add(b.return_stables)?;
+    Some(out)
+}
+
+/// Returns whether `card` declares at least one `CardEffect::PlayCost`.
+pub fn has_play_cost_expr(card: &CardDefinition) -> bool {
+    card.effects
+        .iter()
+        .any(|e| matches!(e, CardEffect::PlayCost { .. }))
+}
+
+/// Expand all declared play-cost options for `card` in `round` (before
+/// affordability filtering so option indices stay stable).
+pub fn raw_card_cost_options(card: &CardDefinition, round: u8) -> Vec<ResolvedPlayCostOption> {
+    let mut base = ResolvedPlayCostOption::default();
+    for &(good, amount) in &card.cost {
+        if amount > 0 {
+            let Some(next) = base
+                .goods
+                .get(&good)
+                .copied()
+                .unwrap_or(0)
+                .checked_add(amount)
+            else {
+                return Vec::new();
+            };
+            base.goods.insert(good, next);
+        }
+    }
+    let mut acc = vec![base];
+    for effect in &card.effects {
+        if let CardEffect::PlayCost { expr } = effect {
+            let sub_opts = expand_play_cost_expr(expr, round);
+            if sub_opts.is_empty() {
+                return Vec::new();
+            }
+            let mut next = Vec::with_capacity(acc.len().saturating_mul(sub_opts.len()));
+            for b in &acc {
+                for add in &sub_opts {
+                    if let Some(merged) = merge_cost_options(b, add) {
+                        next.push(merged);
+                    }
+                }
+            }
+            acc = next;
+        }
+    }
+    acc
+}
+
+/// Indices of farm cells holding a stable that can be returned to supply
+/// without orphaning any animals. Prefers empty unfenced stables first, then
+/// stables in pastures whose animals still fit after removing one stable.
+fn removable_stable_cells(player: &Player) -> Vec<usize> {
+    let mut unfenced = Vec::new();
+    let mut fenced = Vec::new();
+    for (idx, cell) in player.farm.iter().enumerate() {
+        if !cell.stable {
+            continue;
+        }
+        match cell.tile {
+            Tile::Pasture { id } => {
+                if let Some(pasture) = player.pastures.iter().find(|p| p.id == id) {
+                    if pasture.quantity == 0 {
+                        fenced.push(idx);
+                    } else {
+                        let stables_in_pasture = pasture
+                            .cells
+                            .iter()
+                            .filter(|&&c| player.farm[c].stable)
+                            .count() as u32;
+                        let cap_after = if stables_in_pasture > 1 {
+                            (pasture.cells.len() as u32)
+                                .saturating_mul(2)
+                                .saturating_mul(1u32 << (stables_in_pasture - 1).min(4))
+                        } else {
+                            (pasture.cells.len() as u32).saturating_mul(2)
+                        };
+                        if pasture.quantity <= cap_after {
+                            fenced.push(idx);
+                        }
+                    }
+                }
+            }
+            _ => {
+                if cell.stable_animal.is_none() {
+                    unfenced.push(idx);
+                }
+            }
+        }
+    }
+    unfenced.extend(fenced);
+    unfenced
+}
+
+fn resolve_single_option_for_player(
+    card: &CardDefinition,
+    player: &Player,
+    extra_food: u32,
+    raw: &ResolvedPlayCostOption,
+) -> Option<ResolvedPlayCostOption> {
+    let mut goods = std::collections::BTreeMap::<Good, u64>::new();
+    for (&good, &amount) in &raw.goods {
+        let total = goods.entry(good).or_default();
+        *total = total.checked_add(u64::from(amount))?;
+    }
+    if card.kind == CardKind::MinorImprovement {
+        for (good, discount) in [
+            (Good::Wood, player.improvement_wood_discount),
+            (Good::Stone, player.stone_cost_discount),
+        ] {
+            if let Some(total) = goods.get_mut(&good) {
+                *total = total.saturating_sub(u64::from(discount));
+            }
+        }
+    }
+    if extra_food > 0 {
+        let food = goods.entry(Good::Food).or_default();
+        *food = food.checked_add(u64::from(extra_food))?;
+    }
+    let goods_u32: std::collections::BTreeMap<Good, u32> = goods
+        .into_iter()
+        .filter(|&(_, total)| total > 0)
+        .map(|(good, total)| Some((good, u32::try_from(total).ok()?)))
+        .collect::<Option<_>>()?;
+    let scope = match card.kind {
+        CardKind::MinorImprovement => crate::model::CostSubstitutionScope::ImprovementCost,
+        CardKind::Occupation => crate::model::CostSubstitutionScope::OccupationCost,
+    };
+    let resolved_goods = player.resolve_cost_with_substitutions(scope, &goods_u32)?;
+    for (&animal, &amount) in &raw.animals {
+        if player.animal_count(animal) < amount {
+            return None;
+        }
+    }
+    if raw.return_stables > 0 && removable_stable_cells(player).len() < raw.return_stables as usize
+    {
+        return None;
+    }
+    Some(ResolvedPlayCostOption {
+        goods: resolved_goods,
+        animals: raw.animals.clone(),
+        return_stables: raw.return_stables,
+    })
+}
+
+/// Round-aware affordability check supporting both legacy `card.cost` and
+/// `CardEffect::PlayCost` (`V08_PLAY_COST`).
+pub fn affordable_in_round(
+    card: &CardDefinition,
+    player: &Player,
+    round: u8,
+    extra_food: u32,
+) -> bool {
+    if !has_play_cost_expr(card) {
+        return affordable(card, player, extra_food);
+    }
+    raw_card_cost_options(card, round)
+        .iter()
+        .any(|opt| resolve_single_option_for_player(card, player, extra_food, opt).is_some())
+}
+
+fn pay_animals_from_farm(player: &mut Player, kind: Animal, count: u32) -> Result<(), String> {
+    if count == 0 {
+        return Ok(());
+    }
+    if player.animal_count(kind) < count {
+        return Err(format!("not enough {kind:?} to pay card cost"));
+    }
+    let mut remaining = count;
+    if player.pet == Some(kind) && remaining > 0 {
+        player.pet = None;
+        remaining -= 1;
+    }
+    if remaining > 0 {
+        for cell in &mut player.farm {
+            if cell.stable_animal == Some(kind) && remaining > 0 {
+                let take_extra = remaining.min(cell.stable_extra);
+                cell.stable_extra -= take_extra;
+                remaining -= take_extra;
+                if remaining > 0 {
+                    cell.stable_animal = None;
+                    remaining -= 1;
+                }
+            }
+        }
+    }
+    if remaining > 0 {
+        for pasture in &mut player.pastures {
+            if pasture.animal == Some(kind) && remaining > 0 {
+                let take = remaining.min(pasture.quantity);
+                pasture.quantity -= take;
+                remaining -= take;
+                if pasture.quantity == 0 {
+                    pasture.animal = None;
+                }
+            }
+        }
+    }
+    if remaining > 0 {
+        for holding in &mut player.card_animal_holdings {
+            while remaining > 0 {
+                if let Some(pos) = holding.animals.iter().position(|&a| a == kind) {
+                    holding.animals.remove(pos);
+                    remaining -= 1;
+                } else {
+                    break;
+                }
+            }
+        }
+    }
+    if remaining > 0 {
+        return Err(format!("failed to remove {kind:?} for card cost"));
+    }
+    Ok(())
+}
+
+fn return_stables_from_farm(player: &mut Player, count: u32) -> Result<(), String> {
+    if count == 0 {
+        return Ok(());
+    }
+    let cells = removable_stable_cells(player);
+    if cells.len() < count as usize {
+        return Err("cannot return required stable without orphaning animals".into());
+    }
+    for idx in cells.into_iter().take(count as usize) {
+        player.farm[idx].stable = false;
+    }
+    Ok(())
+}
+
+fn pay_resolved_cost_option(
+    player: &mut Player,
+    opt: &ResolvedPlayCostOption,
+) -> Result<(), String> {
+    for (&good, &amount) in &opt.goods {
+        player.supply.pay(good, amount)?;
+    }
+    for (&animal, &amount) in &opt.animals {
+        pay_animals_from_farm(player, animal, amount)?;
+    }
+    return_stables_from_farm(player, opt.return_stables)?;
+    Ok(())
 }
 
 /// Check ongoing play restrictions and project mandatory income without changing
@@ -6198,6 +6585,10 @@ pub(crate) fn can_play_in_context(
     context: CardPlayContext<'_>,
     extra_food: u32,
 ) -> bool {
+    if has_play_cost_expr(card) {
+        return affordable_in_round(card, player, context.round(), extra_food)
+            && prerequisites_met_in_context(set, card, player, context);
+    }
     projected_card_supply(&set.definitions, card, player, extra_food, context, None).is_ok()
         && prerequisites_met_in_context(set, card, player, context)
         && on_play_plows_executable(player, card)
@@ -6428,6 +6819,7 @@ pub(crate) fn play_in_context(
         context,
         extra_food,
         substitution_plan: None,
+        cost_option: None,
     })?;
     let card = set.definition(id).ok_or("unknown card")?;
     // Apply on-play (Before phase) effects
@@ -6449,6 +6841,7 @@ pub(crate) struct PlayValidatePayArgs<'a> {
     pub context: CardPlayContext<'a>,
     pub extra_food: u32,
     pub substitution_plan: Option<&'a crate::model::CostSubstitutionPlan>,
+    pub cost_option: Option<usize>,
 }
 
 /// Boardless low-level helper for card-effect fixtures.
@@ -6470,6 +6863,7 @@ pub(crate) fn play_validate_pay(
         context: CardPlayContext::without_board(round),
         extra_food,
         substitution_plan: None,
+        cost_option: None,
     })
 }
 
@@ -6484,6 +6878,7 @@ pub(crate) fn play_validate_pay_with_plan(args: PlayValidatePayArgs<'_>) -> Resu
         context,
         extra_food,
         substitution_plan,
+        cost_option,
     } = args;
     let card = set.definition(id).ok_or("unknown card")?;
     if card.kind != kind || !hand.iter().any(|x| x == id) {
@@ -6492,28 +6887,52 @@ pub(crate) fn play_validate_pay_with_plan(args: PlayValidatePayArgs<'_>) -> Resu
     if !prerequisites_met_in_context(set, card, player, context) {
         return Err("cannot pay card costs or prerequisites are unmet".into());
     }
-    player.supply = projected_card_supply(
-        &set.definitions,
-        card,
-        player,
-        extra_food,
-        context,
-        substitution_plan,
-    )?;
-    if card.id == "D082" {
-        let animal_cost = crate::field_sow_occ_ops::AnimalPlayCost::d082_hunting_trophy();
-        let mode = if crate::field_sow_occ_ops::can_pay_animal_play_cost(
+    if !has_play_cost_expr(card) {
+        if let Some(idx) = cost_option {
+            if idx != 0 {
+                return Err("play cost option index out of range".into());
+            }
+        }
+        player.supply = projected_card_supply(
+            &set.definitions,
+            card,
             player,
-            &animal_cost,
-            crate::field_sow_occ_ops::AnimalPaymentMode::Cook,
-        ) {
-            crate::field_sow_occ_ops::AnimalPaymentMode::Cook
-        } else {
-            crate::field_sow_occ_ops::AnimalPaymentMode::ReturnToSupply
-        };
-        crate::field_sow_occ_ops::pay_animal_play_cost(player, &animal_cost, mode)?;
+            extra_food,
+            context,
+            substitution_plan,
+        )?;
+        if card.id == "D082" {
+            let animal_cost = crate::field_sow_occ_ops::AnimalPlayCost::d082_hunting_trophy();
+            let mode = if crate::field_sow_occ_ops::can_pay_animal_play_cost(
+                player,
+                &animal_cost,
+                crate::field_sow_occ_ops::AnimalPaymentMode::Cook,
+            ) {
+                crate::field_sow_occ_ops::AnimalPaymentMode::Cook
+            } else {
+                crate::field_sow_occ_ops::AnimalPaymentMode::ReturnToSupply
+            };
+            crate::field_sow_occ_ops::pay_animal_play_cost(player, &animal_cost, mode)?;
+        }
+        return Ok(());
     }
-    Ok(())
+    let raw_options = raw_card_cost_options(card, context.round());
+    if raw_options.is_empty() {
+        return Err("card cannot be played in this round".into());
+    }
+    let chosen = if let Some(idx) = cost_option {
+        let raw = raw_options
+            .get(idx)
+            .ok_or_else(|| "play cost option index out of range".to_string())?;
+        resolve_single_option_for_player(card, player, extra_food, raw)
+            .ok_or("cannot pay selected card cost option")?
+    } else {
+        raw_options
+            .iter()
+            .find_map(|raw| resolve_single_option_for_player(card, player, extra_food, raw))
+            .ok_or("cannot pay card costs or prerequisites are unmet")?
+    };
+    pay_resolved_cost_option(player, &chosen)
 }
 
 /// Compute bonus vegetables gained at end scoring (e.g. B133 村の農婦).
@@ -6689,6 +7108,11 @@ pub(crate) fn apply_on_play_effects_at_round(
             }
             CardEffect::OnPlayUnstartedStageBonus => {
                 award_unstarted_stage_bonus(player, round.ok_or("missing current round")?)?;
+            }
+            CardEffect::OnPlayPayAnimal { animal, amount } => {
+                crate::field_sow_occ_ops::remove_animals_from_any_location(
+                    player, *animal, *amount,
+                )?;
             }
             CardEffect::OnPlayGainPerCompletedRoundDiv {
                 good,
@@ -6908,10 +7332,17 @@ pub(crate) fn apply_on_play_effects_at_round(
                 | PassiveRule::BeforeOccupationCostCopyFoodCounter
                 | PassiveRule::BeforeImprovementCostGain { .. }
                 | PassiveRule::ForbidOccupationPlay
+                | PassiveRule::IgnoreOccupationLessons
+                | PassiveRule::IgnoreOccupationNeighborRound13
+                | PassiveRule::IgnoreOccupationUrgentWishFirstPerson
+                | PassiveRule::IgnoreOccupationWishForChildren
+                | PassiveRule::IgnoreOccupationDayLaborerNonAccumulatingR1To9
+                | PassiveRule::IgnoreOccupationStoneAndBuildingResource
                 | PassiveRule::ConstructionReedForWood
                 | PassiveRule::CarpentersHammer
                 | PassiveRule::SpecialFoodFirstAccumulationLivestock => {}
                 PassiveRule::HardworkingManPersonalSpace => {}
+                PassiveRule::StoneRoomDiscount(n) => player.stone_room_cost_discount += n,
                 PassiveRule::FirstRenovationStoneDiscount {
                     min_wooden_rooms,
                     discount,

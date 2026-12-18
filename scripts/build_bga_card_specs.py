@@ -955,6 +955,7 @@ CARDS = {
                    freq="always", dur="permanent", snap="live_state", order=1),
         ],
         "notes": "Gain 1 point per complete round left; may no longer renovate.",
+        "implementation_status": "tested",
         "tests": [
             case("B033-normal", {"remaining_rounds": 4}, {"play": "B033"},
                  {"points_delta": 4}),
