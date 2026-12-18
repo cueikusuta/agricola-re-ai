@@ -350,10 +350,10 @@ fn game_with_e140_in_hand() -> Game {
             e140_at = Some((seat, pos));
         }
     }
-    if let Some((seat, pos)) = e140_at {
-        hands[seat].remove(pos);
-    }
     if !hands[0].iter().any(|id| id == "E140") {
+        if let Some((seat, pos)) = e140_at {
+            hands[seat].remove(pos);
+        }
         let displaced = hands[0]
             .iter()
             .position(|id| {
@@ -363,9 +363,8 @@ fn game_with_e140_in_hand() -> Game {
             .expect("seat 0 holds an occupation");
         let card = hands[0].remove(displaced);
         hands[0].push("E140".to_string());
-        match e140_at {
-            Some((seat, _)) if seat != 0 => hands[seat].push(card),
-            _ => {}
+        if let Some((seat, _)) = e140_at {
+            hands[seat].push(card);
         }
     }
     Game::with_cards_and_hands_with_start_player(config, set, hands, 0)
