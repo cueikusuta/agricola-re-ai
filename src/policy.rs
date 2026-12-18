@@ -1133,6 +1133,17 @@ fn card_priority(
                                         .sum();
                                     (owner_value + card_good_value(*others_good) * i64::from(*others_amount)) * horizon / 4
                                 }
+                                // A137 川辺の羊飼い: one optional item from the paired
+                                // space (reed for Sheep Market use, sheep for Reed Bank
+                                // use). The heuristic cannot know which side the owner
+                                // will use, so value the cheaper half at the same
+                                // conditional discount as the sibling optional family.
+                                CardEffect::AfterWorkerOptionalTakeOtherAccumulation { .. } => {
+                                    card_good_value(Good::Reed)
+                                        .min(card_animal_value(Animal::Sheep))
+                                        * horizon
+                                        / 4
+                                }
                 CardEffect::OnPlayFirstOccupationImprovementBonus
                 | CardEffect::OnPlayUnstartedStageBonus => {
                     (i64::from(after.bonus_points) - i64::from(player.bonus_points)) * 6
@@ -2049,7 +2060,7 @@ impl DetailPolicy for CardChoiceDetails {
                         let detail = match card_play_detail(obs, space, card_id.clone(), false, 0) {
                             Some(chosen @ Detail::PlayMinorWithPlow { .. }) => chosen,
                             Some(Detail::PlayMinorChoice { card_id, option })
-                                if card_id == "C044" =>
+                                if matches!(card_id.as_str(), "A064" | "C044") =>
                             {
                                 Detail::PlayMinorChoice { card_id, option }
                             }
