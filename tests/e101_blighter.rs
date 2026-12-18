@@ -16,6 +16,10 @@ const BLIGHTER: &str = "E101";
 const MARKER: &str = "fixture-free-occupation";
 
 fn game(players: usize, marker: bool, moonshine_blighter: bool) -> Game {
+    game_with_seed(players, marker, moonshine_blighter, 2)
+}
+
+fn game_with_seed(players: usize, marker: bool, moonshine_blighter: bool, seed: u64) -> Game {
     let mut set = card_set_for_game(players, true);
     if marker {
         // An actual action-bearing round reservation, without adding a card
@@ -91,7 +95,7 @@ fn game(players: usize, marker: bool, moonshine_blighter: bool) -> Game {
     Game::with_cards_and_hands_with_start_player(
         Config {
             players,
-            seed: 2,
+            seed,
             ..Config::default()
         },
         set,
@@ -350,13 +354,36 @@ fn resolve_moonshine(
 
 #[test]
 fn moonshine_pays_for_blighter_at_the_current_round_and_passes_if_blocked() {
-    let mut onset = game(2, false, true);
-    while onset.public.round < 5 {
-        finish_round(&mut onset);
-    }
-    let before = onset.public.players[0].supply.food;
-    assert!(before >= 2);
-    work(&mut onset, minor("B003"));
+    use agricola_re_ai::pending::PendingKind;
+    let (onset, before) = (0..64)
+        .find_map(|seed| {
+            let mut game = game_with_seed(2, false, true, seed);
+            while game.public.round < 5 {
+                finish_round(&mut game);
+            }
+            let before = game.public.players[0].supply.food;
+            assert!(before >= 2);
+            let Transition::Paused(offer) = game.apply_with_decisions(minor("B003")).unwrap()
+            else {
+                return None;
+            };
+            let PendingKind::Custom {
+                source_card,
+                payload,
+            } = &offer.kind
+            else {
+                return None;
+            };
+            if source_card != "B003" || payload["draw"]["card_id"] != BLIGHTER {
+                return None;
+            }
+            game.resolve_pending_and_resume(PendingResolution::Custom {
+                payload: serde_json::json!({"pay":true}),
+            })
+            .unwrap();
+            Some((game, before))
+        })
+        .expect("real deal whose Moonshine draw is E101");
     assert_eq!(onset.public.players[0].supply.food, before - 2);
     assert_eq!(score(&onset, 0), 4);
     assert!(onset.public.players[0]
@@ -396,7 +423,23 @@ fn moonshine_pays_for_blighter_at_the_current_round_and_passes_if_blocked() {
 
     g.validate_action(&minor("B003")).unwrap();
     assert!(g.save_json().unwrap() == bytes);
-    work(&mut g, minor("B003"));
+    let Transition::Paused(offer) = g.apply_with_decisions(minor("B003")).unwrap() else {
+        panic!("expected B003 owner decision");
+    };
+    let PendingKind::Custom {
+        source_card,
+        payload,
+    } = &offer.kind
+    else {
+        panic!("expected B003 private draw");
+    };
+    assert_eq!(source_card, "B003");
+    assert_eq!(payload["draw"]["pay_available"], false);
+    let drawn = payload["draw"]["card_id"].as_str().unwrap().to_owned();
+    g.resolve_pending_and_resume(PendingResolution::Custom {
+        payload: serde_json::json!({"pay":false}),
+    })
+    .unwrap();
     assert_eq!(g.public.players[0].supply.food, food);
     assert_eq!(score(&g, 0), 5);
     assert!(g.cards.hands[1].contains(&drawn));

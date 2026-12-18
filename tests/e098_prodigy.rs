@@ -10,9 +10,12 @@ use agricola_re_ai::{Config, Game};
 const PRODIGY: &str = "E098";
 
 fn board_with_occupations(prior: bool, extra: &[&str]) -> Game {
+    board_from_seed(prior, extra, 0)
+}
+
+fn board_from_seed(prior: bool, extra: &[&str], first_seed: u64) -> Game {
     let set = card_set_for_game(2, true);
-    // Leave E098 first in B003's existing sorted occupation choice, other
-    // than the contrasting prior occupation which is played in round one.
+    // Deal E098 alongside other occupations and the contrasting prior occupation.
     let mut occupations = vec![PRODIGY.to_owned()];
     if prior {
         occupations.push("D100".to_owned());
@@ -54,7 +57,7 @@ fn board_with_occupations(prior: bool, extra: &[&str]) -> Game {
     );
     // Find a normal reveal that opens the market by round two, without
     // touching the round deck, supplies, previous moves or the score.
-    (0..32)
+    (first_seed..first_seed + 32)
         .find_map(|seed| {
             let config = Config {
                 players: 2,
@@ -103,7 +106,11 @@ fn already_has_two(prior: bool) -> Game {
 }
 
 fn two_improvements(prior: bool, extra: &[&str]) -> Game {
-    let mut g = board_with_occupations(prior, extra);
+    two_improvements_from_seed(prior, extra, 0)
+}
+
+fn two_improvements_from_seed(prior: bool, extra: &[&str], seed: u64) -> Game {
+    let mut g = board_from_seed(prior, extra, seed);
     work(&mut g, Space::Forest, Detail::None);
     work(&mut g, Space::ReedBank, Detail::None);
     work(&mut g, Space::MeetingPlace, minor("B062"));
@@ -186,8 +193,36 @@ fn e098_lessons_snapshots_one_major_and_one_minor_not_hand_or_later_cards() {
 #[test]
 fn e098_moonshine_counts_no_traveling_card_and_no_bonus_as_second_occupation() {
     for prior in [false, true] {
-        let mut g = already_has_two(prior);
-        work(&mut g, Space::MeetingPlace, minor("B003"));
+        use agricola_re_ai::pending::{PendingKind, PendingResolution, Transition};
+        let g = (0..64)
+            .find_map(|seed| {
+                let mut g = two_improvements_from_seed(prior, &[], seed);
+                let Transition::Paused(offer) = g
+                    .apply_with_decisions(Action {
+                        space: Space::MeetingPlace,
+                        detail: minor("B003"),
+                    })
+                    .unwrap()
+                else {
+                    return None;
+                };
+                let PendingKind::Custom {
+                    source_card,
+                    payload,
+                } = &offer.kind
+                else {
+                    return None;
+                };
+                if source_card != "B003" || payload["draw"]["card_id"] != PRODIGY {
+                    return None;
+                }
+                g.resolve_pending_and_resume(PendingResolution::Custom {
+                    payload: serde_json::json!({"pay": true}),
+                })
+                .unwrap();
+                Some(g)
+            })
+            .expect("real deal whose Moonshine draw is E098");
         assert!(g.public.players[0]
             .played_cards
             .iter()

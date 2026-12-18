@@ -17,7 +17,7 @@ fn game(set: CardSet, minor: &str) -> Game {
     };
     let mut occupations = ids(CardKind::Occupation);
     let mut minors = ids(CardKind::MinorImprovement);
-    // Keep D141 first among the remaining occupations in both B003 hands.
+    // Include D141 among the remaining occupations in both B003 hands.
     // Seat 1 holds D146 for the opponent control.
     for (slot, id) in [
         (0, "D143"),
@@ -202,7 +202,7 @@ fn no_credit_for_a_minor_or_other_player_and_no_partial_payment_on_failure() {
 
 #[test]
 fn moonshine_uses_the_same_credit_only_for_a_played_occupation() {
-    // The existing engine's deterministic choice is D141 in both hands.
+    // Credit is independent of which remaining occupation is drawn.
     // Only the occupation, not the minor or a passed card, triggers Patron.
     for (second, paid) in [("D164", false), (PATRON, true)] {
         let mut g = round_two(second);
@@ -215,16 +215,21 @@ fn moonshine_uses_the_same_credit_only_for_a_played_occupation() {
         let pre = g.save_json().unwrap();
         g.validate_action(&action).unwrap();
         assert!(g.save_json().unwrap() == pre);
+        let before = g.cards.hands[0].clone();
         g.apply(action).unwrap();
+        let mut removed = before
+            .iter()
+            .filter(|id| !g.cards.hands[0].contains(id))
+            .filter(|id| g.card_set.definition(id).unwrap().kind == CardKind::Occupation);
+        let drawn = removed.next().expect("one drawn occupation");
+        assert!(removed.next().is_none());
         let p = &g.public.players[0];
         assert_eq!(p.supply.food, 0);
-        assert_eq!(p.supply.grain, u32::from(paid));
-        assert_eq!(p.played_cards.iter().any(|id| id == "D141"), paid);
-        assert_eq!(g.cards.hands[1].iter().any(|id| id == "D141"), !paid);
+        assert_eq!(p.supply.grain, u32::from(paid && drawn == "D141"));
+        assert_eq!(p.played_cards.contains(drawn), paid);
+        assert_eq!(g.cards.hands[1].contains(drawn), !paid);
         assert!(g.cards.hands[1].iter().any(|id| id == "B003"));
-        assert!(!g.cards.hands[0]
-            .iter()
-            .any(|id| id == "B003" || id == "D141"));
+        assert!(!g.cards.hands[0].iter().any(|id| id == "B003"));
         assert_replay(&g);
     }
 }
