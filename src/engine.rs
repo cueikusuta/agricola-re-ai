@@ -21,8 +21,8 @@ pub use fencing::{
     general_split_candidate, single_cell_pasture, split_candidate, split_occupied_candidate,
 };
 mod baking;
-use baking::*;
 pub(crate) use baking::{bake_bread, bake_bread_max};
+use baking::*;
 mod animals;
 pub(crate) use animals::cook_value as animal_cooking_food;
 pub use animals::place_animals;
@@ -425,6 +425,12 @@ pub enum AnytimePayload {
     FarmCells(Vec<usize>),
     ActionDetail(Box<Detail>),
     FarmAnimalExchange(crate::action_timing_ops::FarmAnimalExchangeChoice),
+    /// C018 回転鋤 (Roll-Over Plow): cell of the cultivated field to clear and
+    /// cell of the empty farm space to plow.
+    FieldClearAndPlow {
+        clear_field: usize,
+        plow_cell: usize,
+    },
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RecordedAction {
@@ -559,6 +565,36 @@ pub(crate) fn campaigner_income(
     } else {
         0
     }
+}
+
+/// A126 熟練職人 (Master Workman) reads the board as it stands before this
+/// placement: the gain only applies when the used space is the round card
+/// revealed in one of the definition's rounds (1-based reveal order, so
+/// `public.revealed[i]` is the round `i+1` card, exactly like
+/// `used_space_is_revealed_in`). The four definition rows have disjoint
+/// round lists, so at most one matches a placement.
+pub(crate) fn workman_placement_gain(
+    defs: &[crate::cards::CardDefinition],
+    p: &Player,
+    public: &PublicState,
+    space: Space,
+) -> Option<(Good, u32)> {
+    if !p.played_cards.iter().any(|id| id == "A126") {
+        return None;
+    }
+    let slot = crate::action_timing_ops::revealed_round_space_index(&public.revealed, space)?;
+    defs.iter()
+        .find(|card| card.id == "A126")?
+        .effects
+        .iter()
+        .find_map(|effect| match effect {
+            crate::cards::CardEffect::BeforeWorkerGainIfRevealedInRounds {
+                rounds,
+                good,
+                amount,
+            } if rounds.contains(&slot) => Some((*good, *amount)),
+            _ => None,
+        })
 }
 
 pub(crate) fn stock_protector_income(
@@ -4137,6 +4173,66 @@ impl Game {
                             }
                         }
                     }
+                    crate::cards::AnytimeActionKind::ClearFieldAndPlow {
+                        requires_cultivated_fields,
+                        fields_to_clear,
+                        plow_amount,
+                    } => {
+                        let planted = p
+                            .farm
+                            .iter()
+                            .filter(|c| {
+                                matches!(
+                                    c.tile,
+                                    Tile::Field {
+                                        crop: Some(_),
+                                        remaining
+                                    } if remaining >= 1
+                                )
+                            })
+                            .count();
+                        if *fields_to_clear == 1
+                            && *plow_amount == 1
+                            && planted >= usize::from(*requires_cultivated_fields)
+                        {
+                            for (clear_field, clear_cell) in p.farm.iter().enumerate() {
+                                if !matches!(
+                                    clear_cell.tile,
+                                    Tile::Field {
+                                        crop: Some(_),
+                                        remaining
+                                    } if remaining >= 1
+                                ) {
+                                    continue;
+                                }
+                                for (plow_cell, plow_target) in p.farm.iter().enumerate() {
+                                    if !matches!(plow_target.tile, Tile::Empty)
+                                        || plow_target.stable
+                                    {
+                                        continue;
+                                    }
+                                    if crate::cards::future_site_locked(p, plow_cell) {
+                                        continue;
+                                    }
+                                    if p.farm_fields() > 0
+                                        && !neighbors(plow_cell)
+                                            .iter()
+                                            .any(|&j| matches!(p.farm[j].tile, Tile::Field { .. }))
+                                    {
+                                        continue;
+                                    }
+                                    out.push(FreeAction::CardAnytime {
+                                        card_id: card_id.clone(),
+                                        effect_index,
+                                        payload: AnytimePayload::FieldClearAndPlow {
+                                            clear_field,
+                                            plow_cell,
+                                        },
+                                    });
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -6851,6 +6947,50 @@ impl Game {
                         }
                     }
                 }
+            }
+            crate::cards::AnytimeActionKind::ClearFieldAndPlow {
+                requires_cultivated_fields,
+                fields_to_clear,
+                plow_amount,
+            } => {
+                let AnytimePayload::FieldClearAndPlow {
+                    clear_field,
+                    plow_cell,
+                } = payload
+                else {
+                    return Err("expected field clear and plow payload".into());
+                };
+                if *fields_to_clear != 1
+                    || *plow_amount != 1
+                    || usize::from(*requires_cultivated_fields) != 3
+                {
+                    return Err("unsupported field clear and plow parameters".into());
+                }
+                let p = &mut self.public.players[id];
+                if *plow_cell >= FARM_CELLS
+                    || !matches!(p.farm[*plow_cell].tile, Tile::Empty)
+                    || p.farm[*plow_cell].stable
+                {
+                    return Err("field needs empty tile".into());
+                }
+                if p.farm_fields() > 0
+                    && !neighbors(*plow_cell)
+                        .iter()
+                        .any(|&j| matches!(p.farm[j].tile, Tile::Field { .. }))
+                {
+                    return Err("field must touch existing field".into());
+                }
+                if crate::cards::future_site_locked(p, *plow_cell) {
+                    return Err("future building site locks this space".into());
+                }
+                crate::field_crop_batch2_ops::apply_c018_turnplow(
+                    &mut p.farm,
+                    *clear_field,
+                    *plow_cell,
+                    true,
+                    crate::field_crop_batch2_ops::AnytimeFieldActionPolicy::AnytimeFreeAction,
+                )?;
+                take_clay_from_cells(p, &[*plow_cell]);
             }
             crate::cards::AnytimeActionKind::RenovateToStone { extra_cost } => {
                 if !matches!(payload, AnytimePayload::Simple) {
