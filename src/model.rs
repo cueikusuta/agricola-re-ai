@@ -5971,6 +5971,86 @@ impl Game {
                         player.family += 1;
                         Ok(())
                     }
+                } else if pending.context.get("type").and_then(|v| v.as_str())
+                    == Some("after_worker_optional_take_other_accumulation")
+                {
+                    // A137 川辺の羊飼い (Riverside Shepherd): the owner confirmed
+                    // the optional take from the paired accumulation space. One
+                    // item moves from that space (goods ledger for the Reed
+                    // Bank, animal-market ledger for the Sheep Market) to the
+                    // owner; a decline changes nothing. The state-hash check on
+                    // resolve_pending/replay keeps this from moving twice.
+                    let confirmed = payload
+                        .get("confirmed")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false);
+                    if !confirmed {
+                        return Ok(());
+                    }
+                    let other_space: Space = pending
+                        .context
+                        .get("other_space")
+                        .cloned()
+                        .and_then(|v| serde_json::from_value(v).ok())
+                        .ok_or("A137 decision missing other_space")?;
+                    let animal_side = pending
+                        .context
+                        .get("animal_side")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false);
+                    if animal_side {
+                        // Reed Bank use: 1 sheep standing on the Sheep Market.
+                        let standing = self
+                            .public
+                            .animal_accumulations
+                            .get(&other_space)
+                            .copied()
+                            .unwrap_or(0);
+                        match standing {
+                            0 => return Err("A137 cannot take sheep from an empty space".into()),
+                            1 => {
+                                let _ = self.public.animal_accumulations.remove(&other_space);
+                            }
+                            _ => {
+                                self.public
+                                    .animal_accumulations
+                                    .insert(other_space, standing - 1);
+                            }
+                        }
+                        let player = &mut self.public.players[pending.player];
+                        let plan = crate::card_events::auto_animal_plan(player, Animal::Sheep, 1);
+                        crate::engine::place_animals(player, &plan, 1, &self.card_set.definitions)
+                            .map_err(|e| format!("A137 sheep placement failed: {e}"))?;
+                        crate::card_events::award_animal_acquisition_bonuses(
+                            &self.card_set,
+                            player,
+                        )?;
+                    } else {
+                        // Sheep Market use: 1 reed standing on the Reed Bank.
+                        let standing = self
+                            .public
+                            .accumulations
+                            .get(&other_space)
+                            .copied()
+                            .unwrap_or(0);
+                        match standing {
+                            0 => return Err("A137 cannot take reed from an empty space".into()),
+                            1 => {
+                                let _ = self.public.accumulations.remove(&other_space);
+                            }
+                            _ => {
+                                self.public.accumulations.insert(other_space, standing - 1);
+                            }
+                        }
+                        let player = &mut self.public.players[pending.player];
+                        let next = player
+                            .supply
+                            .get(Good::Reed)
+                            .checked_add(1)
+                            .ok_or("resource overflow")?;
+                        player.supply.set(Good::Reed, next);
+                    }
+                    Ok(())
                 } else {
                     if pending.context.get("type").and_then(|v| v.as_str())
                         == Some(crate::round_boundary::ROUND_BOUNDARY_OFFER_CONTEXT_TYPE)
