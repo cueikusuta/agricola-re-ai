@@ -2749,3 +2749,12 @@ E帯の職業4枚（`E152` / `E162` / `E164` / `E166`）について、Unofficia
    - 対応：`trigger: when_buying`（支払い時の置換）、`optional: true`（「〜してもよい」）、`decision_owner: owner`。コスト式は語彙ドキュメントの `discount_cost` 拡張にある `scope: clay_room` + `cost_override`（V04提案表の `brick_room` は Issue #423 の統一で `clay_room` とする） で表現し、`standard_cost`（レンガ5+葦2）と置換後コスト（レンガ2+木材1+葦1）を併記した。従来の `good/amount` テーブル形は「レンガ5→2の割引」しか表せず、葦1→木材1の入れ替えを表現できなかった。
    - 併用不可：語彙ドキュメントの `discount_cost` 拡張が D121 左官の `non_stacking_with` として本カードを名指ししているため `non_stacking_with: ["D121"]` を記録した。
    - 影響：D015 は `main` に未実装（`implementation_status: not_started`）なので本PRでは Rust を触らない。
+
+### C116 調度品職人：職業コストとカード固有の追加費用（#1970）
+
+[改訂版公式ルール p.11](https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf#page=11)
+は授業・追加授業で払う食料を職業コストとし、カード自体に書かれた追加費用を区別する。
+C116が木材へ換算するのは、C116を出した後に本人が払った職業コストだけ。
+例：追加授業の食料2とC120固有の食料1を払っても、得る木材は2。
+この区別は旧監査 [Q-1](impl-source-check.md#q-1-c116-調度品職人-職業コストに手数料を含むか解消)
+の「印刷された費用のみ」という解釈に優先する。
