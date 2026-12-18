@@ -1844,7 +1844,7 @@ fn card_priority(
                                 CardEffect::PlowField { amount, .. } => {
                                     card_good_value(Good::Food) * i64::from(*amount) * horizon / 2
                                 }
-                                CardEffect::BeforeHarvestDiscardFieldGrainForBoars { .. } => 0,
+                                CardEffect::BeforeHarvestDiscardFieldGrainForBoars { .. } | CardEffect::HarvestStartBasketCarrierPurchase { .. } => 0,
                                 CardEffect::AfterImprovementGain { good, amount, .. } => {
                                     card_good_value(*good) * i64::from(*amount) * horizon
                                 }

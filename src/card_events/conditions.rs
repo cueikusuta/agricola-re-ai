@@ -1193,7 +1193,7 @@ pub(super) fn effect_condition_holds(
                             >= *min_stables
                 })
         }
-        CardEffect::BeforeHarvestDiscardFieldGrainForBoars { .. } => false,
+        CardEffect::BeforeHarvestDiscardFieldGrainForBoars { .. } | CardEffect::HarvestStartBasketCarrierPurchase { .. } => false,
         #[cfg(test)]
         CardEffect::PendingProbe { .. } => true,
     }

@@ -929,7 +929,7 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => {
                     EventKind::CardPlayed
                 }
-                crate::cards::CardEffect::BeforeHarvestDiscardFieldGrainForBoars { .. } => continue,
+                crate::cards::CardEffect::BeforeHarvestDiscardFieldGrainForBoars { .. } | crate::cards::CardEffect::HarvestStartBasketCarrierPurchase { .. } => continue,
                 #[cfg(test)]
                 crate::cards::CardEffect::PendingProbe { .. } => continue,
             };
@@ -1628,6 +1628,7 @@ impl CardRegistryBuilder {
                         }
                         | crate::cards::CardEffect::Anytime(_)
                         | crate::cards::CardEffect::HarvestStartBuyAnimalPerPasture { .. }
+                        | crate::cards::CardEffect::HarvestStartBasketCarrierPurchase { .. }
                         | crate::cards::CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
                             ..
                         }

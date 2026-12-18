@@ -3315,7 +3315,8 @@ impl CardEffect {
                 "exchange_card_counter_for_boar_on_card"
             }
             CardEffect::PlowField { .. } => "plow_field",
-            CardEffect::BeforeHarvestDiscardFieldGrainForBoars { .. } => {
+            CardEffect::BeforeHarvestDiscardFieldGrainForBoars { .. }
+            | CardEffect::HarvestStartBasketCarrierPurchase { .. } => {
                 "before_harvest_discard_field_grain_for_boars"
             }
             CardEffect::AfterImprovementGain { .. } => "after_improvement_gain",
@@ -4915,6 +4916,7 @@ impl CardSet {
                         | CardEffect::MoveAllCardCounterToSupply { .. }
                         | CardEffect::ExchangeCardCounterForBoarOnCard { .. }
                         | CardEffect::BeforeHarvestDiscardFieldGrainForBoars { .. }
+                        | CardEffect::HarvestStartBasketCarrierPurchase { .. }
                         | CardEffect::EndScoringGainVegetablesByCardSets => 1,
                         CardEffect::Anytime(_) => 1,
                         // C113 冬場の管理人: the purchased amount bounds the
