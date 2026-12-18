@@ -394,6 +394,16 @@ pub(super) fn resolve_effect(
                 trigger_data,
             )?
         }
+        CardEffect::AfterWorkerOptionalTakeOtherAccumulation {
+            sheep_market,
+            reed_bank,
+        } => handle_after_worker_optional_take_other_accumulation(
+            ctx,
+            card_id,
+            sheep_market,
+            reed_bank,
+            trigger_data,
+        )?,
         CardEffect::AfterWorkerOptionalBundleGain {
             space,
             owner_goods,
@@ -1917,6 +1927,7 @@ pub(super) fn resolve_effect(
             crate::bonus_scoring_ops::record_card_play_round(ctx.player, card_id, ctx.round);
             EffectResult::Resolved
         }
+        CardEffect::OnPlayGainIfOnlyOwnerWithRooms { .. } => EffectResult::Resolved,
         CardEffect::HarvestStartBuyAnimalPerPasture { .. } => EffectResult::Resolved,
         CardEffect::AfterClaySpacePlaceClayToPlow
         | CardEffect::AfterReedBankExchangeReedForVegetable
