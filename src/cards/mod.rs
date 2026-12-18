@@ -1833,12 +1833,12 @@ pub enum CardEffect {
     },
     /// Other-player action-space reaction cards (`other_player_reactions`, Issue #1642).
     OtherPlayerReactionCard {
+        kind: crate::other_player_reactions::OtherPlayerReactionCardKind,
+    },
     /// Tier-3 worker movement, reuse, pre-return recall, and dual-space rules
     /// (Kanban `t_4a260a0c` / `worker_movement_t3_ops`).
     WorkerMovementRule {
         kind: crate::worker_movement_t3_ops::WorkerMovementCardKind,
-    },
-        kind: crate::other_player_reactions::OtherPlayerReactionCardKind,
     },
     /// Tier-3 optional other-player action interrupts, trades, and reactions
     /// (Kanban `t_bcf3ae94` / `other_player_interrupt_t3_ops`).
@@ -8576,6 +8576,20 @@ pub fn after_clay_construction(
 /// C117, C132, D036, E016, E033, E036, E096.
 /// Costs and printed points come from each card's spec JSON; eligibility is
 /// honoured so 2-player-only pools never see a 3/4-player card.
+/// Generalized player-count eligibility table (`D-9` in
+/// `docs/vocab-design/fence-stable-livestock-six-cards.md`).
+/// Centralizes 3+p and 4p-only card gates so new mechanism cards (e.g., A167
+/// Breeding Stock Buyer) do not need ad-hoc per-call-site closures.
+pub fn card_allowed_for_player_count(card_id: &str, players: usize) -> bool {
+    match card_id {
+        // B149/C132: 2p不可、A145: 3p+可
+        // A157/A167: 4p専用
+        "A157" | "A167" | "B149" => players >= 4,
+        "A145" | "C132" => players >= 3,
+        _ => true,
+    }
+}
+
 pub fn new_mechanism_card_definitions(players: usize) -> Vec<CardDefinition> {
     fn def(
         id: &str,
@@ -8594,7 +8608,6 @@ pub fn new_mechanism_card_definitions(players: usize) -> Vec<CardDefinition> {
             effects,
         }
     }
-    let no_2p = |id: &str| players == 2 && matches!(id, "B149" | "C132");
     [
         ("A040", vec![CardEffect::PlaceClayOnUnusedFarmyard]),
         (
@@ -8683,7 +8696,7 @@ pub fn new_mechanism_card_definitions(players: usize) -> Vec<CardDefinition> {
         ("E096", vec![CardEffect::FreePlayRoundOneLaborStart]),
     ]
     .into_iter()
-    .filter(|(id, _)| !no_2p(id))
+    .filter(|(id, _)| card_allowed_for_player_count(id, players))
     .map(|(id, effects)| {
         let kind = if matches!(
             id,

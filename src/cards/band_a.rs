@@ -3768,6 +3768,7 @@ mod verified_band_a_tests {
             BreedingPlan {
                 births: Vec::new(),
                 before_birth: None,
+                e090_plows: 0,
             };
             4
         ];
@@ -3823,6 +3824,7 @@ mod verified_band_a_tests {
             BreedingPlan {
                 births: Vec::new(),
                 before_birth: None,
+                e090_plows: 0,
             };
             4
         ];
@@ -3846,6 +3848,7 @@ mod verified_band_a_tests {
                     BreedingPlan {
                         births: Vec::new(),
                         before_birth: None,
+                        e090_plows: 0,
                     };
                     4
                 ],
@@ -3878,6 +3881,7 @@ mod verified_band_a_tests {
                     BreedingPlan {
                         births: Vec::new(),
                         before_birth: None,
+                        e090_plows: 0,
                     };
                     4
                 ]
