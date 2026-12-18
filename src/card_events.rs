@@ -598,7 +598,7 @@ pub enum EffectResult {
     // Effect resolved normally.
     Resolved,
     // Effect produced a pending decision; execution paused.
-    Pending(PendingDecision),
+    Pending(Box<PendingDecision>),
     // Effect was replaced/cancelled (Replace phase only).
     Replaced,
 }
@@ -1214,8 +1214,8 @@ fn resolve_phase_scan(
                 } else {
                     pending.context = resume_pos;
                 }
-                *ctx.pending = Some(pending.clone());
-                return Ok(Transition::Paused(Box::new(pending)));
+                *ctx.pending = Some(pending.as_ref().clone());
+                return Ok(Transition::Paused(pending));
             }
             effect_index += 1;
         }
@@ -1523,7 +1523,7 @@ pub(crate) fn execute_ordered_effects<'a>(
             } else {
                 pending.context = resume_pos;
             }
-            return Ok(Some((position + 1, pending)));
+            return Ok(Some((position + 1, *pending)));
         }
     }
 
@@ -1572,7 +1572,7 @@ fn handle_pending_probe(
         String::new(),
         serde_json::json!({ "card": card_id }),
     );
-    Ok(EffectResult::Pending(decision))
+    Ok(EffectResult::Pending(Box::new(decision)))
 }
 
 fn handle_prerequisite(
@@ -2944,7 +2944,7 @@ fn handle_after_renovation_build_stable(
         String::new(), // stamped by the engine
         serde_json::json!({ "card": source_card }),
     );
-    Ok(EffectResult::Pending(decision))
+    Ok(EffectResult::Pending(Box::new(decision)))
 }
 
 // E111 世捨て人: shared gain logic for its round-start and harvest-start
