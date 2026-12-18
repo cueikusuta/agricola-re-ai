@@ -3645,10 +3645,12 @@ mod verified_band_d_tests {
             crate::breeding::BreedingPlan {
                 births: vec![],
                 before_birth: None,
+                e090_plows: vec![],
             },
             crate::breeding::BreedingPlan {
                 births: vec![],
                 before_birth: None,
+                e090_plows: vec![],
             },
         ];
 
