@@ -200,15 +200,15 @@ class ReportHonestyTests(unittest.TestCase):
         self.assertEqual(
             sorted(hard),
             [
-                "A037", "B021", "B048", "B054", "B055", "B117", "B151",
-                "B160", "C075", "C117", "C120", "D020", "D043", "D056", "D082", "E031", "E038",
+                "A037", "B021", "B048", "B055", "C075", "C117", "C120", "D020", "D043", "D056", "D082", "E031", "E038",
                 "E052", "E056",
             ],
         )
         self.assertEqual(
             hard["D043"], ["points-differ-from-spec"]
         )
-        self.assertIn("duplicate-id-across-builders", hard["B054"])
+        for card_id in ("B054", "B117", "B151", "B160"):
+            self.assertNotIn(card_id, hard)
         self.assertIn("kind-differs-from-spec", hard["C117"])
         # Counter cards (B021, B048, B055) and later bands have cost/points diffs from spec.
         self.assertIn("cost-differs-from-spec", hard["B021"])

@@ -1,12 +1,8 @@
 //! Tests for ch02 第2章 cards (B054/B117/B151/B160) added by the
 //! restack session 2026-11-23 (B-deck on-play simple gains, chapter 1).
 //!
-//! Every card below prints exactly one constant `gain_resource` step on its
-//! `on_play` trigger, modelled with the existing `CardEffect::OnPlayGain`
-//! variant (no new Effect variant / EventKind / saved field). Their remaining
-//! printed effects live on other triggers and stay unwired here; the spec
-//! `implementation_status` is `in_progress` and the owning follow-up is noted
-//! in `src/cards.rs` and the PR body.
+//! The on-play gains are checked on the complete definitions used by the
+//! registry. Other effects are exercised in b_ch01_remaining_effects.rs.
 //!
 //! Sources (third-party BGA wiki card pages recorded in each spec JSON, checked
 //! 2026-11-09 / 2026-11-14; NOT official Lookout text):
@@ -21,7 +17,7 @@
 
 use agricola_re_ai::card_events::dispatch_play;
 use agricola_re_ai::cards::{
-    apply_on_play_effects, can_play, card_set_for_game, verified_b_onplay_simple_cards_extended,
+    apply_on_play_effects, can_play, card_set_for_game, verified_b_onplay_simple_cards_extended, verified_band_b_cards,
     CardDefinition, CardEffect, CardKind, CardRequirement, CardSet,
 };
 use agricola_re_ai::model::{Good, Player};
@@ -214,6 +210,32 @@ fn ch02_cards_reachable_via_default_registry() {
 }
 
 #[test]
+fn chapter_compatibility_collection_uses_complete_registered_definitions() {
+    let band = verified_band_b_cards();
+    let compatibility = verified_b_onplay_simple_cards_extended();
+    let registry = build_default_registry().expect("default registry builds");
+    for entry in CHAPTER_CARDS {
+        let matches: Vec<_> = compatibility
+            .iter()
+            .filter(|card| card.id == entry.id)
+            .collect();
+        assert_eq!(matches.len(), 1, "{} must occur once", entry.id);
+        let canonical = band.iter().find(|card| card.id == entry.id).unwrap();
+        assert_eq!(matches[0], canonical, "{} definition drift", entry.id);
+        let registered = registry.get(registry.card_id(entry.id).unwrap()).unwrap();
+        assert_eq!(
+            registered.effects, canonical.effects,
+            "{} registry effect drift", entry.id
+        );
+        assert!(
+            canonical.effects.len() > 1,
+            "{} must include its other effect",
+            entry.id
+        );
+    }
+}
+
+#[test]
 fn ch02_definitions_match_spec_parity() {
     for entry in CHAPTER_CARDS {
         let (id, cost, good, amount) = (entry.id, entry.cost, entry.good, entry.amount);
@@ -251,20 +273,22 @@ fn ch02_definitions_match_spec_parity() {
             "{id} must not double-grant its on-play gain"
         );
 
-        // No new vocabulary: the only non-gain effect allowed is the 4-player
-        // eligibility guard for the 148-168 band cards.
-        for effect in &card.effects {
-            match effect {
-                CardEffect::OnPlayGain { .. } => {}
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::MinimumPlayers(4),
-                } => assert!(
-                    matches!(id, "B151" | "B160"),
-                    "{id} must not carry a 4-player guard (148-168 rule only)"
-                ),
-                other => panic!("{id} carries unexpected effect {other:?}"),
-            }
-        }
+        let four_player_guards = card
+            .effects
+            .iter()
+            .filter(|effect| {
+                matches!(
+                    effect,
+                    CardEffect::Prerequisite {
+                        rule: CardRequirement::MinimumPlayers(4)
+                    }
+                )
+            })
+            .count();
+        assert_eq!(
+            four_player_guards,
+            usize::from(matches!(id, "B151" | "B160"))
+        );
     }
 }
 
