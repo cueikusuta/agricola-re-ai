@@ -1,13 +1,13 @@
 {
   "kind": "structural_conflict",
-  "cause_key": "b122_mineralogist_already_in_main",
-  "unresolved_reason": "PR #1885 was created to implement B122 鉱物学者 (Mineralogist), but B122 is already implemented and shipped in origin/main (commit 09449ef89: \"ledger: mark B122 鉱物学者 (Mineralogist) implemented\"). The card exists in src/cards/band_b.rs with 7 passing tests. This branch (atelier/pr-1885) only contains a merge commit (2a92d8ced) merging origin/main and a .lb-stop.json update - no B122 implementation work.",
-  "question": "How should PR #1885 proceed when B122 is already implemented in origin/main and this branch contains no unique implementation?",
+  "cause_key": "b122_mineralogist_already_implemented_by_pr322",
+  "unresolved_reason": "PR #1885 was opened to implement B122 鉱物学者 (Mineralogist), but the requested implementation is already present in origin/main through merged PR #322 (merge commit 5fba360607a87c6fb367a43e7a599a17cea74c7d). The current branch contains no B122 implementation delta. The earlier record incorrectly cited 09449ef89 as the main integration commit and overstated the current test count; 09449ef89 remains only on origin/feat/b122-mineralogist and is not an ancestor of origin/main.",
+  "question": "How should PR #1885 proceed when merged PR #322 already implements and tests B122 in origin/main?",
   "options": [
-    "A (Recommended): Treat PR #1885 as superseded by origin/main commit 09449ef89; do not push this branch, leave PR #1885 for supervisor archival/closure without merging.",
-    "B: Continue with this branch despite having no unique changes (would create empty PR)."
+    "A (Recommended): Treat PR #1885 as superseded by merged PR #322, archive or close it without merging, and keep the existing issue implementation as the canonical source.",
+    "B: Reimplement B122 on PR #1885, which would duplicate the existing CardDefinition and semantic tests already in origin/main."
   ],
   "recommendation": "A",
-  "evidence": "Verified: git show origin/main:src/cards/band_b.rs shows B122 CardDefinition at line 191 with clay_pit/hollow -> stone and western/eastern_quarry -> clay effects. Commit 09449ef89 updated data/bga-card-base-ledger.csv and data/bga-card-specs/B122.json to implementation_status=implemented. git log --oneline origin/main..HEAD shows only merge commit 2a92d8ced and .lb-stop.json update e6cc69918 - no B122 implementation commits. No local Cargo/Rust commands were run.",
-  "resume_plan": "Supervisor: confirm B122 is already in origin/main (commit 09449ef89) and archive/close PR #1885 as superseded. No fresh branch needed for B122 - the work is complete in main."
+  "evidence": "PR #322 is MERGED with merge commit 5fba360607a87c6fb367a43e7a599a17cea74c7d, and git merge-base --is-ancestor confirms that commit and its head e7d7cd5 are ancestors of origin/main. The merged tree contains the B122 CardDefinition in src/cards.rs and B122 dispatch/registry tests in tests/ch01_band_cards.rs. Current origin/main contains the equivalent definition in src/cards/band_b.rs at lines 191-201 and exactly three directly named B122 tests (b122_stone_from_clay_spaces_clay_from_stone_spaces, b122_not_triggered_by_other_spaces, b122_playable_at_all_player_counts). data/bga-card-specs/B122.json is bga_checked with no unresolved fields and implementation_status=tested; the B122 ledger row is also tested. The exact current PR HEAD 73eb14c3d62fff4b0a60d224afc365281c51d447 has seven successful check-runs and the PR is MERGEABLE/CLEAN. No local Cargo, rustc, build, or Rust test command was run.",
+  "resume_plan": "Supervisor: close or archive PR #1885 without merging it, because the B122 implementation and tests are already in origin/main via merged PR #322. Do not push this branch. Issue #1872 can be closed as completed by the existing main implementation."
 }
