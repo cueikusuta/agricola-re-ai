@@ -373,6 +373,13 @@ pub enum PendingKind {
     FurrowsSow {
         options: Vec<crate::engine::Plant>,
     },
+    /// C028/D028: optionally play 1 additional occupation from hand for `food_cost` food.
+    PlayOccupation {
+        source_card: String,
+        available_occupations: Vec<String>,
+        food_cost: u32,
+        trigger_space: crate::model::Space,
+    },
     /// A wood-for-reed option is affordable. Never spend wood as a default.
     RenovationPayment {
         source_card: String,
@@ -622,6 +629,10 @@ pub enum PendingResolution {
     FurrowsSow {
         planting: Option<crate::engine::Plant>,
     },
+    /// C028/D028: chosen occupation card ID to play (`None` to decline).
+    PlayOccupation {
+        card_id: Option<String>,
+    },
     BuildRoomsWithWood {
         sites: Vec<usize>,
         wood_sites: Vec<usize>,
@@ -748,6 +759,38 @@ impl PendingDecision {
                 payload: serde_json::json!({ "confirmed": false }),
             });
         }
+        // C147/D083/etc.: the decision context carries the deterministic
+        // placement plan the handler computed (`auto_plan`). Reuse it so the
+        // one-shot headless path never stalls on an animal grant (e.g. D083
+        // Pigswill after Fencing). If the context is missing or stale, fall
+        // back to discarding the animals, which is a legal destination for
+        // every species.
+        if let PendingKind::ChooseAnimalPlacement { animal, amount, .. } = &self.kind {
+            let plan = self
+                .context
+                .get("auto_plan")
+                .and_then(|v| serde_json::from_value::<crate::engine::AnimalPlan>(v.clone()).ok())
+                .filter(|plan| {
+                    plan.animal == *animal
+                        && plan.to_pastures.iter().map(|x| x.1).sum::<u32>()
+                            + plan.to_stables.len() as u32
+                            + u32::from(plan.pet)
+                            + plan.cook
+                            + plan.discard
+                            + plan.to_cards.iter().map(|x| x.quantity).sum::<u32>()
+                            == *amount
+                })
+                .unwrap_or(crate::engine::AnimalPlan {
+                    animal: *animal,
+                    to_pastures: Vec::new(),
+                    to_stables: Vec::new(),
+                    pet: false,
+                    cook: 0,
+                    discard: *amount,
+                    to_cards: Vec::new(),
+                });
+            return Some(PendingResolution::ChooseAnimalPlacement { plan });
+        }
         if matches!(&self.kind, PendingKind::Custom { source_card, .. } if source_card == "C142")
             && self.context.get("type").and_then(serde_json::Value::as_str)
                 == Some("after_worker_optional_bundle_gain")
@@ -848,6 +891,9 @@ impl PendingKind {
             }
             // A024: the granted action is baking; take it.
             Self::BakeBread { .. } => Some(PendingResolution::BakeBread { confirmed: true }),
+            Self::PlayOccupation { .. } => {
+                Some(PendingResolution::PlayOccupation { card_id: None })
+            }
             // B016: the optional (printed "may") stable build is DECLINED on
             // the one-shot headless path, matching the pre-split
             // `pause_permitted = false` dispatcher behavior. The decline
@@ -901,6 +947,13 @@ impl PendingKind {
                     // DECLINED on the one-shot headless path, matching the
                     // B017/B060 "may pay" family above.
                     | ("A164", Some("after_worker_optional_animal_exchange"))
+                    // A034 剪定ばさみ (Loppers): the optional fence-building
+                    // exchange (1 wood + 1 stock fence -> 2 food + 1 point) is
+                    // DECLINED on the one-shot headless path, like the other
+                    // optional after-fence-build exchanges; without this the
+                    // batch benchmark aborts on Fencing with "action paused on
+                    // a pending decision".
+                    | ("A034", Some("after_worker_optional"))
             ) =>
             {
                 Some(PendingResolution::Custom {
@@ -1168,6 +1221,17 @@ impl PendingDecision {
                 PendingResolution::SiteManagerPurchase { option_index, .. },
             ) if *option_index < options.len() => Ok(()),
             (PendingKind::BakeBread { .. }, PendingResolution::BakeBread { .. }) => Ok(()),
+            (
+                PendingKind::PlayOccupation {
+                    available_occupations,
+                    ..
+                },
+                PendingResolution::PlayOccupation { card_id },
+            ) => match card_id {
+                None => Ok(()),
+                Some(id) if available_occupations.contains(id) => Ok(()),
+                Some(_) => Err("chosen occupation is not available".into()),
+            },
             (PendingKind::Renovate { .. }, PendingResolution::Renovate { .. }) => Ok(()),
             (
                 PendingKind::RenovationPayment { .. },

@@ -1723,6 +1723,19 @@ pub fn verified_b_afterworker_simple_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B108 かまど焚き (Oven Firing Boy): whenever you use a wood accumulation
+        // space (Forest, Copse, Grove), you get an additional Bake Bread action.
+        CardDefinition {
+            use_limit: None,
+            id: "B108".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerSpaceBakeBread {
+                spaces: vec![Space::Forest, Space::Copse, Space::Grove],
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

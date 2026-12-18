@@ -688,7 +688,7 @@ pub(super) fn effect_condition_holds(
             trigger.event_kind == EventKind::WorkerPlaced
                 && trigger.space.is_some_and(|s| spaces.contains(&s))
         }
-        // A024 脱穀板: after Farmland/Cultivation
+        // A024 脱穀板 / B108 かまど焚き: after specified space, grant Bake Bread
         CardEffect::AfterWorkerSpaceBakeBread { spaces, .. } => {
             trigger.event_kind == EventKind::WorkerPlaced
                 && trigger.space.is_some_and(|s| spaces.contains(&s))
@@ -698,6 +698,11 @@ pub(super) fn effect_condition_holds(
         // the handler judges the threshold (the A052/A140 pattern).
         CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction { space, .. } => {
             trigger.event_kind == EventKind::WorkerPlaced && trigger.space == Some(*space)
+        }
+        // C028 教師机 / D028 書き机: after specified space, optionally play occupation
+        CardEffect::AfterWorkerSpacePlayOccupation { spaces, .. } => {
+            trigger.event_kind == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| spaces.contains(&s))
         }
         // A115 森林官: after a wood accumulation space (Forest/Copse/Grove).
         // Sow legality (empty plowed field + crop in supply) needs farm and

@@ -282,6 +282,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction { .. } => {
             TriggerPhase::After
         }
+        CardEffect::AfterWorkerSpacePlayOccupation { .. } => TriggerPhase::After,
         // A115 森林官: the granted one-field sow follows the ordinary space action.
         CardEffect::AfterWorkerSpaceSowOneField { .. } => TriggerPhase::After,
         CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => TriggerPhase::After,

@@ -7578,6 +7578,55 @@ impl Game {
             },
         )
     }
+
+    pub(crate) fn play_occupation_from_pending(
+        &mut self,
+        player_id: usize,
+        card_id: &str,
+        food_cost: u32,
+        trigger_space: Space,
+    ) -> Result<()> {
+        let context = crate::cards::CardPlayContext::with_worker_spaces(
+            self.public.round,
+            self.public.used_by_player.get(player_id),
+        );
+        crate::cards::play_validate_pay_with_plan(crate::cards::PlayValidatePayArgs {
+            set: &self.card_set,
+            hand: &mut self.cards.hands[player_id],
+            player: &mut self.public.players[player_id],
+            id: card_id,
+            kind: crate::cards::CardKind::Occupation,
+            context,
+            extra_food: food_cost,
+            substitution_plan: None,
+        })?;
+        let mut ctx = CardMoveCtx {
+            cards: &mut self.cards,
+            players: &mut self.public.players,
+            improvement_market: &mut self.public.improvement_market,
+        };
+        play_from_hand_in_round(&mut ctx, player_id, card_id, self.public.round)?;
+        dispatch_play_with_accumulations_and_space(
+            &self.card_set,
+            player_id,
+            card_id,
+            food_cost,
+            &mut self.cards,
+            &mut self.public.players,
+            &mut self.public.card_accumulations,
+            &mut self.public.improvement_market,
+            &mut self.delayed_well,
+            self.public.round,
+            &self.public.used,
+            &mut self.event_budget,
+            &mut self.public.card_uses,
+            &self.card_use_limits,
+            &mut self.pending,
+            false,
+            Some(trigger_space),
+        )?;
+        Ok(())
+    }
 }
 
 /// Buy one major improvement at its printed cost, with no instant baking and

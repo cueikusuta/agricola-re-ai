@@ -533,6 +533,12 @@ pub enum CardEffect {
     AfterWorkerSpaceBakeBread {
         spaces: Vec<Space>,
     },
+    /// C028 教師机 / D028 書き机: after the owner uses one of `spaces`,
+    /// they may pay `food_cost` food to play 1 additional occupation from hand.
+    AfterWorkerSpacePlayOccupation {
+        spaces: Vec<Space>,
+        food_cost: u32,
+    },
     /// A109 小商人 (Small Trader): when an improvement is played from hand
     /// via a Major or Minor Improvement action, gain `amount` of `good`.
     /// Fired from the play dispatcher's after-play scan for improvements;
@@ -3055,6 +3061,9 @@ impl CardEffect {
                 "after_worker_space_improvement_action"
             }
             CardEffect::AfterWorkerSpaceBakeBread { .. } => "after_worker_space_bake_bread",
+            CardEffect::AfterWorkerSpacePlayOccupation { .. } => {
+                "after_worker_space_play_occupation"
+            }
             CardEffect::OnPlayBuildPasture { .. } => "on_play_build_pasture",
             CardEffect::OnPlayDrawPlayOrPassOccupation { .. } => {
                 "on_play_draw_play_or_pass_occupation"
@@ -4835,6 +4844,7 @@ impl CardSet {
                         | CardEffect::AfterRoomBuildPlaceOnRoundSpaces { amount, .. }
                         | CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { amount, .. }
                         | CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { amount, .. } => *amount,
+                        CardEffect::AfterWorkerSpacePlayOccupation { .. } => 1,
                         CardEffect::HarvestFeedingOptionalExchange { options, .. } => options
                             .iter()
                             .map(|option| {

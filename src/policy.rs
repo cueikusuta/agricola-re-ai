@@ -1535,6 +1535,10 @@ fn card_priority(
                                 CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction {
                                     ..
                                 } => horizon * 5,
+                                CardEffect::AfterWorkerSpacePlayOccupation { .. } => {
+                                    // Optional extra occupation play; useful when hand has occupations
+                                    horizon * 5
+                                }
                                 // A115 森林官: a granted one-field sow. The
                                 // field's growth is worth a small conditional
                                 // action grant, valued like the sibling

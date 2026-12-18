@@ -252,6 +252,7 @@ PREREQ = {
     "C081": [cond("resource_at_least", good="reed", n=1),
              cond("resource_at_least", good="stone", n=1)],
     "C084": [cond("occupation_count", n=2)],
+    "D028": [cond("occupation_count", n=2)],
     "D038": [cond("occupation_count", n=2)],
     "D040": [cond("field_count", n=2), cond("occupation_count", n=1)],
     "D041": [cond("occupation_count", n=3)],
@@ -2329,7 +2330,7 @@ CARDS = {
                    cond=[cond("worker_space_used", space="lessons")],
                    optional=True, freq="every_use", dur="permanent", decision="owner"),
         ],
-        "notes": "After Lessons: pay 2 food to play 1 additional occupation.",
+        "notes": "After Lessons: pay 2 food to play 1 additional occupation. BGA wiki (?p=2893, re-checked 2026-12-18) states 条件「職業2」and trigger アクションスペース「授業」only; earlier empty prerequisites corrected to occupation_count n=2. ExtraLessons is not a trigger.",
         "tests": [
             case("D028-normal", {"food": 2, "hand_occupations": 2}, {"use_space": "lessons"},
                  {"food_delta": -2, "extra_occupation_granted": True}),
