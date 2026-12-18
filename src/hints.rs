@@ -279,6 +279,7 @@ pub struct FenceProposal {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FenceHints {
     pub available_wood: u32,
+    pub available_clay: u32,
     pub free_fence_wood: u32,
     pub remaining_segments: usize,
     /// Empty cells adjacent to an existing pasture (extension targets).
