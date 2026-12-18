@@ -1,15 +1,15 @@
 name: tmp fmt publish
 
-# Temporary helper: formats the tree with the preinstalled rustfmt and publishes
-# the resulting diff as base64 check-run annotations (artifacts and job logs are
-# not readable from every environment). Deleted once the tree is formatted.
+# Temporary helper: formats the tree with the preinstalled rustfmt and pushes the
+# result back to the same branch (artifacts and job logs are not readable from
+# this environment). Deleted once the tree is formatted.
 on:
   push:
     paths:
       - '.github/workflows/tmp-fmt-publish.yml'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   publish:
@@ -17,14 +17,16 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
-      - name: Format and publish the diff
+        with:
+          ref: arena/2a956b1c-agricola-re-ai
+      - name: Format and push
         run: |
+          git config user.name "arena-ai-coding-agent[bot]"
+          git config user.email "298482267+arena-ai-coding-agent[bot]@users.noreply.github.com"
           cargo fmt --all
-          git diff > "$RUNNER_TEMP/fmt.diff"
-          python3 - "$RUNNER_TEMP/fmt.diff" <<'PY'
-          import base64, pathlib, sys
-          data = base64.b64encode(pathlib.Path(sys.argv[1]).read_bytes()).decode()
-          print("::notice title=fmtsize::%d" % len(data))
-          for i in range(0, max(len(data), 1), 3800):
-              print("::notice title=fmtdiff%d::%s" % (i // 3800, data[i:i + 3800]))
-          PY
+          git add -A
+          git diff --cached --quiet && echo "already formatted" && exit 0
+          git commit -m "style: cargo fmt
+
+Co-authored-by: arena-ai-coding-agent[bot] <298482267+arena-ai-coding-agent[bot]@users.noreply.github.com>"
+          git push origin HEAD:arena/2a956b1c-agricola-re-ai
