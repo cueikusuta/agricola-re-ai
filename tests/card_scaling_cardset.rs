@@ -39,7 +39,13 @@ fn scaled_set(limit: usize) -> CardSet {
             let single = CardSet {
                 definitions: vec![card.clone()],
             };
-            if single.projected_for_players(2).is_err() {
+            // Projection alone is not enough: a whole-card player-count
+            // requirement survives as an unsatisfied guard, which `validate`
+            // rejects at the game entry. Skip those cards here instead.
+            let usable = single
+                .projected_for_players(2)
+                .and_then(|projected| projected.validate(2));
+            if usable.is_err() {
                 continue;
             }
             set.definitions.push(card);
