@@ -358,6 +358,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // B-band ch01 remaining effects (B054/B117/B160) — After phase of
         // their dedicated sites (`EventKind::AfterSow` / `WorkPhaseEnd`).
         CardEffect::AfterSowGainPerStable { .. }
+        | CardEffect::AfterSowGainIfVegetableSown { .. }
+        | CardEffect::AfterSowGainWithRoundAlternative { .. }
         | CardEffect::AfterWorkPhaseGainIfResourceGreaterThan { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. }
         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. } => TriggerPhase::After,
@@ -426,6 +428,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
             crate::cards::PlowFieldTrigger::OnPlay => TriggerPhase::Before,
             crate::cards::PlowFieldTrigger::AfterMinorFromHand
             | crate::cards::PlowFieldTrigger::AfterWorkerSpaces { .. }
+            | crate::cards::PlowFieldTrigger::AfterWorkerSpacesIfUsed { .. }
             | crate::cards::PlowFieldTrigger::BeforeUnconditionalSow
             | crate::cards::PlowFieldTrigger::AfterAccumulatedAnimalsAccommodated => {
                 TriggerPhase::After
@@ -678,7 +681,13 @@ fn check_card_use(
     Ok(())
 }
 
-/// Commit automatic income before payment or collection changes the board.
+/// Commit the pre-placement income before payment and before the action can
+/// empty the board. Two cards share this commit point:
+/// - C158 森林活動家 (Forest Campaigner): food when the wood accumulations
+///   hold at least the printed minimum (space-independent board condition).
+/// - A126 熟練職人 (Master Workman): 1 wood/clay/reed/stone before using the
+///   round card revealed in rounds 1/2/3/4 (the gain may pay for the action
+///   itself, so it must land before `execute_work` charges the cost).
 pub(crate) fn grant_placement_income(
     set: &CardSet,
     public: &mut crate::model::PublicState,
@@ -691,6 +700,9 @@ pub(crate) fn grant_placement_income(
     let food = crate::engine::campaigner_income(&set.definitions, player, public);
     let stone = crate::engine::knapper_income(&set.definitions, player, public, space);
     let grain = crate::engine::outrider_income(&set.definitions, player, public, space);
+    let (workman_good, workman_amount) =
+        crate::engine::workman_placement_gain(&set.definitions, player, public, space)
+            .unwrap_or((Good::Wood, 0));
     let gains = [
         ("C158", Good::Food, food),
         ("A124", Good::Stone, stone),
@@ -700,6 +712,7 @@ pub(crate) fn grant_placement_income(
             Good::Wood,
             crate::engine::stock_protector_income(&set.definitions, player, space),
         ),
+        ("A126", workman_good, workman_amount),
     ];
     for (id, good, amount) in gains {
         if amount == 0 {
@@ -2652,6 +2665,54 @@ fn handle_after_sow_gain_per_stable(
     Ok(EffectResult::Resolved)
 }
 
+// A079 園芸用くわ (Garden Hoe): the condition scan already gated the
+// payload to an unconditional Sow with >= 1 vegetable field; grant the
+// printed bundle (1 clay + 1 stone) once per Sow action.
+fn handle_after_sow_gain_if_vegetable_sown(
+    ctx: &mut DispatchContext<'_>,
+    gains: &[(Good, u32)],
+) -> Result<EffectResult, String> {
+    for &(good, amount) in gains {
+        let p = &mut ctx.player;
+        let next = p
+            .supply
+            .get(good)
+            .checked_add(amount)
+            .ok_or("resource overflow")?;
+        p.supply.set(good, next);
+    }
+    Ok(EffectResult::Resolved)
+}
+
+// C073 海藻肥料 (Seaweed Fertilizer): grant the primary good before
+// `alternate_from_round` and the alternate good from that round on
+// (printed: 1 grain, from round 11 instead 1 vegetable). The round is
+// the dispatcher's public round; the after-sow dispatcher cannot pause
+// for the printed grain-or-vegetable choice (see the variant doc).
+#[allow(clippy::too_many_arguments)]
+fn handle_after_sow_gain_with_round_alternative(
+    ctx: &mut DispatchContext<'_>,
+    primary_good: &Good,
+    primary_amount: u32,
+    alternate_good: &Good,
+    alternate_amount: u32,
+    alternate_from_round: u8,
+) -> Result<EffectResult, String> {
+    let (good, amount) = if ctx.round >= alternate_from_round {
+        (alternate_good, alternate_amount)
+    } else {
+        (primary_good, primary_amount)
+    };
+    let p = &mut ctx.player;
+    let next = p
+        .supply
+        .get(*good)
+        .checked_add(amount)
+        .ok_or("resource overflow")?;
+    p.supply.set(*good, next);
+    Ok(EffectResult::Resolved)
+}
+
 // E079 土起こしシャベル (Field Spade): the after-sow stone gain. The
 // condition scan already gated the site to `EventKind::AfterSow` and (when
 // a rich payload is present) the sown-field count to `>= min_fields`; a
@@ -2702,7 +2763,6 @@ fn handle_after_sow_extra_crop_on_pasture_adjacent(
     }
     Ok(EffectResult::Resolved)
 }
-
 // B016 解体ハンマー (Mining Hammer): after each renovation the owner MAY build
 // up to `free_stables` stables without paying wood. The construction is
 // optional, so the handler asks the player through a
