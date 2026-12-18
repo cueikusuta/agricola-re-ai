@@ -289,7 +289,7 @@ pub(super) fn handle_after_worker_optional_take_other_accumulation(
         }),
     };
     let decision = PendingDecision::new(0, ctx.card_owner, kind, String::new(), context);
-    Ok(EffectResult::Pending(decision))
+    Ok(EffectResult::Pending(Box::new(decision)))
 }
 
 // C142 てき屋 (Market Crier): after the owner uses `space`, pause for the
@@ -1043,7 +1043,7 @@ pub(super) fn handle_after_worker_spend_animal_exchange(
                 String::new(),
                 serde_json::json!({}),
             );
-            return Ok(EffectResult::Pending(decision));
+            return Ok(EffectResult::Pending(Box::new(decision)));
         }
     }
     Ok(EffectResult::Resolved)
