@@ -16,7 +16,7 @@
       "cost-differs-from-spec": 9,
       "cost-modelled-as-requirement": 2,
       "duplicate-id-across-builders": 4,
-      "effect-hook-differs-from-spec": 154,
+      "effect-hook-differs-from-spec": 155,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 1,
       "kind-differs-from-audit-ledger": 1,
@@ -250,6 +250,7 @@
       "C029",
       "C030",
       "C031",
+      "C034",
       "C035",
       "C038",
       "C039",
@@ -14893,6 +14894,81 @@
         "hard": [],
         "informational": [
           "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "C034",
+      "name_ja": "ナピアグラス培養機",
+      "name_en": "Elephantgrass Plant",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "clay",
+          "amount": 2
+        },
+        {
+          "good": "stone",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "clay",
+          "amount": 2
+        },
+        {
+          "good": "stone",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "harvest_feeding",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_harvest"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [
+        "MinimumOccupations"
+      ],
+      "registered_pools": [
+        "verified_band_c_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_c_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_c.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
       }
