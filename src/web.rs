@@ -1870,20 +1870,30 @@ impl Session {
         self.game = game;
         self.mcts = mcts;
         self.budget = budget as usize;
-        let mut clock = session
+        // Restore the saved clock when present. A legacy save without a
+        // clock gets a fresh unlimited clock pinned to the epoch so that
+        // re-saving a reloaded game is byte-identical to the original save.
+        // Rebasing to wall-clock time is only meaningful when a turn is
+        // actually live (or the clock was paused mid-turn); doing it for an
+        // idle clock would make save -> load -> save non-deterministic.
+        let restored = session
             .get("clock")
-            .and_then(|c| serde_json::from_value::<crate::game_clock::GameClock>(c.clone()).ok())
-            .unwrap_or_else(|| {
-                crate::game_clock::GameClock::from_preset(
-                    self.game.public.players.len(),
-                    crate::game_clock::ClockPreset::Unlimited,
-                    crate::game_clock::TimeoutPolicy::default(),
-                    now_millis(),
-                )
-                .expect("default clock is valid")
-            });
-        clock.rebase_after_restore(now_millis());
-        self.clock = clock;
+            .and_then(|c| serde_json::from_value::<crate::game_clock::GameClock>(c.clone()).ok());
+        self.clock = match restored {
+            Some(mut clock) => {
+                if clock.active_player.is_some() || clock.paused {
+                    clock.rebase_after_restore(now_millis());
+                }
+                clock
+            }
+            None => crate::game_clock::GameClock::from_preset(
+                self.game.public.players.len(),
+                crate::game_clock::ClockPreset::Unlimited,
+                crate::game_clock::TimeoutPolicy::default(),
+                0,
+            )
+            .expect("default clock is valid"),
+        };
         // Recreate only a real, committed engine choice, never a Web preview.
         self.pending = None;
         self.bind_stage_id();
