@@ -204,6 +204,7 @@
 - **効果**: 変種追加時の必須編集が 4 本 → 3 本。重複行 約 500〜600 行削減。フェーズとタグの食い違いを構造的に防ぐ。
 - **制約**: enum の形・serde 名・`content_hash` は変えない（保存・再演互換）。
 - **工数**: 0.5〜1 日。リスクは低いが、`cards/mod.rs`・`card_events.rs`・新規 1 ファイルを同時に触るため並行セッションとのコンフリクトに注意。
+- **実装済み（#2117）**: `src/card_effect_meta.rs` に `EffectMeta { phase, tag }` と 284 行の表を置き、`effect_phase()` と `public_tag()` は `meta()` への委譲にした（`TriggerPhase` は同モジュールへ移設し `card_events` から再エクスポート、serde 名は不変）。payload 依存の 2 件（`Passive` / `PlowField`）だけ `passive_phase` / `plow_phase` に残す。`data/card-effect-meta.json` に 281 行を凍結し、`scripts/audit_card_effect_meta.py` が網羅性・タグ命名・凍結内容を検査する。ネット行数は −498 行（`card_events.rs` −423、`cards/mod.rs` −535、新規 +460、整形後 +1093）。
 
 ### C2. dispatch エントリのコンテキスト化（ラッパー爆発の解消）
 
@@ -356,6 +357,7 @@ C5 は「測定」としては 4.15（既存ハーネスを使うだけ・コー
   - `public_tag()` の戻り値が全変種で変更前と同一（変更前の表を fixture として固定）
 - **工数**: 0.5〜1 日 / **リスク**: 低（ただし並行 PR とのコンフリクト）
 - **ロールバック**: 2 関数を元の実装に戻すだけ
+- **実装結果（#2117）**: 上記のうち C8（`legacy.rs` の `#[cfg(test)]` 化）は先に `#2122` で不要になり（4 関数が削除済み）、本 PR では扱っていない。それ以外は計画どおり。`meta()` は free function（`CardEffect::meta()` ではなく）にして `cards` → `card_effect_meta` の依存だけを追加し、`card_effect_meta` は `cards` の型だけを参照する（`card_events` へは依存しない）。受入条件のうち `state_hash` / `content_hash` の一致は既存の回帰テスト（`state_hash` 安定性テスト・`content_hash` テスト）で CI が確認する。
 
 ### PR-3: dispatch エントリのコンテキスト化（C2、段階）
 
