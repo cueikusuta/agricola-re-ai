@@ -204,7 +204,7 @@
 - **効果**: 変種追加時の必須編集が 4 本 → 3 本。重複行 約 500〜600 行削減。フェーズとタグの食い違いを構造的に防ぐ。
 - **制約**: enum の形・serde 名・`content_hash` は変えない（保存・再演互換）。
 - **工数**: 0.5〜1 日。リスクは低いが、`cards/mod.rs`・`card_events.rs`・新規 1 ファイルを同時に触るため並行セッションとのコンフリクトに注意。
-- **実装済み（#2117）**: `src/card_effect_meta.rs` に `EffectMeta { phase, tag }` と 284 行の表を置き、`effect_phase()` と `public_tag()` は `meta()` への委譲にした（`TriggerPhase` は同モジュールへ移設し `card_events` から再エクスポート、serde 名は不変）。payload 依存の 2 件（`Passive` / `PlowField`）だけ `passive_phase` / `plow_phase` に残す。`data/card-effect-meta.json` に 281 行を凍結し、`scripts/audit_card_effect_meta.py` が網羅性・タグ命名・凍結内容を検査する。ネット行数は −498 行（`card_events.rs` −423、`cards/mod.rs` −535、新規 +460、整形後 +1093）。
+- **実装済み（#2117）**: `src/card_effect_meta.rs` に `EffectMeta { phase, tag }` と 285 行の表（main の B165 追加後）を置き、`effect_phase()` と `public_tag()` は `meta()` への委譲にした（`TriggerPhase` は同モジュールへ移設し `card_events` から再エクスポート、serde 名は不変）。payload 依存の 2 件（`Passive` / `PlowField`）だけ `passive_phase` / `plow_phase` に残す。`data/card-effect-meta.json` に 285 行（うち payload 依存 2 行）を凍結し、`scripts/audit_card_effect_meta.py` が網羅性・タグ命名・凍結内容を検査する。ネット行数は −498 行（`card_events.rs` −423、`cards/mod.rs` −535、新規 +460、整形後 +1093）。
 
 ### C2. dispatch エントリのコンテキスト化（ラッパー爆発の解消）
 
