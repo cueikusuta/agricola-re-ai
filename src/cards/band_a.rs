@@ -2425,14 +2425,18 @@ mod verified_band_a_tests {
             "definition carries the printed pass-left destination"
         );
 
+        // Whole-deck partition: every definition except the played A008 starts
+        // in the undealt zone so `validate_card_partition` can hold after the
+        // transfer (it requires each of the 75 band A cards in exactly one zone).
+        let undealt: Vec<String> = set
+            .definitions
+            .iter()
+            .map(|definition| definition.id.clone())
+            .filter(|id| id != "A008")
+            .collect();
         let mut cards = CardState {
             hands: vec![vec![], vec![]],
-            undealt: set
-                .definitions
-                .iter()
-                .map(|def| def.id.clone())
-                .filter(|id| id != "A008")
-                .collect(),
+            undealt,
             discarded: Default::default(),
         };
         let mut players = vec![Player::new(0, 5), Player::new(1, 5)];
