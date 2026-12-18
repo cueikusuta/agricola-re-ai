@@ -1794,6 +1794,12 @@ fn handle_passive(
         // D081 屋根梯子: each renovation pays `n` less reed. The engine's
         // renovation gate and payment consult the accumulated field.
         crate::cards::PassiveRule::RenovationReedDiscount(n) => p.renovation_reed_discount += n,
+        // E017 地ならし鋤: sown field stacks start `per_field` goods lower.
+        // Consulted by `engine::sow` through `Player::sow_yield_delta`; the
+        // 1-good sowing payment is unchanged.
+        crate::cards::PassiveRule::SowFieldGoodsReduction { per_field } => {
+            p.sow_yield_delta = p.sow_yield_delta.saturating_sub(*per_field as i32);
+        }
         crate::cards::PassiveRule::PastureWithoutStableBonus(n) => {
             p.pasture_without_stable_bonus += n
         }
@@ -1802,7 +1808,6 @@ fn handle_passive(
         crate::cards::PassiveRule::PastureWithStableBonus(n) => p.pasture_with_stable_bonus += n,
         crate::cards::PassiveRule::BuildStableAlternateCost { .. } => {}
         crate::cards::PassiveRule::ExtraSowCropPerField(n) => p.extra_sow_crop_per_field += n,
-        crate::cards::PassiveRule::SkimmerPlow => p.sow_yield_delta -= 1,
         crate::cards::PassiveRule::SheepBreedingRequirement(n) => {
             p.sheep_breeding_requirement = Some(*n)
         }
