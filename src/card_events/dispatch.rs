@@ -1055,6 +1055,20 @@ pub fn dispatch_play_with_accumulations_and_space(
         }
     }
 
+    // Phase 4c: After — on-play effects of the newly played card that may
+    // pause for a player choice after core play & card-play triggers.
+    ctx.pause_permitted = true;
+    if let Transition::Paused(decision) = resolve_phase_for_card(
+        &mut ctx,
+        player,
+        TriggerPhase::After,
+        &trigger,
+        new_card_id,
+        &all_players,
+    )? {
+        *ctx.pending = Some(*decision);
+    }
+
     // C038 キリスト教 (Christianity): grant each other player amount of good.
     if let Some(card) = card_set.definition(new_card_id) {
         for effect in &card.effects {
