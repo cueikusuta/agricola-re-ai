@@ -626,6 +626,14 @@ pub enum PendingResolution {
         sites: Vec<usize>,
         wood_sites: Vec<usize>,
     },
+    BuildRoomsWithFrame {
+        sites: Vec<usize>,
+        frame_sites: Vec<usize>,
+        wood_sites: Vec<usize>,
+    },
+    RenovateWithFrame {
+        replace_reed: bool,
+    },
     RenovateWithWood,
     /// Resolve a field bonus offer and explicitly request fresh harvest inputs.
     /// The old HarvestDecisionWindow response keeps the previously fixed plans.
@@ -1157,6 +1165,7 @@ impl PendingDecision {
             (
                 PendingKind::RenovationPayment { .. },
                 PendingResolution::RenovateWithWood
+                | PendingResolution::RenovateWithFrame { .. }
                 | PendingResolution::Renovate { confirmed: false },
             )
             | (
@@ -1190,7 +1199,8 @@ impl PendingDecision {
             (
                 PendingKind::BuildRooms { valid_sites, .. },
                 PendingResolution::BuildRooms { sites }
-                | PendingResolution::BuildRoomsWithWood { sites, .. },
+                | PendingResolution::BuildRoomsWithWood { sites, .. }
+                | PendingResolution::BuildRoomsWithFrame { sites, .. },
             ) => {
                 // The empty list is the player's optional decline. A nonempty
                 // list must use offered farm cells exactly once each; the

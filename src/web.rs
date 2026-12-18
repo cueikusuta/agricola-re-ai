@@ -252,12 +252,16 @@ enum ConstructionOffer {
     },
     Fireplace(Vec<crate::pending::ImprovementOption>),
     SiteManager(Vec<crate::pending::SiteManagerOption>),
-    Renovation(Option<crate::engine::ConstructionQuote>),
+    Renovation {
+        price: Option<crate::engine::ConstructionQuote>,
+        frame_payment: Option<crate::engine::FramePaymentQuote>,
+    },
     Rooms {
         valid_sites: Vec<usize>,
         default_sites: Vec<usize>,
         discount: u32,
         price: Option<crate::engine::ConstructionQuote>,
+        frame_payment: Option<crate::engine::FramePaymentQuote>,
         supply: crate::model::Supply,
     },
 }
@@ -286,10 +290,16 @@ impl ConstructionOffer {
                     },
                 })).collect::<Vec<_>>(),
             }),
-            Self::Renovation(quote) => {
+            Self::Renovation {
+                price,
+                frame_payment,
+            } => {
                 let mut value = web_dwelling_plan_decision(id);
-                if let Some(quote) = quote {
+                if let Some(quote) = price {
                     value["payment"] = json!(quote);
+                }
+                if let Some(frame) = frame_payment {
+                    value["frame_payment"] = json!(frame);
                 }
                 value
             }
@@ -298,11 +308,12 @@ impl ConstructionOffer {
                 default_sites,
                 discount,
                 price,
+                frame_payment,
                 supply,
             } => json!({
                 "type":"build_rooms","player":0,"source_card":"A149","trigger_space":Space::TravelingPlayers,
                 "valid_sites":valid_sites,"default_sites":default_sites,"reed_discount_per_room":discount,
-                "decision_id":id,"payment":price,"supply":supply,
+                "decision_id":id,"payment":price,"frame_payment":frame_payment,"supply":supply,
             }),
         }
     }
@@ -310,6 +321,25 @@ impl ConstructionOffer {
         check_construction_id(input, id)?;
         if input.get("improvement_id").is_some() && !matches!(self, Self::Fireplace(_)) {
             return Err("現在の建築・改築選択ではありません。".into());
+        }
+        if input.get("frame_sites").is_some()
+            && !matches!(
+                self,
+                Self::Rooms {
+                    frame_payment: Some(_),
+                    ..
+                }
+            )
+            || input.get("with_frame").is_some()
+                && !matches!(
+                    self,
+                    Self::Renovation {
+                        frame_payment: Some(_),
+                        ..
+                    }
+                )
+        {
+            return Err("この選択では梁打ちを使えません。".into());
         }
         match self {
             Self::CattlePurchase { options, .. } => {
@@ -382,6 +412,19 @@ impl ConstructionOffer {
                     input.get("sites").cloned().ok_or("sites are required")?,
                 )
                 .map_err(|e| e.to_string())?;
+                if let Some(frame_sites) = input.get("frame_sites") {
+                    return Ok(PendingResolution::BuildRoomsWithFrame {
+                        sites,
+                        frame_sites: serde_json::from_value(frame_sites.clone())
+                            .map_err(|e| e.to_string())?,
+                        wood_sites: input
+                            .get("wood_sites")
+                            .map(|v| serde_json::from_value(v.clone()))
+                            .transpose()
+                            .map_err(|e| e.to_string())?
+                            .unwrap_or_default(),
+                    });
+                }
                 match input.get("wood_sites") {
                     None => Ok(PendingResolution::BuildRooms { sites }),
                     Some(value) => Ok(PendingResolution::BuildRoomsWithWood {
@@ -391,16 +434,33 @@ impl ConstructionOffer {
                     }),
                 }
             }
-            Self::Renovation(quote) => {
+            Self::Renovation {
+                price,
+                frame_payment,
+            } => {
                 if input.get("sites").is_some() || input.get("wood_sites").is_some() {
                     return Err("改築の支払いを選び直してください。".into());
+                }
+                if let Some(frame) = input.get("with_frame") {
+                    let quote = frame_payment.as_ref().ok_or("梁打ちを使えません。")?;
+                    let replace_reed = match input.get("with_wood") {
+                        None if quote.frame.is_some() => false,
+                        Some(Value::Bool(true)) if quote.combined.is_some() => true,
+                        _ => return Err("提示された改築費用を選んでください。".into()),
+                    };
+                    if frame.as_bool() != Some(true)
+                        || input.get("confirmed").and_then(Value::as_bool) != Some(true)
+                    {
+                        return Err("改築を確定してください。".into());
+                    }
+                    return Ok(PendingResolution::RenovateWithFrame { replace_reed });
                 }
                 match (
                     input.get("confirmed").and_then(Value::as_bool),
                     input.get("with_wood"),
                 ) {
                     (Some(confirmed), None) => Ok(PendingResolution::Renovate { confirmed }),
-                    (Some(true), Some(Value::Bool(true))) if quote.is_some() => {
+                    (Some(true), Some(Value::Bool(true))) if price.is_some() => {
                         Ok(PendingResolution::RenovateWithWood)
                     }
                     _ => Err("改築するか、辞退するかを指定してください。".into()),
@@ -454,7 +514,9 @@ impl PendingHarvest {
             Self::Feeding(HarvestWork::Construction { choice, .. })
             | Self::Breeding(HarvestWork::Construction { choice, .. }, _) => matches!(
                 choice.as_ref(),
-                PendingResolution::BuildRooms { .. } | PendingResolution::BuildRoomsWithWood { .. }
+                PendingResolution::BuildRooms { .. }
+                    | PendingResolution::BuildRoomsWithWood { .. }
+                    | PendingResolution::BuildRoomsWithFrame { .. }
             ),
             _ => false,
         }
@@ -792,7 +854,7 @@ fn resolve_web_construction(
 ) -> Result<Transition, String> {
     if !game.pending().is_some_and(|p| {
         p.id == decision_id && p.player==0 && match &choice {
-            PendingResolution::BuildRooms{..}|PendingResolution::BuildRoomsWithWood{..} =>
+            PendingResolution::BuildRooms{..}|PendingResolution::BuildRoomsWithWood{..}|PendingResolution::BuildRoomsWithFrame{..} =>
                 matches!(&p.kind,PendingKind::BuildRooms{source_card,trigger_space:Space::TravelingPlayers,..} if source_card=="A149"),
             PendingResolution::ImprovementAction { .. } =>
                 crate::on_play_real_actions::hollow_warden_work_options(game, 0).is_some(),
@@ -1962,9 +2024,15 @@ impl Session {
                 Some(ConstructionOffer::Fireplace(options.to_vec()))
             } else if crate::on_play_real_actions::is_dwelling_plan_pending(&self.game, &pending, 0)
             {
-                Some(ConstructionOffer::Renovation(
-                    crate::engine::renovation_quote(player, &projection.card_set),
-                ))
+                Some(ConstructionOffer::Renovation {
+                    price: crate::engine::renovation_quote(player, &projection.card_set),
+                    frame_payment: crate::engine::frame_payment_quote(
+                        player,
+                        &projection.card_set,
+                        projection.public.round,
+                        true,
+                    ),
+                })
             } else if let PendingKind::BuildRooms {
                 source_card,
                 trigger_space: Space::TravelingPlayers,
@@ -1984,13 +2052,23 @@ impl Session {
                         && self.game.will_harvest_after_work()
                         && player.played_cards.iter().any(|id| id == "C098");
                     let own_a014 = player.played_cards.iter().any(|id| id == "A014");
-                    (price.is_some() || own_c098 || own_a014).then(|| ConstructionOffer::Rooms {
-                        valid_sites: valid_sites.clone(),
-                        default_sites: default_sites.clone(),
-                        discount: *reed_discount_per_room,
-                        price,
-                        supply: player.supply.clone(),
-                    })
+                    let frame_payment = crate::engine::frame_payment_quote_with_discount(
+                        player,
+                        &projection.card_set,
+                        projection.public.round,
+                        false,
+                        *reed_discount_per_room,
+                    );
+                    (price.is_some() || frame_payment.is_some() || own_c098 || own_a014).then(
+                        || ConstructionOffer::Rooms {
+                            valid_sites: valid_sites.clone(),
+                            default_sites: default_sites.clone(),
+                            discount: *reed_discount_per_room,
+                            price,
+                            frame_payment,
+                            supply: player.supply.clone(),
+                        },
+                    )
                 } else {
                     None
                 }

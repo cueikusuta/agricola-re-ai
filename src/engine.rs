@@ -1,7 +1,10 @@
 //! Transactional rule application. Detail policies live outside this module.
 mod construction;
 pub(crate) use construction::{affordable_room_bundle, build_room_bundle};
-pub(crate) use construction::{frame_payment_quote, preferred_frame_tender};
+pub(crate) use construction::{
+    build_room_bundle_with_frame, can_frame_room_grant, frame_payment_quote, frame_payment_quote_with_discount,
+    preferred_frame_tender, FramePaymentQuote,
+};
 
 use construction::*;
 pub(crate) use construction::{
@@ -3957,6 +3960,7 @@ impl Game {
             Some(
                 crate::pending::PendingResolution::Renovate { .. }
                     | crate::pending::PendingResolution::RenovateWithWood
+                    | crate::pending::PendingResolution::RenovateWithFrame { .. }
             )
         ) {
             return Err("this work action did not grant the Dwelling Plan renovation".into());

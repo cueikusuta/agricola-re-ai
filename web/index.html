@@ -1354,7 +1354,11 @@ function openDwellingPlan(){
   "改築するか、辞退してカードを渡してください。手をやめるにはこの画面を閉じて「住居計画の手を取り消す」を選びます。",
   "dwelling_plan_renovation",null);
  const options=[["","改築するか選ぶ"]];
- if(decision.payment){
+ if(decision.frame_payment){
+  for(const [key,label] of constructionTenderOptions(decision)){
+   if(key)options.push([key==="reed"?"renovate":key,label]);
+  }
+ }else if(decision.payment){
   const [normal,wood]=paymentLabels(decision.payment);
   if(decision.payment.ordinary)options.push(["renovate",normal[1]]);
   options.push(wood);
@@ -1362,13 +1366,13 @@ function openDwellingPlan(){
  options.push(["decline","辞退してカードを渡す"]);
  select("改築","dwellingPlanChoice",options,"").focus();
 }
-const woodRoomSites=new Set();
+const woodRoomSites=new Set(),frameRoomSites=new Set();
 function openBuildRooms(){
  const decision=state?.decision;
  if(!decision||decision.type!=="build_rooms")return;
  const player=state.public.players[decision.player];
  if(!player)return;
- roomBuildSelection=[];woodRoomSites.clear();
+ roomBuildSelection=[];woodRoomSites.clear();frameRoomSites.clear();
  openEditor("塗装美術家：部屋を建てる","マスをクリックした順に建築します。何も選ばず確定すると追加アクションを辞退します。","build_rooms",null);
  const note=document.createElement("p");note.className="minor";
  note.textContent="部屋ごとに葦"+decision.reed_discount_per_room+"個分が割引されます。部屋の材料は家の種類と現在の割引に従います。";
@@ -1380,11 +1384,12 @@ function openBuildRooms(){
  const q=decision.payment;
  const bundleDiscount=player.played_cards?.includes("A014");
  if(bundleDiscount)note.textContent+=" 大工の金槌：1回に部屋を2つ以上選ぶと、全体から葦2と家の建材を割り引きます。";
- const tender=q?select("次の部屋の支払い","artistTender",bundleDiscount?paymentLabels(q):tenderOptions(q),q.ordinary||bundleDiscount?"reed":""):null;
+ const frame=decision.frame_payment;
+ const tender=q||frame?select("次の部屋の支払い","artistTender",constructionTenderOptions(decision,bundleDiscount),q?.ordinary||frame?.ordinary||bundleDiscount?"reed":""):null;
  if(tender)tender.onchange=()=>draw();
  const defaultButton=document.createElement("button");defaultButton.type="button";defaultButton.textContent=q?"通常の支払いで最大数を選ぶ":"提示された最大数を選ぶ";
- defaultButton.disabled=!!q&&!decision.default_sites.length;
- defaultButton.onclick=()=>{roomBuildSelection=decision.default_sites.slice();woodRoomSites.clear();draw();};picker.append(defaultButton);
+ defaultButton.disabled=!!(q||frame)&&!decision.default_sites.length;
+ defaultButton.onclick=()=>{roomBuildSelection=decision.default_sites.slice();woodRoomSites.clear();frameRoomSites.clear();draw();};picker.append(defaultButton);
  const canBuildAt=(farm,site)=>{
   const cell=farm[site];if(!cell||cell.tile!=="Empty"||cell.stable)return false;
   const row=Math.floor(site/5),col=site%5,near=[];
@@ -1398,13 +1403,17 @@ function openBuildRooms(){
   const amount=house==="wood"?Math.min(normal,player.wooden_room_cost??5):house==="stone"?Math.max(0,normal-(player.stone_cost_discount??0)):normal;
   return {material,amount,reed:Math.max(0,2-(decision.reed_discount_per_room??0))};
  };
+ const charge=(useFrame,useWood)=>{
+  if(useFrame)return useWood?frame?.combined:frame?.frame;
+  if(useWood)return q?{...q,reed:0}:null;
+  return {...costs(),wood:0};
+ };
  const draw=()=>{
   const {material,amount,reed}=costs(),farm=player.farm.map(cell=>({tile:cell.tile,stable:cell.stable})),supply={...(decision.supply??player.supply)};
   for(const site of roomBuildSelection){
    if(farm[site])farm[site].tile="Room";
-   supply[material]=Math.max(0,(supply[material]??0)-amount);
-   if(woodRoomSites.has(site))supply.wood-=q.wood;
-   else supply.reed=Math.max(0,(supply.reed??0)-reed);
+   const due=charge(frameRoomSites.has(site),woodRoomSites.has(site));
+   supply[material]-=due.amount;supply.wood-=due.wood;supply.reed-=due.reed;
   }
   grid.replaceChildren();
   for(let site=0;site<player.farm.length;site++){
@@ -1415,20 +1424,21 @@ function openBuildRooms(){
    button.setAttribute("aria-label","農場マス"+site+" "+(selected?"追加建築":""+label)+(original.stable?"・厩あり":""));
    button.textContent=site+" "+(selected?"🏠追加":label)+(original.stable?" ▣":"");
    const candidate=decision.valid_sites.includes(site);
-   const wood=tender?.value==="wood";
-   const affordable=(!tender||!!tender.value)&&(supply[material]??0)>=amount&&
-    (wood?(supply.wood??0)>=q.wood+(material==="wood"?amount:0):(supply.reed??0)>=reed);
+   const useFrame=["frame","frame_wood"].includes(tender?.value);
+   const wood=["wood","frame_wood"].includes(tender?.value),due=charge(useFrame,wood);
+   const affordable=(!tender||!!tender.value)&&!!due&&(supply[material]??0)>=due.amount&&
+    (supply.wood??0)>=due.wood+(material==="wood"?due.amount:0)&&(supply.reed??0)>=due.reed;
    button.disabled=selectedAt<0&&(!candidate||!canBuildAt(farm,site)||(!bundleDiscount&&!affordable));
    button.onclick=()=>{
-    if(selectedAt>=0)for(const removed of roomBuildSelection.splice(selectedAt))woodRoomSites.delete(removed);
-    else {roomBuildSelection.push(site);if(wood)woodRoomSites.add(site);}
+    if(selectedAt>=0)for(const removed of roomBuildSelection.splice(selectedAt)){woodRoomSites.delete(removed);frameRoomSites.delete(removed);}
+    else {roomBuildSelection.push(site);if(wood)woodRoomSites.add(site);if(useFrame)frameRoomSites.add(site);}
     draw();grid.querySelector(`[data-site="${site}"]`)?.focus();
    };
    button.dataset.site=String(site);grid.append(button);
   }
-  const remaining=roomBuildSelection.length?"選択順: "+roomBuildSelection.map(site=>q?site+(woodRoomSites.has(site)?"（木代用）":"（通常）"):site).join(" → "):"建築なし（確定すると辞退）";
+  const remaining=roomBuildSelection.length?"選択順: "+roomBuildSelection.map(site=>q||frame?site+"（"+(frameRoomSites.has(site)?(woodRoomSites.has(site)?"梁打ち＋柴結び":"梁打ち"):(woodRoomSites.has(site)?"木代用":"通常"))+"）":site).join(" → "):"建築なし（確定すると辞退）";
   if(bundleDiscount){summary.textContent=remaining+"\n2部屋以上の割引と支払可否はまとめて判定します。";return;}
-  if(q){summary.textContent=remaining+"\n残り：木 "+supply.wood+"、葦 "+supply.reed+(material==="wood"?"":"、"+goods[material]+" "+supply[material]);return;}
+  if(q||frame){summary.textContent=remaining+"\n残り：木 "+supply.wood+"、葦 "+supply.reed+(material==="wood"?"":"、"+goods[material]+" "+supply[material]);return;}
   summary.textContent=remaining+"\n残り："+goods[material]+" "+(supply[material]??0)+"、葦 "+(supply.reed??0)+" / 1部屋あたり "+goods[material]+amount+"・葦"+reed;
  };
  draw();$("fields").append(picker);
@@ -1668,13 +1678,12 @@ const section=document.createElement("div");section.className="chips";$("fields"
 for(const id of ["joinery","pottery","basketry"]){const label=document.createElement("label");const c=document.createElement("input");c.type="checkbox";c.id="craft_"+id;label.append(c,document.createTextNode("追加で"+improvements[id]+"を使用"));section.append(label);}
 }
 function breedingFields(){
-const p=state.harvest.preview.players[0];
-const bh=state.breeding_hints;
-const eligible=bh?.eligible.map(entry=>entry.species)||[];
-if(bh){const note=document.createElement("p");note.className="minor";const name=d=>{if(typeof d==="string")return d==="Discard"?"返す":d==="Pet"?"家":d;const k=Object.keys(d)[0];return k==="Pasture"?"牧場"+d.Pasture:k==="Stable"?"厩"+d.Stable:k;};note.textContent="収容先: "+(bh.eligible.map(e=>animals[e.species]+" → "+e.destinations.map(d=>name(d.destination)+"(空き"+(d.free_space===4294967295?"∞":d.free_space)+")").join(", ")).join(" / ")||"なし");$("fields").append(note);}
+const p=state.harvest.preview.players[0];const eligible=Object.keys(animals).filter(x=>countAnimal(p,x)>=2);
+const bh=state.breeding_hints;if(bh){const note=document.createElement("p");note.className="minor";const name=d=>{if(typeof d==="string")return d==="Discard"?"返す":d==="Pet"?"家":d;const k=Object.keys(d)[0];return k==="Pasture"?"牧場"+d.Pasture:k==="Stable"?"厩"+d.Stable:k;};note.textContent="収容先: "+(bh.eligible.map(e=>animals[e.species]+" → "+e.destinations.map(d=>name(d.destination)+"(空き"+(d.free_space===4294967295?"∞":d.free_space)+")").join(", ")).join(" / ")||"なし");$("fields").append(note);}
 for(const species of eligible){const destinations=[["Discard","返す"],["Pet","家"]];for(const pasture of p.pastures)destinations.push(["Pasture:"+pasture.id,"牧場"+pasture.id]);for(let i=0;i<p.farm.length;i++)if(p.farm[i].stable)destinations.push(["Stable:"+i,"厩"+i]);select(animals[species]+"の子の置き場","birth_"+species,destinations);}
 $("fields").dataset.eligible=eligible.join(",");add("繁殖前の家畜配置換えも指定する","arrange","checkbox",false);arrangeFields();
 }
+function countAnimal(p,species){return p.pastures.filter(x=>x.animal===species).reduce((a,x)=>a+x.quantity,0)+p.farm.filter(x=>x.stable_animal===species).length+(p.pet===species?1:0);}
 function openHarvest(){const phase=state.harvest.phase;openEditor(phase==="feeding"?"収穫：給餌・加工":"収穫：繁殖","今回の収穫に使う指定はログにも残り、再演時に同じ結果になります。",phase,null);if(phase==="feeding")feedingFields();else breedingFields();}
 function harvestPayload(){
 const id=state.harvest?.decision_id;
@@ -1703,7 +1712,7 @@ function editorPayload(){
   if(mode==="free")return {action:freeAction()};
   if(mode==="build_rooms"){
     const id=state.decision.decision_id;
-    return {sites:roomBuildSelection,...(id!==undefined?{decision_id:id}:{}),...(woodRoomSites.size?{wood_sites:[...woodRoomSites]}:{})};
+    return {sites:roomBuildSelection,...(id!==undefined?{decision_id:id}:{}),...(woodRoomSites.size?{wood_sites:[...woodRoomSites]}:{}),...(frameRoomSites.size?{frame_sites:[...frameRoomSites]}:{})};
   }
   if(mode==="paid_plow"){
     const decision=state?.decision,value=val("paidPlowCell");
@@ -1729,8 +1738,8 @@ function editorPayload(){
   }
   if(mode==="dwelling_plan_renovation"){
     const decision=state?.decision,value=val("dwellingPlanChoice");
-    if(decision?.type!=="dwelling_plan_renovation"||!["renovate","wood","decline"].includes(value))throw Error("改築するか、辞退するかを選んでください。");
-    return {decision_id:decision.decision_id,confirmed:value!=="decline",...(value==="wood"?{with_wood:true}:{})};
+    if(decision?.type!=="dwelling_plan_renovation"||!["renovate","wood","frame","frame_wood","decline"].includes(value))throw Error("改築するか、辞退するかを選んでください。");
+    return {decision_id:decision.decision_id,confirmed:value!=="decline",...(["wood","frame_wood"].includes(value)?{with_wood:true}:{}),...(["frame","frame_wood"].includes(value)?{with_frame:true}:{})};
   }
   return harvestPayload();
 }

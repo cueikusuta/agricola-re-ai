@@ -1604,6 +1604,12 @@ pub(super) fn handle_after_worker_space_build_rooms(
     );
     if default_sites.is_empty()
         && !crate::engine::can_pay_room_with_wood(ctx.player, reed_discount_per_room, ctx.card_set)
+        && !crate::engine::can_frame_room_grant(
+            ctx.player,
+            ctx.card_set,
+            reed_discount_per_room,
+            ctx.round,
+        )
     {
         // No room can be built right now, so the optional action has no
         // meaningful decision to present.

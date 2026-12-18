@@ -30,6 +30,10 @@ fn ready_for_renovation() -> Game {
 }
 
 fn ready_for_renovation_with_goods(stock: bool) -> Game {
+    ready_for_renovation_with_grants(stock, false)
+}
+
+fn ready_for_renovation_with_grants(stock: bool, grants: bool) -> Game {
     let mut set = card_set_for_game(4, true);
     assert!(set.definition("A123").is_none());
     set.definitions.push(CardDefinition {
@@ -41,16 +45,38 @@ fn ready_for_renovation_with_goods(stock: bool) -> Game {
         post_play: PostPlayDestination::PlayedArea,
         effects: vec![],
     });
+    if grants {
+        assert!(set.definition("E052").is_none());
+        set.definitions.push(CardDefinition {
+            id: "E052".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            use_limit: None,
+            post_play: PostPlayDestination::PlayedArea,
+            effects: vec![
+                agricola_re_ai::cards::CardEffect::AfterRoomBuildPlaceOnCard {
+                    good: Good::Clay,
+                    amount: 1,
+                },
+            ],
+        });
+    }
     let ids = |kind| {
         set.definitions
             .iter()
-            .filter(move |c| c.kind == kind && !["A123", "B145"].contains(&c.id.as_str()))
+            .filter(move |c| {
+                c.kind == kind && !["A123", "B145", "A149", "D002", "E052"].contains(&c.id.as_str())
+            })
             .map(|c| c.id.clone())
     };
-    let mut occupations = ["A123".to_owned(), "B145".to_owned()]
+    let fixed = ["A123", "B145", "A149"];
+    let mut occupations = fixed
         .into_iter()
+        .chain(grants.then_some("E052"))
+        .map(str::to_owned)
         .chain(ids(CardKind::Occupation));
-    let mut minors = ids(CardKind::MinorImprovement);
+    let mut minors = std::iter::once("D002".to_owned()).chain(ids(CardKind::MinorImprovement));
     let hands = (0..4)
         .map(|_| {
             occupations
@@ -100,15 +126,30 @@ fn ready_for_renovation_with_goods(stock: bool) -> Game {
     step(&mut game, Space::Forest, Detail::None);
     next_owner(&mut game);
     while game.public.round < 7 {
-        step(
-            &mut game,
-            if stock {
-                Space::ReedBank
+        if grants && [3, 4].contains(&game.public.round) {
+            let card_id = if game.public.round == 3 {
+                "A149"
             } else {
-                Space::Forest
-            },
-            Detail::None,
-        );
+                "E052"
+            };
+            step(
+                &mut game,
+                Space::Lessons,
+                Detail::PlayOccupation {
+                    card_id: card_id.into(),
+                },
+            );
+        } else {
+            step(
+                &mut game,
+                if stock {
+                    Space::ReedBank
+                } else {
+                    Space::Forest
+                },
+                Detail::None,
+            );
+        }
         next_owner(&mut game);
         let space = if stock {
             match game.public.round {
@@ -383,5 +424,178 @@ fn a123_only_combined_payment_is_visible_and_cpu_can_use_it() {
                     .unwrap();
             }
         }
+    }
+}
+
+#[test]
+fn a123_card_grants_preserve_dwelling_handoff_and_room_event() {
+    use agricola_re_ai::engine::FreeAction;
+    use agricola_re_ai::pending::{PendingKind, PendingResolution, Transition};
+    use agricola_re_ai::policy::{DetailPolicy, SimpleDetails};
+    let board = ready_for_renovation_with_grants(false, true);
+    assert_eq!(board.public.players[0].supply.clay, 0);
+    assert_eq!(board.public.players[0].supply.reed, 0);
+    use agricola_re_ai::web::Session;
+    use serde_json::json;
+    let session_for = |game: &Game| {
+        let mut session = Session::new(game.config.clone()).unwrap();
+        let mut save = session.export_save().unwrap();
+        save["game"] = serde_json::from_str(&game.save_json().unwrap()).unwrap();
+        session.import_save(&save).unwrap();
+        session
+    };
+    let mut dwelling = board.clone();
+    let action = Action {
+        space: Space::MeetingPlace,
+        detail: Detail::PlayMinor {
+            card_id: "D002".into(),
+        },
+    };
+    let mut web = session_for(&board);
+    web.play(&json!(&action)).unwrap();
+    let view = web.view();
+    let offer_id = &view["decision"]["decision_id"];
+    assert_eq!(view["decision"]["type"], "dwelling_plan_renovation");
+    assert_eq!(view["decision"]["frame_payment"]["combined"]["wood"], 2);
+    assert!(web
+        .resolve_decision(
+            &json!({"decision_id":offer_id,"confirmed":false,"with_frame":true,"with_wood":true})
+        )
+        .is_err());
+    assert_eq!(web.view()["decision"], view["decision"]);
+    web.resolve_decision(
+        &json!({"decision_id":offer_id,"confirmed":true,"with_frame":true,"with_wood":true}),
+    )
+    .unwrap();
+    let replay = Game::load_json(&web.export_save().unwrap()["game"].to_string()).unwrap();
+    assert_eq!(replay.public.players[0].house, House::Clay);
+    assert!(replay.cards.hands
+        [agricola_re_ai::post_play_destination::left_neighbor_seat(0, 4).unwrap()]
+    .iter()
+    .any(|id| id == "D002"));
+    let Transition::Paused(offer) = dwelling.apply_with_decisions(action).unwrap() else {
+        panic!("Dwelling Plan must offer a payable Frame Builder renovation")
+    };
+    assert!(matches!(
+        offer.kind,
+        PendingKind::RenovationPayment {
+            ordinary: false,
+            ..
+        }
+    ));
+    let saved = dwelling.save_json().unwrap();
+    for accepted in [false, true] {
+        let mut branch = Game::load_json(&saved).unwrap();
+        let initial_wood = branch.public.players[0].supply.wood;
+        let resolution = if accepted {
+            PendingResolution::RenovateWithFrame { replace_reed: true }
+        } else {
+            PendingResolution::Renovate { confirmed: false }
+        };
+        branch.resolve_pending_and_resume(resolution).unwrap();
+        assert_eq!(
+            branch.public.players[0].house,
+            if accepted { House::Clay } else { House::Wood }
+        );
+        assert_eq!(
+            branch.public.players[0].supply.wood,
+            initial_wood - 2 * u32::from(accepted)
+        );
+        let receiver = (0..4)
+            .find(|&seat| branch.cards.hands[seat].iter().any(|id| id == "D002"))
+            .unwrap();
+        assert_eq!(
+            receiver,
+            agricola_re_ai::post_play_destination::left_neighbor_seat(0, 4).unwrap()
+        );
+        let saved = branch.save_json().unwrap();
+        assert_eq!(Game::load_json(&saved).unwrap().save_json().unwrap(), saved);
+    }
+
+    let mut artist = board;
+    let renovation = SimpleDetails
+        .produce(&artist.observation(0).unwrap(), Space::HouseRedevelopment)
+        .unwrap();
+    artist.apply(renovation).unwrap();
+    next_owner(&mut artist);
+    step(&mut artist, Space::ClayPit, Detail::None);
+    next_owner(&mut artist);
+    let excess = artist.public.players[0].supply.clay - 3;
+    if excess > 0 {
+        artist
+            .apply_free(
+                0,
+                FreeAction::DiscardGood {
+                    good: Good::Clay,
+                    quantity: excess,
+                },
+            )
+            .unwrap();
+    }
+    let traveling = Action {
+        space: Space::TravelingPlayers,
+        detail: Detail::None,
+    };
+    let mut web = session_for(&artist);
+    web.play(&json!(&traveling)).unwrap();
+    let view = web.view();
+    let offer_id = &view["decision"]["decision_id"];
+    assert_eq!(view["decision"]["type"], "build_rooms");
+    assert_eq!(view["decision"]["frame_payment"]["combined"]["wood"], 2);
+    let Transition::Paused(offer) = artist.apply_with_decisions(traveling).unwrap() else {
+        panic!("House Artist must offer a payable Frame Builder room")
+    };
+    let PendingKind::BuildRooms {
+        valid_sites,
+        default_sites,
+        ..
+    } = offer.kind
+    else {
+        panic!("incorrect A149 offer")
+    };
+    assert!(default_sites.is_empty());
+    let site = valid_sites[0];
+    assert!(web.resolve_decision(&json!({"decision_id":offer_id,"sites":[site],"frame_sites":[site,site],"wood_sites":[site]})).is_err());
+    assert_eq!(web.view()["decision"], view["decision"]);
+    web.resolve_decision(
+        &json!({"decision_id":offer_id,"sites":[site],"frame_sites":[site],"wood_sites":[site]}),
+    )
+    .unwrap();
+    let replay = Game::load_json(&web.export_save().unwrap()["game"].to_string()).unwrap();
+    assert_eq!(replay.public.players[0].rooms(), 3);
+    assert!(replay
+        .log
+        .events
+        .iter()
+        .any(|event| event.payload["PendingResolution"]
+            .get("room_construction")
+            .is_some()));
+    let saved = artist.save_json().unwrap();
+    let wood_before = artist.public.players[0].supply.wood;
+    for accepted in [false, true] {
+        let mut branch = Game::load_json(&saved).unwrap();
+        let resolution = if accepted {
+            PendingResolution::BuildRoomsWithFrame {
+                sites: vec![site],
+                frame_sites: vec![site],
+                wood_sites: vec![site],
+            }
+        } else {
+            PendingResolution::BuildRooms { sites: vec![] }
+        };
+        branch.resolve_pending_and_resume(resolution).unwrap();
+        assert_eq!(branch.public.players[0].rooms(), 2 + usize::from(accepted));
+        assert_eq!(
+            branch.public.players[0].supply.wood,
+            wood_before - 2 * u32::from(accepted)
+        );
+        assert_eq!(
+            branch.log.events.last().unwrap().payload["PendingResolution"]
+                .get("room_construction")
+                .is_some(),
+            accepted
+        );
+        let saved = branch.save_json().unwrap();
+        assert_eq!(Game::load_json(&saved).unwrap().save_json().unwrap(), saved);
     }
 }

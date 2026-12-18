@@ -6418,12 +6418,14 @@ impl Game {
             }
             (
                 PendingKind::BuildRooms {
+                    source_card,
                     valid_sites,
                     reed_discount_per_room,
                     ..
                 },
                 choice @ (PendingResolution::BuildRooms { sites }
-                | PendingResolution::BuildRoomsWithWood { sites, .. }),
+                | PendingResolution::BuildRoomsWithWood { sites, .. }
+                | PendingResolution::BuildRoomsWithFrame { sites, .. }),
             ) => {
                 let wood_sites = match choice {
                     PendingResolution::BuildRoomsWithWood { wood_sites, .. } => {
@@ -6433,7 +6435,31 @@ impl Game {
                     _ => &[][..],
                 };
                 let mut projected = self.public.players[pending.player].clone();
-                if sites.len() >= 2 && projected.played_cards.iter().any(|id| id == "A014") {
+                if let PendingResolution::BuildRoomsWithFrame {
+                    frame_sites,
+                    wood_sites,
+                    ..
+                } = choice
+                {
+                    if source_card != "A149" || !sites.iter().all(|site| valid_sites.contains(site))
+                    {
+                        return Err("Frame Builder payment requires offered A149 room sites".into());
+                    }
+                    crate::engine::check_wood_sites(sites, frame_sites)?;
+                    if !wood_sites.is_empty() {
+                        crate::engine::check_wood_sites(sites, wood_sites)?;
+                    }
+                    crate::engine::build_room_bundle_with_frame(
+                        &mut projected,
+                        sites,
+                        wood_sites,
+                        *reed_discount_per_room,
+                        Some(&self.card_set),
+                        Some(self.public.round),
+                        false,
+                        frame_sites,
+                    )?;
+                } else if sites.len() >= 2 && projected.played_cards.iter().any(|id| id == "A014") {
                     if !sites.iter().all(|site| valid_sites.contains(site)) {
                         return Err("chosen room site was not offered by the A149 action".into());
                     }
@@ -6536,7 +6562,9 @@ impl Game {
                     target_house,
                     ..
                 },
-                choice @ (PendingResolution::Renovate { .. } | PendingResolution::RenovateWithWood),
+                choice @ (PendingResolution::Renovate { .. }
+                | PendingResolution::RenovateWithWood
+                | PendingResolution::RenovateWithFrame { .. }),
             ) => {
                 if source_card == "D002"
                     && self
@@ -6549,6 +6577,9 @@ impl Game {
                         pending.player,
                         choice,
                     );
+                }
+                if matches!(choice, PendingResolution::RenovateWithFrame { .. }) {
+                    return Err("Frame Builder renovation requires a Dwelling Plan offer".into());
                 }
                 crate::engine::settle_renovation_decision(
                     &mut self.public.players[pending.player],

@@ -229,7 +229,12 @@ pub(crate) fn renovation_offer(
 ) -> Option<crate::pending::PendingKind> {
     use crate::pending::PendingKind;
     let ordinary = can_renovate_with_cost(p, cost, target_house);
-    if renovation_payment(p, cost, target_house, Some(set)).is_some() {
+    if renovation_payment(p, cost, target_house, Some(set)).is_some()
+        || (source == "D002"
+            && [None, Some(set)].into_iter().any(|choice| {
+                renovation_payment_with_frame(p, cost, target_house, choice, true).is_some()
+            }))
+    {
         Some(PendingKind::RenovationPayment {
             source_card: source.into(),
             cost,
@@ -572,12 +577,12 @@ pub(crate) struct ConstructionQuote {
     ordinary: bool,
 }
 
-#[derive(serde::Serialize)]
+#[derive(Clone, serde::Serialize)]
 pub(crate) struct FramePaymentQuote {
     material: Good,
     ordinary: bool,
-    frame: Option<ConstructionQuote>,
-    combined: Option<ConstructionQuote>,
+    pub(crate) frame: Option<ConstructionQuote>,
+    pub(crate) combined: Option<ConstructionQuote>,
 }
 
 pub(crate) fn frame_payment_quote(
@@ -585,6 +590,16 @@ pub(crate) fn frame_payment_quote(
     set: &crate::cards::CardSet,
     round: u8,
     renovation: bool,
+) -> Option<FramePaymentQuote> {
+    frame_payment_quote_with_discount(p, set, round, renovation, 0)
+}
+
+pub(crate) fn frame_payment_quote_with_discount(
+    p: &Player,
+    set: &crate::cards::CardSet,
+    round: u8,
+    renovation: bool,
+    reed_discount: u32,
 ) -> Option<FramePaymentQuote> {
     if !p.played_cards.iter().any(|id| id == "A123") {
         return None;
@@ -616,7 +631,11 @@ pub(crate) fn frame_payment_quote(
             payer,
             material,
             due,
-            crate::persistent_effects::effective_room_reed_cost_for_round(p, 0, Some(round)),
+            crate::persistent_effects::effective_room_reed_cost_for_round(
+                p,
+                reed_discount,
+                Some(round),
+            ),
             crate::field_sow_occ_ops::FlexibleCostScope::RoomBuilding,
             selected,
         )
@@ -794,6 +813,30 @@ pub(crate) fn free_stable_site_candidates(
         .collect()
 }
 
+pub(crate) fn can_frame_room_grant(
+    p: &Player,
+    set: &crate::cards::CardSet,
+    discount: u32,
+    round: u8,
+) -> bool {
+    let Some(site) = room_build_candidates(p).first().copied() else {
+        return false;
+    };
+    [vec![], vec![site]].into_iter().any(|wood_sites| {
+        build_room_bundle_with_frame(
+            &mut p.clone(),
+            &[site],
+            &wood_sites,
+            discount,
+            Some(set),
+            Some(round),
+            false,
+            &[site],
+        )
+        .is_ok()
+    })
+}
+
 pub(crate) fn preferred_frame_tender(
     p: &Player,
     set: &crate::cards::CardSet,
@@ -951,6 +994,9 @@ pub(crate) fn settle_renovation_decision(
         }
         PendingResolution::RenovateWithWood => {
             renovate_with_payment(p, cost, target_house, Some(set))
+        }
+        PendingResolution::RenovateWithFrame { replace_reed } => {
+            renovate_with_frame_payment(p, cost, target_house, replace_reed.then_some(set), true)
         }
         _ => Err("not a renovation decision".into()),
     }
