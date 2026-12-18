@@ -486,6 +486,17 @@ pub(super) fn effect_condition_holds(
             trigger.site == EventKind::AfterHarvestComplete
                 && crate::model::HARVEST_ROUNDS.contains(&round)
         }
+        // E099 無関心な親 (Uncaring Parents): bonus points at the end of each
+        // harvest while the owner lives in the `house` material (printed:
+        // stone). Same harvest-tail gating as A145/C066 — only the
+        // AfterHarvestComplete site during actual harvest rounds
+        // (4, 7, 9, 11, 13, 14), never the field-phase EventKind::Harvest
+        // scan (early firing was PR #385 review finding (a)).
+        CardEffect::AfterHarvestGainPointsIfHouse { house, .. } => {
+            trigger.site == EventKind::AfterHarvestComplete
+                && crate::model::HARVEST_ROUNDS.contains(&round)
+                && player.house == *house
+        }
         CardEffect::AfterHarvestChooseGainIfAtLeast { .. } => {
             trigger.site == EventKind::AfterHarvestComplete
                 && crate::model::HARVEST_ROUNDS.contains(&round)
@@ -669,6 +680,14 @@ pub(super) fn effect_condition_holds(
         // the handler judges the threshold (the A052/A140 pattern).
         CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction { space, .. } => {
             trigger.event_kind == EventKind::WorkerPlaced && trigger.space == Some(*space)
+        }
+        // A115 森林官: after a wood accumulation space (Forest/Copse/Grove).
+        // Sow legality (empty plowed field + crop in supply) needs farm and
+        // supply state, so the handler judges it; the scan only gates the
+        // site and space (the A023/A024 pattern).
+        CardEffect::AfterWorkerSpaceSowOneField { spaces, .. } => {
+            trigger.event_kind == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| spaces.contains(&s))
         }
         // A066 餌皿: 市場使用後に同種の家畜を既に保有していれば grain 1
         CardEffect::AfterWorkerGainIfOwnsAnimal { space, .. } => {
@@ -1135,6 +1154,9 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterOccupationPlayOrderReward { .. } => false,
         CardEffect::OnPlayGainBySpace { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::HarvestStartBuyAnimalPerPasture { .. } => false,
+        // E138: the species choice is queued by the engine's post-work
+        // AfterCardPlay scan, never by the generic event scan.
+        CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => false,
         CardEffect::AfterClaySpacePlaceClayToPlow
         | CardEffect::AfterReedBankExchangeReedForVegetable
         | CardEffect::BeforeFinalHarvestCollectAllBoardGoods
