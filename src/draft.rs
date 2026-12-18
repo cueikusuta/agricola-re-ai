@@ -10,14 +10,13 @@
 //! caller-supplied [`DraftPool`]. Card implementation and eligibility live in
 //! the card subsystem (#115/#139); this module must not import them.
 //!
-//! ## Unconfirmed rules stay configurable
+//! ## Project defaults and custom conventions
 //!
-//! The 2016 Lookout rulebook documents the normal 7 + 7 deal only. The pass
-//! direction, phase order, and simultaneous-vs-sequential timing of draft
-//! variants are tournament conventions, not confirmed official rules
-//! (`docs/draft-protocol-m11.md`). They are therefore *required* parameters on
-//! [`DraftRuleset`] with no silent default. Callers that have not decided a
-//! convention must not start a draft.
+//! The 2016 Lookout rulebook documents the normal 7 + 7 deal only; variant
+//! conventions are project decisions rather than official rules. The canonical
+//! project defaults are available from [`DraftRuleset::project_default`], while
+//! [`DraftRuleset::explicit`] remains available for deliberately customized
+//! conventions.
 
 mod checkpoint;
 pub use checkpoint::{restore_draft_checkpoint, save_draft_checkpoint};
@@ -31,9 +30,12 @@ use std::collections::{BTreeMap, BTreeSet};
 /// Version of the on-disk/server draft schema.
 pub const DRAFT_SCHEMA_VERSION: u32 = 2;
 
-/// Canonical ruleset identifier for the official 4-player 10-7 draft rules
-/// confirmed in Issue #155 / `docs/rule-decisions.md` (2026-12-04).
-pub const OFFICIAL_4P_10_7_RULESET_ID: &str = "issue-155-4p-10-7-v1";
+/// Canonical project ruleset identifier for clockwise 10-7 drafts.
+pub const DRAFT_10_7_CLOCKWISE_RULESET_ID: &str = "draft-10-7-clockwise";
+/// Historical ruleset identifier retained for reading existing saves.
+pub const LEGACY_OFFICIAL_4P_10_7_RULESET_ID: &str = "issue-155-4p-10-7-v1";
+/// Backwards-compatible constant name, now referring to the canonical ID.
+pub const OFFICIAL_4P_10_7_RULESET_ID: &str = DRAFT_10_7_CLOCKWISE_RULESET_ID;
 
 /// A card is either an occupation or a minor improvement for draft purposes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -174,17 +176,22 @@ impl DraftRuleset {
         Ok(())
     }
 
-    /// Official 4-player 10-7 draft convention confirmed in Issue #155 /
-    /// `docs/rule-decisions.md` (2026-12-04): clockwise passing
-    /// (`1P -> 2P -> 3P -> 4P -> 1P`) for both kinds, occupations-first order
-    /// when used in sequential modes.
-    pub fn official_4p_10_7() -> Self {
+    /// Project default for clockwise 10-7 drafts: both kinds pass clockwise,
+    /// and occupations precede minors in sequential modes (including 7-7).
+    /// Newly-created drafts use the canonical ID; the former ID remains valid
+    /// when deserializing existing saves.
+    pub fn project_default() -> Self {
         Self::explicit(
-            OFFICIAL_4P_10_7_RULESET_ID,
+            DRAFT_10_7_CLOCKWISE_RULESET_ID,
             Direction::Right,
             Direction::Right,
             true,
         )
+    }
+
+    /// Backwards-compatible name for the former 4-player-specific factory.
+    pub fn official_4p_10_7() -> Self {
+        Self::project_default()
     }
 
     pub fn direction(&self, kind: CardKind) -> Direction {
@@ -787,8 +794,10 @@ impl DraftState {
         self.commit_round_pick(viewer, token, DraftCommit { occupation, minor }, None)
     }
 
-    /// The host detects lateness; the engine derives both replacement cards
-    /// from the seat's own offer, never from the late or another seat's pick.
+    /// The host detects lateness; the engine derives replacement cards only
+    /// from the seat's own offer. The canonical project ruleset chooses a
+    /// seeded-random legal pick; historical/custom rulesets retain the previous
+    /// lexicographically-first fallback for replay compatibility.
     pub fn commit_timeout_pick(
         &mut self,
         viewer: usize,
@@ -796,9 +805,23 @@ impl DraftState {
     ) -> Result<DraftCommit, String> {
         let limit_ms = self.ruleset.decision_time_limit_ms.ok_or("untimed draft")?;
         let obs = self.observe(viewer, token)?;
-        let pick = DraftCommit {
-            occupation: obs.offered_occupation.into_iter().min(),
-            minor: obs.offered_minor.into_iter().min(),
+        let pick = if self.ruleset.id == DRAFT_10_7_CLOCKWISE_RULESET_ID {
+            let mut rng = ChaCha8Rng::seed_from_u64(
+                self.seed
+                    ^ self.event_index.rotate_left(17)
+                    ^ (viewer as u64).rotate_left(37)
+                    ^ u64::from(self.round)
+                    ^ 0x5449_4d45_4f55_5450,
+            );
+            DraftCommit {
+                occupation: obs.offered_occupation.choose(&mut rng).cloned(),
+                minor: obs.offered_minor.choose(&mut rng).cloned(),
+            }
+        } else {
+            DraftCommit {
+                occupation: obs.offered_occupation.into_iter().min(),
+                minor: obs.offered_minor.into_iter().min(),
+            }
         };
         let timeout = DraftTimeout {
             seat: viewer,
@@ -1458,7 +1481,7 @@ mod tests {
     #[test]
     fn official_4p_10_7_ruleset_matches_issue_155() {
         let ruleset = DraftRuleset::official_4p_10_7();
-        assert_eq!(ruleset.id, OFFICIAL_4P_10_7_RULESET_ID);
+        assert_eq!(ruleset.id, DRAFT_10_7_CLOCKWISE_RULESET_ID);
         assert_eq!(ruleset.direction_occupation, Direction::Right);
         assert_eq!(ruleset.direction_minor, Direction::Right);
         assert!(ruleset.occupation_phase_first);
@@ -1475,6 +1498,90 @@ mod tests {
         complete_with_cpu(&mut state);
         assert!(state.is_complete());
         assert_eq!(state.discarded.len(), 24);
+
+        // Existing serialized saves keep their historical ID and remain readable.
+        let legacy = DraftRuleset::explicit(
+            LEGACY_OFFICIAL_4P_10_7_RULESET_ID,
+            Direction::Right,
+            Direction::Right,
+            true,
+        );
+        let legacy_json = serde_json::to_string(&legacy).unwrap();
+        let restored: DraftRuleset = serde_json::from_str(&legacy_json).unwrap();
+        assert_eq!(restored.id, LEGACY_OFFICIAL_4P_10_7_RULESET_ID);
+        DraftSetup {
+            mode: DraftMode::Draft10_7Simultaneous,
+            ruleset: restored,
+            pool: test_pool(40),
+            player_count: 4,
+            seed: 155,
+            deck_version: "legacy-id-test".into(),
+        }
+        .start()
+        .unwrap();
+    }
+
+    #[test]
+    fn default_7_7_is_occupations_then_minors_for_2p_3p_and_4p() {
+        for player_count in [2usize, 3, 4] {
+            let setup = DraftSetup {
+                mode: DraftMode::Draft77,
+                ruleset: DraftRuleset::official_4p_10_7(),
+                pool: test_pool(7 * player_count),
+                player_count,
+                seed: 77 + player_count as u64,
+                deck_version: "default-7-7-test".into(),
+            };
+            let state = setup.start().unwrap();
+            assert_eq!(state.active_kind, Some(CardKind::Occupation));
+        }
+    }
+
+    #[test]
+    fn canonical_timeout_pick_is_seeded_random_legal_and_replayable() {
+        let make_setup = |seed| {
+            let mut ruleset = DraftRuleset::official_4p_10_7();
+            ruleset.decision_time_limit_ms = Some(1_000);
+            DraftSetup {
+                mode: DraftMode::Draft10_7Simultaneous,
+                ruleset,
+                pool: test_pool(40),
+                player_count: 4,
+                seed,
+                deck_version: "timeout-default-test".into(),
+            }
+        };
+
+        let setup = make_setup(42);
+        let mut first = setup.start().unwrap();
+        let token = first.current_token();
+        let offered = first.observe(0, token).unwrap();
+        let pick = first.commit_timeout_pick(0, token).unwrap();
+        assert!(pick
+            .occupation
+            .as_ref()
+            .is_some_and(|id| offered.offered_occupation.contains(id)));
+        assert!(pick
+            .minor
+            .as_ref()
+            .is_some_and(|id| offered.offered_minor.contains(id)));
+
+        let mut repeated = setup.start().unwrap();
+        assert_eq!(
+            repeated
+                .commit_timeout_pick(0, repeated.current_token())
+                .unwrap(),
+            pick
+        );
+        assert_eq!(replay_draft(&setup, &first.actions).unwrap(), first);
+
+        let mut distinct_picks = BTreeSet::new();
+        for seed in 43..75 {
+            let mut state = make_setup(seed).start().unwrap();
+            let pick = state.commit_timeout_pick(0, state.current_token()).unwrap();
+            distinct_picks.insert((pick.occupation.unwrap(), pick.minor.unwrap()));
+        }
+        assert!(distinct_picks.len() > 1);
     }
 
     #[test]
