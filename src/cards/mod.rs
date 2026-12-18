@@ -2146,7 +2146,7 @@ pub enum CardEffect {
         good: Good,
         tiers: Vec<(u8, u32)>,
     },
-    /// A077: resolve the owner’s immediate Pig Market gain before actor choices can pause.
+    /// A077: resolve the owner's immediate Pig Market gain before actor choices can pause.
     AfterAnyWorkerPigMarketGain {
         good: Good,
         amount: u32,
@@ -2219,6 +2219,15 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// B025 パン焼き棒 (Bread Paddle): each time the owner plays an occupation
+    /// AFTER this card, grant an additional Bake Bread action. Fired from the
+    /// play dispatcher's dedicated after-occupation scan. The grant is
+    /// exercised immediately (deterministically: bake 1 grain at the engine's
+    /// canonical oven rates) when the owner has a baking improvement and grain
+    /// in stock; otherwise the grant cannot be used and is skipped. Appended
+    /// at the enum tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical.
+    AfterOccupationGrantBakeBread,
     /// C082 General Store: after using `space`, optionally pay `give_amount`
     /// of `give` to gain every `(good, amount)` in `gains`.
     AfterWorkerOptionalMultiExchange {
@@ -2847,6 +2856,7 @@ impl CardEffect {
                 "after_occupation_gain_per_food_cost"
             }
             CardEffect::AfterOccupationGain { .. } => "after_occupation_gain",
+            CardEffect::AfterOccupationGrantBakeBread => "after_occupation_grant_bake_bread",
             CardEffect::AfterOccupationBuildStableAtCounts { .. } => {
                 "after_occupation_build_stable_at_counts"
             }
@@ -4439,6 +4449,9 @@ impl CardSet {
                         | CardEffect::AfterOtherPlayerRenovationGain { amount, .. }
                         | CardEffect::OnPlayGainEachOtherPlayer { amount, .. } => *amount,
                         CardEffect::OnPlayGainAmountEqualRound { .. } => 1,
+                        // B025 grants an action, not goods; the resource-amount
+                        // sanity check reports the neutral unit.
+                        CardEffect::AfterOccupationGrantBakeBread => 1,
                         CardEffect::AfterWorkerSpacePlowFields { amount, .. } => *amount,
                         CardEffect::AfterWorkerSpaceFamilyGrowth { food_amount, .. } => {
                             *food_amount

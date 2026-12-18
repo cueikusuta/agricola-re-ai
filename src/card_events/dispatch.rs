@@ -950,6 +950,41 @@ pub fn dispatch_play_with_accumulations_and_space(
                             .ok_or("resource overflow")?;
                         p.supply.set(*good, next);
                     }
+                    // B025 パン焼き棒 (Bread Paddle): grant an additional Bake
+                    // Bread action whenever the owner plays an occupation after
+                    // this card. dispatch_play cannot represent a play-time
+                    // pause, so the granted action is exercised immediately and
+                    // deterministically: bake 1 grain at the engine's canonical
+                    // oven rates when the owner has a baking improvement and
+                    // grain in stock; otherwise the grant cannot be used and is
+                    // skipped (the A024 BakeBread-pending guards, reused as
+                    // fire conditions here). A 1-grain bake is the conservative
+                    // reading of the granted action: bake_bread_max's all-grain
+                    // conversion could consume stock the owner needs for sowing.
+                    if let CardEffect::AfterOccupationGrantBakeBread = effect {
+                        let has_baking = ctx.player.improvements.iter().any(|imp| {
+                            matches!(
+                                imp,
+                                crate::model::Improvement::Fireplace2
+                                    | crate::model::Improvement::Fireplace3
+                                    | crate::model::Improvement::Hearth4
+                                    | crate::model::Improvement::Hearth5
+                                    | crate::model::Improvement::ClayOven
+                                    | crate::model::Improvement::StoneOven
+                            )
+                        });
+                        if !has_baking || ctx.player.supply.grain == 0 {
+                            continue;
+                        }
+                        consume_budget(ctx.event_budget)?;
+                        let limit = ctx
+                            .card_use_limits
+                            .get(id.as_str())
+                            .copied()
+                            .unwrap_or(u32::MAX);
+                        check_card_use(ctx.card_uses, id, trigger.event_kind, limit)?;
+                        crate::engine::bake_bread(ctx.player, 1)?;
+                    }
                     // B049 天秤: after this occupation's zone move, if the
                     // improvements in front and the occupations are equal
                     // (both counts include the new occupation), gain food.

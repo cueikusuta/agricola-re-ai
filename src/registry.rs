@@ -543,6 +543,10 @@ impl CardRegistryBuilder {
                     EventKind::CardPlayed
                 }
                 crate::cards::CardEffect::AfterOccupationGain { .. } => EventKind::CardPlayed,
+                // B025 fires from dispatch_play's dedicated after-occupation
+                // scan when a later occupation is played, so it is indexed
+                // under the card-play event.
+                crate::cards::CardEffect::AfterOccupationGrantBakeBread => EventKind::CardPlayed,
                 crate::cards::CardEffect::AfterOccupationBuildStableAtCounts { .. } => {
                     EventKind::CardPlayed
                 }
@@ -1185,8 +1189,11 @@ impl CardRegistryBuilder {
                         }
                         // B016 builds a stable instead of granting goods; the
                         // resource-amount sanity check reports the neutral unit.
-                        crate::cards::CardEffect::AfterRenovationBuildStable { .. }
-                        | crate::cards::CardEffect::HarvestStartGainAnimalByFencedStables => 1,
+                        crate::cards::CardEffect::AfterRenovationBuildStable { .. } => 1,
+                        // B025 grants an action, not goods; the resource-amount
+                        // sanity check reports the neutral unit.
+                        crate::cards::CardEffect::AfterOccupationGrantBakeBread => 1,
+                        crate::cards::CardEffect::HarvestStartGainAnimalByFencedStables => 1,
                         crate::cards::CardEffect::BeforeBakeGainPerAccumulationWorker {
                             amount,
                             ..

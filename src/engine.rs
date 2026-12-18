@@ -21,8 +21,8 @@ pub use fencing::{
     general_split_candidate, single_cell_pasture, split_candidate, split_occupied_candidate,
 };
 mod baking;
-pub(crate) use baking::bake_bread_max;
 use baking::*;
+pub(crate) use baking::{bake_bread, bake_bread_max};
 mod animals;
 pub(crate) use animals::cook_value as animal_cooking_food;
 pub use animals::place_animals;
