@@ -1,9 +1,1 @@
-{
-  "stop_reason": "missing_infrastructure",
-  "infra_key": "other_player_stone_construction_triggers",
-  "infra_title": "他プレイヤーの石の建築/改築を拾う CardEffect 語彙とディスパッチ（D163 旅する壁職人）",
-  "infra_body": "D163 旅する壁職人（Journeyman Bricklayer）を既存語彙で正確に表現する語彙が無い。必要なもの: (1) 他プレイヤーが石の家へ改築したとき所有者が石を得る CardEffect（例: AfterOtherPlayerRenovationToHouseGain { house, good, amount }）— 既存 AfterOtherPlayerRenovationGain は改築先の材質を問わず発火するためレンガ改築でも誤発火し、D163 の「石の家へ」条件を表現できない。(2) 他プレイヤーが石の部屋を建てたとき部屋ごとに石を得る CardEffect（例: AfterOtherPlayerRoomBuildGain { house, good, amount }、部屋単位の発火）— 既存 AfterRoomBuildGain は自分側スコープで、他プレイヤーの部屋建設を拾えない。(3) 上記2種を既存の他プレイヤー建築スキャン（dispatch_other_player_renovation 系）へ配線し、registry/policy/resolve/conditions/effect_phase/validate の網羅アームを追加すること。C158 森林活動家は main（PR #1820）取り込み済みで本件の範囲外。実装本体は atelier/pr-1842 (= origin/atelier/issue-1812, HEAD b9590f36f) にコミット済みで CI パス確認済み（reviewer 指摘: 'D163 spec/tests/implementation are correct and CI passes on exact HEAD'）だが、レーンB（カード実装専任）はエンジン本体・新 CardEffect バリアント追加を禁止されており（docs/agents/card-worker.md §2-3、AGENTS.md 第3項）、本カードの触る範囲（該当カードの実装とテスト）を超える。語彙追加は別PR（難易度3級のエンジン/語彙タスク）として切り出し、そのPRで本ブランチのエンジン差分を引き取る想定。",
-  "existing_infra_card": "",
-  "related_cards": ["#1812"],
-  "summary": "D163 は main 未実装で、既存 CardEffect 語彙では『他プレイヤーの石改築/石部屋建設（部屋ごと）』を正確に表現できず、新バリアント追加が必要。レーンBスコープ外のため PR #1842 をレーンB準拠のまま完成させられない。reviewer（request_changes）も新語彙は別PR必須と指摘。PRタイトルは C158 言及を除去済み。"
-}
+{"stop_reason": "ops_issue", "recommended_action": "complete_self", "canonical_card": "", "duplicate_prs": [{"repo": "cueikusuta/agricola-re-ai", "number": 1960}], "summary": "PR #1960 (branch atelier/pr-1960) has no unique A122 implementation left to rebuild: its three-dot diff vs origin/main contains only a .atelier-decision.md marker. A122 鍋パン作り is already implemented and tested on origin/main (PR #1959, merge 6af4c35fe; tests/a122_pan_baker.rs; spec/ledger marked tested; later verified in #2096). PR #1960 remains OPEN and should not be merged/closed by the worker. Rebuild branch atelier/rebuild-pr-1960 was fast-forwarded to current origin/main (de057f85f); tree is clean and no unique change exists to commit or push."}

@@ -621,6 +621,11 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterWorkerScheduleFood { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
+        CardEffect::HarvestBreedingOptionalBuy { .. } => false,
+        CardEffect::AfterWorkerOptionalBuyBuildingResource { spaces, .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|sp| spaces.contains(&sp))
+        }
         CardEffect::AfterWorkerOptionalBuySpecificAnimal { space, animal, food_cost } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
                 && !worker::fixed_animal_purchase_options(player, *animal, *food_cost, ctx.card_set).is_empty()

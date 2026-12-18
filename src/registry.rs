@@ -644,6 +644,12 @@ impl CardRegistryBuilder {
                     EventKind::WorkerPlaced
                 }
                 crate::cards::CardEffect::AfterWorkerScheduleFood { .. } => EventKind::WorkerPlaced,
+                crate::cards::CardEffect::HarvestBreedingOptionalBuy { .. } => {
+                    EventKind::CardPlayed
+                }
+                crate::cards::CardEffect::AfterWorkerOptionalBuyBuildingResource { .. } => {
+                    EventKind::WorkerPlaced
+                }
                 crate::cards::CardEffect::AfterWorkerOptionalBuySpecificAnimal { .. }
                 | crate::cards::CardEffect::AfterWorkerOptionalBuyAnimalFromTable { .. } => {
                     EventKind::WorkerPlaced
@@ -1002,6 +1008,12 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::AfterImprovementGainAnimalIfMajor { amount, .. }
                         | crate::cards::CardEffect::AfterBakeBreadGainIfAnimal { amount, .. } => *amount,
                         crate::cards::CardEffect::OnPlayGainChoice { .. } => 1,
+                        crate::cards::CardEffect::HarvestBreedingOptionalBuy {
+                            gain_amount, ..
+                        } => *gain_amount,
+                        crate::cards::CardEffect::AfterWorkerOptionalBuyBuildingResource {
+                            ..
+                        } => 1,
                         crate::cards::CardEffect::AfterWorkerOptionalBuySpecificAnimal { food_cost, .. } => *food_cost,
                         // B139 森林科学者: the per-round gain is the larger of
                         // the two printed tiers (rounds 1-4 vs round 5+).
