@@ -2500,6 +2500,16 @@ pub enum CardEffect {
     CardStackLoad {
         tokens: Vec<CardStackToken>,
     },
+    /// D145 屋根点検者 (Roof Examiner): on play, gain `good` at the highest
+    /// `(min_major_improvements, amount)` tier reached by the owner's major
+    /// improvements in play (printed: reed 2/3/4/5 for 1/2/3/4+ majors; 0
+    /// majors grants nothing and 5+ stays at the 4+ tier). Appended at the
+    /// enum tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical.
+    OnPlayGainByMajorImprovementsThresholds {
+        good: Good,
+        tiers: Vec<(u32, u32)>,
+    },
 }
 /// Atomic play-cost item in [`PlayCostExpr`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -3209,6 +3219,9 @@ impl CardEffect {
             CardEffect::FreePlayRoundOneLaborStart => "free_play_round_one_labor_start",
             CardEffect::AfterWorkerBonusPoints { .. } => "after_worker_bonus_points",
             CardEffect::OpenAirFarmer => "open_air_farmer",
+            CardEffect::OnPlayGainByMajorImprovementsThresholds { .. } => {
+                "on_play_gain_by_major_improvements_thresholds"
+            }
             CardEffect::OnPlayGainIfRound { .. } => "on_play_gain_if_round",
             CardEffect::OnPlayGainIfPlayerCount { .. } => "on_play_gain_if_player_count",
             CardEffect::AfterAnyWoodRoomBuildGain { .. } => "after_any_wood_room_build_gain",
@@ -4538,6 +4551,7 @@ impl CardSet {
                         | CardEffect::FreePlayRoundOneLaborStart
                         | CardEffect::AfterWorkerBonusPoints { .. }
                         | CardEffect::OpenAirFarmer
+                        | CardEffect::OnPlayGainByMajorImprovementsThresholds { .. }
                         | CardEffect::AfterWorkerScheduleFood { .. }
                         | CardEffect::HarvestBreedingOptionalBuy { .. }
                         | CardEffect::AfterWorkerOptionalBuyBuildingResource { .. }
