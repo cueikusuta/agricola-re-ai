@@ -1581,13 +1581,29 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A147 家畜追い (Animal Dealer): occupation, no play cost, 0 printed
+        // points. Every time the owner uses one of the animal-market
+        // accumulation spaces (Sheep/Pig/Cattle Market) they may pay 1 food to
+        // take one more animal of that market's species (ledger card_text;
+        // spec data/bga-card-specs/A147.json `spend_resource` food 1 then
+        // `gain_resource` 1 same-species animal, optional, every use). The
+        // 2016 Consul Dirigens eligibility rule marks A147 as 3/4 players only
+        // (spec eligibility "2": "no"), so the leading MinimumPlayers(3)
+        // prerequisite guards the market effect: the player-count projection
+        // drops the card at two players instead of keeping a dead definition
+        // (same shape as A137).
         CardDefinition {
             use_limit: None,
             id: "A147".to_owned(),
             kind: CardKind::Occupation,
             cost: vec![],
             points: 0,
-            effects: vec![CardEffect::AfterAnimalMarketOptionalBuySameAnimal { food_cost: 1 }],
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::AfterAnimalMarketOptionalBuySameAnimal { food_cost: 1 },
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         CardDefinition {
@@ -4024,114 +4040,6 @@ mod verified_band_a_tests {
     }
 
     #[test]
-    fn a147_animal_dealer_buys_extra_same_animal_after_market() {
-        use crate::engine::{Action, AnimalPlan, Detail};
-        use crate::model::{Config, Game, RoundCard};
-        use crate::pending::PendingResolution;
-
-        let mut set = verified_basic_card_set(2).unwrap();
-        let a147 = verified_band_a_cards()
-            .into_iter()
-            .find(|c| c.id == "A147")
-            .unwrap();
-        let replace_idx = set
-            .definitions
-            .iter()
-            .position(|c| c.kind == CardKind::Occupation)
-            .unwrap();
-        set.definitions[replace_idx] = a147;
-        let minors: Vec<String> = set
-            .definitions
-            .iter()
-            .filter(|c| c.kind == CardKind::MinorImprovement)
-            .map(|c| c.id.clone())
-            .collect();
-        let occs: Vec<String> = set
-            .definitions
-            .iter()
-            .filter(|c| c.kind == CardKind::Occupation)
-            .map(|c| c.id.clone())
-            .collect();
-        let mut p0_occs: Vec<String> = vec!["A147".into()];
-        p0_occs.extend(
-            occs.iter()
-                .filter(|id| id.as_str() != "A147")
-                .take(6)
-                .cloned(),
-        );
-        let p1_occs: Vec<String> = occs
-            .iter()
-            .filter(|id| !p0_occs.contains(id))
-            .take(7)
-            .cloned()
-            .collect();
-        let mut p0_hand = minors[..7].to_vec();
-        p0_hand.extend(p0_occs);
-        let mut p1_hand = minors[7..14].to_vec();
-        p1_hand.extend(p1_occs);
-        let mut game = Game::with_cards_and_hands_with_start_player(
-            Config {
-                players: 2,
-                seed: 147,
-                ..Config::default()
-            },
-            set,
-            vec![p0_hand, p1_hand],
-            0,
-        )
-        .unwrap();
-        game.public.players[0].supply.set(Good::Food, 5);
-        game.public.players[0].farm[2].stable = true;
-        game.apply(Action {
-            space: Space::Lessons,
-            detail: Detail::PlayOccupation {
-                card_id: "A147".into(),
-            },
-        })
-        .expect("playing A147 succeeds");
-        game.apply(Action {
-            space: Space::Forest,
-            detail: Detail::None,
-        })
-        .unwrap();
-        if !game.public.revealed.contains(&RoundCard::SheepMarket) {
-            game.public.revealed.push(RoundCard::SheepMarket);
-        }
-        game.public
-            .animal_accumulations
-            .insert(Space::SheepMarket, 1);
-        let food_before = game.public.players[0].supply.get(Good::Food);
-        game.apply_with_plans(
-            Action {
-                space: Space::SheepMarket,
-                detail: Detail::Animals(AnimalPlan {
-                    animal: Animal::Sheep,
-                    to_pastures: vec![],
-                    to_stables: vec![2],
-                    pet: false,
-                    cook: 0,
-                    discard: 0,
-                    to_cards: vec![],
-                }),
-            },
-            None,
-            None,
-            &crate::harvest::SimpleHarvestDetails,
-        )
-        .expect("SheepMarket triggers A147 optional buy");
-        assert!(game.pending.is_some());
-        game.resolve_pending_and_resume(PendingResolution::Custom {
-            payload: serde_json::json!({ "animal": "sheep" }),
-        })
-        .expect("buying 1 extra sheep for 1 food via A147 succeeds");
-        assert_eq!(
-            game.public.players[0].supply.get(Good::Food),
-            food_before - 1
-        );
-        assert_eq!(game.public.players[0].animal_count(Animal::Sheep), 2);
-    }
-
-    #[test]
     fn a093_bed_maker_offers_family_growth_after_building_room() {
         use crate::engine::{Action, Detail};
         use crate::model::{Config, Game};
@@ -6233,5 +6141,313 @@ mod a091_shifting_cultivator_tests {
             assert_eq!(p.supply.food, 5, "{space:?} must not charge food");
             assert_eq!(p.fields(), 0, "{space:?} must not plow");
         }
+    }
+}
+
+/// A147 家畜追い (Animal Dealer): every time the owner uses the Sheep, Pig or
+/// Cattle Market, they may pay 1 food to get one more animal of that market's
+/// species (data/bga-card-specs/A147.json: `spend_resource` food 1 then
+/// `gain_resource` 1 same-species animal, `optional: true`, `every_use`;
+/// printed text recorded in data/bga-card-base-ledger.csv A147). The card is
+/// printed for 3/4 players only (spec eligibility "2": "no", eligibility_basis
+/// consul_dirigens_rule), so the definition ends with a MinimumPlayers(3)
+/// prerequisite. The two-player fixtures strip that guard to exercise the
+/// effect itself.
+#[cfg(test)]
+mod a147_animal_dealer_tests {
+    use crate::card_events::dispatch_after_worker;
+    use crate::cards::{
+        card_set_for_game, verified_band_a_cards, verified_basic_card_set, CardDefinition,
+        CardEffect, CardKind, CardRequirement, CardSet, CardState,
+    };
+    use crate::engine::{Action, AnimalPlan, Detail};
+    use crate::model::{Animal, Config, Game, Good, Player, RoundCard, Space};
+    use crate::pending::{PendingDecision, PendingResolution};
+    use std::collections::{BTreeMap, BTreeSet};
+
+    /// The printed definition with the player-count guard removed, so the
+    /// built-in two-player fixture can still drive the card's effect.
+    fn a147_effect_only() -> CardDefinition {
+        let mut card = verified_band_a_cards()
+            .into_iter()
+            .find(|c| c.id == "A147")
+            .expect("A147 is defined in band A");
+        card.effects.retain(|effect| {
+            !matches!(
+                effect,
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3)
+                }
+            )
+        });
+        card
+    }
+
+    #[test]
+    fn a147_is_printed_for_three_or_four_players_only() {
+        let card = verified_band_a_cards()
+            .into_iter()
+            .find(|c| c.id == "A147")
+            .expect("A147 is defined in band A");
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty(), "A147 has no play cost");
+        assert_eq!(card.points, 0, "A147 has no printed points");
+        assert_eq!(
+            card.effects,
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::AfterAnimalMarketOptionalBuySameAnimal { food_cost: 1 },
+            ],
+            "A147 is the 3-player eligibility guard plus the market buy effect"
+        );
+        // The guard covers the card's only effect: a two-player projection
+        // drops the card instead of keeping a dead definition.
+        let set = CardSet {
+            definitions: vec![card],
+        };
+        assert!(set.projected_for_players(2).is_err());
+        assert!(set.projected_for_players(3).is_ok());
+        // The unified pool never deals it at two players.
+        let registry = crate::registry::build_default_registry().unwrap();
+        let id = registry.card_id("A147").unwrap();
+        for players in 2..=4 {
+            let pool = crate::registry::CardPool::new(&registry, players);
+            assert_eq!(
+                pool.eligible().contains(&id),
+                players >= 3,
+                "A147 pool presence at {players}p"
+            );
+        }
+        assert!(card_set_for_game(2, true).definition("A147").is_none());
+        assert!(card_set_for_game(3, true).definition("A147").is_some());
+    }
+
+    /// Drive the after-worker dispatcher for one animal-market use and return
+    /// the offered decision without resolving it.
+    fn a147_offer(food: u32, space: Space) -> Option<PendingDecision> {
+        let set = CardSet {
+            definitions: vec![a147_effect_only()],
+        };
+        let mut cards = CardState::default();
+        let mut players = vec![Player::new(0, 0), Player::new(1, 0), Player::new(2, 0)];
+        players[0].supply.food = food;
+        players[0].played_cards.push("A147".to_string());
+        let mut improvement_market = vec![];
+        let mut delayed_well = BTreeMap::new();
+        let used_spaces = BTreeSet::new();
+        let mut accumulations = BTreeMap::new();
+        let animal_accumulations = BTreeMap::new();
+        let mut event_budget = 100;
+        let mut card_uses = BTreeMap::new();
+        let mut card_uses_game = BTreeMap::new();
+        let card_use_limits = BTreeMap::new();
+        let mut pending = None;
+        let mut well_mirror = BTreeMap::new();
+        dispatch_after_worker(
+            &set,
+            0,
+            space,
+            None,
+            &mut cards,
+            &mut players,
+            &mut improvement_market,
+            &mut delayed_well,
+            1,
+            0,
+            &used_spaces,
+            &mut accumulations,
+            &animal_accumulations,
+            &mut event_budget,
+            &mut card_uses,
+            &mut card_uses_game,
+            &card_use_limits,
+            &mut pending,
+            true,
+            &mut well_mirror,
+        )
+        .expect("after-worker dispatch succeeds");
+        pending
+    }
+
+    #[test]
+    fn a147_offers_the_market_species_for_one_food_on_each_animal_market() {
+        for (space, species) in [
+            (Space::SheepMarket, "sheep"),
+            (Space::PigMarket, "boar"),
+            (Space::CattleMarket, "cattle"),
+        ] {
+            let offer = a147_offer(1, space).expect("A147 offers the extra animal");
+            let context = &offer.context;
+            assert_eq!(
+                context.get("type").and_then(|v| v.as_str()),
+                Some("optional_buy_animal")
+            );
+            assert_eq!(
+                context.get("card").and_then(|v| v.as_str()),
+                Some("A147"),
+                "{space:?} offer belongs to A147"
+            );
+            assert_eq!(
+                context.get("mode").and_then(|v| v.as_str()),
+                Some("same"),
+                "{space:?} buys the same species as the market"
+            );
+            assert_eq!(
+                context.get("animal").and_then(|v| v.as_str()),
+                Some(species),
+                "{space:?} offers its own species"
+            );
+            assert_eq!(
+                context.get("food_cost").and_then(|v| v.as_u64()),
+                Some(1),
+                "{space:?} costs exactly 1 food"
+            );
+        }
+    }
+
+    #[test]
+    fn a147_never_offers_without_food_or_off_the_animal_markets() {
+        for space in [Space::SheepMarket, Space::PigMarket, Space::CattleMarket] {
+            assert!(
+                a147_offer(0, space).is_none(),
+                "{space:?} must not offer the buy without food"
+            );
+        }
+        for space in [Space::Forest, Space::ClayPit, Space::Lessons] {
+            assert!(
+                a147_offer(1, space).is_none(),
+                "{space:?} is not an animal market"
+            );
+        }
+    }
+
+    /// Two-player game with A147 in hand, the Sheep Market holding one sheep,
+    /// and the optional buy already offered. Returns the paused game plus the
+    /// food count before the decision.
+    fn a147_sheep_market_buy_offer() -> (Game, u32) {
+        let mut set = verified_basic_card_set(2).unwrap();
+        let replace_idx = set
+            .definitions
+            .iter()
+            .position(|c| c.kind == CardKind::Occupation)
+            .unwrap();
+        set.definitions[replace_idx] = a147_effect_only();
+        let minors: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::MinorImprovement)
+            .map(|c| c.id.clone())
+            .collect();
+        let occs: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation)
+            .map(|c| c.id.clone())
+            .collect();
+        let mut p0_occs: Vec<String> = vec!["A147".into()];
+        p0_occs.extend(
+            occs.iter()
+                .filter(|id| id.as_str() != "A147")
+                .take(6)
+                .cloned(),
+        );
+        let p1_occs: Vec<String> = occs
+            .iter()
+            .filter(|id| !p0_occs.contains(id))
+            .take(7)
+            .cloned()
+            .collect();
+        let mut p0_hand = minors[..7].to_vec();
+        p0_hand.extend(p0_occs);
+        let mut p1_hand = minors[7..14].to_vec();
+        p1_hand.extend(p1_occs);
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 147,
+                ..Config::default()
+            },
+            set,
+            vec![p0_hand, p1_hand],
+            0,
+        )
+        .unwrap();
+        game.public.players[0].supply.set(Good::Food, 5);
+        game.public.players[0].farm[2].stable = true;
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "A147".into(),
+            },
+        })
+        .expect("playing A147 succeeds");
+        game.apply(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .unwrap();
+        if !game.public.revealed.contains(&RoundCard::SheepMarket) {
+            game.public.revealed.push(RoundCard::SheepMarket);
+        }
+        game.public
+            .animal_accumulations
+            .insert(Space::SheepMarket, 1);
+        let food_before = game.public.players[0].supply.get(Good::Food);
+        game.apply_with_plans(
+            Action {
+                space: Space::SheepMarket,
+                detail: Detail::Animals(AnimalPlan {
+                    animal: Animal::Sheep,
+                    to_pastures: vec![],
+                    to_stables: vec![2],
+                    pet: false,
+                    cook: 0,
+                    discard: 0,
+                    to_cards: vec![],
+                }),
+            },
+            None,
+            None,
+            &crate::harvest::SimpleHarvestDetails,
+        )
+        .expect("SheepMarket triggers A147 optional buy");
+        assert!(game.pending.is_some());
+        (game, food_before)
+    }
+
+    #[test]
+    fn a147_animal_dealer_buys_extra_same_animal_after_market() {
+        let (mut game, food_before) = a147_sheep_market_buy_offer();
+        game.resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({ "animal": "sheep" }),
+        })
+        .expect("buying 1 extra sheep for 1 food via A147 succeeds");
+        assert_eq!(
+            game.public.players[0].supply.get(Good::Food),
+            food_before - 1
+        );
+        assert_eq!(game.public.players[0].animal_count(Animal::Sheep), 2);
+    }
+
+    #[test]
+    fn a147_animal_dealer_declining_the_extra_animal_pays_nothing() {
+        let (mut game, food_before) = a147_sheep_market_buy_offer();
+        game.resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({ "animal": "none" }),
+        })
+        .expect("declining the A147 extra animal succeeds");
+        assert_eq!(
+            game.public.players[0].supply.get(Good::Food),
+            food_before,
+            "declining the printed \"may\" keeps the food"
+        );
+        assert_eq!(
+            game.public.players[0].animal_count(Animal::Sheep),
+            1,
+            "only the Sheep Market's own sheep is kept"
+        );
+        assert!(game.pending.is_none(), "the decision is closed");
     }
 }
