@@ -1133,6 +1133,17 @@ pub fn dispatch_play_with_accumulations_and_space(
     // This ensures points are added before they might be subtracted for pass-left cards.
     if let Some(card) = card_set.definition(new_card_id) {
         crate::cards::update_card_points_on_play(&mut players[player], card.points)?;
+        // E082 不当利得 (Profiteering): the printed post-Day-Laborer
+        // building-resource exchange is applied by the owner through
+        // `Game::apply_post_space_building_exchanges` (rule, validation and
+        // application live in `card_special_ops.rs`). The play path registers
+        // that rule here so the exchange works exactly from the play onward;
+        // registration is idempotent and never moves the LOG_VERSION=5
+        // state hash.
+        crate::card_special_ops::register_played_card_special_ops(
+            &mut players[player],
+            new_card_id,
+        );
         let converted = building_resources_converted_to_food_by_card(card);
         if !converted.is_empty() {
             trigger_wares_salesman_for_building_resources(players, card_set, &converted, None);
