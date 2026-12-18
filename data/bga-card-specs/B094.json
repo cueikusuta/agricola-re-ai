@@ -39,11 +39,13 @@
   },
   "effects": [
     {
-      "trigger": "on_action_space_use",
+      "trigger": "before_worker_space",
       "conditions": [
         {
           "predicate": "is_action_space",
-          "params": { "space": "fencing" }
+          "params": {
+            "space": "fencing"
+          }
         }
       ],
       "steps": [
@@ -54,7 +56,27 @@
             "good": "wood",
             "amount": 2
           }
-        },
+        }
+      ],
+      "optional": false,
+      "frequency": "per_use",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "Add the 2 wood before choosing and paying for fences."
+    },
+    {
+      "trigger": "after_worker_space",
+      "conditions": [
+        {
+          "predicate": "is_action_space",
+          "params": {
+            "space": "fencing"
+          }
+        }
+      ],
+      "steps": [
         {
           "operation": "grant_action",
           "target": "owner",
@@ -64,13 +86,13 @@
           }
         }
       ],
-      "optional": false,
+      "optional": true,
       "frequency": "per_use",
       "duration": "permanent",
       "snapshot": "after_event",
-      "order": 0,
+      "order": 1,
       "decision_owner": "owner",
-      "notes": "Each Build Fences use: gain 2 wood before, then place 1 additional worker"
+      "notes": "After resolving the Fencing action, the owner may immediately place one other available person. Declining leaves the ordinary next player unchanged."
     }
   ],
   "post_play": {
@@ -80,11 +102,15 @@
     "status": "bga_checked",
     "unresolved_fields": [],
     "test_case_ids": [
-      "B094-build-fences-wood-and-extra-worker"
+      "B094-build-fences-wood-and-extra-worker",
+      "B094-not-triggered",
+      "B094-decline-placement",
+      "B094-no-other-person",
+      "B094-farm-redevelopment-excluded"
     ],
     "checked_by": "AI source comparison vs BGA wiki",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Verified against BGA wiki card page. Each Build Fences use: gain 2 wood before action, then place 1 additional worker after."
+    "notes": "Only the Fencing action space grants the wood and the optional immediate use of a second available person. An equivalent build-fences operation elsewhere is not this space. Runtime registration is unchanged."
   }
 }

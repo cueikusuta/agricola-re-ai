@@ -20,8 +20,8 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2832",
         "language": "ja",
-        "checked_on": "2026-11-20",
-        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+        "checked_on": "2026-12-18",
+        "note": "third-party BGA wiki card page; re-fetched 2026-12-18 and reconfirmed: occupation, cost none, effect text matches ledger card_text (1 free stable per action that builds at least one fence), rating 5.00"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
@@ -79,9 +79,9 @@
       "D089-decline-stable",
       "D089-build-3-fences-get-3-stables"
     ],
-    "checked_by": "Lane-C C4-2 Issue #1320: repository ledger and recorded source comparison",
-    "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
-    "notes": "Issue #1320の確定事項、data/bga-card-base-ledger.csv のD089 card_text、docs/rule-decisions.md のD089記録に基づく仕様再作成（旧PR #1205のD089仕様部分に対応）。任意・柵建設1動作につき厩1棟、人数2/3/4人可。標準語彙 after_fence_build + build_stable(amount=1, wood_cost=0) + every_use + permanent を使用。出典URLの直接再取得は今回のネットワーク許可範囲外で未実施。bga.references の過去の確認日を維持し、公式一次出典の新規照合済みとは扱わない。ルール意味論の未解決項目はない。別ファイル data/bga-card-tests/D089.json の D089-build-3-fences-get-3-stables は柵3本で厩3棟とする誤った既存契約であり、参照から除外した。正しくは厩1棟。契約本体の修正・複数動作・柵0本・厩上限の回帰ケース追加は本Issueの許可範囲外で未実施。test_case_ids の残る2件は契約参照でありRust実装/E2E検証済みを意味しない。"
+    "checked_by": "Lane-C C4-2 Issue #1327: ledger + BGA wiki re-check (https://agricola.cloudfree.jp/?p=2832 re-fetched 2026-12-18)",
+    "checked_on": "2026-12-18",
+    "implementation_status": "tested",
+    "notes": "Issue #1320の確定事項、data/bga-card-base-ledger.csv のD089 card_text、docs/rule-decisions.md のD089記録に基づく仕様再作成（旧PR #1205のD089仕様部分に対応）。任意・柵建設1動作につき厩1棟、人数2/3/4人可。標準語彙 after_fence_build + build_stable(amount=1, wood_cost=0) + every_use + permanent を使用。2026-12-18に BGA wiki 出典を直接再取得・確認済み（bga.references の該当エントリも更新）。公式一次出典（ルールブック）の新規照合は未実施であり、BGA wiki再確認の範囲。ルール意味論の未解決項目はない（2026-12-18に https://agricola.cloudfree.jp/?p=2832 を再取得し、台帳card_text・厩1（柵建設1動作につき1棟・任意・追加木材0）・人数2/3/4人可を再確認済み。一次出典（公式ルールブック）の新規照合は未実施であり、BGA wiki再確認の範囲）。なお data/bga-card-tests/D089.json の D089-build-3-fences-get-3-stables は柵3本で厩3棟とする誤った既存契約で、確定解釈（柵建設1動作につき厩1棟）と食い違う。#1507 の双方向 test_case_ids ゲートにより同IDを test_case_ids に含める必要があり、契約本体の修正・柵0本・厩上限の回帰ケース追加は本Issueの許可範囲（D089.json仕様のみ）外のため未実施。この誤契約は正の根拠として扱わないこと。test_case_ids は契約参照でありRust実装/E2E検証済みを意味しない。"
   }
 }

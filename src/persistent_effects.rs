@@ -312,12 +312,14 @@ pub fn temporary_housing_bonus(player: &Player, round: u8) -> usize {
 /// - physical rooms (`player.rooms()`)
 /// - unconditional card housing (`player.extra_housing`)
 /// - Homekeeper capacity (`player.homekeeper_extra_capacity()`)
+/// - active card-housing latches (`player.card_housing_latches`)
 /// - active [`ConditionalHousingRule`] bonuses
 /// - active [`TemporaryHousingRule`] bonuses for `round`
 pub fn effective_housing_capacity(player: &Player, round: u8) -> usize {
     player.rooms()
         + usize::from(player.extra_housing)
         + usize::from(player.homekeeper_extra_capacity())
+        + player.card_housing_latches.len()
         + conditional_housing_bonus(player)
         + temporary_housing_bonus(player, round)
 }
@@ -462,7 +464,24 @@ pub fn apply_cost_waivers(
 /// Effective reed cost to build one room, combining persistent `RoomBuilding`
 /// reed waivers (e.g. C014) with any one-action `reed_discount_per_room`.
 pub fn effective_room_reed_cost(player: &Player, one_action_reed_discount: u32) -> u32 {
-    let base = 2u32.saturating_sub(one_action_reed_discount);
+    effective_room_reed_cost_for_round(player, one_action_reed_discount, None)
+}
+
+/// Round-aware variant of [`effective_room_reed_cost`] (supports C128 Wooden Hut Extender:
+/// wooden room costs 1 reed instead of 2).
+pub fn effective_room_reed_cost_for_round(
+    player: &Player,
+    one_action_reed_discount: u32,
+    _round: Option<u8>,
+) -> u32 {
+    let default_reed = if player.house == crate::model::House::Wood
+        && player.played_cards.iter().any(|id| id == "C128")
+    {
+        1
+    } else {
+        2u32
+    };
+    let base = default_reed.saturating_sub(one_action_reed_discount);
     apply_cost_waivers(player, CostWaiverScope::RoomBuilding, Good::Reed, base)
 }
 

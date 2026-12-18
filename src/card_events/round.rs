@@ -174,6 +174,36 @@ pub(super) fn handle_start_round_gain_if_accumulation_at_least(
     Ok(EffectResult::Resolved)
 }
 
+/// B139 森林科学者 (Forest Scientist): at each round's Return Home phase
+/// (`EventKind::RoundEnd`, harvest rounds included) with no wood standing on
+/// the board's wood accumulation spaces (Forest / Copse / Grove), grant the
+/// printed tier: `food_rounds_1_4` food in rounds 1-4, `food_round_5_plus`
+/// food from round 5 on. The board-wood condition is judged by the condition
+/// scan from the accumulations map threaded read-only through
+/// `Game::dispatch_round_end` (the V03
+/// `board_accumulation_total(Good(Wood)) == 0` reading); this handler only
+/// grants, so a map-less dispatch never reaches it. Food comes from the
+/// general supply.
+pub(super) fn handle_round_end_gain_if_board_wood_empty(
+    ctx: &mut DispatchContext<'_>,
+    food_rounds_1_4: u32,
+    food_round_5_plus: u32,
+) -> Result<EffectResult, String> {
+    let amount = if ctx.round <= 4 {
+        food_rounds_1_4
+    } else {
+        food_round_5_plus
+    };
+    let p = &mut ctx.player;
+    let next = p
+        .supply
+        .get(Good::Food)
+        .checked_add(amount)
+        .ok_or("resource overflow")?;
+    p.supply.set(Good::Food, next);
+    Ok(EffectResult::Resolved)
+}
+
 /// B070 新規購入 (New Purchase): before each round that ends with a harvest
 /// starts, the owner may buy crops with food, at most 1 unit per kind
 /// (printed: 2 food -> 1 grain, 4 food -> 1 vegetable). The spec marks the
@@ -353,15 +383,19 @@ pub(super) fn handle_start_round_buy_good_for_family_food(
     options: &[Good],
 ) -> Result<EffectResult, String> {
     let cost = u32::from(ctx.player.family);
+    let Some(good) = options.first().copied() else {
+        return Ok(EffectResult::Resolved);
+    };
     if ctx.player.supply.food < cost {
         return Ok(EffectResult::Resolved);
     }
-    let mut paid = ctx.player.supply.clone();
-    paid.pay(Good::Food, cost)?;
-    ctx.player.supply = paid;
-    if let Some(good) = options.first().copied() {
-        gain_good(ctx, good, 1)?;
-    }
+    let mut purchased = ctx.player.supply.clone();
+    purchased.pay(Good::Food, cost)?;
+    let Some(new_amount) = purchased.get(good).checked_add(1) else {
+        return Ok(EffectResult::Resolved);
+    };
+    purchased.set(good, new_amount);
+    ctx.player.supply = purchased;
     Ok(EffectResult::Resolved)
 }
 
@@ -392,6 +426,49 @@ pub(super) fn handle_work_phase_start_optional_exchange(
     ctx.player.supply = paid;
     for (good, amount) in receive {
         gain_good(ctx, *good, *amount)?;
+    }
+    Ok(EffectResult::Resolved)
+}
+
+/// Reusable `trigger: work_phase_start` resource gain (e.g. C123 フリーメイソン):
+/// at the start of each work phase (after preparation/accumulation refill, before
+/// the first worker placement), grant `amount` of `good` when the optional
+/// `house` type and exact `rooms` count conditions hold.
+pub(super) fn handle_work_phase_start_gain(
+    ctx: &mut DispatchContext<'_>,
+    good: Good,
+    amount: u32,
+    house: &Option<House>,
+    rooms: &Option<u8>,
+) -> Result<EffectResult, String> {
+    let house_ok = house.is_none_or(|h| ctx.player.house == h);
+    let rooms_ok = rooms.is_none_or(|r| ctx.player.rooms() == usize::from(r));
+    if house_ok && rooms_ok {
+        gain_good(ctx, good, amount)?;
+    }
+    Ok(EffectResult::Resolved)
+}
+
+/// Reusable `trigger: work_phase_start` bonus-point gain gated by supply
+/// thresholds (e.g. E100 博物館の館長): at the start of each work phase, if the
+/// owner's supply holds at least `min` of every `(good, min)` in
+/// `required_goods`, add `points` to `Player::bonus_points` (leaving printed
+/// `card_points` untouched).
+pub(super) fn handle_work_phase_start_gain_points_if_resources(
+    ctx: &mut DispatchContext<'_>,
+    required_goods: &[(Good, u32)],
+    points: u32,
+) -> Result<EffectResult, String> {
+    if required_goods
+        .iter()
+        .all(|(good, min)| ctx.player.supply.get(*good) >= *min)
+    {
+        let add = i32::try_from(points).map_err(|_| "bonus point overflow".to_owned())?;
+        ctx.player.bonus_points = ctx
+            .player
+            .bonus_points
+            .checked_add(add)
+            .ok_or("bonus point overflow")?;
     }
     Ok(EffectResult::Resolved)
 }
