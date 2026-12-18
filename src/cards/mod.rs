@@ -4325,6 +4325,7 @@ impl CardSet {
                             amount, ..
                         } => *amount,
                         CardEffect::AfterRenovationGain { amount, .. } => *amount,
+                        CardEffect::AfterRenovationOptionalWoodForGrainAndPoint => 1,
                         CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
                             food, ..
                         } => *food,

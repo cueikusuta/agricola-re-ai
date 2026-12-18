@@ -582,6 +582,20 @@ fn worker_card_sequence_offer(game: &Game, id: u64) -> Option<Value> {
             json!({"type":"a037_trigger_order","decision_id":id,"cards":cards,"cancellable":true}),
         );
     }
+    if let PendingKind::AfterRenovationBuildStable {
+        source_card, cells, ..
+    } = &decision.kind
+    {
+        if source_card == "B016"
+            && matches!(&decision.continuation,
+            crate::pending::Continuation::PostWork { completion, .. }
+                if completion.previous_player.played_cards.iter().any(|card|card == "A037"))
+        {
+            return Some(
+                json!({"type":"a037_b016_stable","decision_id":id,"cells":cells,"cancellable":true}),
+            );
+        }
+    }
     if let Some((cost, options)) = decision.b166_purchase() {
         let mut offer = ConstructionOffer::CattlePurchase { cost, options }.decision(id);
         offer["cancellable"] = json!(true);
@@ -623,6 +637,16 @@ impl Session {
         let offer =
             worker_card_sequence_offer(game, *id).ok_or("カードの選択を確認できません。")?;
         let choice = match offer["type"].as_str() {
+            Some("a037_b016_stable") => {
+                let cell = serde_json::from_value::<Option<usize>>(
+                    input
+                        .get("stable_cell")
+                        .cloned()
+                        .ok_or("厩のマスを選ぶか辞退してください。")?,
+                )
+                .map_err(|_| "厩のマスを選ぶか辞退してください。")?;
+                PendingResolution::AfterRenovationBuildStable { cell }
+            }
             Some("a037_bucksaw") => {
                 let confirmed = input["confirmed"]
                     .as_bool()

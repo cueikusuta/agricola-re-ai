@@ -1083,6 +1083,7 @@ fn card_priority(
                 // points (3/2/1 by renovation round); value each unit like
                 // food and halve like the other renovation follow-ups (at
                 // most one stone renovation per game).
+                CardEffect::AfterRenovationOptionalWoodForGrainAndPoint => 2,
                 CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
                     food,
                     points,

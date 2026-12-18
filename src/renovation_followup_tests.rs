@@ -712,7 +712,6 @@ fn a037_normal_renovation_uses_one_optional_payment() {
 }
 
 #[test]
-#[cfg(feature = "web")]
 fn a037_and_roof_ladder_can_be_ordered_before_manual_harvest() {
     let mut set = verified_basic_card_set(2).unwrap();
     set.definitions
@@ -721,16 +720,19 @@ fn a037_and_roof_ladder_can_be_ordered_before_manual_harvest() {
         .unwrap()
         .effects
         .push(CardEffect::AfterRenovationOptionalWoodForGrainAndPoint);
-    let mut hands = vec![vec!["A037".into(), "D081".into()], Vec::new()];
+    let mut hands = vec![
+        vec!["A037".into(), "D081".into(), "B016".into()],
+        Vec::new(),
+    ];
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
         let mut cards = set
             .definitions
             .iter()
-            .filter(|c| c.kind == kind && c.id != "A037" && c.id != "D081");
+            .filter(|c| c.kind == kind && c.id != "A037" && c.id != "D081" && c.id != "B016");
         hands[0].extend(
             cards
                 .by_ref()
-                .take(if kind == CardKind::Occupation { 7 } else { 5 })
+                .take(if kind == CardKind::Occupation { 7 } else { 4 })
                 .map(|c| c.id.clone()),
         );
         hands[1].extend(cards.take(7).map(|c| c.id.clone()));
@@ -773,9 +775,19 @@ fn a037_and_roof_ladder_can_be_ordered_before_manual_harvest() {
             .unwrap();
         game.apply(simple(fill)).unwrap();
     }
-    for _ in 3..=5 {
+    for round in 3..=5 {
         for selected in [Space::ReedBank, Space::ClayPit] {
-            game.apply(simple(selected)).unwrap();
+            let action = if round == 5 && selected == Space::ReedBank {
+                Action {
+                    space: Space::MeetingPlace,
+                    detail: Detail::PlayMinor {
+                        card_id: "B016".into(),
+                    },
+                }
+            } else {
+                simple(selected)
+            };
+            game.apply(action).unwrap();
             let fill = [Space::Fishing, Space::DayLaborer]
                 .into_iter()
                 .find(|s| game.legal_spaces().contains(s))
@@ -800,7 +812,7 @@ fn a037_and_roof_ladder_can_be_ordered_before_manual_harvest() {
             pastures: vec![],
         },
     };
-    for order in [[0, 1], [1, 0]] {
+    for order in [[0, 1, 2], [2, 1, 0]] {
         for accepted in [false, true] {
             let mut web = crate::web::Session::new(game.config.clone()).unwrap();
             let mut start = web.export_save().unwrap();
@@ -810,17 +822,33 @@ fn a037_and_roof_ladder_can_be_ordered_before_manual_harvest() {
                 .unwrap();
             let decision = web.view()["decision"].clone();
             assert_eq!(decision["type"], "a037_trigger_order");
-            assert_eq!(decision["cards"], serde_json::json!(["A037", "D081"]));
+            assert_eq!(
+                decision["cards"],
+                serde_json::json!(["A037", "D081", "B016"])
+            );
             web.resolve_decision(
                 &serde_json::json!({"decision_id":decision["decision_id"],"order":order}),
             )
             .unwrap();
-            let decision = web.view()["decision"].clone();
-            assert_eq!(decision["type"], "a037_bucksaw");
-            web.resolve_decision(
-                &serde_json::json!({"decision_id":decision["decision_id"],"confirmed":accepted}),
-            )
-            .unwrap();
+            for _ in 0..2 {
+                let decision = web.view()["decision"].clone();
+                let id = decision["decision_id"].clone();
+                let response = match decision["type"].as_str() {
+                    Some("a037_bucksaw") => {
+                        serde_json::json!({"decision_id":id,"confirmed":accepted})
+                    }
+                    Some("a037_b016_stable") => {
+                        let cell = if accepted {
+                            decision["cells"][0].clone()
+                        } else {
+                            serde_json::Value::Null
+                        };
+                        serde_json::json!({"decision_id":id,"stable_cell":cell})
+                    }
+                    other => panic!("unexpected followup {other:?}"),
+                };
+                web.resolve_decision(&response).unwrap();
+            }
             web.harvest(&serde_json::json!({"feeding":crate::harvest::FeedingPlan::default()}))
                 .unwrap();
             web.harvest(&serde_json::json!({"breeding":{"births":[]}}))
@@ -830,6 +858,10 @@ fn a037_and_roof_ladder_can_be_ordered_before_manual_harvest() {
             assert_eq!(g.public.players[0].house, House::Clay);
             assert_eq!(g.public.players[0].supply.stone, 1);
             assert_eq!(g.public.players[0].bonus_points, i32::from(accepted));
+            assert_eq!(
+                g.public.players[0].occupied_stables(),
+                usize::from(accepted)
+            );
             assert_eq!(g.public.round, 8);
         }
     }

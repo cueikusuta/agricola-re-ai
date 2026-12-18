@@ -1144,6 +1144,7 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::NonHarvestRoundEndBakeBread => 1,
                         // B134: the food amount bounds the resource gain; the
                         // bonus points are not a supply resource.
+                        crate::cards::CardEffect::AfterRenovationOptionalWoodForGrainAndPoint => 1,
                         crate::cards::CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
                             food,
                             ..

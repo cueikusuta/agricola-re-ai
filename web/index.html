@@ -950,6 +950,14 @@ if(decision){
    cancel.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cancel:true});
    $("actions").append(cancel);
   }
+ }else if(decision.type==="a037_b016_stable"){
+  $("notice").textContent="解体ハンマー：無料で建てる厩のマスを選んでください。";
+  for(const cell of [...decision.cells,null]){
+   const button=document.createElement("button");button.type="button";
+   button.textContent=cell===null?"辞退する":`マス${cell}に厩を建てる`;
+   button.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,stable_cell:cell});
+   $("actions").append(button);
+  }
  }else if(decision.type==="b094_followup"){
   $("notice").textContent="家畜警護：残っている人物を今すぐもう1人配置しますか？";
   for(const extra of [true,false]){
