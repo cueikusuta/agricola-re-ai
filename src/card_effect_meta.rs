@@ -529,6 +529,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             TriggerPhase::After,
             "before_cooking_improvement_move_from_card",
         ),
+        CardEffect::BeforeHarvestDiscardFieldGrainForBoars { .. } => EffectMeta::new(
+            TriggerPhase::Before,
+            "before_harvest_discard_field_grain_for_boars",
+        ),
         CardEffect::BeforeFinalHarvestCollectAllBoardGoods => EffectMeta::new(
             TriggerPhase::After,
             "before_final_harvest_collect_all_board_goods",

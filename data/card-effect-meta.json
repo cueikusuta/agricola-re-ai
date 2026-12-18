@@ -662,6 +662,11 @@
       "tag": "before_final_harvest_collect_all_board_goods"
     },
     {
+      "variant": "BeforeHarvestDiscardFieldGrainForBoars",
+      "phase": "before",
+      "tag": "before_harvest_discard_field_grain_for_boars"
+    },
+    {
       "variant": "BeforeWorkerChoiceAndGainIfMostRecentRoundCard",
       "phase": "beforeworker",
       "tag": "before_worker_choice_and_gain_if_most_recent_round_card"
