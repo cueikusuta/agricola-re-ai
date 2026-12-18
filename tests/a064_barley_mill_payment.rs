@@ -116,3 +116,132 @@ fn real_clay_payment_round_trips_without_charging_stone() {
     let bytes = game.save_json().unwrap();
     assert_eq!(Game::load_json(&bytes).unwrap().save_json().unwrap(), bytes);
 }
+
+fn before_growth(seed: u64) -> Game {
+    let initial = start();
+    let hands = initial.cards.hands.clone();
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 2,
+            seed,
+            additional_action_space_enabled: true,
+        },
+        initial.card_set.as_ref().clone(),
+        hands,
+        0,
+    )
+    .unwrap();
+    for space in [
+        Space::Forest,
+        Space::ReedBank,
+        Space::Forest,
+        Space::ReedBank,
+        Space::FarmExpansion,
+        Space::ClayPit,
+        Space::Forest,
+        Space::ClayPit,
+    ] {
+        let detail = if space == Space::FarmExpansion {
+            Detail::Build {
+                rooms: vec![1],
+                stables: vec![],
+            }
+        } else {
+            Detail::None
+        };
+        game.apply(placement(space, detail)).unwrap();
+        while game.public.active_player != 0 {
+            let legal = game.legal_spaces();
+            let fill = [Space::Fishing, Space::DayLaborer, Space::GrainSeeds]
+                .into_iter()
+                .find(|s| legal.contains(s))
+                .unwrap();
+            game.apply(placement(fill, Detail::None)).unwrap();
+        }
+    }
+    game
+}
+
+#[test]
+fn real_room_growth_requires_full_payment_and_replays_both_growth_spaces() {
+    let before = (1..40)
+        .map(before_growth)
+        .find(|game| game.legal_spaces().contains(&Space::FamilyGrowthWithRoom))
+        .expect("Family Growth with Room at R5");
+    assert_eq!(before.public.round, 5);
+    assert_eq!(before.public.players[0].rooms(), 3);
+    assert_eq!(before.public.players[0].family, 2);
+    assert_eq!(before.public.players[0].supply.clay, 4);
+    let mut stone_game = before.clone();
+    while stone_game.public.round < 8 {
+        let legal = stone_game.legal_spaces();
+        let space = [Space::Forest, Space::ReedBank]
+            .into_iter()
+            .find(|space| legal.contains(space))
+            .unwrap();
+        placement_with_opponent(&mut stone_game, space);
+    }
+    placement_with_opponent(&mut stone_game, Space::WesternQuarry);
+    assert!(stone_game.public.players[0].supply.stone >= 2);
+    for (before, option) in [(before, 0), (stone_game, 1)] {
+        for space in [Space::FamilyGrowthWithRoom, Space::ModestFamilyGrowth] {
+            let mut game = before.clone();
+            let saved = game.save_json().unwrap();
+            assert!(game
+                .apply(placement(
+                    space,
+                    Detail::GrowWithMinor {
+                        card_id: "A064".into()
+                    }
+                ))
+                .is_err());
+            assert_eq!(game.save_json().unwrap(), saved);
+            assert!(game
+                .apply(placement(
+                    space,
+                    Detail::PlayMinorChoice {
+                        card_id: "A064".into(),
+                        option: 2
+                    }
+                ))
+                .is_err());
+            assert_eq!(game.save_json().unwrap(), saved);
+            game.apply(placement(
+                space,
+                Detail::PlayMinorChoice {
+                    card_id: "A064".into(),
+                    option,
+                },
+            ))
+            .unwrap();
+            let p = &game.public.players[0];
+            let initial = &before.public.players[0].supply;
+            assert_eq!(p.family, 3);
+            assert_eq!(p.newborns, 1);
+            assert_eq!(p.supply.wood, initial.wood - 1);
+            assert_eq!(
+                p.supply.clay,
+                initial.clay - if option == 0 { 4 } else { 0 }
+            );
+            assert_eq!(
+                p.supply.stone,
+                initial.stone - if option == 1 { 2 } else { 0 }
+            );
+            assert_eq!(p.card_points, 1);
+            let bytes = game.save_json().unwrap();
+            assert_eq!(Game::load_json(&bytes).unwrap().save_json().unwrap(), bytes);
+        }
+    }
+}
+
+fn placement_with_opponent(game: &mut Game, space: Space) {
+    game.apply(placement(space, Detail::None)).unwrap();
+    while game.public.active_player != 0 {
+        let legal = game.legal_spaces();
+        let fill = [Space::Fishing, Space::DayLaborer, Space::GrainSeeds]
+            .into_iter()
+            .find(|s| legal.contains(s))
+            .unwrap();
+        game.apply(placement(fill, Detail::None)).unwrap();
+    }
+}
