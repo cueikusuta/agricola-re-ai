@@ -1310,6 +1310,20 @@ fn card_priority(
                                                                 CardEffect::HarvestFieldOptionalExchange { gain, gain_amount, .. } => {
                                                                                                                                     card_good_value(*gain) * i64::from(*gain_amount) * horizon / 2
                                                                                                                                 }
+                                                                // C113 冬場の管理人: the fixed-policy end-of-harvest
+                                                                // purchase nets the gained good against the food paid,
+                                                                // once per harvest when affordable; halved like the
+                                                                // sibling optional exchanges.
+                                                                CardEffect::AfterHarvestOptionalExchange {
+                                                                    cost,
+                                                                    cost_amount,
+                                                                    gain,
+                                                                    gain_amount,
+                                                                } => {
+                                                                    let net = card_good_value(*gain) * i64::from(*gain_amount)
+                                                                        - card_good_value(*cost) * i64::from(*cost_amount);
+                                                                    net.max(0) * horizon / 2
+                                                                }
                                                                                                                                 // OnPlayExchange (A036/D009): value the receive resources.
                                                                 // A036: food -> points (1 point ≈ 1 food value).
                                                                 // D009: sheep -> boar + cattle (1 boar + 1 cattle ≈ 2 sheep value).
@@ -1383,6 +1397,20 @@ fn card_priority(
                                     let gain = card_good_value(*receive) * i64::from(*receive_amount);
                                     let cost = card_good_value(*give) * i64::from(*give_amount);
                                     (gain - cost) * horizon / 4
+                                }
+                                CardEffect::AfterWorkerOptionalPayGoodGainAnimal {
+                                    pay_good,
+                                    pay_amount,
+                                    animal,
+                                    amount,
+                                    ..
+                                } => {
+                                    // Net value per use: animal gained minus the
+                                    // payment resource spent.
+                                    (card_animal_value(*animal) * i64::from(*amount)
+                                        - card_good_value(*pay_good) * i64::from(*pay_amount))
+                                        * horizon
+                                        / 4
                                 }
                                 // A164 柴刈り: net value per use; the paid wood
                                 // returns to the accumulation space, so the
