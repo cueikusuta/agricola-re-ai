@@ -543,17 +543,19 @@ fn d091_offer(game: &Game) -> Option<(u64, usize, u32, Vec<usize>)> {
     if *round != game.public.round {
         return None;
     }
-    // Verify the exact private D091 path, not an arbitrary future card or
-    // a mixed chain whose remaining owner choices cannot yet be shown.
-    let [entry] = entries.as_slice() else {
-        return None;
-    };
-    let Some(RoundSpaceAction::Plow { food_cost }) = entry.action else {
-        return None;
-    };
-    if entry.card_id != "D091" || !matches!(entry.payload, RoundSpacePayload::FieldTile) {
-        return None;
-    }
+    let (index, food_cost) =
+        entries
+            .iter()
+            .enumerate()
+            .find_map(|(index, entry)| match entry.action {
+                Some(RoundSpaceAction::Plow { food_cost })
+                    if entry.card_id == "D091"
+                        && matches!(entry.payload, RoundSpacePayload::FieldTile) =>
+                {
+                    Some((index, food_cost))
+                }
+                _ => None,
+            })?;
     let player = &game.public.players[0];
     let cells = if player.supply.food < food_cost {
         Vec::new()
@@ -562,7 +564,57 @@ fn d091_offer(game: &Game) -> Option<(u64, usize, u32, Vec<usize>)> {
             .filter(|&cell| crate::engine::plow_at(&mut player.clone(), cell, true).is_ok())
             .collect()
     };
-    Some((pending.id, 0, food_cost, cells))
+    Some((pending.id, index, food_cost, cells))
+}
+
+#[derive(serde::Serialize)]
+struct D091StableOffer {
+    entry: usize,
+    card_id: String,
+    cells: Vec<usize>,
+}
+
+fn d091_stable_offers(game: &Game) -> Vec<D091StableOffer> {
+    use crate::model::{RoundSpaceAction, RoundSpacePayload};
+    let Some(pending) = game.pending().filter(|pending| pending.player == 0) else {
+        return Vec::new();
+    };
+    let PendingKind::RoundSpace { round, entries } = &pending.kind else {
+        return Vec::new();
+    };
+    if *round != game.public.round
+        || !game.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == "D091")
+    {
+        return Vec::new();
+    }
+    entries
+        .iter()
+        .enumerate()
+        .filter(|(_, entry)| {
+            matches!(entry.action, Some(RoundSpaceAction::BuildStable))
+                && matches!(entry.payload, RoundSpacePayload::Stable)
+        })
+        .map(|(entry, delivery)| D091StableOffer {
+            entry,
+            card_id: delivery.card_id.clone(),
+            cells: (0..crate::model::FARM_CELLS)
+                .filter(|&cell| {
+                    game.clone()
+                        .resolve_pending_and_resume(PendingResolution::RoundSpace {
+                            entry,
+                            detail: Some(Detail::Build {
+                                rooms: vec![],
+                                stables: vec![cell],
+                            }),
+                        })
+                        .is_ok()
+                })
+                .collect(),
+        })
+        .collect()
 }
 
 fn stock_protector_order<'a>(
@@ -1125,7 +1177,10 @@ impl Session {
             _ => self.game.pending().map(|pending| match &pending.kind {
                 PendingKind::RoundSpace { .. } if d091_offer(&self.game).is_some() => {
                     let (id, _, cost, cells) = d091_offer(&self.game).unwrap();
-                    json!({"type":"d091_plow","decision_id":id,"cost":cost,"cells":cells})
+                    json!({"type":"d091_plow","decision_id":id,"cost":cost,"cells":cells,"stables":d091_stable_offers(&self.game)})
+                },
+                PendingKind::RoundSpace { .. } if !d091_stable_offers(&self.game).is_empty() => {
+                    json!({"type":"d091_stable","decision_id":pending.id,"stables":d091_stable_offers(&self.game)})
                 },
                 PendingKind::ChooseTriggerOrder { .. } if stock_protector_order(&self.game, pending).is_some() => {
                     let (triggers, id) = stock_protector_order(&self.game, pending).unwrap();
@@ -2206,6 +2261,46 @@ impl Session {
     /// Resolve a supported card decision belonging to the human player.
     /// The engine remains the authority for legal choices and continuation.
     pub fn resolve_decision(&mut self, input: &Value) -> Result<(), String> {
+        if let Some(value) = input.get("d091_stable_entry") {
+            let pending = self
+                .game
+                .pending()
+                .ok_or("現在の予約選択ではありません。")?;
+            if input["decision_id"].as_u64() != Some(pending.id) {
+                return Err("現在の予約選択ではありません。".into());
+            }
+            let entry = value
+                .as_u64()
+                .and_then(|n| usize::try_from(n).ok())
+                .ok_or("厩の予約を指定してください。")?;
+            let offer = d091_stable_offers(&self.game)
+                .into_iter()
+                .find(|item| item.entry == entry)
+                .ok_or("厩の予約を指定してください。")?;
+            let detail = match input.get("d091_stable_cell") {
+                Some(Value::Null) => None,
+                Some(value) => {
+                    let cell = value
+                        .as_u64()
+                        .and_then(|v| usize::try_from(v).ok())
+                        .filter(|cell| offer.cells.contains(cell))
+                        .ok_or("厩を建てられるマスを指定してください。")?;
+                    Some(Detail::Build {
+                        rooms: vec![],
+                        stables: vec![cell],
+                    })
+                }
+                None => return Err("厩の建設か辞退を指定してください。".into()),
+            };
+            let mut next = self.clone();
+            next.game
+                .resolve_pending_and_resume(PendingResolution::RoundSpace { entry, detail })?;
+            if !next.game.has_pending() {
+                next.advance_cpu()?;
+            }
+            *self = next;
+            return Ok(());
+        }
         if let Some((id, entry, _, cells)) = d091_offer(&self.game) {
             if input["decision_id"].as_u64() != Some(id) {
                 return Err("現在の鋤手の選択ではありません。".into());
