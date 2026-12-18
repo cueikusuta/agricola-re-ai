@@ -505,7 +505,9 @@
       "E036",
       "E096"
     ],
-    "two_player_ab_only": [],
+    "two_player_ab_only": [
+      "B149"
+    ],
     "high_risk_cards": {
       "A005": "in-code",
       "D159": "in-ledger-only"
@@ -13480,7 +13482,7 @@
       "enclosing_functions": [
         "new_mechanism_card_definitions"
       ],
-      "implemented": false,
+      "implemented": true,
       "files": [
         "src/cards/mod.rs"
       ],

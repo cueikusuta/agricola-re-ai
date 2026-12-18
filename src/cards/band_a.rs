@@ -2384,6 +2384,185 @@ mod verified_band_a_tests {
         assert_eq!(p.supply.grain, 1);
         assert_eq!(p.supply.vegetable, 1);
     }
+
+    /// Printed cost (spec `play.cost` = reed 1, ledger `reed:1`): with both
+    /// prerequisites met but no reed in supply the play must be rejected
+    /// before any on-play gain resolves (PR #411 audit: 葦不足拒否の明示ケース
+    /// が無い)。
+    #[test]
+    fn a008_reed_cost_required() {
+        let set = CardSet {
+            definitions: verified_band_a_cards(),
+        };
+        let mut p = Player::new(0, 5);
+        p.supply.reed = 0;
+        p.improvements.push(Improvement::Well);
+        p.improvements.push(Improvement::Fireplace2);
+        p.played_cards.push("A117".into());
+        p.played_cards.push("A101".into());
+        let mut hand = vec!["A008".to_owned()];
+        let result = play(
+            &set,
+            &mut hand,
+            &mut p,
+            "A008",
+            CardKind::MinorImprovement,
+            1,
+            1,
+        );
+        assert!(
+            result.is_err(),
+            "A008 must be rejected while the 1 reed cost is unaffordable"
+        );
+        assert_eq!(p.supply.grain, 0, "no grain on a rejected play");
+        assert_eq!(p.supply.vegetable, 0, "no vegetable on a rejected play");
+        assert!(
+            !p.played_cards.iter().any(|id| id == "A008"),
+            "the card never reaches the played area"
+        );
+        assert_eq!(hand, vec!["A008".to_owned()], "the card stays in hand");
+    }
+
+    /// Printed text (ledger `card_text`): 「このカードはあなたの前に置かず、
+    /// 左隣のプレイヤーの手札に入れる」= spec `post_play.destination =
+    /// left_neighbor_hand`. After the play the card must leave the owner's
+    /// played area through the shared post-play path (Issue #365,
+    /// `card_zones::handle_post_play_destination`, the helper `dispatch_play`
+    /// runs after every play) and arrive in the left neighbour's hand
+    /// (PR #411 audit: post_play の検証が無い)。
+    #[test]
+    fn a008_passes_to_left_neighbor_hand_after_play() {
+        let set = CardSet {
+            definitions: verified_band_a_cards(),
+        };
+        let card = set.definition("A008").expect("A008 is in the band A pool");
+        assert_eq!(
+            card.post_play,
+            crate::cards::PostPlayDestination::LeftNeighborHand,
+            "definition carries the printed pass-left destination"
+        );
+
+        // Whole-deck partition: every definition except the played A008 starts
+        // in the undealt zone so `validate_card_partition` can hold after the
+        // transfer (it requires each of the 75 band A cards in exactly one zone).
+        let undealt: Vec<String> = set
+            .definitions
+            .iter()
+            .map(|definition| definition.id.clone())
+            .filter(|id| id != "A008")
+            .collect();
+        let mut cards = CardState {
+            hands: vec![vec![], vec![]],
+            undealt,
+            discarded: Default::default(),
+        };
+        let mut players = vec![Player::new(0, 5), Player::new(1, 5)];
+        let mut market = vec![];
+        // Post-play state: the just-played card sits in the owner's played area.
+        players[0].played_cards.push("A008".to_owned());
+        let mut ctx = crate::card_zones::CardMoveCtx {
+            cards: &mut cards,
+            players: &mut players,
+            improvement_market: &mut market,
+        };
+        crate::card_zones::handle_post_play_destination(&mut ctx, &set, 0, "A008", 2)
+            .expect("A008 must pass to the left neighbour");
+        assert!(
+            ctx.players[0].played_cards.is_empty(),
+            "the card must not stay in front of the owner"
+        );
+        assert_eq!(
+            ctx.cards.hands[1],
+            vec!["A008".to_owned()],
+            "the left neighbour holds the card"
+        );
+        assert!(
+            ctx.cards.hands[0].is_empty(),
+            "the owner's hand does not receive the card back"
+        );
+        crate::card_zones::validate_card_partition(&set, ctx.cards, ctx.players)
+            .expect("card zones stay partitioned");
+    }
+
+    /// The definition must mirror the printed body recorded in
+    /// `data/bga-card-specs/A008.json` (cost 1 reed, prerequisites 2
+    /// occupations + 2 improvements, on-play grain 1 + vegetable 1, pass left,
+    /// 0 points). The spec JSON plus the ledger card text are the source of
+    /// truth for this comparison (PR #411:印刷本文どおりに発動条件・対象範囲・
+    /// コストを固定する)。
+    #[test]
+    fn a008_spec_json_matches_printed_body() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let path = root.join("data").join("bga-card-specs").join("A008.json");
+        let text = std::fs::read_to_string(&path).expect("read data/bga-card-specs/A008.json");
+        let spec: serde_json::Value = serde_json::from_str(&text).expect("A008 spec is valid JSON");
+        assert_eq!(spec["card_id"], "A008");
+        assert_eq!(spec["play"]["cost"][0]["good"], "reed");
+        assert_eq!(spec["play"]["cost"][0]["amount"], 1);
+        let prereqs = spec["play"]["prerequisites"]
+            .as_array()
+            .expect("spec carries prerequisites");
+        assert_eq!(prereqs.len(), 2, "printed prerequisite count");
+        assert_eq!(prereqs[0]["predicate"], "occupation_count");
+        assert_eq!(prereqs[0]["params"]["n"], 2);
+        assert_eq!(prereqs[1]["predicate"], "improvement_count");
+        assert_eq!(prereqs[1]["params"]["n"], 2);
+        assert_eq!(spec["play"]["printed_points"], 0);
+        assert_eq!(spec["effects"][0]["trigger"], "on_play");
+        let steps = spec["effects"][0]["steps"]
+            .as_array()
+            .expect("on-play steps");
+        assert_eq!(steps.len(), 2, "grain then vegetable");
+        assert_eq!(steps[0]["operation"], "gain_resource");
+        assert_eq!(steps[0]["params"]["good"], "grain");
+        assert_eq!(steps[0]["params"]["amount"], 1);
+        assert_eq!(steps[1]["params"]["good"], "vegetable");
+        assert_eq!(steps[1]["params"]["amount"], 1);
+        assert_eq!(spec["post_play"]["destination"], "left_neighbor_hand");
+
+        let set = CardSet {
+            definitions: verified_band_a_cards(),
+        };
+        let card = set.definition("A008").expect("A008 is in the band A pool");
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![(Good::Reed, 1)]);
+        assert_eq!(card.points, 0);
+        assert_eq!(
+            card.post_play,
+            crate::cards::PostPlayDestination::LeftNeighborHand
+        );
+        let gains: Vec<(Good, u32)> = card
+            .effects
+            .iter()
+            .filter_map(|effect| match effect {
+                CardEffect::OnPlayGain { good, amount } => Some((*good, *amount)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            gains,
+            vec![(Good::Grain, 1), (Good::Vegetable, 1)],
+            "on-play gains mirror the printed steps"
+        );
+        assert!(
+            card.effects.iter().any(|effect| matches!(
+                effect,
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2)
+                }
+            )),
+            "printed prerequisite: at least 2 occupations"
+        );
+        assert!(
+            card.effects.iter().any(|effect| matches!(
+                effect,
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumImprovements(2)
+                }
+            )),
+            "printed prerequisite: at least 2 improvements"
+        );
+    }
     /// Run one completed worker action through the engine's after-worker scan
     /// (the firing point the sow effects are wired to), with the sow payload
     /// the engine would extract for sow spaces.
@@ -3579,6 +3758,7 @@ mod verified_band_a_tests {
             BreedingPlan {
                 births: Vec::new(),
                 before_birth: None,
+                e090_plows: 0,
             };
             4
         ];
@@ -3634,6 +3814,7 @@ mod verified_band_a_tests {
             BreedingPlan {
                 births: Vec::new(),
                 before_birth: None,
+                e090_plows: 0,
             };
             4
         ];
@@ -3657,6 +3838,7 @@ mod verified_band_a_tests {
                     BreedingPlan {
                         births: Vec::new(),
                         before_birth: None,
+                        e090_plows: 0,
                     };
                     4
                 ],
@@ -3689,6 +3871,7 @@ mod verified_band_a_tests {
                     BreedingPlan {
                         births: Vec::new(),
                         before_birth: None,
+                        e090_plows: 0,
                     };
                     4
                 ]
