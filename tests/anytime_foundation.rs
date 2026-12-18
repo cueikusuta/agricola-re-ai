@@ -41,6 +41,16 @@ fn game_with_extra_cards(extra: Vec<CardDefinition>) -> Game {
     Game::with_cards(config, set).expect("game creation with extended card set must succeed")
 }
 
+fn place_played_card(game: &mut Game, player: usize, card_id: &str) {
+    for hand in &mut game.cards.hands {
+        hand.retain(|id| id != card_id);
+    }
+    game.cards.undealt.retain(|id| id != card_id);
+    game.public.players[player]
+        .played_cards
+        .push(card_id.to_owned());
+}
+
 fn test_review(card_id: &str) -> CardReview {
     CardReview {
         card_id: card_id.to_owned(),
@@ -74,7 +84,7 @@ fn b080_is_registered_in_default_registry_and_card_set_for_game() {
 #[test]
 fn b080_all_three_exchange_rates_work_and_are_repeatable() {
     let mut game = game_with_extra_cards(vec![b080_definition()]);
-    game.public.players[0].played_cards.push("B080".to_owned());
+    place_played_card(&mut game, 0, "B080");
     game.public.players[0].supply.clay = 9;
     game.public.players[0].supply.stone = 0;
 
@@ -174,7 +184,7 @@ fn b080_rejects_unplayed_card_and_invalid_option() {
     assert!(game.validate_free(0, &invalid_action).is_err());
 
     // Play card, then test out-of-bounds option index.
-    game.public.players[0].played_cards.push("B080".to_owned());
+    place_played_card(&mut game, 0, "B080");
     let oob_action = FreeAction::CardAnytime {
         card_id: "B080".to_owned(),
         effect_index: 0,
@@ -334,8 +344,8 @@ fn anytime_exchange_validation_accepts_animal_only_receive_and_rejects_malformed
 
     // Execute the animal-only exchange end-to-end: 1 sheep + 1 boar -> 1 cattle.
     let mut game = game_with_extra_cards(vec![animal_exchange]);
+    place_played_card(&mut game, 0, "C050");
     let p = &mut game.public.players[0];
-    p.played_cards.push("C050".to_owned());
     p.pet = Some(Animal::Sheep);
     p.farm[3].tile = Tile::Empty;
     p.farm[3].stable = true;
@@ -428,9 +438,8 @@ fn anytime_frequency_once_per_round_once_per_game_points_and_reserve() {
     };
 
     let mut game = game_with_extra_cards(vec![round_card, game_card]);
-    game.public.players[0]
-        .played_cards
-        .extend(["TEST_ROUND".to_owned(), "TEST_GAME".to_owned()]);
+    place_played_card(&mut game, 0, "TEST_ROUND");
+    place_played_card(&mut game, 0, "TEST_GAME");
     game.public.players[0].supply.grain = 3;
     game.public.players[0].supply.wood = 3;
     let _initial_food = game.public.players[0].supply.food;
