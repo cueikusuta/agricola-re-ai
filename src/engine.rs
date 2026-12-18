@@ -5013,7 +5013,9 @@ impl Game {
                             &mut self.pending,
                             true,
                             if delivery.card_id == "B096"
-                                && self.card_set.definition(card_id)
+                                && self
+                                    .card_set
+                                    .definition(card_id)
                                     .is_some_and(crate::on_play_real_actions::is_furrows)
                             {
                                 crate::card_events::CardPlayLocation::ReservedFurrows
