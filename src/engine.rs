@@ -5276,6 +5276,15 @@ impl Game {
         if self.card_set.enabled() {
             self.dispatch_round_end()?;
         }
+        // A165 猪飼い (Pig Breeder): the round-12-end species-specific extra
+        // breed resolves on this same boundary, after the ordinary round-end
+        // dispatch and while the round counter still holds 12. An open pending
+        // decision means the boundary has not finished resolving; the resumed
+        // pass reruns it, and the rule's once-per-game flag keeps the breed to
+        // exactly one offspring.
+        if self.card_set.enabled() && self.pending.is_none() {
+            self.resolve_round_end_extra_breeds_for_owners()?;
+        }
         if self.public.round == 14 {
             self.public.finished = true
         } else {
@@ -7856,6 +7865,36 @@ impl Game {
             is_harvest_round,
             &BTreeMap::new(),
         )
+    }
+
+    /// A165 猪飼い (Pig Breeder): resolve the species-specific round-end extra
+    /// breeding foundation (`crate::card_special_ops`) for every owner whose
+    /// played cards include A165. The rule registers idempotently, so the
+    /// once-per-game breed fires exactly once at the end of round 12 even when
+    /// this boundary reruns after a pending decision resumes. The foundation's
+    /// housing order is deterministic (same-species pasture -> empty pasture ->
+    /// unfenced stable -> pet), so no player decision is involved.
+    pub(crate) fn resolve_round_end_extra_breeds_for_owners(&mut self) -> Result<()> {
+        if self.card_set.definition("A165").is_none() {
+            return Ok(());
+        }
+        let is_harvest_round = HARVEST_ROUNDS.contains(&self.public.round);
+        let owners: Vec<usize> = self
+            .public
+            .players
+            .iter()
+            .enumerate()
+            .filter(|(_, player)| player.played_cards.iter().any(|id| id == "A165"))
+            .map(|(id, _)| id)
+            .collect();
+        for player_id in owners {
+            crate::card_special_ops::register_round_end_extra_breed_rule(
+                &mut self.public.players[player_id],
+                crate::card_special_ops::RoundEndExtraBreedRule::pig_breeder_a165(),
+            );
+            self.resolve_round_end_extra_breeds(player_id, is_harvest_round)?;
+        }
+        Ok(())
     }
 
     /// Resolve tiered decline-improvement grants (B103 pattern).

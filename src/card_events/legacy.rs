@@ -491,22 +491,9 @@ pub fn harvest_field_rewards_legacy(set: &CardSet, player: &mut Player) -> Resul
                         })
                         .count()
                         as u32,
-                    // A112 大鎌使い: one step per growing grain field (mirrors the
-                    // dispatcher handler and cards::harvest_field_rewards).
-                    crate::cards::HarvestFieldRule::GrainFieldsGrowing => player
-                        .farm
-                        .iter()
-                        .filter(|cell| {
-                            matches!(
-                                cell.tile,
-                                crate::model::Tile::Field {
-                                    crop: Some(crate::model::Crop::Grain),
-                                    remaining: 1..,
-                                }
-                            )
-                        })
-                        .count()
-                        as u32,
+                    crate::cards::HarvestFieldRule::GrainFieldsGrowing => {
+                        crate::cards::grain_fields_growing(player)
+                    }
                     // A104 木材収穫者: the dispatcher handler reads the public
                     // accumulation map; this legacy copy (kept for drift
                     // comparisons in tests) has no accumulation context and
