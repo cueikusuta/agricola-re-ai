@@ -2426,10 +2426,15 @@ pub(crate) fn apply_policy_action(
                 }
             }
             // E122 ChooseGain (wood/clay payment): pick the cheapest affordable option.
+            // Harvest resume uses built-in details; do not substitute them for
+            // the caller's own feeding and breeding policy.
             PendingKind::ChooseGain {
                 source_card,
                 options,
             } if decision.player == actor && source_card == "E122" => {
+                if game.will_harvest_after_work() {
+                    return Err(original_error);
+                }
                 let supply = &next.public.players[actor].supply;
                 options
                     .iter()
