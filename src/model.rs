@@ -5125,6 +5125,7 @@ impl Game {
             let mut preview = next.clone();
             let feeding = harvest_plans.as_deref().expect("feeding plans");
             preview.dispatch_owner_work_phase_end()?;
+            preview.apply_before_harvest_plans(feeding)?;
             preview.harvest_fields_with_plan(feeding)?;
             preview.feed_after_fields(feeding)?;
             let plans = if let Some(value) = completion.breeding_plans {
@@ -5843,8 +5844,14 @@ impl Game {
                     if confirmed {
                         let p = &mut self.public.players[pending.player];
                         if p.family < 5 && usize::from(p.family) < p.rooms() {
+                            let before = p.family;
                             p.family += 1;
                             p.bonus_points += delta;
+                            crate::card_events::settle_own_family_growth(
+                                self,
+                                pending.player,
+                                before,
+                            )?;
                         }
                     }
                     Ok(())
@@ -5865,6 +5872,17 @@ impl Game {
                         .and_then(|v| v.as_bool())
                         .unwrap_or(false);
                     let beneficiary = pending.player;
+                    // B147 緑衣の狩人: the shared resolver pays and places the
+                    // gained animal; the animal-acquisition bonus scan (A153
+                    // 豚持ち / B154 羊持ち) needs the card set, so it runs
+                    // here after a confirmed pay — the same award the
+                    // `optional_buy_animal` path applies below.
+                    let pay_gain_animal = matches!(
+                        &pending.kind,
+                        crate::pending::PendingKind::Custom { payload, .. }
+                            if payload.get("action").and_then(|v| v.as_str())
+                                == Some("optional_pay_good_gain_animal")
+                    );
                     crate::card_events::apply_after_worker_optional_decision(
                         pending,
                         &mut self.public.players[beneficiary],
@@ -5873,7 +5891,14 @@ impl Game {
                         Some(&mut self.public.accumulations),
                         self.public.round,
                         confirmed,
-                    )
+                    )?;
+                    if pay_gain_animal && confirmed {
+                        crate::card_events::award_animal_acquisition_bonuses(
+                            &self.card_set,
+                            &mut self.public.players[beneficiary],
+                        )?;
+                    }
+                    Ok(())
                 } else if matches!(
                     &pending.kind,
                     crate::pending::PendingKind::Custom { payload: p, .. }
@@ -5961,7 +5986,8 @@ impl Game {
                     crate::pending::PendingKind::Custom { payload: p, .. }
                         if matches!(
                             p.get("type").and_then(|v| v.as_str()),
-                            Some("optional_buy_animal" | "optional_family_growth_after_room")
+                            Some("buy_building_resource")
+                                | Some("optional_buy_animal" | "optional_family_growth_after_room")
                         )
                 ) {
                     let crate::pending::PendingKind::Custom {
@@ -5972,6 +5998,41 @@ impl Game {
                         unreachable!()
                     };
                     if pending_payload.get("type").and_then(|v| v.as_str())
+                        == Some("buy_building_resource")
+                    {
+                        let Some(good_str) = payload.get("good").and_then(|v| v.as_str()) else {
+                            return Ok(());
+                        };
+                        if good_str == "none" {
+                            return Ok(());
+                        }
+                        let good = match good_str {
+                            "wood" => Good::Wood,
+                            "clay" => Good::Clay,
+                            "reed" => Good::Reed,
+                            "stone" => Good::Stone,
+                            _ => {
+                                return Err(format!(
+                                    "unsupported building resource for buy_building_resource: {good_str}"
+                                ));
+                            }
+                        };
+                        let cost = if good == Good::Stone {
+                            pending_payload
+                                .get("stone_food_cost")
+                                .and_then(|v| v.as_u64())
+                                .unwrap_or(2) as u32
+                        } else {
+                            pending_payload
+                                .get("wood_clay_reed_food_cost")
+                                .and_then(|v| v.as_u64())
+                                .unwrap_or(1) as u32
+                        };
+                        let player = &mut self.public.players[pending.player];
+                        player.supply.pay(Good::Food, cost)?;
+                        player.supply.set(good, player.supply.get(good) + 1);
+                        Ok(())
+                    } else if pending_payload.get("type").and_then(|v| v.as_str())
                         == Some("optional_buy_animal")
                     {
                         let Some(animal_str) = payload.get("animal").and_then(|v| v.as_str())
@@ -6074,7 +6135,9 @@ impl Game {
                         }
                         player.supply.pay(Good::Wood, wood_cost)?;
                         player.supply.pay(Good::Grain, grain_cost)?;
+                        let before = player.family;
                         player.family += 1;
+                        crate::card_events::settle_own_family_growth(self, pending.player, before)?;
                         Ok(())
                     }
                 } else if pending.context.get("type").and_then(|v| v.as_str())
@@ -6309,6 +6372,9 @@ impl Game {
                         // trigger and the printed pass-left destination both
                         // apply). The pending slot is empty here by
                         // construction, so the dispatcher cannot re-enter it.
+                        // Issue #2121: we use dispatch_play_with_accumulations
+                        // to thread the REAL public.card_accumulations through,
+                        // not a throwaway local map.
                         crate::cards::play_validate_pay(
                             &self.card_set,
                             &mut self.cards.hands[pending.player],
@@ -6325,13 +6391,19 @@ impl Game {
                         };
                         crate::card_zones::play_from_hand(&mut ctx, pending.player, card_id)
                             .map_err(|e| e.to_string())?;
-                        crate::card_events::dispatch_play(
+                        // Thread the REAL `public.card_accumulations`: the base
+                        // `dispatch_play` builds a throwaway map, so an on-play
+                        // card counter (`OnPlayPlaceOnCard`) would be written to
+                        // a map that is dropped here. Every other card-play path
+                        // in the engine threads the public map (issue #2121).
+                        crate::card_events::dispatch_play_with_accumulations_and_space(
                             &self.card_set,
                             pending.player,
                             card_id,
                             0,
                             &mut self.cards,
                             &mut self.public.players,
+                            &mut self.public.card_accumulations,
                             &mut self.public.improvement_market,
                             &mut self.delayed_well,
                             self.public.round,
@@ -6341,6 +6413,7 @@ impl Game {
                             &self.card_use_limits,
                             &mut self.pending,
                             true, // a Major-or-Minor Improvement action
+                            None, // no played_on_space: granted action from pause
                         )?;
                         let num_players = self.public.players.len();
                         let card_set = self.card_set.clone();
@@ -6630,6 +6703,20 @@ impl Game {
             }
             (
                 PendingKind::HarvestDecisionWindow(payload),
+                PendingResolution::HarvestDecisionWindow { choice, .. },
+            ) if payload.offer.stage
+                == crate::harvest_window_and_adjacency::HarvestSubStage::BreedingPhase
+                && payload.offer.follow_up.as_ref()
+                    == Some(
+                        &crate::harvest_window_and_adjacency::HarvestFollowUpAction::Custom(
+                            "breeding_buy".to_string(),
+                        ),
+                    ) =>
+            {
+                self.apply_harvest_breeding_buy_offer(pending, payload, *choice)
+            }
+            (
+                PendingKind::HarvestDecisionWindow(payload),
                 PendingResolution::HarvestDecisionWindow {
                     choice,
                     chosen_follow_up,
@@ -6697,6 +6784,38 @@ impl Game {
                     }
                 }
             }
+        }
+        Ok(())
+    }
+
+    fn apply_harvest_breeding_buy_offer(
+        &mut self,
+        pending: &PendingDecision,
+        payload: &crate::harvest_window_and_adjacency::HarvestDecisionWindowPayload,
+        choice: crate::harvest_window_and_adjacency::HarvestDecisionChoice,
+    ) -> Result<(), String> {
+        use crate::harvest_window_and_adjacency::{HarvestDecisionChoice, HarvestSubStage};
+        let round = self.public.round;
+        let harvest_idx = crate::harvest::harvest_index_for_round(round)
+            .ok_or("breeding-phase buy requires a harvest round")?;
+        let player = &mut self.public.players[pending.player];
+        if payload.offer.player != pending.player
+            || payload.offer.stage != HarvestSubStage::BreedingPhase
+            || !player
+                .played_cards
+                .iter()
+                .any(|id| id == &payload.offer.card_id)
+        {
+            return Err("breeding-phase buy requires a valid played card".into());
+        }
+        let (costs, gain_good, gain_amount) =
+            crate::harvest::breeding_optional_buy_rule(&self.card_set, &payload.offer.card_id)
+                .ok_or("breeding-phase buy requires a matching card effect")?;
+        if choice == HarvestDecisionChoice::Accept {
+            player.supply.pay(Good::Food, costs[harvest_idx])?;
+            player
+                .supply
+                .set(gain_good, player.supply.get(gain_good) + gain_amount);
         }
         Ok(())
     }

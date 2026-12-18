@@ -202,6 +202,7 @@ PREREQ = {
     "A029": [cond("occupation_count", n=2)],
     "A030": [cond("grain_field_count", n=0)],
     "A033": [cond("farmyard_all_used")],
+    "A034": [cond("occupation_count", n=2)],
     # A044 池の小屋: 条件「ちょうど職業2」 (base ledger `prerequisite` column and
     # the referenced BGA wiki page ?p=3381). "Exactly 2" is a lower AND an upper
     # bound; PR #409 carried the same fix on a stale stack.
@@ -268,6 +269,37 @@ PREREQ = {
 
 # --- curated card table --------------------------------------------------
 CARDS = {
+    "E113": {
+        "post": "played_area",
+        "implementation_status": "tested",
+        "effects": [
+            effect("after_family_growth", [gain("vegetable", 1)],
+                   freq="every_use", dur="permanent",
+                   notes="The card owner gains 1 vegetable for each own completed Family Growth action, even if another card provided the action."),
+        ],
+        "checked_by": "Japanese printed card face and actual engine actions",
+        "checked_on": "2026-12-18",
+        "extra_references": [
+            {
+                "url": "https://agricola.cloudfree.jp/wp-content/uploads/E113.jpg",
+                "language": "ja",
+                "checked_on": "2026-12-18",
+                "note": "Japanese printed card face: 1+, mandatory vegetable after each own family-growth action.",
+            }
+        ],
+        "notes": "The reward is once per actual own growth action, not tied to the space. Declining a granted action or another player's growth does not grant it.",
+        "tests": [
+            case("E113-vegetable-on-family-growth", {"this_card": "in_play"},
+                 {"trigger": "after_family_growth", "source": "worker_or_card", "actor": "owner"},
+                 {"gains": {"vegetable": 1}}),
+            case("E113-multiple-family-growth", {"this_card": "in_play"},
+                 {"trigger": "after_family_growth", "actor": "owner", "repeat": 2},
+                 {"gains": {"vegetable": 2}}),
+            case("E113-not-triggered-on-other-spaces", {"this_card": "in_play"},
+                 {"trigger": "after_worker_space", "space": "day_laborer", "growth_completed": False},
+                 {"gains": {}}),
+        ],
+    },
     "A002": {
         "post": "left_neighbor_hand",
         "effects": [effect("on_play", [plow(1)])],
@@ -507,6 +539,15 @@ CARDS = {
     },
     "A054": {
         "post": "played_area",
+        "implementation_status": "tested",
+        "extra_references": [
+            {
+                "url": "https://agricola.cloudfree.jp/wp-content/uploads/A054.jpg",
+                "language": "ja",
+                "checked_on": "2026-12-18",
+                "note": "Printed Credit: maximum three occupations, five immediate food, and the non-harvest round-end debt."
+            },
+        ],
         "effects": [
             effect("on_play", [gain("food", 5)]),
             effect("round_end",
@@ -4070,7 +4111,8 @@ CARDS = {
                                       {"good": "points", "amount": 1}])],
                    optional=True, freq="every_use", dur="permanent", decision="owner"),
         ],
-        "notes": "After building fences: may exchange 1 wood and 1 fence for 2 food and 1 point.",
+        "notes": "After building fences: may exchange 1 wood and 1 stock (unbuilt) fence for 2 food and 1 point. The fence payment is booked on the shared fences_paid ledger, so the usable 15-segment budget drops to 14 (human decision 2026-11-30). The printed 職業2 prerequisite is modelled as occupation_count: 2. Implemented as CardEffect::AfterFenceBuildExchange in src/cards/band_a.rs; contract scenarios in tests/card_scenarios/band_a.rs.",
+        "implementation_status": "implemented",
         "tests": [
             case("A034-normal", {"wood": 1, "fences_in_supply": 1},
                  {"build_fences": 1, "exchange": True},
@@ -4585,7 +4627,17 @@ CARDS = {
                    cond=[cond("worker_space_used", space="grain_utilization")],
                    freq="every_use", dur="permanent"),
         ],
-        "notes": "Each Grain Utilization use also gives 2 clay and 1 wood.",
+        "checked_by": "Japanese printed card face and normal 2–4 player engine games",
+        "checked_on": "2026-12-18",
+        "extra_references": [
+            {
+                "url": "https://agricola.cloudfree.jp/wp-content/uploads/A122.jpg",
+                "language": "ja",
+                "checked_on": "2026-12-18",
+                "note": "Japanese printed card face: 1+, no cost, prerequisite or points; one bundle per Grain Utilization use.",
+            },
+        ],
+        "notes": "Each Grain Utilization use also gives 2 clay and 1 wood, once whether the owner sows, bakes, or does both. Other spaces and other players’ actions do not trigger it.",
         "tests": [
             case("A122-normal", {"clay": 0, "wood": 0}, {"use_space": "grain_utilization"},
                  {"clay_delta": 2, "wood_delta": 1}),

@@ -147,3 +147,30 @@ fn d167_pure_breeder_breeds_free_on_non_harvest_round() {
         "D167 should breed 1 boar for free on non-harvest round"
     );
 }
+
+#[test]
+fn d167_special_breed_counts_as_animal_acquisition_for_a153() {
+    let mut game = setup_game(4, 58905, &["D167", "A153"]);
+    game.public.round = 5; // non-harvest round
+    let p = &mut game.public.players[0];
+    p.pastures.push(Pasture {
+        id: 0,
+        cells: vec![4, 5, 6],
+        animal: Some(Animal::Boar),
+        quantity: 4,
+    });
+    assert_eq!(p.animal_count(Animal::Boar), 4);
+
+    game.dispatch_round_end().expect("non-harvest R5");
+
+    let p = &game.public.players[0];
+    assert_eq!(
+        p.pastures[0].quantity, 5,
+        "D167 should breed 1 boar on a non-harvest round"
+    );
+    assert_eq!(
+        p.animal_acquisition_bonus_points, 3,
+        "special-breed birth must re-evaluate A153 (5 boars -> +3 VP)"
+    );
+    assert!(p.animal_acquisition_bonus_fired.contains("A153"));
+}
