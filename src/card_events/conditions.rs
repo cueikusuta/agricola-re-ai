@@ -856,6 +856,33 @@ pub(super) fn effect_condition_holds(
                 && !crate::model::HARVEST_ROUNDS.contains(&round)
                 && crate::engine::can_bake_bread(player)
         }
+        // B139 森林科学者: every round's Return Home phase (harvest rounds
+        // included) with no wood standing on the board's wood accumulation
+        // spaces (Forest / Copse / Grove — the V03
+        // `board_accumulation_total(Good(Wood)) == 0` reading; wood on
+        // future round spaces and card-based wood spaces stay in the spec's
+        // unresolved scope). The board ledger is threaded read-only from
+        // `Game::dispatch_round_end`; a dispatch without it never fires
+        // (the D054 マスの池 pattern).
+        CardEffect::RoundEndGainIfBoardWoodEmpty { .. } => {
+            trigger.site == EventKind::RoundEnd
+                && ctx
+                    .accumulations
+                    .as_deref()
+                    .is_some_and(|board| {
+                        board
+                            .iter()
+                            .filter(|(&space, _)| {
+                                matches!(
+                                    crate::space_accum::space_accum_kind(space),
+                                    Some(crate::space_accum::SpaceAccumKind::Good(
+                                        crate::model::Good::Wood
+                                    ))
+                                )
+                            })
+                            .all(|(_, &qty)| qty == 0)
+                    })
+        }
         // B160 飲み屋の亭主: end of each work phase, every listed space
         // occupied (present in the round's used set).
         CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. } => false,

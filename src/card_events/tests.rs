@@ -6900,6 +6900,9 @@ fn d064_round_end_bakes_only_when_possible_within_oven_capacity() {
                 &mut BTreeMap::new(),
                 round,
                 &BTreeSet::new(),
+                // D064's bake effect reads no board condition; the empty
+                // ledger is only the required shape here.
+                &mut BTreeMap::new(),
                 &mut budget,
                 &mut card_uses,
                 &mut game_uses,
