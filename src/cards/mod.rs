@@ -6880,27 +6880,27 @@ pub(crate) fn play_validate_pay_with_plan(args: PlayValidatePayArgs<'_>) -> Resu
                 return Err("play cost option index out of range".into());
             }
         }
-    player.supply = projected_card_supply(
-        &set.definitions,
-        card,
-        player,
-        extra_food,
-        context,
-        substitution_plan,
-    )?;
-    if card.id == "D082" {
-        let animal_cost = crate::field_sow_occ_ops::AnimalPlayCost::d082_hunting_trophy();
-        let mode = if crate::field_sow_occ_ops::can_pay_animal_play_cost(
+        player.supply = projected_card_supply(
+            &set.definitions,
+            card,
             player,
-            &animal_cost,
-            crate::field_sow_occ_ops::AnimalPaymentMode::Cook,
-        ) {
-            crate::field_sow_occ_ops::AnimalPaymentMode::Cook
-        } else {
-            crate::field_sow_occ_ops::AnimalPaymentMode::ReturnToSupply
-        };
-        crate::field_sow_occ_ops::pay_animal_play_cost(player, &animal_cost, mode)?;
-    }
+            extra_food,
+            context,
+            substitution_plan,
+        )?;
+        if card.id == "D082" {
+            let animal_cost = crate::field_sow_occ_ops::AnimalPlayCost::d082_hunting_trophy();
+            let mode = if crate::field_sow_occ_ops::can_pay_animal_play_cost(
+                player,
+                &animal_cost,
+                crate::field_sow_occ_ops::AnimalPaymentMode::Cook,
+            ) {
+                crate::field_sow_occ_ops::AnimalPaymentMode::Cook
+            } else {
+                crate::field_sow_occ_ops::AnimalPaymentMode::ReturnToSupply
+            };
+            crate::field_sow_occ_ops::pay_animal_play_cost(player, &animal_cost, mode)?;
+        }
         return Ok(());
     }
     let raw_options = raw_card_cost_options(card, context.round());
