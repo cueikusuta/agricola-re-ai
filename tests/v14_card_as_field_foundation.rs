@@ -3,8 +3,10 @@ use agricola_re_ai::card_field::{
     sow_card_field, validate_card_fields, CardFieldCrop, CardFieldHookTrigger, CardFieldPlanting,
     CardFieldRemovalCause, CardFieldSpec, SowHarvestLike,
 };
-use agricola_re_ai::model::{Config, Crop, Game, Good, Player};
-use agricola_re_ai::score::score;
+use agricola_re_ai::model::{Config, Crop, Game, Good, Observation, Player, Space};
+use agricola_re_ai::policy::{play_to_end, GreedyPolicy, SimpleDetails, SpacePolicy};
+use agricola_re_ai::score::{score, standings_with_cards};
+use rand_chacha::ChaCha8Rng;
 
 #[test]
 fn vegetable_only_card_field_sows_harvests_and_triggers_hooks() {
@@ -54,13 +56,18 @@ fn wood_field_counts_as_two_fields_without_blocking_first_farmyard_plow() {
     assert_eq!(p.farm_fields(), 0);
     assert_eq!(p.card_field_count(), 2);
     assert_eq!(p.fields(), 2);
-    assert_eq!(score(&p).categories["fields"], 1); // 2 fields -> +1 pt
+    assert_eq!(score(&p).categories["fields"], -1); // No farmyard tiles yet.
     assert_eq!(score(&p).categories["unused"], base_unused);
 
     // Having only a virtual card field must NOT block plowing the first physical farm field.
     p.plow_field().expect("first farmyard plow must succeed");
     assert_eq!(p.farm_fields(), 1);
     assert_eq!(p.fields(), 3);
+    assert_eq!(score(&p).categories["fields"], -1);
+    p.plow_field().expect("second farmyard plow must succeed");
+    assert_eq!(p.farm_fields(), 2);
+    assert_eq!(p.fields(), 4);
+    assert_eq!(score(&p).categories["fields"], 1);
 
     // Sow wood onto both virtual slots (like grain -> 3 wood per slot).
     sow_card_field(&mut p, "D075", 0, CardFieldCrop::Wood, false).unwrap();
@@ -75,6 +82,163 @@ fn wood_field_counts_as_two_fields_without_blocking_first_farmyard_plow() {
     assert_eq!(ev.len(), 2);
     assert_eq!(p.supply.wood, 2);
     assert_eq!(p.total_card_field_goods(), 4);
+}
+
+#[test]
+fn real_match_standings_exclude_card_fields_but_keep_their_crops() {
+    struct NoPlow;
+    impl SpacePolicy for NoPlow {
+        fn select(
+            &self,
+            obs: &Observation,
+            legal: &[Space],
+            rng: &mut ChaCha8Rng,
+        ) -> Option<Space> {
+            let legal: Vec<_> = legal
+                .iter()
+                .copied()
+                .filter(|s| !matches!(s, Space::Farmland | Space::Cultivation))
+                .collect();
+            GreedyPolicy.select(obs, &legal, rng)
+        }
+    }
+
+    let mut game = Game::new(Config {
+        players: 2,
+        seed: 17,
+        additional_action_space_enabled: false,
+    });
+    let p = &mut game.public.players[0];
+    // The virtual zones are fixture setup only. Every match turn uses the engine.
+    register_card_field(p, CardFieldSpec::standard("grain-field")).unwrap();
+    register_card_field(p, CardFieldSpec::vegetable_only("vegetable-field")).unwrap();
+    resow_card_field_free(p, "grain-field", 0, CardFieldCrop::Grain).unwrap();
+    resow_card_field_free(p, "vegetable-field", 0, CardFieldCrop::Vegetable).unwrap();
+    let planted = score(p);
+    assert_eq!(planted.categories["grain"], 1);
+    assert_eq!(planted.categories["vegetables"], 2);
+    assert_eq!(p.fields(), 2);
+    assert_eq!(game.public.players[1].fields(), 0);
+
+    play_to_end(&mut game, &NoPlow, &SimpleDetails).unwrap();
+    assert!(game.public.finished);
+    assert_eq!(game.public.round, 14);
+    game.validate().unwrap();
+
+    let p = &game.public.players[0];
+    assert_eq!(p.farm_fields(), 0);
+    assert_eq!(p.fields(), 2);
+    let standings = standings_with_cards(&game.public.players, &game.card_set);
+    assert_eq!(standings.scores[0].categories["fields"], -1);
+    assert_eq!(standings.scores[1].categories["fields"], -1);
+}
+
+#[test]
+fn c017_requires_exactly_three_physical_tiles_after_real_plowing() {
+    use agricola_re_ai::cards::{can_play, card_set_for_game, CardKind};
+    use agricola_re_ai::engine::{Action, Detail};
+    let set = card_set_for_game(2, true);
+    let mut hands = vec![vec!["C017".into()], vec![]];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut choices = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && card.id != "C017");
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            hand.extend(
+                choices
+                    .by_ref()
+                    .take(7 - usize::from(seat == 0 && kind == CardKind::MinorImprovement))
+                    .map(|card| card.id.clone()),
+            );
+        }
+    }
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 2,
+            seed: 17,
+            additional_action_space_enabled: false,
+        },
+        set,
+        hands,
+        0,
+    )
+    .unwrap();
+    // Set up the virtual field only. Every physical field below is plowed
+    // by a real worker action, and C017 is played from the regular hand.
+    register_card_field(
+        &mut game.public.players[0],
+        CardFieldSpec::standard("declared-field"),
+    )
+    .unwrap();
+
+    let advance_to_owner = |game: &mut Game, round: u8| {
+        while game.public.round < round || game.public.active_player != 0 {
+            let legal = game.legal_spaces();
+            let space = [
+                Space::Fishing,
+                Space::DayLaborer,
+                Space::Forest,
+                Space::GrainSeeds,
+            ]
+            .into_iter()
+            .find(|space| legal.contains(space))
+            .unwrap();
+            game.apply(Action {
+                space,
+                detail: Detail::None,
+            })
+            .unwrap();
+        }
+    };
+    let play_c017 = Action {
+        space: Space::MeetingPlace,
+        detail: Detail::PlayMinor {
+            card_id: "C017".into(),
+        },
+    };
+    let offered = |game: &Game| {
+        can_play(
+            &game.card_set,
+            game.card_set.definition("C017").unwrap(),
+            &game.public.players[0],
+            game.public.round,
+            0,
+        )
+    };
+    for (round, cell) in [(1, 2), (2, 3)] {
+        advance_to_owner(&mut game, round);
+        game.apply(Action {
+            space: Space::Farmland,
+            detail: Detail::Plow { cell },
+        })
+        .unwrap();
+    }
+    advance_to_owner(&mut game, 3);
+    assert_eq!(game.public.players[0].farm_fields(), 2);
+    assert_eq!(game.public.players[0].fields(), 3);
+    let mut two = game.clone();
+    let before = two.state_hash();
+    let two_result = (
+        offered(&two),
+        two.apply(play_c017.clone()).is_ok(),
+        two.state_hash() == before,
+    );
+
+    game.apply(Action {
+        space: Space::Farmland,
+        detail: Detail::Plow { cell: 4 },
+    })
+    .unwrap();
+    advance_to_owner(&mut game, 4);
+    assert_eq!(game.public.players[0].farm_fields(), 3);
+    assert_eq!(game.public.players[0].fields(), 4);
+    let three_result = (offered(&game), game.apply(play_c017).is_ok());
+    assert_eq!(
+        (two_result, three_result),
+        ((false, false, true), (true, true))
+    );
+    assert_eq!(game.public.players[0].farm_fields(), 4);
 }
 
 #[test]
@@ -170,4 +334,45 @@ fn empty_card_fields_preserve_v5_state_hash_and_validation_catches_tampering() {
         remaining: 0,
     });
     assert!(validate_card_fields(&p).is_err());
+}
+
+#[test]
+fn save_load_requires_card_fields_to_match_the_recorded_game() {
+    use agricola_re_ai::engine::{Action, Detail};
+    use agricola_re_ai::model::Space;
+
+    let mut game = Game::new(Config::default());
+    game.apply(Action {
+        space: Space::Forest,
+        detail: Detail::None,
+    })
+    .unwrap();
+    let honest = game.save_json().unwrap();
+    assert_eq!(
+        Game::load_json(&honest).unwrap().save_json().unwrap(),
+        honest
+    );
+
+    for seat in 0..game.public.players.len() {
+        for planted in [false, true] {
+            let mut inconsistent = game.clone();
+            let player = &mut inconsistent.public.players[seat];
+            register_card_field(player, CardFieldSpec::vegetable_only("C070")).unwrap();
+            if planted {
+                player.card_fields[0].slots[0] = Some(CardFieldPlanting {
+                    crop: CardFieldCrop::Vegetable,
+                    remaining: 2,
+                });
+            }
+            validate_card_fields(player).unwrap();
+            let saved = inconsistent.save_json().unwrap();
+            let Err(error) = Game::load_json(&saved) else {
+                panic!("a structurally valid field without a recorded action must not load");
+            };
+            assert!(
+                error.contains("card fields differ from logged action replay"),
+                "{error}"
+            );
+        }
+    }
 }

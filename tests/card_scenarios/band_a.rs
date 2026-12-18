@@ -879,6 +879,61 @@ fn a112_on_play_and_harvest_extra_grain() {
     }
 }
 
+#[test]
+fn a112_a064_count_harvested_grain_from_declared_card_fields() {
+    use agricola_re_ai::card_field::{
+        register_card_field, resow_card_field_free, CardFieldCrop, CardFieldSpec,
+    };
+
+    let mut s = Scenario::new(2);
+    s.set_round(4)
+        .place_played_card(0, "A112")
+        .place_played_card(0, "A064")
+        .set_good(0, Good::Grain, 8)
+        .set_good(0, Good::Food, 4)
+        .set_good(1, Good::Food, 10)
+        .set_field(0, 2, Some((Crop::Grain, 1)));
+    let p = &mut s.game.public.players[0];
+    for (id, crop) in [
+        ("grain-one", Some(CardFieldCrop::Grain)),
+        ("grain-two", Some(CardFieldCrop::Grain)),
+        ("vegetable", Some(CardFieldCrop::Vegetable)),
+        ("empty", None),
+    ] {
+        register_card_field(p, CardFieldSpec::standard(id)).unwrap();
+        if let Some(crop) = crop {
+            resow_card_field_free(p, id, 0, crop).unwrap();
+        }
+    }
+    register_card_field(p, CardFieldSpec::wood_like_grain("wood", 2, 2)).unwrap();
+    resow_card_field_free(p, "wood", 0, CardFieldCrop::Wood).unwrap();
+
+    // In the simple reward path only the two card rules grant goods.
+    let mut reward_probe = p.clone();
+    agricola_re_ai::cards::harvest_field_rewards(&s.game.card_set, &mut reward_probe).unwrap();
+    let helper_grain = reward_probe.supply.grain;
+    let helper_food = reward_probe.supply.food;
+
+    // A real field phase yields one wheat on each of three wheat fields.
+    for space in [
+        Space::Forest,
+        Space::ClayPit,
+        Space::ReedBank,
+        Space::DayLaborer,
+    ] {
+        s.must_apply(space, Detail::None);
+    }
+    assert_eq!(s.game.public.round, 5);
+    assert_eq!(s.good(0, Good::Grain), 8 + 3 + 3, "3 base + 3 A112");
+    assert_eq!(
+        s.good(0, Good::Food),
+        3,
+        "A064, with four starting food used for feeding"
+    );
+    assert_eq!(helper_grain, 8 + 3);
+    assert_eq!(helper_food, 4 + 3);
+}
+
 // ---------------------------------------------------------------------------
 // A116 木こり (Wood Cutter): Forest / Copse / Grove -> +1 wood.
 // ---------------------------------------------------------------------------
@@ -1209,22 +1264,25 @@ fn a143_stone_discount_improvements_rooms_renovation() {
 fn a145_after_harvest_vs_non_harvest_round() {
     // Harvest round (round 4) -> +1 reed
     {
-        let mut s = Scenario::new(2);
+        let mut s = Scenario::new(3);
         s.set_round(4)
             .place_played_card(0, "A145")
             .set_good(0, Good::Reed, 0)
             .set_good(0, Good::Food, 10)
-            .set_good(1, Good::Food, 10);
+            .set_good(1, Good::Food, 10)
+            .set_good(2, Good::Food, 10);
         s.must_apply(Space::Forest, Detail::None);
         s.must_apply(Space::ClayPit, Detail::None);
         s.must_apply(Space::DayLaborer, Detail::None);
         s.must_apply(Space::Fishing, Detail::None);
+        s.must_apply(Space::ReedBank, Detail::None);
+        s.must_apply(Space::GrainSeeds, Detail::None);
         assert_eq!(s.good(0, Good::Reed), 1);
     }
 
     // Non-harvest round (round 1) -> 0 reed
     {
-        let mut s = Scenario::new(2);
+        let mut s = Scenario::new(3);
         s.set_round(1)
             .place_played_card(0, "A145")
             .set_good(0, Good::Reed, 0);
@@ -1232,6 +1290,8 @@ fn a145_after_harvest_vs_non_harvest_round() {
         s.must_apply(Space::ClayPit, Detail::None);
         s.must_apply(Space::DayLaborer, Detail::None);
         s.must_apply(Space::Fishing, Detail::None);
+        s.must_apply(Space::ReedBank, Detail::None);
+        s.must_apply(Space::GrainSeeds, Detail::None);
         assert_eq!(s.good(0, Good::Reed), 0);
     }
 }

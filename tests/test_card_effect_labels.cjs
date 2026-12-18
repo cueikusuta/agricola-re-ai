@@ -64,4 +64,22 @@ assert.equal(
   label({ AfterAnimalAcquisitionBonusPoints: { animal: "sheep", threshold: 7, points: 3, food: 2 } }),
   "家畜取得後：羊7頭以上で3点・食料2個"
 );
-console.log("Japanese card effect labels: all 11 serialization cases passed");
+assert.equal(
+  label({ OnPlayGainIfPlayerCount: { players: 3, good: "reed", amount: 1 } }),
+  "3人対戦で出したとき：葦1個"
+);
+assert.equal(
+  label({ AfterOtherPlayerRenovationGain: { good: "reed", amount: 1 } }),
+  "ほかのプレイヤーが改築するたび：葦1個"
+);
+context.state = {card_definitions: [
+  {id:"D056", cost:[["wood",1]], points:0, effects:[]},
+  {id:"A037", cost:[["wood",1]], points:0, effects:[]}
+]};
+assert.equal(vm.runInContext('cardLabel("D056")', context), "屠畜場（D056）");
+assert.equal(
+  vm.runInContext('cardSummary("D056")', context),
+  "費用：木1 / 0点 / 調理用の進歩で羊か猪を食料に換えると、1頭につき食料1を追加で得る"
+);
+assert.match(vm.runInContext('cardSummary("A037")', context), /追加効果なし$/);
+console.log("Japanese card effect labels: serialization and D056 card summary passed");

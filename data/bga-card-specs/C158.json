@@ -86,7 +86,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-08",
-    "implementation_status": "not_started",
-    "notes": "Confirmed per Compendium v4.1 and encoded with before_worker_space + total_goods_on_accumulation_spaces_at_least (registered in vocabulary)."
+    "implementation_status": "tested",
+    "notes": "Printed text and Compendium confirm four players in the supported table sizes and one food before each placement at eight wood across accumulation spaces. The food can pay the upcoming action; wood added to a different accumulation space counts, and an action without a person does not."
   }
 }
