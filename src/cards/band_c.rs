@@ -1609,6 +1609,64 @@ mod verified_band_c_tests {
         assert_eq!(q.supply.food, 0);
     }
 
+    /// The definition must mirror the printed body recorded in
+    /// `data/bga-card-specs/C106.json` (no cost, on play gain 3 food, each
+    /// harvest field phase gain 1 food per vegetable taken from the fields,
+    /// 0 points). The spec JSON plus the ledger card text are the source of
+    /// truth for this comparison.
+    #[test]
+    fn c106_spec_json_matches_printed_body() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let path = root.join("data").join("bga-card-specs").join("C106.json");
+        let text = std::fs::read_to_string(&path).expect("read data/bga-card-specs/C106.json");
+        let spec: serde_json::Value = serde_json::from_str(&text).expect("C106 spec is valid JSON");
+        assert_eq!(spec["card_id"], "C106");
+        assert_eq!(spec["play"]["cost"].as_array().map(Vec::len), Some(0));
+        assert_eq!(
+            spec["play"]["prerequisites"].as_array().map(Vec::len),
+            Some(0)
+        );
+        assert_eq!(spec["play"]["printed_points"], 0);
+        assert_eq!(spec["post_play"]["destination"], "played_area");
+        let effects = spec["effects"].as_array().expect("spec carries effects");
+        assert_eq!(effects.len(), 2, "on-play gain plus harvest field gain");
+        assert_eq!(effects[0]["trigger"], "on_play");
+        assert_eq!(effects[0]["steps"][0]["operation"], "gain_resource");
+        assert_eq!(effects[0]["steps"][0]["params"]["good"], "food");
+        assert_eq!(effects[0]["steps"][0]["params"]["amount"], 3);
+        assert_eq!(effects[1]["trigger"], "harvest_field_phase");
+        assert_eq!(effects[1]["conditions"][0]["predicate"], "harvested_from");
+        assert_eq!(effects[1]["conditions"][0]["params"]["source"], "field");
+        assert_eq!(effects[1]["steps"][0]["operation"], "gain_resource");
+        assert_eq!(effects[1]["steps"][0]["params"]["good"], "food");
+        assert_eq!(effects[1]["steps"][0]["params"]["amount"], 1);
+
+        let set = set();
+        let card = set.definition("C106").expect("C106 is in the band C pool");
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        assert_eq!(
+            card.post_play,
+            crate::cards::PostPlayDestination::PlayedArea
+        );
+        assert_eq!(
+            card.effects,
+            vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Food,
+                    amount: 3,
+                },
+                CardEffect::HarvestFieldGain {
+                    rule: HarvestFieldRule::VegetablesHarvested,
+                    good: Good::Food,
+                    amount: 1,
+                },
+            ],
+            "definition mirrors the printed body in C106.json"
+        );
+    }
+
     #[test]
     fn c111_has_no_cost_and_zero_points() {
         let set = set();

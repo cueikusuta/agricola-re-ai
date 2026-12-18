@@ -441,6 +441,7 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::OnPlayGainIfRemainingRounds { .. }
                 | crate::cards::CardEffect::OnPlayFirstOccupationImprovementBonus
                 | crate::cards::CardEffect::OnPlayUnstartedStageBonus
+                | crate::cards::CardEffect::OnPlayPayAnimal { .. }
                 | crate::cards::CardEffect::OnPlayGainPerCompletedRoundDiv { .. }
                 | crate::cards::CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { .. }
                 | crate::cards::CardEffect::OnPlayGainPerOtherOccupationIfFirstOwn { .. }
@@ -1081,6 +1082,7 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
                         | crate::cards::CardEffect::OnPlayFirstOccupationImprovementBonus
                         | crate::cards::CardEffect::OnPlayUnstartedStageBonus
+                        | crate::cards::CardEffect::OnPlayPayAnimal { .. }
                         | crate::cards::CardEffect::OnPlayGainPerCompletedRoundDiv { .. }
                         | crate::cards::CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { .. }
                         | crate::cards::CardEffect::OnPlayGainPerOtherOccupationIfFirstOwn { .. }
