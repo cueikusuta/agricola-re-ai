@@ -275,9 +275,15 @@ fn b080_free_action_preserves_replay_and_save_load_integrity() {
     })
     .unwrap();
 
-    // Round 3: P0 -> ClayPit (now P0 has 2 clay!), then trigger B080 2 clay -> 1 stone.
+    // Round 3: P0 -> ClayPit (now P0 has 2 clay!), P1 -> Forest (back to P0's turn),
+    // then trigger B080 2 clay -> 1 stone during P0's active window.
     game.apply(Action {
         space: Space::ClayPit,
+        detail: Detail::None,
+    })
+    .unwrap();
+    game.apply(Action {
+        space: Space::Forest,
         detail: Detail::None,
     })
     .unwrap();
