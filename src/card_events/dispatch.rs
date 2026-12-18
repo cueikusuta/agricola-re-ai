@@ -1880,8 +1880,7 @@ pub fn dispatch_start_round_with_accumulations(
             worker_ordinal: 0,
         };
 
-        let trigger =
-            boundary_trigger(EventKind::RoundStart, used_spaces, revealed_round_cards);
+        let trigger = boundary_trigger(EventKind::RoundStart, used_spaces, revealed_round_cards);
 
         resolve_phase(
             &mut ctx,

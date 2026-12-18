@@ -182,4 +182,3 @@ pub fn scoped_major_discounts_for_defs(
     }
     totals.into_iter().collect()
 }
-
