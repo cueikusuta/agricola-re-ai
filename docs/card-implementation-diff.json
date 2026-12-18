@@ -4061,7 +4061,9 @@
       "effects_state": [
         "resolved"
       ],
-      "hooks_spec": null,
+      "hooks_spec": [
+        "passive"
+      ],
       "players_code": null,
       "players_spec": [
         2,

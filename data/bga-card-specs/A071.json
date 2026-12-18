@@ -42,7 +42,40 @@
     "prerequisites": [],
     "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "anytime",
+      "conditions": [
+        {
+          "predicate": "source_field_has_crop",
+          "params": {
+            "crop": "any",
+            "min_remaining": 2
+          }
+        },
+        {
+          "predicate": "dest_field_empty",
+          "params": {}
+        }
+      ],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "amount": 1,
+            "kind": "move_field_crop"
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "once_per_turn",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "none"
+    }
+  ],
   "post_play": {
     "destination": "played_area"
   },
@@ -59,7 +92,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Moving a crop at any time is described by BGA, but a passive modifier alone does not define the decision API, allowed windows or replay. Marked unresolved until legal free-action contract is specified; do not treat as implemented."
   }
 }

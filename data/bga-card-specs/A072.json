@@ -92,7 +92,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Prerequisite no field tiles; each quarry accumulation-space use adds 1 more of its own crop type to every field planted with a single crop type."
   }
 }
