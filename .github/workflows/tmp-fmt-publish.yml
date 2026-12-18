@@ -1,0 +1,28 @@
+name: tmp fmt publish
+
+# Temporary helper: formats the tree with the preinstalled rustfmt and publishes
+# the resulting diff as base64 check-run annotations (artifacts and job logs are
+# not readable from every environment). Deleted once the tree is formatted.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - name: Format and publish the diff
+        run: |
+          cargo fmt --all
+          git diff > "$RUNNER_TEMP/fmt.diff"
+          python3 - "$RUNNER_TEMP/fmt.diff" <<'PY'
+          import base64, pathlib, sys
+          data = base64.b64encode(pathlib.Path(sys.argv[1]).read_bytes()).decode()
+          print("::notice title=fmtsize::%d" % len(data))
+          for i in range(0, max(len(data), 1), 40000):
+              print("::notice title=fmtdiff%d::%s" % (i // 40000, data[i:i + 40000]))
+          PY
