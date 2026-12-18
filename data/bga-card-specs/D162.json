@@ -49,15 +49,76 @@
     "prerequisites": [],
     "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "on_play",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "clay",
+            "amount": 2
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "once_per_play",
+      "duration": "instant",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "Playing D162 immediately grants 2 clay (レンガ; the project vocabulary maps レンガ to clay)."
+    },
+    {
+      "trigger": "anytime",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "exchange",
+          "target": "owner",
+          "params": {
+            "rates": [
+              {
+                "from": {
+                  "good": "clay",
+                  "amount": 2
+                },
+                "to": {
+                  "good": "stone",
+                  "amount": 1
+                }
+              },
+              {
+                "from": {
+                  "good": "clay",
+                  "amount": 3
+                },
+                "to": {
+                  "good": "stone",
+                  "amount": 2
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "unlimited",
+      "duration": "permanent",
+      "snapshot": "live_state",
+      "order": 1,
+      "decision_owner": "owner",
+      "notes": "At any time on the owner's own turn, exchange 2 clay for 1 stone or 3 clay for 2 stone; conversions are repeatable and chainable (5 clay -> 3 stone)."
+    }
+  ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: 語彙・基盤不足（V10/V04）— いつでも任意変換（2レンガ→1石 / 3レンガ→2石、回数無制限）のフリーアクション受付窓（anytime: allowed_windows・取消境界・再演ハッシュ）および多段交換（multi_rate_exchange）が未実装・語彙案段階のため effects=null 維持"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D162-on-play-clay",
       "D162-clay-to-stone-exchange",
@@ -67,7 +128,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
-    "notes": "ルール解釈確定（BGA wiki ?p=2759・Compendium v4.1 完全一致、BGA Bug #115259 とも整合）: プレイ時に即座にレンガ2を獲得（強制・on_play）。以後いつでも任意のタイミングでレンガ2→石材1またはレンガ3→石材2に変換可能（任意・回数制限なし・5レンガ→3石の連続適用可）。残課題は V10（anytime フリーアクション受付窓）および V04（multi_rate_exchange）の語彙・エンジン基盤不足のみ。"
+    "implementation_status": "tested",
+    "notes": "ルール解釈確定（BGA wiki ?p=2759・Compendium v4.1 完全一致、BGA Bug #115259・Lookout 2016改訂版付録のフリー変換規則とも整合）: プレイ時に即座にレンガ2を獲得（強制・on_play）。以後いつでも自分の手番（労働フェイズの前後）でレンガ2→石材1またはレンガ3→石材2に変換可能（任意・回数制限なし・連続適用可）。旧未解決項目だった V10（anytime フリーアクション受付窓）と V04（multi_rate_exchange）は基盤実装済みのため、docs/vocab-design/anytime-free-actions.md §5.3 の正規化プロファイル（allowed_windows=[own_turn_before_work, own_turn_after_work]、allow_batch_quantity=true、commit_boundary=reversible_until_barrier）に従い V10 Anytime Exchange として src/cards/band_d.rs に実装。"
   }
 }

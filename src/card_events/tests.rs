@@ -1828,6 +1828,82 @@ fn a078_two_fishing_effects_apply_after_engine_pause_resume() {
     );
 }
 
+// --- Engine-path e2e test for the REAL A051 (Drift-Net Boat / 流し網船) ---
+//
+// A051 (verified pool, src/cards/presets.rs `verified_minor_worker_cards`)
+// costs wood 1 + reed 1, is worth 1 point, and grants its owner +2 food every
+// time the accumulated "Fishing" action space is used
+// (`CardEffect::AfterWorkerGain` on Fishing — the same dispatcher variant as
+// A078). This pins the card-specific space wiring on the production engine
+// path (worker placement -> dispatch_after_worker), which the presets-only
+// `after_worker` tests cannot see.
+//
+// Contract: data/bga-card-tests/A051.json A051-normal (use_space=fishing ->
+// food_delta 2) and A051-not-triggered (use_space=forest -> food_delta 0),
+// mapped 1:1 below. The +2 is asserted differentially against an identical
+// seed game without A051, so the assertion stays independent of the Fishing
+// space's own accumulation.
+#[test]
+fn a051_drift_net_boat_engine_path_fishing_only() {
+    use crate::cards::verified_basic_card_set;
+    use crate::engine::{Action, Detail};
+    use crate::model::Config;
+
+    let run = |with_card: bool| -> u32 {
+        let set = verified_basic_card_set(2).expect("verified card set");
+        let mut hands = vec![Vec::new(); 2];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut cards = set.definitions.iter().filter(|c| c.kind == kind);
+            for hand in &mut hands {
+                hand.extend(cards.by_ref().take(7).map(|c| c.id.clone()));
+            }
+        }
+        let config = Config {
+            players: 2,
+            seed: 7,
+            additional_action_space_enabled: false,
+        };
+        let mut game =
+            crate::model::Game::with_cards_and_hands_with_start_player(config, set, hands, 0)
+                .expect("game creation must succeed");
+        if with_card {
+            game.public.players[0].played_cards.push("A051".into());
+        }
+        let place = |game: &mut crate::model::Game, space: Space| {
+            game.apply(Action {
+                space,
+                detail: Detail::None,
+            })
+            .unwrap();
+        };
+
+        // A051-normal: player 0 takes Fishing and gains the space's own food
+        // plus exactly +2 from A051 (differential assert below).
+        place(&mut game, Space::Fishing);
+        let food_after_fishing = game.public.players[0].supply.food;
+        // A051 belongs to player 0 only, and no harvest occurs in these
+        // early rounds, so player 0's food must sit still from here on.
+        place(&mut game, Space::DayLaborer);
+
+        // A051-not-triggered: Forest is not Fishing, so A051 must not fire
+        // (Forest itself yields wood, not food).
+        place(&mut game, Space::Forest);
+        assert_eq!(
+            game.public.players[0].supply.food, food_after_fishing,
+            "A051 must not fire outside the Fishing space"
+        );
+        food_after_fishing
+    };
+
+    let with_card = run(true);
+    let without_card = run(false);
+    assert_eq!(
+        with_card - without_card,
+        2,
+        "A051 must add exactly +2 food per Fishing use"
+    );
+}
+
 // --- Engine-path e2e test for ChooseTriggerOrder pause/resume (Issue #270 P2) ---
 //
 // The full engine path: apply_with_plans -> Ok(Paused(ChooseTriggerOrder))
@@ -6824,6 +6900,9 @@ fn d064_round_end_bakes_only_when_possible_within_oven_capacity() {
                 &mut BTreeMap::new(),
                 round,
                 &BTreeSet::new(),
+                // D064's bake effect reads no board condition; the empty
+                // ledger is only the required shape here.
+                &mut BTreeMap::new(),
                 &mut budget,
                 &mut card_uses,
                 &mut game_uses,
@@ -6894,5 +6973,53 @@ fn harvest_vegetable_bonuses_count_only_slots_that_yield_in_this_phase() {
     for player in [&ctx.players[0], &legacy, &helper] {
         assert_eq!(player.supply.food, food_before + 4);
         assert_eq!(player.supply.vegetable, 8);
+    }
+}
+
+#[test]
+fn harvested_grain_field_bonuses_share_declared_field_counts() {
+    use crate::card_field::{
+        register_card_field, resow_card_field_free, CardFieldCrop, CardFieldSpec,
+    };
+    let set = crate::cards::card_set_for_game(4, true);
+    let mut ctx = Ctx::new();
+    let p = &mut ctx.players[0];
+    p.played_cards.extend(["A112".into(), "A064".into()]);
+    p.supply.grain = 8;
+    p.farm[2].tile = Tile::Field {
+        crop: Some(Crop::Grain),
+        remaining: 1,
+    };
+
+    let mut field = CardFieldSpec::standard("one-declared-field");
+    field.plants_as_fields = 2;
+    register_card_field(p, field).unwrap();
+    for slot in [0, 1] {
+        resow_card_field_free(p, "one-declared-field", slot, CardFieldCrop::Grain).unwrap();
+    }
+    let before = p.supply.clone();
+    let mut legacy = p.clone();
+    let mut helper = p.clone();
+    dispatch_harvest_field(
+        &set,
+        0,
+        &mut ctx.cards,
+        &mut ctx.players,
+        &mut vec![],
+        &mut BTreeMap::new(),
+        4,
+        &BTreeSet::new(),
+        &BTreeMap::new(),
+        &mut ctx.budget,
+        &mut ctx.uses,
+        &ctx.limits,
+        &mut None,
+    )
+    .unwrap();
+    super::legacy::harvest_field_rewards_legacy(&set, &mut legacy).unwrap();
+    crate::cards::harvest_field_rewards(&set, &mut helper).unwrap();
+    for player in [&ctx.players[0], &legacy, &helper] {
+        assert_eq!(player.supply.grain, before.grain + 2);
+        assert_eq!(player.supply.food, before.food + 2);
     }
 }
