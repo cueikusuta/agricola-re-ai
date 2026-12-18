@@ -1075,6 +1075,17 @@ impl Session {
                     self.game.resolve_pending_and_resume(choice)?;
                     continue;
                 }
+                if pending.player != 0 {
+                    // The embedded CPU answers its own card/optional pendings
+                    // with the same headless defaults the engine uses, so a
+                    // CPU turn can never stall the web session mid-round.
+                    // Player 0 (the human) keeps the interactive path.
+                    if let Some(choice) = pending.headless_default_resolution() {
+                        if self.game.resolve_pending_and_resume(choice).is_ok() {
+                            continue;
+                        }
+                    }
+                }
             }
             self.bind_stage_id();
             if self.drafting()
