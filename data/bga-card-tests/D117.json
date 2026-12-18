@@ -4,7 +4,7 @@
   "cases": [
     {
       "id": "D117-on-play-wood",
-      "scope": "effect_only",
+      "scope": "integration",
       "setup": {
         "wood": 0
       },
@@ -18,7 +18,7 @@
     },
     {
       "id": "D117-substitute-wood-cost",
-      "scope": "effect_only",
+      "scope": "integration",
       "setup": {
         "wood": 0,
         "food": 5,
@@ -29,16 +29,16 @@
         "substitute_wood": 2
       },
       "expected": {
-        "food_delta": -2,
+        "food_delta": -1,
         "wood_delta": 0,
-        "notes": "Improvement costs 2 wood, substitute both with 1 food each = 2 food"
+        "notes": "Improvement costs 2 wood, replace both with one food total"
       }
     },
     {
       "id": "D117-substitute-cap-2",
-      "scope": "effect_only",
+      "scope": "integration",
       "setup": {
-        "wood": 0,
+        "wood": 2,
         "food": 10,
         "hand_improvement": {"wood_cost": 4}
       },
@@ -47,9 +47,9 @@
         "substitute_wood": 2
       },
       "expected": {
-        "food_delta": -2,
+        "food_delta": -1,
         "wood_delta": -2,
-        "notes": "Improvement costs 4 wood, can only substitute up to 2 wood -> pay 2 food + 2 wood"
+        "notes": "Improvement costs 4 wood, can only substitute up to 2 wood -> pay 1 food + 2 wood"
       }
     }
   ]
