@@ -2414,6 +2414,7 @@ enum RoomEventSource<'a> {
     Live,
     Preview,
     GrainSequenceBeforeHarvest,
+    MushroomBeforeHarvest(Space),
     Replay {
         recorded: Option<&'a crate::room_renovation_events::RoomConstructionEvent>,
         expected_after: &'a str,
@@ -3949,6 +3950,22 @@ impl Game {
         self.resume_pending_with_room_event(resolution, RoomEventSource::GrainSequenceBeforeHarvest)
     }
 
+    /// Stop a disposable projection after A108's wood-space work, before the
+    /// human submits feeding or breeding. The committed path uses live resume.
+    pub(crate) fn preview_resume_mushroom_exchange(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if !matches!(space, Space::Forest | Space::Copse | Space::Grove) {
+            return Err("expected an A108 wood accumulation space".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::MushroomBeforeHarvest(space),
+        )
+    }
+
     /// Only replay may choose the historical rules for an unannotated A149
     /// event. Live pending input can never supply the replay override.
     pub(crate) fn replay_pending_room_event(
@@ -4234,7 +4251,11 @@ impl Game {
                         player,
                         resume,
                         completion,
-                        matches!(room_source, RoomEventSource::GrainSequenceBeforeHarvest),
+                        match room_source {
+                            RoomEventSource::GrainSequenceBeforeHarvest => Some(Space::GrainSeeds),
+                            RoomEventSource::MushroomBeforeHarvest(space) => Some(space),
+                            _ => None,
+                        },
                         pending.is_stock_protector_offer()
                             && matches!(&resolution, PendingResolution::Custom { payload } if payload["confirmed"] == true),
                     ) {
@@ -4273,7 +4294,7 @@ impl Game {
         player: usize,
         resume: crate::pending::PostWorkResume,
         completion: crate::pending::WorkCompletion,
-        stop_before_harvest: bool,
+        stop_before_harvest: Option<Space>,
         keep_fencing_actor: bool,
     ) -> Result<Transition, String> {
         // The paused space must still be legal at resume time: a stale save (or
@@ -5039,9 +5060,9 @@ impl Game {
             self.public.players[player].family,
         )?;
 
-        if stop_before_harvest {
-            if !will_harvest || space != Space::GrainSeeds {
-                return Err("expected the final Grain Seeds worker before harvest".into());
+        if let Some(expected_space) = stop_before_harvest {
+            if !will_harvest || space != expected_space {
+                return Err("expected the specified final worker before harvest".into());
             }
             *self = next;
             return Ok(Transition::Completed);
