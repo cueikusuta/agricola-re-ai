@@ -78,3 +78,74 @@ fn c116_counts_a_later_lessons_fee_but_not_its_own_or_another_seats() {
     let saved = game.save_json().unwrap();
     assert_eq!(Game::load_json(&saved).unwrap().save_json().unwrap(), saved);
 }
+
+#[test]
+fn c116_counts_extra_lessons_fee_not_printed_food_or_the_other_seat() {
+    let set = card_set_for_game(3, true);
+    let mut hands = [
+        vec!["C116".to_owned(), "C120".to_owned()],
+        vec![],
+        vec![],
+    ];
+    let mut occupations = set.definitions.iter().filter(|card| {
+        card.kind == CardKind::Occupation && !["C116", "C120", "E107"].contains(&card.id.as_str())
+    });
+    let mut minors = set
+        .definitions
+        .iter()
+        .filter(|card| card.kind == CardKind::MinorImprovement);
+    hands[1].push("E107".to_owned());
+    for hand in &mut hands {
+        hand.extend(
+            occupations
+                .by_ref()
+                .take(7 - hand.len())
+                .map(|card| card.id.clone()),
+        );
+        hand.extend(minors.by_ref().take(7).map(|card| card.id.clone()));
+    }
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 4,
+            seed: 2,
+            ..Config::default()
+        },
+        set,
+        hands.to_vec(),
+        0,
+    )
+    .unwrap();
+    learn(&mut game, "C116");
+    let owner_wood = game.public.players[0].supply.wood;
+    let opponent_food = game.public.players[1].supply.food;
+    game.apply(Action {
+        space: Space::ExtraLessons,
+        detail: Detail::PlayOccupation {
+            card_id: "E107".to_owned(),
+        },
+    })
+    .unwrap();
+    assert_eq!(game.public.players[1].supply.food, opponent_food - 2);
+    assert_eq!(game.public.players[0].supply.wood, owner_wood);
+    for space in [
+        Space::Forest,
+        Space::DayLaborer,
+        Space::ClayPit,
+        Space::ReedBank,
+    ] {
+        collect(&mut game, space);
+    }
+    assert_eq!((game.public.round, game.public.active_player), (2, 0));
+    let food = game.public.players[0].supply.food;
+    game.apply(Action {
+        space: Space::ExtraLessons,
+        detail: Detail::PlayOccupation {
+            card_id: "C120".to_owned(),
+        },
+    })
+    .unwrap();
+    assert_eq!(game.public.players[0].supply.food, food - 3);
+    assert_eq!(game.public.players[0].supply.wood, owner_wood + 2);
+    let saved = game.save_json().unwrap();
+    assert_eq!(Game::load_json(&saved).unwrap().save_json().unwrap(), saved);
+}
