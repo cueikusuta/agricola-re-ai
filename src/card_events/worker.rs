@@ -159,6 +159,72 @@ pub(super) fn handle_after_worker_gain_if_used(
     Ok(EffectResult::Resolved)
 }
 
+/// E140 荷馬車の運転手 (Carter): during the round immediately after the round
+/// the owner played this card, each use of a building-resource accumulation
+/// space also grants `amount_per_resource` food for each building resource the
+/// use took from that space.
+///
+/// The taken count is measured as the difference between the live supply and
+/// the pre-action snapshot the after-worker dispatcher threads
+/// (`trigger.previous_player`, the B015 工作台 pattern). The public
+/// `accumulations` map cannot supply it: the engine has already removed the
+/// pile from the space before the after-worker scan runs. Only the four
+/// building resources are counted, so a space that also pays food or animals
+/// still contributes exactly the building materials it handed out.
+pub(super) fn handle_after_worker_gain_per_building_resource_taken(
+    ctx: &mut DispatchContext<'_>,
+    amount_per_resource: u32,
+    card_id: &str,
+    trigger: &PhaseTriggerData,
+    round: u8,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !crate::cards::building_resource_accumulation_spaces().contains(&space) {
+        return Ok(EffectResult::Resolved);
+    }
+    // Only the round right after the play round. `played_card_rounds` is
+    // written by the play transaction, so a missing entry means the card is
+    // not (yet) in the played zone and the effect must stay dormant.
+    if !crate::bonus_scoring_ops::card_play_round(ctx.player, card_id)
+        .is_some_and(|played_round| played_round.checked_add(1) == Some(round))
+    {
+        return Ok(EffectResult::Resolved);
+    }
+    // Without the pre-action snapshot the taken amount is unknowable; resolve
+    // with no gain rather than guessing (the B015 guard).
+    let Some(previous) = trigger.previous_player.as_ref() else {
+        return Ok(EffectResult::Resolved);
+    };
+    let taken = [Good::Wood, Good::Clay, Good::Reed, Good::Stone]
+        .iter()
+        .map(|good| {
+            ctx.player
+                .supply
+                .get(*good)
+                .saturating_sub(previous.supply.get(*good))
+        })
+        .sum::<u32>();
+    let Some(food) = taken.checked_mul(amount_per_resource) else {
+        return Err("E140 food gain overflow".into());
+    };
+    if food == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    let p = &mut ctx.player;
+    let next = p
+        .supply
+        .get(Good::Food)
+        .checked_add(food)
+        .ok_or("resource overflow")?;
+    p.supply.set(Good::Food, next);
+    Ok(EffectResult::Resolved)
+}
+
 /// A161 菜園の世話人: one vegetable when the current accumulation-space
 /// goods kind has already been taken earlier in this work phase.
 pub(super) fn handle_after_worker_gain_same_good_accumulation(

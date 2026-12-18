@@ -2,40 +2,41 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 489,
-    "default_registry_cards": 477,
-    "code_definitions": 495,
+    "code_cards": 491,
+    "default_registry_cards": 479,
+    "code_definitions": 497,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 458,
-    "cards_with_hard_findings": 19,
-    "cards_with_informational_findings_only": 438,
+    "cards_with_findings": 460,
+    "cards_with_hard_findings": 16,
+    "cards_with_informational_findings_only": 443,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
-      "cost-differs-from-spec": 9,
+      "cost-differs-from-spec": 8,
       "cost-modelled-as-requirement": 2,
       "duplicate-id-across-builders": 4,
       "effect-hook-differs-from-spec": 163,
       "effect-hook-not-modelled-in-parser": 1,
-      "effect-hook-unresolved-in-code": 2,
+      "effect-hook-unresolved-in-code": 1,
+      "effect-wired-outside-definition": 1,
       "kind-differs-from-audit-ledger": 1,
       "kind-differs-from-preliminary-ledger": 1,
       "kind-differs-from-spec": 1,
       "not-in-default-registry": 12,
       "player-count-variants": 1,
-      "points-differ-from-spec": 5,
-      "preliminary-says-unimplemented": 437,
-      "spec-cost-not-comparable": 7
+      "points-differ-from-spec": 4,
+      "preliminary-says-unimplemented": 439,
+      "spec-cost-not-comparable": 8
     },
     "hard_finding_counts": {
-      "cost-differs-from-spec": 9,
+      "cost-differs-from-spec": 8,
       "duplicate-id-across-builders": 4,
-      "effect-hook-unresolved-in-code": 2,
+      "effect-hook-unresolved-in-code": 1,
       "kind-differs-from-audit-ledger": 1,
       "kind-differs-from-preliminary-ledger": 1,
       "kind-differs-from-spec": 1,
-      "points-differ-from-spec": 5
+      "points-differ-from-spec": 4
     }
   },
   "consistency": {
@@ -121,6 +122,7 @@
       "A120",
       "A121",
       "A122",
+      "A123",
       "A124",
       "A126",
       "A128",
@@ -472,6 +474,7 @@
       "E137",
       "E138",
       "E139",
+      "E140",
       "E144",
       "E145",
       "E147",
@@ -6001,6 +6004,58 @@
       "implemented": true,
       "files": [
         "src/cards/presets.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "A123",
+      "name_ja": "梁打ち",
+      "name_en": "Frame Builder",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "passive"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "passive"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_a_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_a.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -21239,7 +21294,7 @@
         }
       ],
       "cost_spec_comparable": true,
-      "points_code": 0,
+      "points_code": 1,
       "points_spec": 1,
       "hooks_code": [
         "on_play",
@@ -21273,13 +21328,10 @@
       "review_status": "unverified",
       "findings": [
         "preliminary-says-unimplemented",
-        "effect-hook-differs-from-spec",
-        "points-differ-from-spec"
+        "effect-hook-differs-from-spec"
       ],
       "finding_class": {
-        "hard": [
-          "points-differ-from-spec"
-        ],
+        "hard": [],
         "informational": [
           "preliminary-says-unimplemented",
           "effect-hook-differs-from-spec"
@@ -21610,14 +21662,13 @@
       "review_status": "unverified",
       "findings": [
         "preliminary-says-unimplemented",
-        "effect-hook-unresolved-in-code"
+        "effect-wired-outside-definition"
       ],
       "finding_class": {
-        "hard": [
-          "effect-hook-unresolved-in-code"
-        ],
+        "hard": [],
         "informational": [
-          "preliminary-says-unimplemented"
+          "preliminary-says-unimplemented",
+          "effect-wired-outside-definition"
         ],
         "parser_gap": []
       }
@@ -22381,13 +22432,8 @@
       "kind_ledger": "minor_improvement",
       "kind_spec": "minor_improvement",
       "cost_code": [],
-      "cost_spec": [
-        {
-          "good": "",
-          "amount": 1
-        }
-      ],
-      "cost_spec_comparable": true,
+      "cost_spec": null,
+      "cost_spec_comparable": false,
       "points_code": 1,
       "points_spec": 1,
       "hooks_code": [
@@ -22419,14 +22465,13 @@
       "review_status": "unverified",
       "findings": [
         "preliminary-says-unimplemented",
-        "cost-differs-from-spec"
+        "spec-cost-not-comparable"
       ],
       "finding_class": {
-        "hard": [
-          "cost-differs-from-spec"
-        ],
+        "hard": [],
         "informational": [
-          "preliminary-says-unimplemented"
+          "preliminary-says-unimplemented",
+          "spec-cost-not-comparable"
         ],
         "parser_gap": []
       }
@@ -25314,6 +25359,7 @@
       "points_code": 0,
       "points_spec": 0,
       "hooks_code": [
+        "other",
         "passive",
         "prerequisite"
       ],
@@ -28276,6 +28322,54 @@
       "hooks_spec": [
         "on_play",
         "round_start"
+      ],
+      "players_code": null,
+      "players_spec": null,
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_e_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_e_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_e.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "E140",
+      "name_ja": "荷馬車の運転手",
+      "name_en": "Carter",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "after_worker_space"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_worker_space"
       ],
       "players_code": null,
       "players_spec": null,
