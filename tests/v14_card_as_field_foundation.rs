@@ -134,6 +134,114 @@ fn real_match_standings_exclude_card_fields_but_keep_their_crops() {
 }
 
 #[test]
+fn c017_requires_exactly_three_physical_tiles_after_real_plowing() {
+    use agricola_re_ai::cards::{can_play, card_set_for_game, CardKind};
+    use agricola_re_ai::engine::{Action, Detail};
+    let set = card_set_for_game(2, true);
+    let mut hands = vec![vec!["C017".into()], vec![]];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut choices = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && card.id != "C017");
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            hand.extend(
+                choices
+                    .by_ref()
+                    .take(7 - usize::from(seat == 0 && kind == CardKind::MinorImprovement))
+                    .map(|card| card.id.clone()),
+            );
+        }
+    }
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 2,
+            seed: 17,
+            additional_action_space_enabled: false,
+        },
+        set,
+        hands,
+        0,
+    )
+    .unwrap();
+    // Set up the virtual field only. Every physical field below is plowed
+    // by a real worker action, and C017 is played from the regular hand.
+    register_card_field(
+        &mut game.public.players[0],
+        CardFieldSpec::standard("declared-field"),
+    )
+    .unwrap();
+
+    let advance_to_owner = |game: &mut Game, round: u8| {
+        while game.public.round < round || game.public.active_player != 0 {
+            let legal = game.legal_spaces();
+            let space = [
+                Space::Fishing,
+                Space::DayLaborer,
+                Space::Forest,
+                Space::GrainSeeds,
+            ]
+            .into_iter()
+            .find(|space| legal.contains(space))
+            .unwrap();
+            game.apply(Action {
+                space,
+                detail: Detail::None,
+            })
+            .unwrap();
+        }
+    };
+    let play_c017 = Action {
+        space: Space::MeetingPlace,
+        detail: Detail::PlayMinor {
+            card_id: "C017".into(),
+        },
+    };
+    let offered = |game: &Game| {
+        can_play(
+            &game.card_set,
+            game.card_set.definition("C017").unwrap(),
+            &game.public.players[0],
+            game.public.round,
+            0,
+        )
+    };
+    for (round, cell) in [(1, 2), (2, 3)] {
+        advance_to_owner(&mut game, round);
+        game.apply(Action {
+            space: Space::Farmland,
+            detail: Detail::Plow { cell },
+        })
+        .unwrap();
+    }
+    advance_to_owner(&mut game, 3);
+    assert_eq!(game.public.players[0].farm_fields(), 2);
+    assert_eq!(game.public.players[0].fields(), 3);
+    let mut two = game.clone();
+    let before = two.state_hash();
+    let two_result = (
+        offered(&two),
+        two.apply(play_c017.clone()).is_ok(),
+        two.state_hash() == before,
+    );
+
+    game.apply(Action {
+        space: Space::Farmland,
+        detail: Detail::Plow { cell: 4 },
+    })
+    .unwrap();
+    advance_to_owner(&mut game, 4);
+    assert_eq!(game.public.players[0].farm_fields(), 3);
+    assert_eq!(game.public.players[0].fields(), 4);
+    let three_result = (offered(&game), game.apply(play_c017).is_ok());
+    assert_eq!(
+        (two_result, three_result),
+        ((false, false, true), (true, true))
+    );
+    assert_eq!(game.public.players[0].farm_fields(), 4);
+}
+
+#[test]
 fn rock_garden_counts_as_one_field_but_plants_as_three_stone_slots() {
     let mut p = Player::new(0, 2);
     p.supply.stone = 3;
