@@ -1326,6 +1326,76 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // C027 陶器窯 (Pottery Kiln): cost 1 food, 0 points. Allows building
+            // Joinery, Pottery, Basketry as major improvements (via minor), and
+            // gives 1 stone discount on those three.
+            CardDefinition {
+                use_limit: None,
+                id: "C027".to_owned(),
+                kind: CardKind::MinorImprovement,
+                cost: vec![(Good::Food, 1)],
+                points: 0,
+                effects: vec![
+                    CardEffect::Passive {
+                        rule: super::PassiveRule::AllowMajorViaMinorScoped {
+                            scope: super::MajorViaMinorScope::Only(vec![
+                                crate::model::Improvement::Joinery,
+                                crate::model::Improvement::Pottery,
+                                crate::model::Improvement::Basketry,
+                            ]),
+                            cost_override: None,
+                            cost_mode: None,
+                        },
+                    },
+                    CardEffect::Passive {
+                        rule: super::PassiveRule::ScopedMajorDiscount {
+                            scope: super::MajorViaMinorScope::Only(vec![
+                                crate::model::Improvement::Joinery,
+                                crate::model::Improvement::Pottery,
+                                crate::model::Improvement::Basketry,
+                            ]),
+                            discounts: vec![(Good::Stone, 1)],
+                        },
+                    },
+                ],
+                post_play: crate::cards::PostPlayDestination::PlayedArea,
+            },
+            // C096 彫刻家 (Sculptor): occupation, no cost/points. Each time owner
+            // uses Major Improvement space, may pay 1 food for an extra
+            // improvement build.
+            CardDefinition {
+                use_limit: None,
+                id: "C096".to_owned(),
+                kind: CardKind::Occupation,
+                cost: vec![],
+                points: 0,
+                effects: vec![CardEffect::AfterWorkerOptionalExtraImprovement {
+                    space: Space::MajorImprovement,
+                    food_cost: 1,
+                }],
+                post_play: crate::cards::PostPlayDestination::PlayedArea,
+            },
+            // C140 梱包職人 (Packaging Artist): occupation, no cost/points. On play
+            // gain 1 grain, and has an alternative action for the Packaging space.
+            CardDefinition {
+                use_limit: None,
+                id: "C140".to_owned(),
+                kind: CardKind::Occupation,
+                cost: vec![],
+                points: 0,
+                effects: vec![
+                    CardEffect::OnPlayGain {
+                        good: Good::Grain,
+                        amount: 1,
+                    },
+                    CardEffect::Passive {
+                        rule: super::PassiveRule::AlternativeAction(
+                            crate::alt_action_access::AlternativeActionRule::c140_packaging_artist(),
+                        ),
+                    },
+                ],
+                post_play: crate::cards::PostPlayDestination::PlayedArea,
+            },
 
         CardDefinition {
             use_limit: None,

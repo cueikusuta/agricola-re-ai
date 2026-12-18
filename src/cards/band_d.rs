@@ -1370,6 +1370,47 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        CardDefinition {
+            use_limit: None,
+            id: "D021".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Food, 1)],
+            points: 0,
+            effects: vec![CardEffect::AfterImprovementDeclinedFamilyGrowth],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "D131".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Stone,
+                    amount: 1,
+                },
+                CardEffect::Passive {
+                    rule: super::PassiveRule::AllowMajorViaMinorScoped {
+                        scope: super::MajorViaMinorScope::Only(vec![
+                            crate::model::Improvement::ClayOven,
+                            crate::model::Improvement::StoneOven,
+                            crate::model::Improvement::Joinery,
+                            crate::model::Improvement::Pottery,
+                            crate::model::Improvement::Basketry,
+                        ]),
+                        cost_override: None,
+                        cost_mode: None,
+                    },
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::MajorAccess(
+                        crate::alt_action_access::MajorAccessRule::d131_craftsmanship_promoter(),
+                    ),
+                },
+            ],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
         // D001 ジグザグ鍬 (Zigzag Plow): cost wood1, prereq 3 fields in an L-shape;
         // optionally plow 1 empty cell completing a 4-field S/Z zigzag. Pass left.
         card(

@@ -1215,6 +1215,29 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
 
+        CardDefinition {
+            use_limit: None,
+            id: "B103".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Wood,
+                    amount: 1,
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Reed,
+                    amount: 1,
+                },
+                CardEffect::Passive {
+                    rule: super::PassiveRule::DeclineImprovementGrant(
+                        crate::card_special_ops::DeclineImprovementGrantRule::field_merchant_b103(),
+                    ),
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // B163 牧師 (Pastor): on play, if you are the only player with exactly
         // 2 rooms, gain 3 wood, 2 clay, 1 reed, and 1 stone.
         CardDefinition {

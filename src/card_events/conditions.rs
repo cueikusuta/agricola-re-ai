@@ -1180,6 +1180,8 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AfterReedBankExchangeReedForVegetable
         | CardEffect::BeforeFinalHarvestCollectAllBoardGoods
         | CardEffect::AfterGrainUtilizationPlaceFoodForBonusPoint => false,
+        CardEffect::AfterImprovementDeclinedFamilyGrowth
+        | CardEffect::AfterWorkerOptionalExtraImprovement { .. } => false,
         CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
             min_rooms,
             min_stables,

@@ -219,6 +219,34 @@ pub fn apply_on_play_effects_legacy(
                 | crate::cards::PassiveRule::CarpentersHammer
                 | crate::cards::PassiveRule::SpecialFoodFirstAccumulationLivestock => {}
                 crate::cards::PassiveRule::HardworkingManPersonalSpace => {}
+                crate::cards::PassiveRule::DeclineImprovementGrant(rule) => {
+                    if !player
+                        .special_ops
+                        .decline_improvement_grants
+                        .iter()
+                        .any(|r| r.card_id == rule.card_id)
+                    {
+                        player
+                            .special_ops
+                            .decline_improvement_grants
+                            .push(rule.clone());
+                    }
+                }
+                crate::cards::PassiveRule::AlternativeAction(rule) => {
+                    crate::alt_action_access::register_alternative_action_rule(
+                        player,
+                        rule.clone(),
+                    );
+                }
+                crate::cards::PassiveRule::MajorAccess(rule) => {
+                    crate::alt_action_access::register_major_access_rule(player, rule.clone());
+                }
+                crate::cards::PassiveRule::OccupationCostSubstitution(rule) => {
+                    crate::alt_action_access::register_occupation_cost_substitution(
+                        player,
+                        rule.clone(),
+                    );
+                }
                 crate::cards::PassiveRule::RenovationReedDiscount(n) => {
                     player.renovation_reed_discount += n
                 }

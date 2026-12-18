@@ -1969,6 +1969,15 @@ pub enum CardEffect {
     /// D101 菓子職人 (Confectioner): after using GrainUtilization, optionally
     /// pay 1 food (placed onto GrainUtilization) to gain 1 bonus point.
     AfterGrainUtilizationPlaceFoodForBonusPoint,
+    /// D021 男児希望 (Wish for a Son): when declining a minor improvement action
+    /// and having an empty room, owner may take a Family Growth action.
+    AfterImprovementDeclinedFamilyGrowth,
+    /// C096 販売人 (Salesperson): after using `space`, owner may pay `food_cost`
+    /// to take an additional Major or Minor Improvement action.
+    AfterWorkerOptionalExtraImprovement {
+        space: Space,
+        food_cost: u32,
+    },
     /// C108 居候 (Layabout): on play, arm a one-shot skip of the player's next
     /// harvest (field, feeding, and breeding phases).
     SkipNextHarvest,
@@ -3252,6 +3261,12 @@ impl CardEffect {
             CardEffect::AfterGrainUtilizationPlaceFoodForBonusPoint => {
                 "after_grain_utilization_place_food_for_bonus_point"
             }
+            CardEffect::AfterImprovementDeclinedFamilyGrowth => {
+                "after_improvement_declined_family_growth"
+            }
+            CardEffect::AfterWorkerOptionalExtraImprovement { .. } => {
+                "after_worker_optional_extra_improvement"
+            }
             CardEffect::OnPlayFirstOccupationImprovementBonus => {
                 "on_play_first_occupation_improvement_bonus"
             }
@@ -3680,6 +3695,14 @@ pub enum PassiveRule {
     /// Credited immediately before the owner pays for a later occupation.
     /// Read from the played area, never installed as a second persistent rule.
     BeforeOccupationCost(crate::field_sow_occ_ops::BeforePayOccupationCostRule),
+    /// B103 畑の取引人 (Field Merchant): tiered grant when declining an improvement action.
+    DeclineImprovementGrant(crate::card_special_ops::DeclineImprovementGrantRule),
+    /// C140 包装の達人 (Packaging Artist): alternative action substitution (e.g. minor -> bake).
+    AlternativeAction(crate::alt_action_access::AlternativeActionRule),
+    /// D131 職人技術奨励者 (Craftsmanship Promoter): major improvement access via minor action.
+    MajorAccess(crate::alt_action_access::MajorAccessRule),
+    /// E060 軍手 (Working Gloves): building resource substitution for occupation food cost.
+    OccupationCostSubstitution(crate::alt_action_access::OccupationCostSubstitution),
     /// Active in the played area; settle at the actual field placement boundary.
     OtherFieldGain(crate::field_sow_occ_ops::CrossPlayerFieldGainTrigger),
     /// After this card enters the played area, its owner cannot play another occupation.
@@ -4523,6 +4546,8 @@ impl CardSet {
                         CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard { .. }
                         | CardEffect::AfterWorkerRoundGatedGain { .. }
                         | CardEffect::AfterWorkerChoiceGain { .. }
+                        | CardEffect::AfterImprovementDeclinedFamilyGrowth
+                        | CardEffect::AfterWorkerOptionalExtraImprovement { .. }
                         | CardEffect::AfterClaySpacePlaceClayToPlow
                         | CardEffect::AfterReedBankExchangeReedForVegetable
                         | CardEffect::BeforeFinalHarvestCollectAllBoardGoods
@@ -6888,6 +6913,34 @@ pub(crate) fn apply_on_play_effects_at_round(
                 | PassiveRule::CarpentersHammer
                 | PassiveRule::SpecialFoodFirstAccumulationLivestock => {}
                 PassiveRule::HardworkingManPersonalSpace => {}
+                PassiveRule::DeclineImprovementGrant(rule) => {
+                    if !player
+                        .special_ops
+                        .decline_improvement_grants
+                        .iter()
+                        .any(|r| r.card_id == rule.card_id)
+                    {
+                        player
+                            .special_ops
+                            .decline_improvement_grants
+                            .push(rule.clone());
+                    }
+                }
+                PassiveRule::AlternativeAction(rule) => {
+                    crate::alt_action_access::register_alternative_action_rule(
+                        player,
+                        rule.clone(),
+                    );
+                }
+                PassiveRule::MajorAccess(rule) => {
+                    crate::alt_action_access::register_major_access_rule(player, rule.clone());
+                }
+                PassiveRule::OccupationCostSubstitution(rule) => {
+                    crate::alt_action_access::register_occupation_cost_substitution(
+                        player,
+                        rule.clone(),
+                    );
+                }
                 PassiveRule::FirstRenovationStoneDiscount {
                     min_wooden_rooms,
                     discount,

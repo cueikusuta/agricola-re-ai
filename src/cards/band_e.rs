@@ -831,6 +831,25 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
         },
         CardDefinition {
             use_limit: None,
+            id: "E060".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Food,
+                    amount: 1,
+                },
+                CardEffect::Passive {
+                    rule: super::PassiveRule::OccupationCostSubstitution(
+                        crate::alt_action_access::OccupationCostSubstitution::e060_working_gloves(),
+                    ),
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
             id: "E065".to_owned(),
             kind: CardKind::MinorImprovement,
             cost: vec![],

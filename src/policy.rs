@@ -1945,6 +1945,8 @@ fn card_priority(
                                 CardEffect::OnPlayPlowUpTo { maximum, .. } =>
                                     policy_card_field_sites(player, *maximum).len() as i64 * 9,
                                 CardEffect::HarvestStartBuyAnimalPerPasture { .. } => 2,
+                                CardEffect::AfterImprovementDeclinedFamilyGrowth
+                                | CardEffect::AfterWorkerOptionalExtraImprovement { .. } => 2,
                                 CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
                                     ..
                                 } => 2,

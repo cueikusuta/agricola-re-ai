@@ -404,6 +404,7 @@ impl CardRegistryBuilder {
         for effect in &self.cards[index].effects {
             let kind = match effect {
                 crate::cards::CardEffect::AfterWorkerGain { .. }
+                | crate::cards::CardEffect::AfterWorkerOptionalExtraImprovement { .. }
                 | crate::cards::CardEffect::AfterWorkerGainBundle { .. } => EventKind::WorkerPlaced,
                 // t_128d1f02 action-space trigger chapter: all seven variants
                 // are after-worker scans (worker placement sites).
@@ -495,7 +496,8 @@ impl CardRegistryBuilder {
                                 crate::cards::CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => {
                                     EventKind::CardPlayed
                                 }
-                                crate::cards::CardEffect::AfterImprovementPlayedGain { .. } => {
+                                crate::cards::CardEffect::AfterImprovementPlayedGain { .. }
+                | crate::cards::CardEffect::AfterImprovementDeclinedFamilyGrowth => {
                     EventKind::ImprovementPlayed
                 }
                 crate::cards::CardEffect::StartRoundGain { .. } => EventKind::RoundStart,
@@ -1644,6 +1646,8 @@ impl CardRegistryBuilder {
                         }
                         | crate::cards::CardEffect::Anytime(_)
                         | crate::cards::CardEffect::HarvestStartBuyAnimalPerPasture { .. }
+                        | crate::cards::CardEffect::AfterImprovementDeclinedFamilyGrowth
+                        | crate::cards::CardEffect::AfterWorkerOptionalExtraImprovement { .. }
                         | crate::cards::CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
                             ..
                         }
