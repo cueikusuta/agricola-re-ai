@@ -60,8 +60,8 @@ fn truncated_catalogs_build_and_grow_with_the_limit() {
     let sizes: Vec<usize> = [30usize, 120, 280]
         .into_iter()
         .map(|limit| {
-            let game =
-                Game::with_cards(config(), scaled_set(limit)).expect("scaled deck must build a game");
+            let game = Game::with_cards(config(), scaled_set(limit))
+                .expect("scaled deck must build a game");
             let cards = game.card_set.definitions.len();
             assert!(
                 cards > 0 && cards <= limit,
