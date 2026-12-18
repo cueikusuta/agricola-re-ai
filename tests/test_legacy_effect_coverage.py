@@ -82,6 +82,7 @@ UNHANDLED_ALLOWLIST = frozenset(
     "AfterOtherPlayerRenovationToHouseGain", "AfterOtherPlayerRoomBuildGain",
     "BeforeHarvestDiscardFieldGrainForBoars",
     "PlayCost",
+    "OnPlayGainByMajorImprovementsThresholds",
     }
 )
 
