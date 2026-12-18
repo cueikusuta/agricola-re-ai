@@ -25,6 +25,8 @@ mod band_c;
 mod band_d;
 mod band_e;
 mod counter_cards;
+#[cfg(test)]
+mod place_on_round_spaces_tests;
 mod presets;
 
 pub use after_worker_space::*;
@@ -2067,13 +2069,12 @@ pub enum CardEffect {
         amount: u32,
         rounds: u8,
     },
-    /// C045 Stew: after using `space`, place `amount` of `good` on each of the
-    /// next `rounds` round spaces.
+    /// C045 Stew / A046 Claw Knife: after using a matching worker action space,
+    /// place `payloads` on `targets` upcoming round spaces.
     AfterWorkerSpacePlaceOnRoundSpaces {
-        space: Space,
-        good: Good,
-        amount: u32,
-        rounds: u8,
+        spaces: Vec<Space>,
+        targets: RoundSpaceTargets,
+        payloads: Vec<RoundSpacePayload>,
     },
     /// E079 土起こしシャベル (Field Spade): after a sow in at least
     /// `min_fields` fields, gain `amount` of `good` (printed: 1 stone when
@@ -2742,8 +2743,26 @@ pub enum RoundSpaceTargets {
     ChooseFutureOdd { min: u8, max: u8 },
     /// The first `count` odd-numbered rounds after the current round.
     NextOdd { count: u8 },
-    /// Every remaining even-numbered round after the current round (up to 14).
+    /// All remaining unplayed future rounds (`current + 1..=14`), e.g.
+    /// D047 教会墓地 / D057 卸売市場.
+    Remaining,
+    /// All remaining unplayed even rounds (`r > current && r <= 14 && r % 2 == 0`),
+    /// e.g. E041 泥水 / E045 折りたたみはしご.
     RemainingEven,
+    /// All remaining unplayed odd rounds (`r > current && r <= 14 && r % 2 == 1`),
+    /// e.g. E044 飼料ビート.
+    RemainingOdd,
+    /// Up to `multiplier` next round spaces per currently planted (sown or
+    /// stone-planted) field on the owner's farm, e.g. C047 園芸用熊手 (`multiplier = 3`).
+    PerPlantedField { multiplier: u8 },
+    /// Next `rounds` round spaces selected from `(min_stables, rounds)`
+    /// thresholds based on the owner's built stables at play time, e.g.
+    /// E043 納屋の猫 (`[(1, 2), (2, 3), (3, 4), (4, 5)]`).
+    ByStableCountThresholds { thresholds: Vec<(u8, u8)> },
+    /// Explicitly numbered future rounds, placed only when played on or before
+    /// `max_play_round` (e.g. E104 スパイス商人: played by round 4 -> round 11;
+    /// played in round 5+ -> nothing placed).
+    AbsoluteIfPlayedBy { max_play_round: u8, rounds: Vec<u8> },
 }
 
 impl RoundSpaceTargets {
@@ -2783,10 +2802,57 @@ impl RoundSpaceTargets {
                 .take(usize::from(*count))
                 .map(|round| Some(round as u8))
                 .collect(),
+            Self::Remaining => ((u16::from(current) + 1)..=14)
+                .map(|round| Some(round as u8))
+                .collect(),
             Self::RemainingEven => ((u16::from(current) + 1)..=14)
                 .filter(|round| round % 2 == 0)
                 .map(|round| Some(round as u8))
                 .collect(),
+            Self::RemainingOdd => ((u16::from(current) + 1)..=14)
+                .filter(|round| round % 2 == 1)
+                .map(|round| Some(round as u8))
+                .collect(),
+            Self::PerPlantedField { multiplier } => {
+                let planted = player
+                    .farm
+                    .iter()
+                    .filter(|cell| {
+                        matches!(cell.tile, Tile::Field { crop: Some(_), .. })
+                            || cell.field_stones > 0
+                    })
+                    .count();
+                let count = planted.saturating_mul(usize::from(*multiplier)).min(14);
+                (1..=count)
+                    .map(|offset| future(u32::from(current) + offset as u32))
+                    .collect()
+            }
+            Self::ByStableCountThresholds { thresholds } => {
+                let stables = player.occupied_stables();
+                let count = thresholds
+                    .iter()
+                    .filter(|(min_stables, _)| stables >= usize::from(*min_stables))
+                    .map(|(_, rounds)| usize::from(*rounds))
+                    .max()
+                    .unwrap_or(0)
+                    .min(14);
+                (1..=count)
+                    .map(|offset| future(u32::from(current) + offset as u32))
+                    .collect()
+            }
+            Self::AbsoluteIfPlayedBy {
+                max_play_round,
+                rounds,
+            } => {
+                if current <= *max_play_round {
+                    rounds
+                        .iter()
+                        .map(|round| future(u32::from(*round)))
+                        .collect()
+                } else {
+                    vec![]
+                }
+            }
             // These must first be resolved by the play detail supplied by the
             // owner. The dispatcher rejects unresolved choices.
             Self::ChooseOffsets { .. }
@@ -4059,6 +4125,15 @@ pub enum CardRequirement {
     /// C035 ランタンの家 (Lantern House): the player must not have discarded
     /// any unplayed cards from hand.
     NoHandDiscard,
+    /// Exactly `n` fenced pastures on the owner's farm (e.g. A046 蹄ナイフ).
+    ExactPastureCount(u8),
+    /// At least `n` built stables on the owner's farm (e.g. E043 納屋の猫).
+    MinimumStables(u8),
+    /// Owns a specific major improvement (e.g. E042 水路: 井戸).
+    HasImprovement(Improvement),
+    /// At least `n` cards in front of the player (occupations + major/minor
+    /// improvements, e.g. E041 泥水: 5枚, D047 教会墓地: 10枚).
+    MinimumCardsInFront(u8),
     /// Prerequisite `house_is`: the player's house must have this exact material
     /// (e.g., A013 Renovation Company requires a wooden house).
     HouseIs(House),
@@ -4765,18 +4840,21 @@ impl CardSet {
                             };
                             amount(first).max(amount(second))
                         }
-                        CardEffect::OnPlayPlaceOnRoundSpaces { payloads, .. } => payloads
-                            .iter()
-                            .map(|payload| match payload {
-                                RoundSpacePayload::Good { amount, .. }
-                                | RoundSpacePayload::Animal { amount, .. } => *amount,
-                                RoundSpacePayload::FieldTile
-                                | RoundSpacePayload::Stable
-                                | RoundSpacePayload::Room
-                                | RoundSpacePayload::Marker => 1,
-                            })
-                            .max()
-                            .unwrap_or(1),
+                        CardEffect::OnPlayPlaceOnRoundSpaces { payloads, .. }
+                        | CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { payloads, .. } => {
+                            payloads
+                                .iter()
+                                .map(|payload| match payload {
+                                    RoundSpacePayload::Good { amount, .. }
+                                    | RoundSpacePayload::Animal { amount, .. } => *amount,
+                                    RoundSpacePayload::FieldTile
+                                    | RoundSpacePayload::Stable
+                                    | RoundSpacePayload::Room
+                                    | RoundSpacePayload::Marker => 1,
+                                })
+                                .max()
+                                .unwrap_or(1)
+                        }
                         // E139: the placed food amount is the chosen round
                         // offset, at most 13 (round 1 -> round 14).
                         CardEffect::OnPlayPlaceFoodOnChosenFutureRound => 13,
@@ -4833,8 +4911,9 @@ impl CardSet {
                         | CardEffect::AfterWorkerSpaceSowOneField { .. } => 1,
                         CardEffect::HarvestFeedingGain { amount, .. }
                         | CardEffect::AfterRoomBuildPlaceOnRoundSpaces { amount, .. }
-                        | CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { amount, .. }
-                        | CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { amount, .. } => *amount,
+                        | CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { amount, .. } => {
+                            *amount
+                        }
                         CardEffect::HarvestFeedingOptionalExchange { options, .. } => options
                             .iter()
                             .map(|option| {
@@ -6302,6 +6381,12 @@ fn prerequisites_met_in_context(
                     })
                     .count()
                     >= usize::from(*min)
+            }
+            CardRequirement::ExactPastureCount(n) => player.pastures.len() == usize::from(*n),
+            CardRequirement::MinimumStables(min) => player.occupied_stables() >= usize::from(*min),
+            CardRequirement::HasImprovement(imp) => player.improvements.contains(imp),
+            CardRequirement::MinimumCardsInFront(min) => {
+                occupations as u32 + improvement_count_in_front(set, player) >= u32::from(*min)
             }
             CardRequirement::FarmyardAllUsed => player
                 .farm
