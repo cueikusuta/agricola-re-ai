@@ -2317,10 +2317,13 @@ pub enum OccupationOrderReward {
 /// `OncePerRound` rides `PublicState::card_uses` (cleared at every round
 /// start); `OncePerGame` rides `PublicState::card_uses_game` (never cleared).
 /// V10 extensions: `Unlimited` (no limit), `OncePerTurn` (once per player turn).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AnytimeFrequency {
+    /// Repeatable as long as the owner can pay the option's cost (legacy
+    /// `AnytimeExchange` semantics); no use-count tracking.
     EachTime,
+    #[default]
     Unlimited,
     OncePerTurn,
     OncePerRound,

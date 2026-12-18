@@ -4246,7 +4246,8 @@ impl Game {
         frequency: crate::cards::AnytimeFrequency,
     ) -> bool {
         match frequency {
-            crate::cards::AnytimeFrequency::Unlimited => true,
+            crate::cards::AnytimeFrequency::EachTime
+            | crate::cards::AnytimeFrequency::Unlimited => true,
             crate::cards::AnytimeFrequency::OncePerTurn => {
                 self.card_uses_turn
                     .get(&(player, card_id.to_owned()))
@@ -7020,7 +7021,8 @@ impl Game {
         }
 
         match spec.frequency {
-            crate::cards::AnytimeFrequency::Unlimited => {}
+            crate::cards::AnytimeFrequency::EachTime
+            | crate::cards::AnytimeFrequency::Unlimited => {}
             crate::cards::AnytimeFrequency::OncePerTurn => {
                 *self
                     .card_uses_turn
