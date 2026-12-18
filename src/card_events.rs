@@ -196,9 +196,15 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterWorkerSpendAnimalExchange { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerScheduleFood { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerOptionalFamilyGrowthForPenalty { .. } => TriggerPhase::After,
+        // C113 冬場の管理人: harvest-breeding optional buy — After phase.
+        CardEffect::HarvestBreedingOptionalBuy { .. } => TriggerPhase::After,
+        // B016/B081 renovation follow-up: optional building resource purchase — After phase.
+        CardEffect::AfterWorkerOptionalBuyBuildingResource { .. } => TriggerPhase::After,
         CardEffect::OnAnyPlayerBuildingResourceConverterPlayed => TriggerPhase::After,
         CardEffect::AfterWorkerOptionalBuyAnimalFromTable { .. }
         | CardEffect::AfterWorkerOptionalBuySpecificAnimal { .. } => TriggerPhase::After,
+        // B147 緑衣の狩人: after-worker optional pay-for-animal — After phase.
+        CardEffect::AfterWorkerOptionalPayGoodGainAnimal { .. } => TriggerPhase::After,
         CardEffect::AfterAnimalMarketOptionalBuySameAnimal { .. } => TriggerPhase::After,
         CardEffect::AfterBuildRoomOptionalFamilyGrowth { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerGainPerAnimal { .. } => TriggerPhase::After,
@@ -250,6 +256,9 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterHarvestGainPointsIfHouse { .. } => TriggerPhase::After,
         // C066: conditional choice at the harvest tail — After phase
         CardEffect::AfterHarvestChooseGainIfAtLeast { .. } => TriggerPhase::After,
+        // C113 冬場の管理人: the end-of-harvest purchase fires with the other
+        // "end of each harvest" cards — After phase of the harvest tail.
+        CardEffect::AfterHarvestOptionalExchange { .. } => TriggerPhase::After,
         // A118 optional exchange — Interrupt phase (requires player decision)
         CardEffect::HarvestFieldOptionalExchange { .. } => TriggerPhase::Interrupt,
         // Any-player worker triggers — After phase (fired by dispatch_after_worker_any_player)
@@ -257,6 +266,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         | CardEffect::AfterAnyWorkerPigMarketGain { .. } => TriggerPhase::After,
         CardEffect::AfterAnyWorkerOthersGain { .. } => TriggerPhase::After,
         CardEffect::AfterOtherPlayerWorkerGain { .. }
+        | CardEffect::AfterOwnFamilyGrowthGain { .. }
         | CardEffect::AfterOtherPlayerFifthPersonGain { .. }
         | CardEffect::AfterRoomBuildPerRoomFoodPoints { .. }
         | CardEffect::StockProtectorFencing { .. }
@@ -396,7 +406,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // non-harvest rounds only.
         CardEffect::SpecialBreed { .. }
         | CardEffect::NonHarvestRoundEndChooseExchange { .. }
-        | CardEffect::NonHarvestRoundEndBakeBread => TriggerPhase::After,
+        | CardEffect::NonHarvestRoundEndBakeBread
+        | CardEffect::NonHarvestRoundEndFoodDebt => TriggerPhase::After,
         // B139 森林科学者 — After phase of the same round-end site
         // (`EventKind::RoundEnd`); unlike the C084 family it fires in EVERY
         // round's Return Home phase (harvest rounds included), and the
