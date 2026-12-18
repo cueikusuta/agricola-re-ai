@@ -502,6 +502,13 @@ pub(super) fn effect_condition_holds(
             trigger.site == EventKind::AfterHarvestComplete
                 && crate::model::HARVEST_ROUNDS.contains(&round)
         }
+        // C113 冬場の管理人: "at the end of each harvest" — fires only from
+        // the harvest-tail dispatch during actual harvest rounds, exactly
+        // like the A145/C066 family above.
+        CardEffect::AfterHarvestOptionalExchange { .. } => {
+            trigger.site == EventKind::AfterHarvestComplete
+                && crate::model::HARVEST_ROUNDS.contains(&round)
+        }
         // The A118 exchange is executed plan-driven by the engine's field
         // phase (FeedingPlan::a118_wood_buys, capped at 2). The dispatcher
         // scan stays dormant: a harvest-created PendingDecision has no
