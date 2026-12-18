@@ -212,12 +212,21 @@ pub fn apply_on_play_effects_legacy(
                 | crate::cards::PassiveRule::BeforeOccupationCostCopyFoodCounter
                 | crate::cards::PassiveRule::BeforeImprovementCostGain { .. }
                 | crate::cards::PassiveRule::ForbidOccupationPlay
+                | crate::cards::PassiveRule::IgnoreOccupationLessons
+                | crate::cards::PassiveRule::IgnoreOccupationNeighborRound13
+                | crate::cards::PassiveRule::IgnoreOccupationUrgentWishFirstPerson
+                | crate::cards::PassiveRule::IgnoreOccupationWishForChildren
+                | crate::cards::PassiveRule::IgnoreOccupationDayLaborerNonAccumulatingR1To9
+                | crate::cards::PassiveRule::IgnoreOccupationStoneAndBuildingResource
                 | crate::cards::PassiveRule::ConstructionReedForWood
                 | crate::cards::PassiveRule::CarpentersHammer
                 | crate::cards::PassiveRule::SpecialFoodFirstAccumulationLivestock => {}
                 crate::cards::PassiveRule::HardworkingManPersonalSpace => {}
+                crate::cards::PassiveRule::StoneRoomDiscount(n) => {
+                    player.stone_room_cost_discount += n;
+                }
                 crate::cards::PassiveRule::RenovationReedDiscount(n) => {
-                    player.renovation_reed_discount += n
+                    player.renovation_reed_discount += n;
                 }
                 crate::cards::PassiveRule::PastureWithoutStableBonus(n) => {
                     player.pasture_without_stable_bonus += n

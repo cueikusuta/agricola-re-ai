@@ -520,7 +520,8 @@ pub(super) fn effect_condition_holds(
         CardEffect::OnPlayUnstartedStageBonus => {
             trigger.site == EventKind::CardPlayed && crate::cards::unstarted_stage_bonus(round) > 0
         }
-        CardEffect::OnPlayGainPerCompletedRoundDiv { .. }
+        CardEffect::OnPlayPayAnimal { .. }
+        | CardEffect::OnPlayGainPerCompletedRoundDiv { .. }
         | CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { .. }
         | CardEffect::OnPlayGainPerOtherOccupationIfFirstOwn { .. } => {
             trigger.site == EventKind::CardPlayed
