@@ -26,16 +26,17 @@ fn e028_r4(players: usize, seed: u64) -> Game {
     });
     let mut hands = vec![Vec::new(); players];
     hands[0].push("E028".into());
+    hands[0].push("E139".into());
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
         let mut cards = set
             .definitions
             .iter()
-            .filter(|card| card.kind == kind && card.id != "E028");
+            .filter(|card| card.kind == kind && card.id != "E028" && card.id != "E139");
         for (seat, hand) in hands.iter_mut().enumerate() {
             hand.extend(
                 cards
                     .by_ref()
-                    .take(7 - usize::from(seat == 0 && kind == CardKind::MinorImprovement))
+                    .take(7 - usize::from(seat == 0))
                     .map(|card| card.id.clone()),
             );
         }
@@ -203,5 +204,54 @@ fn e028_owner_selects_a_free_occupation_or_declines_after_reopening() {
                 .is_err());
             assert_eq!(restored.export_save().unwrap(), saved);
         }
+    }
+}
+
+#[test]
+fn e028_lets_the_owner_choose_a_legal_e139_round_and_replay() {
+    use agricola_re_ai::model::Good;
+    use agricola_re_ai::web::Session;
+    use serde_json::json;
+    for players in [2, 3, 4] {
+        let game = e028_r4(players, 23);
+        let mut session = Session::new(game.config.clone()).unwrap();
+        let mut wrapper = session.export_save().unwrap();
+        wrapper["game"] = serde_json::from_str(&game.save_json().unwrap()).unwrap();
+        session.import_save(&wrapper).unwrap();
+        let offer = session.view()["decision"].clone();
+        assert_eq!(offer["type"], "e028_free_occupation");
+        assert!(!offer["cards"].as_array().unwrap().contains(&json!("E139")));
+        let rounds: Vec<_> = offer["round_choices"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|choice| choice["card_id"] == "E139")
+            .map(|choice| choice["rounds"][0].as_u64().unwrap())
+            .collect();
+        assert_eq!(rounds, (5..=14).collect::<Vec<_>>());
+        let id = offer["decision_id"].clone();
+        let before = session.export_save().unwrap();
+        for bad in [
+            json!({"decision_id":id,"e028_card":"E139"}),
+            json!({"decision_id":id,"e028_card":"E139","e028_rounds":[4]}),
+        ] {
+            assert!(session.resolve_decision(&bad).is_err());
+            assert_eq!(session.export_save().unwrap(), before);
+        }
+        session
+            .resolve_decision(&json!({"decision_id":id,"e028_card":"E139","e028_rounds":[7]}))
+            .unwrap();
+        let save = session.export_save().unwrap();
+        let result = Game::load_json(&save["game"].to_string()).unwrap();
+        let owner = &result.public.players[0];
+        assert_eq!(owner.supply.food, game.public.players[0].supply.food);
+        assert!(owner.played_cards.iter().any(|card| card == "E139"));
+        assert_eq!(
+            owner.round_space_deliveries[&7][0].payload,
+            RoundSpacePayload::Good {
+                good: Good::Food,
+                amount: 3
+            }
+        );
     }
 }

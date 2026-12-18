@@ -944,6 +944,13 @@ if(decision){
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,e028_card:id});
    $("actions").append(b);
   }
+  for(const option of decision.round_choices||[]){
+   const b=document.createElement("button");b.type="button";
+   const label=option.rounds.length?option.rounds.map(x=>"R"+x).join("・"):"予約しない";
+   b.textContent=cardLabel(option.card_id)+"："+label;
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,e028_card:option.card_id,e028_rounds:option.rounds});
+   $("actions").append(b);
+  }
  }else if(decision.type==="b094_followup"){
   $("notice").textContent="家畜警護：残っている人物を今すぐもう1人配置しますか？";
   for(const extra of [true,false]){

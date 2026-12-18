@@ -534,7 +534,19 @@ type StockProtectorOrder<'a> = (&'a [(String, usize, String)], u64);
 
 // Canonical committed order decisions can be saved and restored without
 // a separate frontend staging record.
-fn e028_offer(game: &Game) -> Option<(u64, Vec<String>)> {
+#[derive(serde::Serialize)]
+struct E028RoundChoice {
+    card_id: String,
+    rounds: Vec<u8>,
+}
+
+struct E028Offer {
+    id: u64,
+    plain: Vec<String>,
+    choices: Vec<E028RoundChoice>,
+}
+
+fn e028_offer(game: &Game) -> Option<E028Offer> {
     use crate::model::{RoundSpaceAction, RoundSpaceGrantedAction, RoundSpacePayload};
     let pending = game.pending().filter(|pending| pending.player == 0)?;
     let PendingKind::RoundSpace { round, entries } = &pending.kind else {
@@ -551,29 +563,78 @@ fn e028_offer(game: &Game) -> Option<(u64, Vec<String>)> {
     {
         return None;
     }
-    let choices = game.cards.hands[0]
-        .iter()
-        .filter(|id| {
-            if !game
-                .card_set
-                .definition(id)
-                .is_some_and(|card| card.kind == crate::cards::CardKind::Occupation)
-            {
-                return false;
+    use crate::cards::{CardEffect, CardKind, RoundSpaceTargets};
+    let mut offer = E028Offer {
+        id: pending.id,
+        plain: Vec::new(),
+        choices: Vec::new(),
+    };
+    let legal = |detail| {
+        let mut probe = game.clone();
+        probe
+            .resolve_pending_and_resume(PendingResolution::RoundSpace {
+                entry: 0,
+                detail: Some(detail),
+            })
+            .is_ok()
+            && !probe.has_pending()
+    };
+    for id in &game.cards.hands[0] {
+        let Some(card) = game
+            .card_set
+            .definition(id)
+            .filter(|card| card.kind == CardKind::Occupation)
+        else {
+            continue;
+        };
+        let choices = card.effects.iter().find_map(|effect| match effect {
+            CardEffect::OnPlayPlaceFoodOnChosenFutureRound if *round < 14 => {
+                Some(((*round + 1)..=14).map(|r| vec![r]).collect::<Vec<_>>())
             }
-            let mut probe = game.clone();
-            probe
-                .resolve_pending_and_resume(PendingResolution::RoundSpace {
-                    entry: 0,
-                    detail: Some(Detail::PlayOccupation {
-                        card_id: (*id).clone(),
-                    }),
-                })
-                .is_ok()
-        })
-        .cloned()
-        .collect();
-    Some((pending.id, choices))
+            CardEffect::OnPlayPlaceOnRoundSpaces {
+                targets: target, ..
+            } if matches!(
+                target,
+                RoundSpaceTargets::ChooseOffsets { max: 1, .. }
+                    | RoundSpaceTargets::ChooseConsecutive { max: 1, .. }
+                    | RoundSpaceTargets::ChooseFutureOdd { max: 1, .. }
+            ) =>
+            {
+                Some(
+                    std::iter::once(Vec::new())
+                        .chain(((*round + 1)..=14).map(|r| vec![r]))
+                        .filter(|selection| target.validate_selection(*round, selection).is_ok())
+                        .collect(),
+                )
+            }
+            CardEffect::OnPlayPlaceOnRoundSpaces {
+                targets:
+                    RoundSpaceTargets::ChooseOffsets { .. }
+                    | RoundSpaceTargets::ChooseConsecutive { .. }
+                    | RoundSpaceTargets::ChooseFutureOdd { .. },
+                ..
+            } => Some(Vec::new()),
+            _ => None,
+        });
+        if let Some(choices) = choices {
+            for rounds in choices {
+                if legal(Detail::PlayOccupationWithRoundSpaces {
+                    card_id: id.clone(),
+                    rounds: rounds.clone(),
+                }) {
+                    offer.choices.push(E028RoundChoice {
+                        card_id: id.clone(),
+                        rounds,
+                    });
+                }
+            }
+        } else if legal(Detail::PlayOccupation {
+            card_id: id.clone(),
+        }) {
+            offer.plain.push(id.clone());
+        }
+    }
+    Some(offer)
 }
 
 fn stock_protector_order<'a>(
@@ -1135,8 +1196,8 @@ impl Session {
             })),
             _ => self.game.pending().map(|pending| match &pending.kind {
                 PendingKind::RoundSpace { .. } if e028_offer(&self.game).is_some() => {
-                    let (id, cards) = e028_offer(&self.game).unwrap();
-                    json!({"type":"e028_free_occupation","decision_id":id,"cards":cards})
+                    let offer = e028_offer(&self.game).unwrap();
+                    json!({"type":"e028_free_occupation","decision_id":offer.id,"cards":offer.plain,"round_choices":offer.choices})
                 },
                 PendingKind::ChooseTriggerOrder { .. } if stock_protector_order(&self.game, pending).is_some() => {
                     let (triggers, id) = stock_protector_order(&self.game, pending).unwrap();
@@ -2217,20 +2278,36 @@ impl Session {
     /// Resolve a supported card decision belonging to the human player.
     /// The engine remains the authority for legal choices and continuation.
     pub fn resolve_decision(&mut self, input: &Value) -> Result<(), String> {
-        if let Some((id, choices)) = e028_offer(&self.game) {
-            if input["decision_id"].as_u64() != Some(id) {
+        if let Some(offer) = e028_offer(&self.game) {
+            if input["decision_id"].as_u64() != Some(offer.id) {
                 return Err("現在の職業選択ではありません。".into());
             }
             let detail = match input.get("e028_card") {
                 Some(Value::Null) => None,
                 Some(value) => {
-                    let id = value
-                        .as_str()
-                        .filter(|id| choices.iter().any(|choice| choice.as_str() == *id))
-                        .ok_or("選択できる職業を指定してください。")?;
-                    Some(Detail::PlayOccupation {
-                        card_id: id.to_owned(),
-                    })
+                    let id = value.as_str().ok_or("選択できる職業を指定してください。")?;
+                    if let Some(raw) = input.get("e028_rounds") {
+                        let rounds: Vec<u8> = serde_json::from_value(raw.clone())
+                            .map_err(|_| "選択できるラウンドを指定してください。")?;
+                        if !offer
+                            .choices
+                            .iter()
+                            .any(|choice| choice.card_id == id && choice.rounds == rounds)
+                        {
+                            return Err("選択できるラウンドを指定してください。".into());
+                        }
+                        Some(Detail::PlayOccupationWithRoundSpaces {
+                            card_id: id.to_owned(),
+                            rounds,
+                        })
+                    } else {
+                        if !offer.plain.iter().any(|choice| choice == id) {
+                            return Err("選択できる職業を指定してください。".into());
+                        }
+                        Some(Detail::PlayOccupation {
+                            card_id: id.to_owned(),
+                        })
+                    }
                 }
                 None => return Err("職業か辞退を指定してください。".into()),
             };
