@@ -2,6 +2,8 @@
   "stop_reason": "ops_issue",
   "recommended_action": "archive_self",
   "canonical_card": "",
-  "duplicate_prs": [],
-  "summary": "B123はmainでは未実装(台帳・仕様ともnot_started、CardDefinition無し)だが、オープンPR #1656 (head cba70cc1、feat: implement 15 on-play immediate action/exchange/purchase/build cards, Refs #573) がB123屋根付けを既に実装・配線済み (ImmediateOnPlayKind::B123RooferStonePerRoom + apply_b123_roofer: src/on_play_immediate_batch_ops.rs:33/544、CardDefinition: src/cards/band_b.rs:1086、registry.rs/policy.rs/card_events系にも配線)。#1656は本日3回のレビューサイクル(request_changes、05:03/05:44/06:25UTC)を経て活発に修正中(head更新08:33UTC、直近レビューでCIはHEAD上緑)で、直近レビューの指摘対象にB123自体は含まれていない。本カードが触るべきsrc/cards/band_b.rs・src/cards/mod.rs・src/card_events.rs・src/card_events/conditions.rs・src/card_events/resolve.rs・src/registry.rs・src/policy.rsは#1656と完全重複し、docs/agents/ai-tasks.md『同じ変更箇所を並行編集しない』『PRがある作業はそのPRで続ける』に反するため、本カードでの重複実装(別名の同目的機構)は行わない。#1656はB123を含む15枚の正本なので閉じないこと(duplicate_prsを意図的に空にした)。#1656がB123を取り込めないまま消滅・置換された場合のみ、本カード(または新規B123カード)を再キューすること。"
+  "duplicate_prs": [
+    { "repo": "cueikusuta/agricola-re-ai", "number": 1885 }
+  ],
+  "summary": "PR #1885 のユニークな意図は「B122 鉱物学者は main に実装済みであり、本PRは superseded」という記録のみで、コード差分は .atelier-decision.json / .lb-stop.json のみ。現在の origin/main (2164ffca7ab7a65c23f45754cf59ee6ea843e6bd) に B122 は完全実装済み: src/cards/band_b.rs に B122 CardDefinition (id行191、clay_pit/hollow→stone 1・western/eastern_quarry→clay 1)、同ファイル内 b122_* ユニットテスト (1664/1682/1700行付近)、tests/ch01_band_cards.rs に dispatch_after_worker_b122_* 3件 + registry テスト (403/441/480/809行付近) あり。data/bga-card-specs/B122.json は review.status=bga_checked・unresolved_fields=[]・implementation_status=tested、data/bga-card-base-ledger.csv のB122行も tested。PR #322 (merge commit 5fba360607a87c6fb367a43e7a599a17cea74c7d, MERGED 2026-11-16) が origin/main の祖先であることを git merge-base --is-ancestor で確認済み。open PR で B122 を実装する他のものは無し (#1885 自身と対象外の #478 のみ)。したがって再実装は重複であり、ブランチ atelier/rebuild-pr-1885 は origin/main へ fast-forward しただけで差分ゼロ。ローカルでの Cargo/rustc/test は実行していない。PR #1885 はマージせずクローズ/アーカイブが正しい処置。Issue #1872 は main の既存実装で完了扱いにできる。"
 }

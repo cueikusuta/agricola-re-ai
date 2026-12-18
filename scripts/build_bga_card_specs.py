@@ -1126,6 +1126,7 @@ CARDS = {
         ],
     },
     "A056": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("after_worker_space",
@@ -1168,6 +1169,7 @@ CARDS = {
         ],
     },
     "A108": {
+        "implementation_status": "tested",
         "post": "played_area",
         "effects": [
             effect("after_worker_space",
@@ -1239,16 +1241,21 @@ CARDS = {
         "post": "left_neighbor_hand",
         "effects": [
             effect("on_play", [special("fence_pasture", spaces=1, wood_cost=0,
-                                       must_be_adjacent=True)]),
+                                       must_be_adjacent_if_existing=True)]),
         ],
-        "notes": "Immediately fence a 1-space pasture for free; it must touch an existing pasture; pass left.",
+        "notes": "Immediately fence a 1-space pasture without paying wood. If you already have a pasture, the new one must touch an existing pasture. Pass the card left.",
         "implementation_status": "implemented",
         "tests": [
-            case("B002-normal", {"pastures": 1, "wood": 0}, {"play": "B002"},
+            case("B002-normal", {"pastures": 1, "wood": 0},
+                 {"play": "B002", "space": "meeting_place"},
                  {"pastures_delta": 1, "wood_delta": 0,
-                  "post_play": "left_neighbor_hand"}),
-            case("B002-no-pasture", {"pastures": 0, "wood": 0}, {"play": "B002"},
-                 {"pastures_delta": 1, "wood_delta": 0}),
+                  "adjacent_to_existing": True, "post_play": "left_neighbor_hand"},
+                 scope="integration"),
+            case("B002-no-pasture", {"pastures": 0, "wood": 0},
+                 {"play": "B002", "space": "meeting_place"},
+                 {"pastures_delta": 1, "wood_delta": 0,
+                  "post_play": "left_neighbor_hand"},
+                 scope="integration"),
         ],
     },
     "B105": {
@@ -1646,7 +1653,7 @@ CARDS = {
                    optional=True, freq="every_use", dur="permanent", decision="owner",
                    notes="From round 11 on, 1 vegetable may be taken instead of the grain."),
         ],
-        "notes": "After each unconstrained Sow action: 1 grain from the general supply; from round 11 on, 1 vegetable may be taken instead.",
+        "notes": "After each unconstrained Sow action: 1 grain from the general supply; from round 11 on, 1 vegetable may be taken instead. Implemented with the dedicated AfterSowGainWithRoundAlternative variant fired from the shared after-sow dispatcher (EventKind::AfterSow); the dispatcher cannot pause for the printed grain-or-vegetable choice, so the round switch resolves deterministically (primary grain before round 11, alternate vegetable from round 11 on) and restricted sows grant nothing (src/cards/band_c.rs tests c073_gains_grain_per_unconditional_sow_before_round_11 / c073_gains_vegetable_instead_from_round_11 / c073_not_triggered_by_restricted_sow).", "implementation_status": "tested",
         "tests": [
             case("C073-normal", {"round": 5, "grain": 0}, {"sow": 1},
                  {"grain_delta": 1}),
@@ -3435,17 +3442,17 @@ CARDS = {
     "B008": {
         "post": "left_neighbor_hand",
         "effects": [
-            effect("on_play",
-                   [exchange(give=[{"good": "grain", "amount": 1}],
-                             receive=[{"good": "vegetable", "amount": 1}])]),
+            effect("on_play", [gain("vegetable", 1)]),
         ],
-        "notes": "Exchange 1 grain for 1 vegetable; pass left.",
+        "notes": "Pay the printed 1 grain when playing B008, then gain 1 vegetable immediately and pass the card left without another payment. Lookout Games, Agricola Revised Edition rulebook, p. 11, illustrates B008.",
         "implementation_status": "implemented",
         "tests": [
-            case("B008-normal", {"grain": 1}, {"play": "B008"},
-                 {"grain_delta": -1, "vegetable_delta": 1}),
-            case("B008-not-triggered", {"grain": 0}, {"play": "B008"},
-                 {"grain_delta": 0, "vegetable_delta": 0}),
+            case("B008-normal", {"grain": 1}, {"play": "B008", "space": "meeting_place"},
+                 {"grain_delta": -1, "vegetable_delta": 1, "pass_to_left": True},
+                 scope="integration"),
+            case("B008-not-triggered", {"grain": 0}, {"play": "B008", "space": "meeting_place"},
+                 {"grain_delta": 0, "vegetable_delta": 0, "legal": False,
+                  "card_remains_in_hand": True}, scope="legal_play"),
         ],
     },
     "C010": {
@@ -4322,6 +4329,7 @@ CARDS = {
     },
     "A051": {
         "post": "played_area",
+        "implementation_status": "tested",
         "effects": [
             effect("after_worker_space", [gain("food", 2)],
                    cond=[cond("worker_space_used", space="fishing")],
@@ -4853,7 +4861,11 @@ CARDS = {
                    cond=[cond("worker_space_used", spaces=["sheep_market", "reed_bank"])],
                    optional=True, freq="every_use", dur="permanent", decision="owner"),
         ],
-        "notes": "Sheep Market or Reed Bank use: may take 1 good from the respective other accumulation space.",
+        "implementation_status": "tested",
+        "notes": ("Sheep Market or Reed Bank use: may take 1 good from the respective other "
+                  "accumulation space. Implemented as CardEffect::AfterWorkerOptionalTakeOtherAccumulation "
+                  "(optional owner confirmation); tests in src/cards/band_a.rs "
+                  "(a137_riverside_shepherd_tests)."),
         "tests": [
             case("A137-sheep", {"reed_bank_reed": 2}, {"use_space": "sheep_market", "take": True},
                  {"reed_delta": 1}),
@@ -5474,6 +5486,7 @@ CARDS = {
                    notes="the exchanged wood stays on the accumulation space"),
         ],
         "notes": "When taking wood from an accumulation space, may exchange 1 wood for 1 sheep (wood placed on the accumulation space).",
+        "implementation_status": "tested",
         "tests": [
             case("A164-normal", {"wood": 1}, {"use_space": "forest", "exchange": True},
                  {"wood_delta": 0, "sheep_delta": 1, "space_wood_delta": 1}),
@@ -5490,6 +5503,7 @@ CARDS = {
                    freq="once_per_game", dur="permanent", order=1),
         ],
         "notes": "Gain 1 wild boar on play (base ledger goods column: 猪); at the end of round 12 breed for free if there is room.",
+        "implementation_status": "tested",
         "tests": [
             case("A165-normal", {"boar": 0, "food": 0, "empty_pasture": True},
                  {"play": "A165"}, {"boar_delta": 1, "food_delta": 0}),

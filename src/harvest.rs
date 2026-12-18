@@ -111,6 +111,16 @@ pub struct FeedingPlan {
     /// the owner may exchange exactly 1 stone for 3 food.
     #[serde(default)]
     pub d108_exchange: bool,
+    /// C034 ナピアグラス培養機 (Elephantgrass Plant): immediately after each
+    /// harvest the owner may exchange exactly 1 reed for 1 bonus point.
+    /// `false` declines. The printed effect is a single unit (「ちょうど葦1」),
+    /// so the plan carries no amount: at most one such exchange resolves per
+    /// harvest, and the exchange is skipped (no partial payment) when the
+    /// owner cannot cover the 1 reed. Executed after the end-of-harvest
+    /// dispatch (the printed 「収穫の後すぐに」 window), like the C066
+    /// end-of-harvest choice. Default false.
+    #[serde(default)]
+    pub c034_reed_exchange: bool,
     /// D070 わら肥料 (Straw Manure): before the harvest field phase begins,
     /// optionally pay 1 grain from supply to choose up to 2 distinct fields
     /// currently planted with vegetables and place 1 vegetable on each
@@ -144,6 +154,7 @@ impl Default for FeedingPlan {
             e153_stone_exchange: false,
             c109_cook: false,
             d108_exchange: false,
+            c034_reed_exchange: false,
             d070_fields: vec![],
             d071_replants: vec![],
             d072_extra_harvest_fields: vec![],
@@ -969,6 +980,12 @@ impl Game {
                     player.supply.gain(Good::Food, food);
                 }
             }
+            // C034 ナピアグラス培養機: the printed exchange window opens
+            // immediately after the harvest completes (「収穫の後すぐに」),
+            // after the end-of-harvest tail dispatch above and before the
+            // EndOfHarvest window, so a final-harvest D099 offer never
+            // swallows it. Plan-driven and best-effort.
+            apply_c034_post_harvest_exchange(&mut self.public.players, feeding)?;
         }
 
         if start_stage <= HarvestSubStage::EndOfHarvest
@@ -1191,6 +1208,11 @@ fn feed_animals(p: &mut Player, owed: &mut u32, species: Animal, preserve_pair: 
         Some(v) => v,
         None => return 0,
     };
+    // D056 屠畜場 (Fatstock Stretcher): slaughtering a sheep or wild boar
+    // through the cooking improvement yields 1 additional food per animal.
+    // The bonus joins the conversion yield, so it can also cover the
+    // remaining meals (BGA commentary: a fireplace cooks a sheep into 3 food).
+    let food = food + crate::d_round_and_cooking_ops::slaughterhouse_bonus_per_animal(p, species);
     let mut removable = p
         .animal_count(species)
         .saturating_sub(if preserve_pair { 2 } else { 0 });
@@ -1577,6 +1599,35 @@ fn execute_harvest_feeding_exchanges(
             player.supply.stone -= 1;
             player.supply.food = player.supply.food.checked_add(3).ok_or("food overflow")?;
         }
+    }
+    Ok(())
+}
+
+/// Resolve C034 ナピアグラス培養機 (Elephantgrass Plant) immediately after
+/// the harvest completes: the owner may exchange exactly 1 reed for 1 bonus
+/// point. Plan-driven and best-effort like the sibling harvest exchanges:
+/// a decline (default), a missing card, or an unaffordable request resolves
+/// to nothing, never a partial payment. The bonus point lands on
+/// `bonus_points`, the same earned-points ledger as the sibling E153
+/// exchange, so `card_points` keeps equaling the printed-points sum.
+pub(crate) fn apply_c034_post_harvest_exchange(
+    players: &mut [Player],
+    plans: &[FeedingPlan],
+) -> Result<()> {
+    for (player, plan) in players.iter_mut().zip(plans.iter()) {
+        if !plan.c034_reed_exchange
+            || !player.played_cards.iter().any(|card| card == "C034")
+            || player.supply.reed < 1
+        {
+            continue;
+        }
+        let points =
+            crate::harvest_exchange_ops::apply_napier_grass_post_harvest(&mut player.supply, true)?;
+        let points = i32::try_from(points).map_err(|_| "bonus points overflow")?;
+        player.bonus_points = player
+            .bonus_points
+            .checked_add(points)
+            .ok_or("bonus points overflow")?;
     }
     Ok(())
 }
@@ -2495,6 +2546,107 @@ mod harvest_feeding_tests {
         assert_eq!(p.supply.stone, 2);
         assert_eq!(p.supply.food, 0);
         assert_eq!(p.bonus_points, 0);
+    }
+
+    /// C034 ナピアグラス培養機 (spec case C034-harvest-exchange-reed): the
+    /// owner pays exactly 1 reed for 1 earned bonus point, at most once per
+    /// harvest (「ちょうど葦1」…「ボーナス1点」).
+    #[test]
+    fn c034_exchanges_one_reed_for_one_bonus_point_after_the_harvest() {
+        let plan = FeedingPlan {
+            c034_reed_exchange: true,
+            ..Default::default()
+        };
+        let mut players = [make_player_with_cards(&["C034"])];
+        players[0].supply.reed = 2;
+        apply_c034_post_harvest_exchange(&mut players, std::slice::from_ref(&plan)).unwrap();
+        let p = &players[0];
+        assert_eq!(p.supply.reed, 1);
+        assert_eq!(p.card_points, 0, "C034 grants no printed points");
+        assert_eq!(p.bonus_points, 1);
+
+        // Frequency per_harvest: the NEXT harvest may exchange again.
+        let mut players = [make_player_with_cards(&["C034"])];
+        players[0].supply.reed = 2;
+        players[0].bonus_points = 1;
+        apply_c034_post_harvest_exchange(&mut players, &[plan]).unwrap();
+        assert_eq!(players[0].supply.reed, 1);
+        assert_eq!(players[0].bonus_points, 2);
+    }
+
+    /// Spec case C034-harvest-no-reed: without the reed the request resolves
+    /// to nothing, never a partial payment.
+    #[test]
+    fn c034_without_reed_resolves_to_nothing() {
+        let plan = FeedingPlan {
+            c034_reed_exchange: true,
+            ..Default::default()
+        };
+        let mut players = [make_player_with_cards(&["C034"])];
+        apply_c034_post_harvest_exchange(&mut players, &[plan]).unwrap();
+        assert_eq!(players[0].supply.reed, 0);
+        assert_eq!(players[0].bonus_points, 0);
+    }
+
+    /// A declined plan (the default) and a plan for a non-owner both resolve
+    /// to nothing.
+    #[test]
+    fn c034_declined_plan_and_non_owner_change_nothing() {
+        let mut players = [make_player_with_cards(&["C034"])];
+        players[0].supply.reed = 2;
+        apply_c034_post_harvest_exchange(&mut players, &[FeedingPlan::default()]).unwrap();
+        assert_eq!(players[0].supply.reed, 2);
+        assert_eq!(players[0].bonus_points, 0);
+
+        let plan = FeedingPlan {
+            c034_reed_exchange: true,
+            ..Default::default()
+        };
+        let mut players = [make_player_with_cards(&[])];
+        players[0].supply.reed = 2;
+        apply_c034_post_harvest_exchange(&mut players, &[plan]).unwrap();
+        assert_eq!(players[0].supply.reed, 2);
+        assert_eq!(players[0].bonus_points, 0);
+    }
+
+    /// The exchange is wired to the printed 「収穫の後すぐに」 window: a full
+    /// harvest run resolves it after the end-of-harvest tail, for every
+    /// owner who asked, without pausing the harvest window.
+    #[test]
+    fn c034_plan_fires_after_the_harvest_tail_in_a_full_game_harvest() {
+        let mut game = Game::new(Config::default());
+        game.public.players[0].played_cards.push("C034".to_owned());
+        game.public.players[0].supply.reed = 2;
+        game.public.players[1].played_cards.push("C034".to_owned());
+        game.public.players[1].supply.reed = 1;
+        let plan = FeedingPlan {
+            c034_reed_exchange: true,
+            ..Default::default()
+        };
+        let plans = vec![plan, FeedingPlan::default()];
+        let breeding: Vec<BreedingPlan> = game
+            .public
+            .players
+            .iter()
+            .map(BreedingPlan::simple)
+            .collect();
+        game.run_harvest_from_stage(
+            crate::harvest_window_and_adjacency::HarvestSubStage::FieldPhase,
+            &plans,
+            &breeding,
+            None,
+            false,
+        )
+        .unwrap();
+        assert_eq!(game.public.players[0].supply.reed, 1);
+        assert_eq!(game.public.players[0].bonus_points, 1);
+        // Seat 1 declined (default plan).
+        assert_eq!(game.public.players[1].supply.reed, 1);
+        assert_eq!(game.public.players[1].bonus_points, 0);
+        assert!(
+            game.pending.is_none(),
+            "the C034 exchange must not pause the harvest window"
+        );
     }
 }
 

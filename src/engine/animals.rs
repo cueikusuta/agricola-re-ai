@@ -166,6 +166,9 @@ pub fn place_animals(
                 .checked_add(bonus)
                 .ok_or("food count overflow")?;
         }
+        // D056 屠畜場 (Fatstock Stretcher): cooking animals taken from a
+        // market or granted by a card is a cooking conversion too.
+        crate::d_round_and_cooking_ops::apply_slaughterhouse_bonus(p, plan.animal, plan.cook);
     }
     Ok(())
 }
