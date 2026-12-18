@@ -1193,8 +1193,6 @@ impl CardRegistryBuilder {
                         // B025 grants an action, not goods; the resource-amount
                         // sanity check reports the neutral unit.
                         crate::cards::CardEffect::AfterOccupationGrantBakeBread => 1,
-                        // C084: `grain` is a payment, not a grant.
-                        crate::cards::CardEffect::SpecialBreed { .. } => 1,
                         crate::cards::CardEffect::HarvestStartGainAnimalByFencedStables => 1,
                         crate::cards::CardEffect::BeforeBakeGainPerAccumulationWorker {
                             amount,
