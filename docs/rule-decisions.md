@@ -1617,7 +1617,7 @@ AI の強さの正式計測は「4人戦・10-7ドラフト」を前提として
     - **下段（5枚）**：**レンガ窯（Clay Oven）、石窯（Stone Oven）、家具製作所（Joinery）、製陶所（Pottery）、カゴ製作所（Basketmaker's Workshop）**
   - 傍証として `D030 職人地区` のボーナス閾値が「下段の大進歩 3/4/5 枚以上で 2/5/8 点」であり、基本ゲームで下段が5枚存在することとも整合する。
   - **語彙適合**：`on_play`・`gain_resource`・`per`・`count`・`major_improvement_bottom_row`・`left_neighbor_hand` はいずれも `docs/bga-card-effect-vocabulary.md` の既存語彙で近似なく表現可能であるため `bga_checked` へ昇格した（`scripts/build_bga_card_specs.py` と `data/bga-card-specs/B007.json` を同期済み）。
-  - **後続の Rust 実装修正メモ（本 PR 範囲外）**：現行 Rust の `major_improvements_bottom_row`（`src/cards/mod.rs:3308`）は `Joinery | Pottery | Basketry` の3種しか数えておらず `ClayOven` / `StoneOven` が欠落している（`B007` および `D030` に影響）。また `src/cards/band_b.rs:185` の `B007` は `post_play: PlayedArea` になっており `LeftNeighborHand` と不一致。別 PR で Rust 実装・テストを修正する。
+  - **Rust 反映（#1968）**：下段の分類は両窯を含むこの5種を1か所に定義し、B007の食料・D030の得点・対応する進歩アクションの範囲判定で共用する。B007の左隣への受け渡しは既存処理のまま。
 
 ### 2. ルール意味論確定・語彙／基盤未整備のため `needs_resolution` 維持（4枚・fail-closed）
 

@@ -659,7 +659,11 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterWorkerOptionalExchange { .. } => {
                     EventKind::WorkerPlaced
                 }
-                crate::cards::CardEffect::AfterOtherPlayerFifthPersonGain { .. } => EventKind::AfterFamilyGrowth,
+                crate::cards::CardEffect::AfterWorkerOptionalPayGoodGainAnimal { .. } => {
+                    EventKind::WorkerPlaced
+                }
+                crate::cards::CardEffect::AfterOwnFamilyGrowthGain { .. }
+                | crate::cards::CardEffect::AfterOtherPlayerFifthPersonGain { .. } => EventKind::AfterFamilyGrowth,
                 crate::cards::CardEffect::AfterOtherPlayerRenovationGain { .. }
                 | crate::cards::CardEffect::AfterRoomBuildPerRoomFoodPoints { .. }
                 | crate::cards::CardEffect::AfterAnyWoodRoomBuildGain { .. } => EventKind::ClayConstruction,
@@ -722,7 +726,8 @@ impl CardRegistryBuilder {
                 // C084 ライ麦飼料 family / B053 / D064: fires at the round-end dispatch.
                 crate::cards::CardEffect::SpecialBreed { .. }
                 | crate::cards::CardEffect::NonHarvestRoundEndChooseExchange { .. }
-                | crate::cards::CardEffect::NonHarvestRoundEndBakeBread => EventKind::RoundEnd,
+                | crate::cards::CardEffect::NonHarvestRoundEndBakeBread
+                | crate::cards::CardEffect::NonHarvestRoundEndFoodDebt => EventKind::RoundEnd,
                 // B139 森林科学者: fires at the round-end dispatch in EVERY
                 // round (printed trigger: each round's Return Home phase,
                 // harvest rounds included).
@@ -1022,6 +1027,10 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterWorkerOptionalExchange {
                             give_amount: amount,
                             ..
+                        }
+                        | crate::cards::CardEffect::AfterWorkerOptionalPayGoodGainAnimal {
+                            amount,
+                            ..
                         } => *amount,
                         crate::cards::CardEffect::OnPlayGainAmountEqualRound { .. } => 1,
                         crate::cards::CardEffect::EndGameBonus { .. }
@@ -1190,7 +1199,8 @@ impl CardRegistryBuilder {
                         // C084 / B053 / D064: non-harvest round-end effects.
                         crate::cards::CardEffect::SpecialBreed { .. }
                         | crate::cards::CardEffect::NonHarvestRoundEndChooseExchange { .. }
-                        | crate::cards::CardEffect::NonHarvestRoundEndBakeBread => 1,
+                        | crate::cards::CardEffect::NonHarvestRoundEndBakeBread
+                        | crate::cards::CardEffect::NonHarvestRoundEndFoodDebt => 1,
                         // B134: the food amount bounds the resource gain; the
                         // bonus points are not a supply resource.
                         crate::cards::CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
@@ -1207,6 +1217,7 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterAnyWorkerGain { amount, .. }
                         | crate::cards::CardEffect::AfterAnyWorkerPigMarketGain { amount, .. }
                         | crate::cards::CardEffect::AfterAnyWorkerOthersGain { amount, .. }
+                        | crate::cards::CardEffect::AfterOwnFamilyGrowthGain { amount, .. }
                         | crate::cards::CardEffect::AfterOtherPlayerFifthPersonGain { amount, .. }
                         | crate::cards::CardEffect::AfterOtherPlayerWorkerGain { amount, .. }
                         | crate::cards::CardEffect::AfterAnyWorkerWoodlandPairGain { amount, .. }

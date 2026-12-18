@@ -2,21 +2,21 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 485,
-    "default_registry_cards": 473,
-    "code_definitions": 491,
+    "code_cards": 488,
+    "default_registry_cards": 476,
+    "code_definitions": 494,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 454,
+    "cards_with_findings": 457,
     "cards_with_hard_findings": 19,
-    "cards_with_informational_findings_only": 434,
+    "cards_with_informational_findings_only": 437,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 9,
       "cost-modelled-as-requirement": 2,
       "duplicate-id-across-builders": 4,
-      "effect-hook-differs-from-spec": 160,
+      "effect-hook-differs-from-spec": 162,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 2,
       "kind-differs-from-audit-ledger": 1,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 12,
       "player-count-variants": 1,
       "points-differ-from-spec": 5,
-      "preliminary-says-unimplemented": 433,
+      "preliminary-says-unimplemented": 436,
       "spec-cost-not-comparable": 7
     },
     "hard_finding_counts": {
@@ -66,6 +66,7 @@
       "A030",
       "A031",
       "A033",
+      "A034",
       "A036",
       "A037",
       "A040",
@@ -79,6 +80,7 @@
       "A050",
       "A051",
       "A052",
+      "A054",
       "A055",
       "A056",
       "A057",
@@ -223,6 +225,7 @@
       "B143",
       "B144",
       "B145",
+      "B147",
       "B148",
       "B149",
       "B151",
@@ -2182,6 +2185,73 @@
       }
     },
     {
+      "card_id": "A034",
+      "name_ja": "剪定ばさみ",
+      "name_en": "Loppers",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_fence_build"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [
+        "MinimumOccupations"
+      ],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_a_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_a.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "A036",
       "name_ja": "ファサード彫刻",
       "name_en": "Facades Carving",
@@ -3051,6 +3121,63 @@
       ],
       "requirements": [
         "MinimumRound"
+      ],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_a_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_a.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "A054",
+      "name_ja": "信用貸し",
+      "name_en": "Credit",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "on_play",
+        "prerequisite",
+        "round_end"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "on_play",
+        "round_end"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [
+        "MaximumOccupations"
       ],
       "registered_pools": [
         "verified_band_a_cards"
@@ -13186,6 +13313,63 @@
         "informational": [
           "preliminary-says-unimplemented",
           "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "B147",
+      "name_ja": "緑衣の狩人",
+      "name_en": "Huntsman",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "after_worker_space",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_worker_space"
+      ],
+      "players_code": [
+        3,
+        4
+      ],
+      "players_spec": [
+        3,
+        4
+      ],
+      "requirements": [
+        "MinimumPlayers"
+      ],
+      "registered_pools": [
+        "verified_band_b_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_b_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_b.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
         ],
         "parser_gap": []
       }
@@ -24309,7 +24493,10 @@
       "effects_state": [
         "resolved"
       ],
-      "hooks_spec": null,
+      "hooks_spec": [
+        "on_play",
+        "round_end"
+      ],
       "players_code": [
         4
       ],
@@ -24333,12 +24520,14 @@
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
-        "preliminary-says-unimplemented"
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
-          "preliminary-says-unimplemented"
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
       }
@@ -27548,16 +27737,20 @@
       "points_code": 0,
       "points_spec": 0,
       "hooks_code": [
-        "after_worker_space"
+        "after_family_growth"
       ],
       "effects_state": [
         "resolved"
       ],
       "hooks_spec": [
-        "after_worker_space"
+        "after_family_growth"
       ],
       "players_code": null,
-      "players_spec": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
       "requirements": [],
       "registered_pools": [
         "verified_band_e_cards"

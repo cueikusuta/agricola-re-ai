@@ -2215,6 +2215,11 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// Each actual Family Growth action by this card's owner.
+    AfterOwnFamilyGrowthGain {
+        good: Good,
+        amount: u32,
+    },
     /// The next time another seat gains a fifth person, once per game.
     AfterOtherPlayerFifthPersonGain {
         good: Good,
@@ -2354,6 +2359,27 @@ pub enum CardEffect {
         animal: Animal,
         amount: u32,
     },
+    /// B147 緑衣の狩人 (Green Huntsman): after the owner uses `space` (a wood
+    /// accumulation space — Forest / Copse / Grove), optionally pay `pay_amount`
+    /// of `pay_good` (1 grain) to gain `amount` of `animal` (1 boar). The
+    /// owner's yes/no decision pauses the after-worker chain through
+    /// `PendingKind::Custom` (payload type `after_worker_optional`, action
+    /// `optional_pay_good_gain_animal`); the payment and the animal placement
+    /// happen at resolution ([`apply_after_worker_optional_decision`]). A
+    /// decline changes nothing. A separate variant (instead of widening
+    /// `AfterWorkerOptionalExchange`, whose `receive` is a `Good` and can
+    /// never be a livestock species) keeps the serialized shape of existing
+    /// variants byte-identical for saves and content hashes. Appended at the
+    /// enum tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical.
+    AfterWorkerOptionalPayGoodGainAnimal {
+        space: Space,
+        pay_good: Good,
+        pay_amount: u32,
+        animal: Animal,
+        amount: u32,
+    },
+
     /// Food and points for each room the owner builds in this material.
     AfterRoomBuildPerRoomFoodPoints {
         house: House,
@@ -2393,6 +2419,9 @@ pub enum CardEffect {
         food_rounds_1_4: u32,
         food_round_5_plus: u32,
     },
+    /// A054 Credit: settle one food at the end of a non-harvest round.
+    /// With no food in stock, take one begging marker instead.
+    NonHarvestRoundEndFoodDebt,
 }
 
 /// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
@@ -2906,6 +2935,9 @@ impl CardEffect {
             CardEffect::AfterWorkerOptionalBuyAnimalFromTable { .. } => {
                 "after_worker_optional_buy_animal_from_table"
             }
+            CardEffect::AfterWorkerOptionalPayGoodGainAnimal { .. } => {
+                "after_worker_optional_pay_good_gain_animal"
+            }
             CardEffect::AfterAnimalMarketOptionalBuySameAnimal { .. } => {
                 "after_animal_market_optional_buy_same_animal"
             }
@@ -2916,6 +2948,7 @@ impl CardEffect {
             CardEffect::AfterWorkerPayToScheduleFood { .. } => "after_worker_pay_to_schedule_food",
             CardEffect::AfterWorkerOptionalExchange { .. } => "after_worker_optional_exchange",
             CardEffect::AfterAnyWorkerOthersGain { .. } => "after_any_worker_others_gain",
+            CardEffect::AfterOwnFamilyGrowthGain { .. } => "after_own_family_growth_gain",
             CardEffect::AfterOtherPlayerFifthPersonGain { .. } => {
                 "after_other_player_fifth_person_gain"
             }
@@ -3185,6 +3218,7 @@ impl CardEffect {
                 "non_harvest_round_end_choose_exchange"
             }
             CardEffect::NonHarvestRoundEndBakeBread => "non_harvest_round_end_bake_bread",
+            CardEffect::NonHarvestRoundEndFoodDebt => "non_harvest_round_end_food_debt",
             CardEffect::AfterFireplaceUpgradeGain { .. } => "after_fireplace_upgrade_gain",
             CardEffect::OnPlayPlaceOnCard { .. } => "on_play_place_on_card",
             CardEffect::AfterWorkerPlaceOnCard { .. } => "after_worker_place_on_card",
@@ -3602,7 +3636,9 @@ pub enum PassiveRule {
 /// Single shared constant for the major improvements on the bottom row of the
 /// supply board (shared between `MajorViaMinorScope::SupplyBoardBottomRow` and
 /// bottom-row counting).
-pub const SUPPLY_BOARD_BOTTOM_ROW_MAJORS: [Improvement; 3] = [
+pub const SUPPLY_BOARD_BOTTOM_ROW_MAJORS: [Improvement; 5] = [
+    Improvement::ClayOven,
+    Improvement::StoneOven,
     Improvement::Joinery,
     Improvement::Pottery,
     Improvement::Basketry,
@@ -4318,7 +4354,10 @@ impl CardSet {
                         | CardEffect::AfterWorkerOptionalExchange {
                             give_amount: amount,
                             ..
-                        } => *amount,
+                        }
+                        | CardEffect::AfterWorkerOptionalPayGoodGainAnimal { amount, .. } => {
+                            *amount
+                        }
                         CardEffect::AfterWorkerOptionalBuySpecificAnimal { food_cost, .. } => {
                             *food_cost
                         }
@@ -4516,6 +4555,7 @@ impl CardSet {
                         CardEffect::AfterAnyWorkerGain { amount, .. }
                         | CardEffect::AfterAnyWorkerPigMarketGain { amount, .. }
                         | CardEffect::AfterAnyWorkerOthersGain { amount, .. }
+                        | CardEffect::AfterOwnFamilyGrowthGain { amount, .. }
                         | CardEffect::AfterOtherPlayerFifthPersonGain { amount, .. }
                         | CardEffect::AfterOtherPlayerWorkerGain { amount, .. }
                         | CardEffect::AfterAnyWorkerWoodlandPairGain { amount, .. }
@@ -4656,7 +4696,8 @@ impl CardSet {
                             .max()
                             .unwrap_or(1)
                             .clamp(1, 30),
-                        CardEffect::NonHarvestRoundEndBakeBread => 1,
+                        CardEffect::NonHarvestRoundEndBakeBread
+                        | CardEffect::NonHarvestRoundEndFoodDebt => 1,
                         // A041 キッチンスライサー: two goods are granted per
                         // upgrade; the larger printed amount bounds the check.
                         CardEffect::AfterFireplaceUpgradeGain { wood, vegetable } => {
@@ -5794,24 +5835,13 @@ pub(crate) fn clay_room_count(player: &Player) -> usize {
 
 /// Count major improvements in the bottom row of the major-improvement supply board.
 ///
-/// The 2016 Revised supply board lays major improvements out in rows by cost;
-/// its bottom row holds exactly the three good-conversion improvements:
-/// Joinery, Pottery and Basketry. `major_improvement_bottom_row` in
-/// `docs/bga-card-effect-vocabulary.md` names this count source; the member
-/// set is pinned by the B007 / D030 test contracts (B007-normal: bottom row 2
-/// -> food_delta 4). This composition is not derivable from repo-internal spec
-/// data alone, so it should be confirmed against the official board before
-/// shipping (noted as an open rule question in PR t_b954c21d).
+/// The five printed slots are shared with
+/// `MajorViaMinorScope::SupplyBoardBottomRow` (Lookout Revised Edition rules, p. 2).
 pub(crate) fn major_improvements_bottom_row(player: &Player) -> usize {
     player
         .improvements
         .iter()
-        .filter(|imp| {
-            matches!(
-                imp,
-                Improvement::Joinery | Improvement::Pottery | Improvement::Basketry
-            )
-        })
+        .filter(|imp| SUPPLY_BOARD_BOTTOM_ROW_MAJORS.contains(imp))
         .count()
 }
 
