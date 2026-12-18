@@ -2384,7 +2384,15 @@ mod verified_band_a_tests {
         p.played_cards.push("A117".into());
         p.played_cards.push("A101".into());
         let mut hand = vec!["A008".to_owned()];
-        let result = play(&set, &mut hand, &mut p, "A008", CardKind::MinorImprovement, 1, 1);
+        let result = play(
+            &set,
+            &mut hand,
+            &mut p,
+            "A008",
+            CardKind::MinorImprovement,
+            1,
+            1,
+        );
         assert!(
             result.is_err(),
             "A008 must be rejected while the 1 reed cost is unaffordable"
@@ -2475,7 +2483,9 @@ mod verified_band_a_tests {
         assert_eq!(prereqs[1]["params"]["n"], 2);
         assert_eq!(spec["play"]["printed_points"], 0);
         assert_eq!(spec["effects"][0]["trigger"], "on_play");
-        let steps = spec["effects"][0]["steps"].as_array().expect("on-play steps");
+        let steps = spec["effects"][0]["steps"]
+            .as_array()
+            .expect("on-play steps");
         assert_eq!(steps.len(), 2, "grain then vegetable");
         assert_eq!(steps[0]["operation"], "gain_resource");
         assert_eq!(steps[0]["params"]["good"], "grain");
