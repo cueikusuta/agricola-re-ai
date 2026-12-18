@@ -3612,23 +3612,6 @@ mod tests {
             if session.game.public.finished {
                 break;
             }
-            if session.game.public.active_player != 0 {
-                eprintln!(
-                    "DIAG turn={turn} round={} active={} start={} workers={:?} quota={:?} pending={:?} web_pending={} played0={:?} played1={:?} hands0={:?} hands1={:?} turn_flow={:?}",
-                    session.game.public.round,
-                    session.game.public.active_player,
-                    session.game.public.start_player,
-                    session.game.public.workers_placed,
-                    session.game.public.work_quota,
-                    session.game.pending().map(|p| (p.player, format!("{:?}", p.kind))),
-                    session.pending.is_some(),
-                    session.game.public.players[0].played_cards,
-                    session.game.public.players[1].played_cards,
-                    session.game.cards.hands[0],
-                    session.game.cards.hands[1],
-                    session.game.public.turn_flow,
-                );
-            }
             assert_eq!(session.game.public.active_player, 0, "turn {turn}");
             let obs = session.game.observation(0).unwrap();
             let legal = session.game.legal_spaces();
