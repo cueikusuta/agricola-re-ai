@@ -1527,6 +1527,79 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A058 アスパラガスナイフ (Asparagus Knife): cost 1 wood; 0 points;
+        // rounds 8, 10, 12 at returning home / round end, take 1 vegetable from
+        // a field and exchange it for 3 food + 1 bonus point.
+        CardDefinition {
+            use_limit: None,
+            id: "A058".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![CardEffect::RoundEndFieldCropExchange {
+                rounds: vec![8, 10, 12],
+                crop: crate::model::Crop::Vegetable,
+                food_gain: 3,
+                bonus_points: 1,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A070 掘り取り機 (Lifting Machine): cost 1 wood; 0 points; prereq >= 3
+        // fields; at the end of a non-harvest round, move 1 vegetable from a
+        // field to supply.
+        CardDefinition {
+            use_limit: None,
+            id: "A070".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumFields(3),
+                },
+                CardEffect::NonHarvestRoundEndMoveFieldCropToSupply {
+                    crop: crate::model::Crop::Vegetable,
+                    amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A071 掘り返しシャベル (Clearing Spade): cost 1 wood; 0 points; anytime
+        // move 1 crop from a field with >= 2 crops to an empty field.
+        CardDefinition {
+            use_limit: None,
+            id: "A071".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![CardEffect::Passive {
+                rule: PassiveRule::AnytimeMoveFieldCrop {
+                    min_source_remaining: 2,
+                    amount: 1,
+                },
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A072 石灰肥料 (Calcium Fertilizers): cost 0; 0 points; prereq 0
+        // fields; after using a quarry, add 1 of the same crop to each planted
+        // field.
+        CardDefinition {
+            use_limit: None,
+            id: "A072".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::ExactFieldCount(0),
+                },
+                CardEffect::AfterWorkerSpaceAddSameCropToFields {
+                    spaces: vec![Space::WesternQuarry, Space::EasternQuarry],
+                    amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A004 幅木 (Baseboards): alt cost 2 food or 1 grain; gain 1 wood per room + 1 extra if rooms > family; pass left.
         CardDefinition {
             use_limit: None,
@@ -1581,6 +1654,7 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A147: occupation, cost 0, 0 points.
         CardDefinition {
             use_limit: None,
             id: "A147".to_owned(),
@@ -1590,6 +1664,7 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             effects: vec![CardEffect::AfterAnimalMarketOptionalBuySameAnimal { food_cost: 1 }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A093: occupation, cost 0, 0 points.
         CardDefinition {
             use_limit: None,
             id: "A093".to_owned(),

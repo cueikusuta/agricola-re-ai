@@ -410,6 +410,9 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // round's Return Home phase (harvest rounds included), and the
         // board-wood condition is judged in the condition scan.
         CardEffect::RoundEndGainIfBoardWoodEmpty { .. } => TriggerPhase::After,
+        CardEffect::AfterWorkerSpaceAddSameCropToFields { .. }
+        | CardEffect::RoundEndFieldCropExchange { .. }
+        | CardEffect::NonHarvestRoundEndMoveFieldCropToSupply { .. } => TriggerPhase::After,
         // A041 キッチンスライサー: fireplace -> cooking-hearth upgrade —
         // After phase, on the same ClayConstruction site as the
         // D081/B016/A120 renovation follow-ups.
@@ -1764,6 +1767,7 @@ fn handle_passive(
         crate::cards::PassiveRule::HomekeeperRoomCapacity => {
             p.has_homekeeper = true;
         }
+        crate::cards::PassiveRule::AnytimeMoveFieldCrop { .. } => {}
         // A087 Conservator: flag is consulted by `next_house` / `can_renovate`.
         crate::cards::PassiveRule::ConservatorWoodToStone => {
             p.has_conservator = true;

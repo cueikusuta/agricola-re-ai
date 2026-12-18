@@ -2630,6 +2630,35 @@ impl Game {
     /// (the C084 family only on non-harvest rounds, B139 in every round's
     /// Return Home phase when no wood stands on the board). The live public
     /// accumulation ledger is threaded read-only for B139's board condition.
+    /// A071 掘り返しシャベル: anytime move 1 crop from a field with >= 2 crops
+    /// to an empty field for the active player.
+    pub fn apply_a071_move_field_crop(
+        &mut self,
+        from_cell: usize,
+        to_cell: usize,
+    ) -> Result<crate::model::Crop> {
+        let actor = self.public.active_player;
+        if !self.public.players[actor]
+            .played_cards
+            .iter()
+            .any(|id| id == "A071")
+        {
+            return Err("active player has not played A071".into());
+        }
+        crate::field_crop_ops::move_field_crop(
+            &mut self.public.players[actor],
+            from_cell,
+            to_cell,
+            1,
+            2,
+        )
+    }
+
+    /// C084 ライ麦飼料 family (A084/C084/D167): dispatch the round-end
+    /// trigger for every player (`card_events::dispatch_round_end`). Called by
+    /// `next_worker_or_round` after the harvest (if any) resolved and before
+    /// the round counter advances; each card's own condition (non-harvest
+    /// rounds only) gates whether anything happens.
     pub fn dispatch_round_end(&mut self) -> Result<()> {
         crate::card_events::dispatch_round_end_with_accumulations(
             &self.card_set,

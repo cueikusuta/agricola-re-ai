@@ -1969,6 +1969,27 @@ pub enum CardEffect {
     /// D101 菓子職人 (Confectioner): after using GrainUtilization, optionally
     /// pay 1 food (placed onto GrainUtilization) to gain 1 bonus point.
     AfterGrainUtilizationPlaceFoodForBonusPoint,
+    /// A072 石灰肥料: after using a listed space (quarries), add `amount`
+    /// of the same crop to every planted field.
+    AfterWorkerSpaceAddSameCropToFields {
+        spaces: Vec<Space>,
+        amount: u8,
+    },
+    /// A058 アスパラガスナイフ: in `rounds`, at round end / returning home,
+    /// take 1 `crop` from a planted field and exchange it for `food_gain` +
+    /// `bonus_points`.
+    RoundEndFieldCropExchange {
+        rounds: Vec<u8>,
+        crop: Crop,
+        food_gain: u32,
+        bonus_points: i32,
+    },
+    /// A070 掘り取り機: at the end of a non-harvest round, move `amount` of
+    /// `crop` from a planted field to supply.
+    NonHarvestRoundEndMoveFieldCropToSupply {
+        crop: Crop,
+        amount: u8,
+    },
     /// C108 居候 (Layabout): on play, arm a one-shot skip of the player's next
     /// harvest (field, feeding, and breeding phases).
     SkipNextHarvest,
@@ -3386,6 +3407,13 @@ impl CardEffect {
                 "after_worker_gain_per_building_resource_taken"
             }
             CardEffect::HarvestFieldOptionalAddCrop { .. } => "harvest_field_optional_add_crop",
+            CardEffect::AfterWorkerSpaceAddSameCropToFields { .. } => {
+                "after_worker_space_add_same_crop_to_fields"
+            }
+            CardEffect::RoundEndFieldCropExchange { .. } => "round_end_field_crop_exchange",
+            CardEffect::NonHarvestRoundEndMoveFieldCropToSupply { .. } => {
+                "non_harvest_round_end_move_field_crop_to_supply"
+            }
             CardEffect::SkipNextHarvest => "skip_next_harvest",
             CardEffect::ReplantLastCropAfterHarvest => "replant_last_crop_after_harvest",
             CardEffect::StableFertilizerExtraHarvest => "stable_fertilizer_extra_harvest",
@@ -3680,6 +3708,12 @@ pub enum PassiveRule {
     /// Credited immediately before the owner pays for a later occupation.
     /// Read from the played area, never installed as a second persistent rule.
     BeforeOccupationCost(crate::field_sow_occ_ops::BeforePayOccupationCostRule),
+    /// A071 掘り返しシャベル: anytime move `amount` crop from a field with at
+    /// least `min_source_remaining` crops to an empty field.
+    AnytimeMoveFieldCrop {
+        min_source_remaining: u8,
+        amount: u8,
+    },
     /// Active in the played area; settle at the actual field placement boundary.
     OtherFieldGain(crate::field_sow_occ_ops::CrossPlayerFieldGainTrigger),
     /// After this card enters the played area, its owner cannot play another occupation.
@@ -4523,6 +4557,9 @@ impl CardSet {
                         CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard { .. }
                         | CardEffect::AfterWorkerRoundGatedGain { .. }
                         | CardEffect::AfterWorkerChoiceGain { .. }
+                        | CardEffect::AfterWorkerSpaceAddSameCropToFields { .. }
+                        | CardEffect::RoundEndFieldCropExchange { .. }
+                        | CardEffect::NonHarvestRoundEndMoveFieldCropToSupply { .. }
                         | CardEffect::AfterClaySpacePlaceClayToPlow
                         | CardEffect::AfterReedBankExchangeReedForVegetable
                         | CardEffect::BeforeFinalHarvestCollectAllBoardGoods
@@ -6983,6 +7020,7 @@ pub(crate) fn apply_on_play_effects_at_round(
                 PassiveRule::CardHousingLatch => {
                     player.grant_card_housing(id);
                 }
+                PassiveRule::AnytimeMoveFieldCrop { .. } => {}
                 PassiveRule::StrawThatchedRoof => {
                     crate::persistent_effects::register_cost_waiver(
                         player,

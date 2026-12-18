@@ -1583,6 +1583,28 @@ pub(super) fn resolve_effect(
             grain,
             allow_field_grain,
         } => handle_special_breed(ctx, *grain, *allow_field_grain, trigger_data)?,
+        CardEffect::AfterWorkerSpaceAddSameCropToFields { amount, .. } => {
+            crate::field_crop_ops::add_same_crop_to_single_crop_fields(ctx.player, *amount);
+            EffectResult::Resolved
+        }
+        CardEffect::RoundEndFieldCropExchange {
+            crop,
+            food_gain,
+            bonus_points,
+            ..
+        } => {
+            crate::field_crop_ops::exchange_first_field_crop_for_food_and_points(
+                ctx.player,
+                *crop,
+                *food_gain,
+                *bonus_points,
+            )?;
+            EffectResult::Resolved
+        }
+        CardEffect::NonHarvestRoundEndMoveFieldCropToSupply { crop, amount } => {
+            crate::field_crop_ops::move_first_field_crop_to_supply(ctx.player, *crop, *amount)?;
+            EffectResult::Resolved
+        }
         CardEffect::NonHarvestRoundEndChooseExchange { options } => {
             handle_non_harvest_round_end_choose_exchange(ctx, options, trigger_data)?
         }

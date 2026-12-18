@@ -744,6 +744,13 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::RoundEndGainIfBoardWoodEmpty { .. } => {
                     EventKind::RoundEnd
                 }
+                crate::cards::CardEffect::AfterWorkerSpaceAddSameCropToFields { .. } => {
+                    EventKind::WorkerPlaced
+                }
+                crate::cards::CardEffect::RoundEndFieldCropExchange { .. }
+                | crate::cards::CardEffect::NonHarvestRoundEndMoveFieldCropToSupply { .. } => {
+                    EventKind::RoundEnd
+                }
                 crate::cards::CardEffect::HarvestStartGainIfFields { .. }
                 | crate::cards::CardEffect::HarvestStartGain { .. }
                 | crate::cards::CardEffect::HarvestStartGainAnimalByFencedStables => {
@@ -1242,6 +1249,17 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::NonHarvestRoundEndChooseExchange { .. }
                         | crate::cards::CardEffect::NonHarvestRoundEndBakeBread
                         | crate::cards::CardEffect::NonHarvestRoundEndFoodDebt => 1,
+                        crate::cards::CardEffect::AfterWorkerSpaceAddSameCropToFields {
+                            amount,
+                            ..
+                        } => u32::from(*amount),
+                        crate::cards::CardEffect::RoundEndFieldCropExchange {
+                            food_gain, ..
+                        } => *food_gain,
+                        crate::cards::CardEffect::NonHarvestRoundEndMoveFieldCropToSupply {
+                            amount,
+                            ..
+                        } => u32::from(*amount),
                         // B134: the food amount bounds the resource gain; the
                         // bonus points are not a supply resource.
                         crate::cards::CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
