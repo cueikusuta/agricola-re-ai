@@ -1157,6 +1157,25 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
 
+        // B163 牧師 (Pastor): on play, if you are the only player with exactly
+        // 2 rooms, gain 3 wood, 2 clay, 1 reed, and 1 stone.
+        CardDefinition {
+            use_limit: None,
+            id: "B163".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayGainIfOnlyOwnerWithRooms {
+                rooms: 2,
+                gains: vec![
+                    (Good::Wood, 3),
+                    (Good::Clay, 2),
+                    (Good::Reed, 1),
+                    (Good::Stone, 1),
+                ],
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
@@ -1217,19 +1236,17 @@ pub fn verified_b_onplay_simple_cards() -> Vec<CardDefinition> {
             }],
             post_play: PostPlayDestination::LeftNeighborHand,
         },
-        // B008 露店 (Market Stall): cost 1 grain; on play exchange 1 grain
-        // for 1 vegetable (the printed cost is paid separately by the play).
+        // B008 露店 (Market Stall): pay 1 grain once, then gain 1
+        // vegetable and pass the card left.
         CardDefinition {
             use_limit: None,
             id: "B008".to_owned(),
             kind: minor,
             cost: vec![(Good::Grain, 1)],
             points: 0,
-            effects: vec![CardEffect::OnPlayExchangeGain {
-                give: Good::Grain,
-                give_amount: 1,
-                receive: Good::Vegetable,
-                receive_amount: 1,
+            effects: vec![CardEffect::OnPlayGain {
+                good: Good::Vegetable,
+                amount: 1,
             }],
             post_play: PostPlayDestination::LeftNeighborHand,
         },
@@ -4303,5 +4320,207 @@ mod verified_b_afterworker_simple_tests {
     fn b056_without_a_revealed_list_the_round1_row_stays_silent() {
         let p = b056_after_worker_dispatch(Space::Fencing, &[], 1);
         assert_eq!(p.supply.food, 0);
+    }
+
+    #[test]
+    fn b163_pastor_grants_resources_only_when_sole_two_room_player() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game, Tile};
+        let mut set = verified_basic_card_set(2).unwrap();
+        let b163 = verified_band_b_cards()
+            .into_iter()
+            .find(|c| c.id == "B163")
+            .unwrap();
+        let replace_idx = set
+            .definitions
+            .iter()
+            .position(|c| c.kind == CardKind::Occupation)
+            .unwrap();
+        set.definitions[replace_idx] = b163;
+        let minors: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::MinorImprovement)
+            .map(|c| c.id.clone())
+            .collect();
+        let occs: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation && c.id != "B163")
+            .map(|c| c.id.clone())
+            .collect();
+        let mut p0_hand = Vec::new();
+        p0_hand.extend(minors.iter().take(7).cloned());
+        p0_hand.push("B163".to_owned());
+        p0_hand.extend(occs.iter().take(6).cloned());
+        let mut p1_hand = Vec::new();
+        p1_hand.extend(minors.iter().skip(7).take(7).cloned());
+        p1_hand.extend(occs.iter().skip(6).take(7).cloned());
+
+        // Case 1: opponent has 3 rooms, owner has 2 rooms -> triggers
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config::default(),
+            set.clone(),
+            vec![p0_hand.clone(), p1_hand.clone()],
+            0,
+        )
+        .unwrap();
+        game.public.players[1].farm[1].tile = Tile::Room;
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "B163".into(),
+            },
+        })
+        .expect("playing B163 succeeds");
+        assert_eq!(game.public.players[0].supply.get(Good::Wood), 3);
+        assert_eq!(game.public.players[0].supply.get(Good::Clay), 2);
+        assert_eq!(game.public.players[0].supply.get(Good::Reed), 1);
+        assert_eq!(game.public.players[0].supply.get(Good::Stone), 1);
+
+        // Case 2: both players have 2 rooms -> does not trigger
+        let mut game2 = Game::with_cards_and_hands_with_start_player(
+            Config::default(),
+            set,
+            vec![p0_hand, p1_hand],
+            0,
+        )
+        .unwrap();
+        game2
+            .apply(Action {
+                space: Space::Lessons,
+                detail: Detail::PlayOccupation {
+                    card_id: "B163".into(),
+                },
+            })
+            .expect("playing B163 succeeds without bonus");
+        assert_eq!(game2.public.players[0].supply.get(Good::Wood), 0);
+        assert_eq!(game2.public.players[0].supply.get(Good::Clay), 0);
+        assert_eq!(game2.public.players[0].supply.get(Good::Reed), 0);
+        assert_eq!(game2.public.players[0].supply.get(Good::Stone), 0);
+    }
+}
+
+/// B091 鋤手助手 (Assistant Tiller) decline / no-site lib tests, rebuilt from
+/// PR #1805. The definition shape, the free accept path and the
+/// non-Day-Laborer boundary are already proven by
+/// `b091_plows_extra_on_day_laborer_but_not_forest` (the PR's duplicates of
+/// those were dropped during the rebuild), so only the cases main lacks are
+/// kept here: the same shared PlowField pending route as A091, with no cost,
+/// exercised through the engine's after-worker dispatch and the typed
+/// pending resolution (decline / no legal site).
+#[cfg(test)]
+mod b091_assistant_tiller_tests {
+    use super::super::*;
+    use crate::card_events::dispatch_after_worker_with_previous;
+    use crate::model::{Config, Game};
+    use crate::pending::{PendingDecision, PendingResolution};
+    use std::collections::BTreeMap;
+
+    fn b091_dispatch(
+        space: Space,
+        owner_food: u32,
+        prepare: impl FnOnce(&mut Player),
+    ) -> (Player, Option<PendingDecision>) {
+        // B091 is registered in `verified_b_afterworker_simple_cards` (the
+        // set `b091_plows_extra_on_day_laborer_but_not_forest` already
+        // uses), not in `verified_band_b_cards`; a dispatch set without the
+        // card can never offer its plow.
+        let set = CardSet {
+            definitions: verified_b_afterworker_simple_cards(),
+        };
+        let mut players = vec![Player::new(0, owner_food)];
+        prepare(&mut players[0]);
+        players[0].played_cards.push("B091".to_owned());
+        let mut cards = crate::cards::CardState::default();
+        let mut market = Vec::new();
+        let mut well: BTreeMap<u8, Vec<usize>> = BTreeMap::new();
+        let used = std::collections::BTreeSet::new();
+        let mut accumulations: BTreeMap<Space, u32> = BTreeMap::new();
+        let animal_accumulations: BTreeMap<Space, u32> = BTreeMap::new();
+        let mut budget = 64u32;
+        let mut uses: BTreeMap<String, u32> = BTreeMap::new();
+        let mut uses_game: BTreeMap<String, u32> = BTreeMap::new();
+        let limits: BTreeMap<String, u32> = BTreeMap::new();
+        let mut pending = None;
+        let mut well_schedule: BTreeMap<u8, Vec<usize>> = BTreeMap::new();
+        dispatch_after_worker_with_previous(
+            &set,
+            0,
+            space,
+            None,
+            &mut cards,
+            &mut players,
+            &mut market,
+            &mut well,
+            1,
+            0,
+            &used,
+            &mut accumulations,
+            &animal_accumulations,
+            &mut budget,
+            &mut uses,
+            &mut uses_game,
+            &limits,
+            &mut pending,
+            false,
+            &mut well_schedule,
+            None,
+            None,
+            None,
+            0,
+            vec![],
+        )
+        .expect("after-worker dispatch resolves");
+        (players.remove(0), pending)
+    }
+
+    /// Resolves `decision` on a fresh two-player game whose player 0 owns the
+    /// card, with the state hash stamped so the typed resolution accepts it.
+    fn resolve_on_game(
+        p: Player,
+        mut decision: PendingDecision,
+        resolution: PendingResolution,
+    ) -> Player {
+        let mut game = Game::new(Config {
+            players: 2,
+            seed: 7,
+            additional_action_space_enabled: false,
+        });
+        game.public.players[0] = p;
+        decision.state_hash_before = game.state_hash();
+        game.pending = Some(decision);
+        game.resolve_pending(resolution)
+            .expect("the typed resolution applies");
+        game.public.players.remove(0)
+    }
+
+    /// Declining the offered free plow changes nothing: no extra field.
+    #[test]
+    fn b091_decline_plows_nothing() {
+        let (p, pending) = b091_dispatch(Space::DayLaborer, 5, |_| {});
+        let decision = pending.expect("B091 offers the free plow on Day Laborer");
+        let fields_before = p.fields();
+        let owner = resolve_on_game(
+            p,
+            decision,
+            PendingResolution::PlowFields {
+                site_indices: vec![],
+            },
+        );
+        assert_eq!(owner.fields(), fields_before, "no extra field");
+        assert_eq!(owner.supply.food, 5, "nothing is charged either way");
+    }
+
+    /// A farm without a legal plow site offers nothing.
+    #[test]
+    fn b091_without_a_legal_field_site_no_offer() {
+        let (p, pending) = b091_dispatch(Space::DayLaborer, 5, |player| {
+            for cell in player.farm.iter_mut() {
+                cell.tile = Tile::Room;
+            }
+        });
+        assert!(pending.is_none(), "no legal plow site means no offer");
+        assert_eq!(p.fields(), 0);
     }
 }

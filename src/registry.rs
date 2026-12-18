@@ -123,6 +123,11 @@ impl RegisteredCard {
         if self.external_id == "D027" {
             return true;
         }
+        // The old Bucksaw definition has its printed price but no effect.
+        // Keep it in the catalog, not in new games' card pool.
+        if self.external_id == "A037" && self.effects.is_empty() {
+            return true;
+        }
         self.effects.iter().any(|effect| {
             matches!(
                 effect,
@@ -668,6 +673,10 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterWorkerGainOtherAccumulationFood { .. } => {
                     EventKind::WorkerPlaced
                 }
+                // A137 川辺の羊飼い: after-worker optional take from the paired space.
+                crate::cards::CardEffect::AfterWorkerOptionalTakeOtherAccumulation { .. } => {
+                    EventKind::WorkerPlaced
+                }
                 crate::cards::CardEffect::AfterWorkerOptionalBundleGain { .. } => {
                     EventKind::WorkerPlaced
                 }
@@ -858,6 +867,9 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterOccupationPlayOrderReward { .. } => {
                     EventKind::CardPlayed
                 }
+                crate::cards::CardEffect::OnPlayGainIfOnlyOwnerWithRooms { .. } => {
+                    EventKind::CardPlayed
+                }
                 crate::cards::CardEffect::OnPlayGainBySpace { .. }
                 | crate::cards::CardEffect::HarvestFinalBonusExchange { .. } => EventKind::CardPlayed,
                 crate::cards::CardEffect::HarvestStartBuyAnimalPerPasture { .. }
@@ -1008,6 +1020,7 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::HarvestFieldBonusExchange { .. }
                         | crate::cards::CardEffect::EndScoringGainVegetablesByCardSets
                         | crate::cards::CardEffect::HarvestFinalBonusExchange { .. } => 1,
+                        | crate::cards::CardEffect::OnPlayGainIfOnlyOwnerWithRooms { .. } => 1,
                         | crate::cards::CardEffect::AfterWorkerOptionalMultiExchange { .. }
                         | crate::cards::CardEffect::AfterWorkerOptionalPayForFoodPerPersonAndGood {
                             ..
@@ -1221,6 +1234,10 @@ impl CardRegistryBuilder {
                         // C142: the owner's bundle total bounds the gain amount.
                         crate::cards::CardEffect::AfterWorkerOptionalBundleGain { owner_goods, .. } => {
                             owner_goods.iter().map(|(_, amount)| *amount).sum::<u32>()
+                        }
+                        // A137: one item moves from the paired space.
+                        crate::cards::CardEffect::AfterWorkerOptionalTakeOtherAccumulation { .. } => {
+                            1
                         }
                         crate::cards::CardEffect::OnPlayPlowField { fields, .. } => *fields,
                         crate::cards::CardEffect::OnPlayBuildPasture { .. } => 1,
