@@ -1691,8 +1691,7 @@ fn handle_prerequisite(
                         .is_some_and(|c| c.kind == crate::cards::CardKind::Occupation)
                 })
                 .count() as u32;
-            occ_count + crate::cards::improvement_count_in_front(ctx.card_set, p)
-                >= u32::from(*min)
+            occ_count + crate::cards::improvement_count_in_front(ctx.card_set, p) >= u32::from(*min)
         }
         crate::cards::CardRequirement::FarmyardAllUsed => p
             .farm

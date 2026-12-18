@@ -4362,6 +4362,10 @@ mod verified_band_a_tests {
         )
         .unwrap();
         game.public.players[0].supply.set(Good::Wood, 1);
+        game.public.players[0].farm[2].tile = crate::model::Tile::Pasture { id: 1 };
+        game.public.players[0]
+            .fences
+            .extend(crate::model::pasture_border(&[2]));
         game.public.players[0].pastures.push(crate::model::Pasture {
             id: 1,
             cells: vec![2],

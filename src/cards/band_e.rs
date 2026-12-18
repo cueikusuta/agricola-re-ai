@@ -3394,6 +3394,7 @@ mod verified_band_e_tests {
             0,
         )
         .unwrap();
+        game.cards.undealt.retain(|id| !id.starts_with("TEST_"));
         game.public.players[0].played_cards.extend(
             [
                 "TEST_MI_0",
