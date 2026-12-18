@@ -987,7 +987,9 @@ impl PendingKind {
             // Optional spend_resource defaults to decline on the one-shot
             // headless path so MCTS/headless simulations never spend resources
             // unexpectedly or stall; mandatory spend takes option 0.
-            Self::SpendResource { options, optional, .. } => {
+            Self::SpendResource {
+                options, optional, ..
+            } => {
                 if *optional {
                     Some(PendingResolution::SpendResource { option_index: None })
                 } else if !options.is_empty() {

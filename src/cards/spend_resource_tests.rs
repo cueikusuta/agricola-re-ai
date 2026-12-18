@@ -515,7 +515,11 @@ fn harvest_spend_choices_chain_across_all_three_triggers() {
     ];
     let (mut game, p0) = game_with_card(
         2,
-        synthetic_card("SYNTH_HARVEST", CardKind::Occupation, harvest_effects),
+        synthetic_card(
+            "SYNTH_HARVEST",
+            CardKind::Occupation,
+            harvest_effects.clone(),
+        ),
     );
     game.public.round = 4;
     game.public.players[p0].supply.food = 1;
@@ -540,7 +544,11 @@ fn harvest_spend_choices_chain_across_all_three_triggers() {
     // Without spend_choices the same card declines every stage.
     let (mut declined, dp0) = game_with_card(
         2,
-        synthetic_card("SYNTH_HARVEST", CardKind::Occupation, harvest_effects),
+        synthetic_card(
+            "SYNTH_HARVEST",
+            CardKind::Occupation,
+            harvest_effects.clone(),
+        ),
     );
     declined.public.round = 4;
     declined.public.players[dp0].supply.food = 4;

@@ -1733,7 +1733,10 @@ fn execute_harvest_spend_resources(
     }
     for definition in &card_set.definitions {
         for effect in &definition.effects {
-            let CardEffect::SpendResource { trigger, options, .. } = effect else {
+            let CardEffect::SpendResource {
+                trigger, options, ..
+            } = effect
+            else {
                 continue;
             };
             if *trigger != expected {
