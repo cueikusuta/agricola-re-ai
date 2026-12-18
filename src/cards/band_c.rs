@@ -426,6 +426,29 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 amount: 1,
             }],
         ),
+        // C113 冬場の管理人 (Winter Caretaker): occupation, no cost, 0 points.
+        // On play, immediately gain 1 grain; at the end of each harvest, the
+        // owner may pay exactly 2 food to buy 1 vegetable (once per harvest).
+        // The harvest tail has no player-decision channel, so the engine
+        // applies the printed purchase when the owner can pay (fixed engine
+        // policy, C103 青果商 family). Spec: data/bga-card-specs/C113.json.
+        card(
+            "C113",
+            occupation,
+            vec![],
+            vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Grain,
+                    amount: 1,
+                },
+                CardEffect::AfterHarvestOptionalExchange {
+                    cost: Good::Food,
+                    cost_amount: 2,
+                    gain: Good::Vegetable,
+                    gain_amount: 1,
+                },
+            ],
+        ),
         // C116 調度品職人 (Furniture Maker): no cost; on play gain 1 wood, and
         // each later occupation play grants 1 wood per food paid as that
         // occupation's occupation cost (the Lessons/ExtraLessons fee; the
@@ -1533,6 +1556,44 @@ mod verified_band_c_tests {
     }
 
     #[test]
+    fn c113_has_no_cost_and_zero_points() {
+        let set = set();
+        let card = set.definition("C113").unwrap();
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        assert_eq!(
+            card.effects,
+            vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Grain,
+                    amount: 1,
+                },
+                CardEffect::AfterHarvestOptionalExchange {
+                    cost: Good::Food,
+                    cost_amount: 2,
+                    gain: Good::Vegetable,
+                    gain_amount: 1,
+                },
+            ]
+        );
+    }
+
+    // Spec contract C113-normal: playing the card grants exactly 1 grain and
+    // costs nothing beyond the (empty) printed play cost.
+    #[test]
+    fn c113_on_play_gains_one_grain() {
+        let set = set();
+        let mut hand = vec!["C113".to_string()];
+        let mut p = Player::new(0, 0);
+        p.supply.food = 3;
+        play(&set, &mut hand, &mut p, "C113", CardKind::Occupation, 1, 0).unwrap();
+        assert_eq!(p.supply.grain, 1);
+        assert_eq!(p.supply.food, 3);
+        assert_eq!(p.played_cards, vec!["C113"]);
+    }
+
+    #[test]
     fn c116_on_play_gains_one_wood_and_is_playable_without_cost() {
         let set = set();
         let card = set.definition("C116").unwrap();
@@ -1550,7 +1611,7 @@ mod verified_band_c_tests {
     fn band_cards_are_absent_from_the_two_player_preset() {
         let preset = verified_basic_card_set(2).unwrap();
         for id in [
-            "C074", "C076", "C077", "C078", "C079", "C106", "C111", "C116", "C118", "C017",
+            "C074", "C076", "C077", "C078", "C079", "C106", "C111", "C113", "C116", "C118", "C017",
         ] {
             assert!(
                 preset.definition(id).is_none(),
