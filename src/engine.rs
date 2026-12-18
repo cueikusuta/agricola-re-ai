@@ -696,32 +696,64 @@ pub(crate) fn outrider_income(
         .unwrap_or_default()
 }
 
+/// One list of the guaranteed pre-placement gains, for both payment previews
+/// and actual payment. A missing space means only unconditional placement
+/// income is available.
+pub(crate) fn placement_income(
+    defs: &[crate::cards::CardDefinition],
+    player: &Player,
+    public: &PublicState,
+    space: Option<Space>,
+) -> [(&'static str, Good, u32); 5] {
+    let (workman_good, workman_amount) = space
+        .and_then(|space| workman_placement_gain(defs, player, public, space))
+        .unwrap_or((Good::Wood, 0));
+    [
+        ("C158", Good::Food, campaigner_income(defs, player, public)),
+        (
+            "A124",
+            Good::Stone,
+            space.map_or(0, |space| knapper_income(defs, player, public, space)),
+        ),
+        (
+            "C160",
+            Good::Grain,
+            space.map_or(0, |space| outrider_income(defs, player, public, space)),
+        ),
+        (
+            "B094",
+            Good::Wood,
+            space.map_or(0, |space| stock_protector_income(defs, player, space)),
+        ),
+        ("A126", workman_good, workman_amount),
+    ]
+}
+
+pub(crate) fn checked_placement_payer<'a>(
+    defs: &[crate::cards::CardDefinition],
+    player: &'a Player,
+    public: &PublicState,
+    space: Option<Space>,
+) -> Option<std::borrow::Cow<'a, Player>> {
+    let mut payer = std::borrow::Cow::Borrowed(player);
+    for (_, good, amount) in placement_income(defs, player, public, space) {
+        if amount == 0 {
+            continue;
+        }
+        let total = payer.supply.get(good).checked_add(amount)?;
+        payer.to_mut().supply.set(good, total);
+    }
+    Some(payer)
+}
+
 pub(crate) fn placement_payer<'a>(
     defs: &[crate::cards::CardDefinition],
-    p: &'a Player,
+    player: &'a Player,
     public: &PublicState,
     space: Option<Space>,
 ) -> std::borrow::Cow<'a, Player> {
-    let food = campaigner_income(defs, p, public);
-    let stone = space.map_or(0, |space| knapper_income(defs, p, public, space));
-    let grain = space.map_or(0, |space| outrider_income(defs, p, public, space));
-    if food == 0 && stone == 0 && grain == 0 {
-        return std::borrow::Cow::Borrowed(p);
-    }
-    match (
-        p.supply.food.checked_add(food),
-        p.supply.stone.checked_add(stone),
-        p.supply.grain.checked_add(grain),
-    ) {
-        (Some(food), Some(stone), Some(grain)) => {
-            let mut credited = p.clone();
-            credited.supply.food = food;
-            credited.supply.stone = stone;
-            credited.supply.grain = grain;
-            std::borrow::Cow::Owned(credited)
-        }
-        _ => std::borrow::Cow::Borrowed(p),
-    }
+    checked_placement_payer(defs, player, public, space)
+        .unwrap_or(std::borrow::Cow::Borrowed(player))
 }
 
 /// Wrapper for `construction::can_renovate_with_cost` with a distinct name
@@ -851,18 +883,17 @@ fn payable_major_cost_with_plan(
     payable_major_cost_with_plan_on_space(defs, p, i, via_minor, plan, None)
 }
 
-fn payable_major_cost_with_plan_on_space(
+pub(crate) fn major_improvement_cost_on_space(
     defs: &[crate::cards::CardDefinition],
     p: &Player,
     i: Improvement,
     via_minor: bool,
-    plan: Option<&crate::model::CostSubstitutionPlan>,
     active_space: Option<Space>,
 ) -> Result<BTreeMap<Good, u32>> {
-    let base: BTreeMap<Good, u32> = major_cost_with_cards(defs, p, i, via_minor)?
+    let base = major_cost_with_cards(defs, p, i, via_minor)?
         .into_iter()
         .collect();
-    let discounted = if p.space_scoped_discounts.is_empty() {
+    Ok(if p.space_scoped_discounts.is_empty() {
         base
     } else {
         crate::field_sow_occ_ops::apply_space_scoped_discounts(
@@ -871,10 +902,21 @@ fn payable_major_cost_with_plan_on_space(
             active_space,
             crate::field_sow_occ_ops::DiscountTarget::ImprovementCost,
         )
-    };
+    })
+}
+
+fn payable_major_cost_with_plan_on_space(
+    defs: &[crate::cards::CardDefinition],
+    p: &Player,
+    i: Improvement,
+    via_minor: bool,
+    plan: Option<&crate::model::CostSubstitutionPlan>,
+    active_space: Option<Space>,
+) -> Result<BTreeMap<Good, u32>> {
+    let costs = major_improvement_cost_on_space(defs, p, i, via_minor, active_space)?;
     p.resolve_cost_with_substitution_plan(
         crate::model::CostSubstitutionScope::ImprovementCost,
-        &discounted,
+        &costs,
         plan,
     )
 }
@@ -2570,6 +2612,7 @@ impl Game {
             &mut self.delayed_well,
             self.public.round,
             &self.public.used,
+            &mut self.public.accumulations,
             &mut self.event_budget,
             &mut self.public.card_uses,
             &mut self.public.card_uses_game,
@@ -2845,6 +2888,7 @@ impl Game {
         let Some(payer) = payer else {
             return FenceHints {
                 available_wood: owner.supply.wood,
+                available_clay: owner.supply.clay,
                 free_fence_wood: owner.free_fence_wood,
                 remaining_segments: 15usize.saturating_sub(owner.fence_budget_used()),
                 extendable_cells: Vec::new(),
@@ -2933,6 +2977,7 @@ impl Game {
         }
         FenceHints {
             available_wood: p.supply.wood,
+            available_clay: p.supply.clay,
             free_fence_wood: free,
             remaining_segments: remaining,
             extendable_cells: extendable.into_iter().collect(),
