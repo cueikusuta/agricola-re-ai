@@ -2490,7 +2490,7 @@ pub enum CardEffect {
         /// `(distinct_grain_fields_to_discard, boars_gained)` tiers.
         tiers: Vec<(u32, u32)>,
     },
-/// Card-stacking vocabulary (mechanism t_8ad80548, applied by D126 畑の
+    /// Card-stacking vocabulary (mechanism t_8ad80548, applied by D126 畑の
     /// 耕作者): on play, load `tokens` as an ordered LIFO stack on this card
     /// (bottom-to-top order, so the LAST listed token is the top). The stack
     /// lives in `PublicState::card_stacks` keyed by (player, card_id) and is
@@ -2558,7 +2558,6 @@ pub fn building_resource_accumulation_spaces() -> Vec<Space> {
         Space::WesternQuarry,
         Space::EasternQuarry,
     ]
-
 }
 
 /// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
