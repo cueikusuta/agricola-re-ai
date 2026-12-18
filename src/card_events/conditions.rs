@@ -889,6 +889,7 @@ pub(super) fn effect_condition_holds(
                             })
                             .all(|(_, &qty)| qty == 0)
                     })
+        }
         CardEffect::AfterWorkerSpaceAddSameCropToFields { spaces, .. } => {
             trigger.site == EventKind::WorkerPlaced
                 && trigger.space.is_some_and(|s| spaces.contains(&s))

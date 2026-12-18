@@ -731,6 +731,8 @@ impl CardRegistryBuilder {
                 // round (printed trigger: each round's Return Home phase,
                 // harvest rounds included).
                 crate::cards::CardEffect::RoundEndGainIfBoardWoodEmpty { .. } => {
+                    EventKind::RoundEnd
+                }
                 crate::cards::CardEffect::AfterWorkerSpaceAddSameCropToFields { .. } => {
                     EventKind::WorkerPlaced
                 }
