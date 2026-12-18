@@ -47,12 +47,12 @@ pub use dispatch::{
     dispatch_round_end, dispatch_round_end_with_accumulations, dispatch_start_round,
     dispatch_start_round_with_accumulations, dispatch_work_phase_end,
     dispatch_work_phase_end_with_accumulations, dispatch_work_phase_start,
-    dispatch_work_phase_start_with_accumulations, WorkPhaseEndFacts,
-    trigger_wares_salesman_for_building_resources,
+    dispatch_work_phase_start_with_accumulations, trigger_wares_salesman_for_building_resources,
+    WorkPhaseEndFacts,
 };
 pub(crate) use dispatch::{dispatch_other_player_renovation, dispatch_room_build_rewards};
 
-use crate::card_zones::{move_card, CardMoveCtx, CardZone};
+use crate::card_zones::CardMoveCtx;
 use crate::cards::{
     future_site_locked, AccumulationCountMode, AccumulationMatcher, CardEffect, CardSet,
     OrdinalTier,
@@ -222,6 +222,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // Fired only by the play dispatcher's dedicated after-play scan.
         CardEffect::AfterOccupationGainPerFoodCost { .. } => TriggerPhase::After, // fired by the dedicated after-play scan
         CardEffect::AfterOccupationGain { .. } => TriggerPhase::After, // fired by the dedicated after-play scan
+        CardEffect::AfterOccupationBuildStableAtCounts { .. } => TriggerPhase::After, // fired by dispatch_play occupation scan
         // Improvement played from hand — After phase (fired by dispatch_play's after-play scan)
         CardEffect::AfterImprovementPlayedGain { .. } => TriggerPhase::After,
         // B049 天秤 — After phase (fired by dispatch_play's two dedicated
@@ -264,6 +265,10 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterWorkerSpaceFamilyGrowth { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerSpaceImprovementAction { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerSpaceBakeBread { .. } => TriggerPhase::After,
+        // A095 釣り師: the granted action follows the ordinary space action.
+        CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction { .. } => {
+            TriggerPhase::After
+        }
         CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => TriggerPhase::After,
         // Harvest start field check — After phase (fired by dispatch_harvest_field)
         CardEffect::HarvestStartGainIfFields { .. }
@@ -273,6 +278,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterWorkerOrdinalAccumulationGain { .. }
         | CardEffect::AfterWorkerAccumulationCountGain { .. }
         | CardEffect::AfterWorkerUnusedAccumulationAtLeastGain { .. }
+        | CardEffect::AfterWorkerAnimalMarketAdjacentGain { .. }
         | CardEffect::AfterWorkerGainByOtherAccumulation { .. }
         | CardEffect::AfterWorkerGainAnimalIfHomeEmpty { .. }
         | CardEffect::AfterWorkerGainIfStockAtMost { .. }
@@ -306,7 +312,15 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // PostPlayPassLeft is zone-move metadata; classify as Before so the
         // play-time scan sees it, but the handler is a no-op (the engine arm
         // performs the move).
-        CardEffect::PostPlayPassLeft => TriggerPhase::Before,
+        CardEffect::PostPlayPassLeft
+        | CardEffect::OnPlayPayAlternativeCost { .. }
+        | CardEffect::OnPlayGainWoodPerRoomPlusExtraIfRoomsExceedPeople
+        | CardEffect::OnPlayExchangeAnimal { .. }
+        | CardEffect::OnPlayGainWoodPerAccumulationSpace
+        | CardEffect::OnPlayBuyAnimalWithFood { .. }
+        | CardEffect::OnPlayExchangeUpTo { .. }
+        | CardEffect::OnPlaySowCrop { .. }
+        | CardEffect::OnPlayBarterBuildingResourcesForAnimals { .. } => TriggerPhase::Before,
         // Chapter 1 round-start cards (A090/A151/A152/B097/B106/B135/C064) — After phase
         CardEffect::StartRoundPlowFieldIfHouse { .. } => TriggerPhase::After,
         CardEffect::StartRoundCopyUnusedRoundSpace { .. } => TriggerPhase::After,
@@ -315,7 +329,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::StartRoundGainIfGoodsOnRoundSpaces { .. } => TriggerPhase::After,
         CardEffect::StartRoundExchangeForFoodAndPoints { .. } => TriggerPhase::After,
         CardEffect::StartRoundPlaceFoodOnNextRoundSpaces { .. } => TriggerPhase::After,
-        // A019/A044/A047/B020/D043: the placement is instantaneous at play
+        // A019/A044/A047/B020/B045/D043: the placement is instantaneous at play
         // time (Before phase, resolved by dispatch_play); the round-start
         // collection is the sibling variant below.
         CardEffect::OnPlayPlaceOnRoundSpaces { .. }
@@ -332,6 +346,12 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // harvest step (harvest.rs), not via the phase scan.
         CardEffect::HarvestFeedingGain { .. }
         | CardEffect::HarvestFeedingOptionalExchange { .. } => TriggerPhase::After,
+        // Dormant: E083 牧人の笛 is executed directly by the engine's harvest
+        // step (breeding_phase_start_grants / apply_breeding_phase_start_grants
+        // in card_events.rs), not via the phase scan.
+        CardEffect::BreedingPhaseStartGainAnimalIfUnfencedEmptyStable { .. } => {
+            TriggerPhase::After
+        }
         // D081 / B016 renovation follow-ups — After phase, same as the legacy
         // AfterClayConstructionGain they share the ClayConstruction site with.
         CardEffect::AfterRenovationGain { .. } => TriggerPhase::After,
@@ -340,6 +360,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // B-band ch01 remaining effects (B054/B117/B160) — After phase of
         // their dedicated sites (`EventKind::AfterSow` / `WorkPhaseEnd`).
         CardEffect::AfterSowGainPerStable { .. }
+        | CardEffect::AfterSowGainIfVegetableSown { .. }
+        | CardEffect::AfterSowGainWithRoundAlternative { .. }
         | CardEffect::AfterWorkPhaseGainIfResourceGreaterThan { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. }
         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. } => TriggerPhase::After,
@@ -437,11 +459,17 @@ CardEffect::Anytime(_) => TriggerPhase::After,
         CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse { .. } => TriggerPhase::After,
         CardEffect::HarvestFieldOptionalAddCrop { .. }
         | CardEffect::HarvestFieldBonusExchange { .. } => TriggerPhase::Interrupt,
+        CardEffect::EndScoringGainVegetablesByCardSets => TriggerPhase::After,
         CardEffect::SkipNextHarvest => TriggerPhase::Before,
         CardEffect::ReplantLastCropAfterHarvest => TriggerPhase::After,
         CardEffect::StableFertilizerExtraHarvest => TriggerPhase::Interrupt,
         CardEffect::SowYieldDelta { .. } => TriggerPhase::Before,
         CardEffect::HarvestFinalBonusExchange { .. } => TriggerPhase::Before,
+        CardEffect::AfterWorkerOptionalMultiExchange { .. }
+        | CardEffect::AfterWorkerOptionalPayForFoodPerPersonAndGood { .. } => TriggerPhase::After,
+        CardEffect::AfterOccupationPlayOptionalPayForFoodPerOccupation { .. } => {
+            TriggerPhase::After
+        }
         // End-of-work-phase trigger chapter (t_7b45f356, 10 cards) — After
         // phase of the dedicated `EventKind::WorkPhaseEnd` site. The ten
         // chapter effects are resolved by the dedicated chapter pass inside
@@ -455,13 +483,7 @@ CardEffect::Anytime(_) => TriggerPhase::After,
         | CardEffect::WorkPhaseEndOfferBuildRooms
         | CardEffect::WorkPhaseEndOfferPlow { .. }
         | CardEffect::WorkPhaseEndOfferSow { .. }
-        | CardEffect::WorkPhaseEndOfferRenovate { .. }
-        // C082 General Store / A138 Harpooner — After phase of after-worker site.
-        | CardEffect::AfterWorkerOptionalMultiExchange { .. }
-        | CardEffect::AfterWorkerOptionalPayForFoodPerPersonAndGood { .. } => TriggerPhase::After,
-        CardEffect::AfterOccupationPlayOptionalPayForFoodPerOccupation { .. } => {
-            TriggerPhase::After
-        }
+        | CardEffect::WorkPhaseEndOfferRenovate { .. } => TriggerPhase::After,
     }
 }
 
@@ -1554,12 +1576,30 @@ fn handle_prerequisite(
                 .count()
                 >= usize::from(*number)
         }
+        crate::cards::CardRequirement::MinimumFieldsWithCrop { crop, number } => {
+            p.farm
+                .iter()
+                .filter(|cell| {
+                    matches!(
+                        cell.tile,
+                        crate::model::Tile::Field {
+                            crop: Some(found),
+                            ..
+                        } if found == *crop
+                    )
+                })
+                .count()
+                >= usize::from(*number)
+        }
         crate::cards::CardRequirement::MinimumImprovements(min) => {
             crate::cards::improvement_count_in_front(ctx.card_set, p) >= u32::from(*min)
         }
         crate::cards::CardRequirement::NoHandDiscard => !p.has_discarded_from_hand,
         crate::cards::CardRequirement::HouseIs(house) => p.house == *house,
         crate::cards::CardRequirement::ExactRoomCount(n) => p.rooms() == usize::from(*n),
+        crate::cards::CardRequirement::MinimumSownFields(min) => {
+            crate::cards::sown_field_count(p) >= usize::from(*min)
+        }
         crate::cards::CardRequirement::MinimumRound(min) => ctx.round >= *min,
         crate::cards::CardRequirement::RoundIn(filter) => filter.matches(ctx.round),
         // Ownership of a board worker is checked before payment in the
@@ -1909,6 +1949,141 @@ pub(crate) fn award_animal_acquisition_bonuses_with_definitions(
         }
     }
     Ok(())
+}
+
+// E083 牧人の笛 (Shepherd's Whistle), breeding-phase-start half — the
+/// condition check.
+///
+/// At the start of the breeding phase of each harvest (after feeding, before
+/// births), for each player who owns a card carrying
+/// [`CardEffect::BreedingPhaseStartGainAnimalIfUnfencedEmptyStable`], judge
+/// the printed condition — "at least one unfenced stable without an animal"
+/// (a stable on a `Tile::Empty` cell with no `stable_animal`) — from the live
+/// farm state, and return the `(player, animal, amount)` grants to apply.
+///
+/// The grants are returned rather than applied here so the engine can place
+/// the gained animals AFTER the pre-computed breeding plan applies its births
+/// (see [`apply_breeding_phase_start_grants`]): placing them before births
+/// could exceed a pasture/stable capacity the breeding plan already targets,
+/// and the breeding plan is fixed by the time the harvest step runs. The
+/// condition is still judged at breeding-phase-start (before births), which is
+/// the printed timing.
+pub fn breeding_phase_start_grants(
+    card_set: &CardSet,
+    players: &[Player],
+) -> Vec<(usize, Animal, u32)> {
+    if !card_set.enabled() {
+        return Vec::new();
+    }
+    let mut grants = Vec::new();
+    for (index, player) in players.iter().enumerate() {
+        // A player owns at most one copy of any card; collect the first
+        // matching effect (the printed card carries exactly one).
+        let mut found: Option<(Animal, u32)> = None;
+        for id in &player.played_cards {
+            let Some(card) = card_set.definition(id) else {
+                continue;
+            };
+            for effect in &card.effects {
+                if let CardEffect::BreedingPhaseStartGainAnimalIfUnfencedEmptyStable {
+                    animal,
+                    amount,
+                } = effect
+                {
+                    found = Some((*animal, *amount));
+                    break;
+                }
+            }
+            if found.is_some() {
+                break;
+            }
+        }
+        let Some((animal, amount)) = found else {
+            continue;
+        };
+        // Condition: at least one unfenced stable (a stable on an Empty cell,
+        // i.e. NOT inside a fenced pasture) without an animal in it.
+        let mut has_empty_unfenced_stable = false;
+        for cell in &player.farm {
+            if cell.stable && matches!(cell.tile, Tile::Empty) && cell.stable_animal.is_none() {
+                has_empty_unfenced_stable = true;
+                break;
+            }
+        }
+        if has_empty_unfenced_stable {
+            grants.push((index, animal, amount));
+        }
+    }
+    grants
+}
+
+/// E083 牧人の笛, breeding-phase-start half — the placement.
+///
+/// Applies the grants returned by [`breeding_phase_start_grants`] by placing
+/// each gained animal following normal animal-acquisition priority (the same
+/// order as a breeding birth: a pasture of the species with spare capacity,
+/// then an empty pasture with spare capacity, then an empty unfenced stable,
+/// then the pet slot, then discard). Called by the engine's harvest step
+/// AFTER the breeding plan applies its births and BEFORE
+/// `award_animal_acquisition_bonuses`, so A153/B154 threshold bonuses see the
+/// gained animal too.
+pub fn apply_breeding_phase_start_grants(
+    players: &mut [Player],
+    grants: &[(usize, Animal, u32)],
+) -> Result<(), String> {
+    for &(index, animal, amount) in grants {
+        let player = players
+            .get_mut(index)
+            .ok_or("breeding_phase_start: bad index")?;
+        for _ in 0..amount {
+            place_gained_animal(player, animal);
+        }
+    }
+    Ok(())
+}
+
+/// Place one gained animal following breeding-birth priority. Returns `true`
+/// when the animal was housed (pasture/stable/pet) and `false` when it was
+/// discarded (no legal destination). The priority mirrors
+/// `breeding::BreedingPlan::simple`'s destination search so a card-granted
+/// animal lands where a birth would.
+fn place_gained_animal(player: &mut Player, animal: Animal) -> bool {
+    // Compute pasture capacities up front (requires a shared borrow of player)
+    // so the loop below can mutate pastures without a conflicting borrow.
+    let mut capacities = Vec::with_capacity(player.pastures.len());
+    for p in &player.pastures {
+        capacities.push(player.pasture_capacity(p));
+    }
+    // 1. A pasture already holding this species with spare capacity.
+    for (i, p) in player.pastures.iter().enumerate() {
+        if p.animal == Some(animal) && p.quantity < capacities[i] {
+            player.pastures[i].quantity += 1;
+            player.pastures[i].animal = Some(animal);
+            return true;
+        }
+    }
+    // 2. An empty pasture with spare capacity.
+    for (i, p) in player.pastures.iter().enumerate() {
+        if p.animal.is_none() && p.quantity < capacities[i] {
+            player.pastures[i].quantity += 1;
+            player.pastures[i].animal = Some(animal);
+            return true;
+        }
+    }
+    // 3. An empty unfenced stable (a stable on an Empty cell with no animal).
+    for cell in player.farm.iter_mut() {
+        if cell.stable && matches!(cell.tile, Tile::Empty) && cell.stable_animal.is_none() {
+            cell.stable_animal = Some(animal);
+            return true;
+        }
+    }
+    // 4. The pet slot, if empty.
+    if player.pet.is_none() {
+        player.pet = Some(animal);
+        return true;
+    }
+    // 5. No legal destination — the animal is returned to the general supply.
+    false
 }
 
 // Award `points` (plus `food` when non-zero) to the owner when the head count
@@ -2506,6 +2681,54 @@ fn handle_after_sow_gain_per_stable(
     Ok(EffectResult::Resolved)
 }
 
+// A079 園芸用くわ (Garden Hoe): the condition scan already gated the
+// payload to an unconditional Sow with >= 1 vegetable field; grant the
+// printed bundle (1 clay + 1 stone) once per Sow action.
+fn handle_after_sow_gain_if_vegetable_sown(
+    ctx: &mut DispatchContext<'_>,
+    gains: &[(Good, u32)],
+) -> Result<EffectResult, String> {
+    for &(good, amount) in gains {
+        let p = &mut ctx.player;
+        let next = p
+            .supply
+            .get(good)
+            .checked_add(amount)
+            .ok_or("resource overflow")?;
+        p.supply.set(good, next);
+    }
+    Ok(EffectResult::Resolved)
+}
+
+// C073 海藻肥料 (Seaweed Fertilizer): grant the primary good before
+// `alternate_from_round` and the alternate good from that round on
+// (printed: 1 grain, from round 11 instead 1 vegetable). The round is
+// the dispatcher's public round; the after-sow dispatcher cannot pause
+// for the printed grain-or-vegetable choice (see the variant doc).
+#[allow(clippy::too_many_arguments)]
+fn handle_after_sow_gain_with_round_alternative(
+    ctx: &mut DispatchContext<'_>,
+    primary_good: &Good,
+    primary_amount: u32,
+    alternate_good: &Good,
+    alternate_amount: u32,
+    alternate_from_round: u8,
+) -> Result<EffectResult, String> {
+    let (good, amount) = if ctx.round >= alternate_from_round {
+        (alternate_good, alternate_amount)
+    } else {
+        (primary_good, primary_amount)
+    };
+    let p = &mut ctx.player;
+    let next = p
+        .supply
+        .get(*good)
+        .checked_add(amount)
+        .ok_or("resource overflow")?;
+    p.supply.set(*good, next);
+    Ok(EffectResult::Resolved)
+}
+
 // E079 土起こしシャベル (Field Spade): the after-sow stone gain. The
 // condition scan already gated the site to `EventKind::AfterSow` and (when
 // a rich payload is present) the sown-field count to `>= min_fields`; a
@@ -2556,7 +2779,6 @@ fn handle_after_sow_extra_crop_on_pasture_adjacent(
     }
     Ok(EffectResult::Resolved)
 }
-
 // B016 解体ハンマー (Mining Hammer): after each renovation the owner MAY build
 // up to `free_stables` stables without paying wood. The construction is
 // optional, so the handler asks the player through a

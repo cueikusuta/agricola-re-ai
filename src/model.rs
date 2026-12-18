@@ -4179,6 +4179,25 @@ impl Game {
                     }
                 }
             }
+            crate::pending::Continuation::BeforeWork {
+                player,
+                stage,
+                next_owner,
+                next_card_index,
+                completion,
+            } => match self.resume_before_work(
+                player,
+                stage,
+                next_owner,
+                next_card_index,
+                *completion,
+            ) {
+                Err(err) => {
+                    *self = state_snapshot;
+                    return Err(err);
+                }
+                Ok(t) => t,
+            },
             crate::pending::Continuation::WorkPhaseEnd(cont) => {
                 let crate::pending::WorkPhaseEndContinuation {
                     player,
@@ -4200,25 +4219,6 @@ impl Game {
                     }
                 }
             }
-            crate::pending::Continuation::BeforeWork {
-                player,
-                stage,
-                next_owner,
-                next_card_index,
-                completion,
-            } => match self.resume_before_work(
-                player,
-                stage,
-                next_owner,
-                next_card_index,
-                *completion,
-            ) {
-                Err(err) => {
-                    *self = state_snapshot;
-                    return Err(err);
-                }
-                Ok(t) => t,
-            },
             crate::pending::Continuation::PostWork {
                 player,
                 resume,

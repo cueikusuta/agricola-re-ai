@@ -933,6 +933,10 @@ fn card_priority(
                     // remaining round (scoring + breeding value).
                     horizon * 4
                 }
+                CardEffect::AfterWorkerGainBundle { spaces, goods } => {
+                    goods.iter().map(|(good, amount)| card_good_value(*good) * i64::from(*amount))
+                        .sum::<i64>() * (spaces.len() as i64) * horizon
+                }
                 // End-of-work-phase trigger chapter (t_7b45f356, 10 cards):
                 // the conditions (owner-wise space use, per-round farmyard
                 // placements, accumulation emptiness) are mid-round board
@@ -949,10 +953,6 @@ fn card_priority(
                 | CardEffect::WorkPhaseEndOfferPlow { .. }
                 | CardEffect::WorkPhaseEndOfferSow { .. }
                 | CardEffect::WorkPhaseEndOfferRenovate { .. } => 0,
-                CardEffect::AfterWorkerGainBundle { spaces, goods } => {
-                    goods.iter().map(|(good, amount)| card_good_value(*good) * i64::from(*amount))
-                        .sum::<i64>() * (spaces.len() as i64) * horizon
-                }
                 CardEffect::AfterWorkerGain { good, amount, .. }
                 | CardEffect::StartRoundGain { good, amount, .. }
                 | CardEffect::StartRoundGainIfFoodAtLeastRound { good, amount, .. }
@@ -1578,7 +1578,27 @@ fn card_priority(
                                                                                                 // the heuristic cannot count sow actions, so value
                                                                                                 // one gain per remaining round at a conditional
                                                                                                 // half-weight like the sibling conditional arms.
-                                                                                                CardEffect::AfterSowGainPerStable { good, amount, .. } => {
+                                                                                                CardEffect::AfterSowGainIfVegetableSown { gains } => {
+                                    gains
+                                        .iter()
+                                        .map(|(good, amount)| {
+                                            card_good_value(*good) * i64::from(*amount)
+                                        })
+                                        .sum::<i64>()
+                                        * horizon
+                                        / 2
+                                }
+                                CardEffect::AfterSowGainWithRoundAlternative {
+                                    primary_good,
+                                    primary_amount,
+                                    ..
+                                } => {
+                                    card_good_value(*primary_good)
+                                        * i64::from(*primary_amount)
+                                        * horizon
+                                        / 2
+                                }
+                                CardEffect::AfterSowGainPerStable { good, amount, .. } => {
                                                                                                     card_good_value(*good) * i64::from(*amount) * horizon / 2
                                                                                                 }
                                                                                                 // E079: one stone per sow action at a conditional half-weight;
