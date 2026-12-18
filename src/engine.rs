@@ -2798,6 +2798,97 @@ impl Game {
         false
     }
 
+    /// Record returning-home round ledger facts for a committed work-phase action:
+    /// worker placement origin, any newborns born on `space`, positive work-phase
+    /// supply gains, and the play round for newly played cards (Issues #633 & #685).
+    pub(crate) fn record_work_phase_commit(
+        &mut self,
+        player: usize,
+        space: Space,
+        previous_player: &Player,
+    ) {
+        let ordinal = self.public.workers_placed[player];
+        let players = self.config.players;
+        let card_mode = self.card_set.enabled();
+        self.public
+            .returning_home
+            .record_worker_placement(player, space, ordinal, players, card_mode);
+        let newborn_delta = self.public.players[player]
+            .newborns
+            .saturating_sub(previous_player.newborns);
+        for _ in 0..newborn_delta {
+            self.public
+                .returning_home
+                .record_newborn_placement(player, space);
+        }
+        let after_player = self.public.players[player].clone();
+        self.public
+            .returning_home
+            .record_supply_delta(player, previous_player, &after_player);
+        let round = self.public.round;
+        let p = &mut self.public.players[player];
+        for card_id in &p.played_cards {
+            p.card_play_rounds.entry(card_id.clone()).or_insert(round);
+        }
+    }
+
+    /// Execute the ordered pre-harvest returning-home stages (`ReturningHomeStart` ->
+    /// `WorkerReturning` + real worker-return boundary -> `DuringReturningHome` ->
+    /// `AfterReturningHome`). Idempotent per round via `completed_stages`.
+    ///
+    /// A stage that pauses for a player decision makes this return `Err`: the
+    /// current call sites (commit path, previews, harvest resume) cannot yet
+    /// route a `Continuation::ReturningHome` pause back into the remaining
+    /// pipeline, so failing loudly is safer than marking stages complete or
+    /// skipping the harvest. Unreachable today (no card wires effects yet);
+    /// when card wiring lands, resume chaining must be implemented here.
+    pub fn run_pre_harvest_returning_home_stages(&mut self) -> Result<()> {
+        use crate::returning_home::{execute_returning_home_queue, ReturningHomeStage};
+        let stages = [
+            ReturningHomeStage::ReturningHomeStart,
+            ReturningHomeStage::WorkerReturning,
+            ReturningHomeStage::DuringReturningHome,
+            ReturningHomeStage::AfterReturningHome,
+        ];
+        for stage in stages {
+            if self.public.returning_home.is_stage_completed(stage) {
+                continue;
+            }
+            let transition = execute_returning_home_queue(self, stage, Vec::new())?;
+            if let Transition::Paused(_) = transition {
+                return Err(format!(
+                    "returning-home stage {stage:?} paused for a decision; paused returning-home decisions are not yet wired into this path"
+                ));
+            }
+            if stage == ReturningHomeStage::WorkerReturning {
+                self.public.returning_home.workers_returned = true;
+            }
+        }
+        Ok(())
+    }
+
+    /// Execute the post-harvest `RoundEnd` stage. Idempotent per round.
+    ///
+    /// Returns `Err` if the stage pauses for a player decision; see
+    /// [`Self::run_pre_harvest_returning_home_stages`] for why.
+    pub fn run_post_harvest_round_end_stage(&mut self) -> Result<()> {
+        use crate::returning_home::{execute_returning_home_queue, ReturningHomeStage};
+        if !self
+            .public
+            .returning_home
+            .is_stage_completed(ReturningHomeStage::RoundEnd)
+        {
+            let transition =
+                execute_returning_home_queue(self, ReturningHomeStage::RoundEnd, Vec::new())?;
+            if let Transition::Paused(_) = transition {
+                return Err(
+                    "round-end stage paused for a decision; paused returning-home decisions are not yet wired into this path".to_string(),
+                );
+            }
+        }
+        Ok(())
+    }
+
     fn c129_can_share_urgent_wish(&self, player: usize) -> bool {
         let space = Space::FamilyGrowthNoRoom;
         // Occupancy must be exactly one person by BOTH occupancy records: the
@@ -3577,6 +3668,7 @@ impl Game {
         // bookkeeping (chronological-first record, occupants, used set).
         next.consume_bassinet_share(player, action.space);
         next.commit_worker_placement(player, action.space);
+        next.record_work_phase_commit(player, action.space, &self.public.players[player]);
         let will_harvest = next.public.workers_placed == next.public.work_quota
             && HARVEST_ROUNDS.contains(&next.public.round);
         if matches!(resolution, WorkResolution::ReplayComplete)
@@ -3593,6 +3685,7 @@ impl Game {
             } else {
                 let mut preview = next.clone();
                 preview.dispatch_owner_work_phase_end()?;
+                preview.run_pre_harvest_returning_home_stages()?;
                 preview.harvest_fields()?;
                 (0..preview.public.players.len())
                     .map(|id| policy.plan_feeding(&preview.observation(id).expect("valid player")))
@@ -3610,8 +3703,9 @@ impl Game {
         };
         let breeding_plans = if will_harvest {
             let mut preview = next.clone();
-            let feeding = harvest_plans.as_deref().expect("feeding plans");
             preview.dispatch_owner_work_phase_end()?;
+            preview.run_pre_harvest_returning_home_stages()?;
+            let feeding = harvest_plans.as_deref().expect("feeding plans");
             preview.apply_before_harvest_plans(feeding)?;
             preview.harvest_fields_with_plan(feeding)?;
             preview.feed_after_fields(feeding)?;
@@ -4075,6 +4169,7 @@ impl Game {
         }
         next.consume_bassinet_share(player, completion.action.space);
         next.commit_worker_placement(player, completion.action.space);
+        next.record_work_phase_commit(player, completion.action.space, &pre_work_player);
         let will_harvest = next.public.workers_placed == next.public.work_quota
             && HARVEST_ROUNDS.contains(&next.public.round);
         let policy = crate::harvest::SimpleHarvestDetails;
@@ -4084,6 +4179,7 @@ impl Game {
             } else {
                 let mut preview = next.clone();
                 preview.dispatch_owner_work_phase_end()?;
+                preview.run_pre_harvest_returning_home_stages()?;
                 preview.harvest_fields()?;
                 (0..preview.public.players.len())
                     .map(|id| policy.plan_feeding(&preview.observation(id).expect("valid player")))
@@ -4103,6 +4199,7 @@ impl Game {
             let mut preview = next.clone();
             let feeding = harvest_plans.as_deref().expect("feeding plans");
             preview.dispatch_owner_work_phase_end()?;
+            preview.run_pre_harvest_returning_home_stages()?;
             preview.apply_before_harvest_plans(feeding)?;
             preview.harvest_fields_with_plan(feeding)?;
             preview.feed_after_fields(feeding)?;
@@ -4369,6 +4466,7 @@ impl Game {
         next.consume_bassinet_share(id, action.space);
         next.commit_worker_placement(id, action.space);
         next.dispatch_owner_work_phase_end()?;
+        next.run_pre_harvest_returning_home_stages()?;
         if let Some(plans) = feeding {
             next.apply_before_harvest_plans(plans)?;
             next.harvest_fields_with_plan(plans)?;
@@ -5538,7 +5636,8 @@ impl Game {
         if self.card_set.enabled() {
             self.dispatch_work_phase_end()?;
         }
-        // Returning Home phase: return any workers hosted on cards (e.g. D103).
+        self.run_pre_harvest_returning_home_stages()?;
+        // Return card-hosted workers (Issue #593: D103 Canal Boatman)
         let _ = crate::worker_relocation::return_card_hosted_workers(&mut self.public);
         if HARVEST_ROUNDS.contains(&self.public.round) {
             self.harvest(
@@ -5549,6 +5648,7 @@ impl Game {
                 return Ok(());
             }
         }
+        self.run_post_harvest_round_end_stage()?;
         // C084 ライ麦飼料 family (A084/C084/D167): the round has fully
         // resolved (workers placed, harvest done). The dispatch fires in
         // every round; each card's own condition (non-harvest rounds only)
