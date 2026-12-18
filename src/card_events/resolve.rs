@@ -560,6 +560,23 @@ pub(super) fn resolve_effect(
                 trigger_data,
             )?
         }
+        // B147 緑衣の狩人
+        CardEffect::AfterWorkerOptionalPayGoodGainAnimal {
+            space,
+            pay_good,
+            pay_amount,
+            animal,
+            amount,
+        } => handle_after_worker_optional_pay_good_gain_animal(
+            ctx,
+            card_id,
+            space,
+            pay_good,
+            *pay_amount,
+            animal,
+            *amount,
+            trigger_data,
+        )?,
         CardEffect::AfterWorkerOptionalMultiExchange {
             space,
             give,
@@ -1073,6 +1090,12 @@ pub(super) fn resolve_effect(
             *upgrade_amount,
             trigger_data,
         )?,
+        CardEffect::AfterHarvestOptionalExchange {
+            cost,
+            cost_amount,
+            gain,
+            gain_amount,
+        } => handle_after_harvest_optional_exchange(ctx, cost, *cost_amount, gain, *gain_amount)?,
         CardEffect::HarvestFieldOptionalExchange {
             cost,
             cost_amount,
@@ -1093,6 +1116,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterAnyWorkerGain { .. }
         | CardEffect::AfterAnyWorkerPigMarketGain { .. }
         | CardEffect::AfterAnyWorkerOthersGain { .. }
+        | CardEffect::AfterOwnFamilyGrowthGain { .. }
         | CardEffect::AfterOtherPlayerFifthPersonGain { .. }
         | CardEffect::AfterRoomBuildPerRoomFoodPoints { .. }
         | CardEffect::StockProtectorFencing { .. }
@@ -1558,6 +1582,18 @@ pub(super) fn resolve_effect(
         }
         CardEffect::NonHarvestRoundEndBakeBread => {
             handle_non_harvest_round_end_bake_bread(ctx, trigger_data)?
+        }
+        CardEffect::NonHarvestRoundEndFoodDebt => {
+            if ctx.player.supply.food > 0 {
+                ctx.player.supply.pay(Good::Food, 1)?;
+            } else {
+                ctx.player.begging = ctx
+                    .player
+                    .begging
+                    .checked_add(1)
+                    .ok_or("begging marker overflow")?;
+            }
+            EffectResult::Resolved
         }
         // B139 森林科学者: the condition scan (effect_condition_holds) already
         // gated the round-end site and the empty-board-wood check, so the

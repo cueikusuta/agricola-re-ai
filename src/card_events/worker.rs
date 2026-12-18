@@ -396,6 +396,54 @@ pub(super) fn handle_after_worker_optional_buy_animal_from_table(
     Ok(EffectResult::Pending(decision))
 }
 
+// B147 緑衣の狩人: after the owner uses `space` (a wood accumulation space —
+// Forest / Copse / Grove), the owner MAY pay `pay_amount` of `pay_good` (1
+// grain) to gain `amount` of `animal` (1 boar).
+//
+// Spec `optional: true, decision_owner: owner`: an affordable owner pauses on
+// a Custom PendingDecision; the payment and the animal placement happen at
+// resolution ([`apply_after_worker_optional_decision`]). A decline changes
+// nothing, and an owner who cannot pay gets nothing (same as a decline).
+#[allow(clippy::too_many_arguments)] // mirrors the typed exchange parameters
+pub(super) fn handle_after_worker_optional_pay_good_gain_animal(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    space: &Space,
+    pay_good: &Good,
+    pay_amount: u32,
+    animal: &Animal,
+    amount: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.space == Some(*space) && ctx.player.supply.get(*pay_good) >= pay_amount {
+        let decision = PendingDecision::new(
+            0, // stamped by the engine
+            ctx.card_owner,
+            crate::pending::PendingKind::Custom {
+                source_card: card_id.to_owned(),
+                // The parameters ride in the kind payload: the
+                // phase scan overwrites `context` with its resume
+                // bookkeeping (C147 keeps its parameters in the
+                // kind for the same reason).
+                payload: serde_json::json!({
+                    "type": "after_worker_optional",
+                    "card": card_id,
+                    "space": space,
+                    "action": "optional_pay_good_gain_animal",
+                    "cost_good": pay_good,
+                    "cost_amount": pay_amount,
+                    "animal": animal,
+                    "animal_amount": amount,
+                }),
+            },
+            String::new(),
+            serde_json::json!({}),
+        );
+        return Ok(EffectResult::Pending(decision));
+    }
+    Ok(EffectResult::Resolved)
+}
+
 /// Legal ways to use the acquired animal, in farm/card order, followed by
 /// immediate cooking. Never display a payment that can only discard it.
 pub(super) fn fixed_animal_purchase_options(
@@ -1495,6 +1543,29 @@ pub fn apply_after_worker_optional_decision(
                 .checked_add(receive_amount)
                 .ok_or("resource overflow")?;
             player.supply.set(receive_good, next);
+            Ok(())
+        }
+        (_, "optional_pay_good_gain_animal") => {
+            let animal: Animal = payload
+                .get("animal")
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .ok_or("after-worker optional decision missing animal")?;
+            let animal_amount = payload
+                .get("animal_amount")
+                .and_then(|v| v.as_u64())
+                .ok_or("after-worker optional decision missing animal_amount")?
+                as u32;
+            player.supply.pay(cost_good, cost_amount)?;
+            // The gained animal uses the same derived placement vocabulary as
+            // the other card-granted gains ([`auto_animal_plan`]): existing
+            // pastures of the species, then empty unfenced stables, then the
+            // pet slot, discarding any overflow (2016 Lookout; 放棄 is one of
+            // the five legal destinations). The card-set bonus scan for the
+            // acquisition (A153 豚持ち / B154 羊持ち) runs in
+            // `Game::apply_pending_resolution`, which owns the card set.
+            let plan = auto_animal_plan(player, animal, animal_amount);
+            crate::engine::place_animals(player, &plan, animal_amount, &[])
+                .map_err(|e| format!("animal placement failed: {e}"))?;
             Ok(())
         }
         // A108 キノコ探し (Mushroom Collector): the optional wood-for-food
