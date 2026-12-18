@@ -1,0 +1,139 @@
+# TEMPORARY debug workflow (session arena/1ed976ca, user-approved protected-path
+# change): the sandbox cannot read Actions log blobs (restricted egress), so
+# this workflow re-runs the same nextest/clippy commands as ci.yml and surfaces
+# the failure text as workflow annotations, which the GitHub API can read.
+# DELETE before the PR's final state so .github/ shows no net change.
+name: Debug Rust errors (temporary)
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: debug-annotate-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  debug:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - name: Setup mold linker
+        uses: rui314/setup-mold@v1
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: ci-test-mold-v1
+          add-job-id-key: 'false'
+          cache-workspace-crates: 'true'
+          cache-on-failure: 'true'
+      - name: Restore Cargo registry index
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/registry/index
+          key: cargo-index-v1-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            cargo-index-v1-${{ runner.os }}-
+      - name: Use offline Cargo only when its dependency cache is complete
+        shell: bash
+        run: |
+          if cargo fetch --locked --offline > /tmp/cargo-offline-probe.log 2>&1; then
+            echo "CARGO_NET_OFFLINE=true" >> "$GITHUB_ENV"
+            echo "Cargo offline dependency check passed"
+          else
+            echo "Cargo offline cache incomplete; retaining online fallback"
+            cat /tmp/cargo-offline-probe.log
+          fi
+      - name: Install compiler cache (sccache)
+        uses: mozilla-actions/sccache-action@v0.0.11
+      - name: Install nextest (prebuilt v0.9.151)
+        uses: taiki-e/install-action@v2
+        with:
+          tool: nextest@0.9.151
+      - name: clippy (annotated)
+        shell: bash
+        run: |
+          set +e
+          cargo clippy --locked --all-targets --all-features -- -D warnings > "$RUNNER_TEMP/clippy.log" 2>&1
+          st=$?
+          if (( st != 0 )); then
+            python3 - "$RUNNER_TEMP/clippy.log" <<'PY'
+          import re
+          import sys
+          from pathlib import Path
+
+          lines = Path(sys.argv[1]).read_text(errors="replace").splitlines()
+          picked = []
+          for i, line in enumerate(lines):
+              if re.match(r"^(error|warning)(\[|:| )", line) or line.startswith(" --> "):
+                  picked.append(line)
+                  for extra in lines[i + 1:i + 4]:
+                      if extra.startswith(("  --> ", "  |", "   |", " ", "\t")):
+                          picked.append(extra)
+                      else:
+                          break
+          if not picked:
+              picked = lines[-80:]
+          seen = set()
+          unique = []
+          for line in picked:
+              if line not in seen:
+                  seen.add(line)
+                  unique.append(line)
+          msg = "\n".join(unique)[:15000]
+          msg = msg.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+          print(f"::error title=clippy failed::{msg}")
+          PY
+          fi
+          exit $st
+      - name: nextest (annotated)
+        if: always()
+        shell: bash
+        run: |
+          set +e
+          cargo nextest run --cargo-profile ci-test --locked --no-fail-fast --lib --tests --bin agricola-re-ai --bin ai_diagnostics --bin eval_harness --bin paired_eval > "$RUNNER_TEMP/nextest.log" 2>&1
+          st=$?
+          if (( st != 0 )); then
+            python3 - "$RUNNER_TEMP/nextest.log" <<'PY'
+          import re
+          import sys
+          from pathlib import Path
+
+          lines = Path(sys.argv[1]).read_text(errors="replace").splitlines()
+          picked = []
+          capture = False
+          for i, line in enumerate(lines):
+              stripped = line.strip()
+              if stripped.startswith("error: test failures"):
+                  capture = True
+              if capture:
+                  picked.append(line)
+                  continue
+              if "FAIL [" in line or stripped.startswith("error:"):
+                  picked.append(line)
+                  # grab a few context lines that follow a failure marker
+                  for extra in lines[i + 1:i + 6]:
+                      s = extra.strip()
+                      if s.startswith(("panicked at", "assertion", "left:", "right:", "note:", "run with")) or "FAIL [" in extra:
+                          picked.append(extra)
+                      else:
+                          break
+              elif re.match(r"^(error|warning)(\[|:| )", line) or line.startswith(" --> "):
+                  picked.append(line)
+          if not picked:
+              picked = lines[-150:]
+          # de-dup but keep order
+          seen = set()
+          unique = []
+          for line in picked:
+              if line not in seen:
+                  seen.add(line)
+                  unique.append(line)
+          msg = "\n".join(unique)[:15000]
+          msg = msg.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+          print(f"::error title=nextest failed::{msg}")
+          PY
+          fi
+          exit $st
