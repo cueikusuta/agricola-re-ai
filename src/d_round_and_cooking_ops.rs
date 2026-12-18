@@ -12,7 +12,7 @@
 //!   each corresponding round space; at the start of those rounds, you may pay 1 food to buy that
 //!   vegetable.
 
-use crate::model::{Good, Supply};
+use crate::model::{Animal, Good, Player, Supply};
 
 /// Maximum valid round number in Agricola Revised Edition.
 pub const MAX_ROUND: u8 = 14;
@@ -50,6 +50,33 @@ pub fn slaughterhouse_bonus_food(animal: CookedAnimalKind, animals_cooked: u32) 
         CookedAnimalKind::Sheep | CookedAnimalKind::Boar => animals_cooked,
         CookedAnimalKind::Cattle => 0,
     }
+}
+
+/// Returns the additional food `D056` 屠畜場 (Fatstock Stretcher) grants `owner`
+/// per animal converted into food via a cooking improvement: 1 food per sheep
+/// or wild boar for the card owner, 0 otherwise (cattle and non-owners never
+/// qualify).
+pub fn slaughterhouse_bonus_per_animal(owner: &Player, animal: Animal) -> u32 {
+    if !owner.played_cards.iter().any(|id| id == "D056") {
+        return 0;
+    }
+    let kind = match animal {
+        Animal::Sheep => CookedAnimalKind::Sheep,
+        Animal::Boar => CookedAnimalKind::Boar,
+        Animal::Cattle => CookedAnimalKind::Cattle,
+    };
+    slaughterhouse_bonus_food(kind, 1)
+}
+
+/// Applies the `D056` 屠畜場 (Fatstock Stretcher) bonus for a completed cooking
+/// conversion outside the harvest feeding phase: the owner gains 1 food per
+/// sheep or wild boar converted. Returns the food granted.
+pub fn apply_slaughterhouse_bonus(owner: &mut Player, animal: Animal, animals_cooked: u32) -> u32 {
+    let bonus = slaughterhouse_bonus_per_animal(owner, animal).saturating_mul(animals_cooked);
+    if bonus > 0 {
+        owner.supply.gain(Good::Food, bonus);
+    }
+    bonus
 }
 
 /// Returns up to the next 3 upcoming harvest rounds (`> current_round`) from `[4, 7, 9, 11, 13, 14]`
