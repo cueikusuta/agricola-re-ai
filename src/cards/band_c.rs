@@ -147,6 +147,22 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
+        // C040 ズタ袋 (Canvas Sack): 1 VP, prereq 0 occupations; pay 1 grain ->
+        // +1 vegetable or pay 1 reed -> +4 wood.
+        CardDefinition {
+            use_limit: None,
+            id: "C040".to_owned(),
+            kind: minor,
+            cost: vec![],
+            points: 1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MaximumOccupations(0),
+                },
+                CardEffect::OnPlayCanvasSack,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // C145 森林評論家 (Forest Reviewer), 3+: reed on the first use
         // of the second of the Grove/Forest accumulation spaces.
         card(
@@ -3745,6 +3761,74 @@ mod verified_band_c_tests {
     }
 
     #[test]
+    fn c040_canvas_sack_requires_zero_played_occupations() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game};
+
+        let mut set = verified_basic_card_set(2).unwrap();
+        set.definitions.extend(
+            verified_band_c_cards()
+                .into_iter()
+                .filter(|c| c.id == "C040" || c.id == "C109"),
+        );
+        let mut minors: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::MinorImprovement && c.id != "C040")
+            .map(|c| c.id.clone())
+            .collect();
+        let mut occs: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation && c.id != "C109")
+            .map(|c| c.id.clone())
+            .collect();
+        minors.sort();
+        occs.sort();
+        let mut p0_hand = vec!["C040".to_owned(), "C109".to_owned()];
+        p0_hand.extend(minors.iter().take(6).cloned());
+        p0_hand.extend(occs.iter().take(6).cloned());
+        let mut p1_hand = minors.iter().skip(6).take(7).cloned().collect::<Vec<_>>();
+        p1_hand.extend(occs.iter().skip(6).take(7).cloned());
+
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 0,
+                additional_action_space_enabled: false,
+            },
+            set,
+            vec![p0_hand, p1_hand],
+            0,
+        )
+        .unwrap();
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "C109".into(),
+            },
+        })
+        .expect("playing C109 succeeds");
+        game.apply(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .expect("player 1 turn succeeds");
+        let err = game
+            .apply(Action {
+                space: Space::MeetingPlace,
+                detail: Detail::PlayMinor {
+                    card_id: "C040".into(),
+                },
+            })
+            .expect_err("C040 must refuse play once an occupation is played");
+        assert!(
+            err.contains("prerequisites are unmet"),
+            "unexpected error: {err}"
+        );
+    }
+
+    #[test]
     fn c109_schnapps_distiller_definition_and_feeding_exchange() {
         let set = set();
         let def = set.definition("C109").expect("C109 missing from band_c");
@@ -4051,6 +4135,54 @@ mod verified_band_c_tests {
         space.replenish(4);
         assert_eq!(space.accumulated_food, 0);
         assert!(space.use_space(4, &mut supply).is_err());
+    }
+
+    #[test]
+    fn c040_canvas_sack_on_play_grain_and_reed_paths() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game};
+
+        for (pay_reed, expected_wood, expected_veg) in [(false, 0u32, 1u32), (true, 4u32, 0u32)] {
+            let mut set = verified_basic_card_set(2).unwrap();
+            let def = verified_band_c_cards()
+                .into_iter()
+                .find(|c| c.id == "C040")
+                .unwrap();
+            set.definitions.push(def);
+            set.definitions.sort_by_key(|card| card.id != "C040");
+            let mut hands = vec![Vec::new(); 2];
+            for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+                let mut cards = set.definitions.iter().filter(|c| c.kind == kind);
+                for hand in &mut hands {
+                    hand.extend(cards.by_ref().take(7).map(|c| c.id.clone()));
+                }
+            }
+            let mut game = Game::with_cards_and_hands_with_start_player(
+                Config {
+                    players: 2,
+                    seed: 0,
+                    additional_action_space_enabled: false,
+                },
+                set,
+                hands,
+                0,
+            )
+            .unwrap();
+            if pay_reed {
+                game.public.players[0].supply.reed = 1;
+            } else {
+                game.public.players[0].supply.grain = 1;
+            }
+            game.apply(Action {
+                space: Space::MeetingPlace,
+                detail: Detail::PlayMinor {
+                    card_id: "C040".into(),
+                },
+            })
+            .unwrap();
+            assert_eq!(game.public.players[0].supply.wood, expected_wood);
+            assert_eq!(game.public.players[0].supply.vegetable, expected_veg);
+        }
     }
 
     #[test]

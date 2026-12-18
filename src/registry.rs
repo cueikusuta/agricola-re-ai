@@ -883,8 +883,10 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::AfterFenceNewPastureGain { .. }
                 | crate::cards::CardEffect::AfterStableBuiltGainFood { .. }
                 | crate::cards::CardEffect::AfterTurnMultipleStablesGainAnimal { .. }
-                | crate::cards::CardEffect::AfterStableOrdinalGain { .. } => {
-                    EventKind::WorkerPlaced
+                | crate::cards::CardEffect::AfterStableOrdinalGain { .. } => EventKind::WorkerPlaced,
+                crate::cards::CardEffect::OnPlayCanvasSack => EventKind::CardPlayed,
+                crate::cards::CardEffect::OnPlayGainByMajorImprovementsThresholds { .. } => {
+                    EventKind::CardPlayed
                 }
                 crate::cards::CardEffect::OnPlayGainPerRemainingRound { .. } => {
                     EventKind::CardPlayed
@@ -1598,6 +1600,11 @@ impl CardRegistryBuilder {
                             ..
                         } => (*food_amount).saturating_add((*points).max(0) as u32),
                         crate::cards::CardEffect::AfterStableOrdinalGain { .. } => 1,
+                        crate::cards::CardEffect::OnPlayCanvasSack => 1,
+                        crate::cards::CardEffect::OnPlayGainByMajorImprovementsThresholds {
+                            tiers,
+                            ..
+                        } => tiers.iter().map(|(_, a)| *a).max().unwrap_or(0),
                         crate::cards::CardEffect::HarvestFieldOptionalAddCrop { rule } => u32::from(rule.amount_per_field) * u32::from(rule.max_fields),
                         crate::cards::CardEffect::OtherPlayerReactionCard { .. } => 1,
                         crate::cards::CardEffect::SkipNextHarvest
