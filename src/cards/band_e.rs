@@ -244,20 +244,18 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // E113 教母 (Godmother): 1 vegetable per family-growth action (the
-        // engine's family-growth spaces: with room, without room, and the
-        // modest 2p variant) (agricola.cloudfree.jp ?p=2640).
+        // E113 教母 (Godmother): 1 vegetable per own Family Growth action,
+        // including a growth provided by another card.
         CardDefinition {
             use_limit: None,
             id: "E113".to_owned(),
             kind: CardKind::Occupation,
             cost: vec![],
             points: 0,
-            effects: vec![
-                gain(Space::FamilyGrowthWithRoom, Good::Vegetable, 1),
-                gain(Space::FamilyGrowthNoRoom, Good::Vegetable, 1),
-                gain(Space::ModestFamilyGrowth, Good::Vegetable, 1),
-            ],
+            effects: vec![CardEffect::AfterOwnFamilyGrowthGain {
+                good: Good::Vegetable,
+                amount: 1,
+            }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // E118 薪切り (Kindling Gatherer): 1 extra wood per food gain from an
@@ -522,6 +520,24 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E099 無関心な親 (Uncaring Parents): occupation, no cost, 0 printed
+        // points. At the end of each harvest, if you live in a stone house,
+        // gain 1 bonus point (agricola.cloudfree.jp ?p=2654 and the English
+        // card list; every harvest, permanent). Same harvest-tail trigger
+        // site (EventKind::AfterHarvestComplete) as A145 綱作り / C066
+        // 永遠のライ麦畑.
+        CardDefinition {
+            use_limit: None,
+            id: "E099".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterHarvestGainPointsIfHouse {
+                house: House::Stone,
+                points: 1,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // E135 ピクルス作り (Pickler): occupation, no cost, 0 printed points.
         // On play: gain wood by the number of complete rounds remaining
         // (rounds not yet started): 1+ -> 1 wood, 3+ -> 2 wood, 6+ -> 3 wood,
@@ -711,6 +727,21 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
                 gain(Space::ReedBank, Good::Grain, 1),
                 gain(Space::GrainSeeds, Good::Reed, 1),
             ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E138 家畜の専門家 (Livestock Expert): occupation, no cost, no
+        // prerequisite, 0 points. When played in round 11 or earlier, choose
+        // 1 livestock species and immediately gain animals of that species
+        // equal to the number already kept on the owner's farm
+        // (agricola.cloudfree.jp ?p=2615). Playing it in rounds 12-14 stays
+        // legal and grants nothing.
+        CardDefinition {
+            use_limit: None,
+            id: "E138".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { max_round: 11 }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // E002 改築資材 (Renovation Materials): cost 3 clay + 1 reed, prereq wood house; renovate to clay for free; pass left.
@@ -1228,26 +1259,6 @@ mod verified_band_e_tests {
         assert_eq!(p.supply.food, 1);
         harvest_field_rewards(&set, &mut p).unwrap();
         assert_eq!(p.supply.wood, 1);
-    }
-
-    #[test]
-    fn e113_vegetable_per_family_growth_space() {
-        let set = CardSet {
-            definitions: verified_band_e_cards(),
-        };
-        let mut p = Player::new(0, 0);
-        p.played_cards.push("E113".into());
-        for space in [
-            Space::FamilyGrowthWithRoom,
-            Space::FamilyGrowthNoRoom,
-            Space::ModestFamilyGrowth,
-        ] {
-            after_worker(&set, &mut p, space).unwrap();
-        }
-        assert_eq!(p.supply.vegetable, 3);
-        // 増員以外のスペースでは得ない。
-        after_worker(&set, &mut p, Space::DayLaborer).unwrap();
-        assert_eq!(p.supply.vegetable, 3);
     }
 
     #[test]

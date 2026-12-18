@@ -24,6 +24,15 @@
 - 柵の内部仕切り・牧場の拡張と分割の一般形を実装すること。
 - [確認済み] 動物・資源・作物の一般供給は、物理トークンが不足したら代用品を使える。ルール上の有限上限にはしない。
 
+## 畑タイル・カード畑・作物の数え方（#728）
+
+- **畑**：農場の畑タイルと、カード自体が畑であると明記されたものを含む。単に畑と同じように使えるだけのカードは、畑の枚数には含めない。畑の枚数を指定するカード条件は `Player::fields()` を参照する。[公式付録 p.3](https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf#page=3)
+- **畑タイル**：農場ボードに置いたタイルだけを指す。耕作時の隣接と終了時の「畑」点にはカード畑を含めない。[C017印刷面](https://agricola.cloudfree.jp/wp-content/uploads/C017.jpg)が指定する「ちょうど畑タイル3」も同じ。得点とこの条件は `Player::farm_fields()` で数える。[公式付録 p.5](https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf#page=5)、[同 p.11](https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf#page=11)
+- **小麦畑・野菜畑**：その作物が畑に現に残っている場合だけ該当する。手持ちの種や空の畑は対象外。A112/A064の収穫報酬はこの区分で、カードが宣言した畑数を超えて数えない。終了時の作物点には、畑に残っている所有作物も含める。[公式付録 p.5](https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf#page=5)、[同 p.11](https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf#page=11)
+- **E070の輪作**：最後の作物を取り除いた時の本人の任意選択で、収穫だけに限らない。印刷文は反対種の作物をまけるだけで、作物や種を得るとは書いていない。通常の播種として手持ちの反対種1を使うと読む。[E070印刷面](https://agricola.cloudfree.jp/wp-content/uploads/E070.jpg)、[公式ルールブック p.9](https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf#page=9)
+
+本節はカード畑への通常播種、E070の選択、B072の容量処理を実装・配布済みとするものではない。
+
 ## A042 と A077：印刷面にあるスペース名と受け取り先（#782）
 
 - [A042 印刷面](https://agricola.cloudfree.jp/wp-content/uploads/A042.jpg)は「漁」と「森林」のみ。本人が利用すると順に木材1・食料1を追加する。小森・林は別のスペースなので対象外。
@@ -1608,7 +1617,7 @@ AI の強さの正式計測は「4人戦・10-7ドラフト」を前提として
     - **下段（5枚）**：**レンガ窯（Clay Oven）、石窯（Stone Oven）、家具製作所（Joinery）、製陶所（Pottery）、カゴ製作所（Basketmaker's Workshop）**
   - 傍証として `D030 職人地区` のボーナス閾値が「下段の大進歩 3/4/5 枚以上で 2/5/8 点」であり、基本ゲームで下段が5枚存在することとも整合する。
   - **語彙適合**：`on_play`・`gain_resource`・`per`・`count`・`major_improvement_bottom_row`・`left_neighbor_hand` はいずれも `docs/bga-card-effect-vocabulary.md` の既存語彙で近似なく表現可能であるため `bga_checked` へ昇格した（`scripts/build_bga_card_specs.py` と `data/bga-card-specs/B007.json` を同期済み）。
-  - **後続の Rust 実装修正メモ（本 PR 範囲外）**：現行 Rust の `major_improvements_bottom_row`（`src/cards/mod.rs:3308`）は `Joinery | Pottery | Basketry` の3種しか数えておらず `ClayOven` / `StoneOven` が欠落している（`B007` および `D030` に影響）。また `src/cards/band_b.rs:185` の `B007` は `post_play: PlayedArea` になっており `LeftNeighborHand` と不一致。別 PR で Rust 実装・テストを修正する。
+  - **Rust 反映（#1968）**：下段の分類は両窯を含むこの5種を1か所に定義し、B007の食料・D030の得点・対応する進歩アクションの範囲判定で共用する。B007の左隣への受け渡しは既存処理のまま。
 
 ### 2. ルール意味論確定・語彙／基盤未整備のため `needs_resolution` 維持（4枚・fail-closed）
 
