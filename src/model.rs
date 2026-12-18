@@ -2374,6 +2374,7 @@ pub struct Observation {
 
 #[derive(Clone, Copy)]
 enum RoomEventSource<'a> {
+    MoonshineBeforeHarvest,
     Live,
     Preview,
     GrainSequenceBeforeHarvest,
@@ -3912,6 +3913,23 @@ impl Game {
         self.resume_pending_with_room_event(resolution, RoomEventSource::GrainSequenceBeforeHarvest)
     }
 
+    /// Expose the exact settled final-worker position on a disposable
+    /// clone, leaving feeding and breeding entirely to the Web caller.
+    pub(crate) fn preview_moonshine_before_harvest(
+        &mut self,
+        resolution: PendingResolution,
+    ) -> Result<Transition, String> {
+        if !self.will_harvest_after_work()
+            || !self
+                .pending
+                .as_ref()
+                .is_some_and(|p| crate::moonshine::MoonshineOffer::read_pending(p).is_some())
+        {
+            return Err("no Moonshine final-worker decision".into());
+        }
+        self.resume_pending_with_room_event(resolution, RoomEventSource::MoonshineBeforeHarvest)
+    }
+
     /// Only replay may choose the historical rules for an unannotated A149
     /// event. Live pending input can never supply the replay override.
     pub(crate) fn replay_pending_room_event(
@@ -3979,7 +3997,8 @@ impl Game {
                     | crate::pending::ChainStep::FinishPlacement => {
                         crate::registry::EventKind::WorkerPlaced
                     }
-                    crate::pending::ChainStep::AfterCardPlay
+                    crate::pending::ChainStep::AfterMoonshine
+                    | crate::pending::ChainStep::AfterCardPlay
                     | crate::pending::ChainStep::AfterMinorFromHand => {
                         crate::registry::EventKind::CardPlayed
                     }
@@ -4057,7 +4076,54 @@ impl Game {
         // in the resume chain restores pending, state, and log completely.
         let state_snapshot = self.clone();
         let pending = self.pending.take().expect("checked above");
-        let continuation = pending.continuation.clone();
+        let mut continuation = pending.continuation.clone();
+        // Human harvest details legally belong to this answer, not to a
+        // rewritten prior event. Replay reads the identical recorded payload.
+        if crate::moonshine::MoonshineOffer::read_pending(&pending).is_some() {
+            if let PendingResolution::Custom { payload } = &resolution {
+                if payload.get("feeding").is_some() || payload.get("breeding").is_some() {
+                    let plans = (|| {
+                        if !self.will_harvest_after_work() {
+                            return Err(
+                                "Moonshine harvest details require the final worker".to_string()
+                            );
+                        }
+                        let feeding: Vec<crate::harvest::FeedingPlan> = serde_json::from_value(
+                            payload
+                                .get("feeding")
+                                .cloned()
+                                .ok_or("missing Moonshine feeding plans")?,
+                        )
+                        .map_err(|error| error.to_string())?;
+                        let breeding: Vec<crate::breeding::BreedingPlan> = serde_json::from_value(
+                            payload
+                                .get("breeding")
+                                .cloned()
+                                .ok_or("missing Moonshine breeding plans")?,
+                        )
+                        .map_err(|error| error.to_string())?;
+                        Ok((feeding, breeding))
+                    })();
+                    match (&mut continuation, plans) {
+                        (
+                            crate::pending::Continuation::PostWork { completion, .. },
+                            Ok((feeding, breeding)),
+                        ) => {
+                            completion.harvest_plans = Some(feeding);
+                            completion.breeding_plans = Some(breeding);
+                        }
+                        (_, Err(error)) => {
+                            *self = state_snapshot;
+                            return Err(error);
+                        }
+                        _ => {
+                            *self = state_snapshot;
+                            return Err("invalid Moonshine harvest continuation".into());
+                        }
+                    }
+                }
+            }
+        }
 
         // Apply the resolution WITHOUT logging it: the pending_resolution event
         // must chain from the paused state to the FINAL state (after the
@@ -4200,6 +4266,7 @@ impl Game {
                         matches!(room_source, RoomEventSource::GrainSequenceBeforeHarvest),
                         pending.is_stock_protector_offer()
                             && matches!(&resolution, PendingResolution::Custom { payload } if payload["confirmed"] == true),
+                        matches!(room_source, RoomEventSource::MoonshineBeforeHarvest),
                     ) {
                         Err(err) => {
                             // Restore all state on error
@@ -4238,6 +4305,7 @@ impl Game {
         completion: crate::pending::WorkCompletion,
         stop_before_harvest: bool,
         keep_fencing_actor: bool,
+        stop_before_moonshine_harvest: bool,
     ) -> Result<Transition, String> {
         // The paused space must still be legal at resume time: a stale save (or
         // a tampered one) must not smuggle a space that is no longer revealed /
@@ -4310,6 +4378,7 @@ impl Game {
 
         // Determine which steps remain to run based on where we paused.
         let steps = [
+            crate::pending::ChainStep::AfterMoonshine,
             crate::pending::ChainStep::AfterCardPlay,
             crate::pending::ChainStep::AfterMinorFromHand,
             crate::pending::ChainStep::AfterHarvestBake,
@@ -4334,6 +4403,16 @@ impl Game {
             let all_players = players.clone();
 
             match step {
+                crate::pending::ChainStep::AfterMoonshine => {
+                    if let Some(mut child) = pending.take() {
+                        child.context =
+                            serde_json::json!({"phase":"After","card_index":0,"effect_index":0});
+                        child.id = next.next_decision_id;
+                        next.next_decision_id =
+                            child.id.checked_add(1).ok_or("decision ID overflow")?;
+                        return self.commit_second_pause(next, &child, player, step, &completion);
+                    }
+                }
                 crate::pending::ChainStep::FinishPlacement => {}
                 crate::pending::ChainStep::AfterCardPlay => {
                     let prev_len = completion.previous_player.played_cards.len();
@@ -4961,6 +5040,13 @@ impl Game {
             *self = next;
             return Ok(Transition::Completed);
         }
+        if stop_before_moonshine_harvest {
+            if !will_harvest || next.pending.is_some() {
+                return Err("Moonshine did not reach the harvest field phase".into());
+            }
+            *self = next;
+            return Ok(Transition::Completed);
+        }
 
         if resume.step != crate::pending::ChainStep::FinishPlacement
             && !will_harvest
@@ -5558,6 +5644,23 @@ impl Game {
                     return Ok(());
                 }
 
+                if let Some(offer) = crate::moonshine::MoonshineOffer::read_pending(pending) {
+                    let crate::pending::Continuation::PostWork {
+                        completion, resume, ..
+                    } = &pending.continuation
+                    else {
+                        return Err("Moonshine requires its work action".into());
+                    };
+                    if resume.step != crate::pending::ChainStep::AfterMoonshine {
+                        return Err("invalid Moonshine work stage".into());
+                    }
+                    let pay = payload
+                        .get("pay")
+                        .and_then(serde_json::Value::as_bool)
+                        .ok_or("choose to play or pass the drawn occupation")?;
+                    self.pending = offer.settle(self, pay, completion.action.space)?;
+                    return Ok(());
+                }
                 // C142 てき屋 (Market Crier): atomic owner yes/no on the
                 // grain+vegetable bundle; other players' grain rides on the
                 // same decision. Declined => nothing at all. The state-hash

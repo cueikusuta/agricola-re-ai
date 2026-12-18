@@ -994,6 +994,14 @@ if(decision){
    cancel.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cancel:true});
    $("actions").append(cancel);
   }
+ }else if(decision.type==="b003_moonshine"){
+  $("notice").textContent=`密造酒：${cardLabel(decision.drawn_card)}を引きました。`;
+  for(const pay of (decision.pay_available?[true,false]:[false])){
+   const b=document.createElement("button");b.type="button";
+   b.textContent=pay?`食料${decision.food_cost}を払って出す`:"左隣に渡す";
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,moonshine_pay:pay});
+   $("actions").append(b);
+  }
  }else if(decision.type==="acquirer_purchase"){
   const names={wood:"木材",clay:"レンガ",reed:"葦",stone:"石材",sheep:"羊",boar:"猪",cattle:"牛",grain:"小麦",vegetable:"野菜",cook_sheep:"羊",cook_boar:"猪",cook_cattle:"牛"};
   $("notice").textContent=`獲得者：食料${decision.cost}で品物1つを買うか、辞退してください。`;

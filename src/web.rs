@@ -185,6 +185,10 @@ enum HarvestWork {
         position: Option<usize>,
         id: u64,
     },
+    Moonshine {
+        action: Action,
+        pay: bool,
+    },
     Ordinary(Action),
     CattleSequence {
         action: Action,
@@ -462,6 +466,7 @@ impl HarvestWork {
         match self {
             Self::PaidPlow { prior, .. } => prior.action(),
             Self::Ordinary(action)
+            | Self::Moonshine { action, .. }
             | Self::Furrows { action, .. }
             | Self::CattleSequence { action, .. }
             | Self::Construction { action, .. } => action,
@@ -471,6 +476,24 @@ impl HarvestWork {
     fn preview(&self, game: &Game, feeding: Option<&[FeedingPlan]>) -> Result<PublicState, String> {
         match self {
             Self::Ordinary(action) => game.preview_harvest(action, feeding),
+            Self::Moonshine { pay, .. } => {
+                let mut projection = game.clone();
+                let step =
+                    projection.preview_moonshine_before_harvest(PendingResolution::Custom {
+                        payload: json!({"pay":pay}),
+                    })?;
+                if !matches!(step, Transition::Completed) {
+                    return Err("収穫の前にほかのカード選択が必要です。".into());
+                }
+                projection.dispatch_owner_work_phase_end()?;
+                if let Some(plans) = feeding {
+                    projection.harvest_fields_with_plan(plans)?;
+                    projection.feed_after_fields(plans)?;
+                } else {
+                    projection.harvest_fields()?;
+                }
+                Ok(projection.public)
+            }
             Self::PaidPlow {
                 prior,
                 source,
@@ -481,7 +504,9 @@ impl HarvestWork {
                     Self::Ordinary(_) => (None, None),
                     Self::Furrows { planting, .. } => (planting.as_ref(), None),
                     Self::Construction { choice, .. } => (None, Some(choice.as_ref())),
-                    Self::PaidPlow { .. } | Self::CattleSequence { .. } => {
+                    Self::Moonshine { .. }
+                    | Self::PaidPlow { .. }
+                    | Self::CattleSequence { .. } => {
                         return Err("この選択の後に種子図鑑は使用できません。".into())
                     }
                 };
@@ -848,7 +873,7 @@ impl Session {
     /// Bring genuine recorded work and its explicit pre-harvest answer to an
     /// owned C098 offer. Never adopt this clone if the ordinary route applies.
     fn prepare_cube_cutter(&self, work: &HarvestWork) -> Result<Option<Box<Game>>, String> {
-        if !self.has_cube_cutter_rule() {
+        if !self.has_cube_cutter_rule() || matches!(work, HarvestWork::Moonshine { .. }) {
             return Ok(None);
         }
         let mut staged = Box::new(self.game.clone());
@@ -857,6 +882,7 @@ impl Session {
             return Ok(None);
         };
         match work {
+            HarvestWork::Moonshine { .. } => return Ok(None),
             HarvestWork::Ordinary(_) => {
                 if let Transition::Paused(p) = &step {
                     if p.player != 0 && plow_sites(p).is_some() {
@@ -1064,6 +1090,8 @@ impl Session {
     pub fn view(&self) -> Value {
         let human_turn = self.human_turn();
         let decision = match &self.pending {
+            Some(PendingHarvest::Feeding(HarvestWork::Moonshine { .. }))
+            | Some(PendingHarvest::Breeding(HarvestWork::Moonshine { .. }, _)) => None,
             Some(PendingHarvest::PaidPlow(offer))=>offer.view(),
             Some(PendingHarvest::CattleSequence { game, offer_id, .. }) => offer_id.and_then(|id| cattle_sequence_offer(game, id)),
             Some(PendingHarvest::CubeCutter(stage)) if CubeCutterHarvest::is_offer(&stage.staged) =>
@@ -1092,6 +1120,11 @@ impl Session {
                 "food_cost": cost.map(|(_, c)| c).unwrap_or(0),
             })),
             _ => self.game.pending().map(|pending| match &pending.kind {
+                PendingKind::Custom { source_card, .. } if source_card == "B003" => {
+                    crate::moonshine::MoonshineOffer::read_pending(pending)
+                        .and_then(|offer| offer.owner_view(0, pending.id))
+                        .unwrap_or_else(|| json!({"type":"unsupported"}))
+                },
                 PendingKind::ChooseTriggerOrder { .. } if stock_protector_order(&self.game, pending).is_some() => {
                     let (triggers, id) = stock_protector_order(&self.game, pending).unwrap();
                     json!({"type":"b094_trigger_order","decision_id":id,"cards":triggers.iter().map(|(source, _, _)| source).collect::<Vec<_>>()})
@@ -1749,6 +1782,19 @@ impl Session {
                 self.game = staged;
                 return Ok(());
             }
+            if pending.player == 0
+                && crate::moonshine::MoonshineOffer::read_pending(&pending).is_some()
+            {
+                let mut staged = self.game.clone();
+                let Transition::Paused(committed) = staged.apply_with_decisions(action)? else {
+                    return Err("密造酒の選択を確定できません。".into());
+                };
+                if crate::moonshine::MoonshineOffer::read_pending(&committed).is_none() {
+                    return Err("密造酒の選択を確定できません。".into());
+                }
+                self.game = staged;
+                return Ok(());
+            }
             if plow_sites(&pending).is_some() && pending.player == 0 {
                 self.pending =
                     PaidPlowOffer::from_pending(&pending, Some(HarvestWork::Ordinary(action)))
@@ -2042,6 +2088,12 @@ impl Session {
                     breeding: breeding.clone(),
                 };
                 let transition = match action {
+                    HarvestWork::Moonshine { pay, .. } => {
+                        next.game
+                            .resolve_pending_and_resume(PendingResolution::Custom {
+                                payload: json!({"pay":pay,"feeding":feeding,"breeding":breeding}),
+                            })?
+                    }
                     work @ (HarvestWork::PaidPlow { .. }
                     | HarvestWork::CattleSequence { .. }
                     | HarvestWork::Construction { .. }) => {
@@ -2171,6 +2223,56 @@ impl Session {
     /// Resolve a supported card decision belonging to the human player.
     /// The engine remains the authority for legal choices and continuation.
     pub fn resolve_decision(&mut self, input: &Value) -> Result<(), String> {
+        if matches!(
+            self.pending,
+            Some(
+                PendingHarvest::Feeding(HarvestWork::Moonshine { .. })
+                    | PendingHarvest::Breeding(HarvestWork::Moonshine { .. }, _)
+            )
+        ) {
+            return Err("密造酒の選択後は給餌・繁殖を確定してください。".into());
+        }
+        if let Some(pending) = self.game.pending() {
+            if crate::moonshine::MoonshineOffer::read_pending(pending).is_some() {
+                let id = input["decision_id"]
+                    .as_u64()
+                    .ok_or("密造酒の選択IDが必要です。")?;
+                let pay = input["moonshine_pay"]
+                    .as_bool()
+                    .ok_or("支払いか左隣への受け渡しを選んでください。")?;
+                let resolution = crate::moonshine::MoonshineOffer::answer(pending, 0, id, pay)?;
+                if self.game.will_harvest_after_work() {
+                    if self.has_cube_cutter_rule()
+                        && self.game.public.players[0]
+                            .played_cards
+                            .iter()
+                            .any(|card| card == "C098")
+                    {
+                        return Err("密造酒とサイコロ彫りを同じ収穫で選ぶ手順は未接続です。".into());
+                    }
+                    let crate::pending::Continuation::PostWork { completion, .. } =
+                        &pending.continuation
+                    else {
+                        return Err("密造酒の手番が見つかりません。".into());
+                    };
+                    let work = HarvestWork::Moonshine {
+                        action: completion.action.clone(),
+                        pay,
+                    };
+                    work.preview(&self.game, None)?;
+                    self.pending = Some(PendingHarvest::Feeding(work));
+                    self.bind_stage_id();
+                    return Ok(());
+                }
+                let mut next = self.clone();
+                next.game.resolve_pending_and_resume(resolution)?;
+                if !next.game.has_pending() {
+                    next.advance_cpu()?;
+                }
+                *self = next;
+                return Ok(());
+            }
+        }
         if let Some((_, id)) = self
             .game
             .pending()

@@ -228,7 +228,13 @@ pub(super) fn resolve_effect(
             handle_on_play_build_pasture(ctx, player, *spaces)?
         }
         CardEffect::OnPlayDrawPlayOrPassOccupation { food_cost } => {
-            handle_on_play_draw_play_or_pass_occupation(ctx, player, *food_cost, player_count)?
+            if card_id == "B003" && trigger_data.space.is_some() {
+                // Real work defers the owner's private draw and the answer to
+                // its stamped continuation rather than answering while playing.
+                EffectResult::Resolved
+            } else {
+                handle_on_play_draw_play_or_pass_occupation(ctx, player, *food_cost, player_count)?
+            }
         }
         CardEffect::OnPlayGainByHandOccupationCount { bands } => {
             handle_on_play_gain_by_hand_occupation_count(ctx, player, bands)?

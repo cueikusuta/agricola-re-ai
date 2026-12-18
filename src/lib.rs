@@ -84,6 +84,7 @@ pub mod mass_eval_harness;
 pub mod mcts;
 pub mod mcts_puct;
 pub mod model;
+pub(crate) mod moonshine;
 pub mod move_budget_governor;
 pub mod non_harvest_round_end;
 pub mod non_harvest_round_end_ops;

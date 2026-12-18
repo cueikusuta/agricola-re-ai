@@ -1139,7 +1139,8 @@ pub fn dispatch_play_with_accumulations_and_space(
                 &players[player],
                 card_set,
             ) || crate::on_play_real_actions::can_defer_furrows(card, &players[player]));
-        if !deferred {
+        let defer_moonshine = new_card_id == "B003" && played_on_space.is_some();
+        if !deferred && !defer_moonshine {
             let num_players = players.len();
             let mut move_ctx = CardMoveCtx {
                 cards,

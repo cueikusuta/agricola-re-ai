@@ -97,6 +97,7 @@ impl HarvestWork {
                 Ok(step)
             }
 
+            Self::Moonshine { .. } => Err("密造酒は確定済みの手番から再開します。".into()),
             Self::Construction {
                 decision_id,
                 choice,

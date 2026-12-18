@@ -59,6 +59,8 @@ pub enum ChainStep {
     AfterMinorFromHand,
     /// All card dispatch has finished; commit the placement and continue the round.
     FinishPlacement,
+    /// Finish the private B003 choice before the ordinary post-card scan.
+    AfterMoonshine,
 }
 
 /// Which stage of the pre-work interruption chain (`Continuation::BeforeWork`)
@@ -697,6 +699,9 @@ impl PendingDecision {
             });
         }
 
+        if let Some(offer) = crate::moonshine::MoonshineOffer::read_pending(self) {
+            return Some(offer.headless_answer());
+        }
         if crate::round_boundary::acquirer_offer(self).is_some() {
             return Some(PendingResolution::Custom {
                 payload: serde_json::json!({ "choice": "decline" }),

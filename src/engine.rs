@@ -1469,6 +1469,46 @@ impl Game {
             return Ok((Transition::Completed, None));
         }
         self.dispatch_room_build_rewards(player, previous)?;
+        // Keep the traveling card until the owner has resolved the draw.
+        if !previous.played_cards.iter().any(|id| id == "B003")
+            && self.public.players[player]
+                .played_cards
+                .iter()
+                .any(|id| id == "B003")
+        {
+            let placement_slot = crate::moonshine::placement_slot(
+                self.public.round,
+                self.public.workers_placed[player],
+            );
+            match crate::moonshine::MoonshineOffer::draw(self, player, placement_slot)? {
+                Some(offer) => match mode {
+                    PostWorkMode::Commit(_) => {
+                        return Ok((
+                            Transition::Paused(Box::new(offer.pending())),
+                            Some(crate::pending::ChainStep::AfterMoonshine),
+                        ))
+                    }
+                    PostWorkMode::HarvestPreview { .. } => {
+                        let _ = offer.settle(self, offer.can_pay(), action.space)?;
+                    }
+                },
+                None => {
+                    let count = self.public.players.len();
+                    crate::card_zones::handle_post_play_destination(
+                        &mut CardMoveCtx {
+                            cards: &mut self.cards,
+                            players: &mut self.public.players,
+                            improvement_market: &mut self.public.improvement_market,
+                        },
+                        &self.card_set,
+                        player,
+                        "B003",
+                        count,
+                    )
+                    .map_err(|error| error.to_string())?;
+                }
+            }
+        }
         // Immediate purchases and optional renovations from newly played cards
         // run before the remaining post-work effects.
         // Optional `operation: renovate` on a card played by this action
@@ -3108,6 +3148,12 @@ impl Game {
         match card_transition {
             Transition::Completed => {}
             Transition::Paused(pending) if !allow_pause => {
+                if crate::moonshine::MoonshineOffer::read_pending(&pending).is_some()
+                    && self.will_harvest_after_work()
+                    && !policy.permits_default_resume_harvest()
+                {
+                    return Err("Moonshine before harvest needs explicit harvest details".into());
+                }
                 // R2-P0-2 / PR #392 headless contract: `apply` /
                 // `apply_with_harvest_policy` cannot represent a paused state.
                 // A decision with a deterministic, legal default (the A-deck
