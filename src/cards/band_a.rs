@@ -469,6 +469,31 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A137 川辺の羊飼い (Riverside Shepherd): whenever the owner uses the
+        // Sheep Market or the Reed Bank, they may take 1 item from the OTHER
+        // space — 1 reed from the Reed Bank (Sheep Market use) or 1 sheep from
+        // the Sheep Market (Reed Bank use). The printed specification is
+        // `optional: true` / `decision_owner: owner`, and A-deck card 127-147
+        // is a 3-4 player card under the 2016 Consul Dirigens rules (the ledger
+        // `eligible_2/3/4` columns read no/yes/yes). Cost, prerequisite and
+        // printed points are none/none/0 (data/bga-card-specs/A137.json).
+        CardDefinition {
+            use_limit: None,
+            id: "A137".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::AfterWorkerOptionalTakeOtherAccumulation {
+                    sheep_market: Space::SheepMarket,
+                    reed_bank: Space::ReedBank,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A161 菜園の世話人 (Patch Caretaker): each time the owner uses an
         // accumulation space, gain 1 vegetable if they already used an
         // accumulation space for the same good earlier this work phase. The
@@ -4800,6 +4825,434 @@ mod a084_silage_tests {
         assert_eq!(game.public.players[0].supply.grain, 0);
         assert_eq!(game.public.players[0].supply.food, 4);
         assert_eq!(game.public.players[0].bonus_points, 0);
+    }
+}
+
+/// A137 川辺の羊飼い (Riverside Shepherd): whenever the owner uses the Sheep
+/// Market or the Reed Bank, they may take 1 item from the OTHER space (1 reed
+/// from the Reed Bank / 1 sheep from the Sheep Market). The specification
+/// records `optional: true` / `decision_owner: owner`
+/// (data/bga-card-specs/A137.json), so every offered take is the owner's
+/// choice: confirming moves exactly one item, declining moves nothing, and an
+/// empty other space offers no decision at all.
+#[cfg(test)]
+mod a137_riverside_shepherd_tests {
+    use crate::card_events::dispatch_after_worker;
+    use crate::cards::{
+        card_set_for_game, verified_band_a_cards, CardEffect, CardKind, CardRequirement, CardSet,
+        CardState,
+    };
+    use crate::engine::{Action, AnimalPlan, Detail};
+    use crate::model::{Animal, Config, Game, Good, Player, RoundCard, Space};
+    use crate::pending::{PendingDecision, PendingResolution};
+    use std::collections::{BTreeMap, BTreeSet};
+
+    fn a137_only_set() -> CardSet {
+        CardSet {
+            definitions: verified_band_a_cards()
+                .into_iter()
+                .filter(|card| card.id == "A137")
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn a137_definition_matches_the_spec() {
+        let cards = verified_band_a_cards();
+        let card = cards
+            .iter()
+            .find(|card| card.id == "A137")
+            .expect("A137 is defined in band A");
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty(), "A137 has no play cost");
+        assert_eq!(card.points, 0, "A137 has no printed points");
+        assert_eq!(
+            card.effects.len(),
+            2,
+            "A137 has the eligibility prerequisite plus the paired-space effect"
+        );
+        assert!(matches!(
+            card.effects.first(),
+            Some(CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(3)
+            })
+        ));
+        let take = card.effects.iter().find_map(|effect| match effect {
+            CardEffect::AfterWorkerOptionalTakeOtherAccumulation {
+                sheep_market,
+                reed_bank,
+            } => Some((*sheep_market, *reed_bank)),
+            _ => None,
+        });
+        assert_eq!(
+            take,
+            Some((Space::SheepMarket, Space::ReedBank)),
+            "A137 pairs Sheep Market with Reed Bank"
+        );
+    }
+
+    #[test]
+    fn a137_pool_eligibility_is_two_no_three_and_four_yes() {
+        assert!(card_set_for_game(2, true).definition("A137").is_none());
+        assert!(card_set_for_game(3, true).definition("A137").is_some());
+        assert!(card_set_for_game(4, true).definition("A137").is_some());
+    }
+
+    /// Drive the after-worker dispatcher directly and return the offered
+    /// decision (if any) without resolving it.
+    fn dispatch_offer(
+        space: Space,
+        reed_bank_reed: u32,
+        sheep_market_sheep: u32,
+    ) -> Option<PendingDecision> {
+        let set = a137_only_set();
+        let mut cards = CardState::default();
+        let mut players = vec![Player::new(0, 0), Player::new(1, 0), Player::new(2, 0)];
+        players[0].played_cards.push("A137".to_string());
+        let mut improvement_market = vec![];
+        let mut delayed_well = BTreeMap::new();
+        let used_spaces = BTreeSet::new();
+        let mut accumulations: BTreeMap<Space, u32> = BTreeMap::new();
+        if reed_bank_reed > 0 {
+            accumulations.insert(Space::ReedBank, reed_bank_reed);
+        }
+        let mut animal_accumulations: BTreeMap<Space, u32> = BTreeMap::new();
+        if sheep_market_sheep > 0 {
+            animal_accumulations.insert(Space::SheepMarket, sheep_market_sheep);
+        }
+        let mut event_budget = 100;
+        let mut card_uses = BTreeMap::new();
+        let mut card_uses_game = BTreeMap::new();
+        let card_use_limits = BTreeMap::new();
+        let mut pending = None;
+        let mut well_mirror = BTreeMap::new();
+        dispatch_after_worker(
+            &set,
+            0,
+            space,
+            None,
+            &mut cards,
+            &mut players,
+            &mut improvement_market,
+            &mut delayed_well,
+            1,
+            0,
+            &used_spaces,
+            &mut accumulations,
+            &animal_accumulations,
+            &mut event_budget,
+            &mut card_uses,
+            &mut card_uses_game,
+            &card_use_limits,
+            &mut pending,
+            true,
+            &mut well_mirror,
+        )
+        .expect("after-worker dispatch succeeds");
+        pending
+    }
+
+    #[test]
+    fn a137_offers_only_the_paired_direction_when_the_other_space_holds_an_item() {
+        // Sheep Market use reads the Reed Bank (goods accumulation).
+        let reed_offer = dispatch_offer(Space::SheepMarket, 2, 0)
+            .expect("Sheep Market use with reed on the Reed Bank offers a take");
+        assert_eq!(
+            reed_offer.context.get("type").and_then(|v| v.as_str()),
+            Some("after_worker_optional_take_other_accumulation")
+        );
+        assert_eq!(
+            reed_offer
+                .context
+                .get("animal_side")
+                .and_then(|v| v.as_bool()),
+            Some(false)
+        );
+
+        // Reed Bank use reads the Sheep Market (animal-market ledger).
+        let sheep_offer = dispatch_offer(Space::ReedBank, 0, 1)
+            .expect("Reed Bank use with a sheep on the Sheep Market offers a take");
+        assert_eq!(
+            sheep_offer
+                .context
+                .get("animal_side")
+                .and_then(|v| v.as_bool()),
+            Some(true)
+        );
+
+        // "1 item (if possible)": an empty other space offers nothing.
+        assert!(dispatch_offer(Space::SheepMarket, 0, 5).is_none());
+        assert!(dispatch_offer(Space::ReedBank, 5, 0).is_none());
+
+        // Any other action space never triggers A137.
+        assert!(dispatch_offer(Space::Forest, 2, 2).is_none());
+    }
+
+    fn hands_with_a137(set: &CardSet, players: usize) -> Vec<Vec<String>> {
+        let mut occupations: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == CardKind::Occupation && card.id != "A137")
+            .map(|card| card.id.clone())
+            .collect();
+        let minors: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == CardKind::MinorImprovement)
+            .map(|card| card.id.clone())
+            .collect();
+        occupations.insert(0, "A137".to_string());
+        assert!(
+            occupations.len() >= 7 * players,
+            "pool needs 7 occupations per seat"
+        );
+        assert!(
+            minors.len() >= 7 * players,
+            "pool needs 7 minor improvements per seat"
+        );
+        let mut hands = vec![Vec::new(); players];
+        let mut occ_cursor = 0;
+        let mut minor_cursor = 0;
+        for hand in &mut hands {
+            hand.extend_from_slice(&occupations[occ_cursor..occ_cursor + 7]);
+            occ_cursor += 7;
+        }
+        for hand in &mut hands {
+            hand.extend_from_slice(&minors[minor_cursor..minor_cursor + 7]);
+            minor_cursor += 7;
+        }
+        hands
+    }
+
+    fn a137_game(players: usize) -> Game {
+        let set = card_set_for_game(players, true);
+        assert!(
+            set.definition("A137").is_some(),
+            "A137 must be in the {players}-player pool"
+        );
+        let hands = hands_with_a137(&set, players);
+        let config = Config {
+            players,
+            seed: 0xA137,
+            additional_action_space_enabled: false,
+        };
+        Game::with_cards_and_hands_with_start_player(config, set, hands, 0)
+            .expect("valid explicit A137 game")
+    }
+
+    fn play_a137(game: &mut Game) {
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "A137".into(),
+            },
+        })
+        .expect("playing A137 via Lessons succeeds");
+        assert!(game.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == "A137"));
+    }
+
+    fn reveal_sheep_market(game: &mut Game, standing: u32) {
+        if !game.public.revealed.contains(&RoundCard::SheepMarket) {
+            game.public.revealed.push(RoundCard::SheepMarket);
+        }
+        game.public
+            .animal_accumulations
+            .insert(Space::SheepMarket, standing);
+    }
+
+    /// The other two seats place one worker each so seat 0 acts again in
+    /// round 1 (every seat starts with two family members).
+    fn pass_other_seats(game: &mut Game) {
+        for space in [Space::Forest, Space::Grove] {
+            game.apply(Action {
+                space,
+                detail: Detail::None,
+            })
+            .unwrap_or_else(|e| panic!("pass seat action {space:?} fails: {e}"));
+        }
+    }
+
+    fn apply_worker(game: &mut Game, space: Space, detail: Detail) {
+        game.apply_with_plans(
+            Action { space, detail },
+            None,
+            None,
+            &crate::harvest::SimpleHarvestDetails,
+        )
+        .unwrap_or_else(|e| panic!("action {space:?} must succeed: {e}"));
+    }
+
+    #[test]
+    fn a137_sheep_market_use_takes_one_reed_when_confirmed() {
+        let mut game = a137_game(3);
+        play_a137(&mut game);
+        pass_other_seats(&mut game);
+        reveal_sheep_market(&mut game, 1);
+        game.public.accumulations.insert(Space::ReedBank, 2);
+
+        apply_worker(
+            &mut game,
+            Space::SheepMarket,
+            Detail::Animals(AnimalPlan {
+                animal: Animal::Sheep,
+                to_pastures: vec![],
+                to_stables: vec![],
+                pet: true,
+                cook: 0,
+                discard: 0,
+                to_cards: vec![],
+            }),
+        );
+
+        let pending = game
+            .pending
+            .clone()
+            .expect("Sheep Market use offers the optional reed take");
+        assert_eq!(
+            pending.context.get("type").and_then(|v| v.as_str()),
+            Some("after_worker_optional_take_other_accumulation")
+        );
+        assert_eq!(
+            game.public.players[0].supply.get(Good::Reed),
+            0,
+            "nothing moves before the owner answers"
+        );
+        assert_eq!(
+            game.public.accumulations.get(&Space::ReedBank).copied(),
+            Some(2)
+        );
+
+        game.resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({ "confirmed": true }),
+        })
+        .expect("confirming the A137 reed take resolves");
+
+        assert_eq!(game.public.players[0].supply.get(Good::Reed), 1);
+        assert_eq!(
+            game.public.accumulations.get(&Space::ReedBank).copied(),
+            Some(1),
+            "exactly one reed leaves the Reed Bank"
+        );
+        assert!(game.pending.is_none());
+    }
+
+    #[test]
+    fn a137_decline_moves_nothing() {
+        let mut game = a137_game(3);
+        play_a137(&mut game);
+        pass_other_seats(&mut game);
+        reveal_sheep_market(&mut game, 1);
+        game.public.accumulations.insert(Space::ReedBank, 2);
+
+        apply_worker(
+            &mut game,
+            Space::SheepMarket,
+            Detail::Animals(AnimalPlan {
+                animal: Animal::Sheep,
+                to_pastures: vec![],
+                to_stables: vec![],
+                pet: true,
+                cook: 0,
+                discard: 0,
+                to_cards: vec![],
+            }),
+        );
+        assert!(game.pending.is_some());
+
+        game.resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({ "confirmed": false }),
+        })
+        .expect("declining the A137 reed take resolves");
+
+        assert_eq!(game.public.players[0].supply.get(Good::Reed), 0);
+        assert_eq!(
+            game.public.accumulations.get(&Space::ReedBank).copied(),
+            Some(2),
+            "the Reed Bank is untouched on a decline"
+        );
+        assert!(game.pending.is_none());
+    }
+
+    #[test]
+    fn a137_empty_reed_bank_offers_no_decision() {
+        let mut game = a137_game(3);
+        play_a137(&mut game);
+        pass_other_seats(&mut game);
+        reveal_sheep_market(&mut game, 1);
+        let _ = game.public.accumulations.remove(&Space::ReedBank);
+
+        apply_worker(
+            &mut game,
+            Space::SheepMarket,
+            Detail::Animals(AnimalPlan {
+                animal: Animal::Sheep,
+                to_pastures: vec![],
+                to_stables: vec![],
+                pet: true,
+                cook: 0,
+                discard: 0,
+                to_cards: vec![],
+            }),
+        );
+
+        assert!(
+            game.pending.is_none(),
+            "an empty Reed Bank offers no A137 decision"
+        );
+        assert_eq!(game.public.players[0].supply.get(Good::Reed), 0);
+    }
+
+    #[test]
+    fn a137_reed_bank_use_takes_one_sheep_from_the_sheep_market() {
+        let mut game = a137_game(3);
+        play_a137(&mut game);
+        pass_other_seats(&mut game);
+        reveal_sheep_market(&mut game, 2);
+        game.public.accumulations.insert(Space::ReedBank, 1);
+
+        let sheep_before = game.public.players[0].animal_count(Animal::Sheep);
+        apply_worker(&mut game, Space::ReedBank, Detail::None);
+
+        let pending = game
+            .pending
+            .clone()
+            .expect("Reed Bank use offers the optional sheep take");
+        assert_eq!(
+            pending.context.get("type").and_then(|v| v.as_str()),
+            Some("after_worker_optional_take_other_accumulation")
+        );
+        assert_eq!(
+            pending.context.get("animal_side").and_then(|v| v.as_bool()),
+            Some(true)
+        );
+        assert_eq!(
+            game.public.players[0].animal_count(Animal::Sheep),
+            sheep_before,
+            "the sheep has not moved before the owner answers"
+        );
+
+        game.resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({ "confirmed": true }),
+        })
+        .expect("confirming the A137 sheep take resolves");
+
+        assert_eq!(
+            game.public.players[0].animal_count(Animal::Sheep),
+            sheep_before + 1,
+            "the taken sheep is placed on the owner's farm"
+        );
+        assert_eq!(
+            game.public
+                .animal_accumulations
+                .get(&Space::SheepMarket)
+                .copied(),
+            Some(1),
+            "exactly one sheep leaves the Sheep Market"
+        );
+        assert!(game.pending.is_none());
     }
 }
 

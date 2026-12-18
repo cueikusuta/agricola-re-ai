@@ -82,7 +82,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "Sheep Market or Reed Bank use: may take 1 good from the respective other accumulation space."
+    "implementation_status": "tested",
+    "notes": "Sheep Market or Reed Bank use: may take 1 good from the respective other accumulation space. Implemented as CardEffect::AfterWorkerOptionalTakeOtherAccumulation (optional owner confirmation); tests in src/cards/band_a.rs (a137_riverside_shepherd_tests)."
   }
 }
