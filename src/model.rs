@@ -122,8 +122,8 @@ pub struct CostSubstitutionRule {
 }
 
 /// One explicit substitution entry chosen by a player for a single action:
-/// replace `amount` units of `material_from` in the base cost with `amount` units
-/// of `material_to` (1-for-1).
+/// replace `amount` units of `material_from` in the base cost, paying the
+/// active rule's price in `material_to`. Ordinary rules charge one-for-one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct CostSubstitutionEntry {
     pub material_from: Good,
@@ -824,6 +824,16 @@ impl Player {
         !skip.armed
     }
 
+    // D117 is the only grouped wood-to-food substitution on improvements.
+    // Its typed registration keeps it separate from one-for-one rules.
+    pub(crate) fn wood_expert_discount(&self, scope: CostSubstitutionScope) -> bool {
+        scope == CostSubstitutionScope::ImprovementCost
+            && self
+                .flexible_cost_substitutions
+                .iter()
+                .any(|rule| rule.source_card == "D117")
+    }
+
     /// Resolve a post-discount cost map using either an explicit player-chosen
     /// [`CostSubstitutionPlan`] (`Some(plan)`) or the deterministic automatic
     /// shortfall-only fallback (`None`).
@@ -880,27 +890,34 @@ impl Player {
                         entry.amount, entry.material_from, base_avail, entry.material_from
                     ));
                 }
+                let grouped_wood = self.wood_expert_discount(scope)
+                    && entry.material_from == Good::Wood
+                    && entry.material_to == Good::Food;
                 let mut needed = entry.amount;
-                let mut matched_any = false;
-                for (idx, rule) in self.cost_substitutions.iter().enumerate() {
-                    if rule.scope != scope
-                        || rule.material_from != entry.material_from
-                        || rule.material_to != entry.material_to
-                    {
-                        continue;
-                    }
-                    matched_any = true;
-                    match rule_remaining[idx] {
-                        None => {
-                            needed = 0;
-                            break;
+                let mut matched_any = grouped_wood;
+                if grouped_wood {
+                    needed = needed.saturating_sub(2);
+                } else {
+                    for (idx, rule) in self.cost_substitutions.iter().enumerate() {
+                        if rule.scope != scope
+                            || rule.material_from != entry.material_from
+                            || rule.material_to != entry.material_to
+                        {
+                            continue;
                         }
-                        Some(rem) => {
-                            let take = needed.min(rem);
-                            rule_remaining[idx] = Some(rem - take);
-                            needed -= take;
-                            if needed == 0 {
+                        matched_any = true;
+                        match rule_remaining[idx] {
+                            None => {
+                                needed = 0;
                                 break;
+                            }
+                            Some(rem) => {
+                                let take = needed.min(rem);
+                                rule_remaining[idx] = Some(rem - take);
+                                needed -= take;
+                                if needed == 0 {
+                                    break;
+                                }
                             }
                         }
                     }
@@ -930,7 +947,7 @@ impl Player {
                 }
                 let to_entry = actual_payment.entry(entry.material_to).or_default();
                 *to_entry = to_entry
-                    .checked_add(entry.amount)
+                    .checked_add(if grouped_wood { 1 } else { entry.amount })
                     .ok_or_else(|| "cost substitution payment overflow".to_string())?;
             }
         }
@@ -969,6 +986,11 @@ impl Player {
             {
                 pairs.insert((rule.material_from, rule.material_to));
             }
+        }
+        if self.wood_expert_discount(scope)
+            && base_costs.get(&Good::Wood).copied().unwrap_or(0) > 0
+        {
+            pairs.insert((Good::Wood, Good::Food));
         }
         let pair_list: Vec<(Good, Good)> = pairs.into_iter().collect();
         if pair_list.is_empty() {
@@ -1014,7 +1036,14 @@ impl Player {
                     None => u32::MAX,
                     Some(c) => acc.saturating_add(c),
                 });
-            let max_amt = rem_from.min(cap_sum).min(ctx.player.supply.get(to));
+            let max_amt = if from == Good::Wood
+                && to == Good::Food
+                && ctx.player.wood_expert_discount(ctx.scope)
+            {
+                rem_from.min(2)
+            } else {
+                rem_from.min(cap_sum).min(ctx.player.supply.get(to))
+            };
             for amt in 1..=max_amt {
                 ctx.base_rem.insert(from, rem_from - amt);
                 ctx.current.push(CostSubstitutionEntry {
@@ -1064,7 +1093,8 @@ impl Player {
         scope: CostSubstitutionScope,
         base_costs: &BTreeMap<Good, u32>,
     ) -> Option<BTreeMap<Good, u32>> {
-        if self.cost_substitutions.is_empty() {
+        let wood_expert = self.wood_expert_discount(scope);
+        if self.cost_substitutions.is_empty() && !wood_expert {
             return base_costs
                 .iter()
                 .all(|(&good, &amount)| self.supply.get(good) >= amount)
@@ -1088,6 +1118,14 @@ impl Player {
             }
         }
         for (missing_good, mut shortfall) in shortfalls {
+            if wood_expert && missing_good == Good::Wood && remaining_supply.food > 0 {
+                // Printed food was reserved above. Pay the single extra food
+                // here without discarding any other applicable substitutions.
+                remaining_supply.pay(Good::Food, 1).ok()?;
+                let food = actual_payment.entry(Good::Food).or_default();
+                *food = food.checked_add(1)?;
+                shortfall = shortfall.saturating_sub(2);
+            }
             for rule in &self.cost_substitutions {
                 if rule.scope != scope || rule.material_from != missing_good {
                     continue;

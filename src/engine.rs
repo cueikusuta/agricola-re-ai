@@ -871,10 +871,25 @@ fn payable_major_cost_with_plan_on_space(
     plan: Option<&crate::model::CostSubstitutionPlan>,
     active_space: Option<Space>,
 ) -> Result<BTreeMap<Good, u32>> {
-    let base: BTreeMap<Good, u32> = major_cost_with_cards(defs, p, i, via_minor)?
+    let costs = major_improvement_cost_on_space(defs, p, i, via_minor, active_space)?;
+    p.resolve_cost_with_substitution_plan(
+        crate::model::CostSubstitutionScope::ImprovementCost,
+        &costs,
+        plan,
+    )
+}
+
+pub(crate) fn major_improvement_cost_on_space(
+    defs: &[crate::cards::CardDefinition],
+    p: &Player,
+    i: Improvement,
+    via_minor: bool,
+    active_space: Option<Space>,
+) -> Result<BTreeMap<Good, u32>> {
+    let base = major_cost_with_cards(defs, p, i, via_minor)?
         .into_iter()
         .collect();
-    let discounted = if p.space_scoped_discounts.is_empty() {
+    Ok(if p.space_scoped_discounts.is_empty() {
         base
     } else {
         crate::field_sow_occ_ops::apply_space_scoped_discounts(
@@ -883,12 +898,7 @@ fn payable_major_cost_with_plan_on_space(
             active_space,
             crate::field_sow_occ_ops::DiscountTarget::ImprovementCost,
         )
-    };
-    p.resolve_cost_with_substitution_plan(
-        crate::model::CostSubstitutionScope::ImprovementCost,
-        &discounted,
-        plan,
-    )
+    })
 }
 
 pub(crate) fn payable_major_cost(p: &Player, i: Improvement) -> Option<BTreeMap<Good, u32>> {
