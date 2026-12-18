@@ -28,7 +28,8 @@ fn scaled_set(limit: usize) -> CardSet {
         return set;
     }
     {
-        let mut seen: BTreeSet<String> = set.definitions.iter().map(|card| card.id.clone()).collect();
+        let mut seen: BTreeSet<String> =
+            set.definitions.iter().map(|card| card.id.clone()).collect();
         for card in card_set_full_catalog().definitions {
             if set.definitions.len() >= limit {
                 break;
