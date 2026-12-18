@@ -1484,6 +1484,11 @@ fn card_priority(
                                 CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction {
                                     ..
                                 } => horizon * 5,
+                                // A115 森林官: a granted one-field sow. The
+                                // field's growth is worth a small conditional
+                                // action grant, valued like the sibling
+                                // granted-action estimate.
+                                CardEffect::AfterWorkerSpaceSowOneField { .. } => horizon * 5,
                                 CardEffect::AfterWorkerSpaceBuildRooms {
                                     reed_discount_per_room,
                                     ..

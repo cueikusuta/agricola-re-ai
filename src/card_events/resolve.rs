@@ -627,6 +627,10 @@ pub(super) fn resolve_effect(
                 trigger_data,
             )?
         }
+        // A115 森林官
+        CardEffect::AfterWorkerSpaceSowOneField { spaces } => {
+            handle_after_worker_space_sow_one_field(ctx, spaces, trigger_data)?
+        }
         // A149 塗装美術家: grant the discounted extra Build Rooms action.
         CardEffect::AfterWorkerSpaceBuildRooms {
             space,

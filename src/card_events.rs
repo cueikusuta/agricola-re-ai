@@ -272,6 +272,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction { .. } => {
             TriggerPhase::After
         }
+        // A115 森林官: the granted one-field sow follows the ordinary space action.
+        CardEffect::AfterWorkerSpaceSowOneField { .. } => TriggerPhase::After,
         CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => TriggerPhase::After,
         // Harvest start field check — After phase (fired by dispatch_harvest_field)
         CardEffect::HarvestStartGainIfFields { .. }
@@ -1777,6 +1779,12 @@ fn handle_passive(
             for rule in crate::field_sow_occ_ops::SpaceScopedDiscountRule::d082_hunting_trophy() {
                 crate::field_sow_occ_ops::register_space_scoped_discount(p, rule);
             }
+        }
+        crate::cards::PassiveRule::WoodExpert => {
+            crate::field_sow_occ_ops::register_flexible_cost_substitution(
+                p,
+                crate::field_sow_occ_ops::FlexibleCostSubstitutionRule::d117_wood_expert(),
+            );
         }
         crate::cards::PassiveRule::Millwright => {
             for rule in crate::field_sow_occ_ops::FlexibleCostSubstitutionRule::d088_millwright() {

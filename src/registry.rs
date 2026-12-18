@@ -529,6 +529,11 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction {
                     ..
                 } => EventKind::WorkerPlaced,
+                // A115 森林官: the granted one-field sow follows the worker
+                // placement.
+                crate::cards::CardEffect::AfterWorkerSpaceSowOneField { .. } => {
+                    EventKind::WorkerPlaced
+                }
                 crate::cards::CardEffect::HarvestFieldGainIfNoMinorPlayed { .. } => {
                     EventKind::Harvest
                 }
@@ -1569,7 +1574,9 @@ impl CardRegistryBuilder {
                         // unit like the sibling after-worker space effects.
                         crate::cards::CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction {
                             ..
-                        } => 1,
+                        }
+                        // A115 森林官's granted sow grants no good either.
+                        | crate::cards::CardEffect::AfterWorkerSpaceSowOneField { .. } => 1,
                     };
                     amount == 0 || amount > 30
                 })

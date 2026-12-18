@@ -1189,6 +1189,9 @@ impl Session {
                         if let Some(quote) = quote {
                             value["payment"] = json!(quote);
                         }
+                        if let Some(wood) = self.wood_expert_hints(space) {
+                            value["wood_expert"] = wood;
+                        }
                         map.insert(key, value);
                     }
                 }
@@ -1328,6 +1331,64 @@ impl Session {
             view["cube_cutter_id"] = json!(stage.id);
         }
         view
+    }
+
+    /// Wood still in the price after normal discounts. The explicit plan
+    /// is validated again by the same engine when previewed or committed.
+    fn wood_expert_hints(&self, space: Space) -> Option<Value> {
+        use crate::cards::CardKind;
+        use crate::model::CostSubstitutionScope;
+        use std::collections::BTreeMap;
+        let owner = &self.game.public.players[0];
+        let allows_minor = matches!(
+            space,
+            Space::MajorImprovement
+                | Space::MeetingPlace
+                | Space::FamilyGrowthWithRoom
+                | Space::ModestFamilyGrowth
+        );
+        let allows_major = matches!(space, Space::MajorImprovement | Space::HouseRedevelopment);
+        if !(allows_major || allows_minor)
+            || !owner.wood_expert_discount(CostSubstitutionScope::ImprovementCost)
+        {
+            return None;
+        }
+        let cap = |costs: &BTreeMap<Good, u32>| costs.get(&Good::Wood).copied().unwrap_or(0).min(2);
+        let mut minors = BTreeMap::new();
+        if allows_minor {
+            for card in self.game.cards.hands[0]
+                .iter()
+                .filter_map(|id| self.game.card_set.definition(id))
+                .filter(|card| card.kind == CardKind::MinorImprovement)
+            {
+                if let Some(costs) =
+                    crate::cards::card_costs(card, owner, 0, Some(self.game.public.round))
+                {
+                    let remaining = cap(&costs);
+                    if remaining > 0 {
+                        minors.insert(&card.id, remaining);
+                    }
+                }
+            }
+        }
+        let mut majors = BTreeMap::new();
+        if allows_major {
+            for &item in &self.game.public.improvement_market {
+                if let Ok(costs) = crate::engine::major_improvement_cost_on_space(
+                    &self.game.card_set.definitions,
+                    owner,
+                    item,
+                    false,
+                    Some(space),
+                ) {
+                    let remaining = cap(&costs);
+                    if remaining > 0 {
+                        majors.insert(item, remaining);
+                    }
+                }
+            }
+        }
+        Some(json!({"minor": minors, "major": majors}))
     }
 
     // ---- M11 draft foundation (Issue #104) --------------------------------
