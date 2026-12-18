@@ -1234,9 +1234,14 @@ mod verified_band_e_tests {
         };
         // Round 1 also proves non-cumulative behavior: 13 unstarted rounds
         // grant only the 9+ tier (4 wood), not 2+3+4 wood and three pastures.
-        for (round, expected_wood, expected_pastures) in
-            [(1, 4, 1), (5, 4, 1), (8, 3, 1), (11, 2, 1), (12, 0, 0), (14, 0, 0)]
-        {
+        for (round, expected_wood, expected_pastures) in [
+            (1, 4, 1),
+            (5, 4, 1),
+            (8, 3, 1),
+            (11, 2, 1),
+            (12, 0, 0),
+            (14, 0, 0),
+        ] {
             let mut player = Player::new(0, 0);
             dispatch_e136_play(&set, &mut player, round);
             assert_eq!(player.supply.wood, expected_wood, "round {round}");
@@ -1329,10 +1334,10 @@ mod verified_band_e_tests {
         let card_id = registry.card_id("E136").expect("E136 has a CardId");
         let card = registry.get(card_id).expect("E136 is retrievable");
         assert_eq!(card.external_id, "E136");
-        assert!(card.effects.iter().any(|effect| matches!(
-            effect,
-            CardEffect::OnPlayUnstartedRoundsWoodAndFence { .. }
-        )));
+        assert!(card
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, CardEffect::OnPlayUnstartedRoundsWoodAndFence { .. })));
         assert!(card
             .effects
             .iter()
