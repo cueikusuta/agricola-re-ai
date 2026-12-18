@@ -500,6 +500,9 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // documents that it fires on the play turn itself.
         CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => TriggerPhase::Before,
         CardEffect::BeforeHarvestDiscardFieldGrainForBoars { .. } => TriggerPhase::Before,
+        // D126 畑の耕作者: the stack is created by the engine's play executor,
+        // so the phase scan only records the play-time trigger.
+        CardEffect::CardStackLoad { .. } => TriggerPhase::Before,
         // B5 turn-flow & anytime free-action foundation (V05/V10)
         CardEffect::AnytimeFreeAction { .. }
         | CardEffect::ReplaceAction { .. }

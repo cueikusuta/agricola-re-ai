@@ -4,6 +4,7 @@ use super::{
     CardRequirement, CountKind, FeedingExchangeOption, HarvestFieldRule, PassiveRule,
     ScoreBonusRule,
 };
+use crate::card_stack::CardStackToken;
 use crate::model::{Animal, Good, House, Space};
 
 /// D-deck band 070-120 cards whose printed effects are fully expressible with
@@ -372,10 +373,19 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 tiers: crate::vocab_ext_ops::AccumulationThresholdRule::d110_fish_farmer_rules(),
             }],
         ),
-        // D005 畑の粘土 (Clay from Fields): cost 1 food; on play gain 1 clay per sown field.
-        // Its spec destination is left_neighbor_hand, but the existing protected
-        // scenario contract still asserts that D005 stays in played_cards, so
-        // this PR leaves it on PlayedArea and tracks the gap separately.
+        // D005 畑の粘土 (Clay from Fields): cost 1 food; on play gain 1 clay per
+        // sown field. Trigger/scope/cost match `data/bga-card-specs/D005.json`
+        // and the printed body; the contract is pinned by
+        // `d005_spec_json_contract_and_known_gaps_pinned`. Two known gaps are
+        // deliberately not forced here:
+        // - post_play: spec/body say left_neighbor_hand, but the protected
+        //   scenario contract (tests/card_scenarios/band_d.rs) asserts D005
+        //   stays in played_cards; stays on PlayedArea (audit F-03/U-3).
+        // - prerequisite 栽培中の畑1 (ledger prerequisite column; PR #411 adds
+        //   MinimumSownFields(1)): absent from both the spec
+        //   (`prerequisites: []`) and this definition. Landing it needs the
+        //   protected pins in tests/ch03_onplay_per_count.rs and
+        //   tests/card_scenarios/band_d.rs updated in one change — Issue #2175.
         card(
             "D005",
             CardKind::MinorImprovement,
@@ -669,6 +679,42 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 CardEffect::PostPlayPassLeft,
             ],
         ),
+        // D126 畑の耕作者 (Field Cultivator): no cost, 0 points. On play,
+        // stack wood, brick(clay), reed, stone, reed, brick, wood on this card
+        // (bottom-to-top, so the LAST wood is the top). Each time the owner
+        // harvests from a field tile, take the top good of the stack (LIFO).
+        // Spec: data/bga-card-specs/D126.json.
+        // Contract cases: data/bga-card-tests/D126.json
+        // (D126-on-play-stack-goods, D126-harvest-field-take-good,
+        // D126-harvest-order).
+        // Sources agree on SEVEN goods in a palindromic order (wood, clay,
+        // reed, stone, reed, clay, wood): the ledger `card_text`
+        // transcription and the spec summary both list 7. The palindrome
+        // makes the consumption order (wood, clay, reed, stone, reed, clay,
+        // wood top-to-bottom) independent of the stacking-direction reading,
+        // so no interpretation choice is needed here. Spec review note kept
+        // in the PR body: a single harvest action that harvests the same
+        // field more than once still takes only one top good per field
+        // tile harvested.
+        CardDefinition {
+            use_limit: None,
+            id: "D126".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::CardStackLoad {
+                tokens: vec![
+                    CardStackToken::Good(Good::Wood),
+                    CardStackToken::Good(Good::Clay),
+                    CardStackToken::Good(Good::Reed),
+                    CardStackToken::Good(Good::Stone),
+                    CardStackToken::Good(Good::Reed),
+                    CardStackToken::Good(Good::Clay),
+                    CardStackToken::Good(Good::Wood),
+                ],
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // D140 大口たたき (Loudmouth): no cost, 0 points. Each time the owner
         // takes at least 4 building resources, or at least 4 animals, from an
         // accumulation space, gain 1 food (BGA wiki D140 p=2781 and the English
@@ -1542,6 +1588,86 @@ mod verified_band_d_tests {
             after_worker(&set, &mut p, space).unwrap();
         }
         p
+    }
+
+    /// The definition must mirror the printed body recorded in
+    /// `data/bga-card-specs/D005.json` (cost 1 food, 0 points, on-play clay
+    /// equal to the owner's sown-field count). The spec JSON plus the ledger
+    /// card text are the source of truth (PR #411 D005 split: 印刷本文どおりに
+    /// 発動条件・対象範囲・コストを固定する). Two known divergences are pinned
+    /// instead of hidden: the spec's `left_neighbor_hand` post-play vs the
+    /// definition's `PlayedArea` (audit F-03/U-3, blocked by the protected
+    /// scenario contract), and the literature's prerequisite 栽培中の畑1 that
+    /// is absent from both sides (landing it needs the protected test pins
+    /// updated together — Issue #2175).
+    #[test]
+    fn d005_spec_json_contract_and_known_gaps_pinned() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let path = root.join("data").join("bga-card-specs").join("D005.json");
+        let text = std::fs::read_to_string(&path).expect("read data/bga-card-specs/D005.json");
+        let spec: serde_json::Value = serde_json::from_str(&text).expect("D005 spec is valid JSON");
+        assert_eq!(spec["card_id"], "D005");
+
+        // コスト: 飯1（印刷本文の費用）。
+        assert_eq!(spec["play"]["cost"][0]["good"], "food");
+        assert_eq!(spec["play"]["cost"][0]["amount"], 1);
+        assert_eq!(spec["play"]["printed_points"], 0);
+
+        // 前提: 仕様・定義ともに無し。文献の栽培中の畑1は Issue #2175 で追跡。
+        assert_eq!(
+            spec["play"]["prerequisites"],
+            serde_json::json!([]),
+            "spec records no prerequisite today"
+        );
+
+        // 発動条件・対象範囲: すぐに、自分の栽培中の畑の数だけレンガ1を得る。
+        assert_eq!(spec["effects"][0]["trigger"], "on_play");
+        let steps = spec["effects"][0]["steps"]
+            .as_array()
+            .expect("on-play steps");
+        assert_eq!(steps.len(), 1, "single on-play step");
+        assert_eq!(steps[0]["operation"], "gain_resource");
+        assert_eq!(steps[0]["target"], "owner");
+        assert_eq!(steps[0]["params"]["good"], "clay");
+        let amount = &steps[0]["params"]["amount"];
+        assert_eq!(amount["op"], "per");
+        assert_eq!(amount["args"][1], 1, "1 clay per field");
+        assert_eq!(amount["args"][0]["op"], "count");
+        assert_eq!(amount["args"][0]["args"][0], "sown_field");
+
+        // post_play: 仕様は左隣の手札へ（既知の差 F-03/U-3、下で定義側を固定）。
+        assert_eq!(spec["post_play"]["destination"], "left_neighbor_hand");
+
+        let set = set();
+        let card = set.definition("D005").expect("D005 is in the band D pool");
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![(Good::Food, 1)]);
+        assert_eq!(card.points, 0);
+        assert!(
+            card.effects.iter().any(|effect| matches!(
+                effect,
+                CardEffect::OnPlayGainPerCount {
+                    count_kind: CountKind::SownFields,
+                    good: Good::Clay,
+                    amount: 1,
+                }
+            )),
+            "on play: 1 clay per own sown field"
+        );
+        // The single effect above also means no Prerequisite effect is attached;
+        // the spec-side empty prerequisites list is pinned by ch03's
+        // spec_cost_prereq_parity_with_verified_cards.
+        assert_eq!(
+            card.effects.len(),
+            1,
+            "only the on-play gain, no prerequisite effect"
+        );
+        assert_eq!(
+            card.post_play,
+            crate::cards::PostPlayDestination::PlayedArea,
+            "KNOWN GAP: spec says left_neighbor_hand; the protected scenario \
+             contract pins the played area (audit F-03/U-3)"
+        );
     }
 
     /// D017 ドリル鍬 (Drill Harrow): minor improvement, 1 wood, 0 points,
