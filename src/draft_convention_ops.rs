@@ -3,8 +3,8 @@
 //!
 //! Captures the project-adopted rules (clockwise passing for both occupations
 //! and minor improvements, deterministic pre-draft random start-player draw)
-//! while parameterizing phase order and pick mode cleanly so Lookout Appendix
-//! variants remain selectable without hard-locking undecided defaults.
+//! with explicit defaults for occupation-first 7-7 and simultaneous 10-7 drafts.
+//! Custom phase orders and Lookout Appendix variants remain selectable.
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -44,7 +44,31 @@ pub struct DraftConventionConfig {
 }
 
 impl DraftConventionConfig {
-    /// Project-adopted 10-7 clockwise draft convention (both decks clockwise).
+    /// Project default 7-7 convention: draft occupations first, then minors,
+    /// passing each packet clockwise for every supported player count.
+    pub fn project_default_7_7(player_count: u8, start_player_seed: u64) -> Self {
+        Self {
+            player_count,
+            deal_count: 7,
+            keep_count: 7,
+            occ_pass_direction: DraftPassDirection::Clockwise,
+            minor_pass_direction: DraftPassDirection::Clockwise,
+            phase_order: DraftPhaseOrder::OccupationsThenMinors,
+            start_player_seed,
+        }
+    }
+
+    /// Project default 10-7 convention: both decks are drafted simultaneously,
+    /// with clockwise passing for every supported player count.
+    pub fn project_default_10_7_simultaneous(player_count: u8, start_player_seed: u64) -> Self {
+        Self::project_default_10_7(
+            player_count,
+            DraftPhaseOrder::SimultaneousOccAndMinor,
+            start_player_seed,
+        )
+    }
+
+    /// Configurable 10-7 clockwise draft convention (both decks clockwise).
     pub fn project_default_10_7(
         player_count: u8,
         phase_order: DraftPhaseOrder,
@@ -317,6 +341,42 @@ mod tests {
             next_pass_recipient(2, 3, DraftPassDirection::Clockwise),
             Ok(0)
         );
+    }
+
+    #[test]
+    fn project_defaults_fix_phase_order_and_clockwise_rotation_for_2p_3p_and_4p() {
+        for player_count in [2, 3, 4] {
+            let seven_seven = DraftConventionConfig::project_default_7_7(player_count, 77);
+            seven_seven.validate().expect("valid 7-7 default");
+            assert_eq!(seven_seven.deal_count, 7);
+            assert_eq!(seven_seven.keep_count, 7);
+            assert_eq!(
+                seven_seven.phase_order,
+                DraftPhaseOrder::OccupationsThenMinors
+            );
+
+            let ten_seven =
+                DraftConventionConfig::project_default_10_7_simultaneous(player_count, 107);
+            ten_seven.validate().expect("valid 10-7 default");
+            assert_eq!(ten_seven.deal_count, 10);
+            assert_eq!(ten_seven.keep_count, 7);
+            assert_eq!(
+                ten_seven.phase_order,
+                DraftPhaseOrder::SimultaneousOccAndMinor
+            );
+            assert_eq!(
+                next_pass_recipient(player_count - 1, player_count, ten_seven.occ_pass_direction),
+                Ok(0)
+            );
+            assert_eq!(
+                next_pass_recipient(
+                    player_count - 1,
+                    player_count,
+                    ten_seven.minor_pass_direction
+                ),
+                Ok(0)
+            );
+        }
     }
 
     #[test]
