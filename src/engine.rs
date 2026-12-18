@@ -2197,8 +2197,10 @@ impl Game {
                     can_build(me)
                         || affordable_room_bundle(me, 0, Some(self.public.round)).is_some()
                 }
-                Space::Fencing => fencing_payer(&self.card_set.definitions, me)
-                    .is_some_and(|payer| can_fence(&payer)),
+                Space::Fencing => {
+                    checked_placement_payer(&self.card_set.definitions, me, &self.public, Some(s))
+                        .is_some_and(|payer| can_fence(&payer))
+                }
                 Space::GrainUtilization => {
                     let payer = round_space_payer(s);
                     can_sow(&payer)
