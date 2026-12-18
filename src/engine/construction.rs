@@ -364,7 +364,9 @@ pub(super) fn room_build_cost_for_round(p: &Player, round: Option<u8>) -> u32 {
             }
             cost
         }
-        House::Stone => normal.saturating_sub(p.stone_cost_discount),
+        House::Stone => normal
+            .saturating_sub(p.stone_cost_discount)
+            .saturating_sub(p.stone_room_cost_discount),
     }
 }
 

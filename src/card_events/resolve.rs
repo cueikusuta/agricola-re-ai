@@ -181,6 +181,12 @@ pub(super) fn resolve_effect(
             crate::cards::award_unstarted_stage_bonus(ctx.player, round_now)?;
             EffectResult::Resolved
         }
+        CardEffect::OnPlayPayAnimal { animal, amount } => {
+            crate::field_sow_occ_ops::remove_animals_from_any_location(
+                ctx.player, *animal, *amount,
+            )?;
+            EffectResult::Resolved
+        }
         CardEffect::OnPlayGainPerImprovementPlayed { good, amount } => {
             handle_on_play_gain_per_improvement_played(ctx, player, good, *amount)?
         }

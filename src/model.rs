@@ -369,6 +369,8 @@ pub struct Player {
     #[serde(default)]
     pub stone_cost_discount: u32,
     #[serde(default)]
+    pub stone_room_cost_discount: u32,
+    #[serde(default)]
     pub extra_housing: u8,
     #[serde(default)]
     pub bassinet_first_occupied_used: bool,
@@ -766,6 +768,7 @@ impl Player {
             room_material_cost: None,
             major_stone_discount_by_rooms: false,
             stone_cost_discount: 0,
+            stone_room_cost_discount: 0,
             extra_housing: 0,
             bassinet_first_occupied_used: false,
             has_sleeping_corner: false,
@@ -2110,6 +2113,14 @@ pub struct PublicState {
         skip_serializing_if = "crate::worker_relocation::RoundPlacementHistory::is_empty"
     )]
     pub round_placement_history: crate::worker_relocation::RoundPlacementHistory,
+    /// Multi-occupant action-space ledger (Issue #592). Cleared at each round
+    /// boundary; excluded from `PublicStateHashMaterialV5` so `LOG_VERSION=5`
+    /// `state_hash` values remain invariant when empty.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::worker_placement_ops::SpaceOccupancyLedger::is_empty"
+    )]
+    pub space_occupancy_ledger: crate::worker_placement_ops::SpaceOccupancyLedger,
     /// Per-card token stacks/multisets on played cards. Cards that place
     /// ordered stacks (LIFO) or token multisets on themselves store them here.
     /// Keyed by (player, card_id). `serde(default)` keeps pre-aggregation saves loading.
@@ -2673,6 +2684,7 @@ impl Game {
             round_placement_history: crate::worker_relocation::RoundPlacementHistory::default(),
             card_stacks: CardStackRegistry::new(),
             space_extra_goods: BTreeMap::new(),
+            space_occupancy_ledger: crate::worker_placement_ops::SpaceOccupancyLedger::new(),
         };
         let log = GameLog {
             log_version: LOG_VERSION,
@@ -3529,6 +3541,7 @@ impl Game {
         self.public.space_occupant_owner.clear();
         self.public.c129_urgent_wish_first_worker = None;
         self.public.round_placement_history.clear();
+        self.public.space_occupancy_ledger.clear();
         // Reset the chronological first-non-accumulating-space record for
         // A025 (next work phase starts from scratch).
         self.public.first_non_accum_space_used = None;
@@ -3895,8 +3908,11 @@ impl Game {
         // placement. Legacy states without the map keep the strict count
         // above untouched.
         for (&space, &n) in &p.space_occupants {
-            if n == 0 || usize::from(n) > 2 {
-                return Err(format!("space_occupants[{space:?}]={n} outside 1..=2"));
+            if n == 0 || usize::from(n) > self.config.players {
+                return Err(format!(
+                    "space_occupants[{space:?}]={n} outside 1..={}",
+                    self.config.players
+                ));
             }
         }
         let all_cards = p
@@ -7249,8 +7265,11 @@ pub fn validate_search_public(
     // Same shared-entry occupancy bounds as `Game::validate`: 1..=2 people
     // per recorded space (original occupant + at most one sharer).
     for (&space, &n) in &public.space_occupants {
-        if n == 0 || usize::from(n) > 2 {
-            return Err(format!("space_occupants[{space:?}]={n} outside 1..=2"));
+        if n == 0 || usize::from(n) > public.players.len() {
+            return Err(format!(
+                "space_occupants[{space:?}]={n} outside 1..={}",
+                public.players.len()
+            ));
         }
     }
 
