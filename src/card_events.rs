@@ -196,6 +196,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // space — After phase, same as the sibling spend/exchange variants.
         CardEffect::AfterWorkerSpendAnimalExchange { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerScheduleFood { .. } => TriggerPhase::After,
+        CardEffect::HarvestBreedingOptionalBuy { .. } => TriggerPhase::After,
+        CardEffect::AfterWorkerOptionalBuyBuildingResource { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerOptionalFamilyGrowthForPenalty { .. } => TriggerPhase::After,
         CardEffect::OnAnyPlayerBuildingResourceConverterPlayed => TriggerPhase::After,
         CardEffect::AfterWorkerOptionalBuyAnimalFromTable { .. }
@@ -495,6 +497,7 @@ CardEffect::Anytime(_) => TriggerPhase::After,
         // scan (the play executor cannot pause, Issue #268); the phase only
         // documents that it fires on the play turn itself.
         CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => TriggerPhase::Before,
+        CardEffect::BeforeHarvestDiscardFieldGrainForBoars { .. } => TriggerPhase::Before,
     }
 }
 
