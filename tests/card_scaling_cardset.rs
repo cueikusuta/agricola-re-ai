@@ -1,7 +1,7 @@
 //! C5 / Issue #2119: the card-count scaling scenarios must be constructible.
 //!
-//! `perf_baseline` starts from the verified two-player preset (30 cards) and
-//! appends catalog cards up to 120 / 280, skipping ids that are already present
+//! `perf_baseline` starts from the verified two-player preset (59 cards) and
+//! appends catalog cards up to 60 / 120 / 280, skipping ids that are already present
 //! and cards whose effects project away at two players.  This test performs the
 //! same construction and proves the recorded `card_definitions` value grows with
 //! the limit, so a scaling run cannot silently measure the same deck three
@@ -57,7 +57,7 @@ fn scaled_set(limit: usize) -> CardSet {
 
 #[test]
 fn truncated_catalogs_build_and_grow_with_the_limit() {
-    let sizes: Vec<usize> = [30usize, 120, 280]
+    let sizes: Vec<usize> = [60usize, 120, 280]
         .into_iter()
         .map(|limit| {
             let game = Game::with_cards(config(), scaled_set(limit))
@@ -79,7 +79,7 @@ fn truncated_catalogs_build_and_grow_with_the_limit() {
 
 #[test]
 fn observation_and_sampling_work_at_every_size() {
-    for limit in [30usize, 120, 280] {
+    for limit in [60usize, 120, 280] {
         let game = Game::with_cards(config(), scaled_set(limit)).expect("scaled deck");
         let obs = game
             .observation(game.public.active_player)

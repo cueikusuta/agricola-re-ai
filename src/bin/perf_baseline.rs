@@ -636,13 +636,13 @@ fn main() {
         game
     };
 
-    // C5 / Issue #2119: card-count scaling at the late phase.  30 cards is the
-    // existing preset (the only size the archived baselines have); 120 and 280
-    // are truncated full catalogs, so the shape of the growth curve is what is
-    // measured, not a comparison of identical decks.
-    let cards_scale_30 = {
-        let set = card_set_with_limit(30);
-        Game::with_cards(cardless_config(2, false), set).expect("30-card scaling game")
+    // C5 / Issue #2119: card-count scaling.  The 60-card point is the verified
+    // two-player preset (59 definitions) plus one catalog card; 120 and 280 are
+    // the preset plus appended catalog cards, so the shape of the growth curve
+    // is what is measured, not a comparison of identical decks.
+    let cards_scale_60 = {
+        let set = card_set_with_limit(60);
+        Game::with_cards(cardless_config(2, false), set).expect("60-card scaling game")
     };
     let cards_scale_120 = {
         let set = card_set_with_limit(120);
@@ -688,7 +688,7 @@ fn main() {
     // overhead is fixed across early/mid/late; the opening position is the
     // position every deck is guaranteed to reach.
     for (name, game) in [
-        ("cards_scale_30_2p_off", &cards_scale_30),
+        ("cards_scale_60_2p_off", &cards_scale_60),
         ("cards_scale_120_2p_off", &cards_scale_120),
         ("cards_scale_280_2p_off", &cards_scale_280),
     ] {
