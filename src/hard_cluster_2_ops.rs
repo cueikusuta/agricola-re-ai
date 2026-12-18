@@ -278,6 +278,128 @@ pub fn e090_breeding_plow(
     Ok(true)
 }
 
+/// Experimental definitions for explicit card sets, not the verified pool.
+pub fn cluster_two_cards() -> Vec<crate::cards::CardDefinition> {
+    use crate::cards::{CardDefinition, CardEffect, CardKind, CardRequirement};
+    vec![
+        CardDefinition {
+            use_limit: None,
+            id: "A039".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 3), (Good::Clay, 2)],
+            points: 3,
+            effects: vec![CardEffect::HardCluster2Card {
+                kind: crate::hard_cluster_2_ops::HardCluster2CardKind::A039Chapel,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "A089".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::HardCluster2Card {
+                kind: crate::hard_cluster_2_ops::HardCluster2CardKind::A089StablePlanner,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "A100".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::HardCluster2Card {
+                kind: crate::hard_cluster_2_ops::HardCluster2CardKind::A100Curator,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "A127".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::HardCluster2Card {
+                    kind: crate::hard_cluster_2_ops::HardCluster2CardKind::A127Lodger,
+                },
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "B085".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::HardCluster2Card {
+                kind: crate::hard_cluster_2_ops::HardCluster2CardKind::B085FarmHand,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "B093".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::HardCluster2Card {
+                kind: crate::hard_cluster_2_ops::HardCluster2CardKind::B093Confidant,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "B096".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::HardCluster2Card {
+                kind: crate::hard_cluster_2_ops::HardCluster2CardKind::B096TreeFarmJoiner,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "B119".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::HardCluster2Card {
+                kind: crate::hard_cluster_2_ops::HardCluster2CardKind::B119Lumberjack,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "E028".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![CardEffect::HardCluster2Card {
+                kind: crate::hard_cluster_2_ops::HardCluster2CardKind::E028Bookmark,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "E090".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::HardCluster2Card {
+                kind: crate::hard_cluster_2_ops::HardCluster2CardKind::E090DungCollector,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+    ]
+}
+
 pub(crate) fn on_play(
     player: &mut crate::model::Player,
     round: u8,
@@ -336,7 +458,11 @@ pub(crate) fn on_play(
             wood,
             vec![Grant::MinorImprovement],
         ),
-        E028Bookmark => (e028_target_rounds(round), Marker, vec![Grant::FreeOccupation]),
+        E028Bookmark => (
+            e028_target_rounds(round),
+            Marker,
+            vec![Grant::FreeOccupation],
+        ),
         _ => return Ok(()),
     };
     for target in targets {
@@ -356,6 +482,14 @@ pub(crate) fn on_play(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bookmark_schedules_only_remaining_rounds() {
+        let mut player = crate::model::Player::new(0, 0);
+        on_play(&mut player, 13, "E028", HardCluster2CardKind::E028Bookmark).unwrap();
+        assert_eq!(player.round_space_deliveries.len(), 1);
+        assert_eq!(player.round_space_deliveries[&14][0].card_id, "E028");
+    }
 
     fn empty_farm() -> [Cell; 15] {
         std::array::from_fn(|_| Cell::default())

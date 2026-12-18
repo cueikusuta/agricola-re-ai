@@ -1821,12 +1821,12 @@ pub enum CardEffect {
         good_rewards: Vec<(u32, Good, u32)>,
         animal_rewards: Vec<(u32, crate::model::Animal, u32)>,
     },
-    /// Instant on-play reward scaled by the number of complete rounds not yet
-    /// started (`14u8.saturating_sub(round)`): immediately gain `amount` of
-    /// `good` and `bonus_points` bonus points per remaining round (e.g.,
     HardCluster2Card {
         kind: crate::hard_cluster_2_ops::HardCluster2CardKind,
     },
+    /// Instant on-play reward scaled by the number of complete rounds not yet
+    /// started (`14u8.saturating_sub(round)`): immediately gain `amount` of
+    /// `good` and `bonus_points` bonus points per remaining round (e.g.,
     /// A033 新しい土地 / Big Country: 2 food and 1 bonus point per remaining round).
     OnPlayGainPerRemainingRound {
         good: Good,
