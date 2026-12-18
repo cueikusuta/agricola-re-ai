@@ -82,11 +82,7 @@ fn c116_counts_a_later_lessons_fee_but_not_its_own_or_another_seats() {
 #[test]
 fn c116_counts_extra_lessons_fee_not_printed_food_or_the_other_seat() {
     let set = card_set_for_game(3, true);
-    let mut hands = [
-        vec!["C116".to_owned(), "C120".to_owned()],
-        vec![],
-        vec![],
-    ];
+    let mut hands = [vec!["C116".to_owned(), "C120".to_owned()], vec![], vec![]];
     let mut occupations = set.definitions.iter().filter(|card| {
         card.kind == CardKind::Occupation && !["C116", "C120", "E107"].contains(&card.id.as_str())
     });
@@ -106,7 +102,7 @@ fn c116_counts_extra_lessons_fee_not_printed_food_or_the_other_seat() {
     }
     let mut game = Game::with_cards_and_hands_with_start_player(
         Config {
-            players: 4,
+            players: 3,
             seed: 2,
             ..Config::default()
         },
