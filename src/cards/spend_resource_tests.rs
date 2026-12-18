@@ -41,7 +41,10 @@ fn game_with_card(players: usize, card: CardDefinition) -> (Game, usize) {
     let needed = players * 7 + 2;
     for i in 0..needed {
         definitions.push(inert_pad(format!("PAD_OCC_{i}"), CardKind::Occupation));
-        definitions.push(inert_pad(format!("PAD_MIN_{i}"), CardKind::MinorImprovement));
+        definitions.push(inert_pad(
+            format!("PAD_MIN_{i}"),
+            CardKind::MinorImprovement,
+        ));
     }
     let set = CardSet { definitions };
     let mut hands = vec![vec![]; players];
@@ -512,11 +515,7 @@ fn harvest_spend_choices_chain_across_all_three_triggers() {
     ];
     let (mut game, p0) = game_with_card(
         2,
-        synthetic_card(
-            "SYNTH_HARVEST",
-            CardKind::Occupation,
-            harvest_effects,
-        ),
+        synthetic_card("SYNTH_HARVEST", CardKind::Occupation, harvest_effects),
     );
     game.public.round = 4;
     game.public.players[p0].supply.food = 1;
@@ -541,11 +540,7 @@ fn harvest_spend_choices_chain_across_all_three_triggers() {
     // Without spend_choices the same card declines every stage.
     let (mut declined, dp0) = game_with_card(
         2,
-        synthetic_card(
-            "SYNTH_HARVEST",
-            CardKind::Occupation,
-            harvest_effects,
-        ),
+        synthetic_card("SYNTH_HARVEST", CardKind::Occupation, harvest_effects),
     );
     declined.public.round = 4;
     declined.public.players[dp0].supply.food = 4;
@@ -555,7 +550,9 @@ fn harvest_spend_choices_chain_across_all_three_triggers() {
         BreedingPlan::simple(&declined.public.players[0]),
         BreedingPlan::simple(&declined.public.players[1]),
     ];
-    declined.harvest(&decline_feeding, &decline_breeding).unwrap();
+    declined
+        .harvest(&decline_feeding, &decline_breeding)
+        .unwrap();
     let p = &declined.public.players[dp0];
     assert_eq!(p.supply.wood, 0);
     assert_eq!(p.supply.clay, 0);
@@ -565,23 +562,23 @@ fn harvest_spend_choices_chain_across_all_three_triggers() {
     // An out-of-range choice index declines safely instead of aborting.
     let (mut invalid, ip0) = game_with_card(
         2,
-        synthetic_card(
-            "SYNTH_HARVEST",
-            CardKind::Occupation,
-            harvest_effects,
-        ),
+        synthetic_card("SYNTH_HARVEST", CardKind::Occupation, harvest_effects),
     );
     invalid.public.round = 4;
     invalid.public.players[ip0].supply.food = 4;
     invalid.public.players[1].supply.food = 4;
     let mut invalid_plan = FeedingPlan::default();
-    invalid_plan.spend_choices.insert("SYNTH_HARVEST".to_owned(), 99);
+    invalid_plan
+        .spend_choices
+        .insert("SYNTH_HARVEST".to_owned(), 99);
     let invalid_feeding = vec![invalid_plan, FeedingPlan::default()];
     let invalid_breeding = vec![
         BreedingPlan::simple(&invalid.public.players[0]),
         BreedingPlan::simple(&invalid.public.players[1]),
     ];
-    invalid.harvest(&invalid_feeding, &invalid_breeding).unwrap();
+    invalid
+        .harvest(&invalid_feeding, &invalid_breeding)
+        .unwrap();
     let p = &invalid.public.players[ip0];
     assert_eq!(p.supply.wood, 0);
     assert_eq!(p.supply.clay, 0);
