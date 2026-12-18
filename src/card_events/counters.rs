@@ -225,12 +225,19 @@ pub(super) fn handle_card_empty_trigger(
     }
     let current = get_card_counter(ctx.card_accumulations, ctx.card_owner, card_id, *good);
     if current == 0 {
-        // Execute the nested effect once: a one-time bookkeeping key marks the
-        // trigger as fired so the same card cannot grant its action twice.
-        let fired_key = format!("{}_empty_fired", card_id);
-        let fired = get_card_counter(ctx.card_accumulations, ctx.card_owner, &fired_key, *good);
-        if fired == 0 {
-            set_card_counter(ctx.card_accumulations, ctx.card_owner, &fired_key, *good, 1);
+        // Execute the nested effect once. The one-shot latch lives in
+        // `card_uses_game` under a composite key (the B134
+        // `{card_id}:after_renovation_in_rounds` pattern), NOT as a synthetic
+        // `{card_id}_empty_fired` resource entry in `card_accumulations`: the
+        // state validator requires every accumulation key to be a played card
+        // id, so a fired flag stored there made every state after the trigger
+        // illegal ("accumulation on unplayed card") and mixed bookkeeping into
+        // the resource map (F8, docs/vocab-design/card-storage-and-stacks.md
+        // §4.5). Keyed by good and owner so per-card/per-seat latches stay
+        // independent, exactly like the old per-(player, card, good) flag.
+        let fired_key = format!("{card_id}:empty_trigger:{:?}:{}", good, ctx.card_owner);
+        if ctx.card_uses_game.get(&fired_key).copied().unwrap_or(0) == 0 {
+            ctx.card_uses_game.insert(fired_key, 1);
             match effect {
                 CardEffect::OnPlayGain { good: g, amount } => {
                     let p = &mut ctx.player;
@@ -245,13 +252,10 @@ pub(super) fn handle_card_empty_trigger(
                     // "家族を増やす。住む場所がなくてもよい" — the family cap (5)
                     // still applies; only the room requirement is waived.
                     let p = &mut ctx.player;
-                    if p.family >= 5 {
-                        return Err(format!(
-                            "card {card_id}: family is already at the maximum of 5"
-                        ));
+                    if p.family < 5 {
+                        p.family += 1;
+                        p.newborns += 1;
                     }
-                    p.family += 1;
-                    p.newborns += 1;
                 }
                 other => {
                     return Err(format!(
