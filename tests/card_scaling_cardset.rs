@@ -41,7 +41,11 @@ fn scaled_set(limit: usize) -> CardSet {
             // `Game::with_cards` will.
             let mut trial = set.clone();
             trial.definitions.push(card);
-            if trial.projected_for_players(2).and_then(|p| p.validate(2)).is_err() {
+            if trial
+                .projected_for_players(2)
+                .and_then(|p| p.validate(2))
+                .is_err()
+            {
                 continue;
             }
             set = trial;

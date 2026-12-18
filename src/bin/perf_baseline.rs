@@ -586,7 +586,11 @@ fn card_set_with_limit(limit: usize) -> CardSet {
             // only surfaces through `validate`.
             let mut trial = set.clone();
             trial.definitions.push(card);
-            if trial.projected_for_players(2).and_then(|p| p.validate(2)).is_err() {
+            if trial
+                .projected_for_players(2)
+                .and_then(|p| p.validate(2))
+                .is_err()
+            {
                 continue;
             }
             set = trial;
