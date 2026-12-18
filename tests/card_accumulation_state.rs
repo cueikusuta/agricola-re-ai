@@ -31,6 +31,10 @@ fn card_accumulations_field_exists_and_serializes() {
         // New field - will cause compile error until added
         first_non_accum_space_used: None,
         space_occupant_owner: std::collections::BTreeMap::new(),
+        // t_7b45f356: owner-wise use record + B140 farmyard placement ledger
+        // (both serde(default), cleared at round start).
+        space_used_by: std::collections::BTreeMap::new(),
+        farmyard_placements: std::collections::BTreeMap::new(),
         c129_urgent_wish_first_worker: None,
         players: vec![],
         improvement_market: vec![],

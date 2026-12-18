@@ -81,7 +81,11 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "E026-round7",
-      "E026-round8"
+      "E026-round8",
+      "E026-round9",
+      "E026-sow-before-harvest",
+      "E026-decline-state-unchanged",
+      "E026-multi-player-seat-order"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",

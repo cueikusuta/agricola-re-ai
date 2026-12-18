@@ -370,8 +370,10 @@ fn minor_improvement_deal_minimum_boundary_is_pinned() {
         })
         .collect();
 
-    // With the full minor catalog: validate passes at 2/3/4 players
-    // (14/21/28 needed; the current catalog exceeds every minimum).
+    // With the full minor catalog: validate alone rejects the raw set at
+    // every player count (D035 is the first minor improvement whose merged
+    // form carries raw Minimum/MaximumPlayers guard runs, and
+    // `CardSet::validate` by design (PR #368) rejects an unprojected set).
     let with_all = CardSet {
         definitions: minors
             .clone()
@@ -379,82 +381,108 @@ fn minor_improvement_deal_minimum_boundary_is_pinned() {
             .chain(filler_occupations.clone())
             .collect(),
     };
-    // The RAW catalog is rejected at every player count: D035 is the first
-    // minor improvement whose merged form carries raw Minimum/MaximumPlayers
-    // guard runs, and `CardSet::validate` by design (PR #368) rejects an
-    // unprojected set (B102/A133 are occupations, so this minor-only test
-    // never met that shape before D035). Pin the regression cause so the
-    // projection below stays necessary.
     for players in [2usize, 3, 4] {
         assert!(
             with_all.validate(players).is_err(),
             "raw unprojected catalog must be rejected at {players} players (D035 player guards)"
         );
     }
+
+    // The work-phase-end chapter (t_7b45f356) added whole-card 4-player
+    // guards to the minors E020/E023/E026 (the B151/B160 148-168 rule), so
+    // the raw FULL catalog no longer projects below 4 players. The registry
+    // pool filters those cards out at deal time exactly like the occupancy
+    // eligibility, so the deal minimum is judged on the count-ELIGIBLE
+    // catalog: the cards a game at this count can actually deal.
+    let is_eligible = |card: &CardDefinition, players: usize| -> bool {
+        let single = CardSet {
+            definitions: vec![card.clone()],
+        };
+        single.projected_for_players(players).is_ok()
+    };
+    let eligible_minors = |players: usize| -> Vec<CardDefinition> {
+        minors
+            .iter()
+            .filter(|card| is_eligible(card, players))
+            .cloned()
+            .collect()
+    };
+
     // Every game entry projects exactly once (PR #368); the deal minimum is
-    // judged on the PROJECTED set, which keeps the 7-per-seat intent above.
+    // judged on the PROJECTED count-eligible set, which keeps the 7-per-seat
+    // intent above (14/21/28 needed; the eligible catalog exceeds every
+    // minimum).
     for players in [2usize, 3, 4] {
-        let projected = with_all
+        let eligible = eligible_minors(players);
+        assert!(
+            eligible.len() >= 28,
+            "the count-eligible minor catalog must keep the 4-player deal minimum reachable at {players} players (got {})",
+            eligible.len()
+        );
+        let set = CardSet {
+            definitions: eligible
+                .into_iter()
+                .chain(filler_occupations.clone())
+                .collect(),
+        };
+        let projected = set
             .projected_for_players(players)
-            .expect("full minor catalog must project at every player count");
+            .expect("count-eligible minor catalog must project at its own player count");
         assert!(
             projected.validate(players).is_ok(),
-            "{current_minors} minors + 28 occupations must validate at {players} players"
+            "{current_minors} raw minors (eligible subset) + 28 occupations must validate at {players} players"
         );
     }
 
-    // One minor short of the 4-player minimum: with the current catalog the
-    // deal minimum fails exactly when the minor count drops below 28.
-    // (The transmission case needs the count reduced to 27, so remove down
-    // to 27 and confirm 4p fails while 2p/3p pass.)
-    let mut with_27 = with_all;
-    while with_27
-        .definitions
-        .iter()
-        .filter(|card| card.kind == CardKind::MinorImprovement)
-        .count()
-        > 27
-    {
-        let minor_position = with_27
-            .definitions
-            .iter()
-            .position(|card| card.kind == CardKind::MinorImprovement)
-            .expect("a minor to remove");
-        with_27.definitions.remove(minor_position);
-    }
-    assert_eq!(
-        with_27
+    // One minor short of the 4-player minimum: judged on the count-eligible
+    // catalog at each count, the deal minimum fails exactly when the minor
+    // count drops below 28 (remove down to 27 and confirm 4p fails while
+    // 2p/3p pass).
+    for players in [2usize, 3, 4] {
+        let mut with_27 = CardSet {
+            definitions: eligible_minors(players)
+                .into_iter()
+                .chain(filler_occupations.clone())
+                .collect(),
+        };
+        while with_27
             .definitions
             .iter()
             .filter(|card| card.kind == CardKind::MinorImprovement)
-            .count(),
-        27
-    );
-    // The 28/27 boundary is judged on the PROJECTED set at each player
-    // count, exactly like the full-catalog check above (validate alone sees
-    // D035's raw player-count guard runs and rejects before reaching the
-    // deal minimum).
-    let projected_27_4p = with_27
-        .projected_for_players(4)
-        .expect("27 minors must project at 4 players");
-    assert!(
-        projected_27_4p.validate(4).is_err(),
-        "27 minors must fail 4 players (28 needed)"
-    );
-    let projected_27_3p = with_27
-        .projected_for_players(3)
-        .expect("27 minors must project at 3 players");
-    assert!(
-        projected_27_3p.validate(3).is_ok(),
-        "27 minors pass 3 players (21 needed)"
-    );
-    let projected_27_2p = with_27
-        .projected_for_players(2)
-        .expect("27 minors must project at 2 players");
-    assert!(
-        projected_27_2p.validate(2).is_ok(),
-        "27 minors pass 2 players (14 needed)"
-    );
+            .count()
+            > 27
+        {
+            let minor_position = with_27
+                .definitions
+                .iter()
+                .position(|card| card.kind == CardKind::MinorImprovement)
+                .expect("a minor to remove");
+            with_27.definitions.remove(minor_position);
+        }
+        assert_eq!(
+            with_27
+                .definitions
+                .iter()
+                .filter(|card| card.kind == CardKind::MinorImprovement)
+                .count(),
+            27
+        );
+        let projected_27 = with_27
+            .projected_for_players(players)
+            .expect("27 eligible minors must project at their own player count");
+        if players == 4 {
+            assert!(
+                projected_27.validate(4).is_err(),
+                "27 minors must fail 4 players (28 needed)"
+            );
+        } else {
+            assert!(
+                projected_27.validate(players).is_ok(),
+                "27 minors pass {players} players ({} needed)",
+                7 * players
+            );
+        }
+    }
 }
 
 // =========================================================================

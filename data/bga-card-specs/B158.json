@@ -39,12 +39,15 @@
   },
   "effects": [
     {
-      "trigger": "after_work_phase",
+      "trigger": "work_phase_end",
       "conditions": [
         {
           "predicate": "both_cumulative_spaces_used",
           "params": {
-            "spaces": ["forest", "small_forest"]
+            "spaces": [
+              "forest",
+              "small_forest"
+            ]
           }
         }
       ],
@@ -73,7 +76,12 @@
   "review": {
     "status": "bga_checked",
     "unresolved_fields": [],
-    "test_case_ids": ["B158-normal", "B158-not-triggered"],
+    "test_case_ids": [
+      "B158-normal",
+      "B158-not-triggered",
+      "B158-other-player-used-forest",
+      "B158-round7-before-feeding"
+    ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",

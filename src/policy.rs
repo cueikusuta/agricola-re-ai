@@ -940,6 +940,22 @@ fn card_priority(
                     goods.iter().map(|(good, amount)| card_good_value(*good) * i64::from(*amount))
                         .sum::<i64>() * (spaces.len() as i64) * horizon
                 }
+                // End-of-work-phase trigger chapter (t_7b45f356, 10 cards):
+                // the conditions (owner-wise space use, per-round farmyard
+                // placements, accumulation emptiness) are mid-round board
+                // state the card-value projection cannot see, and the five
+                // offers are extra actions, not goods. Value them at zero —
+                // they still bias play only through the engine's real
+                // resolution.
+                CardEffect::WorkPhaseEndGainIfFarmyardPlacements { .. }
+                | CardEffect::WorkPhaseEndGainIfSpacesUsedByOwner { .. }
+                | CardEffect::WorkPhaseEndGainIfOwnerOccupiesExactlyOneOf { .. }
+                | CardEffect::WorkPhaseEndGainIfClayAccumulationsEmpty { .. }
+                | CardEffect::WorkPhaseEndGainPerStoneAccumulationSpace { .. }
+                | CardEffect::WorkPhaseEndOfferBuildRooms
+                | CardEffect::WorkPhaseEndOfferPlow { .. }
+                | CardEffect::WorkPhaseEndOfferSow { .. }
+                | CardEffect::WorkPhaseEndOfferRenovate { .. } => 0,
                 CardEffect::AfterWorkerGain { good, amount, .. }
                 | CardEffect::StartRoundGain { good, amount, .. }
                 | CardEffect::StartRoundGainIfFoodAtLeastRound { good, amount, .. }

@@ -20,20 +20,20 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2610",
         "language": "ja",
-        "checked_on": "2026-12-08",
+        "checked_on": "2026-11-14",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-12-08",
+        "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
       },
       {
         "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
         "language": "en",
-        "checked_on": "2026-12-08",
-        "note": "Agricola Revised Edition Unofficial Compendium v4.1 (Ephipparius E143)"
+        "checked_on": "2026-12-03",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -45,18 +45,21 @@
   },
   "effects": [
     {
-      "trigger": "after_work_phase",
+      "trigger": "work_phase_end",
       "conditions": [
         {
-          "predicate": "round_number",
+          "predicate": "round_at_least",
           "params": {
-            "min": 3
+            "round": 3
           }
         },
         {
-          "predicate": "all_spaces_unoccupied",
+          "predicate": "all_clay_accumulations_empty",
           "params": {
-            "space_category": "clay_accumulation_space"
+            "spaces": [
+              "clay_pit",
+              "hollow"
+            ]
           }
         }
       ],
@@ -79,26 +82,31 @@
         }
       ],
       "optional": false,
-      "frequency": "once_per_round",
+      "frequency": "per_round",
       "duration": "permanent",
-      "snapshot": "after_event",
+      "snapshot": "live_state",
       "order": 0,
       "decision_owner": "none",
-      "notes": "From round 3 onward, if every clay accumulation space on the board is unoccupied at the end of the work phase, gain 1 stone and 1 food."
+      "notes": "From round 3 on, at the end of each work phase: if every clay accumulation space (Clay Pit + Hollow) stands empty, gain 1 stone and 1 food. Resolved by t_7b45f356 contract set."
     }
   ],
   "post_play": {
-    "destination": "played_area"
+    "destination": "played_area",
+    "notes": "Occupation stays in the owner played area (standard)."
   },
   "review": {
     "status": "bga_checked",
     "unresolved_fields": [],
     "test_case_ids": [
-      "E143-play"
+      "E143-play",
+      "E143-round3-all-empty",
+      "E143-round2-empty-not-yet",
+      "E143-clay-remaining",
+      "E143-one-empty-one-occupied"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-12-08",
+    "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Resolved from Revised Edition Compendium v4.1 and BGA wiki hints. From round 3 on, at the end of each work phase in which all clay accumulation spaces are unoccupied, gain 1 stone and 1 food. Stays in played area."
+    "notes": "From round 3 on: all clay accumulation spaces empty at work-phase end -> stone 1 + food 1. Resolved by t_7b45f356 contract set (E143-round3-all-empty / E143-clay-remaining / E143-one-empty-one-occupied / E143-round2-empty-not-yet); interpretation cross-checked against the Compendium v4.1 note main carried."
   }
 }

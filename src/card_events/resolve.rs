@@ -2018,6 +2018,19 @@ pub(super) fn resolve_effect(
             );
             return Ok(EffectResult::Pending(decision));
         }
+        // End-of-work-phase trigger chapter (t_7b45f356, 10 cards): the
+        // dedicated chapter pass inside `dispatch_work_phase_end` owns these
+        // (see effect_condition_holds — the generic scan never fires them,
+        // so this arm is defensively inert).
+        CardEffect::WorkPhaseEndGainIfFarmyardPlacements { .. }
+        | CardEffect::WorkPhaseEndGainIfSpacesUsedByOwner { .. }
+        | CardEffect::WorkPhaseEndGainIfOwnerOccupiesExactlyOneOf { .. }
+        | CardEffect::WorkPhaseEndGainIfClayAccumulationsEmpty { .. }
+        | CardEffect::WorkPhaseEndGainPerStoneAccumulationSpace { .. }
+        | CardEffect::WorkPhaseEndOfferBuildRooms
+        | CardEffect::WorkPhaseEndOfferPlow { .. }
+        | CardEffect::WorkPhaseEndOfferSow { .. }
+        | CardEffect::WorkPhaseEndOfferRenovate { .. } => EffectResult::Resolved,
         // E140 荷馬車の運転手: food per building resource taken from a
         // building-resource accumulation space, one round only. Both the
         // phase-scan and chosen-order routes reach this single arm, so the

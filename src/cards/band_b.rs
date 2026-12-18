@@ -736,6 +736,32 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B140 農場労働者 (Farmyard Worker): occupation, no cost; at the end
+        // of each work phase, if the owner placed at least one NEW good on
+        // their own farmyard this work phase (fields/fences/stables/rooms/
+        // new livestock/crops per the spec item_range; animal moves within
+        // the farm are excluded), gain 2 food — once per phase, optional
+        // false (agricola.cloudfree.jp ?p=2904, spec B140.json resolved by
+        // t_7b45f356: item_range=fields_fences_stables_rooms_new_livestock_crops).
+        // 3 players minimum (spec eligibility: 2:no, 3-5:yes).
+        CardDefinition {
+            use_limit: None,
+            id: "B140".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::WorkPhaseEndGainIfFarmyardPlacements {
+                    min: 1,
+                    good: Good::Food,
+                    amount: 2,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // B139 森林科学者 (Forest Scientist): occupation, no cost; at each
         // round's Return Home phase, if no wood remains on the game board's
         // wood accumulation spaces, gain 1 food — from round 5 on, 2 food

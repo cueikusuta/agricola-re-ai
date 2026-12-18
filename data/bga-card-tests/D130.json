@@ -6,80 +6,124 @@
       "id": "D130-did-not-use-meeting-place-build-room",
       "scope": "effect_only",
       "setup": {
-        "card_played": true,
-        "used_spaces_this_round": [
-          "forest",
-          "reed_bank"
-        ],
-        "house": "wood",
-        "owner_resources": {
-          "wood": 5,
-          "reed": 2
-        }
+        "trigger": "work_phase_end",
+        "frequency": "per_round",
+        "round_gate": "always",
+        "min_players": 3,
+        "owner_scope": "own_use",
+        "owner_spaces_used": [],
+        "meeting_place_used_by_owner": false
       },
       "action": {
-        "trigger": "after_work_phase",
-        "choice": "build_rooms",
-        "rooms_to_build": 1
+        "play": "D130",
+        "event": "work_phase_end",
+        "take_action": "build_rooms",
+        "with_worker_placement": false
       },
       "expected": {
-        "rooms_built": 1,
-        "person_placed": false,
-        "owner_resources": {
-          "wood": 0,
-          "reed": 0
-        }
+        "grant": "build_rooms_without_worker",
+        "optional": true,
+        "decision_owner": "owner",
+        "cost": "printed_rooms_cost",
+        "decline_state_change": false
       },
-      "notes": "Owner did not use Meeting Place this work phase -> may take Build Rooms action at end of work phase without placing a person, paying normal costs."
+      "notes": "集会所を使用しなかった労働フェイズの終わりに、人物を配置せず「部屋の建設」アクションを行える（may・キャンセル可）。建設は通常コスト（印刷された資材＋葦系）を払う通常アクションの実行で、無償建設ではない。"
     },
     {
       "id": "D130-used-meeting-place-no-effect",
       "scope": "effect_only",
       "setup": {
-        "card_played": true,
-        "used_spaces_this_round": [
-          "meeting_place",
-          "forest"
-        ],
-        "house": "wood",
-        "owner_resources": {
-          "wood": 5,
-          "reed": 2
-        }
+        "trigger": "work_phase_end",
+        "frequency": "per_round",
+        "round_gate": "always",
+        "min_players": 3,
+        "owner_scope": "own_use",
+        "owner_spaces_used": ["meeting_place"],
+        "meeting_place_used_by_owner": true
       },
       "action": {
-        "trigger": "after_work_phase",
-        "choice": "build_rooms"
+        "play": "D130",
+        "event": "work_phase_end"
       },
       "expected": {
-        "allowed": false
+        "grant": null,
+        "optional": true,
+        "decision_owner": "owner"
       },
-      "notes": "Owner used Meeting Place this work phase -> Recreational Carpenter does not trigger."
+      "notes": "集会所を自分が使用したフェイズでは不発（所有者スコープ判定）。集会所は B151 の例外スペースなので first-occupant 判定でも信頼できる。"
     },
     {
       "id": "D130-archway-interaction",
       "scope": "effect_only",
       "setup": {
-        "card_played": false,
-        "played_via_archway_during_return_home": true,
-        "used_spaces_this_round": [
-          "forest",
-          "clay_pit"
-        ],
-        "house": "wood",
-        "owner_resources": {
-          "wood": 5,
-          "reed": 2
-        }
+        "trigger": "work_phase_end",
+        "frequency": "per_round",
+        "round_gate": "always",
+        "min_players": 3,
+        "owner_scope": "own_use",
+        "d051_archway_implemented": false
       },
       "action": {
-        "trigger": "after_work_phase",
-        "choice": "build_rooms"
+        "play": "D130",
+        "event": "work_phase_end",
+        "note": "Archway で移動したラウンドの扱い"
       },
       "expected": {
-        "allowed": false
+        "grant": null,
+        "pending_d051": true,
+        "optional": true,
+        "decision_owner": "owner"
       },
-      "notes": "When played via Archway (D051) worker-move timing, Recreational Carpenter does not trigger in that same round (BGA #196177)."
+      "notes": "D051 アーチ道は未実装（spec effects=null）のため実動作テストは D051 実装まで不可能（統合契約）。spec note: Archway で移動したラウンドは不発。"
+    },
+    {
+      "id": "D130-decline-state-unchanged",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "work_phase_end",
+        "frequency": "per_round",
+        "round_gate": "always",
+        "min_players": 3,
+        "owner_scope": "own_use",
+        "owner_spaces_used": []
+      },
+      "action": {
+        "play": "D130",
+        "event": "work_phase_end",
+        "decline": true
+      },
+      "expected": {
+        "decline_state_change": false,
+        "headless_default_resolution": true,
+        "optional": true,
+        "decision_owner": "owner"
+      },
+      "notes": "オプション効果の decline では状態が一切変わらない。headless apply は default_resolution 付き PendingKind で収束する（PR #392 契約）。"
+    },
+    {
+      "id": "D130-multi-player-seat-order",
+      "scope": "integration",
+      "setup": {
+        "trigger": "work_phase_end",
+        "frequency": "per_round",
+        "round_gate": "always",
+        "min_players": 3,
+        "owner_scope": "own_use",
+        "owners": [0, 1],
+        "both_did_not_use_meeting_place": true
+      },
+      "action": {
+        "event": "work_phase_end",
+        "resolve_for": "all_owners"
+      },
+      "expected": {
+        "resolution_order": "seat_order",
+        "per_owner_once": true,
+        "optional": true,
+        "decision_owner": "owner",
+        "headless_default_resolution": true
+      },
+      "notes": "複数プレイヤーが同時に追加アクションを持つ場合、EventKind::WorkPhaseEnd の既存ディスパッチ（seat 順 0..n ループ）で各所有者に順に解決される。各所有者は独立にキャンセル可。PendingKind 拡張の設計決定と正式な spec 文言は実装フェイズで記録する。"
     }
   ]
 }

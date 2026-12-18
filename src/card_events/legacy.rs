@@ -300,6 +300,18 @@ pub fn apply_on_play_effects_legacy(
                 | crate::cards::PassiveRule::ChimneySweep => {}
             },
             CardEffect::AnimalHolding { .. } | CardEffect::OnPlayGainAnimal { .. } => {}
+            // End-of-work-phase trigger chapter (t_7b45f356): resolved by the
+            // dedicated `dispatch_work_phase_end` chapter pass only, never on
+            // the legacy on-play projection.
+            CardEffect::WorkPhaseEndGainIfFarmyardPlacements { .. }
+            | CardEffect::WorkPhaseEndGainIfSpacesUsedByOwner { .. }
+            | CardEffect::WorkPhaseEndGainIfOwnerOccupiesExactlyOneOf { .. }
+            | CardEffect::WorkPhaseEndGainIfClayAccumulationsEmpty { .. }
+            | CardEffect::WorkPhaseEndGainPerStoneAccumulationSpace { .. }
+            | CardEffect::WorkPhaseEndOfferBuildRooms
+            | CardEffect::WorkPhaseEndOfferPlow { .. }
+            | CardEffect::WorkPhaseEndOfferSow { .. }
+            | CardEffect::WorkPhaseEndOfferRenovate { .. } => {}
             _ => {}
         }
     }

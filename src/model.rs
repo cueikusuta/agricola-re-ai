@@ -1976,6 +1976,25 @@ pub struct PublicState {
     /// pre-A025 saves byte-identical (PR #327 pattern).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub space_occupant_owner: BTreeMap<Space, usize>,
+    /// Owner-wise use record: which players placed a worker on each space
+    /// this round (B158 森林地区管理 / D130 日曜大工 / D142 じゃがいも植え /
+    /// E020 鉄のくわ judge 「あなたが使っていれば」). Unlike
+    /// `space_occupant_owner` (first occupant only), every placement is
+    /// recorded, so shared entries (A025/A026/B151) keep their second user
+    /// visible. Cleared at round start; `serde(default)` +
+    /// `skip_serializing_if` keep pre-B158 saves byte-identical and the
+    /// field is excluded from `PublicStateHashMaterialV5`, so LOG_VERSION=5
+    /// `state_hash` values are unchanged (the PR #327/#371 pattern).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub space_used_by: BTreeMap<Space, BTreeSet<usize>>,
+    /// B140 農場労働者 (Farmyard Worker): per-round ledger of NEW goods each
+    /// player placed on their own farmyard (fields/fences/stables/rooms/new
+    /// livestock/crops), recorded by the engine's sow/build/fence/plow and
+    /// animal-acquisition commit sites and reset at round start
+    /// (`start_round`). `serde(default)` + `skip_serializing_if` keep
+    /// pre-B140 saves byte-identical; excluded from the v5 hash material.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub farmyard_placements: BTreeMap<usize, u32>,
     /// C129: player whose first placement of the round opened Urgent Wish
     /// for sharing. Later placements on other spaces do not change this fact.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1997,6 +2016,11 @@ pub struct PublicState {
     /// boundary; `serde(default)` keeps pre-aggregation saves loading.
     /// Key format: "card_id:EventKind" (e.g., "TEST_LIMITED:WorkerPlaced"),
     /// allowing per-(card, event_kind) limits within the same round period.
+    /// The end-of-work-phase offer chapter (t_7b45f356: D130/E020/E023/
+    /// E026/E087) additionally writes owner-scoped keys
+    /// "card_id:owner:EventKind" (`card_events::work_phase_end_ledger_key`),
+    /// so two seats holding the same card each keep one offer entry per
+    /// work phase.
     #[serde(default)]
     pub card_uses: BTreeMap<String, u32>,
     /// Per-card use counts for the entire game. Used for "once_per_game"
@@ -2541,6 +2565,8 @@ impl Game {
             animal_accumulations: BTreeMap::new(),
             space_occupants: BTreeMap::new(),
             space_occupant_owner: BTreeMap::new(),
+            space_used_by: BTreeMap::new(),
+            farmyard_placements: BTreeMap::new(),
             c129_urgent_wish_first_worker: None,
             first_non_accum_space_used: None,
             players,
@@ -3400,11 +3426,15 @@ impl Game {
             p.work_phase_used_spaces.clear();
         }
         // Reset per-round space occupancy tracker for A025/A026 (counts and
-        // first-occupant identities).
+        // first-occupant identities), the owner-wise use record
+        // (B158/D130/D142/E020) and B140's per-round farmyard placement
+        // ledger: a new work phase starts from scratch.
         self.public.space_occupants.clear();
         self.public.space_occupant_owner.clear();
         self.public.c129_urgent_wish_first_worker = None;
         self.public.round_placement_history.clear();
+        self.public.space_used_by.clear();
+        self.public.farmyard_placements.clear();
         // Reset the chronological first-non-accumulating-space record for
         // A025 (next work phase starts from scratch).
         self.public.first_non_accum_space_used = None;
@@ -4229,6 +4259,27 @@ impl Game {
                 }
                 Ok(t) => t,
             },
+            crate::pending::Continuation::WorkPhaseEnd(cont) => {
+                let crate::pending::WorkPhaseEndContinuation {
+                    player,
+                    chapter_resume,
+                    feeding,
+                    breeding,
+                } = *cont;
+                // Re-enter the end-of-work-phase dispatcher at `player` in
+                // seat order (the offer queue resumes there), and finish the
+                // round transition (harvest + round advance) when the last
+                // offer resolved. `chapter_resume` tells the dispatcher the
+                // player's generic scan already completed before the pause.
+                match self.resume_work_phase_end_dispatch(player, chapter_resume, feeding, breeding)
+                {
+                    Ok(t) => t,
+                    Err(err) => {
+                        *self = state_snapshot;
+                        return Err(err);
+                    }
+                }
+            }
             crate::pending::Continuation::PostWork {
                 player,
                 resume,
@@ -5299,7 +5350,8 @@ impl Game {
             | crate::pending::Continuation::RoundSpace
             | crate::pending::Continuation::RoundBoundary(_)
             | crate::pending::Continuation::HarvestWindow(_)
-            | crate::pending::Continuation::HarvestReplan(_) => None,
+            | crate::pending::Continuation::HarvestReplan(_)
+            | crate::pending::Continuation::WorkPhaseEnd(_) => None,
         };
         // Build dispatch context for the card owner
         let mut ctx = crate::card_events::DispatchContext {
@@ -5514,6 +5566,21 @@ impl Game {
                 *bonus_points,
                 *confirmed,
             ),
+            (
+                PendingKind::WorkPhaseEndBuildRooms { .. },
+                PendingResolution::WorkPhaseEndBuildRooms { .. },
+            )
+            | (PendingKind::WorkPhaseEndPlow { .. }, PendingResolution::WorkPhaseEndPlow { .. })
+            | (PendingKind::WorkPhaseEndSow { .. }, PendingResolution::WorkPhaseEndSow { .. })
+            | (
+                PendingKind::WorkPhaseEndRenovate { .. },
+                PendingResolution::WorkPhaseEndRenovate { .. },
+            ) => {
+                // The end-of-work-phase action offers execute through the
+                // engine's shared offer executor (printed costs, legality
+                // and the B140 farmyard-placement ledger all live there).
+                self.execute_work_phase_end_offer(pending, resolution)
+            }
             (PendingKind::ChooseGain { .. }, PendingResolution::ChooseGain { chosen }) => {
                 let player = &mut self.public.players[pending.player];
                 let next = player

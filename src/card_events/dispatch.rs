@@ -340,14 +340,21 @@ pub fn dispatch_work_phase_start_with_accumulations(
     Ok(Transition::Completed)
 }
 
-// Dispatch the end-of-work-phase trigger (`EventKind::WorkPhaseEnd`) for
-// EVERY player once the round's worker quota is filled (the engine calls
-// this from `Game::next_worker_or_round`, BEFORE the harvest starts — the
-// printed trigger is the end of the work phase, which precedes the
-// harvest). Each player's own played cards are scanned for
-// `AfterWorkPhaseGainIfResourceGreaterThan` (B117) and
-// `EndOfWorkPhaseGainIfSpacesOccupied` (B160). Unconditional gains only:
-// this dispatcher cannot represent a pause and never creates one.
+/// The board facts the end-of-work-phase chapter (t_7b45f356) reads.
+/// Everything is captured at the moment the work phase ends — workers are
+/// still standing on the action spaces (`public.used` /
+/// `space_occupants` / `space_used_by` are cleared only at the next
+/// `start_round`), so the 「人物が置かれた状態で判定」 conditions hold.
+pub struct WorkPhaseEndFacts<'a> {
+    /// Owner-wise space use this round (`PublicState::space_used_by`).
+    pub space_used_by: &'a BTreeMap<Space, std::collections::BTreeSet<usize>>,
+    /// Per-round farmyard placement ledger (`PublicState::farmyard_placements`).
+    pub farmyard_placements: &'a BTreeMap<usize, u32>,
+    /// Accumulation board state (`PublicState::accumulations`): entries hold
+    /// the goods still standing on accumulation spaces (a missing entry or a
+    /// zero counts as "nothing left standing").
+    pub accumulations: &'a BTreeMap<Space, u32>,
+}
 #[allow(clippy::too_many_arguments)]
 pub fn dispatch_work_phase_end(
     card_set: &CardSet,
@@ -357,11 +364,14 @@ pub fn dispatch_work_phase_end(
     delayed_well: &mut BTreeMap<u8, Vec<usize>>,
     round: u8,
     used_spaces: &std::collections::BTreeSet<Space>,
+    facts: &WorkPhaseEndFacts<'_>,
     event_budget: &mut u32,
     card_uses: &mut BTreeMap<String, u32>,
     card_uses_game: &mut BTreeMap<String, u32>,
     card_use_limits: &BTreeMap<String, u32>,
     pending: &mut Option<PendingDecision>,
+    start_at: usize,
+    skip_first_scan: bool,
 ) -> Result<Transition, String> {
     let mut card_accumulations = BTreeMap::new();
     dispatch_work_phase_end_with_accumulations(
@@ -373,11 +383,14 @@ pub fn dispatch_work_phase_end(
         delayed_well,
         round,
         used_spaces,
+        facts,
         event_budget,
         card_uses,
         card_uses_game,
         card_use_limits,
         pending,
+        start_at,
+        skip_first_scan,
     )
 }
 
@@ -391,11 +404,14 @@ pub fn dispatch_work_phase_end_with_accumulations(
     delayed_well: &mut BTreeMap<u8, Vec<usize>>,
     round: u8,
     used_spaces: &std::collections::BTreeSet<Space>,
+    facts: &WorkPhaseEndFacts<'_>,
     event_budget: &mut u32,
     card_uses: &mut BTreeMap<String, u32>,
     card_uses_game: &mut BTreeMap<String, u32>,
     card_use_limits: &BTreeMap<String, u32>,
     pending: &mut Option<PendingDecision>,
+    start_at: usize,
+    skip_first_scan: bool,
 ) -> Result<Transition, String> {
     let all_players = players.to_vec();
     let trigger = PhaseTriggerData {
@@ -416,43 +432,377 @@ pub fn dispatch_work_phase_end_with_accumulations(
     // `all_players` snapshot below), so an indexed loop is the only shape the
     // borrow checker accepts here.
     #[allow(clippy::needless_range_loop)]
-    for player in 0..players.len() {
-        let mut ctx = DispatchContext {
+    for player in start_at..players.len() {
+        // 1) The generic WorkPhaseEnd phase scan (B117 情報屋 / B160 飲み屋の
+        //    亭主 and any future generic-scan effect). Skipped when the resume
+        //    re-enters the very player whose chapter pause interrupted the
+        //    queue: their scan already ran to completion BEFORE the pause,
+        //    and re-running it would double the gains.
+        if !(skip_first_scan && player == start_at) {
+            let mut ctx = DispatchContext {
+                card_set,
+                player: &mut players[player],
+                card_accumulations,
+                cards,
+                improvement_market,
+                delayed_well,
+                round,
+                used_spaces,
+                accumulations: None,
+                well_food_schedule: None,
+                start_player: player,
+                animal_accumulations: None,
+                event_budget,
+                card_uses,
+                card_uses_game,
+                card_use_limits,
+                pending,
+                actor: player,
+                card_owner: player,
+                beneficiary: player,
+                pause_permitted: false,
+                previous_accumulations: None,
+                previous_animal_accumulations: None,
+                worker_ordinal: 0,
+            };
+            resolve_phase(
+                &mut ctx,
+                player,
+                TriggerPhase::After,
+                &trigger,
+                &all_players,
+                false, // the work-phase-end chain is not the post-work chain
+            )?;
+        }
+        // 2) The dedicated chapter pass for this player: the ten t_7b45f356
+        //    effects, judged from the frozen board facts. A qualifying offer
+        //    pauses the queue (seat order); the resume continues at this
+        //    player and works through the rest.
+        if let Some(decision) = resolve_work_phase_end_chapter(
             card_set,
-            player: &mut players[player],
-            card_accumulations,
-            cards,
-            improvement_market,
-            delayed_well,
+            players,
+            player,
             round,
             used_spaces,
-            accumulations: None,
-            well_food_schedule: None,
-            start_player: player,
-            animal_accumulations: None,
-            event_budget,
+            facts,
             card_uses,
-            card_uses_game,
-            card_use_limits,
             pending,
-            actor: player,
-            card_owner: player,
-            beneficiary: player,
-            pause_permitted: false,
-            previous_accumulations: None,
-            previous_animal_accumulations: None,
-            worker_ordinal: 0,
-        };
-        resolve_phase(
-            &mut ctx,
-            player,
-            TriggerPhase::After,
-            &trigger,
-            &all_players,
-            false, // the work-phase-end chain is not the post-work chain
-        )?;
+        )? {
+            return Ok(Transition::Paused(Box::new(decision)));
+        }
     }
     Ok(Transition::Completed)
+}
+
+pub(crate) fn work_phase_end_ledger_key(card_id: &str, owner: usize) -> String {
+    format!("{card_id}:{owner}:{:?}", EventKind::WorkPhaseEnd)
+}
+
+/// The dedicated end-of-work-phase chapter pass for ONE player: judge the
+/// ten t_7b45f356 effects from the frozen board facts, apply the five
+/// automatic gains, and return the FIRST qualifying optional action offer
+/// (D130/E020/E023/E026/E087) as a pending decision. Cards already consumed
+/// this round (ledger `>= 1`) are skipped, so a resumed queue never repeats
+/// a card and the automatic gains never double-fire.
+#[allow(clippy::too_many_arguments)]
+fn resolve_work_phase_end_chapter(
+    card_set: &CardSet,
+    players: &mut [Player],
+    player: usize,
+    round: u8,
+    used_spaces: &std::collections::BTreeSet<Space>,
+    facts: &WorkPhaseEndFacts<'_>,
+    card_uses: &mut BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
+) -> Result<Option<PendingDecision>, String> {
+    let card_ids: Vec<String> = players[player].played_cards.clone();
+    for card_id in &card_ids {
+        let Some(definition) = card_set.definition(card_id) else {
+            continue;
+        };
+        for effect in definition.effects.iter() {
+            let key = work_phase_end_ledger_key(card_id, player);
+            if card_uses.get(&key).copied().unwrap_or(0) >= 1 {
+                continue;
+            }
+            match effect {
+                // ---- automatic gains (optional=false, decision_owner=none)
+                CardEffect::WorkPhaseEndGainIfFarmyardPlacements { min, good, amount } => {
+                    let placed = facts.farmyard_placements.get(&player).copied().unwrap_or(0);
+                    if placed >= *min {
+                        let p = &mut players[player];
+                        let next = p
+                            .supply
+                            .get(*good)
+                            .checked_add(*amount)
+                            .ok_or("resource overflow")?;
+                        p.supply.set(*good, next);
+                        card_uses.insert(key, 1);
+                    }
+                }
+                CardEffect::WorkPhaseEndGainIfSpacesUsedByOwner {
+                    spaces,
+                    good,
+                    amount,
+                } => {
+                    if spaces.iter().all(|space| {
+                        facts
+                            .space_used_by
+                            .get(space)
+                            .is_some_and(|owners| owners.contains(&player))
+                    }) {
+                        let p = &mut players[player];
+                        let next = p
+                            .supply
+                            .get(*good)
+                            .checked_add(*amount)
+                            .ok_or("resource overflow")?;
+                        p.supply.set(*good, next);
+                        card_uses.insert(key, 1);
+                    }
+                }
+                CardEffect::WorkPhaseEndGainIfOwnerOccupiesExactlyOneOf {
+                    first,
+                    second,
+                    good,
+                    amount,
+                } => {
+                    let owner_used = |space: &Space| {
+                        facts
+                            .space_used_by
+                            .get(space)
+                            .is_some_and(|owners| owners.contains(&player))
+                    };
+                    // あなたが占有していて、もう片方が未占有: the owner's own
+                    // use (owner scope, shared entries included) on exactly
+                    // one side while the OTHER space stands unoccupied for
+                    // everyone (a second occupant makes the space 占有済み).
+                    let exactly_one = (owner_used(first) && !used_spaces.contains(second))
+                        || (owner_used(second) && !used_spaces.contains(first));
+                    if exactly_one {
+                        let p = &mut players[player];
+                        let next = p
+                            .supply
+                            .get(*good)
+                            .checked_add(*amount)
+                            .ok_or("resource overflow")?;
+                        p.supply.set(*good, next);
+                        card_uses.insert(key, 1);
+                    }
+                }
+                CardEffect::WorkPhaseEndGainIfClayAccumulationsEmpty { round_min, gains } => {
+                    if round >= *round_min
+                        && facts
+                            .accumulations
+                            .iter()
+                            .filter(|(space, _)| matches!(space, Space::ClayPit | Space::Hollow))
+                            .all(|(_, count)| *count == 0)
+                    {
+                        for &(good, amount) in gains {
+                            let p = &mut players[player];
+                            let next = p
+                                .supply
+                                .get(good)
+                                .checked_add(amount)
+                                .ok_or("resource overflow")?;
+                            p.supply.set(good, next);
+                        }
+                        card_uses.insert(key, 1);
+                    }
+                }
+                CardEffect::WorkPhaseEndGainPerStoneAccumulationSpace {
+                    spaces,
+                    good,
+                    amount,
+                } => {
+                    let holding = spaces
+                        .iter()
+                        .filter(|space| facts.accumulations.get(*space).copied().unwrap_or(0) > 0)
+                        .count();
+                    if holding > 0 {
+                        let total = holding as u32 * (*amount);
+                        let p = &mut players[player];
+                        let next = p
+                            .supply
+                            .get(*good)
+                            .checked_add(total)
+                            .ok_or("resource overflow")?;
+                        p.supply.set(*good, next);
+                        card_uses.insert(key, 1);
+                    }
+                }
+                // ---- optional actions (optional=true, decision_owner=owner)
+                CardEffect::WorkPhaseEndOfferBuildRooms => {
+                    // 「集会所」を使用しなかった: owner scope on the round's
+                    // use record. Printed costs still apply per room.
+                    let used_meeting_place = facts
+                        .space_used_by
+                        .get(&Space::MeetingPlace)
+                        .is_some_and(|owners| owners.contains(&player));
+                    if used_meeting_place {
+                        continue;
+                    }
+                    let cells: Vec<usize> = crate::engine::available_room_cells(&players[player]);
+                    if cells.is_empty() {
+                        continue;
+                    }
+                    let decision = PendingDecision::new(
+                        0, // stamped by the engine when it actually pauses
+                        player,
+                        PendingKind::WorkPhaseEndBuildRooms {
+                            source_card: card_id.clone(),
+                            cells,
+                        },
+                        card_id.clone(),
+                        serde_json::json!({
+                            "work_phase_end_player": player,
+                            "work_phase_end_chapter": true,
+                            "card": card_id,
+                        }),
+                    );
+                    *pending = Some(decision.clone());
+                    return Ok(Some(decision));
+                }
+                CardEffect::WorkPhaseEndOfferPlow { spaces } => {
+                    let owner_used = |space: &Space| {
+                        facts
+                            .space_used_by
+                            .get(space)
+                            .is_some_and(|owners| owners.contains(&player))
+                    };
+                    if !spaces.iter().all(owner_used) {
+                        continue;
+                    }
+                    let cells: Vec<usize> = crate::engine::plowable_cells(&players[player]);
+                    if cells.is_empty() {
+                        continue;
+                    }
+                    let decision = PendingDecision::new(
+                        0,
+                        player,
+                        PendingKind::WorkPhaseEndPlow {
+                            source_card: card_id.clone(),
+                            cells,
+                        },
+                        card_id.clone(),
+                        serde_json::json!({
+                            "work_phase_end_player": player,
+                            "work_phase_end_chapter": true,
+                            "card": card_id,
+                        }),
+                    );
+                    *pending = Some(decision.clone());
+                    return Ok(Some(decision));
+                }
+                CardEffect::WorkPhaseEndOfferSow {
+                    max_plantings,
+                    allow_bake,
+                    round_min,
+                    round_max,
+                    allowed_rounds,
+                } => {
+                    // Round gate check: E023=sow every round, E026=only rounds 7 and 9.
+                    if let Some(allowed) = allowed_rounds {
+                        if !allowed.contains(&round) {
+                            continue;
+                        }
+                    } else if let Some(min) = round_min {
+                        if round < *min {
+                            continue;
+                        }
+                    } else if let Some(max) = round_max {
+                        if round > *max {
+                            continue;
+                        }
+                    }
+                    // Needs an empty plowed field and a crop to plant; E023
+                    // (max_plantings 1, no bake) offers exactly one crop.
+                    let cells: Vec<usize> = crate::engine::sowable_cells(&players[player]);
+                    if cells.is_empty()
+                        || (players[player].supply.grain == 0
+                            && players[player].supply.vegetable == 0)
+                    {
+                        continue;
+                    }
+                    let decision = PendingDecision::new(
+                        0,
+                        player,
+                        PendingKind::WorkPhaseEndSow {
+                            source_card: card_id.clone(),
+                            max_plantings: *max_plantings,
+                            allow_bake: *allow_bake,
+                            cells,
+                        },
+                        card_id.clone(),
+                        serde_json::json!({
+                            "work_phase_end_player": player,
+                            "work_phase_end_chapter": true,
+                            "card": card_id,
+                        }),
+                    );
+                    *pending = Some(decision.clone());
+                    return Ok(Some(decision));
+                }
+                CardEffect::WorkPhaseEndOfferRenovate {
+                    round_min,
+                    round_max,
+                    allowed_rounds,
+                } => {
+                    if let Some(allowed) = allowed_rounds {
+                        if !allowed.contains(&round) {
+                            continue;
+                        }
+                    } else if round < *round_min || round > *round_max {
+                        continue;
+                    }
+                    let Some((_, material, extra_discount)) =
+                        crate::engine::renovation_target(&players[player])
+                    else {
+                        continue;
+                    };
+                    let p = &players[player];
+                    // The offer payload carries the FULL due (the rooms-based
+                    // material units after the existing engine discounts:
+                    // stone_cost_discount and C013's extra_discount). E087's
+                    // printed discount is the owner's own choice of ONE
+                    // material, applied at resolution
+                    // (`execute_work_phase_end_offer`), so it can never be
+                    // pre-baked here — otherwise the displayed price would
+                    // contradict what a non-target choice actually pays
+                    // (refine Round 2 P2, engine_invariants).
+                    let mut material_cost = (p.rooms() as u32).saturating_sub(
+                        if material == crate::model::Good::Stone {
+                            p.stone_cost_discount
+                        } else {
+                            0
+                        },
+                    );
+                    material_cost = material_cost.saturating_sub(extra_discount);
+                    let reed_cost = crate::engine::renovation_reed_cost(p);
+                    let decision = PendingDecision::new(
+                        0,
+                        player,
+                        PendingKind::WorkPhaseEndRenovate {
+                            source_card: card_id.clone(),
+                            target_material: material,
+                            material_cost,
+                            reed_cost,
+                        },
+                        card_id.clone(),
+                        serde_json::json!({
+                            "work_phase_end_player": player,
+                            "work_phase_end_chapter": true,
+                            "card": card_id,
+                        }),
+                    );
+                    *pending = Some(decision.clone());
+                    return Ok(Some(decision));
+                }
+                _ => {}
+            }
+        }
+    }
+    Ok(None)
 }
 
 // --- Public Dispatcher Entry Points ---

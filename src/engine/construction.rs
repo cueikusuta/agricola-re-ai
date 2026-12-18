@@ -997,6 +997,51 @@ pub(super) fn renovate(p: &mut Player) -> Result<()> {
     renovate_with_cost(p, crate::cards::RenovateCost::Normal, None)
 }
 
+/// The cells where one room may be built right now (empty tile, no stable,
+/// touching an existing room). Shared with the end-of-work-phase offer
+/// chapter (D130 日曜大工), which lists the legal room cells in its pending
+/// decision.
+pub(crate) fn available_room_cells(p: &Player) -> Vec<usize> {
+    (0..FARM_CELLS)
+        .filter(|&i| room_build_site_available(p, i))
+        .collect()
+}
+
+/// The cells where one field tile may be plowed right now (Farmland
+/// adjacency rule, C017's detached-field exception does not apply at the
+/// work-phase end: the printed plow is the ordinary field action). Shared
+/// with the E020 鉄のくわ offer.
+pub(crate) fn plowable_cells(p: &Player) -> Vec<usize> {
+    (0..FARM_CELLS)
+        .filter(|&i| {
+            matches!(p.farm[i].tile, Tile::Empty)
+                && !p.farm[i].stable
+                && !crate::cards::future_site_locked(p, i)
+                && (p.fields() == 0
+                    || neighbors(i)
+                        .iter()
+                        .any(|&j| matches!(p.farm[j].tile, Tile::Field { .. })))
+        })
+        .collect()
+}
+
+/// The cells where one crop may be planted right now: a plowed field
+/// (`Tile::Field`) with nothing in it. Shared with the E023 養蜂場 / E026
+/// 日時計 sow offers.
+pub(crate) fn sowable_cells(p: &Player) -> Vec<usize> {
+    (0..FARM_CELLS)
+        .filter(|&i| {
+            matches!(
+                p.farm[i].tile,
+                Tile::Field {
+                    crop: None,
+                    remaining: 0
+                }
+            )
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod a014_bundle_tests {
     use super::*;

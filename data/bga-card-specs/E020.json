@@ -44,7 +44,7 @@
   },
   "effects": [
     {
-      "trigger": "after_work_phase",
+      "trigger": "work_phase_end",
       "conditions": [
         {
           "predicate": "worker_on_space",
@@ -84,7 +84,11 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "E020-normal",
-      "E020-partial"
+      "E020-partial",
+      "E020-other-player-workers-not-counted",
+      "E020-no-plow-site-not-offered",
+      "E020-decline-state-unchanged",
+      "E020-multi-player-seat-order"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",

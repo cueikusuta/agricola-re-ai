@@ -1210,6 +1210,22 @@ pub(super) fn effect_condition_holds(
                 && crate::bonus_scoring_ops::card_play_round(player, card_id)
                     .is_some_and(|played_round| played_round.checked_add(1) == Some(round))
         }
+        // End-of-work-phase trigger chapter (t_7b45f356, 10 cards): the ten
+        // effects are judged and executed by the DEDICATED chapter pass inside
+        // `dispatch_work_phase_end` (seat order, owner-scope `space_used_by` /
+        // per-round farmyard ledger / accumulation board state, plus the offer
+        // queue), which only exists on that dispatch path. Keeping the generic
+        // scan dormant prevents double gains if the scan ever ran without the
+        // chapter facts.
+        CardEffect::WorkPhaseEndGainIfFarmyardPlacements { .. }
+        | CardEffect::WorkPhaseEndGainIfSpacesUsedByOwner { .. }
+        | CardEffect::WorkPhaseEndGainIfOwnerOccupiesExactlyOneOf { .. }
+        | CardEffect::WorkPhaseEndGainIfClayAccumulationsEmpty { .. }
+        | CardEffect::WorkPhaseEndGainPerStoneAccumulationSpace { .. }
+        | CardEffect::WorkPhaseEndOfferBuildRooms
+        | CardEffect::WorkPhaseEndOfferPlow { .. }
+        | CardEffect::WorkPhaseEndOfferSow { .. }
+        | CardEffect::WorkPhaseEndOfferRenovate { .. } => false,
         #[cfg(test)]
         CardEffect::PendingProbe { .. } => true,
     }

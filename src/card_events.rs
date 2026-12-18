@@ -30,6 +30,7 @@ use counters::*;
 #[cfg(test)]
 mod counter_card_tests;
 mod dispatch;
+pub(crate) use dispatch::work_phase_end_ledger_key;
 pub use dispatch::{
     building_resources_converted_to_food_by_card,
     building_resources_converted_to_food_by_improvement, dispatch_after_bake_bread,
@@ -46,7 +47,7 @@ pub use dispatch::{
     dispatch_round_end, dispatch_round_end_with_accumulations, dispatch_start_round,
     dispatch_start_round_with_accumulations, dispatch_work_phase_end,
     dispatch_work_phase_end_with_accumulations, dispatch_work_phase_start_with_accumulations,
-    trigger_wares_salesman_for_building_resources,
+    trigger_wares_salesman_for_building_resources, WorkPhaseEndFacts,
 };
 pub(crate) use dispatch::{dispatch_other_player_renovation, dispatch_room_build_rewards};
 
@@ -495,6 +496,20 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterOccupationPlayOptionalPayForFoodPerOccupation { .. } => {
             TriggerPhase::After
         }
+        // End-of-work-phase trigger chapter (t_7b45f356, 10 cards) — After
+        // phase of the dedicated `EventKind::WorkPhaseEnd` site. The ten
+        // chapter effects are resolved by the dedicated chapter pass inside
+        // `dispatch_work_phase_end` (seat order + the offer queue), so the
+        // generic scan stays dormant for them.
+        CardEffect::WorkPhaseEndGainIfFarmyardPlacements { .. }
+        | CardEffect::WorkPhaseEndGainIfSpacesUsedByOwner { .. }
+        | CardEffect::WorkPhaseEndGainIfOwnerOccupiesExactlyOneOf { .. }
+        | CardEffect::WorkPhaseEndGainIfClayAccumulationsEmpty { .. }
+        | CardEffect::WorkPhaseEndGainPerStoneAccumulationSpace { .. }
+        | CardEffect::WorkPhaseEndOfferBuildRooms
+        | CardEffect::WorkPhaseEndOfferPlow { .. }
+        | CardEffect::WorkPhaseEndOfferSow { .. }
+        | CardEffect::WorkPhaseEndOfferRenovate { .. } => TriggerPhase::After,
         // E138: the choice is queued by the engine's post-work AfterCardPlay
         // scan (the play executor cannot pause, Issue #268); the phase only
         // documents that it fires on the play turn itself.
