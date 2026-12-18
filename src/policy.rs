@@ -643,6 +643,8 @@ impl DetailPolicy for SimpleDetails {
                 }
             }
             Space::Fencing => {
+                let payer = crate::engine::fencing_payer(&obs.card_definitions, p)?;
+                let p = payer.as_ref();
                 if let Some(group) = small_pasture(p) {
                     Detail::Fence {
                         pastures: vec![group],
@@ -1355,6 +1357,7 @@ fn card_priority(
                                     let cost = card_good_value(*give) * i64::from(*give_amount);
                                     (gain - cost) * horizon / 4
                                 }
+                                CardEffect::StockProtectorFencing { wood } => card_good_value(Good::Wood) * i64::from(*wood) * horizon / 4,
                                 CardEffect::AfterOtherPlayerFifthPersonGain { good, amount } => card_good_value(*good) * i64::from(*amount),
                                 CardEffect::AfterRoomBuildPerRoomFoodPoints { .. } => 0,
                                 CardEffect::AfterAnyWoodRoomBuildGain { good, amount } | CardEffect::AfterOtherPlayerRenovationGain { good, amount } => card_good_value(*good) * i64::from(*amount) * horizon / 3,
@@ -1559,7 +1562,27 @@ fn card_priority(
                                                                                                 // the heuristic cannot count sow actions, so value
                                                                                                 // one gain per remaining round at a conditional
                                                                                                 // half-weight like the sibling conditional arms.
-                                                                                                CardEffect::AfterSowGainPerStable { good, amount, .. } => {
+                                                                                                CardEffect::AfterSowGainIfVegetableSown { gains } => {
+                                    gains
+                                        .iter()
+                                        .map(|(good, amount)| {
+                                            card_good_value(*good) * i64::from(*amount)
+                                        })
+                                        .sum::<i64>()
+                                        * horizon
+                                        / 2
+                                }
+                                CardEffect::AfterSowGainWithRoundAlternative {
+                                    primary_good,
+                                    primary_amount,
+                                    ..
+                                } => {
+                                    card_good_value(*primary_good)
+                                        * i64::from(*primary_amount)
+                                        * horizon
+                                        / 2
+                                }
+                                CardEffect::AfterSowGainPerStable { good, amount, .. } => {
                                                                                                     card_good_value(*good) * i64::from(*amount) * horizon / 2
                                                                                                 }
                                                                                                 // E079: one stone per sow action at a conditional half-weight;
