@@ -12,12 +12,12 @@ pub(crate) fn placement_slot(round: u8, workers_already_placed: u8) -> u64 {
 /// One deterministic private draw per worker slot. The slot is the original
 /// round and placement ordinal, not a continuation or policy call.
 /// Sorting only gives a canonical ordering: the selected index is random.
-pub(crate) fn draw_occupation<'a>(
+pub(crate) fn draw_occupation(
     rules_seed: u64,
     placement_slot: u64,
     actor: usize,
-    mut occupations: Vec<&'a str>,
-) -> Option<&'a str> {
+    mut occupations: Vec<&str>,
+) -> Option<&str> {
     if occupations.is_empty() {
         return None;
     }

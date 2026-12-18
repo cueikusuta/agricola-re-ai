@@ -109,6 +109,15 @@ fn e101_blocks_moonshine_occupation_even_with_food_available() {
             .give_hand_card(0, "A085")
             .give_hand_card(0, "B003")
             .set_good(0, Good::Food, 5);
+        // Test E101 against the same single-card draw, not a particular random seed.
+        let hand = std::mem::take(&mut s.game.cards.hands[0]);
+        for card in hand {
+            if matches!(card.as_str(), "A085" | "B003") {
+                s.game.cards.hands[0].push(card);
+            } else {
+                s.game.cards.undealt.push(card);
+            }
+        }
         s.play_minor("B003").unwrap();
         assert_eq!(s.good(0, Good::Food), if forbidden { 5 } else { 3 });
         assert_eq!(
