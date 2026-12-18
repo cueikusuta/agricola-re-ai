@@ -1793,15 +1793,20 @@ impl Session {
         // rather than copying a possibly stale stamp from the imported log.
         let game: Value =
             serde_json::from_str(&self.game.save_json()?).map_err(|error| error.to_string())?;
+        let mut session = serde_json::Map::new();
+        session.insert("mcts".into(), json!(self.mcts));
+        session.insert("budget".into(), json!(self.budget));
+        if self.clock.mode != crate::game_clock::ClockMode::Unlimited {
+            session.insert(
+                "clock".into(),
+                serde_json::to_value(&self.clock)
+                    .map_err(|e| format!("clock serialize failed: {e}"))?,
+            );
+        }
         Ok(json!({
             "format": SAVE_FORMAT,
             "schema_version": SAVE_SCHEMA_VERSION,
-            "session": {
-                "mcts": self.mcts,
-                "budget": self.budget,
-                "clock": serde_json::to_value(&self.clock)
-                    .map_err(|e| format!("clock serialize failed: {e}"))?,
-            },
+            "session": Value::Object(session),
             "game": game,
         }))
     }
