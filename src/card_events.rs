@@ -498,6 +498,7 @@ CardEffect::Anytime(_) => TriggerPhase::After,
         // scan (the play executor cannot pause, Issue #268); the phase only
         // documents that it fires on the play turn itself.
         CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => TriggerPhase::Before,
+        CardEffect::BeforeHarvestDiscardFieldGrainForBoars { .. } => TriggerPhase::Before,
     }
 }
 
