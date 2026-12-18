@@ -331,7 +331,7 @@ CARDS = {
             "post": "left_neighbor_hand",
             "effects": [effect("on_play", [gain("grain", 1), gain("vegetable", 1)])],
             "notes": "Gain 1 grain and 1 vegetable; pass left.",
-            "implementation_status": "in_progress",
+            "implementation_status": "tested",
             "tests": [
                 case("A008-normal", {"grain": 0, "vegetable": 0}, {"play": "A008"},
                      {"grain_delta": 1, "vegetable_delta": 1}),

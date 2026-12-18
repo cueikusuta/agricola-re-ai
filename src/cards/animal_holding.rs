@@ -431,6 +431,7 @@ mod animal_holding_card_tests {
                 destination: crate::breeding::BirthDestination::Discard,
             }],
             before_birth: None,
+            e090_plows: 0,
         };
         plan.apply(&mut player).unwrap();
         assert_eq!(player.animal_count(Animal::Sheep), 1);
