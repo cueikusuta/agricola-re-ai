@@ -242,7 +242,8 @@
   1. カード 30 / 120 / 280 枚のシナリオを `perf_baseline` に追加し、`observation` / `sample_game` / `clone` のスケーリングを測る
   2. `mcts_profile --hotpath` のコンポーネント計測に、`sample_game` 内部の内訳（定義 clone / 手札分配 / `search_from_parts` / 検証）を一時的に足して切り分ける
   3. dispatch 1 回あたりの `definition()` 呼び出し回数を計測する
-- **実装に進む条件**: `sample_game` または `observation` のカード由来コストが探索 1 手の **10% 以上**を占め、かつ原因がカード定義の共有で解消できると確認できた場合。`Observation` を `Arc<CardSet>` 化しても JSON 形（`card_definitions` 配列）は custom serde で維持できるため、実装自体は可能。
+- **実測結果（2026-12-18、#2119 / PR-5、`docs/perf/card-scaling-2026-12-18.md`）**: 定義数 59 / 60 / 120 / 280 の初期局面で、`sample_game` は 21.7 / 21.2 / 52.7 / **161.9 µs**、`observation` は 5.8 / 5.6 / 12.3 / **32.7 µs**、`definition()` 単発は 0.056 / 0.057 / 0.104 / **0.230 µs**。カード由来コストは固定費ではなく **定義数におおむね比例**して伸びる（`definition()` の伸び 4.1 倍 ≈ 定義数比 4.7 倍）。一方 `clone` は 59 枚でも後半局面で 47.4 µs と、局面の複雑さの寄与が支配的である。
+- **実装に進む条件**: `sample_game` または `observation` のカード由来コストが探索 1 手の **10% 以上**を占め、かつ原因がカード定義の共有で解消できると確認できた場合（実測はこれを「満たす見込み」にしたが、探索 1 手の内訳と呼び出し回数は未計測）。`Observation` を `Arc<CardSet>` 化しても JSON 形（`card_definitions` 配列）は custom serde で維持できるため、実装自体は可能。
 
 ### C6. テストバイナリ統合（保留）
 
@@ -378,7 +379,7 @@ C5 は「測定」としては 4.15（既存ハーネスを使うだけ・コー
 ### PR-5: カードあり固定費の測定（C5）
 
 - **追加**: カード 30 / 120 / 280 枚の `perf_baseline` シナリオと、`mcts_profile --hotpath`（`sample_game` / `observation` / `clone` / `apply` と割当数を既に計測する）によるカード数スケーリングの測定。加えて dispatch 1 回あたりの `definition()` 呼び出し回数を計測する。
-- **成果物**: `docs/perf/` に新ベースライン、`docs/audit/` に内訳レポート。
+- **成果物**: `src/bin/perf_baseline.rs` の `cards_scale_*` シナリオ、`tests/card_scaling_cardset.rs`、`docs/perf/card-scaling-2026-12-18.md`（59 / 60 / 120 / 280 の実測表と結論）。
 - **判断**:
   - `sample_game` / `observation` のカード由来コストが探索 1 手の 10% 以上 → PR-6 へ
   - `definition()` の集計コストが `apply` の 10% 以上 → 索引化を PR-6 へ
