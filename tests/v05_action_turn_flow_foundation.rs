@@ -367,6 +367,7 @@ fn v05_place_person_from_supply_all_placed() {
     let mut game = four_player_game();
     game.public.work_quota[0] = 5; // Family of 5
     game.public.workers_placed[0] = 5; // All workers placed
+
     // Manually set family to 5 (max)
     game.public.players[0].family = 5;
 
