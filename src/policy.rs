@@ -901,6 +901,7 @@ fn card_priority(
                                 | CardEffect::OnPlayGainPerMatchingImprovement { .. }
                                 | CardEffect::OnPlayScheduleNonWoodHouse { .. }
                                 | CardEffect::Prerequisite { .. }
+                                | CardEffect::PlayCost { .. }
                                 | CardEffect::AdditionalPlayCostInRounds { .. } | CardEffect::PlayCostPerFamilyMember { .. }
                                 | CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
                                 | CardEffect::AfterImprovementGainAnimalIfMajor { .. }
@@ -1158,6 +1159,7 @@ fn card_priority(
                 | CardEffect::OnPlayUnstartedStageBonus => {
                     (i64::from(after.bonus_points) - i64::from(player.bonus_points)) * 6
                 }
+                CardEffect::OnPlayPayAnimal { .. } => 0,
                 CardEffect::OnPlayGainPerCompletedRoundDiv { amount, .. } => {
                     i64::from(*amount) * 8
                 }

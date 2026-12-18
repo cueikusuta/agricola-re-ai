@@ -1143,6 +1143,20 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B129 隣り合わせた人 (Seatmate): occupation, 0 points.
+        // Ignore occupation on round 13 space if occupied by neighbors only.
+        // Spec: data/bga-card-specs/B129.json.
+        CardDefinition {
+            use_limit: None,
+            id: "B129".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::Passive {
+                rule: crate::cards::PassiveRule::IgnoreOccupationNeighborRound13,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // B001 裕福な生活 (Upscale Lifestyle): cost 3 wood; gain 5 clay + optional paid renovation; pass left.
         CardDefinition {
             use_limit: None,

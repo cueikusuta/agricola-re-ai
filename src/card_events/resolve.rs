@@ -115,6 +115,7 @@ pub(super) fn resolve_effect(
         CardEffect::Prerequisite { rule } => {
             handle_prerequisite(ctx, player, card_id, rule, trigger_data)?
         }
+        CardEffect::PlayCost { .. } => EffectResult::Resolved,
         CardEffect::OnPlayGain { good, amount } => handle_on_play_gain(ctx, player, good, *amount)?,
         CardEffect::OnPlayGainChoice { options } => {
             if let Some((good, amount)) = options.first() {
@@ -179,6 +180,12 @@ pub(super) fn resolve_effect(
         }
         CardEffect::OnPlayUnstartedStageBonus => {
             crate::cards::award_unstarted_stage_bonus(ctx.player, round_now)?;
+            EffectResult::Resolved
+        }
+        CardEffect::OnPlayPayAnimal { animal, amount } => {
+            crate::field_sow_occ_ops::remove_animals_from_any_location(
+                ctx.player, *animal, *amount,
+            )?;
             EffectResult::Resolved
         }
         CardEffect::OnPlayGainPerImprovementPlayed { good, amount } => {

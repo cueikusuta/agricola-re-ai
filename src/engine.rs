@@ -214,6 +214,13 @@ pub enum Detail {
         occupancy: Option<Vec<PastureOccupancy>>,
     },
     Animals(AnimalPlan),
+    /// Play a minor improvement selecting a specific alternative play-cost
+    /// option index (0-based in `raw_card_cost_options` order for `V08_PLAY_COST`).
+    PlayMinorCostOption {
+        card_id: String,
+        cost_option: usize,
+    },
+
     /// Execute an inner action detail with an explicit player-chosen cost substitution plan.
     WithCostSubstitution {
         detail: Box<Detail>,
@@ -864,22 +871,6 @@ fn payable_major_cost_with_plan(
     payable_major_cost_with_plan_on_space(defs, p, i, via_minor, plan, None)
 }
 
-fn payable_major_cost_with_plan_on_space(
-    defs: &[crate::cards::CardDefinition],
-    p: &Player,
-    i: Improvement,
-    via_minor: bool,
-    plan: Option<&crate::model::CostSubstitutionPlan>,
-    active_space: Option<Space>,
-) -> Result<BTreeMap<Good, u32>> {
-    let costs = major_improvement_cost_on_space(defs, p, i, via_minor, active_space)?;
-    p.resolve_cost_with_substitution_plan(
-        crate::model::CostSubstitutionScope::ImprovementCost,
-        &costs,
-        plan,
-    )
-}
-
 pub(crate) fn major_improvement_cost_on_space(
     defs: &[crate::cards::CardDefinition],
     p: &Player,
@@ -900,6 +891,22 @@ pub(crate) fn major_improvement_cost_on_space(
             crate::field_sow_occ_ops::DiscountTarget::ImprovementCost,
         )
     })
+}
+
+fn payable_major_cost_with_plan_on_space(
+    defs: &[crate::cards::CardDefinition],
+    p: &Player,
+    i: Improvement,
+    via_minor: bool,
+    plan: Option<&crate::model::CostSubstitutionPlan>,
+    active_space: Option<Space>,
+) -> Result<BTreeMap<Good, u32>> {
+    let costs = major_improvement_cost_on_space(defs, p, i, via_minor, active_space)?;
+    p.resolve_cost_with_substitution_plan(
+        crate::model::CostSubstitutionScope::ImprovementCost,
+        &costs,
+        plan,
+    )
 }
 
 pub(crate) fn payable_major_cost(p: &Player, i: Improvement) -> Option<BTreeMap<Good, u32>> {
@@ -2184,6 +2191,17 @@ impl Game {
                 }
             }
         }
+        // Occupation ignore (A028/B158/E021/E150/A114/etc.): add spaces that are
+        // enterable via passive occupation-ignore rules.
+        for s in self.space_pool() {
+            if self.public.used.contains(&s)
+                && !(s.additional_for(players) && group_occupied(&self.public.used, players))
+                && self.occupancy_ignore_allowed(self.public.active_player, s)
+                && !list.contains(&s)
+            {
+                list.push(s);
+            }
+        }
         list.retain(|&s| {
             let occupied = self.public.space_occupants.get(&s).copied().unwrap_or(0);
             let is_accumulating = s.accumulation_for(players).is_some();
@@ -2196,11 +2214,13 @@ impl Game {
             let c129_allows = Some(s) == c129_target;
             // B151 小百姓: any used space except the Meeting Place.
             let little_peasant_allows = little_peasant_open && s != Space::MeetingPlace;
+            let occ_ignore_allows = self.occupancy_ignore_allowed(self.public.active_player, s);
             if (self.public.used.contains(&s)
                 && !bassinet_allows
                 && !sleeping_corner_allows
                 && !c129_allows
-                && !little_peasant_allows)
+                && !little_peasant_allows
+                && !occ_ignore_allows)
                 || s.additional_for(players) && group_occupied(&self.public.used, players)
             {
                 return false;
@@ -2211,13 +2231,10 @@ impl Game {
                     can_build(me)
                         || affordable_room_bundle(me, 0, Some(self.public.round)).is_some()
                 }
-                Space::Fencing => checked_placement_payer(
-                    &self.card_set.definitions,
-                    &self.public.players[self.public.active_player],
-                    &self.public,
-                    Some(s),
-                )
-                .is_some_and(|payer| can_fence(&payer)),
+                Space::Fencing => {
+                    checked_placement_payer(&self.card_set.definitions, me, &self.public, Some(s))
+                        .is_some_and(|payer| can_fence(&payer))
+                }
                 Space::GrainUtilization => {
                     let payer = round_space_payer(s);
                     can_sow(&payer)
@@ -2515,12 +2532,110 @@ impl Game {
         self.public
             .round_placement_history
             .record_placement(player, space);
+        let allow_co_occupancy = self.public.space_occupancy_ledger.is_occupied(space);
+        let _ = self.public.space_occupancy_ledger.place_worker(
+            space,
+            player,
+            crate::worker_placement_ops::WorkerTokenKind::RegularFamily,
+            allow_co_occupancy,
+        );
+    }
+
+    pub(crate) fn occupancy_ignore_allowed(&self, player: usize, space: Space) -> bool {
+        use crate::cards::PassiveRule;
+        let ledger = &self.public.space_occupancy_ledger;
+        let occupants = ledger.occupants_of(space);
+        if occupants.is_empty() {
+            return false;
+        }
+        let others_only = occupants.iter().all(|tok| tok.player != player);
+        if self.player_has_passive(player, PassiveRule::IgnoreOccupationLessons)
+            && matches!(space, Space::Lessons | Space::ExtraLessons)
+            && others_only
+        {
+            return true;
+        }
+        if self.player_has_passive(player, PassiveRule::IgnoreOccupationNeighborRound13)
+            && self.public.revealed.get(12).copied().map(Space::from) == Some(space)
+            && self.config.players >= 3
+            && occupants.iter().all(|tok| {
+                tok.player != player
+                    && (tok.player == (player + 1) % self.config.players
+                        || tok.player == (player + self.config.players - 1) % self.config.players)
+            })
+        {
+            return true;
+        }
+        if self.player_has_passive(player, PassiveRule::IgnoreOccupationUrgentWishFirstPerson)
+            && space == Space::FamilyGrowthNoRoom
+            && occupants.iter().all(|tok| {
+                tok.player != player
+                    && self
+                        .public
+                        .round_placement_history
+                        .player_nth_placement(tok.player, 1)
+                        .is_some_and(|rec| rec.space == space)
+                    && self
+                        .public
+                        .round_placement_history
+                        .player_records(tok.player)
+                        .filter(|rec| rec.space == space)
+                        .count()
+                        == 1
+            })
+        {
+            return true;
+        }
+        if self.player_has_passive(player, PassiveRule::IgnoreOccupationWishForChildren)
+            && crate::worker_placement_ops::e021_can_ignore_occupation(ledger, player, space)
+        {
+            return true;
+        }
+        if self.player_has_passive(
+            player,
+            PassiveRule::IgnoreOccupationDayLaborerNonAccumulatingR1To9,
+        ) && (1..=9).contains(&self.public.round)
+            && space.accumulation_for(self.config.players).is_none()
+            && ledger
+                .occupants_of(Space::DayLaborer)
+                .iter()
+                .any(|tok| tok.player == player)
+            && others_only
+        {
+            return true;
+        }
+        if self.player_has_passive(
+            player,
+            PassiveRule::IgnoreOccupationStoneAndBuildingResource,
+        ) && crate::worker_placement_ops::e150_can_ignore_occupation(ledger, player, space)
+        {
+            return true;
+        }
+        false
     }
 
     fn c129_can_share_urgent_wish(&self, player: usize) -> bool {
         let space = Space::FamilyGrowthNoRoom;
+        // Occupancy must be exactly one person by BOTH occupancy records: the
+        // legacy per-space count map and the shared SpaceOccupancyLedger
+        // (issue #1597's common placement base). Real placements update the
+        // two together in `commit_worker_placement`, so taking the larger
+        // count is a no-op there; it only closes the gap for states where one
+        // record carries a co-occupant the other has not replayed (for
+        // example a second person of the round recorded only in the shared
+        // ledger). Two or more occupants are not a single-occupant share.
+        let occupants = self
+            .public
+            .space_occupants
+            .get(&space)
+            .copied()
+            .unwrap_or(0)
+            .max(
+                u8::try_from(self.public.space_occupancy_ledger.occupants_of(space).len())
+                    .unwrap_or(u8::MAX),
+            );
         (12..=13).contains(&self.public.round)
-            && self.public.space_occupants.get(&space) == Some(&1)
+            && occupants == 1
             && self
                 .public
                 .c129_urgent_wish_first_worker
@@ -2546,6 +2661,9 @@ impl Game {
         // engine-level data and is enforced separately by every caller, so
         // it is not part of this gate.
         if space != Space::MeetingPlace && self.little_peasant_active(player) {
+            return true;
+        }
+        if self.occupancy_ignore_allowed(player, space) {
             return true;
         }
         let me = &self.public.players[player];
@@ -5014,7 +5132,8 @@ impl Game {
                     Detail::PlayMinor { .. }
                     | Detail::PlayMinorChoice { .. }
                     | Detail::PlayMinorWithPlow { .. }
-                    | Detail::PlayMinorWithRoundSpaces { .. } => (
+                    | Detail::PlayMinorWithRoundSpaces { .. }
+                    | Detail::PlayMinorCostOption { .. } => (
                         RoundSpaceGrantedAction::MinorImprovement,
                         Space::MajorImprovement,
                     ),
@@ -5326,6 +5445,25 @@ impl Game {
         extra_food: u32,
         substitution_plan: Option<&crate::model::CostSubstitutionPlan>,
     ) -> Result<()> {
+        self.pay_for_card_play_with_cost_option(
+            player,
+            card_id,
+            kind,
+            extra_food,
+            substitution_plan,
+            None,
+        )
+    }
+
+    fn pay_for_card_play_with_cost_option(
+        &mut self,
+        player: usize,
+        card_id: &str,
+        kind: crate::cards::CardKind,
+        extra_food: u32,
+        substitution_plan: Option<&crate::model::CostSubstitutionPlan>,
+        cost_option: Option<usize>,
+    ) -> Result<()> {
         let context = crate::cards::CardPlayContext::with_worker_spaces(
             self.public.round,
             self.public.used_by_player.get(player),
@@ -5340,6 +5478,7 @@ impl Game {
             context,
             extra_food,
             substitution_plan,
+            cost_option,
         })
     }
 
@@ -5532,7 +5671,13 @@ impl Game {
                 // cards::play to reject plays when no set exists.
                 match detail {
                     Detail::None => {}
-                    Detail::PlayMinor { card_id } if self.card_set.enabled() => {
+                    Detail::PlayMinor { card_id } | Detail::PlayMinorCostOption { card_id, .. }
+                        if self.card_set.enabled() =>
+                    {
+                        let cost_option = match detail {
+                            Detail::PlayMinorCostOption { cost_option, .. } => Some(*cost_option),
+                            _ => None,
+                        };
                         // Fail closed (same rule as the MajorImprovement arm).
                         if let Some(card) = self.card_set.definition(card_id) {
                             let choice_effects = card
@@ -5569,12 +5714,13 @@ impl Game {
                             }
                         }
                         // Validate and pay costs
-                        self.pay_for_card_play(
+                        self.pay_for_card_play_with_cost_option(
                             id,
                             card_id,
                             crate::cards::CardKind::MinorImprovement,
                             0,
                             substitution_plan,
+                            cost_option,
                         )?;
                         // Canonical zone move: hand -> played (2016 Lookout p.6)
                         let mut ctx = CardMoveCtx {
@@ -6231,7 +6377,13 @@ impl Game {
             }
             Space::MajorImprovement => match detail {
                 // Handle card play first (before borrowing p for the rest)
-                Detail::PlayMinor { card_id } if self.card_set.enabled() => {
+                Detail::PlayMinor { card_id } | Detail::PlayMinorCostOption { card_id, .. }
+                    if self.card_set.enabled() =>
+                {
+                    let cost_option = match detail {
+                        Detail::PlayMinorCostOption { cost_option, .. } => Some(*cost_option),
+                        _ => None,
+                    };
                     // Fail closed: choice-requiring OnPlayChoiceGain cards
                     // (C007 刈り鋏) must be played through PlayMinorChoice so
                     // the chosen option is action data, never auto-resolved.
@@ -6270,12 +6422,13 @@ impl Game {
                         }
                     }
                     // Validate and pay costs (use internal fn; cards::play does full legacy for direct callers)
-                    self.pay_for_card_play(
+                    self.pay_for_card_play_with_cost_option(
                         id,
                         card_id,
                         crate::cards::CardKind::MinorImprovement,
                         0,
                         substitution_plan,
+                        cost_option,
                     )?;
                     // Move card from hand to played
                     let mut ctx = CardMoveCtx {
