@@ -6351,13 +6351,19 @@ impl Game {
                         };
                         crate::card_zones::play_from_hand(&mut ctx, pending.player, card_id)
                             .map_err(|e| e.to_string())?;
-                        crate::card_events::dispatch_play(
+                        // Thread the REAL `public.card_accumulations`: the base
+                        // `dispatch_play` builds a throwaway map, so an on-play
+                        // card counter (`OnPlayPlaceOnCard`) would be written to
+                        // a map that is dropped here. Every other card-play path
+                        // in the engine threads the public map (issue #2121).
+                        crate::card_events::dispatch_play_with_accumulations(
                             &self.card_set,
                             pending.player,
                             card_id,
                             0,
                             &mut self.cards,
                             &mut self.public.players,
+                            &mut self.public.card_accumulations,
                             &mut self.public.improvement_market,
                             &mut self.delayed_well,
                             self.public.round,

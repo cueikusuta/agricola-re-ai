@@ -791,10 +791,18 @@ fn a095_granted_action_minor_keeps_card_accumulations() {
     seat0.extend(occupations(0..6));
     seat0.push(COUNTER_MINOR.to_string());
     seat0.extend(minors(0..6));
-    assert_eq!(seat0.len(), 14, "seat 0 deals seven occupations and seven minors");
+    assert_eq!(
+        seat0.len(),
+        14,
+        "seat 0 deals seven occupations and seven minors"
+    );
     let mut seat1 = occupations(6..13);
     seat1.extend(minors(6..13));
-    assert_eq!(seat1.len(), 14, "seat 1 deals seven occupations and seven minors");
+    assert_eq!(
+        seat1.len(),
+        14,
+        "seat 1 deals seven occupations and seven minors"
+    );
 
     let mut game = Game::with_cards_and_hands_with_start_player(
         Config {
@@ -851,8 +859,7 @@ fn a095_granted_action_minor_keeps_card_accumulations() {
         "the chosen minor must move to the played area"
     );
     assert_eq!(
-        game
-            .public
+        game.public
             .card_accumulations
             .get(&0)
             .and_then(|by_card| by_card.get(COUNTER_MINOR))
@@ -860,8 +867,7 @@ fn a095_granted_action_minor_keeps_card_accumulations() {
         Some(&4),
         "the on-play counter must land in the REAL public card_accumulations (#2121)"
     );
-    game.validate()
-        .expect("the resolved game must stay valid");
+    game.validate().expect("the resolved game must stay valid");
 }
 
 #[test]
