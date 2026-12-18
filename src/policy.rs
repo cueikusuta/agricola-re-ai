@@ -2432,7 +2432,9 @@ pub(crate) fn apply_policy_action(
                 source_card,
                 options,
             } if decision.player == actor && source_card == "E122" => {
-                if game.will_harvest_after_work() {
+                if game.will_harvest_after_work()
+                    && !harvest_policy.permits_default_resume_harvest()
+                {
                     return Err(original_error);
                 }
                 let supply = &next.public.players[actor].supply;
