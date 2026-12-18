@@ -1653,6 +1653,39 @@ impl Game {
                                 ));
                             }
                         }
+                        // E138 Livestock Expert: mandatory species choice on the
+                        // play turn when the round bound holds and the owner
+                        // already keeps animals. Queued here (post-work) because
+                        // the play executor cannot pause (Issue #268); the
+                        // specific scan resumes in `resume_post_work`.
+                        if let crate::cards::CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost {
+                            max_round,
+                        } = effect
+                        {
+                            if let Some(mut decision) =
+                                crate::card_events::build_choose_animal_double_decision(
+                                    &self.public.players[player],
+                                    player,
+                                    card_id,
+                                    self.public.round,
+                                    *max_round,
+                                )
+                            {
+                                // `commit_pause_decision` derives the resume
+                                // position from these context fields; without
+                                // them the post-work resume scan would re-queue
+                                // the same choice after resolution.
+                                decision.context = serde_json::json!({
+                                    "card_index": card_index,
+                                    "effect_index": effect_index,
+                                    "phase": "After",
+                                });
+                                return Ok((
+                                    Transition::Paused(Box::new(decision)),
+                                    Some(crate::pending::ChainStep::AfterCardPlay),
+                                ));
+                            }
+                        }
                         if let crate::cards::CardEffect::OnPlayRenovate {
                             cost,
                             optional: true,
