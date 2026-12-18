@@ -1126,6 +1126,7 @@ CARDS = {
         ],
     },
     "A056": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("after_worker_space",
@@ -5474,6 +5475,7 @@ CARDS = {
                    notes="the exchanged wood stays on the accumulation space"),
         ],
         "notes": "When taking wood from an accumulation space, may exchange 1 wood for 1 sheep (wood placed on the accumulation space).",
+        "implementation_status": "tested",
         "tests": [
             case("A164-normal", {"wood": 1}, {"use_space": "forest", "exchange": True},
                  {"wood_delta": 0, "sheep_delta": 1, "space_wood_delta": 1}),

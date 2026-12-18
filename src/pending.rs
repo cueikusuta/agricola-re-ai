@@ -809,6 +809,10 @@ impl PendingKind {
             // The headless policy can decline these known optional payments
             // without choosing a resource or spending anything. Other cards sharing these
             // payload shapes keep their interactive interrupt contract.
+            // A056 かご joins the decline list like B017/B060: it is an
+            // optional wood-accumulation-space exchange, so headless one-shot
+            // `apply` / AI simulations must never stall on it (the interactive
+            // path still offers the owner the choice).
             // B063 味見 (Tasting) is in the two-player pool and offers the
             // printed 「1穀物を食料4個に変えてもよい」 exchange after every
             // Lessons use; without the decline default the one-shot `apply`
@@ -825,9 +829,15 @@ impl PendingKind {
                     source_card.as_str(),
                     payload.get("type").and_then(serde_json::Value::as_str)
                 ),
-                ("B017" | "B060" | "B063", Some("after_worker_optional"))
-                    | ("D092", Some("optional_family_growth_penalty"))
+                (
+                    "B017" | "B060" | "B063" | "A056",
+                    Some("after_worker_optional")
+                ) | ("D092", Some("optional_family_growth_penalty"))
                     | ("A093", Some("optional_family_growth_after_room"))
+                    // A164 柴刈り: the optional wood-for-sheep exchange is
+                    // DECLINED on the one-shot headless path, matching the
+                    // B017/B060 "may pay" family above.
+                    | ("A164", Some("after_worker_optional_animal_exchange"))
             ) =>
             {
                 Some(PendingResolution::Custom {
@@ -1335,6 +1345,119 @@ mod tests {
 
         assert_eq!(opt1, opt2);
         assert_ne!(opt1, opt3);
+    }
+
+    /// Regression (port of the PR #1857 B063 headless-decline fix, kept here
+    /// with a distinct name so the sibling PR's band_b test cannot collide on
+    /// merge): every Lessons use of a B063 owner holding grain pauses for the
+    /// printed 「1穀物を食料4個に変えてもよい」 exchange, and the one-shot
+    /// `apply` contract (batch runs, the AI policies and the seeded benchmark)
+    /// cannot represent that pause. The headless default now declines the
+    /// optional exchange (contract B063-decline) while the interactive path
+    /// keeps the real decision; both answers land on the same state hash.
+    #[test]
+    fn b063_lessons_exchange_headless_decline_matches_interactive_decline() {
+        use crate::cards::{
+            verified_b_afterworker_simple_cards, verified_basic_card_set, CardKind,
+        };
+        use crate::engine::{Action, Detail};
+        use crate::model::Space;
+
+        let mut set = verified_basic_card_set(2).unwrap();
+        set.definitions.extend(
+            verified_b_afterworker_simple_cards()
+                .into_iter()
+                .filter(|c| c.id == "B063"),
+        );
+        // Sort the preset pools and pin the played occupation (B107) to the
+        // front, so the hand split cannot depend on the preset's definition
+        // order, which differs per branch (the B067 headless-test pattern).
+        let mut minors: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::MinorImprovement && c.id != "B063")
+            .map(|c| c.id.clone())
+            .collect();
+        minors.sort();
+        let mut occs: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation)
+            .map(|c| c.id.clone())
+            .collect();
+        occs.sort();
+        let pinned = "B107".to_owned();
+        occs.retain(|id| *id != pinned);
+        occs.insert(0, pinned);
+        let mut p0_hand = vec!["B063".to_owned()];
+        p0_hand.extend(minors.iter().take(6).cloned());
+        p0_hand.extend(occs.iter().take(7).cloned());
+        let mut p1_hand = Vec::new();
+        p1_hand.extend(minors.iter().skip(6).take(7).cloned());
+        p1_hand.extend(occs.iter().skip(7).take(7).cloned());
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config::default(),
+            set,
+            vec![p0_hand, p1_hand],
+            0,
+        )
+        .unwrap();
+        game.public.players[0].supply.set(Good::Wood, 5);
+        game.public.players[0].supply.set(Good::Food, 5);
+        // Play B063 itself so the owner has it in play for later Lessons uses.
+        // MeetingPlace accepts minor improvements from round 1 (same path as
+        // the B067/B033 game tests); the MajorImprovement round space is only
+        // revealed in some seeds, so it is not reliably legal here.
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "B063".into(),
+            },
+        })
+        .expect("playing B063 succeeds");
+        // Opponent filler so seat 0 acts again with its second worker (same
+        // turn-order pattern as the A055 game test).
+        game.apply(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .expect("opponent filler succeeds");
+        game.public.players[0].supply.set(Good::Grain, 1);
+        let food_before = game.public.players[0].supply.get(Good::Food);
+
+        let action = Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "B107".into(),
+            },
+        };
+        let mut headless = game.clone();
+        headless
+            .apply(action.clone())
+            .expect("headless B063 declines the optional exchange");
+        assert!(!headless.has_pending());
+        assert_eq!(
+            headless.public.players[0].supply.grain, 1,
+            "a decline pays no grain"
+        );
+        assert_eq!(
+            headless.public.players[0].supply.get(Good::Food),
+            food_before,
+            "a decline receives no food"
+        );
+
+        game.apply_with_plans(action, None, None, &crate::harvest::SimpleHarvestDetails)
+            .expect("the interactive Lessons play pauses for the printed choice");
+        assert!(game.pending.is_some());
+        game.resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({ "confirmed": false }),
+        })
+        .expect("declining B063 resumes the Lessons play");
+        assert_eq!(
+            game.state_hash(),
+            headless.state_hash(),
+            "declined interactive play and the headless default agree"
+        );
     }
 
     /// End-to-end PendingDecision lifecycle: create -> save -> load -> resume,

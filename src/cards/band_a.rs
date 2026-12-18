@@ -1029,6 +1029,50 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A164 柴刈り (Wood Worker): no cost, 0 points. Each time the owner
+        // uses one of the wood accumulation spaces Forest / Copse / Grove,
+        // they may exchange 1 of the taken wood for 1 sheep; the exchanged
+        // wood stays on that accumulation space (BGA wiki A164 p=3261, the
+        // English list and the Unofficial Compendium v4.1 A164 entry; spec
+        // `return_to: accumulation_space`, data/bga-card-specs/A164.json).
+        // The 2016 Consul Dirigens eligibility rule makes A164 a 4-player
+        // card, so the effects are guarded by `MinimumPlayers(4)`, the same
+        // pattern A161 uses. One row per space fixes the trigger set, the
+        // same shape B017 森林鋤 uses for the same three spaces.
+        CardDefinition {
+            use_limit: None,
+            id: "A164".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::AfterWorkerSpendAnimalExchange {
+                    space: Space::Forest,
+                    give: Good::Wood,
+                    give_amount: 1,
+                    animal: Animal::Sheep,
+                    animal_amount: 1,
+                },
+                CardEffect::AfterWorkerSpendAnimalExchange {
+                    space: Space::Copse,
+                    give: Good::Wood,
+                    give_amount: 1,
+                    animal: Animal::Sheep,
+                    animal_amount: 1,
+                },
+                CardEffect::AfterWorkerSpendAnimalExchange {
+                    space: Space::Grove,
+                    give: Good::Wood,
+                    give_amount: 1,
+                    animal: Animal::Sheep,
+                    animal_amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A019 手押し鋤 (Handplow): minor improvement costing 1 wood, 0 points,
         // no prerequisites. On play, place a field tile on the round space
         // five rounds ahead (current round + 5) and take it to plow when that
@@ -3882,6 +3926,266 @@ mod verified_band_a_tests {
         assert_eq!(
             game.public.players[0].supply.get(Good::Food),
             food_after_fishing + 2
+        );
+    }
+
+    #[test]
+    fn a164_definition_matches_spec_and_is_four_player_only() {
+        let a164 = verified_band_a_cards()
+            .into_iter()
+            .find(|c| c.id == "A164")
+            .expect("A164 must be registered in band A");
+        assert_eq!(a164.kind, CardKind::Occupation);
+        assert!(a164.cost.is_empty());
+        assert_eq!(a164.points, 0);
+        assert_eq!(a164.post_play, PostPlayDestination::PlayedArea);
+        assert!(a164.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(4)
+            }
+        )));
+        // One row per wood accumulation space; every row exchanges 1 wood
+        // for 1 sheep and returns the paid wood to the used space.
+        let rows: Vec<Space> = a164
+            .effects
+            .iter()
+            .filter_map(|e| match e {
+                CardEffect::AfterWorkerSpendAnimalExchange {
+                    space,
+                    give,
+                    give_amount,
+                    animal,
+                    animal_amount,
+                } => {
+                    assert_eq!(*give, Good::Wood);
+                    assert_eq!(*give_amount, 1);
+                    assert_eq!(*animal, Animal::Sheep);
+                    assert_eq!(*animal_amount, 1);
+                    Some(*space)
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            rows,
+            vec![Space::Forest, Space::Copse, Space::Grove],
+            "spec conditions worker_space_used [forest, copse, grove]"
+        );
+        // The 2016 Consul Dirigens eligibility rule makes A164 a 4-player
+        // card, so the 2/3-player projections drop it.
+        assert!(crate::cards::card_set_for_game(2, true)
+            .definition("A164")
+            .is_none());
+        assert!(crate::cards::card_set_for_game(3, true)
+            .definition("A164")
+            .is_none());
+        assert!(crate::cards::card_set_for_game(4, true)
+            .definition("A164")
+            .is_some());
+    }
+
+    #[test]
+    fn a164_exchanged_wood_stays_on_the_space_and_yields_one_sheep() {
+        use crate::engine::{Action, Detail};
+        use crate::pending::PendingResolution;
+
+        let mut game = four_player_band_a_game("A164");
+        game.public.players[0].supply.set(Good::Wood, 1);
+        let wood_before = game.public.players[0].supply.get(Good::Wood);
+        let sheep_before = game.public.players[0].animal_count(Animal::Sheep);
+
+        let transition = game
+            .apply_with_plans(
+                Action {
+                    space: Space::Forest,
+                    detail: Detail::None,
+                },
+                None,
+                None,
+                &crate::harvest::SimpleHarvestDetails,
+            )
+            .expect("Forest use with an affordable A164 owner must pause");
+        assert!(
+            matches!(transition, crate::pending::Transition::Paused(_)),
+            "expected the A164 decision, got: {transition:?}"
+        );
+        let decision = game.pending.clone().expect("the pause is recorded");
+        match &decision.kind {
+            crate::pending::PendingKind::Custom {
+                source_card,
+                payload,
+            } => {
+                assert_eq!(source_card, "A164");
+                assert_eq!(
+                    payload.get("type").and_then(|v| v.as_str()),
+                    Some("after_worker_optional_animal_exchange")
+                );
+                assert_eq!(
+                    payload.get("space_return_amount").and_then(|v| v.as_u64()),
+                    Some(1),
+                    "the exchanged wood stays on the accumulation space"
+                );
+            }
+            other => panic!("unexpected pending kind: {other:?}"),
+        }
+        // The core action already took the Forest pile, so the owner holds
+        // the taken wood plus the setup wood.
+        let wood_at_pause = game.public.players[0].supply.get(Good::Wood);
+        assert!(wood_at_pause > wood_before, "Forest paid out its pile");
+        let forest_acc_at_pause = game
+            .public
+            .accumulations
+            .get(&Space::Forest)
+            .copied()
+            .unwrap_or(0);
+
+        game.resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({ "confirmed": true }),
+        })
+        .expect("confirming the exchange succeeds");
+        assert_eq!(
+            game.public.players[0].supply.get(Good::Wood),
+            wood_at_pause - 1,
+            "one wood is paid"
+        );
+        assert_eq!(
+            game.public.players[0].animal_count(Animal::Sheep),
+            sheep_before + 1,
+            "one sheep is gained (the derived plan places it, pet slot when no enclosure exists)"
+        );
+        assert_eq!(
+            game.public.accumulations.get(&Space::Forest).copied(),
+            Some(forest_acc_at_pause + 1),
+            "the exchanged wood stays on the accumulation space"
+        );
+    }
+
+    #[test]
+    fn a164_decline_pays_nothing_and_a_non_owner_use_does_not_pause() {
+        use crate::engine::{Action, Detail};
+        use crate::pending::{PendingResolution, Transition};
+
+        // Declined: nothing is paid, gained or returned.
+        let mut game = four_player_band_a_game("A164");
+        game.public.players[0].supply.set(Good::Wood, 1);
+        let transition = game
+            .apply_with_plans(
+                Action {
+                    space: Space::Forest,
+                    detail: Detail::None,
+                },
+                None,
+                None,
+                &crate::harvest::SimpleHarvestDetails,
+            )
+            .expect("affordable owner pauses");
+        assert!(matches!(transition, Transition::Paused(_)));
+        let wood_at_pause = game.public.players[0].supply.get(Good::Wood);
+        let sheep_at_pause = game.public.players[0].animal_count(Animal::Sheep);
+        let forest_acc_at_pause = game
+            .public
+            .accumulations
+            .get(&Space::Forest)
+            .copied()
+            .unwrap_or(0);
+        game.resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({ "confirmed": false }),
+        })
+        .expect("declining succeeds");
+        assert_eq!(game.public.players[0].supply.get(Good::Wood), wood_at_pause);
+        assert_eq!(
+            game.public.players[0].animal_count(Animal::Sheep),
+            sheep_at_pause
+        );
+        assert_eq!(
+            game.public
+                .accumulations
+                .get(&Space::Forest)
+                .copied()
+                .unwrap_or(0),
+            forest_acc_at_pause,
+            "a decline returns no wood to the space"
+        );
+
+        // Another player using a wood accumulation space never offers the
+        // owner's exchange; the owner's own Grove use does (second row).
+        let mut game = four_player_band_a_game("A164");
+        game.public.players[0].supply.set(Good::Wood, 1);
+        game.public.players[1].supply.set(Good::Wood, 1);
+        game.apply(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .expect("seat 0 first worker takes no wood space");
+        assert!(
+            game.pending.is_none(),
+            "a non-wood space must not offer the exchange"
+        );
+        let seat1_wood_before = game.public.players[1].supply.get(Good::Wood);
+        game.apply(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .expect("seat 1 uses Forest");
+        assert!(
+            game.pending.is_none(),
+            "another player's wood use must not offer the owner's exchange"
+        );
+        assert_eq!(
+            game.public.players[1].supply.get(Good::Wood),
+            seat1_wood_before + 3,
+            "seat 1 simply takes the Forest pile"
+        );
+        // Turn rotation: seats 2 and 3 place their first workers before seat
+        // 0's second worker is up again. (One placement advances the active
+        // seat by one, so exactly two filler placements leave the turn with
+        // seat 0's second worker.)
+        game.apply(Action {
+            space: Space::ClayPit,
+            detail: Detail::None,
+        })
+        .expect("seat 2 filler");
+        game.apply(Action {
+            space: Space::Fishing,
+            detail: Detail::None,
+        })
+        .expect("seat 3 filler");
+        let transition = game
+            .apply_with_plans(
+                Action {
+                    space: Space::Grove,
+                    detail: Detail::None,
+                },
+                None,
+                None,
+                &crate::harvest::SimpleHarvestDetails,
+            )
+            .expect("the owner's own Grove use pauses on the second row");
+        assert!(matches!(transition, Transition::Paused(_)));
+        let decision = game.pending.clone().expect("the pause is recorded");
+        match &decision.kind {
+            crate::pending::PendingKind::Custom {
+                source_card,
+                payload,
+            } => {
+                assert_eq!(source_card, "A164");
+                assert_eq!(
+                    payload.get("space").map(|v| v.to_string()),
+                    Some("\"grove\"".to_string()),
+                    "the Grove row fired"
+                );
+            }
+            other => panic!("unexpected pending kind: {other:?}"),
+        }
+        game.resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({ "confirmed": true }),
+        })
+        .expect("confirming the Grove exchange succeeds");
+        assert_eq!(
+            game.public.accumulations.get(&Space::Grove).copied(),
+            Some(1),
+            "the exchanged wood stays on the Grove pile"
         );
     }
 
