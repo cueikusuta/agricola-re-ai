@@ -884,7 +884,6 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::AfterStableBuiltGainFood { .. }
                 | crate::cards::CardEffect::AfterTurnMultipleStablesGainAnimal { .. }
                 | crate::cards::CardEffect::AfterStableOrdinalGain { .. } => EventKind::WorkerPlaced,
-                crate::cards::CardEffect::OnPlayCanvasSack => EventKind::CardPlayed,
                 crate::cards::CardEffect::OnPlayGainByMajorImprovementsThresholds { .. } => {
                     EventKind::CardPlayed
                 }
@@ -1600,7 +1599,6 @@ impl CardRegistryBuilder {
                             ..
                         } => (*food_amount).saturating_add((*points).max(0) as u32),
                         crate::cards::CardEffect::AfterStableOrdinalGain { .. } => 1,
-                        crate::cards::CardEffect::OnPlayCanvasSack => 1,
                         crate::cards::CardEffect::OnPlayGainByMajorImprovementsThresholds {
                             tiers,
                             ..

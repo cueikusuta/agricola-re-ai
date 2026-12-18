@@ -147,8 +147,14 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
-        // C040 ズタ袋 (Canvas Sack): 1 VP, prereq 0 occupations; pay 1 grain ->
-        // +1 vegetable or pay 1 reed -> +4 wood.
+        // C040 ズタ袋 (Canvas Sack): 1 VP, prereq 0 occupations; the printed
+        // one_of cost (1 wheat OR 1 reed, "choose one when playing" — spec
+        // `cost_expr`, data/bga-card-specs/C040.json) rides OnPlayPayAlternativeCost
+        // (the A064/C044 shape) and the paired reward rides OnPlayChoiceGain under
+        // the same PlayMinorChoice option index: 0 = pay 1 grain -> +1 vegetable,
+        // 1 = pay 1 reed -> +4 wood. Plain PlayMinor is rejected by the engine's
+        // choice filter, so the payment is always explicit action data, and
+        // play legality rejects the card when neither option is affordable.
         CardDefinition {
             use_limit: None,
             id: "C040".to_owned(),
@@ -159,7 +165,23 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 CardEffect::Prerequisite {
                     rule: CardRequirement::MaximumOccupations(0),
                 },
-                CardEffect::OnPlayCanvasSack,
+                CardEffect::OnPlayPayAlternativeCost {
+                    options: vec![vec![(Good::Grain, 1)], vec![(Good::Reed, 1)]],
+                },
+                CardEffect::OnPlayChoiceGain {
+                    options: vec![
+                        ChoiceGainOption {
+                            good: Good::Vegetable,
+                            amount: 1,
+                            per_animal: None,
+                        },
+                        ChoiceGainOption {
+                            good: Good::Wood,
+                            amount: 4,
+                            per_animal: None,
+                        },
+                    ],
+                },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
@@ -3817,8 +3839,9 @@ mod verified_band_c_tests {
         let err = game
             .apply(Action {
                 space: Space::MeetingPlace,
-                detail: Detail::PlayMinor {
+                detail: Detail::PlayMinorChoice {
                     card_id: "C040".into(),
+                    option: 0,
                 },
             })
             .expect_err("C040 must refuse play once an occupation is played");
@@ -3826,6 +3849,70 @@ mod verified_band_c_tests {
             err.contains("prerequisites are unmet"),
             "unexpected error: {err}"
         );
+    }
+
+    #[test]
+    fn c040_canvas_sack_requires_explicit_affordable_payment() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game};
+
+        let mut set = verified_basic_card_set(2).unwrap();
+        let def = verified_band_c_cards()
+            .into_iter()
+            .find(|c| c.id == "C040")
+            .unwrap();
+        set.definitions.push(def);
+        set.definitions.sort_by_key(|card| card.id != "C040");
+        let mut hands = vec![Vec::new(); 2];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut cards = set.definitions.iter().filter(|c| c.kind == kind);
+            for hand in &mut hands {
+                hand.extend(cards.by_ref().take(7).map(|c| c.id.clone()));
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 0,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .unwrap();
+        // Plain PlayMinor is refused: the one_of payment must ride
+        // PlayMinorChoice so the choice is explicit action data.
+        let err = game
+            .apply(Action {
+                space: Space::MeetingPlace,
+                detail: Detail::PlayMinor {
+                    card_id: "C040".into(),
+                },
+            })
+            .expect_err("plain PlayMinor must be rejected for a choice card");
+        assert!(
+            err.contains("requires a choice"),
+            "unexpected error: {err}"
+        );
+        // With neither 1 grain nor 1 reed in stock, play legality rejects
+        // before any state changes (the empty `cost` vec alone must not make
+        // the card free — review finding on PR #1691).
+        let err = game
+            .apply(Action {
+                space: Space::MeetingPlace,
+                detail: Detail::PlayMinorChoice {
+                    card_id: "C040".into(),
+                    option: 0,
+                },
+            })
+            .expect_err("C040 must not be playable without grain or reed");
+        assert!(
+            err.contains("cannot pay alternative card cost"),
+            "unexpected error: {err}"
+        );
+        let c040_in_played = game.public.players[0].played_cards.iter().any(|id| id == "C040");
+        assert!(!c040_in_played, "a rejected play must not move C040 into the played area");
     }
 
     #[test]
@@ -4173,15 +4260,29 @@ mod verified_band_c_tests {
             } else {
                 game.public.players[0].supply.grain = 1;
             }
+            // PlayMinorChoice carries the payment decision: option 0 pays the
+            // 1 grain -> 1 vegetable path, option 1 pays 1 reed -> 4 wood.
             game.apply(Action {
                 space: Space::MeetingPlace,
-                detail: Detail::PlayMinor {
+                detail: Detail::PlayMinorChoice {
                     card_id: "C040".into(),
+                    option: if pay_reed { 1 } else { 0 },
                 },
             })
             .unwrap();
             assert_eq!(game.public.players[0].supply.wood, expected_wood);
             assert_eq!(game.public.players[0].supply.vegetable, expected_veg);
+            if pay_reed {
+                assert_eq!(
+                    game.public.players[0].supply.reed, 0,
+                    "the chosen reed payment must be deducted"
+                );
+            } else {
+                assert_eq!(
+                    game.public.players[0].supply.grain, 0,
+                    "the chosen grain payment must be deducted"
+                );
+            }
         }
     }
 

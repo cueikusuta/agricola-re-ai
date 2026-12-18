@@ -1893,7 +1893,6 @@ fn card_priority(
                                 CardEffect::AfterStableOrdinalGain { .. } => 6,
                                 CardEffect::OtherPlayerReactionCard { .. } => 10,
                                 CardEffect::OtherPlayerInterruptCard { .. } => 10,
-                                CardEffect::OnPlayCanvasSack => 14,
                                 CardEffect::OnPlayGainByMajorImprovementsThresholds {
                                     good,
                                     tiers,

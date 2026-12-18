@@ -76,15 +76,23 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // D145 屋根点検者 (Roof Examiner): on play, gain 2/3/4/5 reed if owner
-        // has 1/2/3/4+ major improvements in play.
+        // has 1/2/3/4+ major improvements in play. Spec eligibility is 2:no
+        // (data/bga-card-specs/D145.json), so — like D141 — the trailing
+        // player-count prerequisite restricts the whole card instead of
+        // hiding either gain.
         card(
             "D145",
             CardKind::Occupation,
             vec![],
-            vec![CardEffect::OnPlayGainByMajorImprovementsThresholds {
-                good: Good::Reed,
-                tiers: vec![(1, 2), (2, 3), (3, 4), (4, 5)],
-            }],
+            vec![
+                CardEffect::OnPlayGainByMajorImprovementsThresholds {
+                    good: Good::Reed,
+                    tiers: vec![(1, 2), (2, 3), (3, 4), (4, 5)],
+                },
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+            ],
         ),
         // D078 葦の池 (Reed Pond): place 1 reed on each of the next 3 round spaces.
         CardDefinition {
@@ -4593,30 +4601,40 @@ mod verified_band_d_tests {
             Improvement::Joinery,
             Improvement::Pottery,
         ];
+        // Spec eligibility is "2": "no", so the dealing pool must drop D145 at
+        // two players and keep it at three, where the trailing
+        // MinimumPlayers(3) guard passes (data/bga-card-specs/D145.json).
+        let pool_2p = crate::cards::card_set_for_game(2, true);
+        assert!(
+            pool_2p.definition("D145").is_none(),
+            "D145 must be dropped from the two-player pool"
+        );
+        let set = crate::cards::card_set_for_game(3, true);
+        assert!(
+            set.definition("D145").is_some(),
+            "D145 must stay in the three-player pool"
+        );
+        let mut hands = vec![vec!["D145".into()], vec![], vec![]];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut available = set
+                .definitions
+                .iter()
+                .filter(|c| c.id != "D145" && c.kind == kind);
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                let occupied = usize::from(seat == 0 && kind == CardKind::Occupation);
+                hand.extend(available.by_ref().take(7 - occupied).map(|c| c.id.clone()));
+            }
+        }
         for (major_count, expected_reed) in [(0usize, 0u32), (1, 2), (2, 3), (3, 4), (4, 5), (5, 5)]
         {
-            let mut set = verified_basic_card_set(2).unwrap();
-            let def = verified_band_d_cards()
-                .into_iter()
-                .find(|c| c.id == "D145")
-                .unwrap();
-            set.definitions.push(def);
-            set.definitions.sort_by_key(|card| card.id != "D145");
-            let mut hands = vec![Vec::new(); 2];
-            for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
-                let mut cards = set.definitions.iter().filter(|c| c.kind == kind);
-                for hand in &mut hands {
-                    hand.extend(cards.by_ref().take(7).map(|c| c.id.clone()));
-                }
-            }
             let mut game = Game::with_cards_and_hands_with_start_player(
                 Config {
-                    players: 2,
+                    players: 3,
                     seed: 0,
                     additional_action_space_enabled: false,
                 },
-                set,
-                hands,
+                set.clone(),
+                hands.clone(),
                 0,
             )
             .unwrap();

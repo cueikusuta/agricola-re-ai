@@ -1949,43 +1949,6 @@ pub(super) fn resolve_effect(
         CardEffect::OtherPlayerInterruptCard { .. } => EffectResult::Resolved,
         CardEffect::AfterOccupationPlayOrderReward { .. } => EffectResult::Resolved,
         CardEffect::Anytime(_) => EffectResult::Resolved,
-        CardEffect::OnPlayCanvasSack => {
-            let played_occupations = ctx
-                .player
-                .played_cards
-                .iter()
-                .filter(|id| {
-                    ctx.card_set
-                        .definition(id)
-                        .is_some_and(|d| d.kind == crate::cards::CardKind::Occupation)
-                })
-                .count() as u32;
-            let payment = if ctx.player.supply.get(Good::Reed) >= 1 {
-                Some(crate::on_play_immediate_ops::CanvasSackPayment::Reed)
-            } else if ctx.player.supply.get(Good::Grain) >= 1 {
-                Some(crate::on_play_immediate_ops::CanvasSackPayment::Grain)
-            } else {
-                None
-            };
-            if let Some(choice) = payment {
-                crate::on_play_immediate_ops::apply_canvas_sack_on_play(
-                    &mut ctx.player.supply,
-                    played_occupations,
-                    choice,
-                )
-                .map_err(|err| match err {
-                    crate::on_play_immediate_ops::CanvasSackError::PrerequisiteNotMet {
-                        played_occupations,
-                    } => format!(
-                        "C040 Canvas Sack requires 0 played occupations (found {played_occupations})"
-                    ),
-                    crate::on_play_immediate_ops::CanvasSackError::InsufficientResource { good } => {
-                        format!("C040 Canvas Sack payment missing {good:?}")
-                    }
-                })?;
-            }
-            EffectResult::Resolved
-        }
         CardEffect::OnPlayGainByMajorImprovementsThresholds { good, tiers } => {
             let major_count = ctx.player.improvements.len() as u32;
             let grant = tiers
