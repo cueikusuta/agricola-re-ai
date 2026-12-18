@@ -658,6 +658,12 @@ pub struct Player {
         skip_serializing_if = "crate::field_sow_special_ops::FieldSowSpecialState::is_empty"
     )]
     pub field_sow_special: crate::field_sow_special_ops::FieldSowSpecialState,
+    /// A123 梁打ち (Frame Builder): when building a clay/stone room (once per room)
+    /// or renovating to clay/stone (once per action), may replace 2 clay or 2 stone
+    /// with 1 wood. Excluded from `PlayerHashMaterialV5` and skipped when false so
+    /// `LOG_VERSION=5` `state_hash`, saves, and MCTS digests stay byte-identical.
+    #[serde(default, skip_serializing_if = "bool_is_false")]
+    pub frame_builder_substitution: bool,
 }
 /// What a card places on a future round space.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -817,6 +823,7 @@ impl Player {
             action_timing_rules: Vec::new(),
             played_card_rounds: BTreeMap::new(),
             field_sow_special: crate::field_sow_special_ops::FieldSowSpecialState::default(),
+            frame_builder_substitution: false,
         }
     }
 
@@ -6513,7 +6520,7 @@ impl Game {
                     )
                     .map_err(|e| format!("A149 room build failed: {e}"))?;
                 } else {
-                    for &site in sites {
+                    for (idx, &site) in sites.iter().enumerate() {
                         if !valid_sites.contains(&site) {
                             return Err(
                                 "chosen room site was not offered by the A149 action".into()
@@ -6534,10 +6541,11 @@ impl Game {
                         ) {
                             return Err("room is not affordable during the A149 action".into());
                         }
-                        crate::engine::build_room_with_reed_discount(
+                        crate::engine::build_room_with_reed_discount_for_batch(
                             &mut projected,
                             site,
                             *reed_discount_per_room,
+                            sites.len() - idx,
                         )
                         .map_err(|e| format!("A149 room build failed: {e}"))?;
                     }
