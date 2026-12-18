@@ -534,11 +534,11 @@ fn harvest_spend_choices_chain_across_all_three_triggers() {
     ];
     game.harvest(&feeding, &breeding).unwrap();
 
-    // Chain: 1 food -> 2 wood -> 3 clay -> 4 food, then feed family 2.
+    // Chain: 1 food -> 2 wood -> 3 clay -> 4 food, then feed 2 adults (4 food).
     let p = &game.public.players[p0];
     assert_eq!(p.supply.wood, 0, "wood spent by the field-phase option");
     assert_eq!(p.supply.clay, 0, "clay spent by the feeding option");
-    assert_eq!(p.supply.food, 2, "4 gained - 2 fed");
+    assert_eq!(p.supply.food, 0, "4 gained - 4 fed (2 adults)");
     assert_eq!(p.begging, 0);
 
     // Without spend_choices the same card declines every stage.
@@ -564,7 +564,7 @@ fn harvest_spend_choices_chain_across_all_three_triggers() {
     let p = &declined.public.players[dp0];
     assert_eq!(p.supply.wood, 0);
     assert_eq!(p.supply.clay, 0);
-    assert_eq!(p.supply.food, 2, "no spend, only feeding consumed 2");
+    assert_eq!(p.supply.food, 0, "no spend, feeding 2 adults consumed 4");
     assert_eq!(p.begging, 0);
 
     // An out-of-range choice index declines safely instead of aborting.
