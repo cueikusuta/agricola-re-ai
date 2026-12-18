@@ -298,12 +298,15 @@ fn empty_player() -> Player {
 
 #[test]
 fn ch04_all_five_cards_exist_with_the_expected_shape() {
-    for (id, kind, wood) in [
-        ("A019", CardKind::MinorImprovement, 1u32),
-        ("A044", CardKind::MinorImprovement, 1),
-        ("A047", CardKind::MinorImprovement, 1),
-        ("B020", CardKind::MinorImprovement, 3),
-        ("D043", CardKind::MinorImprovement, 1),
+    // `wood` is u32 (cost amounts) and `points` is i32 (CardDefinition::points).
+    for (id, kind, wood, points) in [
+        ("A019", CardKind::MinorImprovement, 1u32, 0i32),
+        ("A044", CardKind::MinorImprovement, 1, 1),
+        ("A047", CardKind::MinorImprovement, 1, 0),
+        ("B020", CardKind::MinorImprovement, 3, 0),
+        // D043's printed point is part of its definition: the band_d `card()`
+        // helper used to pin it at 0 (Issue #2128).
+        ("D043", CardKind::MinorImprovement, 1, 1),
     ] {
         let set = chapter_set();
         let card = set
@@ -312,6 +315,7 @@ fn ch04_all_five_cards_exist_with_the_expected_shape() {
         assert_eq!(card.kind, kind, "{id} kind");
         assert_eq!(card.cost.first().map(|(good, _)| *good), Some(Good::Wood));
         assert_eq!(card.cost.first().map(|(_, amount)| *amount), Some(wood));
+        assert_eq!(card.points, points, "{id} printed points");
         assert_eq!(card.use_limit, None);
         assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
         let non_prereq: Vec<_> = card

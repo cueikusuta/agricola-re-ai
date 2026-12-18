@@ -2,40 +2,41 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 486,
-    "default_registry_cards": 474,
-    "code_definitions": 492,
+    "code_cards": 490,
+    "default_registry_cards": 478,
+    "code_definitions": 496,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 455,
-    "cards_with_hard_findings": 19,
-    "cards_with_informational_findings_only": 435,
+    "cards_with_findings": 459,
+    "cards_with_hard_findings": 16,
+    "cards_with_informational_findings_only": 442,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
-      "cost-differs-from-spec": 9,
+      "cost-differs-from-spec": 8,
       "cost-modelled-as-requirement": 2,
       "duplicate-id-across-builders": 4,
-      "effect-hook-differs-from-spec": 161,
+      "effect-hook-differs-from-spec": 163,
       "effect-hook-not-modelled-in-parser": 1,
-      "effect-hook-unresolved-in-code": 2,
+      "effect-hook-unresolved-in-code": 1,
+      "effect-wired-outside-definition": 1,
       "kind-differs-from-audit-ledger": 1,
       "kind-differs-from-preliminary-ledger": 1,
       "kind-differs-from-spec": 1,
       "not-in-default-registry": 12,
       "player-count-variants": 1,
-      "points-differ-from-spec": 5,
-      "preliminary-says-unimplemented": 434,
-      "spec-cost-not-comparable": 7
+      "points-differ-from-spec": 4,
+      "preliminary-says-unimplemented": 438,
+      "spec-cost-not-comparable": 8
     },
     "hard_finding_counts": {
-      "cost-differs-from-spec": 9,
+      "cost-differs-from-spec": 8,
       "duplicate-id-across-builders": 4,
-      "effect-hook-unresolved-in-code": 2,
+      "effect-hook-unresolved-in-code": 1,
       "kind-differs-from-audit-ledger": 1,
       "kind-differs-from-preliminary-ledger": 1,
       "kind-differs-from-spec": 1,
-      "points-differ-from-spec": 5
+      "points-differ-from-spec": 4
     }
   },
   "consistency": {
@@ -239,6 +240,7 @@
       "B162",
       "B163",
       "B164",
+      "B165",
       "B166",
       "C001",
       "C002",
@@ -298,12 +300,14 @@
       "C108",
       "C109",
       "C111",
+      "C113",
       "C116",
       "C117",
       "C118",
       "C121",
       "C122",
       "C123",
+      "C124",
       "C126",
       "C128",
       "C129",
@@ -391,6 +395,7 @@
       "D120",
       "D121",
       "D123",
+      "D125",
       "D127",
       "D140",
       "D141",
@@ -14098,6 +14103,63 @@
       }
     },
     {
+      "card_id": "B165",
+      "name_ja": "獲物調達人",
+      "name_en": "Game Provider",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "before_harvest"
+      ],
+      "players_code": [
+        4
+      ],
+      "players_spec": [
+        4
+      ],
+      "requirements": [
+        "MinimumPlayers"
+      ],
+      "registered_pools": [
+        "verified_band_b_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_b_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_b.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "B166",
       "name_ja": "牛飼いの女",
       "name_en": "Cattle Feeder",
@@ -17840,6 +17902,60 @@
       }
     },
     {
+      "card_id": "C113",
+      "name_ja": "冬場の管理人",
+      "name_en": "Winter Caretaker",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "after_harvest",
+        "on_play"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_harvest",
+        "on_play"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_c_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_c_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_c.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "C115",
       "name_ja": "種まき人",
       "name_en": "Sower",
@@ -18249,6 +18365,60 @@
       ],
       "hooks_spec": [
         "round_start"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_c_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_c_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_c.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "C124",
+      "name_ja": "石材輸入業者",
+      "name_en": "Stone Importer",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "harvest_breeding"
       ],
       "players_code": null,
       "players_spec": [
@@ -21135,7 +21305,7 @@
         }
       ],
       "cost_spec_comparable": true,
-      "points_code": 0,
+      "points_code": 1,
       "points_spec": 1,
       "hooks_code": [
         "on_play",
@@ -21169,13 +21339,10 @@
       "review_status": "unverified",
       "findings": [
         "preliminary-says-unimplemented",
-        "effect-hook-differs-from-spec",
-        "points-differ-from-spec"
+        "effect-hook-differs-from-spec"
       ],
       "finding_class": {
-        "hard": [
-          "points-differ-from-spec"
-        ],
+        "hard": [],
         "informational": [
           "preliminary-says-unimplemented",
           "effect-hook-differs-from-spec"
@@ -21506,14 +21673,13 @@
       "review_status": "unverified",
       "findings": [
         "preliminary-says-unimplemented",
-        "effect-hook-unresolved-in-code"
+        "effect-wired-outside-definition"
       ],
       "finding_class": {
-        "hard": [
-          "effect-hook-unresolved-in-code"
-        ],
+        "hard": [],
         "informational": [
-          "preliminary-says-unimplemented"
+          "preliminary-says-unimplemented",
+          "effect-wired-outside-definition"
         ],
         "parser_gap": []
       }
@@ -22277,13 +22443,8 @@
       "kind_ledger": "minor_improvement",
       "kind_spec": "minor_improvement",
       "cost_code": [],
-      "cost_spec": [
-        {
-          "good": "",
-          "amount": 1
-        }
-      ],
-      "cost_spec_comparable": true,
+      "cost_spec": null,
+      "cost_spec_comparable": false,
       "points_code": 1,
       "points_spec": 1,
       "hooks_code": [
@@ -22315,14 +22476,13 @@
       "review_status": "unverified",
       "findings": [
         "preliminary-says-unimplemented",
-        "cost-differs-from-spec"
+        "spec-cost-not-comparable"
       ],
       "finding_class": {
-        "hard": [
-          "cost-differs-from-spec"
-        ],
+        "hard": [],
         "informational": [
-          "preliminary-says-unimplemented"
+          "preliminary-says-unimplemented",
+          "spec-cost-not-comparable"
         ],
         "parser_gap": []
       }
@@ -23504,6 +23664,58 @@
         "informational": [
           "preliminary-says-unimplemented",
           "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "D125",
+      "name_ja": "森林交易人",
+      "name_en": "Forest Trader",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "after_worker_space"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_worker_space"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_d_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_d_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_d.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
         ],
         "parser_gap": []
       }
