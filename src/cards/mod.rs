@@ -2209,6 +2209,11 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// Each actual Family Growth action by this card's owner.
+    AfterOwnFamilyGrowthGain {
+        good: Good,
+        amount: u32,
+    },
     /// The next time another seat gains a fifth person, once per game.
     AfterOtherPlayerFifthPersonGain {
         good: Good,
@@ -2387,6 +2392,9 @@ pub enum CardEffect {
         food_rounds_1_4: u32,
         food_round_5_plus: u32,
     },
+    /// A054 Credit: settle one food at the end of a non-harvest round.
+    /// With no food in stock, take one begging marker instead.
+    NonHarvestRoundEndFoodDebt,
 }
 
 /// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
@@ -2910,6 +2918,7 @@ impl CardEffect {
             CardEffect::AfterWorkerPayToScheduleFood { .. } => "after_worker_pay_to_schedule_food",
             CardEffect::AfterWorkerOptionalExchange { .. } => "after_worker_optional_exchange",
             CardEffect::AfterAnyWorkerOthersGain { .. } => "after_any_worker_others_gain",
+            CardEffect::AfterOwnFamilyGrowthGain { .. } => "after_own_family_growth_gain",
             CardEffect::AfterOtherPlayerFifthPersonGain { .. } => {
                 "after_other_player_fifth_person_gain"
             }
@@ -3176,6 +3185,7 @@ impl CardEffect {
                 "non_harvest_round_end_choose_exchange"
             }
             CardEffect::NonHarvestRoundEndBakeBread => "non_harvest_round_end_bake_bread",
+            CardEffect::NonHarvestRoundEndFoodDebt => "non_harvest_round_end_food_debt",
             CardEffect::AfterFireplaceUpgradeGain { .. } => "after_fireplace_upgrade_gain",
             CardEffect::OnPlayPlaceOnCard { .. } => "on_play_place_on_card",
             CardEffect::AfterWorkerPlaceOnCard { .. } => "after_worker_place_on_card",
@@ -4509,6 +4519,7 @@ impl CardSet {
                         CardEffect::AfterAnyWorkerGain { amount, .. }
                         | CardEffect::AfterAnyWorkerPigMarketGain { amount, .. }
                         | CardEffect::AfterAnyWorkerOthersGain { amount, .. }
+                        | CardEffect::AfterOwnFamilyGrowthGain { amount, .. }
                         | CardEffect::AfterOtherPlayerFifthPersonGain { amount, .. }
                         | CardEffect::AfterOtherPlayerWorkerGain { amount, .. }
                         | CardEffect::AfterAnyWorkerWoodlandPairGain { amount, .. }
@@ -4649,7 +4660,8 @@ impl CardSet {
                             .max()
                             .unwrap_or(1)
                             .clamp(1, 30),
-                        CardEffect::NonHarvestRoundEndBakeBread => 1,
+                        CardEffect::NonHarvestRoundEndBakeBread
+                        | CardEffect::NonHarvestRoundEndFoodDebt => 1,
                         // A041 キッチンスライサー: two goods are granted per
                         // upgrade; the larger printed amount bounds the check.
                         CardEffect::AfterFireplaceUpgradeGain { wood, vegetable } => {
