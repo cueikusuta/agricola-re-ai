@@ -949,6 +949,63 @@ pub(super) fn handle_after_worker_spend_plow_field(
     Ok(EffectResult::Resolved)
 }
 
+// A164 柴刈り: after using the trigger space (Forest/Copse/Grove), the owner
+// MAY pay `give_amount` of `give` (1 wood) to gain `animal_amount` `animal`
+// (1 sheep); the paid wood stays on the used accumulation space (spec
+// `return_to: accumulation_space`, data/bga-card-specs/A164.json).
+//
+// Spec `optional: true, decision_owner: owner`: paying is the owner's choice,
+// so an affordable owner pauses the chain on a Custom PendingDecision instead
+// of firing unconditionally (the B017 pattern). The payment, the animal
+// placement and the accumulation return all happen at resolution
+// (`Game::apply_pending_resolution`'s after_worker_optional_animal_exchange
+// branch, which also runs the animal-acquisition bonus scan with the card
+// set); a decline changes nothing. Animal housing never blocks the offer:
+// the derived placement plan discards overflow, the official destination for
+// animals with no room.
+pub(super) fn handle_after_worker_spend_animal_exchange(
+    ctx: &mut DispatchContext<'_>,
+    space: &Space,
+    give: &Good,
+    give_amount: u32,
+    animal: &Animal,
+    animal_amount: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.space == Some(*space) {
+        // Offer the choice only when the cost is payable; an owner who cannot
+        // pay simply gets nothing (same as a decline).
+        if ctx.player.supply.get(*give) >= give_amount {
+            let decision = PendingDecision::new(
+                0, // stamped by the engine
+                ctx.card_owner,
+                crate::pending::PendingKind::Custom {
+                    source_card: "A164".to_string(),
+                    // The parameters ride in the kind payload: the
+                    // phase scan overwrites `context` with its resume
+                    // bookkeeping (B017 keeps its parameters in the
+                    // kind for the same reason).
+                    payload: serde_json::json!({
+                    "type": "after_worker_optional_animal_exchange",
+                    "card": "A164",
+                    "space": space,
+                    "cost_good": give,
+                    "cost_amount": give_amount,
+                    "animal": animal,
+                    "animal_amount": animal_amount,
+                    // The paid wood returns to the used accumulation space.
+                    "space_return_amount": give_amount,
+                    }),
+                },
+                String::new(),
+                serde_json::json!({}),
+            );
+            return Ok(EffectResult::Pending(decision));
+        }
+    }
+    Ok(EffectResult::Resolved)
+}
+
 // B047 ニシン鍋: after using the trigger space, schedule food on the next N round spaces.
 pub(super) fn handle_after_worker_schedule_food(
     ctx: &mut DispatchContext<'_>,
@@ -1306,6 +1363,38 @@ pub fn apply_after_worker_optional_decision(
             player.supply.set(receive_good, next);
             Ok(())
         }
+        // A056 かご (Basket): the exchange differs from B063/C126 only in the
+        // printed `return_to: accumulation_space` step — the paid 2 wood is
+        // placed onto the wood accumulation space that was just used
+        // (data/bga-card-specs/A056.json; contract A056-normal asserts
+        // space_wood_delta +2). Forest/Copse/Grove natively accumulate wood,
+        // so the return is a plain public-accumulations increment, exactly
+        // like B017's space return above.
+        ("A056", "optional_exchange") => {
+            let space: Space = payload
+                .get("space")
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .ok_or("after-worker optional decision missing space")?;
+            let receive_good: Good = payload
+                .get("receive_good")
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .ok_or("after-worker optional decision missing receive_good")?;
+            let receive_amount = payload
+                .get("receive_amount")
+                .and_then(|v| v.as_u64())
+                .ok_or("after-worker optional decision missing receive_amount")?
+                as u32;
+            player.supply.pay(cost_good, cost_amount)?;
+            let next = player
+                .supply
+                .get(receive_good)
+                .checked_add(receive_amount)
+                .ok_or("resource overflow")?;
+            player.supply.set(receive_good, next);
+            let accums = accumulations.ok_or("A056 wood return requires the public map")?;
+            *accums.entry(space).or_insert(0) += cost_amount;
+            Ok(())
+        }
         (_, "after_fence_build_exchange") => {
             let fence_amount = payload
                 .get("fence_amount")
@@ -1624,6 +1713,14 @@ pub(super) fn handle_plow_field(
             return Ok(EffectResult::Resolved);
         }
     }
+    // B090-style gate: the trigger space must already have been used this
+    // round (e.g. Grain Seeds occupied) for the extra plow to be offered.
+    let required_space_used = match plow_trigger {
+        crate::cards::PlowFieldTrigger::AfterWorkerSpacesIfUsed { required_space, .. } => {
+            trigger.used_spaces.contains(required_space)
+        }
+        _ => true,
+    };
     match plow_trigger {
         crate::cards::PlowFieldTrigger::OnPlay => {
             if trigger.site != EventKind::CardPlayed {
@@ -1645,8 +1742,9 @@ pub(super) fn handle_plow_field(
             let _placed = crate::engine::auto_plow_fields(ctx.player, amount, true, false)?;
             Ok(EffectResult::Resolved)
         }
-        crate::cards::PlowFieldTrigger::AfterWorkerSpaces { spaces } => {
-            if trigger.site != EventKind::WorkerPlaced {
+        crate::cards::PlowFieldTrigger::AfterWorkerSpaces { spaces }
+        | crate::cards::PlowFieldTrigger::AfterWorkerSpacesIfUsed { spaces, .. } => {
+            if !required_space_used || trigger.site != EventKind::WorkerPlaced {
                 return Ok(EffectResult::Resolved);
             }
             let Some(space) = trigger.space else {
