@@ -383,6 +383,22 @@ pub enum CardEffect {
         space: Space,
         rounds: u32,
     },
+    /// C124 石材輸入業者 (Stone Importer): in the breeding phase of each harvest
+    /// (1st..=6th harvest = rounds 4, 7, 9, 11, 13, 14), optionally pay the
+    /// harvest-specific food cost once to gain `gain_amount` of `gain_good`.
+    HarvestBreedingOptionalBuy {
+        food_costs_by_harvest: [u32; 6],
+        gain_good: Good,
+        gain_amount: u32,
+    },
+    /// D125 森林交易人 (Forest Trader): after using any listed accumulation
+    /// space, optionally buy 1 building resource (wood/clay/reed for
+    /// `wood_clay_reed_food_cost` food, or stone for `stone_food_cost` food).
+    AfterWorkerOptionalBuyBuildingResource {
+        spaces: Vec<Space>,
+        wood_clay_reed_food_cost: u32,
+        stone_food_cost: u32,
+    },
     /// D092 児童相談員 (Child Ombudsman): from `min_round` onward, after any
     /// own worker action, if the owner has an empty room and fewer than 5
     /// family members, may grow family at the cost of `bonus_point_delta`
@@ -2413,6 +2429,24 @@ pub enum CardEffect {
         food_rounds_1_4: u32,
         food_round_5_plus: u32,
     },
+    /// C113 冬場の管理人 (Winter Caretaker): at the end of each harvest, the
+    /// owner may pay exactly `cost_amount` of `cost` (printed: 2 food) to buy
+    /// `gain_amount` of `gain` (printed: 1 vegetable), once per harvest. The
+    /// harvest-tail dispatch (`EventKind::AfterHarvestComplete`) cannot carry
+    /// a player decision (`pause_permitted: false`; a pending decision created
+    /// there has no resolution window — PR #385 review finding (c)), so — like
+    /// C103 青果商 / A076 わら粘土 / E102 獲得者 (the B009 むち
+    /// fixed-engine-policy family) — the engine applies the printed purchase
+    /// exactly when the owner can pay the full cost, and an unaffordable
+    /// purchase spends nothing (never a partial payment). Appended at the
+    /// enum tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical.
+    AfterHarvestOptionalExchange {
+        cost: Good,
+        cost_amount: u32,
+        gain: Good,
+        gain_amount: u32,
+    },
     /// A054 Credit: settle one food at the end of a non-harvest round.
     /// With no food in stock, take one begging marker instead.
     NonHarvestRoundEndFoodDebt,
@@ -2898,6 +2932,7 @@ impl CardEffect {
             }
             CardEffect::AfterHarvestGain { .. } => "after_harvest_gain",
             CardEffect::AfterHarvestGainIfAtLeast { .. } => "after_harvest_gain_if_at_least",
+            CardEffect::AfterHarvestOptionalExchange { .. } => "after_harvest_optional_exchange",
             CardEffect::AfterHarvestChooseGainIfAtLeast { .. } => {
                 "after_harvest_choose_gain_if_at_least"
             }
@@ -2923,6 +2958,10 @@ impl CardEffect {
                 "after_worker_spend_animal_exchange"
             }
             CardEffect::AfterWorkerScheduleFood { .. } => "after_worker_schedule_food",
+            CardEffect::HarvestBreedingOptionalBuy { .. } => "harvest_breeding_optional_buy",
+            CardEffect::AfterWorkerOptionalBuyBuildingResource { .. } => {
+                "after_worker_optional_buy_building_resource"
+            }
             CardEffect::AfterWorkerOptionalBuySpecificAnimal { .. } => {
                 "after_worker_optional_buy_specific_animal"
             }
@@ -4360,6 +4399,8 @@ impl CardSet {
                         | CardEffect::AfterWorkerBonusPoints { .. }
                         | CardEffect::OpenAirFarmer
                         | CardEffect::AfterWorkerScheduleFood { .. }
+                        | CardEffect::HarvestBreedingOptionalBuy { .. }
+                        | CardEffect::AfterWorkerOptionalBuyBuildingResource { .. }
                         | CardEffect::AfterWorkerOptionalBuyAnimalFromTable { .. }
                         | CardEffect::AfterAnimalMarketOptionalBuySameAnimal { .. }
                         | CardEffect::AfterBuildRoomOptionalFamilyGrowth { .. }
@@ -4850,6 +4891,11 @@ impl CardSet {
                         | CardEffect::ExchangeCardCounterForBoarOnCard { .. }
                         | CardEffect::EndScoringGainVegetablesByCardSets => 1,
                         CardEffect::Anytime(_) => 1,
+                        // C113 冬場の管理人: the purchased amount bounds the
+                        // gain; the paid food is a cost, not a grant.
+                        CardEffect::AfterHarvestOptionalExchange { gain_amount, .. } => {
+                            *gain_amount
+                        }
                     };
                     amount == 0 || amount > 30
                 })
