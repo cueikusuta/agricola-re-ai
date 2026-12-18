@@ -357,7 +357,7 @@ pub(super) fn handle_after_worker_optional_buy_building_resource(
         payload: payload.clone(),
     };
     let decision = PendingDecision::new(0, ctx.card_owner, kind, String::new(), payload);
-    Ok(EffectResult::Pending(decision))
+    Ok(EffectResult::Pending(Box::new(decision)))
 }
 
 pub(super) fn can_offer_growth_for_penalty(ctx: &DispatchContext<'_>, min_round: u8) -> bool {
