@@ -6737,6 +6737,24 @@ impl Game {
                 )
                 .map(|_| ())
             }
+            (
+                PendingKind::SpendResource {
+                    options, optional, ..
+                },
+                PendingResolution::SpendResource { option_index },
+            ) => {
+                let Some(idx) = option_index else {
+                    if *optional {
+                        return Ok(());
+                    }
+                    return Err("cannot decline mandatory spend_resource decision".into());
+                };
+                let option = options
+                    .get(*idx)
+                    .ok_or_else(|| "invalid spend_resource option index".to_string())?;
+                let player = &mut self.public.players[pending.player];
+                crate::card_events::apply_resolved_spend_option(player, option, &self.card_set)
+            }
             _ => Err("resolution kind does not match pending decision kind".into()),
         }
     }

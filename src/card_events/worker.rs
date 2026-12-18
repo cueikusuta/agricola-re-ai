@@ -2587,6 +2587,122 @@ pub(super) fn handle_after_fence_build_exchange(
     Ok(EffectResult::Pending(decision))
 }
 
+/// Reusable `operation: spend_resource` handler for work-phase triggers
+/// (`AfterWorkerSpaces` and `AfterBakeBread`). Evaluates every declared option
+/// against the live player state, filters to affordable options, and pauses
+/// with [`crate::pending::PendingKind::SpendResource`] when at least one option
+/// is affordable.
+pub(super) fn handle_spend_resource(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    spec: &crate::cards::SpendResourceTrigger,
+    options: &[crate::cards::SpendResourceOption],
+    optional: bool,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    let market_animal = match spec {
+        crate::cards::SpendResourceTrigger::AfterWorkerSpaces {
+            spaces,
+            match_market_animal,
+        } => {
+            if trigger.site != EventKind::WorkerPlaced {
+                return Ok(EffectResult::Resolved);
+            }
+            let Some(space) = trigger.space else {
+                return Ok(EffectResult::Resolved);
+            };
+            if !spaces.contains(&space) {
+                return Ok(EffectResult::Resolved);
+            }
+            if *match_market_animal {
+                match space {
+                    Space::SheepMarket => Some(Animal::Sheep),
+                    Space::PigMarket => Some(Animal::Boar),
+                    Space::CattleMarket => Some(Animal::Cattle),
+                    _ => return Ok(EffectResult::Resolved),
+                }
+            } else {
+                None
+            }
+        }
+        crate::cards::SpendResourceTrigger::AfterBakeBread => {
+            if trigger.site != EventKind::AfterBakeBread || !trigger.baked {
+                return Ok(EffectResult::Resolved);
+            }
+            None
+        }
+        crate::cards::SpendResourceTrigger::HarvestStart
+        | crate::cards::SpendResourceTrigger::HarvestFieldPhase
+        | crate::cards::SpendResourceTrigger::HarvestFeeding => {
+            return Ok(EffectResult::Resolved);
+        }
+    };
+
+    let affordable: Vec<crate::cards::ResolvedSpendOption> = options
+        .iter()
+        .map(|opt| opt.resolve(ctx.player, market_animal))
+        .filter(|resolved| resolved.is_affordable(ctx.player))
+        .collect();
+
+    if affordable.is_empty() {
+        return Ok(EffectResult::Resolved);
+    }
+
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        crate::pending::PendingKind::SpendResource {
+            source_card: card_id.to_string(),
+            options: affordable,
+            optional,
+        },
+        String::new(),
+        serde_json::json!({ "card": card_id, "space": trigger.space }),
+    );
+    Ok(EffectResult::Pending(decision))
+}
+
+/// Atomically apply a resolved [`crate::cards::ResolvedSpendOption`] to
+/// `player`: verifies affordability, pays all costs, grants all goods, places
+/// any gained animal (with animal-acquisition bonuses), and adds bonus points.
+pub fn apply_resolved_spend_option(
+    player: &mut Player,
+    option: &crate::cards::ResolvedSpendOption,
+    card_set: &CardSet,
+) -> Result<(), String> {
+    if !option.is_affordable(player) {
+        return Err("insufficient resources for spend_resource option".into());
+    }
+    let mut updated = player.clone();
+    for &(good, amount) in &option.costs {
+        updated.supply.pay(good, amount)?;
+    }
+    for &(good, amount) in &option.gain_goods {
+        let next = updated
+            .supply
+            .get(good)
+            .checked_add(amount)
+            .ok_or("resource overflow")?;
+        updated.supply.set(good, next);
+    }
+    if let Some((animal, amount)) = option.gain_animal {
+        if amount > 0 {
+            let plan = auto_animal_plan(&updated, animal, amount);
+            crate::engine::place_animals(&mut updated, &plan, amount, &card_set.definitions)
+                .map_err(|e| format!("spend_resource animal placement failed: {e}"))?;
+            crate::card_events::award_animal_acquisition_bonuses(card_set, &mut updated)?;
+        }
+    }
+    if option.gain_points != 0 {
+        updated.bonus_points = updated
+            .bonus_points
+            .checked_add(option.gain_points)
+            .ok_or("bonus points overflow")?;
+    }
+    *player = updated;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -18,7 +18,7 @@ mod on_play;
 pub use on_play::handle_moonshine;
 use on_play::*;
 mod worker;
-pub use worker::apply_after_worker_optional_decision;
+pub use worker::{apply_after_worker_optional_decision, apply_resolved_spend_option};
 use worker::*;
 mod harvest;
 use harvest::*;
@@ -447,6 +447,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::GrowFamilyNoRoom => TriggerPhase::After,
         CardEffect::MoveAllCardCounterToSupply { .. } => TriggerPhase::After,
         CardEffect::ExchangeCardCounterForBoarOnCard { .. } => TriggerPhase::After,
+        CardEffect::SpendResource { .. } => TriggerPhase::After,
         CardEffect::PlowField { trigger, .. } => match trigger {
             crate::cards::PlowFieldTrigger::OnPlay => TriggerPhase::Before,
             crate::cards::PlowFieldTrigger::AfterMinorFromHand

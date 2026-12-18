@@ -1194,6 +1194,19 @@ pub(super) fn effect_condition_holds(
                 })
         }
         CardEffect::BeforeHarvestDiscardFieldGrainForBoars { .. } => false,
+        CardEffect::SpendResource { trigger: spec, .. } => match spec {
+            crate::cards::SpendResourceTrigger::AfterWorkerSpaces { spaces, .. } => {
+                trigger.site == EventKind::WorkerPlaced
+                    && trigger.space.is_some_and(|s| spaces.contains(&s))
+            }
+            crate::cards::SpendResourceTrigger::AfterBakeBread => {
+                trigger.site == EventKind::AfterBakeBread && trigger.baked
+            }
+            // Harvest triggers are executed plan-driven in src/harvest.rs.
+            crate::cards::SpendResourceTrigger::HarvestStart
+            | crate::cards::SpendResourceTrigger::HarvestFieldPhase
+            | crate::cards::SpendResourceTrigger::HarvestFeeding => false,
+        },
         #[cfg(test)]
         CardEffect::PendingProbe { .. } => true,
     }
