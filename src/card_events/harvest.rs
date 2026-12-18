@@ -348,6 +348,40 @@ pub(super) fn handle_after_harvest_choose_gain_if_at_least(
     Ok(EffectResult::Resolved)
 }
 
+// C113 冬場の管理人 (Winter Caretaker): optional purchase at the end of
+// each harvest — pay exactly `cost_amount` of `cost` (printed: 2 food) to
+// buy `gain_amount` of `gain` (printed: 1 vegetable), once per harvest.
+// The harvest tail has no player-decision channel (`pause_permitted:
+// false`; a pending decision created there has no resolution window — PR
+// #385 review finding (c)), so the fixed engine policy applies (B009 むち /
+// C103 青果商 family): the purchase happens exactly when the owner can pay
+// the full cost; an unaffordable purchase spends nothing (never a partial
+// payment). The exchange is atomic: the payment is applied on a supply
+// copy and committed only when it holds.
+pub(super) fn handle_after_harvest_optional_exchange(
+    ctx: &mut DispatchContext<'_>,
+    cost: &Good,
+    cost_amount: u32,
+    gain: &Good,
+    gain_amount: u32,
+) -> Result<EffectResult, String> {
+    if ctx.player.supply.get(*cost) < cost_amount {
+        return Ok(EffectResult::Resolved);
+    }
+    let mut paid = ctx.player.supply.clone();
+    paid.pay(*cost, cost_amount)?;
+    let p = &mut ctx.player;
+    let next = paid
+        .get(*gain)
+        .checked_add(gain_amount)
+        .ok_or("resource overflow")?;
+    // Commit the payment only now that the gain side has been validated.
+    let mut committed = paid;
+    committed.set(*gain, next);
+    p.supply = committed;
+    Ok(EffectResult::Resolved)
+}
+
 // A118 樹木庭師 (Treegardener): optional exchange during harvest field
 // phase. If the owner has at least `cost_amount` of `cost`, they may pay
 // it to gain `gain_amount` of `gain`. This creates a PendingDecision
