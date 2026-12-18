@@ -1765,6 +1765,12 @@ impl Game {
         if selected_plow.is_some() {
             return Err("this work did not grant the paid plow".into());
         }
+        if let Some(decision) = self.pending.take() {
+            return Ok((
+                Transition::Paused(Box::new(decision)),
+                Some(crate::pending::ChainStep::AfterCardPlay),
+            ));
+        }
         // Bake trigger: only when this action actually baked bread, matching
         // cards::after_harvest_baking's own gate (round >= 2, harvest round).
         if preview_site_manager_baked || is_bake_bread_detail(&action.detail) {
@@ -3279,14 +3285,21 @@ impl Game {
             }
         }
         next.execute_worker_with_field_gains(&self.public.players[player], &action)?;
-        let (card_transition, pause_step) = next.apply_post_work_card_effects(
-            player,
-            &action,
-            &self.public.players[player],
-            PostWorkMode::Commit(offer_trigger_order),
-            &self.public.accumulations,
-            &self.public.animal_accumulations,
-        )?;
+        let (card_transition, pause_step) = if let Some(play_pending) = next.pending.take() {
+            (
+                Transition::Paused(Box::new(play_pending)),
+                Some(crate::pending::ChainStep::AfterWorker),
+            )
+        } else {
+            next.apply_post_work_card_effects(
+                player,
+                &action,
+                &self.public.players[player],
+                PostWorkMode::Commit(offer_trigger_order),
+                &self.public.accumulations,
+                &self.public.animal_accumulations,
+            )?
+        };
         let (card_transition, pause_step) =
             next.defer_last_work_occupation_offer(player, card_transition, pause_step);
         match card_transition {
@@ -3410,6 +3423,7 @@ impl Game {
             let mut preview = next.clone();
             let feeding = harvest_plans.as_deref().expect("feeding plans");
             preview.dispatch_owner_work_phase_end()?;
+            preview.apply_before_harvest_plans(feeding)?;
             preview.harvest_fields_with_plan(feeding)?;
             preview.feed_after_fields(feeding)?;
             let plans = if let Some(value) = forced_breeding {
@@ -3900,6 +3914,7 @@ impl Game {
             let mut preview = next.clone();
             let feeding = harvest_plans.as_deref().expect("feeding plans");
             preview.dispatch_owner_work_phase_end()?;
+            preview.apply_before_harvest_plans(feeding)?;
             preview.harvest_fields_with_plan(feeding)?;
             preview.feed_after_fields(feeding)?;
             let plans = if let Some(value) = completion.breeding_plans {
@@ -4166,6 +4181,7 @@ impl Game {
         next.commit_worker_placement(id, action.space);
         next.dispatch_owner_work_phase_end()?;
         if let Some(plans) = feeding {
+            next.apply_before_harvest_plans(plans)?;
             next.harvest_fields_with_plan(plans)?;
             next.feed_after_fields(plans)?;
         } else {
