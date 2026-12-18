@@ -3679,9 +3679,13 @@ pub enum PassiveRule {
     ChimneySweep,
     /// A physical field tile gained by the player who already owns this card.
     OwnFieldGain(crate::field_sow_special_ops::AfterFieldGainedRule),
-    /// E017: two fields may replace the single Farmland/Cultivation plow,
-    /// and each field sown receives one fewer good.
-    SkimmerPlow,
+    /// E017 地ならし鋤 (Skimmer Plow): every sow by the owner starts each
+    /// sown field's crop stack `per_field` goods lower than normal (printed
+    /// drawback: "each field you sow must receive 1 fewer good"). Applied
+    /// in `engine::sow` via `Player::sow_yield_delta`.
+    SowFieldGoodsReduction {
+        per_field: u32,
+    },
     /// Mandatory credit for an improvement purchase, only while played.
     BeforeImprovementCostGain {
         good: Good,
@@ -3698,6 +3702,10 @@ pub enum PassiveRule {
     BeforeOccupationCostCopyFoodCounter,
     /// Discount the total cost of two or more rooms built in the same action.
     CarpentersHammer,
+    /// A123 梁打ち (Frame Builder): when building a clay/stone room (once per room)
+    /// or renovating to clay/stone (once per action), replace 2 clay or 2 stone
+    /// with 1 wood. Appended at the enum tail for serde stability.
+    FrameBuilderRoomAndRenovationSubstitution,
 }
 
 /// Single shared constant for the major improvements on the bottom row of the
@@ -6880,7 +6888,9 @@ pub(crate) fn apply_on_play_effects_at_round(
                 PassiveRule::UnfencedStableBonus(n) => player.unfenced_stable_bonus += n,
                 PassiveRule::PastureWithStableBonus(n) => player.pasture_with_stable_bonus += n,
                 PassiveRule::ExtraSowCropPerField(n) => player.extra_sow_crop_per_field += n,
-                PassiveRule::SkimmerPlow => player.sow_yield_delta -= 1,
+                PassiveRule::SowFieldGoodsReduction { per_field } => {
+                    player.sow_yield_delta -= *per_field as i32
+                }
                 PassiveRule::BuildStableAlternateCost { .. } => {}
                 PassiveRule::SheepBreedingRequirement(n) => {
                     player.sheep_breeding_requirement = Some(*n)
@@ -6899,6 +6909,9 @@ pub(crate) fn apply_on_play_effects_at_round(
                         max_per_action: *max_per_action,
                     }),
                 PassiveRule::FutureBuildingSite => player.future_building_site = true,
+                PassiveRule::FrameBuilderRoomAndRenovationSubstitution => {
+                    player.frame_builder_substitution = true
+                }
                 PassiveRule::PalisadePerimeterFences => player.palisade_perimeter_fences = true,
                 PassiveRule::FreeOuterEdgeFences => player.free_outer_edge_fences = true,
                 PassiveRule::FreeFieldFencesOnce => player.free_field_fences_once = true,
