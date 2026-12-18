@@ -25,6 +25,6 @@ jobs:
           import base64, pathlib, sys
           data = base64.b64encode(pathlib.Path(sys.argv[1]).read_bytes()).decode()
           print("::notice title=fmtsize::%d" % len(data))
-          for i in range(0, max(len(data), 1), 40000):
-              print("::notice title=fmtdiff%d::%s" % (i // 40000, data[i:i + 40000]))
+          for i in range(0, max(len(data), 1), 3800):
+              print("::notice title=fmtdiff%d::%s" % (i // 3800, data[i:i + 3800]))
           PY
