@@ -2381,11 +2381,21 @@ pub(crate) fn apply_policy_action(
     use crate::pending::{PendingKind, PendingResolution, Transition};
     let actor = game.public.active_player;
 
-    // Always use apply_with_plans to allow pending decisions, then resolve
-    // them with headless defaults. Special handling for C126 and E122 is
-    // integrated into the resolution loop below.
+    // Fast path: try the transactional non-pausing engine path first so
+    // actions handled directly by `apply_with_harvest_policy` (such as
+    // GrainUtilization) avoid cloning and do not spuriously pause.
+    let original_error = match game.apply_with_harvest_policy(action.clone(), harvest_policy) {
+        Ok(()) => return Ok(()),
+        Err(err) => err,
+    };
+
+    // Fallback: allow pending decisions and resolve them with headless
+    // defaults (including C126 and E122 special handling).
     let mut next = game.clone();
-    let mut step = next.apply_with_plans(action, None, None, harvest_policy)?;
+    let mut step = match next.apply_with_plans(action, None, None, harvest_policy) {
+        Ok(step) => step,
+        Err(_) => return Err(original_error),
+    };
     for _ in 0..DEFAULT_EVENT_BUDGET {
         let Transition::Paused(ref decision) = step else {
             *game = next;
