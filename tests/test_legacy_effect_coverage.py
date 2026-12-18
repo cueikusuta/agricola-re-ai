@@ -34,14 +34,14 @@ ROOT = Path(__file__).resolve().parents[1]
 CARD_EFFECT_SOURCE = ROOT / "src" / "cards" / "mod.rs"
 LEGACY_SOURCE = ROOT / "src" / "card_events" / "legacy.rs"
 
-# 現状の差集合（全バリアント 284 件 − legacy 投影側が参照 46 件 = 238 件）を
+# 現状の差集合（全バリアント 285 件 − legacy 投影側が参照 46 件 = 239 件）を
 # そのまま初期値としてチェックインする。新規バリアント追加時は、このリストに
 # 追記する前に「legacy 投影側で本当に無視してよいか」を必ず確認すること。
 UNHANDLED_ALLOWLIST = frozenset(
     {
     "AdditionalPlayCostInRounds", "AfterAnimalAcquisitionBonusPoints", "AfterAnimalMarketOptionalBuySameAnimal", "AfterAnyImprovementPlaceOnCard", "AfterAnyWoodRoomBuildGain", "AfterAnyWorkerGain",
     "AfterAnyWorkerGainByCountIfNotActor", "AfterAnyWorkerOthersGain", "AfterAnyWorkerPigMarketGain", "AfterAnyWorkerPlaceOnCard", "AfterAnyWorkerWoodlandPairGain", "AfterBakeBreadGainIfAnimal",
-    "AfterBakeBreadOptionalExchange", "AfterBuildRoomOptionalFamilyGrowth", "AfterCardPlayGainFromCard", "AfterClayConstructionGain", "AfterClaySpacePlaceClayToPlow", "AfterFenceBuildExchange",
+    "AfterBakeBreadOptionalExchange", "AfterBuildRoomOptionalFamilyGrowth", "AfterCardPlayGainFromCard", "AfterClayConstructionGain", "AfterClaySpacePlaceClayToPlow", "AfterCookingConversionBatchGain", "AfterFenceBuildExchange",
     "AfterFenceBuildStable", "AfterFenceNewPastureGain", "AfterFencePlaceSheepOnLargePasture", "AfterFireplaceUpgradeGain", "AfterGrainUtilizationPlaceFoodForBonusPoint", "AfterHarvestBakeGain",
     "AfterHarvestChooseGainIfAtLeast", "AfterHarvestGain", "AfterHarvestGainIfAtLeast", "AfterHarvestGainPointsIfHouse", "AfterHarvestOptionalExchange", "AfterHarvestPlaceOnCard",
     "AfterImprovementChooseGain", "AfterImprovementGain", "AfterImprovementGainAnimalIfMajor", "AfterImprovementPlayedGain", "AfterMajorImprovementPlaceOnCard", "AfterMajorImprovementPlaceOnRoundSpaces",

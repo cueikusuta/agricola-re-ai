@@ -2876,9 +2876,7 @@ impl CardEffect {
             CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed { .. } => {
                 "after_worker_gain_if_same_good_accumulation_used"
             }
-            CardEffect::HarvestBreedingOptionalBuy { .. } => {
-                "harvest_breeding_optional_buy"
-            }
+            CardEffect::HarvestBreedingOptionalBuy { .. } => "harvest_breeding_optional_buy",
             CardEffect::AfterWorkerOptionalBuyBuildingResource { .. } => {
                 "after_worker_optional_buy_building_resource"
             }
