@@ -1126,6 +1126,7 @@ CARDS = {
         ],
     },
     "A056": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("after_worker_space",
@@ -4854,7 +4855,11 @@ CARDS = {
                    cond=[cond("worker_space_used", spaces=["sheep_market", "reed_bank"])],
                    optional=True, freq="every_use", dur="permanent", decision="owner"),
         ],
-        "notes": "Sheep Market or Reed Bank use: may take 1 good from the respective other accumulation space.",
+        "implementation_status": "tested",
+        "notes": ("Sheep Market or Reed Bank use: may take 1 good from the respective other "
+                  "accumulation space. Implemented as CardEffect::AfterWorkerOptionalTakeOtherAccumulation "
+                  "(optional owner confirmation); tests in src/cards/band_a.rs "
+                  "(a137_riverside_shepherd_tests)."),
         "tests": [
             case("A137-sheep", {"reed_bank_reed": 2}, {"use_space": "sheep_market", "take": True},
                  {"reed_delta": 1}),
@@ -5475,6 +5480,7 @@ CARDS = {
                    notes="the exchanged wood stays on the accumulation space"),
         ],
         "notes": "When taking wood from an accumulation space, may exchange 1 wood for 1 sheep (wood placed on the accumulation space).",
+        "implementation_status": "tested",
         "tests": [
             case("A164-normal", {"wood": 1}, {"use_space": "forest", "exchange": True},
                  {"wood_delta": 0, "sheep_delta": 1, "space_wood_delta": 1}),

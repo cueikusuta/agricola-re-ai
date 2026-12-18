@@ -221,6 +221,77 @@ pub(super) fn handle_after_worker_gain_other_accumulation_food(
     Ok(EffectResult::Resolved)
 }
 
+/// A137 川辺の羊飼い (Riverside Shepherd): after the owner uses Sheep Market
+/// or Reed Bank, the owner MAY take 1 item from the OTHER space — 1 reed from
+/// the Reed Bank when the Sheep Market was used, or 1 sheep from the Sheep
+/// Market when the Reed Bank was used (data/bga-card-specs/A137.json,
+/// agricola.cloudfree.jp ?p=3288).
+///
+/// The printed specification is `optional: true` / `decision_owner: owner`, so
+/// the take is a real owner choice: the handler offers the pause only when the
+/// other space actually holds at least one item, and the item is moved at
+/// resolution (`apply_pending_resolution`) so a decline leaves both public
+/// maps untouched. The pair and the item kind ride in the decision payload
+/// (context type `after_worker_optional_take_other_accumulation`), never in
+/// mutable card state, so replay and resume cannot mis-target the space.
+pub(super) fn handle_after_worker_optional_take_other_accumulation(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    sheep_market: &Space,
+    reed_bank: &Space,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(used) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    // Sheep Market use reads the Reed Bank; Reed Bank use reads the Sheep
+    // Market. `animal_side` names which public ledger the other space lives in.
+    let (other, animal_side) = if used == *sheep_market {
+        (*reed_bank, false)
+    } else if used == *reed_bank {
+        (*sheep_market, true)
+    } else {
+        return Ok(EffectResult::Resolved);
+    };
+    let available = if animal_side {
+        ctx.animal_accumulations
+            .and_then(|map| map.get(&other).copied())
+            .unwrap_or(0)
+            > 0
+    } else {
+        ctx.accumulations
+            .as_deref()
+            .and_then(|map| map.get(&other).copied())
+            .unwrap_or(0)
+            > 0
+    };
+    if !available {
+        // The printed card says "1 item (if possible)": an empty other space
+        // offers no decision at all.
+        return Ok(EffectResult::Resolved);
+    }
+    let context = serde_json::json!({
+        "card": card_id,
+        "type": "after_worker_optional_take_other_accumulation",
+        "other_space": other,
+        "animal_side": animal_side,
+        "owner": ctx.card_owner,
+    });
+    let kind = crate::pending::PendingKind::Custom {
+        source_card: card_id.to_string(),
+        payload: serde_json::json!({
+            "type": "after_worker_optional_take_other_accumulation",
+            "other_space": other,
+            "animal_side": animal_side,
+        }),
+    };
+    let decision = PendingDecision::new(0, ctx.card_owner, kind, String::new(), context);
+    Ok(EffectResult::Pending(decision))
+}
+
 // C142 てき屋 (Market Crier): after the owner uses `space`, pause for the
 // owner's all-or-nothing bundle decision. Yes grants `owner_goods` to the
 // owner and `others_amount` of `others_good` to every other player; no
@@ -921,6 +992,63 @@ pub(super) fn handle_after_worker_spend_plow_field(
     Ok(EffectResult::Resolved)
 }
 
+// A164 柴刈り: after using the trigger space (Forest/Copse/Grove), the owner
+// MAY pay `give_amount` of `give` (1 wood) to gain `animal_amount` `animal`
+// (1 sheep); the paid wood stays on the used accumulation space (spec
+// `return_to: accumulation_space`, data/bga-card-specs/A164.json).
+//
+// Spec `optional: true, decision_owner: owner`: paying is the owner's choice,
+// so an affordable owner pauses the chain on a Custom PendingDecision instead
+// of firing unconditionally (the B017 pattern). The payment, the animal
+// placement and the accumulation return all happen at resolution
+// (`Game::apply_pending_resolution`'s after_worker_optional_animal_exchange
+// branch, which also runs the animal-acquisition bonus scan with the card
+// set); a decline changes nothing. Animal housing never blocks the offer:
+// the derived placement plan discards overflow, the official destination for
+// animals with no room.
+pub(super) fn handle_after_worker_spend_animal_exchange(
+    ctx: &mut DispatchContext<'_>,
+    space: &Space,
+    give: &Good,
+    give_amount: u32,
+    animal: &Animal,
+    animal_amount: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.space == Some(*space) {
+        // Offer the choice only when the cost is payable; an owner who cannot
+        // pay simply gets nothing (same as a decline).
+        if ctx.player.supply.get(*give) >= give_amount {
+            let decision = PendingDecision::new(
+                0, // stamped by the engine
+                ctx.card_owner,
+                crate::pending::PendingKind::Custom {
+                    source_card: "A164".to_string(),
+                    // The parameters ride in the kind payload: the
+                    // phase scan overwrites `context` with its resume
+                    // bookkeeping (B017 keeps its parameters in the
+                    // kind for the same reason).
+                    payload: serde_json::json!({
+                    "type": "after_worker_optional_animal_exchange",
+                    "card": "A164",
+                    "space": space,
+                    "cost_good": give,
+                    "cost_amount": give_amount,
+                    "animal": animal,
+                    "animal_amount": animal_amount,
+                    // The paid wood returns to the used accumulation space.
+                    "space_return_amount": give_amount,
+                    }),
+                },
+                String::new(),
+                serde_json::json!({}),
+            );
+            return Ok(EffectResult::Pending(decision));
+        }
+    }
+    Ok(EffectResult::Resolved)
+}
+
 // B047 ニシン鍋: after using the trigger space, schedule food on the next N round spaces.
 pub(super) fn handle_after_worker_schedule_food(
     ctx: &mut DispatchContext<'_>,
@@ -1314,6 +1442,38 @@ pub fn apply_after_worker_optional_decision(
             // path without the public map fails closed instead of silently
             // dropping the printed return (same contract as B017).
             let accums = accumulations.ok_or("A108 accumulation return requires the public map")?;
+            *accums.entry(space).or_insert(0) += cost_amount;
+            Ok(())
+        }
+        // A056 かご (Basket): the exchange differs from B063/C126 only in the
+        // printed `return_to: accumulation_space` step — the paid 2 wood is
+        // placed onto the wood accumulation space that was just used
+        // (data/bga-card-specs/A056.json; contract A056-normal asserts
+        // space_wood_delta +2). Forest/Copse/Grove natively accumulate wood,
+        // so the return is a plain public-accumulations increment, exactly
+        // like B017's space return above.
+        ("A056", "optional_exchange") => {
+            let space: Space = payload
+                .get("space")
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .ok_or("after-worker optional decision missing space")?;
+            let receive_good: Good = payload
+                .get("receive_good")
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .ok_or("after-worker optional decision missing receive_good")?;
+            let receive_amount = payload
+                .get("receive_amount")
+                .and_then(|v| v.as_u64())
+                .ok_or("after-worker optional decision missing receive_amount")?
+                as u32;
+            player.supply.pay(cost_good, cost_amount)?;
+            let next = player
+                .supply
+                .get(receive_good)
+                .checked_add(receive_amount)
+                .ok_or("resource overflow")?;
+            player.supply.set(receive_good, next);
+            let accums = accumulations.ok_or("A056 wood return requires the public map")?;
             *accums.entry(space).or_insert(0) += cost_amount;
             Ok(())
         }
