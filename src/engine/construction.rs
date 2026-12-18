@@ -73,6 +73,20 @@ pub(crate) fn check_wood_sites(sites: &[usize], wood_sites: &[usize]) -> Result<
     Ok(())
 }
 
+/// A123 replaces exactly two units of the material due. Unlike the
+/// shortfall solver, one missing unit is not a payable exchange.
+fn a123_frame_builder_payment(player: &Player, material: Good, due: u32) -> Result<(Player, u32)> {
+    if !player.played_cards.iter().any(|id| id == "A123") {
+        return Err("Frame Builder is not in play".into());
+    }
+    if !matches!(material, Good::Clay | Good::Stone) || due < 2 {
+        return Err("Frame Builder needs two clay or two stone in the cost".into());
+    }
+    let mut charged = player.clone();
+    charged.supply.pay(Good::Wood, 1)?;
+    Ok((charged, due - 2))
+}
+
 fn construction_charge(
     player: &Player,
     material: Good,
@@ -133,6 +147,16 @@ fn renovation_payment(
     target_house: Option<House>,
     selected: Option<&crate::cards::CardSet>,
 ) -> Option<(House, Supply)> {
+    renovation_payment_with_frame(p, cost_mode, target_house, selected, false)
+}
+
+fn renovation_payment_with_frame(
+    p: &Player,
+    cost_mode: crate::cards::RenovateCost,
+    target_house: Option<House>,
+    selected: Option<&crate::cards::CardSet>,
+    frame: bool,
+) -> Option<(House, Supply)> {
     use crate::cards::RenovateCost::*;
     if crate::persistent_effects::is_renovation_forbidden(p) {
         return None;
@@ -166,8 +190,16 @@ fn renovation_payment(
         renovation_reed_cost(p)
     };
     let quote = |amount, due| {
+        let charged;
+        let (payer, amount) = if frame {
+            let (after, adjusted) = a123_frame_builder_payment(p, g, amount).ok()?;
+            charged = after;
+            (&charged, adjusted)
+        } else {
+            (p, amount)
+        };
         construction_charge(
-            p,
+            payer,
             g,
             amount,
             due,
@@ -386,6 +418,29 @@ pub(crate) fn build_room_bundle(
     round: Option<u8>,
     collect_clay: bool,
 ) -> Result<()> {
+    build_room_bundle_with_frame(
+        p,
+        sites,
+        wood_sites,
+        reed_discount_per_room,
+        set,
+        round,
+        collect_clay,
+        &[],
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn build_room_bundle_with_frame(
+    p: &mut Player,
+    sites: &[usize],
+    wood_sites: &[usize],
+    reed_discount_per_room: u32,
+    set: Option<&crate::cards::CardSet>,
+    round: Option<u8>,
+    collect_clay: bool,
+    frame_sites: &[usize],
+) -> Result<()> {
     let mut next = p.clone();
     let material = room_material(p);
     let mut material_reduction = if has_room_bundle_discount(p, sites.len()) {
@@ -442,10 +497,16 @@ pub(crate) fn build_room_bundle(
                 return Err("no payable reed may be replaced here".into());
             }
         }
+        let mut due = unit_material - reduction;
+        if frame_sites.contains(&site) {
+            let (charged, adjusted) = a123_frame_builder_payment(&next, material, due)?;
+            next = charged;
+            due = adjusted;
+        }
         next.supply = construction_charge(
             &next,
             material,
-            unit_material - reduction,
+            due,
             reed_due,
             crate::field_sow_occ_ops::FlexibleCostScope::RoomBuilding,
             selected.filter(|_| reed_due > 0 || room_reed == 0),
@@ -509,6 +570,74 @@ pub(crate) struct ConstructionQuote {
     reed: u32,
     wood: u32,
     ordinary: bool,
+}
+
+#[derive(serde::Serialize)]
+pub(crate) struct FramePaymentQuote {
+    material: Good,
+    ordinary: bool,
+    frame: Option<ConstructionQuote>,
+    combined: Option<ConstructionQuote>,
+}
+
+pub(crate) fn frame_payment_quote(
+    p: &Player,
+    set: &crate::cards::CardSet,
+    round: u8,
+    renovation: bool,
+) -> Option<FramePaymentQuote> {
+    if !p.played_cards.iter().any(|id| id == "A123") {
+        return None;
+    }
+    let material = if renovation {
+        renovation_target_for(p, None)?.1
+    } else {
+        room_material(p)
+    };
+    if !matches!(material, Good::Clay | Good::Stone) {
+        return None;
+    }
+    let normal = crate::cards::RenovateCost::Normal;
+    let pay = |frame, selected| {
+        if renovation {
+            return renovation_payment_with_frame(p, normal, None, selected, frame)
+                .map(|(_, supply)| supply);
+        }
+        let due = room_build_cost_for_round(p, Some(round));
+        let charged;
+        let (payer, due) = if frame {
+            let (after, due) = a123_frame_builder_payment(p, material, due).ok()?;
+            charged = after;
+            (&charged, due)
+        } else {
+            (p, due)
+        };
+        construction_charge(
+            payer,
+            material,
+            due,
+            crate::persistent_effects::effective_room_reed_cost_for_round(p, 0, Some(round)),
+            crate::field_sow_occ_ops::FlexibleCostScope::RoomBuilding,
+            selected,
+        )
+        .ok()
+    };
+    let ordinary = pay(false, None).is_some();
+    let to_quote = |after: Supply| ConstructionQuote {
+        material,
+        ordinary,
+        amount: p.supply.get(material) - after.get(material),
+        reed: p.supply.reed - after.reed,
+        wood: p.supply.wood - after.wood,
+    };
+    let frame = pay(true, None).map(to_quote);
+    let combined = pay(true, Some(set)).map(to_quote);
+    (frame.is_some() || combined.is_some()).then_some(FramePaymentQuote {
+        material,
+        ordinary,
+        frame,
+        combined,
+    })
 }
 
 pub(crate) fn room_quote(
@@ -663,6 +792,27 @@ pub(crate) fn free_stable_site_candidates(
                 }
         })
         .collect()
+}
+
+pub(crate) fn preferred_frame_tender(
+    p: &Player,
+    set: &crate::cards::CardSet,
+    round: u8,
+    renovation: bool,
+) -> Option<bool> {
+    if !renovation && !available_room(p) {
+        return None;
+    }
+    let quote = frame_payment_quote(p, set, round, renovation)?;
+    if quote.ordinary {
+        None
+    } else if quote.frame.is_some() {
+        Some(false)
+    } else if quote.combined.is_some() {
+        Some(true)
+    } else {
+        None
+    }
 }
 
 pub(super) fn can_build(p: &Player) -> bool {
@@ -820,13 +970,23 @@ pub(crate) fn renovate_with_payment(
     target_house: Option<House>,
     selected: Option<&crate::cards::CardSet>,
 ) -> Result<()> {
+    renovate_with_frame_payment(p, cost_mode, target_house, selected, false)
+}
+
+pub(crate) fn renovate_with_frame_payment(
+    p: &mut Player,
+    cost_mode: crate::cards::RenovateCost,
+    target_house: Option<House>,
+    selected: Option<&crate::cards::CardSet>,
+    frame: bool,
+) -> Result<()> {
     if p.renovation_forbidden {
         return Err("renovation is forbidden by a played card".into());
     }
     if renovation_target_for(p, target_house).is_none() {
         return Err("stone is final house".into());
     }
-    let (new, supply) = renovation_payment(p, cost_mode, target_house, selected)
+    let (new, supply) = renovation_payment_with_frame(p, cost_mode, target_house, selected, frame)
         .ok_or("not enough resources to renovate")?;
     p.supply = supply;
     p.house = new;
@@ -852,8 +1012,17 @@ pub(super) fn renovate_for_action(
     p: &mut Player,
     set: &crate::cards::CardSet,
     with_wood: bool,
+    frame: bool,
 ) -> Result<()> {
-    if with_wood {
+    if frame {
+        renovate_with_frame_payment(
+            p,
+            crate::cards::RenovateCost::Normal,
+            None,
+            with_wood.then_some(set),
+            true,
+        )
+    } else if with_wood {
         renovate_with_payment(p, crate::cards::RenovateCost::Normal, None, Some(set))
     } else {
         renovate(p)
@@ -947,5 +1116,44 @@ mod a014_bundle_tests {
         assert_eq!(affordable_room_bundle(&p, 1, None), Some(sites.clone()));
         assert_eq!(default_room_build_sites(&p, 1, None), sites);
         assert!(affordable_room_bundle(&p, 0, None).is_none());
+    }
+}
+
+#[cfg(test)]
+mod frame_builder_payment_tests {
+    use super::*;
+
+    #[test]
+    fn a123_pays_wood_and_removes_exactly_two_without_mutating_quote() {
+        let mut owner = Player::new(0, 0);
+        owner.played_cards.push("A123".into());
+        owner.supply.wood = 1;
+        owner.supply.clay = 3;
+        owner.supply.stone = 3;
+        owner.supply.reed = 2;
+        for material in [Good::Clay, Good::Stone] {
+            let (paid, due) = a123_frame_builder_payment(&owner, material, 5).unwrap();
+            let final_supply = construction_charge(
+                &paid,
+                material,
+                due,
+                2,
+                crate::field_sow_occ_ops::FlexibleCostScope::RoomBuilding,
+                None,
+            )
+            .unwrap();
+            assert_eq!(final_supply.get(material), 0);
+            assert_eq!(final_supply.wood, 0);
+            assert_eq!(final_supply.reed, 0);
+            assert_eq!(owner.supply.wood, 1);
+            assert_eq!(owner.supply.get(material), 3);
+        }
+        assert!(a123_frame_builder_payment(&owner, Good::Clay, 1).is_err());
+        assert!(a123_frame_builder_payment(&owner, Good::Wood, 5).is_err());
+        owner.supply.wood = 0;
+        assert!(a123_frame_builder_payment(&owner, Good::Stone, 2).is_err());
+        owner.supply.wood = 1;
+        owner.played_cards.clear();
+        assert!(a123_frame_builder_payment(&owner, Good::Clay, 2).is_err());
     }
 }

@@ -1293,6 +1293,21 @@ impl Session {
                         if let Some(quote) = quote {
                             value["payment"] = json!(quote);
                         }
+                        if matches!(
+                            space,
+                            Space::FarmExpansion
+                                | Space::HouseRedevelopment
+                                | Space::FarmRedevelopment
+                        ) {
+                            if let Some(frame) = crate::engine::frame_payment_quote(
+                                player,
+                                set,
+                                self.game.public.round,
+                                space != Space::FarmExpansion,
+                            ) {
+                                value["frame_payment"] = json!(frame);
+                            }
+                        }
                         if let Some(wood) = self.wood_expert_hints(space) {
                             value["wood_expert"] = wood;
                         }

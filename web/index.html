@@ -1208,10 +1208,22 @@ function paymentLabels(q){
 function tenderOptions(q){
  return q.ordinary?paymentLabels(q):[["","支払いを選ぶ"],paymentLabels(q)[1]];
 }
+function constructionTenderOptions(hints,bundle=false){
+ const q=hints.payment,frame=hints.frame_payment,options=[];
+ if(!frame&&q)return bundle?paymentLabels(q):tenderOptions(q);
+ if(q?.ordinary||frame?.ordinary||bundle)options.push(["reed","通常の支払い"]);
+ if(q)options.push(paymentLabels(q)[1]);
+ const frameLabel=(label,p)=>label+"："+[["material",p.amount],["reed",p.reed],["wood",p.wood]]
+  .filter(([,n])=>n>0).map(([kind,n])=>goods[kind==="material"?p.material:kind]+n).join("＋");
+ if(frame?.frame)options.push(["frame",frameLabel("梁打ち",frame.frame)]);
+ if(frame?.combined)options.push(["frame_wood",frameLabel("梁打ち＋柴結び",frame.combined)]);
+ if(options[0]?.[0]!=="reed")options.unshift(["","支払いを選ぶ"]);
+ return options;
+}
 function roomTenders(){
- const q=state.detail_hints?.farm_expansion?.payment,container=$("roomPayments");
+ const hints=state.detail_hints?.farm_expansion||{},container=$("roomPayments");
  const bundle=state.public.players[0].played_cards?.includes("A014");
- if(!container||!q)return;
+ if(!container||(!hints.payment&&!hints.frame_payment))return;
  let sites;
  try{sites=[...new Set(cells("rooms"))];}catch{sites=[];}
  const signature=sites.join(",");
@@ -1221,21 +1233,24 @@ function roomTenders(){
  container.replaceChildren();
  for(const site of sites){
    const id="roomTender"+site;
-   const el=select("マス"+site+"の増築費用",id,bundle?paymentLabels(q):tenderOptions(q),old.get(id)??(q.ordinary||bundle?"reed":""));
+   const el=select("マス"+site+"の増築費用",id,constructionTenderOptions(hints,bundle),old.get(id)??(hints.payment?.ordinary||hints.frame_payment?.ordinary||bundle?"reed":""));
    container.append(el.parentElement);
  }
 }
 function constructionDetail(space,detail){
- const q=state.detail_hints?.[space]?.payment;
- if(!q)return detail;
+ const hints=state.detail_hints?.[space]||{};
+ if(!hints.payment&&!hints.frame_payment)return detail;
  if(space==="farm_expansion"){
   const sites=detail.Build.rooms;
   if(sites.some(site=>!$("roomTender"+site)?.value))throw Error("各部屋の支払いを選んでください。");
-  const wood_sites=sites.filter(site=>val("roomTender"+site)==="wood");
+  const wood_sites=sites.filter(site=>["wood","frame_wood"].includes(val("roomTender"+site)));
+  const frame_sites=sites.filter(site=>["frame","frame_wood"].includes(val("roomTender"+site)));
+  if(frame_sites.length)return {WithConstructionPayment:{detail,payment:{FrameRooms:{frame_sites,wood_sites}}}};
   return wood_sites.length?{WithConstructionPayment:{detail,payment:{Rooms:{wood_sites}}}}:detail;
  }
  const value=val("renovationTender");
  if(!value)throw Error("改築の支払いを選んでください。");
+ if(value==="frame"||value==="frame_wood")return {WithConstructionPayment:{detail,payment:{FrameRenovation:{replace_reed:value==="frame_wood"}}}};
  return value==="wood"?{WithConstructionPayment:{detail,payment:"Renovation"}}:detail;
 }
 function workDetailWithPayments(space){
@@ -1448,11 +1463,11 @@ if(hints.sow_fields&&hints.sow_fields.length)parts.push("種をまける畑: "+h
 if(["sheep_market","pig_market","cattle_market","animal_market"].includes(space)){const acc=(state.public.animal_accumulations||{})[space]||0;parts.push("市場の累積家畜: "+acc+"頭（配置・調理・返却の合計で指定）");}
 if(parts.length){const p=document.createElement("p");p.className="minor";p.id="detailHint";p.textContent=parts.join(" / ");$("fields").append(p);}}
 function openWork(space){const hints=(state.detail_hints&&state.detail_hints[space])||{};openEditor(names[space]||space,"各選択は任意ではなく、エンジンにそのまま渡されます。","work",space);appendHint(space,hints);workFields(space,hints);
- if(hints.payment){
+ if(hints.payment||hints.frame_payment){
    if(space==="farm_expansion"){
     const host=document.createElement("div");host.id="roomPayments";$("fields").append(host);
     $("rooms").placeholder="例：1,6（選んだ部屋ごとに支払いを指定）";
-   }else select("改築費用","renovationTender",tenderOptions(hints.payment),hints.payment.ordinary?"reed":"");
+   }else select("改築費用","renovationTender",constructionTenderOptions(hints),hints.payment?.ordinary||hints.frame_payment?.ordinary?"reed":"");
  }
  woodExpertPaymentField(hints.wood_expert);
  attachFarmPicker(space);

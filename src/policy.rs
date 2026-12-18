@@ -636,6 +636,20 @@ impl DetailPolicy for SimpleDetails {
                         rooms,
                         stables: vec![],
                     }
+                } else if let Some(replace_reed) =
+                    crate::engine::preferred_frame_tender(p, &card_set, obs.public.round, false)
+                {
+                    let site = empty_room_target(p)?;
+                    Detail::WithConstructionPayment {
+                        detail: Box::new(Detail::Build {
+                            rooms: vec![site],
+                            stables: vec![],
+                        }),
+                        payment: crate::engine::ConstructionPayment::FrameRooms {
+                            frame_sites: vec![site],
+                            wood_sites: if replace_reed { vec![site] } else { vec![] },
+                        },
+                    }
                 } else if p.supply.wood >= 2
                     || (p.supply.clay >= 1 && p.played_cards.iter().any(|id| id == "C056"))
                 {
@@ -791,11 +805,25 @@ impl DetailPolicy for SimpleDetails {
                     card_play_detail(obs, space, card_id, false, 0)?
                 }
             }
-            Space::HouseRedevelopment | Space::FarmRedevelopment => Detail::Renovate {
-                bonus_improvement: None,
-                instant_bake: 0,
-                pastures: vec![],
-            },
+            Space::HouseRedevelopment | Space::FarmRedevelopment => {
+                let detail = Detail::Renovate {
+                    bonus_improvement: None,
+                    instant_bake: 0,
+                    pastures: vec![],
+                };
+                if let Some(replace_reed) =
+                    crate::engine::preferred_frame_tender(p, &card_set, obs.public.round, true)
+                {
+                    Detail::WithConstructionPayment {
+                        detail: Box::new(detail),
+                        payment: crate::engine::ConstructionPayment::FrameRenovation {
+                            replace_reed,
+                        },
+                    }
+                } else {
+                    detail
+                }
+            }
             Space::SheepMarket | Space::PigMarket | Space::CattleMarket => {
                 let species = match space {
                     Space::SheepMarket => Animal::Sheep,

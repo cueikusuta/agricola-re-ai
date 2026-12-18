@@ -1,6 +1,7 @@
 //! Transactional rule application. Detail policies live outside this module.
 mod construction;
 pub(crate) use construction::{affordable_room_bundle, build_room_bundle};
+pub(crate) use construction::{frame_payment_quote, preferred_frame_tender};
 
 use construction::*;
 pub(crate) use construction::{
@@ -249,6 +250,13 @@ pub enum ConstructionPayment {
         wood_sites: Vec<usize>,
     },
     Renovation,
+    FrameRooms {
+        frame_sites: Vec<usize>,
+        wood_sites: Vec<usize>,
+    },
+    FrameRenovation {
+        replace_reed: bool,
+    },
 }
 impl Detail {
     /// Preserve the explicit placement order for both work and reservations.
@@ -2202,6 +2210,8 @@ impl Game {
                 Space::Farmland => available_field(me),
                 Space::FarmExpansion => {
                     can_build(me)
+                        || preferred_frame_tender(me, &self.card_set, self.public.round, false)
+                            .is_some()
                         || affordable_room_bundle(me, 0, Some(self.public.round)).is_some()
                 }
                 Space::Fencing => checked_placement_payer(
@@ -2278,6 +2288,8 @@ impl Game {
                         Some(s),
                     );
                     can_renovate(&payer)
+                        || preferred_frame_tender(&payer, &self.card_set, self.public.round, true)
+                            .is_some()
                 }
                 _ => true,
             }
@@ -5301,7 +5313,7 @@ impl Game {
     ) -> Result<()> {
         // Keep the old 1:1 payment wrapper independent: on redevelopment it
         // pays only for the improvement/fences after the renovation.
-        let (detail, wood_sites, wood_renovation) = match detail {
+        let (detail, wood_sites, wood_renovation, frame_sites, frame_renovation) = match detail {
             Detail::WithConstructionPayment { detail, payment } => {
                 match (space, detail.as_ref(), payment) {
                     (
@@ -5310,17 +5322,48 @@ impl Game {
                         ConstructionPayment::Rooms { wood_sites },
                     ) => {
                         check_wood_sites(rooms, wood_sites)?;
-                        (detail.as_ref(), wood_sites.as_slice(), false)
+                        (
+                            detail.as_ref(),
+                            wood_sites.as_slice(),
+                            false,
+                            &[][..],
+                            false,
+                        )
                     }
                     (
                         Space::HouseRedevelopment | Space::FarmRedevelopment,
                         Detail::Renovate { .. } | Detail::RenovateDetailed { .. },
                         ConstructionPayment::Renovation,
-                    ) => (detail.as_ref(), &[][..], true),
+                    ) => (detail.as_ref(), &[][..], true, &[][..], false),
+                    (
+                        Space::FarmExpansion,
+                        Detail::Build { rooms, .. },
+                        ConstructionPayment::FrameRooms {
+                            frame_sites,
+                            wood_sites,
+                        },
+                    ) => {
+                        check_wood_sites(rooms, frame_sites)?;
+                        if !wood_sites.is_empty() {
+                            check_wood_sites(rooms, wood_sites)?;
+                        }
+                        (
+                            detail.as_ref(),
+                            wood_sites.as_slice(),
+                            false,
+                            frame_sites.as_slice(),
+                            false,
+                        )
+                    }
+                    (
+                        Space::HouseRedevelopment | Space::FarmRedevelopment,
+                        Detail::Renovate { .. } | Detail::RenovateDetailed { .. },
+                        ConstructionPayment::FrameRenovation { replace_reed },
+                    ) => (detail.as_ref(), &[][..], *replace_reed, &[][..], true),
                     _ => return Err("construction payment is not valid for this action".into()),
                 }
             }
-            _ => (detail, &[][..], false),
+            _ => (detail, &[][..], false, &[][..], false),
         };
         if matches!(detail, Detail::DayLaborerGain(_)) && space != Space::DayLaborer {
             return Err("worker gain requires Day Laborer".into());
@@ -5937,7 +5980,18 @@ impl Game {
                     if rooms.is_empty() && stables.is_empty() {
                         return Err("build at least one item".into());
                     }
-                    if rooms.len() >= 2 && p.played_cards.iter().any(|id| id == "A014") {
+                    if !frame_sites.is_empty() {
+                        construction::build_room_bundle_with_frame(
+                            p,
+                            rooms,
+                            wood_sites,
+                            0,
+                            Some(&self.card_set),
+                            Some(self.public.round),
+                            rooms.len() >= 2 && p.played_cards.iter().any(|id| id == "A014"),
+                            frame_sites,
+                        )?;
+                    } else if rooms.len() >= 2 && p.played_cards.iter().any(|id| id == "A014") {
                         build_room_bundle(
                             p,
                             rooms,
@@ -6453,7 +6507,7 @@ impl Game {
                     if !pastures.is_empty() {
                         return Err("no fences on house redevelopment".into());
                     }
-                    renovate_for_action(p, &self.card_set, wood_renovation)?;
+                    renovate_for_action(p, &self.card_set, wood_renovation, frame_renovation)?;
                     if let Some(i) = bonus_improvement {
                         if *instant_bake > 0 {
                             self.apply_before_bake_gains_for(id)?;
@@ -6490,7 +6544,7 @@ impl Game {
                     if !pastures.is_empty() || occupancy.is_some() {
                         return Err("fencing is not allowed on house redevelopment".into());
                     }
-                    renovate_for_action(p, &self.card_set, wood_renovation)?;
+                    renovate_for_action(p, &self.card_set, wood_renovation, frame_renovation)?;
                     if let Some(improvement) = bonus_improvement {
                         if !instant_baking.is_empty() {
                             self.apply_before_bake_gains_for(id)?;
@@ -6530,7 +6584,7 @@ impl Game {
                     if bonus_improvement.is_some() || *instant_bake > 0 {
                         return Err("no improvement on farm redevelopment".into());
                     }
-                    renovate_for_action(p, &self.card_set, wood_renovation)?;
+                    renovate_for_action(p, &self.card_set, wood_renovation, frame_renovation)?;
                     if !pastures.is_empty() {
                         build_pastures_with_plan_on_space(
                             p,
@@ -6555,7 +6609,7 @@ impl Game {
                     {
                         return Err("only fencing follows farm redevelopment".into());
                     }
-                    renovate_for_action(p, &self.card_set, wood_renovation)?;
+                    renovate_for_action(p, &self.card_set, wood_renovation, frame_renovation)?;
                     if !pastures.is_empty() {
                         build_pastures_with_plan_on_space(
                             p,
