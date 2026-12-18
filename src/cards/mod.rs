@@ -2332,6 +2332,14 @@ pub enum CardEffect {
     StockProtectorFencing {
         wood: u32,
     },
+    /// B163 Pastor: on play, if the owner is the ONLY player with exactly
+    /// `rooms` rooms, gain all `(good, amount)` entries. Appended at the enum
+    /// tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical.
+    OnPlayGainIfOnlyOwnerWithRooms {
+        rooms: u8,
+        gains: Vec<(Good, u32)>,
+    },
 }
 
 /// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
@@ -3203,6 +3211,9 @@ impl CardEffect {
                 "after_renovation_place_on_round_spaces_repeating"
             }
             CardEffect::HarvestFinalBonusExchange { .. } => "harvest_final_bonus_exchange",
+            CardEffect::OnPlayGainIfOnlyOwnerWithRooms { .. } => {
+                "on_play_gain_if_only_owner_with_rooms"
+            }
             CardEffect::HarvestStartGainAnimalByFencedStables => {
                 "harvest_start_gain_animal_by_fenced_stables"
             }
@@ -4265,6 +4276,7 @@ impl CardSet {
                         | CardEffect::OnPlayGainPerOtherOccupationIfFirstOwn { .. }
                         | CardEffect::HarvestFieldBonusExchange { .. }
                         | CardEffect::HarvestFinalBonusExchange { .. }
+                        | CardEffect::OnPlayGainIfOnlyOwnerWithRooms { .. }
                         | CardEffect::AfterWorkerOptionalMultiExchange { .. }
                         | CardEffect::AfterWorkerOptionalPayForFoodPerPersonAndGood { .. }
                         | CardEffect::AfterOccupationPlayOptionalPayForFoodPerOccupation {
