@@ -95,6 +95,12 @@ pub struct FeedingPlan {
     /// using `plan`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub a166_cattle_buy: Option<crate::engine::AnimalPlan>,
+    /// C105 かご運び (Basket Carrier): at the start of each harvest (`harvest_start`),
+    /// the owner may optionally pay `food_cost` food to receive a bundle of
+    /// `receive_goods` (1 wood, 1 reed, 1 grain). Once per harvest.
+    /// `false` declines, `true` executes the exchange.
+    #[serde(default)]
+    pub c105_basket_carrier_purchase: bool,
     /// E153 石の彫刻家 (Stone Sculptor): during the feeding phase of each
     /// harvest the owner may exchange exactly 1 stone for 1 food and 1 bonus
     /// point. `false` declines. The printed effect is a single unit
@@ -151,6 +157,7 @@ impl Default for FeedingPlan {
             d062_grain: 0,
             d084_animal: None,
             a166_cattle_buy: None,
+            c105_basket_carrier_purchase: false,
             e153_stone_exchange: false,
             c109_cook: false,
             d108_exchange: false,
@@ -841,6 +848,27 @@ impl Game {
                             player,
                         )?;
                     }
+                }
+            }
+            // C105 かご運び (Basket Carrier): at the start of each harvest (`harvest_start`),
+            // the owner may optionally pay 2 food to receive 1 wood, 1 reed, 1 grain.
+            // Once per harvest (frequency: once_per_harvest in spec). Best-effort:
+            // if the player does not have C105 or cannot afford 2 food, the exchange
+            // resolves to nothing.
+            if self.card_set.enabled() {
+                for (id, plan) in feeding.iter().enumerate() {
+                    if !plan.c105_basket_carrier_purchase {
+                        continue;
+                    }
+                    let player = &mut self.public.players[id];
+                    let owns_c105 = player.played_cards.iter().any(|c| c == "C105");
+                    if !owns_c105 || player.supply.food < 2 {
+                        continue;
+                    }
+                    player.supply.food -= 2;
+                    player.supply.gain(Good::Wood, 1);
+                    player.supply.gain(Good::Reed, 1);
+                    player.supply.gain(Good::Grain, 1);
                 }
             }
             // C063 クラフトビール醸造所: the brewery takes 1 grain from a

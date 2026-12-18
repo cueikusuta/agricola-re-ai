@@ -1906,6 +1906,16 @@ pub enum CardEffect {
         base_food: u32,
         discount_per_pasture: u32,
     },
+    /// C105 かご運び (Basket Carrier): at the start of each harvest, the owner
+    /// may optionally pay `food_cost` food to receive a bundle of `receive_goods`
+    /// (1 wood, 1 reed, 1 grain). Once per harvest (`once_per_harvest` is
+    /// implicit in the trigger's `frequency: once_per_harvest` specification).
+    /// This is a `harvest_start` effect executed by the engine's harvest step;
+    /// the phase scan stays dormant. Spec: data/bga-card-specs/C105.json.
+    HarvestStartBasketCarrierPurchase {
+        food_cost: u32,
+        receive_goods: Vec<(Good, u32)>,
+    },
     /// A167 種畜買い付け人 (Breeder Buyer): after a worker turn in which the
     /// owner builds at least `min_rooms` (1) room and at least `min_stables` (1)
     /// stable, gain 1 Sheep / Boar / Cattle according to their current house
