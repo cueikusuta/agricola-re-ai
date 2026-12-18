@@ -110,6 +110,7 @@ pub enum CardEffect {
         amount: u32,
     },
     Passive {
+        #[serde(deserialize_with = "deserialize_passive_rule_compat")]
         rule: PassiveRule,
     },
     AfterClayConstructionGain {
@@ -3756,6 +3757,35 @@ pub enum PassiveRule {
     /// or renovating to clay/stone (once per action), replace 2 clay or 2 stone
     /// with 1 wood. Appended at the enum tail for serde stability.
     FrameBuilderRoomAndRenovationSubstitution,
+}
+
+/// Backward-compatible deserializer for `CardEffect::Passive::rule`.
+///
+/// Saves written before the E017 rework (PR #2152) stored the pre-migration
+/// unit variant `skimmer_plow`. That variant was replaced by
+/// `SowFieldGoodsReduction { per_field: 1 }`, so legacy saves would fail to
+/// load with "unknown variant `skimmer_plow`". Map the legacy tag onto the
+/// replacement on read; serialization always emits the current shape.
+fn deserialize_passive_rule_compat<'de, D>(deserializer: D) -> Result<PassiveRule, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    #[derive(serde::Deserialize)]
+    #[serde(untagged)]
+    enum PassiveRuleCompat {
+        Current(PassiveRule),
+        LegacyTag(String),
+    }
+
+    match PassiveRuleCompat::deserialize(deserializer)? {
+        PassiveRuleCompat::Current(rule) => Ok(rule),
+        PassiveRuleCompat::LegacyTag(tag) if tag == "skimmer_plow" => {
+            Ok(PassiveRule::SowFieldGoodsReduction { per_field: 1 })
+        }
+        PassiveRuleCompat::LegacyTag(tag) => Err(serde::de::Error::custom(format!(
+            "unknown variant `{tag}`, expected a `PassiveRule` variant"
+        ))),
+    }
 }
 
 /// Single shared constant for the major improvements on the bottom row of the
