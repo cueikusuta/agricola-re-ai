@@ -106,6 +106,31 @@ impl SpaceOccupancyLedger {
         Ok(())
     }
 
+    /// Removes one worker token belonging to `player` from `space` (the most
+    /// recently placed one). Returns the removed token.
+    /// Errors if no such token exists.
+    pub fn remove_worker(
+        &mut self,
+        space: Space,
+        player: usize,
+    ) -> Result<PlacedWorkerToken, String> {
+        let tokens = self
+            .occupants
+            .get_mut(&space)
+            .ok_or_else(|| format!("action space {space:?} has no occupants to remove"))?;
+        let pos = tokens
+            .iter()
+            .rposition(|t| t.player == player)
+            .ok_or_else(|| {
+                format!("action space {space:?} has no worker of player {player} to remove")
+            })?;
+        let token = tokens.remove(pos);
+        if tokens.is_empty() {
+            self.occupants.remove(&space);
+        }
+        Ok(token)
+    }
+
     /// Returns all workers home at the end of a round, partitioning temporary workers
     /// into those returning to supply vs. permanently removed from the game.
     pub fn return_all_workers_home(&mut self) -> ReturningHomeSummary {

@@ -95,19 +95,50 @@ pub fn b130_paired_space(used: Space) -> Option<Space> {
     }
 }
 
+/// Pays 1 Food and then places a worker, rolling back the payment if placement
+/// fails so a failed action never consumes food.
+fn pay_food_with_rollback(
+    player: &mut Player,
+    ledger: &mut SpaceOccupancyLedger,
+    target: Space,
+    owner: usize,
+    allow_co_occupancy: bool,
+) -> Result<(), String> {
+    if player.supply.get(Good::Food) < 1 {
+        return Err("not enough Food to pay 1".to_string());
+    }
+    player.supply.pay(Good::Food, 1)?;
+    if let Err(e) = ledger.place_worker(
+        target,
+        owner,
+        WorkerTokenKind::RegularFamily,
+        allow_co_occupancy,
+    ) {
+        player.supply.gain(Good::Food, 1);
+        return Err(e);
+    }
+    Ok(())
+}
+
+/// B130 汎農: max once per turn (spec `max_per_turn: 1`). The caller tracks the
+/// per-turn usage via `already_used_this_turn`; pass a fresh `false` each turn.
 pub fn b130_use_paired_space(
     player: &mut Player,
     ledger: &mut SpaceOccupancyLedger,
     owner: usize,
     used: Space,
+    already_used_this_turn: &mut bool,
 ) -> Result<Space, String> {
+    if *already_used_this_turn {
+        return Err("B130 can only be used once per turn".to_string());
+    }
     let target = b130_paired_space(used)
         .ok_or_else(|| "B130 only triggers after GrainUtilization or Fencing".to_string())?;
     if ledger.is_occupied(target) {
         return Err("B130 target space must be unoccupied".to_string());
     }
-    player.supply.pay(Good::Food, 1)?;
-    ledger.place_worker(target, owner, WorkerTokenKind::RegularFamily, false)?;
+    pay_food_with_rollback(player, ledger, target, owner, false)?;
+    *already_used_this_turn = true;
     Ok(target)
 }
 
@@ -121,38 +152,58 @@ pub fn b150_paired_space(used: Space) -> Option<Space> {
     }
 }
 
+/// B150 大規模農家: max once per turn (spec `max_per_turn: 1`, Compendium ERRATA:
+/// once per turn, not once per round). The caller tracks the per-turn usage via
+/// `already_used_this_turn`; pass a fresh `false` each turn.
 pub fn b150_use_paired_space(
     player: &mut Player,
     ledger: &mut SpaceOccupancyLedger,
     owner: usize,
     used: Space,
+    already_used_this_turn: &mut bool,
 ) -> Result<Space, String> {
+    if *already_used_this_turn {
+        return Err("B150 can only be used once per turn".to_string());
+    }
     let target = b150_paired_space(used)
         .ok_or_else(|| "B150 only triggers after FarmExpansion or MajorImprovement".to_string())?;
     if ledger.is_occupied(target) {
         return Err("B150 target space must be unoccupied".to_string());
     }
-    player.supply.pay(Good::Food, 1)?;
-    ledger.place_worker(target, owner, WorkerTokenKind::RegularFamily, false)?;
+    pay_food_with_rollback(player, ledger, target, owner, false)?;
+    *already_used_this_turn = true;
     Ok(target)
 }
 
-/// B152 駆け出し画家 (Budding Painter): after using `DayLaborer`, pay 1 Food to use
-/// another unoccupied action space with the same person.
+/// Spaces treated as "Small Theater" (小劇場) or "Class" (授業) for B152, per the
+/// spec notes: "pay food 1 to move the same worker to empty Small Theater or Class
+/// space." `TravelingPlayers` is the Small Theater space; `Lessons`/`ExtraLessons`
+/// are the Class (授業) spaces.
+pub fn b152_is_valid_target(space: Space) -> bool {
+    matches!(
+        space,
+        Space::TravelingPlayers | Space::Lessons | Space::ExtraLessons
+    )
+}
+
+/// B152 駆け出し画家 (Budding Painter): after using `DayLaborer`, pay 1 Food to move
+/// the same person to an unoccupied Small Theater (小劇場) or Class (授業) space.
 pub fn b152_use_followup_after_day_laborer(
     player: &mut Player,
     ledger: &mut SpaceOccupancyLedger,
     owner: usize,
     target: Space,
 ) -> Result<(), String> {
-    if target == Space::DayLaborer {
-        return Err("B152 cannot re-target DayLaborer".to_string());
+    if !b152_is_valid_target(target) {
+        return Err(
+            "B152 target must be an unoccupied Small Theater (TravelingPlayers) or Class (Lessons/ExtraLessons) space"
+                .to_string(),
+        );
     }
     if ledger.is_occupied(target) {
         return Err("B152 target space must be unoccupied".to_string());
     }
-    player.supply.pay(Good::Food, 1)?;
-    ledger.place_worker(target, owner, WorkerTokenKind::RegularFamily, false)?;
+    pay_food_with_rollback(player, ledger, target, owner, false)?;
     Ok(())
 }
 
@@ -209,8 +260,14 @@ pub fn c150_use_right_neighbor_space(
     if is_empty_accumulation_space {
         return Err("C150 cannot target an empty accumulation space".to_string());
     }
+    if player.supply.get(Good::Grain) < 1 {
+        return Err("not enough Grain to pay 1".to_string());
+    }
     player.supply.pay(Good::Grain, 1)?;
-    ledger.place_worker(target, owner, WorkerTokenKind::RegularFamily, true)?;
+    if let Err(e) = ledger.place_worker(target, owner, WorkerTokenKind::RegularFamily, true) {
+        player.supply.gain(Good::Grain, 1);
+        return Err(e);
+    }
     Ok(target)
 }
 
@@ -243,7 +300,14 @@ pub fn e010_resolve_end_of_work_phase(
             if ledger.is_occupied(target) {
                 return Err("E010 relocation target must be unoccupied".to_string());
             }
-            ledger.place_worker(target, owner, WorkerTokenKind::RegularFamily, false)?;
+            // Move semantics: vacate the Farmland slot before placing the same
+            // person on the target space, so the worker is never double-registered.
+            let removed = ledger.remove_worker(Space::Farmland, owner)?;
+            if let Err(e) = ledger.place_worker(target, owner, removed.kind.clone(), false) {
+                // Roll back: put the worker back on Farmland.
+                let _ = ledger.place_worker(Space::Farmland, owner, removed.kind, true);
+                return Err(e);
+            }
         }
         E010Choice::GainOneFood => {
             let food = player.supply.get(Good::Food);
@@ -296,31 +360,79 @@ mod tests {
     fn b130_general_farmer_pays_food_for_unoccupied_paired_space() {
         let mut player = Player::new(0, 2);
         let mut ledger = SpaceOccupancyLedger::new();
-        let target = b130_use_paired_space(&mut player, &mut ledger, 0, Space::GrainUtilization)
-            .expect("use fencing after grain utilization");
+        let mut used_this_turn = false;
+        let target = b130_use_paired_space(
+            &mut player,
+            &mut ledger,
+            0,
+            Space::GrainUtilization,
+            &mut used_this_turn,
+        )
+        .expect("use fencing after grain utilization");
         assert_eq!(target, Space::Fencing);
         assert_eq!(player.supply.get(Good::Food), 1);
         assert_eq!(ledger.occupant_count(Space::Fencing), 1);
+        assert!(used_this_turn);
+        assert!(
+            b130_use_paired_space(
+                &mut player,
+                &mut ledger,
+                0,
+                Space::Fencing,
+                &mut used_this_turn
+            )
+            .is_err(),
+            "max once per turn must be enforced"
+        );
     }
 
     #[test]
     fn b150_large_scale_farmer_pays_food_for_unoccupied_paired_space() {
         let mut player = Player::new(0, 2);
         let mut ledger = SpaceOccupancyLedger::new();
-        let target = b150_use_paired_space(&mut player, &mut ledger, 0, Space::FarmExpansion)
-            .expect("use major improvement after farm expansion");
+        let mut used_this_turn = false;
+        let target = b150_use_paired_space(
+            &mut player,
+            &mut ledger,
+            0,
+            Space::FarmExpansion,
+            &mut used_this_turn,
+        )
+        .expect("use major improvement after farm expansion");
         assert_eq!(target, Space::MajorImprovement);
         assert_eq!(player.supply.get(Good::Food), 1);
+        assert!(used_this_turn);
+        assert!(
+            b150_use_paired_space(
+                &mut player,
+                &mut ledger,
+                0,
+                Space::MajorImprovement,
+                &mut used_this_turn
+            )
+            .is_err(),
+            "max once per turn must be enforced"
+        );
     }
 
     #[test]
     fn b152_budding_painter_pays_food_after_day_laborer() {
         let mut player = Player::new(0, 2);
         let mut ledger = SpaceOccupancyLedger::new();
-        b152_use_followup_after_day_laborer(&mut player, &mut ledger, 0, Space::Forest)
-            .expect("move to unoccupied forest");
+        // Forest is not a Small Theater / Class space: must be rejected.
+        assert!(
+            b152_use_followup_after_day_laborer(&mut player, &mut ledger, 0, Space::Forest)
+                .is_err()
+        );
+        b152_use_followup_after_day_laborer(&mut player, &mut ledger, 0, Space::Lessons)
+            .expect("move to unoccupied class space");
         assert_eq!(player.supply.get(Good::Food), 1);
-        assert_eq!(ledger.occupant_count(Space::Forest), 1);
+        assert_eq!(ledger.occupant_count(Space::Lessons), 1);
+        // Small Theater (TravelingPlayers) is also a valid target.
+        let mut player2 = Player::new(0, 2);
+        let mut ledger2 = SpaceOccupancyLedger::new();
+        b152_use_followup_after_day_laborer(&mut player2, &mut ledger2, 0, Space::TravelingPlayers)
+            .expect("move to unoccupied small theater");
     }
 
     #[test]
@@ -399,6 +511,11 @@ mod tests {
         )
         .expect("relocate in round 3");
         assert_eq!(ledger.occupant_count(Space::DayLaborer), 1);
+        assert_eq!(
+            ledger.occupant_count(Space::Farmland),
+            0,
+            "relocation must vacate Farmland"
+        );
 
         e010_resolve_end_of_work_phase(&mut player, &mut ledger, 0, 6, E010Choice::GainOneFood)
             .expect("gain 1 food in round 6");
