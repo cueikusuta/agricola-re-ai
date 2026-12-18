@@ -812,6 +812,37 @@ fn a037_and_roof_ladder_can_be_ordered_before_manual_harvest() {
             pastures: vec![],
         },
     };
+    // With no wood, A037 is played but is not one of the actual choices.
+    // D081+B016 still resolve via the legacy ordered path without a new pause.
+    let mut no_wood = game.clone();
+    no_wood.public.players[0].supply.wood = 0;
+    let transition = no_wood
+        .apply_with_plans(action.clone(), None, None, &SimpleHarvestDetails)
+        .unwrap();
+    let Transition::Paused(order) = transition else {
+        panic!("expected renovation trigger order");
+    };
+    let PendingKind::ChooseTriggerOrder { triggers, .. } = &order.kind else {
+        panic!("expected D081 and B016 trigger order");
+    };
+    assert_eq!(
+        triggers
+            .iter()
+            .map(|(id, _, _)| id.as_str())
+            .collect::<Vec<_>>(),
+        ["D081", "B016"]
+    );
+    assert_eq!(
+        no_wood
+            .resolve_pending_and_resume(PendingResolution::ChooseTriggerOrder {
+                chosen_order: vec![1, 0],
+            })
+            .unwrap(),
+        Transition::Completed
+    );
+    assert_eq!(no_wood.public.players[0].supply.stone, 1);
+    assert_eq!(no_wood.public.players[0].occupied_stables(), 0);
+
     for order in [[0, 1, 2], [2, 1, 0]] {
         for accepted in [false, true] {
             let mut web = crate::web::Session::new(game.config.clone()).unwrap();

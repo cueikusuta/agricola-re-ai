@@ -2294,6 +2294,12 @@ struct OrderedEffects {
     phase: crate::card_events::TriggerPhase,
     trigger_data: crate::card_events::PhaseTriggerData,
     effects: Vec<crate::card_events::TriggerableEffect>,
+    #[serde(default, skip_serializing_if = "ordered_stable_not_offered")]
+    offer_b016_after_a037: bool,
+}
+
+fn ordered_stable_not_offered(offered: &bool) -> bool {
+    !*offered
 }
 
 /// Maximum effect resolutions inside one action's effect chain (loop guard).
@@ -5200,24 +5206,11 @@ impl Game {
             | crate::pending::Continuation::HarvestWindow(_)
             | crate::pending::Continuation::HarvestReplan(_) => None,
         };
-        // The opted-in A037 renovation flow supports a visible B016 follow-up,
-        // even if A037 itself has already been resolved in this same order.
-        let offer_ordered_stable = matches!(
-            pending.continuation,
-            crate::pending::Continuation::PostWork { .. }
-        ) && self
-            .public
-            .players
-            .get(card_owner)
-            .is_some_and(|player| player.played_cards.iter().any(|card| card == "A037"))
-            && self.card_set.definition("A037").is_some_and(|card| {
-                card.effects.iter().any(|effect| {
-                    matches!(
-                        effect,
-                        crate::cards::CardEffect::AfterRenovationOptionalWoodForGrainAndPoint
-                    )
-                })
-            });
+        let offer_ordered_stable = order.offer_b016_after_a037
+            && matches!(
+                pending.continuation,
+                crate::pending::Continuation::PostWork { .. }
+            );
         // Build dispatch context for the card owner
         let mut ctx = crate::card_events::DispatchContext {
             card_set: &self.card_set,
@@ -5516,6 +5509,9 @@ impl Game {
                         card_owner,
                         phase: *phase,
                         trigger_data,
+                        offer_b016_after_a037: triggerable
+                            .iter()
+                            .any(|effect| effect.card_id == "A037"),
                         effects,
                     },
                 )
