@@ -759,6 +759,38 @@ impl PendingDecision {
                 payload: serde_json::json!({ "confirmed": false }),
             });
         }
+        // C147/D083/etc.: the decision context carries the deterministic
+        // placement plan the handler computed (`auto_plan`). Reuse it so the
+        // one-shot headless path never stalls on an animal grant (e.g. D083
+        // Pigswill after Fencing). If the context is missing or stale, fall
+        // back to discarding the animals, which is a legal destination for
+        // every species.
+        if let PendingKind::ChooseAnimalPlacement { animal, amount, .. } = &self.kind {
+            let plan = self
+                .context
+                .get("auto_plan")
+                .and_then(|v| serde_json::from_value::<crate::engine::AnimalPlan>(v.clone()).ok())
+                .filter(|plan| {
+                    plan.animal == *animal
+                        && plan.to_pastures.iter().map(|x| x.1).sum::<u32>()
+                            + plan.to_stables.len() as u32
+                            + u32::from(plan.pet)
+                            + plan.cook
+                            + plan.discard
+                            + plan.to_cards.iter().map(|x| x.quantity).sum::<u32>()
+                            == *amount
+                })
+                .unwrap_or(crate::engine::AnimalPlan {
+                    animal: *animal,
+                    to_pastures: Vec::new(),
+                    to_stables: Vec::new(),
+                    pet: false,
+                    cook: 0,
+                    discard: *amount,
+                    to_cards: Vec::new(),
+                });
+            return Some(PendingResolution::ChooseAnimalPlacement { plan });
+        }
         if matches!(&self.kind, PendingKind::Custom { source_card, .. } if source_card == "C142")
             && self.context.get("type").and_then(serde_json::Value::as_str)
                 == Some("after_worker_optional_bundle_gain")
