@@ -427,22 +427,7 @@ pub fn harvest_field_rewards_legacy(set: &CardSet, player: &mut Player) -> Resul
                         )
                         .ok_or("harvest animal bonus overflow")?,
                     crate::cards::HarvestFieldRule::MixedFields => {
-                        let has = |crop: Option<crate::model::Crop>| {
-                            player.farm.iter().any(|cell| {
-                                matches!(
-                                    cell.tile,
-                                    crate::model::Tile::Field {
-                                        crop: found,
-                                        ..
-                                    } if found == crop
-                                )
-                            })
-                        };
-                        u32::from(
-                            has(Some(crate::model::Crop::Grain))
-                                && has(Some(crate::model::Crop::Vegetable))
-                                && has(None),
-                        )
+                        u32::from(crate::cards::has_mixed_fields(player))
                     }
                     crate::cards::HarvestFieldRule::VegetablesHarvested => {
                         crate::cards::vegetable_yield(player)
