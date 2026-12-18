@@ -243,10 +243,8 @@ impl CubeCutterHarvest {
                     return None;
                 };
                 state
-                    .feeding
-                    .first()
-                    .filter(|plan| plan.c105_basket_purchase.is_none())
-                    .map(|_| "after_breeding")
+                    .can_choose_c105_after_breeding(0)
+                    .then_some("after_breeding")
             }
             _ => None,
         }

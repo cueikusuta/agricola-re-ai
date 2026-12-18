@@ -278,6 +278,14 @@ pub struct HarvestReplanContinuation {
     c063_field_cell: Vec<Option<usize>>,
 }
 
+impl HarvestReplanContinuation {
+    pub(crate) fn can_choose_c105_after_breeding(&self, seat: usize) -> bool {
+        self.feeding
+            .get(seat)
+            .is_some_and(|plan| plan.c105_basket_purchase.is_none())
+    }
+}
+
 /// Find the playable one-exchange field rule on this specific source card.
 pub(crate) fn field_bonus_exchange_rule<'a>(
     set: &'a crate::cards::CardSet,
