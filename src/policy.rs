@@ -901,6 +901,7 @@ fn card_priority(
                                 | CardEffect::OnPlayGainPerMatchingImprovement { .. }
                                 | CardEffect::OnPlayScheduleNonWoodHouse { .. }
                                 | CardEffect::Prerequisite { .. }
+                                | CardEffect::PlayCost { .. }
                                 | CardEffect::AdditionalPlayCostInRounds { .. } | CardEffect::PlayCostPerFamilyMember { .. }
                                 | CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
                                 | CardEffect::AfterImprovementGainAnimalIfMajor { .. }
