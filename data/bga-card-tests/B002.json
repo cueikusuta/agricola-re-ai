@@ -4,33 +4,37 @@
   "cases": [
     {
       "id": "B002-normal",
-      "scope": "effect_only",
+      "scope": "integration",
       "setup": {
         "pastures": 1,
         "wood": 0
       },
       "action": {
-        "play": "B002"
+        "play": "B002",
+        "space": "meeting_place"
       },
       "expected": {
         "pastures_delta": 1,
         "wood_delta": 0,
+        "adjacent_to_existing": true,
         "post_play": "left_neighbor_hand"
       }
     },
     {
       "id": "B002-no-pasture",
-      "scope": "effect_only",
+      "scope": "integration",
       "setup": {
         "pastures": 0,
         "wood": 0
       },
       "action": {
-        "play": "B002"
+        "play": "B002",
+        "space": "meeting_place"
       },
       "expected": {
         "pastures_delta": 1,
-        "wood_delta": 0
+        "wood_delta": 0,
+        "post_play": "left_neighbor_hand"
       }
     }
   ]

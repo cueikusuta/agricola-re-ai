@@ -4,30 +4,35 @@
   "cases": [
     {
       "id": "B008-normal",
-      "scope": "effect_only",
+      "scope": "integration",
       "setup": {
         "grain": 1
       },
       "action": {
-        "play": "B008"
+        "play": "B008",
+        "space": "meeting_place"
       },
       "expected": {
         "grain_delta": -1,
-        "vegetable_delta": 1
+        "vegetable_delta": 1,
+        "pass_to_left": true
       }
     },
     {
       "id": "B008-not-triggered",
-      "scope": "effect_only",
+      "scope": "legal_play",
       "setup": {
         "grain": 0
       },
       "action": {
-        "play": "B008"
+        "play": "B008",
+        "space": "meeting_place"
       },
       "expected": {
         "grain_delta": 0,
-        "vegetable_delta": 0
+        "vegetable_delta": 0,
+        "legal": false,
+        "card_remains_in_hand": true
       }
     }
   ]
