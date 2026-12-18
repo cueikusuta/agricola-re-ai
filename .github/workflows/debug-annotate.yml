@@ -106,24 +106,28 @@ jobs:
           capture = False
           for i, line in enumerate(lines):
               stripped = line.strip()
-              if stripped.startswith("error: test failures"):
+              if stripped.startswith("error: test failures") or stripped.startswith("error: test run failed"):
                   capture = True
               if capture:
                   picked.append(line)
                   continue
-              if "FAIL [" in line or stripped.startswith("error:"):
+              if "FAIL [" in line:
                   picked.append(line)
-                  # grab a few context lines that follow a failure marker
-                  for extra in lines[i + 1:i + 6]:
-                      s = extra.strip()
-                      if s.startswith(("panicked at", "assertion", "left:", "right:", "note:", "run with")) or "FAIL [" in extra:
+                  for extra in lines[i + 1:i + 8]:
+                      if "FAIL [" in extra or extra.strip().startswith(("panicked at", "assertion", "left:", "right:", "note:", "run with", "thread", "----")):
                           picked.append(extra)
                       else:
                           break
               elif re.match(r"^(error|warning)(\[|:| )", line) or line.startswith(" --> "):
                   picked.append(line)
+              elif any(k in line for k in ("panicked at", "assertion `", "left:", "right:", "mismatch")):
+                  picked.append(line)
           if not picked:
               picked = lines[-150:]
+          # Always append the log tail: nextest prints failure details there.
+          # Annotations are capped around 4096 chars by GitHub, so keep it short.
+          tail = lines[-60:]
+          picked.extend(["", "--- log tail ---", *tail])
           # de-dup but keep order
           seen = set()
           unique = []
