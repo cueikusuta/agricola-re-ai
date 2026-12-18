@@ -51,10 +51,20 @@ jobs:
           QUICK: ${{ inputs.quick }}
         run: |
           cargo build --release --bin perf_baseline
+          run_baseline() {
+            if ./target/release/perf_baseline "$@" > baseline_timing.json 2> timing.err; then
+              return 0
+            fi
+            # A panic (exit 101) otherwise leaves no evidence in the log API;
+            # surface the message as a check annotation so the failure is
+            # diagnosable from the PR page.
+            tail -c 1200 timing.err | sed 's/^/::error::/'
+            return 1
+          }
           if [ "$QUICK" = "true" ]; then
-            ./target/release/perf_baseline --quick > baseline_timing.json
+            run_baseline --quick
           else
-            ./target/release/perf_baseline > baseline_timing.json
+            run_baseline
           fi
 
       - name: Build and run allocation baseline (instrumented build)
@@ -62,10 +72,17 @@ jobs:
           QUICK: ${{ inputs.quick }}
         run: |
           cargo build --release --bin perf_baseline --features perf-count-alloc
+          run_baseline_alloc() {
+            if ./target/release/perf_baseline "$@" > baseline_alloc.json 2> alloc.err; then
+              return 0
+            fi
+            tail -c 1200 alloc.err | sed 's/^/::error::/'
+            return 1
+          }
           if [ "$QUICK" = "true" ]; then
-            ./target/release/perf_baseline --quick --alloc-only > baseline_alloc.json
+            run_baseline_alloc --quick --alloc-only
           else
-            ./target/release/perf_baseline --alloc-only > baseline_alloc.json
+            run_baseline_alloc --alloc-only
           fi
 
       - name: Merge timing and allocation reports
