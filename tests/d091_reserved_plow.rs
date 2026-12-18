@@ -665,3 +665,155 @@ fn playing_d091_late_only_offers_r12_on_web() {
         }
     }
 }
+
+fn d091_with_real_a019(players: usize, seed: u64) -> Game {
+    let mut set = card_set_for_game(players, true);
+    assert!(set.definition("D091").is_none());
+    set.definitions.push(CardDefinition {
+        id: "D091".into(),
+        kind: CardKind::Occupation,
+        cost: vec![],
+        points: 0,
+        use_limit: None,
+        post_play: PostPlayDestination::PlayedArea,
+        effects: vec![CardEffect::OnPlayPlaceOnRoundSpaces {
+            targets: RoundSpaceTargets::Offsets(vec![4, 7, 10]),
+            payloads: vec![RoundSpacePayload::FieldTile],
+            action: Some(RoundSpaceAction::Plow { food_cost: 1 }),
+            from_supply: false,
+        }],
+    });
+    let mut hands = vec![Vec::new(); players];
+    hands[0].push("D091".into());
+    hands[0].push("A019".into());
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut cards = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && card.id != "D091" && card.id != "A019");
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            hand.extend(
+                cards
+                    .by_ref()
+                    .take(7 - usize::from(seat == 0))
+                    .map(|card| card.id.clone()),
+            );
+        }
+    }
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        Config {
+            players,
+            seed,
+            ..Config::default()
+        },
+        set,
+        hands,
+        0,
+    )
+    .unwrap();
+    game.apply(Action {
+        space: Space::Forest,
+        detail: Detail::None,
+    })
+    .unwrap();
+    let fill = |g: &mut Game| {
+        let legal = g.legal_spaces();
+        let space = [
+            Space::ClayPit,
+            Space::ReedBank,
+            Space::Fishing,
+            Space::DayLaborer,
+            Space::GrainSeeds,
+            Space::Grove,
+            Space::Copse,
+            Space::Hollow,
+        ]
+        .into_iter()
+        .find(|s| legal.contains(s))
+        .unwrap();
+        g.apply(Action {
+            space,
+            detail: Detail::None,
+        })
+        .unwrap();
+    };
+    while game.public.active_player != 0 {
+        fill(&mut game);
+    }
+    game.apply(Action {
+        space: Space::MeetingPlace,
+        detail: Detail::PlayMinor {
+            card_id: "A019".into(),
+        },
+    })
+    .unwrap();
+    while game.public.round == 1 {
+        fill(&mut game);
+    }
+    game.apply(Action {
+        space: Space::Lessons,
+        detail: Detail::PlayOccupation {
+            card_id: "D091".into(),
+        },
+    })
+    .unwrap();
+    assert_eq!(game.public.players[0].round_space_deliveries[&6].len(), 2);
+    advance(&mut game, 6);
+    game
+}
+
+#[test]
+fn a019_automatic_field_precedes_d091_owner_candidates() {
+    use agricola_re_ai::model::Tile;
+    use agricola_re_ai::web::Session;
+    use serde_json::json;
+    for players in [2, 3, 4] {
+        let game = d091_with_real_a019(players, 23);
+        let owner = &game.public.players[0];
+        let auto = owner
+            .farm
+            .iter()
+            .position(|cell| matches!(cell.tile, Tile::Field { .. }))
+            .unwrap();
+        assert_eq!(owner.fields(), 1);
+        let pending = game.pending().unwrap();
+        let PendingKind::RoundSpace { round, entries } = &pending.kind else {
+            panic!("expected D091 after A019")
+        };
+        assert_eq!(*round, 6);
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].card_id, "D091");
+
+        let mut session = Session::new(game.config.clone()).unwrap();
+        let mut wrapper = session.export_save().unwrap();
+        wrapper["game"] = serde_json::from_str(&game.save_json().unwrap()).unwrap();
+        session.import_save(&wrapper).unwrap();
+        let offer = session.view()["decision"].clone();
+        assert_eq!(offer["type"], "d091_plow");
+        assert!(!offer["cells"].as_array().unwrap().contains(&json!(auto)));
+        assert!(offer["cells"].as_array().unwrap().contains(&json!(2)));
+        for cell in [None, Some(2)] {
+            let mut reopened = Session::new(game.config.clone()).unwrap();
+            reopened.import_save(&wrapper).unwrap();
+            let before = reopened.export_save().unwrap();
+            assert!(reopened
+                .resolve_decision(&json!({"decision_id":offer["decision_id"],"d091_cell":auto}))
+                .is_err());
+            assert_eq!(reopened.export_save().unwrap(), before);
+            reopened
+                .resolve_decision(&json!({"decision_id":offer["decision_id"],"d091_cell":cell}))
+                .unwrap();
+            let saved = reopened.export_save().unwrap();
+            let replay = Game::load_json(&saved["game"].to_string()).unwrap();
+            let player = &replay.public.players[0];
+            assert_eq!(player.fields(), 1 + usize::from(cell.is_some()));
+            assert!(matches!(player.farm[auto].tile, Tile::Field { .. }));
+            assert_eq!(
+                player.supply.food,
+                owner.supply.food - u32::from(cell.is_some())
+            );
+            assert!(player.round_space_deliveries.contains_key(&9));
+            assert!(player.round_space_deliveries.contains_key(&12));
+        }
+    }
+}
