@@ -2116,8 +2116,8 @@ mod verified_band_d_tests {
             Improvement::Fireplace2,
             Improvement::Fireplace3,
             Improvement::Hearth4,
-            Improvement::ClayOven,
-            Improvement::StoneOven,
+            Improvement::Hearth5,
+            Improvement::Well,
         ]);
         assert_eq!(end_game_bonus(&set, &p), 2);
         // Two bottom-row majors mixed with others stays below the threshold.
@@ -2127,7 +2127,7 @@ mod verified_band_d_tests {
             Improvement::Joinery,
             Improvement::Basketry,
             Improvement::Fireplace2,
-            Improvement::ClayOven,
+            Improvement::Well,
         ]);
         assert_eq!(end_game_bonus(&set, &q), 0);
     }
