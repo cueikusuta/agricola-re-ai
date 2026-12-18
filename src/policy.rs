@@ -1844,6 +1844,25 @@ fn card_priority(
                                 CardEffect::PlowField { amount, .. } => {
                                     card_good_value(Good::Food) * i64::from(*amount) * horizon / 2
                                 }
+                                CardEffect::BeforeHarvestDiscardFieldGrainForBoars { .. } => 0,
+                                // D126 畑の耕作者: seven goods trickle in one per
+                                // field harvest. The heuristic cannot count
+                                // harvests, so value one building-resource good
+                                // per remaining round at the conditional
+                                // half-weight the sibling conditional arms use.
+                                CardEffect::CardStackLoad { tokens } => {
+                                    let per_good = tokens
+                                        .iter()
+                                        .filter_map(|token| match token {
+                                            crate::card_stack::CardStackToken::Good(good) => {
+                                                Some(card_good_value(*good))
+                                            }
+                                            _ => None,
+                                        })
+                                        .sum::<i64>()
+                                        / tokens.len().max(1) as i64;
+                                    per_good * horizon / 2
+                                }
                                 CardEffect::BeforeHarvestDiscardFieldGrainForBoars { .. } | CardEffect::HarvestStartBasketCarrierPurchase { .. } => 0,
                                 CardEffect::AfterImprovementGain { good, amount, .. } => {
                                     card_good_value(*good) * i64::from(*amount) * horizon
