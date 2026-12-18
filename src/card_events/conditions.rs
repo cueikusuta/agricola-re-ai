@@ -251,6 +251,7 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterOtherPlayerWorkerGain { .. }
         | CardEffect::AfterOtherPlayerFifthPersonGain { .. }
         | CardEffect::AfterRoomBuildPerRoomFoodPoints { .. }
+        | CardEffect::StockProtectorFencing { .. }
         | CardEffect::AfterAnyWoodRoomBuildGain { .. }
         | CardEffect::AfterOtherPlayerRenovationGain { .. }
         | CardEffect::AfterAnyWorkerWoodlandPairGain { .. } => false,
@@ -927,6 +928,14 @@ pub(super) fn effect_condition_holds(
                 crate::cards::PlowFieldTrigger::AfterWorkerSpaces { spaces } => {
                     trigger.site == EventKind::WorkerPlaced
                         && trigger.space.is_some_and(|s| spaces.contains(&s))
+                }
+                crate::cards::PlowFieldTrigger::AfterWorkerSpacesIfUsed {
+                    spaces,
+                    required_space,
+                } => {
+                    trigger.site == EventKind::WorkerPlaced
+                        && trigger.space.is_some_and(|s| spaces.contains(&s))
+                        && used_spaces.contains(required_space)
                 }
                 crate::cards::PlowFieldTrigger::AfterAccumulatedAnimalsAccommodated => {
                     trigger.site == EventKind::WorkerPlaced

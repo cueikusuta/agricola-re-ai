@@ -679,7 +679,18 @@ impl PendingDecision {
         Some((cost, options))
     }
 
+    pub(crate) fn is_stock_protector_offer(&self) -> bool {
+        matches!(&self.kind, PendingKind::Custom { source_card, payload }
+            if source_card == "B094" && payload["type"] == "b094_followup")
+    }
+
     pub(crate) fn headless_default_resolution(&self) -> Option<PendingResolution> {
+        if self.is_stock_protector_offer() {
+            return Some(PendingResolution::Custom {
+                payload: serde_json::json!({"confirmed":false}),
+            });
+        }
+
         if self.b166_purchase().is_some() {
             return Some(PendingResolution::Custom {
                 payload: serde_json::json!({"option":null}),
@@ -798,6 +809,14 @@ impl PendingKind {
             // The headless policy can decline these known optional payments
             // without choosing a resource or spending anything. Other cards sharing these
             // payload shapes keep their interactive interrupt contract.
+            // B063 味見 (Tasting) is in the two-player pool and offers the
+            // printed 「1穀物を食料4個に変えてもよい」 exchange after every
+            // Lessons use; without the decline default the one-shot `apply`
+            // contract (batch runs, the AI and the m7 seeded benchmark) aborts
+            // the whole Lessons play with "action paused on a pending
+            // decision", so the optional exchange keeps the B063-decline
+            // contract answer (data/bga-card-tests/B063.json) as its headless
+            // default.
             Self::Custom {
                 source_card,
                 payload,
@@ -806,7 +825,7 @@ impl PendingKind {
                     source_card.as_str(),
                     payload.get("type").and_then(serde_json::Value::as_str)
                 ),
-                ("B017" | "B060", Some("after_worker_optional"))
+                ("B017" | "B060" | "B063", Some("after_worker_optional"))
                     | ("D092", Some("optional_family_growth_penalty"))
                     | ("A093", Some("optional_family_growth_after_room"))
             ) =>
