@@ -1568,7 +1568,9 @@ mod tests {
 
         let mut repeated = setup.start().unwrap();
         assert_eq!(
-            repeated.commit_timeout_pick(0, repeated.current_token()).unwrap(),
+            repeated
+                .commit_timeout_pick(0, repeated.current_token())
+                .unwrap(),
             pick
         );
         assert_eq!(replay_draft(&setup, &first.actions).unwrap(), first);
@@ -1576,9 +1578,7 @@ mod tests {
         let mut distinct_picks = BTreeSet::new();
         for seed in 43..75 {
             let mut state = make_setup(seed).start().unwrap();
-            let pick = state
-                .commit_timeout_pick(0, state.current_token())
-                .unwrap();
+            let pick = state.commit_timeout_pick(0, state.current_token()).unwrap();
             distinct_picks.insert((pick.occupation.unwrap(), pick.minor.unwrap()));
         }
         assert!(distinct_picks.len() > 1);

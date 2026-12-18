@@ -60,10 +60,7 @@ impl DraftConventionConfig {
 
     /// Project default 10-7 convention: both decks are drafted simultaneously,
     /// with clockwise passing for every supported player count.
-    pub fn project_default_10_7_simultaneous(
-        player_count: u8,
-        start_player_seed: u64,
-    ) -> Self {
+    pub fn project_default_10_7_simultaneous(player_count: u8, start_player_seed: u64) -> Self {
         Self::project_default_10_7(
             player_count,
             DraftPhaseOrder::SimultaneousOccAndMinor,
@@ -372,7 +369,11 @@ mod tests {
                 Ok(0)
             );
             assert_eq!(
-                next_pass_recipient(player_count - 1, player_count, ten_seven.minor_pass_direction),
+                next_pass_recipient(
+                    player_count - 1,
+                    player_count,
+                    ten_seven.minor_pass_direction
+                ),
                 Ok(0)
             );
         }
