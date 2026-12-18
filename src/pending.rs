@@ -57,6 +57,8 @@ pub enum ChainStep {
     AfterWorker,
     AfterCardPlay,
     AfterMinorFromHand,
+    /// All card dispatch has finished; commit the placement and continue the round.
+    FinishPlacement,
 }
 
 /// Which stage of the pre-work interruption chain (`Continuation::BeforeWork`)
@@ -661,7 +663,45 @@ impl PendingDecision {
     /// The batch policy may decline C142's voluntary bundle. Check both the
     /// source and the dispatch context; an unrelated custom choice still has
     /// no default. Interactive callers continue to receive the decision.
+    pub(crate) fn b166_purchase(&self) -> Option<(u32, Vec<crate::engine::AnimalPlan>)> {
+        let PendingKind::Custom {
+            source_card,
+            payload,
+        } = &self.kind
+        else {
+            return None;
+        };
+        if source_card != "B166" || payload.get("type")?.as_str()? != "b166_cattle_purchase" {
+            return None;
+        }
+        let cost = u32::try_from(payload.get("cost")?.as_u64()?).ok()?;
+        let options = serde_json::from_value(payload.get("options")?.clone()).ok()?;
+        Some((cost, options))
+    }
+
+    pub(crate) fn is_stock_protector_offer(&self) -> bool {
+        matches!(&self.kind, PendingKind::Custom { source_card, payload }
+            if source_card == "B094" && payload["type"] == "b094_followup")
+    }
+
     pub(crate) fn headless_default_resolution(&self) -> Option<PendingResolution> {
+        if self.is_stock_protector_offer() {
+            return Some(PendingResolution::Custom {
+                payload: serde_json::json!({"confirmed":false}),
+            });
+        }
+
+        if self.b166_purchase().is_some() {
+            return Some(PendingResolution::Custom {
+                payload: serde_json::json!({"option":null}),
+            });
+        }
+
+        if crate::round_boundary::acquirer_offer(self).is_some() {
+            return Some(PendingResolution::Custom {
+                payload: serde_json::json!({ "choice": "decline" }),
+            });
+        }
         if self.is_b109_occupation_offer() {
             return Some(PendingResolution::Custom {
                 payload: serde_json::json!({ "confirmed": false }),
@@ -676,6 +716,14 @@ impl PendingDecision {
             });
         }
         self.kind.default_resolution()
+    }
+
+    pub(crate) fn is_b060_fishing_offer(&self) -> bool {
+        matches!(&self.kind, PendingKind::Custom { source_card, payload }
+            if source_card == "B060"
+                && payload.get("type").and_then(serde_json::Value::as_str) == Some("after_worker_optional")
+                && payload.get("action").and_then(serde_json::Value::as_str) == Some("pay_to_schedule_food")
+                && payload.get("space").and_then(serde_json::Value::as_str) == Some("fishing"))
     }
 
     pub(crate) fn is_a149_room_offer(&self) -> bool {
@@ -761,6 +809,14 @@ impl PendingKind {
             // The headless policy can decline these known optional payments
             // without choosing a resource or spending anything. Other cards sharing these
             // payload shapes keep their interactive interrupt contract.
+            // B063 味見 (Tasting) is in the two-player pool and offers the
+            // printed 「1穀物を食料4個に変えてもよい」 exchange after every
+            // Lessons use; without the decline default the one-shot `apply`
+            // contract (batch runs, the AI and the m7 seeded benchmark) aborts
+            // the whole Lessons play with "action paused on a pending
+            // decision", so the optional exchange keeps the B063-decline
+            // contract answer (data/bga-card-tests/B063.json) as its headless
+            // default.
             Self::Custom {
                 source_card,
                 payload,
@@ -769,7 +825,7 @@ impl PendingKind {
                     source_card.as_str(),
                     payload.get("type").and_then(serde_json::Value::as_str)
                 ),
-                ("B017" | "B060", Some("after_worker_optional"))
+                ("B017" | "B060" | "B063", Some("after_worker_optional"))
                     | ("D092", Some("optional_family_growth_penalty"))
                     | ("A093", Some("optional_family_growth_after_room"))
             ) =>
