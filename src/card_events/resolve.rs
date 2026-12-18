@@ -1547,6 +1547,13 @@ pub(super) fn resolve_effect(
         CardEffect::NonHarvestRoundEndBakeBread => {
             handle_non_harvest_round_end_bake_bread(ctx, trigger_data)?
         }
+        // B139 森林科学者: the condition scan (effect_condition_holds) already
+        // gated the round-end site and the empty-board-wood check, so the
+        // handler only picks the printed tier for the round and grants it.
+        CardEffect::RoundEndGainIfBoardWoodEmpty {
+            food_rounds_1_4,
+            food_round_5_plus,
+        } => handle_round_end_gain_if_board_wood_empty(ctx, *food_rounds_1_4, *food_round_5_plus)?,
         CardEffect::AfterFireplaceUpgradeGain { wood, vegetable } => {
             handle_after_fireplace_upgrade_gain(ctx, *wood, *vegetable, trigger_data)?
         }
