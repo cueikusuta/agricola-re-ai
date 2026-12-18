@@ -1335,6 +1335,38 @@ pub fn apply_after_worker_optional_decision(
             player.supply.set(receive_good, next);
             Ok(())
         }
+        // A056 かご (Basket): the exchange differs from B063/C126 only in the
+        // printed `return_to: accumulation_space` step — the paid 2 wood is
+        // placed onto the wood accumulation space that was just used
+        // (data/bga-card-specs/A056.json; contract A056-normal asserts
+        // space_wood_delta +2). Forest/Copse/Grove natively accumulate wood,
+        // so the return is a plain public-accumulations increment, exactly
+        // like B017's space return above.
+        ("A056", "optional_exchange") => {
+            let space: Space = payload
+                .get("space")
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .ok_or("after-worker optional decision missing space")?;
+            let receive_good: Good = payload
+                .get("receive_good")
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .ok_or("after-worker optional decision missing receive_good")?;
+            let receive_amount = payload
+                .get("receive_amount")
+                .and_then(|v| v.as_u64())
+                .ok_or("after-worker optional decision missing receive_amount")?
+                as u32;
+            player.supply.pay(cost_good, cost_amount)?;
+            let next = player
+                .supply
+                .get(receive_good)
+                .checked_add(receive_amount)
+                .ok_or("resource overflow")?;
+            player.supply.set(receive_good, next);
+            let accums = accumulations.ok_or("A056 wood return requires the public map")?;
+            *accums.entry(space).or_insert(0) += cost_amount;
+            Ok(())
+        }
         (_, "after_fence_build_exchange") => {
             let fence_amount = payload
                 .get("fence_amount")
