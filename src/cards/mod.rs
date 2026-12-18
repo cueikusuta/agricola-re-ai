@@ -481,9 +481,11 @@ pub enum CardEffect {
     OnPlayGainByHandOccupationCount {
         bands: Vec<(u32, Good)>,
     },
-    /// B008 露店 (Market Stall): on play, exchange `give_amount` of `give`
-    /// for `receive_amount` of `receive`. If the payment resource is missing,
-    /// the exchange does not fire (no partial exchange, no play failure).
+    /// C143 石買い付け人 (Stone Buyer): on play, exchange `give_amount` of
+    /// `give` for `receive_amount` of `receive`. If the payment resource is
+    /// missing, the exchange does not fire (no partial exchange, no play
+    /// failure). (B008 露店 used to be modelled this way; as of #2055 it pays
+    /// its printed grain cost and gains 1 vegetable via OnPlayGain instead.)
     OnPlayExchangeGain {
         give: Good,
         give_amount: u32,
@@ -7158,8 +7160,8 @@ pub(crate) fn apply_on_play_effects_at_round(
                     crate::engine::build_free_single_cell_pasture(player, cell)?;
                 }
             }
-            // B008 露店 (Market Stall): conditional exchange — no payment
-            // resource, no exchange (and never a play failure).
+            // C143 石買い付け人 (Stone Buyer): conditional exchange — no
+            // payment resource, no exchange (and never a play failure).
             CardEffect::OnPlayExchangeGain {
                 give,
                 give_amount,
