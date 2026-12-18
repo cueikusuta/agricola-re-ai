@@ -320,20 +320,20 @@ fn work_phase_spend_save_json_roundtrip_resumes_identically() {
         Transition::Completed
     );
     let p = &restored.public.players[0];
-    assert_eq!(p.supply.food, 0);
+    assert_eq!(p.supply.food, 2);
     assert_eq!(p.supply.wood, 1);
     assert_eq!(p.supply.clay, 1);
     assert_eq!(p.supply.reed, 1);
     assert_eq!(p.supply.stone, 1);
 
-    // Decline on the original paused game: keep the DayLaborer food.
+    // Decline on the original paused game: keep starting + DayLaborer food.
     assert_eq!(
         e2e.resolve_pending_and_resume(PendingResolution::SpendResource { option_index: None })
             .unwrap(),
         Transition::Completed
     );
     let p = &e2e.public.players[0];
-    assert_eq!(p.supply.food, 2);
+    assert_eq!(p.supply.food, 4);
     assert_eq!(p.supply.wood, 0);
     assert_eq!(p.supply.clay, 0);
     assert_eq!(p.supply.reed, 0);
