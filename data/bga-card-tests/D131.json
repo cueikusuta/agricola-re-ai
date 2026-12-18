@@ -5,26 +5,83 @@
     {
       "id": "D131-on-play-gain-stone",
       "scope": "effect_only",
-      "setup": {},
+      "setup": {
+        "owner_resources": {
+          "stone": 0
+        }
+      },
       "action": {
         "play": "D131"
       },
       "expected": {
-        "play_allowed": true
+        "play_allowed": true,
+        "owner_resources": {
+          "stone": 1
+        }
       },
-      "notes": "Test case for D131: On play: gain 1 stone. Major improvements in lower supply board row can be built via Minor Improvement action."
+      "notes": "Playing Craftsmanship Promoter immediately grants 1 stone."
     },
     {
       "id": "D131-major-improvement-via-minor-action",
       "scope": "effect_only",
-      "setup": {},
+      "setup": {
+        "card_played": true,
+        "owner_resources": {
+          "clay": 3,
+          "stone": 1
+        }
+      },
       "action": {
-        "play": "D131"
+        "action": "minor_improvement",
+        "build_major": "clay_oven"
       },
       "expected": {
-        "play_allowed": true
+        "allowed": true,
+        "owner_resources": {
+          "clay": 0,
+          "stone": 0
+        }
       },
-      "notes": "Test case for D131: On play: gain 1 stone. Major improvements in lower supply board row can be built via Minor Improvement action."
+      "notes": "Bottom-row Major Improvements (clay_oven, stone_oven, joinery, pottery, basketry) can be built when taking a Minor Improvement action, paying normal cost."
+    },
+    {
+      "id": "D131-top-row-major-disallowed",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "owner_resources": {
+          "wood": 1,
+          "stone": 3
+        }
+      },
+      "action": {
+        "action": "minor_improvement",
+        "build_major": "well"
+      },
+      "expected": {
+        "allowed": false
+      },
+      "notes": "Top-row Major Improvements (fireplace_2, fireplace_3, hearth_4, hearth_5, well) cannot be built via a Minor Improvement action (BGA #103994)."
+    },
+    {
+      "id": "D131-non-action-play-minor-disallowed",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "source_effect": "equipper_play_minor_improvement",
+        "owner_resources": {
+          "clay": 3,
+          "stone": 1
+        }
+      },
+      "action": {
+        "action": "play_minor_improvement_effect",
+        "build_major": "clay_oven"
+      },
+      "expected": {
+        "allowed": false
+      },
+      "notes": "Effects that say 'play a minor improvement' without granting a 'Minor Improvement' action (e.g., Equipper B131) do not combo with Craftsmanship Promoter (BGA #73640)."
     }
   ]
 }

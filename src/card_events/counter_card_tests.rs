@@ -11,6 +11,11 @@ struct CounterCtx {
     public: PublicState,
     budget: u32,
     uses: BTreeMap<String, u32>,
+    /// The production engine threads one `PublicState::card_uses_game` map
+    /// through every action of a game, so once-per-game latches persist across
+    /// worker actions. The fixture mirrors that instead of handing each
+    /// dispatch a fresh map.
+    uses_game: BTreeMap<String, u32>,
     limits: BTreeMap<String, u32>,
 }
 
@@ -25,6 +30,7 @@ impl CounterCtx {
             public: game.public,
             budget: 100,
             uses: BTreeMap::new(),
+            uses_game: BTreeMap::new(),
             limits: BTreeMap::new(),
         }
     }
@@ -74,7 +80,6 @@ fn worker_action(
     let mut pending: Option<PendingDecision> = None;
     let mut acc = BTreeMap::new();
     let animal_acc = BTreeMap::new();
-    let mut card_uses_game = BTreeMap::new();
     let mut well_food_schedule = BTreeMap::new();
     dispatch_after_worker_with_accumulations(
         &set,
@@ -93,7 +98,7 @@ fn worker_action(
         &animal_acc,
         &mut c.budget,
         &mut c.uses,
-        &mut card_uses_game,
+        &mut c.uses_game,
         &c.limits,
         &mut pending,
         false,
@@ -217,6 +222,61 @@ fn b021_empty_food_trigger_grows_family_once_without_a_room() {
         c.players[0].family,
         family_before + 1,
         "the empty trigger fires once per game"
+    );
+}
+
+/// The empty-trigger one-shot latch must stay OUT of `card_accumulations`:
+/// the state validator rejects any accumulation key that is not a played card
+/// id, so the former synthetic `B021_empty_fired` entry made every state after
+/// the trigger illegal ("card_accumulations: … accumulation on unplayed card",
+/// PR #1945 M7 benchmark). The latch lives in `card_uses_game` under the B134
+/// composite-key pattern instead, and the resource map only ever carries real
+/// played-card keys.
+#[test]
+fn b021_empty_trigger_latch_lives_outside_the_resource_map() {
+    let mut c = counter_ctx(&[]);
+    c.players[0].supply.grain = 4;
+    play_card(&mut c, "B021");
+    for _ in 0..4 {
+        worker_action(&mut c, Space::GrainUtilization, None, 5);
+    }
+    assert_eq!(counter_of(&c, "B021", Good::Food), 0);
+
+    // The fired latch must never enter the resource map as a synthetic key.
+    if let Some(cards) = c.public.card_accumulations.get(&0) {
+        assert!(
+            !cards.keys().any(|key| key.ends_with("_empty_fired")),
+            "card_accumulations must not carry a synthetic fired key"
+        );
+    }
+    // Validator parity: every accumulation key of the owner is a played card.
+    let cards = c
+        .public
+        .card_accumulations
+        .get(&0)
+        .map(|cards| cards.keys().cloned().collect::<Vec<_>>())
+        .unwrap_or_default();
+    for key in cards {
+        assert!(
+            c.players[0].played_cards.contains(&key),
+            "card_accumulations must not carry the unplayed key {key}"
+        );
+    }
+
+    // The latch itself is recorded in the per-game use ledger.
+    assert!(
+        c.uses_game
+            .keys()
+            .any(|key| key.starts_with("B021:empty_trigger:")),
+        "the fired latch must live in card_uses_game"
+    );
+
+    // And the persisted latch still prevents a second firing.
+    let family_after_drain = c.players[0].family;
+    worker_action(&mut c, Space::GrainUtilization, None, 5);
+    assert_eq!(
+        c.players[0].family, family_after_drain,
+        "the latch persists across worker actions"
     );
 }
 

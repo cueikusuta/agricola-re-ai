@@ -56,6 +56,7 @@ SUPPORTED_TRIGGERS: frozenset[str] = frozenset(
         "after_worker_space",
         "passive",
         "round_start",
+        "work_phase_start",
         "end_scoring",
         "harvest_field_phase",
         "harvest_feeding",
@@ -67,6 +68,9 @@ SUPPORTED_TRIGGERS: frozenset[str] = frozenset(
         "after_fence_build",
         "harvest_start",
         "when_buying",
+        "before_bake_bread",
+        "after_animal_accommodation",
+        "before_sow",
     }
 )
 
@@ -79,6 +83,8 @@ SUPPORTED_OPERATIONS: frozenset[str] = frozenset(
         "build_stable",
         "exchange",
         "spend_resource",
+        "plow_field",
+        "renovate",
         "other",  # Checked further via other.kind.
     }
 )
@@ -126,6 +132,8 @@ SUPPORTED_PREDICATES: frozenset[str] = frozenset(
         "other_player_uses",
         "min_players",
         "max_players",
+        "all_accumulated_animals_accommodated",
+        "sow_unconditional",
     }
 )
 
@@ -136,6 +144,7 @@ SUPPORTED_OTHER_KINDS: frozenset[str] = frozenset(
         "fence_pasture",
         "add_good_to_empty_fields",
         "forbid_house_animals",
+        "substitute_cost",
     }
 )
 
