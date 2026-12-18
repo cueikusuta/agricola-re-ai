@@ -4,7 +4,9 @@ name: tmp fmt publish
 # the resulting diff as base64 check-run annotations (artifacts and job logs are
 # not readable from every environment). Deleted once the tree is formatted.
 on:
-  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/tmp-fmt-publish.yml'
 
 permissions:
   contents: read
