@@ -896,6 +896,9 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
                     ..
                 } => EventKind::WorkerPlaced,
+                crate::cards::CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => {
+                    EventKind::CardPlayed
+                }
                 #[cfg(test)]
                 crate::cards::CardEffect::PendingProbe { .. } => continue,
             };
@@ -1561,7 +1564,8 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::HarvestStartBuyAnimalPerPasture { .. }
                         | crate::cards::CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
                             ..
-                        } => 1,
+                        }
+                        | crate::cards::CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => 1,
                         // A095 釣り師 grants an action, not goods: the
                         // resource-amount sanity check reports the neutral
                         // unit like the sibling after-worker space effects.

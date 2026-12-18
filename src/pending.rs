@@ -384,6 +384,14 @@ pub enum PendingKind {
     HarvestFeedingPlans,
     /// Confirm birth destinations for the actual post-feeding board.
     HarvestBreedingPlans,
+    /// E138 家畜の専門家 (Livestock Expert): choose 1 livestock species and
+    /// immediately gain animals of that species equal to its pre-effect
+    /// count. Appended at the enum tail so existing saves keep their
+    /// variant bytes.
+    ChooseAnimalDouble {
+        source_card: String,
+        options: Vec<(crate::model::Animal, u32)>,
+    },
     /// D095: the purchase is required when an option exists.
     SiteManagerPurchase {
         options: Vec<SiteManagerOption>,
@@ -568,6 +576,14 @@ pub enum PendingResolution {
     },
     AfterBakeBreadOptionalExchange {
         confirmed: bool,
+    },
+    /// Resolution for `PendingKind::ChooseAnimalDouble` (E138): the chosen
+    /// species and an optional explicit `AnimalPlan` (defaults to the
+    /// derived auto plan when `None`).
+    ChooseAnimalDouble {
+        animal: crate::model::Animal,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        animal_plan: Option<crate::engine::AnimalPlan>,
     },
     /// Resolution for `PendingKind::HarvestDecisionWindow` (Issue #871).
     HarvestDecisionWindow {
@@ -888,6 +904,24 @@ impl PendingKind {
                     sites: Vec::new(),
                 })
             }
+            // E138: on the one-shot headless path, pick the offered species
+            // yielding the highest immediate value (cattle > boar > sheep per
+            // head), breaking ties in canonical species order.
+            Self::ChooseAnimalDouble { options, .. } => options
+                .iter()
+                .enumerate()
+                .max_by_key(|(idx, (animal, count))| {
+                    let per_head = match animal {
+                        crate::model::Animal::Sheep => 4u64,
+                        crate::model::Animal::Boar => 5u64,
+                        crate::model::Animal::Cattle => 6u64,
+                    };
+                    (u64::from(*count) * per_head, std::cmp::Reverse(*idx))
+                })
+                .map(|(_, (animal, _))| PendingResolution::ChooseAnimalDouble {
+                    animal: *animal,
+                    animal_plan: None,
+                }),
             // A095: the mandatory "Major or Minor Improvement" action grants
             // one improvement. The handler only ever offers candidates the
             // owner can actually pay for, so the ONE-SHOT headless path takes
@@ -1236,6 +1270,23 @@ impl PendingDecision {
                         return Err("a bonus-point exchange does not take farm sites".into());
                     }
                     Some(_) => {}
+                }
+                Ok(())
+            }
+            (
+                PendingKind::ChooseAnimalDouble { options, .. },
+                PendingResolution::ChooseAnimalDouble {
+                    animal,
+                    animal_plan,
+                },
+            ) => {
+                if !options.iter().any(|(a, _)| a == animal) {
+                    return Err("chosen animal not in available options".into());
+                }
+                if let Some(plan) = animal_plan {
+                    if plan.animal != *animal {
+                        return Err("choose_animal_double animal_plan species mismatch".into());
+                    }
                 }
                 Ok(())
             }

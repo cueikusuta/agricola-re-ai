@@ -713,6 +713,21 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E138 家畜の専門家 (Livestock Expert): occupation, no cost, no
+        // prerequisite, 0 points. When played in round 11 or earlier, choose
+        // 1 livestock species and immediately gain animals of that species
+        // equal to the number already kept on the owner's farm
+        // (agricola.cloudfree.jp ?p=2615). Playing it in rounds 12-14 stays
+        // legal and grants nothing.
+        CardDefinition {
+            use_limit: None,
+            id: "E138".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { max_round: 11 }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // E002 改築資材 (Renovation Materials): cost 3 clay + 1 reed, prereq wood house; renovate to clay for free; pass left.
         CardDefinition {
             use_limit: None,

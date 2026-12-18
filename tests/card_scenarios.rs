@@ -14,6 +14,7 @@ mod card_scenarios {
     mod band_b;
     mod band_c;
     mod band_d;
+    mod e138_livestock_expert;
     mod band_e;
     mod c129_second_spouse;
     mod d020_turnwrest_plow;
