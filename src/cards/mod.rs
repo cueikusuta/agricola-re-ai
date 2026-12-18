@@ -8449,7 +8449,7 @@ pub fn new_mechanism_card_definitions(players: usize) -> Vec<CardDefinition> {
         }
     }
     let no_2p = |id: &str| players == 2 && matches!(id, "B149" | "C132");
-    let no_3p = |id: &str| matches!(id, "B149"); // B149 is 4p-only per spec
+    let no_3p = |id: &str| players < 4 && matches!(id, "B149"); // B149 is 4p-only per spec
     [
         ("A040", vec![CardEffect::PlaceClayOnUnusedFarmyard]),
         (
@@ -8538,7 +8538,8 @@ pub fn new_mechanism_card_definitions(players: usize) -> Vec<CardDefinition> {
         ("E096", vec![CardEffect::FreePlayRoundOneLaborStart]),
     ]
     .into_iter()
-    .filter(|(id, _)| !no_2p(id) && !no_3p(id))
+    .filter(|(id, _)| !no_2p(id))
+    .filter(|(id, _)| !no_3p(id))
     .map(|(id, effects)| {
         let kind = if matches!(
             id,
