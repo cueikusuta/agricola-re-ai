@@ -1357,6 +1357,14 @@ fn card_priority(
                                     let cost = card_good_value(*give) * i64::from(*give_amount);
                                     (gain - cost) * horizon / 4
                                 }
+                                // A164 柴刈り: net value per use; the paid wood
+                                // returns to the accumulation space, so the
+                                // exchange only defers spending it.
+                                CardEffect::AfterWorkerSpendAnimalExchange { give, give_amount, animal, animal_amount, .. } => {
+                                    let gain = card_animal_value(*animal) * i64::from(*animal_amount);
+                                    let cost = card_good_value(*give) * i64::from(*give_amount);
+                                    (gain - cost) * horizon / 4
+                                }
                                 CardEffect::StockProtectorFencing { wood } => card_good_value(Good::Wood) * i64::from(*wood) * horizon / 4,
                                 CardEffect::AfterOtherPlayerFifthPersonGain { good, amount } => card_good_value(*good) * i64::from(*amount),
                                 CardEffect::AfterRoomBuildPerRoomFoodPoints { .. } => 0,
