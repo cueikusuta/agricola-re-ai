@@ -4,7 +4,7 @@ use super::{
     CardRequirement, CountKind, FeedingExchangeOption, HarvestFieldRule, PassiveRule,
     ScoreBonusRule,
 };
-use crate::model::{Animal, CostSubstitutionScope, Good, House, Space};
+use crate::model::{Animal, Good, House, Space};
 
 /// D-deck band 070-120 cards whose printed effects are fully expressible with
 /// the current typed effect vocabulary (BGA Agricola card wiki;
@@ -300,8 +300,8 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             ],
         ),
         // D117 木の専門家 (Wood Expert): no cost, 0 points; on play gain 2 wood,
-        // and whenever playing an improvement, up to 2 wood of its cost may be
-        // paid with 1 food each. Spec: data/bga-card-specs/D117.json.
+        // and whenever playing an improvement, one food may replace up to
+        // two wood of its cost. Spec: data/bga-card-specs/D117.json.
         card(
             "D117",
             CardKind::Occupation,
@@ -312,12 +312,7 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                     amount: 2,
                 },
                 CardEffect::Passive {
-                    rule: PassiveRule::SubstituteCost {
-                        scope: CostSubstitutionScope::ImprovementCost,
-                        material_from: Good::Wood,
-                        material_to: Good::Food,
-                        max_per_action: Some(2),
-                    },
+                    rule: PassiveRule::WoodExpert,
                 },
             ],
         ),
