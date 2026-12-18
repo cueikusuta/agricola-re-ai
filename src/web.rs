@@ -534,6 +534,37 @@ type StockProtectorOrder<'a> = (&'a [(String, usize, String)], u64);
 
 // Canonical committed order decisions can be saved and restored without
 // a separate frontend staging record.
+fn d091_offer(game: &Game) -> Option<(u64, usize, u32, Vec<usize>)> {
+    use crate::model::{RoundSpaceAction, RoundSpacePayload};
+    let pending = game.pending().filter(|pending| pending.player == 0)?;
+    let PendingKind::RoundSpace { round, entries } = &pending.kind else {
+        return None;
+    };
+    if *round != game.public.round {
+        return None;
+    }
+    // Verify the exact private D091 path, not an arbitrary future card or
+    // a mixed chain whose remaining owner choices cannot yet be shown.
+    let [entry] = entries.as_slice() else {
+        return None;
+    };
+    let Some(RoundSpaceAction::Plow { food_cost }) = entry.action else {
+        return None;
+    };
+    if entry.card_id != "D091" || !matches!(entry.payload, RoundSpacePayload::FieldTile) {
+        return None;
+    }
+    let player = &game.public.players[0];
+    let cells = if player.supply.food < food_cost {
+        Vec::new()
+    } else {
+        (0..crate::model::FARM_CELLS)
+            .filter(|&cell| crate::engine::plow_at(&mut player.clone(), cell, true).is_ok())
+            .collect()
+    };
+    Some((pending.id, 0, food_cost, cells))
+}
+
 fn stock_protector_order<'a>(
     game: &Game,
     decision: &'a crate::pending::PendingDecision,
@@ -1092,6 +1123,10 @@ impl Session {
                 "food_cost": cost.map(|(_, c)| c).unwrap_or(0),
             })),
             _ => self.game.pending().map(|pending| match &pending.kind {
+                PendingKind::RoundSpace { .. } if d091_offer(&self.game).is_some() => {
+                    let (id, _, cost, cells) = d091_offer(&self.game).unwrap();
+                    json!({"type":"d091_plow","decision_id":id,"cost":cost,"cells":cells})
+                },
                 PendingKind::ChooseTriggerOrder { .. } if stock_protector_order(&self.game, pending).is_some() => {
                     let (triggers, id) = stock_protector_order(&self.game, pending).unwrap();
                     json!({"type":"b094_trigger_order","decision_id":id,"cards":triggers.iter().map(|(source, _, _)| source).collect::<Vec<_>>()})
@@ -2171,6 +2206,31 @@ impl Session {
     /// Resolve a supported card decision belonging to the human player.
     /// The engine remains the authority for legal choices and continuation.
     pub fn resolve_decision(&mut self, input: &Value) -> Result<(), String> {
+        if let Some((id, entry, _, cells)) = d091_offer(&self.game) {
+            if input["decision_id"].as_u64() != Some(id) {
+                return Err("現在の鋤手の選択ではありません。".into());
+            }
+            let detail = match input.get("d091_cell") {
+                Some(Value::Null) => None,
+                Some(value) => {
+                    let cell = value
+                        .as_u64()
+                        .and_then(|v| usize::try_from(v).ok())
+                        .filter(|cell| cells.contains(cell))
+                        .ok_or("鋤手で選べる空きマスを指定してください。")?;
+                    Some(Detail::Plow { cell })
+                }
+                None => return Err("鋤手の耕作か辞退を指定してください。".into()),
+            };
+            let mut next = self.clone();
+            next.game
+                .resolve_pending_and_resume(PendingResolution::RoundSpace { entry, detail })?;
+            if !next.game.has_pending() {
+                next.advance_cpu()?;
+            }
+            *self = next;
+            return Ok(());
+        }
         if let Some((_, id)) = self
             .game
             .pending()

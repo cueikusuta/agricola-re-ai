@@ -937,7 +937,14 @@ if(choosingCubeCutter){
  $("actions").append(b);
 }
 if(decision){
- if(decision.type==="b094_followup"){
+ if(decision.type==="d091_plow"){
+  $("notice").textContent=`鋤手：食料${decision.cost}で畑1つを耕せます。`;
+  for(const cell of [...decision.cells,null]){
+   const b=document.createElement("button");b.type="button";b.textContent=cell===null?"辞退する":`マス${cell}を耕す`;
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,d091_cell:cell});
+   $("actions").append(b);
+  }
+ }else if(decision.type==="b094_followup"){
   $("notice").textContent="家畜警護：残っている人物を今すぐもう1人配置しますか？";
   for(const extra of [true,false]){
    const b=document.createElement("button");b.type="button";
