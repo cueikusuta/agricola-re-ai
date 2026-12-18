@@ -951,6 +951,38 @@ impl PostWorkStamp {
 }
 
 impl Game {
+    pub(crate) fn settle_c105_post_breeding_purchase(
+        &mut self,
+        owner: usize,
+        cook: Option<(Animal, AnimalLocation)>,
+    ) -> Result<()> {
+        let mut player = self
+            .public
+            .players
+            .get(owner)
+            .ok_or("invalid C105 owner")?
+            .clone();
+        if let Some((animal, source)) = cook {
+            let worth = cook_value(&player, animal).ok_or("no cooking improvement")?;
+            let food = player
+                .supply
+                .food
+                .checked_add(worth)
+                .ok_or("resource overflow")?;
+            take_animals(&mut player, animal, &source, 1)?;
+            player.supply.food = food;
+            if animal == Animal::Sheep {
+                player.sheep_converted_to_food = true;
+            }
+        }
+        crate::c_cooking_and_bundle_ops::apply_basket_carrier_harvest_purchase(
+            &mut player.supply,
+            false,
+        )?;
+        self.public.players[owner] = player;
+        Ok(())
+    }
+
     /// List currently executable alternative-action options for `player_id` when
     /// gaining `trigger` (e.g. C140 Minor Improvement -> Bake Bread).
     pub fn legal_alternative_actions(

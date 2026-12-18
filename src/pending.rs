@@ -607,7 +607,13 @@ pub enum PendingResolution {
     /// Confirm the birth destinations and the owner's once-per-harvest C105 purchase.
     HarvestBreedingPlansWithBasketCarrier {
         plans: Vec<crate::breeding::BreedingPlan>,
+        #[serde(default, skip_serializing_if = "c105_prompt_disabled")]
+        prompt: bool,
     },
+}
+
+fn c105_prompt_disabled(prompt: &bool) -> bool {
+    !*prompt
 }
 
 /// Optional single-field offers this Web editor can present. The formal engine

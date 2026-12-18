@@ -937,7 +937,20 @@ if(choosingCubeCutter){
  $("actions").append(b);
 }
 if(decision){
- if(decision.type==="b094_followup"){
+ if(decision.type==="c105_post_breeding"){
+  $("notice").textContent=`繁殖が終わりました。かご運び：食料${decision.food}（購入は2）。`;
+  const addChoice=(label,purchase,cook)=>{
+   const b=document.createElement("button");b.type="button";b.textContent=label;
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,c105_purchase:purchase,c105_cook:cook});
+   $("actions").append(b);
+  };
+  if(decision.affordable)addChoice("食料2で購入する",true,null);
+  decision.cook_options.forEach(([animal,source])=>{
+   const from=typeof source==="string"?"家":source.Pasture!==undefined?"牧場"+source.Pasture:source.Stable!==undefined?"厩"+source.Stable:cardLabel(source.Card);
+   addChoice(`${from}の${animals[animal]}1頭を調理して購入する`,true,[animal,source]);
+  });
+  addChoice("購入を辞退する",false,null);
+ }else if(decision.type==="b094_followup"){
   $("notice").textContent="家畜警護：残っている人物を今すぐもう1人配置しますか？";
   for(const extra of [true,false]){
    const b=document.createElement("button");b.type="button";
@@ -1596,7 +1609,12 @@ const section=document.createElement("div");section.className="chips";$("fields"
 for(const id of ["joinery","pottery","basketry"]){const label=document.createElement("label");const c=document.createElement("input");c.type="checkbox";c.id="craft_"+id;label.append(c,document.createTextNode("追加で"+improvements[id]+"を使用"));section.append(label);}
 }
 function breedingFields(){
-if(state.c105_checkpoint==="after_breeding")add("かご運び：繁殖後に食料2で木・葦・小麦を1ずつ購入","c105Late","checkbox",false);
+if(state.c105_checkpoint==="after_breeding"){
+ add("かご運び：繁殖後に食料2で木・葦・小麦を1ずつ購入","c105Late","checkbox",false);
+ add("かご運び：繁殖結果を見て、調理するか購入を辞退する","c105Prompt","checkbox",false);
+ $("c105Late").onchange=()=>{if($("c105Late").checked)$("c105Prompt").checked=false;};
+ $("c105Prompt").onchange=()=>{if($("c105Prompt").checked)$("c105Late").checked=false;};
+}
 const p=state.harvest.preview.players[0];const eligible=Object.keys(animals).filter(x=>countAnimal(p,x)>=2);
 const bh=state.breeding_hints;if(bh){const note=document.createElement("p");note.className="minor";const name=d=>{if(typeof d==="string")return d==="Discard"?"返す":d==="Pet"?"家":d;const k=Object.keys(d)[0];return k==="Pasture"?"牧場"+d.Pasture:k==="Stable"?"厩"+d.Stable:k;};note.textContent="収容先: "+(bh.eligible.map(e=>animals[e.species]+" → "+e.destinations.map(d=>name(d.destination)+"(空き"+(d.free_space===4294967295?"∞":d.free_space)+")").join(", ")).join(" / ")||"なし");$("fields").append(note);}
 for(const species of eligible){const destinations=[["Discard","返す"],["Pet","家"]];for(const pasture of p.pastures)destinations.push(["Pasture:"+pasture.id,"牧場"+pasture.id]);for(let i=0;i<p.farm.length;i++)if(p.farm[i].stable)destinations.push(["Stable:"+i,"厩"+i]);select(animals[species]+"の子の置き場","birth_"+species,destinations);}
@@ -1617,7 +1635,7 @@ const births=$("fields").dataset.eligible.split(",").filter(Boolean).map(species
   }
   return {species,destination};
 });
-return {...stage,...($("c105Late")?.checked?{c105_after_breeding:true}:{}),breeding:{births,before_birth:checked("arrange")?getArrangement():null}};
+return {...stage,...($("c105Late")?.checked?{c105_after_breeding:true}:{}),...($("c105Prompt")?.checked?{c105_post_breeding_prompt:true}:{}),breeding:{births,before_birth:checked("arrange")?getArrangement():null}};
 }
 let previewController=null;
 function invalidateActionPreview(){

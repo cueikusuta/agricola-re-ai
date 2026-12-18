@@ -753,6 +753,47 @@ fn finish_cpu_final_bonus(game: &mut Game) -> Result<(), String> {
     Ok(())
 }
 
+fn is_c105_post_breeding(decision: &crate::pending::PendingDecision) -> bool {
+    matches!(&decision.kind, PendingKind::Custom { source_card, payload }
+        if source_card == "C105" && payload["type"] == "c105_post_breeding")
+}
+
+fn c105_post_breeding_view(game: &Game, id: u64) -> Value {
+    use crate::engine::AnimalLocation;
+    let player = &game.public.players[0];
+    let mut located = Vec::new();
+    if let Some(animal) = player.pet {
+        located.push((animal, AnimalLocation::Pet));
+    }
+    for (cell, farm) in player.farm.iter().enumerate() {
+        if let Some(animal) = farm.stable_animal {
+            located.push((animal, AnimalLocation::Stable(cell)));
+        }
+    }
+    for pasture in &player.pastures {
+        if let Some(animal) = pasture.animal {
+            located.push((animal, AnimalLocation::Pasture(pasture.id)));
+        }
+    }
+    for holding in &player.card_animal_holdings {
+        for &animal in &holding.animals {
+            let option = (animal, AnimalLocation::Card(holding.card_id.clone()));
+            if !located.contains(&option) {
+                located.push(option);
+            }
+        }
+    }
+    let quote = |cook| {
+        game.search_clone()
+            .settle_c105_post_breeding_purchase(0, cook)
+            .is_ok()
+    };
+    let affordable = quote(None);
+    located.retain(|choice| quote(Some(choice.clone())));
+    json!({"type":"c105_post_breeding","decision_id":id,"affordable":affordable,
+        "food":player.supply.food,"cook_options":located})
+}
+
 /// Ordinary Web harvest already resolves older automatic card decisions.
 /// Preserve that contract when keeping the new final-harvest offer.
 fn finish_ordinary_harvest_before_final_bonus(
@@ -1118,6 +1159,7 @@ impl Session {
                 },
                 PendingKind::Custom { .. } if pending.player == 0 && pending.is_stock_protector_offer() =>
                     json!({"type":"b094_followup","decision_id":pending.id}),
+                _ if pending.player == 0 && is_c105_post_breeding(pending) => c105_post_breeding_view(&self.game, pending.id),
                 PendingKind::Custom { source_card, .. } if source_card == "E102" && pending.player == 0 => {
                     use crate::round_boundary::{acquirer_offer, RoundBoundaryOfferKind};
                     match acquirer_offer(pending).map(|offer| offer.kind) {
@@ -1260,10 +1302,9 @@ impl Session {
             _ => None,
         }
         .filter(|_| {
-            self.game.public.players[0]
-                .played_cards
-                .iter()
-                .any(|card| card == "C105")
+            let owner = &self.game.public.players[0];
+            !owner.c108_next_harvest_skip.armed
+                && owner.played_cards.iter().any(|card| card == "C105")
         });
         let feeding_hints = match &self.pending {
             Some(PendingHarvest::CubeCutter(stage)) if stage.phase() == Some("feeding") => {
@@ -1969,7 +2010,7 @@ impl Session {
     pub fn preview_c105_harvest(&self, input: &Value) -> Result<Value, String> {
         let early = input["feeding"]["c105_basket_purchase"] == "before_feeding_payment";
         let late = input["c105_after_breeding"] == true;
-        if early == late {
+        if early == late || input["c105_post_breeding_prompt"] == true {
             return Err("見積もるかご運びの購入を1つ選んでください。".into());
         }
         let mut probe = self.clone();
@@ -1992,9 +2033,21 @@ impl Session {
                 .ok_or("C105 requires an explicit boolean choice")?,
             None => false,
         };
+        let post_breeding_prompt = input
+            .get("c105_post_breeding_prompt")
+            .map(|value| {
+                value
+                    .as_bool()
+                    .ok_or("C105 needs an explicit post-breeding answer")
+            })
+            .transpose()?
+            .unwrap_or(false);
+        if late_basket && post_breeding_prompt {
+            return Err("かご運びの繁殖後購入は一つだけ選んでください。".into());
+        }
         let may_choose_late = matches!(&pending, PendingHarvest::Breeding(..))
             || matches!(&pending, PendingHarvest::CubeCutter(stage) if stage.c105_checkpoint() == Some("after_breeding"));
-        if late_basket && !may_choose_late {
+        if (late_basket || post_breeding_prompt) && !may_choose_late {
             return Err("C105の繁殖後購入は、繁殖の指定と一緒に選んでください。".into());
         }
         let cube_cutter = input.get("cube_cutter");
@@ -2054,14 +2107,17 @@ impl Session {
                             .map(BreedingPlan::simple)
                             .collect();
                         plans[0] = choice;
-                        let resolution = if late_basket {
-                            PendingResolution::HarvestBreedingPlansWithBasketCarrier { plans }
+                        let resolution = if late_basket || post_breeding_prompt {
+                            PendingResolution::HarvestBreedingPlansWithBasketCarrier {
+                                plans,
+                                prompt: post_breeding_prompt,
+                            }
                         } else {
                             PendingResolution::HarvestBreedingPlans { plans }
                         };
                         stage.staged.resolve_pending_and_resume(resolution)?;
                         next.game = *stage.staged;
-                        if advance_cpu {
+                        if advance_cpu && !next.game.pending().is_some_and(is_c105_post_breeding) {
                             finish_cpu_final_bonus(&mut next.game)?;
                             next.advance_cpu()?;
                         }
@@ -2098,7 +2154,7 @@ impl Session {
                 next.pending = Some(PendingHarvest::Breeding(action, plans));
             }
             PendingHarvest::Breeding(action, mut feeding) => {
-                if late_basket {
+                if late_basket || post_breeding_prompt {
                     let plan = feeding.first_mut().ok_or("feeding is required")?;
                     if plan.c105_basket_purchase.is_some() {
                         return Err("かご運びは収穫に1回だけです。".into());
@@ -2110,8 +2166,11 @@ impl Session {
                     {
                         return Err("かご運びの所有者だけが購入できます。".into());
                     }
-                    plan.c105_basket_purchase =
-                        Some(crate::harvest::BasketCarrierPurchase::AfterBreeding);
+                    plan.c105_basket_purchase = Some(if post_breeding_prompt {
+                        crate::harvest::BasketCarrierPurchase::AfterBreedingPrompt
+                    } else {
+                        crate::harvest::BasketCarrierPurchase::AfterBreeding
+                    });
                 }
                 let choice: BreedingPlan = serde_json::from_value(
                     input
@@ -2181,14 +2240,14 @@ impl Session {
                                         )
                                 })
                             });
-                        if a149_decision || final_bonus {
+                        if a149_decision || final_bonus || post_breeding_prompt {
                             let transition = next.game.apply_with_plans(
                                 action,
                                 Some(feeding),
                                 Some(breeding),
                                 &policy,
                             )?;
-                            if final_bonus && !a149_decision {
+                            if final_bonus && !a149_decision && !post_breeding_prompt {
                                 finish_ordinary_harvest_before_final_bonus(
                                     &mut next.game,
                                     transition,
@@ -2270,6 +2329,29 @@ impl Session {
     /// Resolve a supported card decision belonging to the human player.
     /// The engine remains the authority for legal choices and continuation.
     pub fn resolve_decision(&mut self, input: &Value) -> Result<(), String> {
+        if let Some(pending) = self
+            .game
+            .pending()
+            .filter(|pending| is_c105_post_breeding(pending))
+        {
+            if pending.player != 0 || input["decision_id"].as_u64() != Some(pending.id) {
+                return Err("現在のかご運びの選択ではありません。".into());
+            }
+            let purchase = input["c105_purchase"]
+                .as_bool()
+                .ok_or("かご運びの購入か辞退を選んでください。")?;
+            let mut next = self.clone();
+            next.game
+                .resolve_pending_and_resume(PendingResolution::Custom {
+                    payload: json!({"purchase":purchase,"cook":input["c105_cook"]}),
+                })?;
+            finish_cpu_final_bonus(&mut next.game)?;
+            if !next.game.has_pending() {
+                next.advance_cpu()?;
+            }
+            *self = next;
+            return Ok(());
+        }
         if let Some((_, id)) = self
             .game
             .pending()

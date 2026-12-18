@@ -284,3 +284,172 @@ fn c098_replans_offer_both_c105_windows_and_quote_the_actual_selection() {
         );
     }
 }
+
+fn before_c105_sheep_birth() -> Game {
+    use agricola_re_ai::engine::AnimalPlan;
+    use agricola_re_ai::model::{Animal, Improvement, RoundCard};
+
+    let mut set = card_set_for_game(2, true);
+    assert!(set.definition("C105").is_none());
+    set.definitions.push(CardDefinition {
+        id: "C105".into(),
+        kind: CardKind::Occupation,
+        cost: vec![],
+        points: 0,
+        effects: vec![],
+        post_play: PostPlayDestination::PlayedArea,
+        use_limit: None,
+    });
+    let mut hands = vec![vec!["C105".into()], Vec::new()];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut cards = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == kind && c.id != "C105");
+        hands[0].extend(
+            cards
+                .by_ref()
+                .take(7 - usize::from(kind == CardKind::Occupation))
+                .map(|c| c.id.clone()),
+        );
+        hands[1].extend(cards.take(7).map(|c| c.id.clone()));
+    }
+    let mut game = (0..64)
+        .find_map(|seed| {
+            let g = Game::with_cards_and_hands_with_start_player(
+                Config {
+                    players: 2,
+                    seed,
+                    ..Config::default()
+                },
+                set.clone(),
+                hands.clone(),
+                0,
+            )
+            .unwrap();
+            let first: Vec<_> = g
+                .public
+                .revealed
+                .iter()
+                .chain(g.hidden_round_deck.iter().rev())
+                .take(3)
+                .collect();
+            (first[2] == &RoundCard::SheepMarket
+                && first.contains(&&RoundCard::Fencing)
+                && first.contains(&&RoundCard::MajorImprovement))
+            .then_some(g)
+        })
+        .expect("a seed with the two required spaces before sheep");
+    let plain = |space| Action {
+        space,
+        detail: Detail::None,
+    };
+    for action in [
+        Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "C105".into(),
+            },
+        },
+        plain(Space::Fishing),
+        plain(Space::DayLaborer),
+        plain(Space::ReedBank),
+        plain(Space::ClayPit),
+        plain(Space::Fishing),
+        plain(Space::Forest),
+        plain(Space::ReedBank),
+        Action {
+            space: Space::Fencing,
+            detail: Detail::Fence {
+                pastures: vec![vec![6, 7]],
+            },
+        },
+        plain(Space::Fishing),
+        Action {
+            space: Space::MajorImprovement,
+            detail: Detail::Buy {
+                improvement: Improvement::Fireplace2,
+                instant_bake: 0,
+            },
+        },
+        plain(Space::MeetingPlace),
+        plain(Space::Fishing),
+    ] {
+        game.apply(action).unwrap();
+    }
+    let pasture = game.public.players[0].pastures[0].id;
+    assert_eq!(game.public.animal_accumulations[&Space::SheepMarket], 2);
+    game.apply(Action {
+        space: Space::SheepMarket,
+        detail: Detail::Animals(AnimalPlan {
+            to_pastures: vec![(pasture, 2)],
+            discard: 0,
+            ..AnimalPlan::discard_all(Animal::Sheep, 2)
+        }),
+    })
+    .unwrap();
+    game.apply(plain(Space::DayLaborer)).unwrap();
+    assert!(game.will_harvest_after_work());
+    assert_eq!(game.public.active_player, 0);
+    assert_eq!(game.public.players[0].supply.food, 4);
+    game
+}
+
+#[test]
+fn newborn_is_placed_before_c105_cooking_choice_and_the_save_replays() {
+    use agricola_re_ai::model::Animal;
+    use agricola_re_ai::web::Session;
+    use serde_json::json;
+
+    let game = before_c105_sheep_birth();
+    let pasture = game.public.players[0].pastures[0].id;
+    let mut session = Session::new(game.config.clone()).unwrap();
+    let mut save = session.export_save().unwrap();
+    save["game"] = serde_json::from_str(&game.save_json().unwrap()).unwrap();
+    session.import_save(&save).unwrap();
+    session
+        .play(&json!({"space":"reed_bank","detail":"None"}))
+        .unwrap();
+    session
+        .harvest(&json!({"feeding":FeedingPlan::default()}))
+        .unwrap();
+    session
+        .harvest(&json!({"c105_post_breeding_prompt":true,
+        "breeding":{"births":[{"species":"sheep","destination":{"Pasture":pasture}}]}}))
+        .unwrap();
+    let view = session.view();
+    let offer = &view["decision"];
+    assert_eq!(offer["type"], "c105_post_breeding");
+    assert_eq!(offer["food"], 0);
+    assert_eq!(offer["affordable"], false);
+    assert_eq!(view["public"]["players"][0]["pastures"][0]["quantity"], 3);
+    assert_eq!(view["public"]["players"][0]["feeding_phases_completed"], 1);
+    let option = json!(["sheep",{"Pasture":pasture}]);
+    assert!(offer["cook_options"].as_array().unwrap().contains(&option));
+    let paused = session.export_save().unwrap();
+    for buy in [false, true] {
+        let mut branch = Session::new(game.config.clone()).unwrap();
+        branch.import_save(&paused).unwrap();
+        assert_eq!(branch.view()["decision"], *offer);
+        assert!(branch
+            .resolve_decision(&json!({"decision_id":offer["decision_id"],
+            "c105_purchase":true,"c105_cook":["sheep",{"Pasture":99}]}))
+            .is_err());
+        assert_eq!(branch.export_save().unwrap(), paused);
+        branch.resolve_decision(&json!({"decision_id":offer["decision_id"],
+            "c105_purchase":buy,"c105_cook":if buy {option.clone()} else {serde_json::Value::Null}})).unwrap();
+        let saved = branch.export_save().unwrap();
+        let result = Game::load_json(&saved["game"].to_string()).unwrap();
+        let owner = &result.public.players[0];
+        assert_eq!(result.public.round, 5);
+        assert_eq!(owner.animal_count(Animal::Sheep), 3 - u32::from(buy));
+        assert_eq!(owner.feeding_phases_completed, 1);
+        assert_eq!(owner.supply.food, 0);
+        assert_eq!(owner.supply.wood, u32::from(buy));
+        assert_eq!(owner.supply.grain, u32::from(buy));
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&result.save_json().unwrap()).unwrap(),
+            saved["game"]
+        );
+    }
+}

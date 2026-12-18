@@ -29,6 +29,7 @@ pub enum HarvestSubStage {
     FeedingPhaseBeforeFeed,
     FeedingPhaseAfterFeed,
     BreedingPhase,
+    PostBreedingPurchase,
     EndOfHarvest,
 }
 

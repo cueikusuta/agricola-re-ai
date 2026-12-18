@@ -42,6 +42,7 @@ impl FeedSource {
 pub enum BasketCarrierPurchase {
     BeforeFeedingPayment,
     AfterBreeding,
+    AfterBreedingPrompt,
 }
 
 /// A decision artifact from the policy: which resources to use first and
@@ -566,7 +567,17 @@ impl Game {
         self.pay_feeding_costs(plans)
     }
 
+    fn reject_c105_if_harvest_skipped(&self, plans: &[FeedingPlan]) -> Result<()> {
+        if self.public.players.iter().zip(plans).any(|(player, plan)| {
+            player.c108_next_harvest_skip.armed && plan.c105_basket_purchase.is_some()
+        }) {
+            return Err("C105 cannot purchase during a skipped harvest".into());
+        }
+        Ok(())
+    }
+
     fn pay_feeding_costs(&mut self, plans: &[FeedingPlan]) -> Result<()> {
+        self.reject_c105_if_harvest_skipped(plans)?;
         if plans.len() != self.public.players.len() {
             return Err("feeding plan per player required".into());
         }
@@ -727,6 +738,7 @@ impl Game {
     ) -> Result<()> {
         use crate::harvest_window_and_adjacency::HarvestSubStage;
 
+        self.reject_c105_if_harvest_skipped(feeding)?;
         let mut c063_field_cell =
             existing_c063.unwrap_or_else(|| vec![None; self.public.players.len()]);
 
@@ -1024,6 +1036,52 @@ impl Game {
             apply_c034_post_harvest_exchange(&mut self.public.players, feeding)?;
         }
 
+        if start_stage <= HarvestSubStage::PostBreedingPurchase
+            && !(skip_window_at_start && start_stage == HarvestSubStage::PostBreedingPurchase)
+        {
+            let mut owners = feeding.iter().enumerate().filter(|(_, plan)| {
+                plan.c105_basket_purchase == Some(BasketCarrierPurchase::AfterBreedingPrompt)
+            });
+            if let Some((owner, _)) = owners.next() {
+                if owners.next().is_some() {
+                    return Err("only one interactive C105 purchase can be requested".into());
+                }
+                let player = self
+                    .public
+                    .players
+                    .get(owner)
+                    .ok_or("invalid C105 player")?;
+                if !player.played_cards.iter().any(|card| card == "C105") {
+                    return Err("only the C105 owner can request a late purchase".into());
+                }
+                let id = self.next_decision_id;
+                self.next_decision_id = id.checked_add(1).ok_or("decision ID overflow")?;
+                let mut decision = crate::pending::PendingDecision::new(
+                    id,
+                    owner,
+                    crate::pending::PendingKind::Custom {
+                        source_card: "C105".into(),
+                        payload: serde_json::json!({"type":"c105_post_breeding"}),
+                    },
+                    self.state_hash(),
+                    serde_json::Value::Null,
+                );
+                decision.continuation = crate::pending::Continuation::HarvestWindow(Box::new(
+                    crate::harvest_window_and_adjacency::HarvestWindowContinuation {
+                        round: self.public.round,
+                        paused_stage: HarvestSubStage::PostBreedingPurchase,
+                        remaining_offers: Vec::new(),
+                        feeding: feeding.to_vec(),
+                        breeding: breeding.to_vec(),
+                        c063_field_cell,
+                        next_decision_id: self.next_decision_id,
+                    },
+                ));
+                self.pending = Some(decision);
+                return Ok(());
+            }
+        }
+
         if start_stage <= HarvestSubStage::EndOfHarvest
             && !(skip_window_at_start && start_stage == HarvestSubStage::EndOfHarvest)
             && self.maybe_pause_harvest_window(
@@ -1138,7 +1196,7 @@ impl Game {
                 )
             }
             PendingResolution::HarvestBreedingPlans { plans }
-            | PendingResolution::HarvestBreedingPlansWithBasketCarrier { plans } => {
+            | PendingResolution::HarvestBreedingPlansWithBasketCarrier { plans, .. } => {
                 if plans.len() != seats {
                     return Err("breeding plan count mismatch".into());
                 }
@@ -1158,7 +1216,19 @@ impl Game {
                     {
                         return Err("only the C105 owner can purchase after breeding".into());
                     }
-                    plan.c105_basket_purchase = Some(BasketCarrierPurchase::AfterBreeding);
+                    plan.c105_basket_purchase = Some(
+                        if matches!(
+                            resolution,
+                            PendingResolution::HarvestBreedingPlansWithBasketCarrier {
+                                prompt: true,
+                                ..
+                            }
+                        ) {
+                            BasketCarrierPurchase::AfterBreedingPrompt
+                        } else {
+                            BasketCarrierPurchase::AfterBreeding
+                        },
+                    );
                 }
                 self.run_harvest_from_stage(
                     HarvestSubStage::FeedingPhaseAfterFeed,
@@ -2706,5 +2776,106 @@ mod c105_purchase_checkpoint_tests {
         let got = &game.public.players[0].supply;
         assert_eq!((got.food, got.wood, got.reed, got.grain), (0, 1, 1, 1));
         assert_eq!(game.public.players[0].begging, 0);
+    }
+    #[test]
+    fn c108_skipped_harvest_cannot_quote_or_buy_c105() {
+        let mut game = Game::new(crate::model::Config::default());
+        game.public.round = 4;
+        game.public.players[0].played_cards.push("C105".into());
+        game.public.players[0].c108_next_harvest_skip.arm();
+        game.public.players[0].supply.food = 8;
+        let breeding = game
+            .public
+            .players
+            .iter()
+            .map(BreedingPlan::simple)
+            .collect::<Vec<_>>();
+        let before = game.public.clone();
+        for choice in [
+            BasketCarrierPurchase::BeforeFeedingPayment,
+            BasketCarrierPurchase::AfterBreeding,
+        ] {
+            let plans = [
+                FeedingPlan {
+                    c105_basket_purchase: Some(choice),
+                    ..FeedingPlan::default()
+                },
+                FeedingPlan::default(),
+            ];
+            assert!(game.harvest(&plans, &breeding).is_err());
+            assert_eq!(game.public, before);
+        }
+        game.harvest(&[FeedingPlan::default(), FeedingPlan::default()], &breeding)
+            .unwrap();
+        assert_eq!(game.public.players[0].supply.food, 8);
+        assert!(!game.public.players[0].c108_next_harvest_skip.armed);
+    }
+    #[test]
+    fn c105_prompt_sees_a_born_and_accommodated_sheep_before_payment() {
+        use crate::breeding::{BirthChoice, BirthDestination};
+        use crate::engine::AnimalLocation;
+        use crate::model::{Animal, Improvement, Pasture};
+        let mut game = Game::new(crate::model::Config::default());
+        game.public.round = 4;
+        let owner = &mut game.public.players[0];
+        owner.played_cards.push("C105".into());
+        owner.supply.food = 4;
+        owner.improvements.push(Improvement::Fireplace2);
+        owner.pastures.push(Pasture {
+            id: 0,
+            cells: vec![3, 4],
+            animal: Some(Animal::Sheep),
+            quantity: 2,
+        });
+        let mut breeding = game
+            .public
+            .players
+            .iter()
+            .map(BreedingPlan::simple)
+            .collect::<Vec<_>>();
+        breeding[0].births = vec![BirthChoice {
+            species: Animal::Sheep,
+            destination: BirthDestination::Pasture(0),
+        }];
+        let plans = [
+            FeedingPlan {
+                c105_basket_purchase: Some(BasketCarrierPurchase::AfterBreedingPrompt),
+                ..FeedingPlan::default()
+            },
+            FeedingPlan::default(),
+        ];
+        game.harvest(&plans, &breeding).unwrap();
+        let owner = &game.public.players[0];
+        assert_eq!(owner.supply.food, 0);
+        assert_eq!(owner.pastures[0].quantity, 3);
+        assert_eq!(owner.feeding_phases_completed, 1);
+        assert!(
+            matches!(game.pending().unwrap().kind, crate::pending::PendingKind::Custom { ref source_card, .. } if source_card == "C105")
+        );
+        let before = game.public.clone();
+        assert!(game
+            .settle_c105_post_breeding_purchase(
+                0,
+                Some((Animal::Sheep, AnimalLocation::Pasture(99)))
+            )
+            .is_err());
+        assert_eq!(game.public, before);
+        game.settle_c105_post_breeding_purchase(
+            0,
+            Some((Animal::Sheep, AnimalLocation::Pasture(0))),
+        )
+        .unwrap();
+        let owner = &game.public.players[0];
+        assert_eq!(owner.pastures[0].quantity, 2);
+        assert_eq!(owner.feeding_phases_completed, 1);
+        assert_eq!(
+            (
+                owner.supply.food,
+                owner.supply.wood,
+                owner.supply.reed,
+                owner.supply.grain
+            ),
+            (0, 1, 1, 1)
+        );
     }
 }

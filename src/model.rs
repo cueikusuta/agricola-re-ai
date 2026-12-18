@@ -5490,6 +5490,38 @@ impl Game {
                 )
             }
             (PendingKind::Custom { .. }, PendingResolution::Custom { payload }) => {
+                if matches!(&pending.kind, PendingKind::Custom { source_card, payload }
+                    if source_card == "C105" && payload["type"] == "c105_post_breeding")
+                {
+                    use crate::harvest_window_and_adjacency::HarvestSubStage;
+                    if !matches!(&pending.continuation, crate::pending::Continuation::HarvestWindow(window)
+                        if window.paused_stage == HarvestSubStage::PostBreedingPurchase
+                            && window.round == self.public.round)
+                    {
+                        return Err("invalid C105 post-breeding continuation".into());
+                    }
+                    let purchase = payload["purchase"]
+                        .as_bool()
+                        .ok_or("choose to purchase or decline C105")?;
+                    let cook = payload
+                        .get("cook")
+                        .filter(|value| !value.is_null())
+                        .map(|value| {
+                            serde_json::from_value::<(Animal, crate::engine::AnimalLocation)>(
+                                value.clone(),
+                            )
+                            .map_err(|_| "choose a valid animal and housing location")
+                        })
+                        .transpose()?;
+                    if !purchase {
+                        return if cook.is_some() {
+                            Err("cannot cook as part of a declined purchase".into())
+                        } else {
+                            Ok(())
+                        };
+                    }
+                    return self.settle_c105_post_breeding_purchase(pending.player, cook);
+                }
                 if pending.is_stock_protector_offer() {
                     let crate::pending::Continuation::PostWork {
                         player,
