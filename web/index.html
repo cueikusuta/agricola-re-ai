@@ -949,7 +949,29 @@ if(decision){
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,b094_continue:extra});
    $("actions").append(b);
   }
- }else if(decision.type==="b094_trigger_order"||decision.type==="b166_trigger_order"||decision.type==="b166_c142_choice"){
+ }else if(decision.type==="a108_exchange"){
+  $("notice").textContent="キノコ探し：この場所に木材1を戻し、食料2を受け取りますか？";
+  for(const take of [true,false]){
+   const b=document.createElement("button");b.type="button";
+   b.textContent=take?"木材1を食料2に交換する":"辞退する";
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,a108_exchange:take});
+   $("actions").append(b);
+  }
+  const cancel=document.createElement("button");cancel.type="button";cancel.textContent="この手を取り消す";
+  cancel.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cancel:true});
+  $("actions").append(cancel);
+ }else if(decision.type==="a108_paired_plow"){
+  $("notice").textContent=`焼畑農家：食料${decision.food_cost}を払って畑を耕しますか？`;
+  for(const cell of [...decision.cells,null]){
+   const b=document.createElement("button");b.type="button";
+   b.textContent=cell===null?"辞退する":`マス${cell}を耕す`;
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,a108_plow_cell:cell});
+   $("actions").append(b);
+  }
+  const cancel=document.createElement("button");cancel.type="button";cancel.textContent="この手を取り消す";
+  cancel.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cancel:true});
+  $("actions").append(cancel);
+ }else if(decision.type==="b094_trigger_order"||decision.type==="b166_trigger_order"||decision.type==="a108_trigger_order"||decision.type==="b166_c142_choice"){
   const order=decision.type.endsWith("_trigger_order");
   $("notice").textContent=order?"先に解決するカードを選んでください。":"てき屋：小麦と野菜を受け取ると、他の全員も小麦1を得ます。";
   if(order){
