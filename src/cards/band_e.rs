@@ -3332,9 +3332,36 @@ mod verified_band_e_tests {
         }
         set.definitions
             .sort_by_key(|card| !matches!(card.id.as_str(), "E046" | "E041"));
+        // Dummy cards to satisfy prerequisites: E041 needs 5 cards in front,
+        // E046 needs exactly 2 occupations in front.
+        for i in 0..3 {
+            set.definitions.push(CardDefinition {
+                use_limit: None,
+                id: format!("TEST_MI_{i}"),
+                kind: CardKind::MinorImprovement,
+                cost: vec![],
+                points: 0,
+                effects: vec![],
+                post_play: crate::cards::PostPlayDestination::PlayedArea,
+            });
+        }
+        for i in 0..2 {
+            set.definitions.push(CardDefinition {
+                use_limit: None,
+                id: format!("TEST_OCC_{i}"),
+                kind: CardKind::Occupation,
+                cost: vec![],
+                points: 0,
+                effects: vec![],
+                post_play: crate::cards::PostPlayDestination::PlayedArea,
+            });
+        }
         let mut hands = vec![Vec::new(); 2];
         for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
-            let mut cards = set.definitions.iter().filter(|c| c.kind == kind);
+            let mut cards = set
+                .definitions
+                .iter()
+                .filter(|c| c.kind == kind && !c.id.starts_with("TEST_"));
             for hand in &mut hands {
                 hand.extend(cards.by_ref().take(7).map(|c| c.id.clone()));
             }
@@ -3350,6 +3377,17 @@ mod verified_band_e_tests {
             0,
         )
         .unwrap();
+        game.public.players[0].played_cards.extend(
+            [
+                "TEST_MI_0",
+                "TEST_MI_1",
+                "TEST_MI_2",
+                "TEST_OCC_0",
+                "TEST_OCC_1",
+            ]
+            .iter()
+            .map(|s| s.to_string()),
+        );
         let food_before = game.public.players[0].supply.food;
 
         // Round 1: seat 0 plays E041 (places food on R2, clay on R4, ...).
