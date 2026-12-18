@@ -1894,11 +1894,6 @@ fn card_priority(
                                 | CardEffect::StableFertilizerExtraHarvest
                                 | CardEffect::SowYieldDelta { .. }
                                 | CardEffect::HarvestFinalBonusExchange { .. }
-                                | CardEffect::SkipNextHarvest
-                                | CardEffect::ReplantLastCropAfterHarvest
-                                | CardEffect::StableFertilizerExtraHarvest
-                                | CardEffect::SowYieldDelta { .. }
-                                | CardEffect::HarvestFinalBonusExchange { .. }
                                 | CardEffect::LeaveSingleAnimalForBonus { .. }
                                 | CardEffect::AfterWoodSpacePlaceStoneToFence
                                 | CardEffect::RoundStartPlaceFoodOnTravelingPlayersPlayMinor
