@@ -4,7 +4,9 @@ use agricola_re_ai::cards::{
 };
 use agricola_re_ai::engine::{Action, Detail};
 use agricola_re_ai::harvest::FeedingPlan;
-use agricola_re_ai::model::{Config, Game, RoundSpaceAction, RoundSpaceGrantedAction, RoundSpacePayload, Space};
+use agricola_re_ai::model::{
+    Config, Game, RoundSpaceAction, RoundSpaceGrantedAction, RoundSpacePayload, Space,
+};
 use agricola_re_ai::pending::PendingKind;
 use agricola_re_ai::web::Session;
 use serde_json::json;
@@ -58,7 +60,11 @@ fn before_last_worker(owner: usize, due: u8, mixed: bool) -> (Game, Space) {
         for (seat, hand) in hands.iter_mut().enumerate() {
             hand.extend(
                 deck.by_ref()
-                    .take(7 - usize::from((seat == owner || (mixed && seat == 1)) && kind == CardKind::Occupation))
+                    .take(
+                        7 - usize::from(
+                            (seat == owner || (mixed && seat == 1)) && kind == CardKind::Occupation,
+                        ),
+                    )
                     .map(|def| def.id.clone()),
             );
         }
@@ -88,7 +94,9 @@ fn before_last_worker(owner: usize, due: u8, mixed: bool) -> (Game, Space) {
         .into_iter()
         .find(|space| legal.contains(space))
         .unwrap();
-        if game.public.round + 1 == due && game.public.workers_placed.iter().sum::<u8>() == if mixed { 2 } else { 3 } {
+        if game.public.round + 1 == due
+            && game.public.workers_placed.iter().sum::<u8>() == if mixed { 2 } else { 3 }
+        {
             assert_eq!(game.public.active_player, 0);
             assert!(installed);
             assert!(game.pending().is_none());
@@ -97,7 +105,10 @@ fn before_last_worker(owner: usize, due: u8, mixed: bool) -> (Game, Space) {
         if mixed
             && game.public.round == 2
             && game.public.active_player == 1
-            && !game.public.players[1].played_cards.iter().any(|id| id == "E028")
+            && !game.public.players[1]
+                .played_cards
+                .iter()
+                .any(|id| id == "E028")
         {
             game.apply(Action {
                 space: Space::Lessons,
