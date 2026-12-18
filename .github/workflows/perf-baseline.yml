@@ -103,5 +103,25 @@ jobs:
             baseline_alloc.json
           retention-days: 90
 
+      - name: Report card-definition counts as annotations
+        # Issue #2119: the scaling scenarios must actually grow the deck.  The
+        # artifact and the job log are not readable from every environment, so
+        # the counts are also emitted as check-run annotations (readable with
+        # `gh api .../check-runs/<id>/annotations`).
+        run: |
+          python3 - <<'PY'
+          import json
+          data = json.load(open("baseline.json"))
+          for scenario in data["scenarios"]:
+              if "cards_scale" in scenario["name"]:
+                  print(
+                      "::notice title={}::card_definitions={} legal_spaces={}".format(
+                          scenario["name"],
+                          scenario["card_definitions"],
+                          scenario["legal_spaces"],
+                      )
+                  )
+          PY
+
       - name: Write step summary
         run: python3 scripts/perf_summary.py baseline.json
