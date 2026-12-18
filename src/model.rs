@@ -5843,8 +5843,14 @@ impl Game {
                     if confirmed {
                         let p = &mut self.public.players[pending.player];
                         if p.family < 5 && usize::from(p.family) < p.rooms() {
+                            let before = p.family;
                             p.family += 1;
                             p.bonus_points += delta;
+                            crate::card_events::settle_own_family_growth(
+                                self,
+                                pending.player,
+                                before,
+                            )?;
                         }
                     }
                     Ok(())
@@ -6110,7 +6116,9 @@ impl Game {
                         }
                         player.supply.pay(Good::Wood, wood_cost)?;
                         player.supply.pay(Good::Grain, grain_cost)?;
+                        let before = player.family;
                         player.family += 1;
+                        crate::card_events::settle_own_family_growth(self, pending.player, before)?;
                         Ok(())
                     }
                 } else if pending.context.get("type").and_then(|v| v.as_str())
