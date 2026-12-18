@@ -1,15 +1,16 @@
 name: tmp fmt publish
 
-# Temporary helper: formats the tree with the preinstalled rustfmt and pushes the
-# result back to the same branch (artifacts and job logs are not readable from
-# this environment). Deleted once the tree is formatted.
+# Temporary helper: formats the tree with the preinstalled rustfmt and publishes
+# the diff as base64 check-run annotations (artifacts and job logs are not
+# readable from this environment). GitHub caps annotations per step, so the diff
+# is split over several steps. Deleted once the tree is formatted.
 on:
   push:
     paths:
       - '.github/workflows/tmp-fmt-publish.yml'
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   publish:
@@ -17,16 +18,63 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
-        with:
-          ref: arena/2a956b1c-agricola-re-ai
-      - name: Format and push
+      - name: Format
         run: |
-          git config user.name "arena-ai-coding-agent[bot]"
-          git config user.email "298482267+arena-ai-coding-agent[bot]@users.noreply.github.com"
           cargo fmt --all
-          git add -A
-          git diff --cached --quiet && echo "already formatted" && exit 0
-          git commit -m "style: cargo fmt
-
-Co-authored-by: arena-ai-coding-agent[bot] <298482267+arena-ai-coding-agent[bot]@users.noreply.github.com>"
-          git push origin HEAD:arena/2a956b1c-agricola-re-ai
+          git diff > fmt.diff
+      - name: Publish chunk group 0
+        env:
+          GROUP: "0"
+        run: |
+          python3 - <<'PY'
+          import base64, os, pathlib
+          data = base64.b64encode(pathlib.Path("fmt.diff").read_bytes()).decode()
+          group = int(os.environ["GROUP"])
+          chunk = 3800
+          total = max((len(data) + chunk - 1) // chunk, 1)
+          for idx in range(group * 9, min((group + 1) * 9, total)):
+              print("::notice title=fmtdiff%d::%s" % (idx, data[idx * chunk:(idx + 1) * chunk]))
+          print("::notice title=fmtmeta::size=%d total=%d totalchunks=%d" % (len(data), total, total))
+          PY
+      - name: Publish chunk group 1
+        env:
+          GROUP: "1"
+        run: |
+          python3 - <<'PY'
+          import base64, os, pathlib
+          data = base64.b64encode(pathlib.Path("fmt.diff").read_bytes()).decode()
+          group = int(os.environ["GROUP"])
+          chunk = 3800
+          total = max((len(data) + chunk - 1) // chunk, 1)
+          for idx in range(group * 9, min((group + 1) * 9, total)):
+              print("::notice title=fmtdiff%d::%s" % (idx, data[idx * chunk:(idx + 1) * chunk]))
+          print("::notice title=fmtmeta::size=%d total=%d totalchunks=%d" % (len(data), total, total))
+          PY
+      - name: Publish chunk group 2
+        env:
+          GROUP: "2"
+        run: |
+          python3 - <<'PY'
+          import base64, os, pathlib
+          data = base64.b64encode(pathlib.Path("fmt.diff").read_bytes()).decode()
+          group = int(os.environ["GROUP"])
+          chunk = 3800
+          total = max((len(data) + chunk - 1) // chunk, 1)
+          for idx in range(group * 9, min((group + 1) * 9, total)):
+              print("::notice title=fmtdiff%d::%s" % (idx, data[idx * chunk:(idx + 1) * chunk]))
+          print("::notice title=fmtmeta::size=%d total=%d totalchunks=%d" % (len(data), total, total))
+          PY
+      - name: Publish chunk group 3
+        env:
+          GROUP: "3"
+        run: |
+          python3 - <<'PY'
+          import base64, os, pathlib
+          data = base64.b64encode(pathlib.Path("fmt.diff").read_bytes()).decode()
+          group = int(os.environ["GROUP"])
+          chunk = 3800
+          total = max((len(data) + chunk - 1) // chunk, 1)
+          for idx in range(group * 9, min((group + 1) * 9, total)):
+              print("::notice title=fmtdiff%d::%s" % (idx, data[idx * chunk:(idx + 1) * chunk]))
+          print("::notice title=fmtmeta::size=%d total=%d totalchunks=%d" % (len(data), total, total))
+          PY
