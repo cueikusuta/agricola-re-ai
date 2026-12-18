@@ -66,51 +66,6 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // E046 睡蓮の池 (Water Lily Pond): place 1 food on each of the next 2 round spaces.
-        CardDefinition {
-            use_limit: None,
-            id: "E046".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![],
-            points: 1,
-            effects: vec![
-                CardEffect::OnPlayPlaceOnRoundSpaces {
-                    targets: crate::cards::RoundSpaceTargets::Offsets(vec![1, 2]),
-                    payloads: vec![crate::model::RoundSpacePayload::Good {
-                        good: Good::Food,
-                        amount: 1,
-                    }],
-                    action: None,
-                    from_supply: false,
-                },
-                CardEffect::StartRoundCollectOwnRoundSpace,
-            ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
-        // E041 泥水 (Muddy Water): alternate 1 food and 1 clay on each remaining
-        // even-numbered round space (starting with food).
-        CardDefinition {
-            use_limit: None,
-            id: "E041".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![],
-            points: 1,
-            effects: vec![
-                CardEffect::OnPlayPlaceOnRoundSpaces {
-                    targets: crate::cards::RoundSpaceTargets::RemainingEven,
-                    payloads: (0..7)
-                        .map(|idx| crate::model::RoundSpacePayload::Good {
-                            good: if idx % 2 == 0 { Good::Food } else { Good::Clay },
-                            amount: 1,
-                        })
-                        .collect(),
-                    action: None,
-                    from_supply: false,
-                },
-                CardEffect::StartRoundCollectOwnRoundSpace,
-            ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
         // E029: no cost and no resolving effect beyond the two printed points.
         CardDefinition {
             use_limit: None,
