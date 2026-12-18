@@ -1271,6 +1271,25 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
 
+        // C073 海藻肥料 (Seaweed Fertilizer): cost 2 food, no prerequisites,
+        // 0 points. After each unconditional Sow action gain 1 grain from
+        // the general supply; from round 11 on, 1 vegetable may be taken
+        // instead (ledger card_text; spec data/bga-card-specs/C073.json
+        // effects split at round 11). The after-sow dispatcher cannot
+        // pause for the choice, so the effect resolves the round switch
+        // deterministically (see the variant doc in cards/mod.rs).
+        card(
+            "C073",
+            minor,
+            vec![(Good::Food, 2)],
+            vec![CardEffect::AfterSowGainWithRoundAlternative {
+                primary_good: Good::Grain,
+                primary_amount: 1,
+                alternate_good: Good::Vegetable,
+                alternate_amount: 1,
+                alternate_from_round: 11,
+            }],
+        ),
     ]
 }
 #[cfg(test)]
@@ -3854,5 +3873,104 @@ mod verified_band_c_tests {
         space.replenish(4);
         assert_eq!(space.accumulated_food, 0);
         assert!(space.use_space(4, &mut supply).is_err());
+    }
+
+    /// C073 海藻肥料: dispatch one Sow through the shared after-sow
+    /// dispatcher at `round` and return the owner.
+    fn c073_after_sow(
+        round: u8,
+        unconditional: bool,
+        plantings: &[(usize, crate::model::Crop)],
+    ) -> Player {
+        let set = set();
+        let mut players = vec![Player::new(0, 0), Player::new(1, 0)];
+        players[0].played_cards.push("C073".into());
+        let plants: Vec<crate::engine::Plant> = plantings
+            .iter()
+            .map(|&(cell, crop)| crate::engine::Plant {
+                cell,
+                crop,
+                extra: false,
+            })
+            .collect();
+        let payload = crate::sow_hooks::SowPayload::from_plantings(
+            &players[0],
+            Some(Space::GrainUtilization),
+            unconditional,
+            &plants,
+            &[],
+        );
+        let mut cards = crate::cards::CardState::default();
+        let mut accumulations = std::collections::BTreeMap::new();
+        let mut market = vec![];
+        let mut well = std::collections::BTreeMap::new();
+        let mut budget = 64u32;
+        let mut uses = std::collections::BTreeMap::new();
+        let mut uses_game = std::collections::BTreeMap::new();
+        let limits = std::collections::BTreeMap::new();
+        let mut pending = None;
+        crate::card_events::dispatch_after_sow_with_payload(
+            &set,
+            0,
+            Some(&payload),
+            &mut cards,
+            &mut players,
+            &mut accumulations,
+            &mut market,
+            &mut well,
+            round,
+            &std::collections::BTreeSet::new(),
+            &mut budget,
+            &mut uses,
+            &mut uses_game,
+            &limits,
+            &mut pending,
+        )
+        .unwrap();
+        assert!(pending.is_none(), "unconditional gains never pause");
+        players.into_iter().next().unwrap()
+    }
+
+    /// C073-normal: before round 11 each unconditional Sow grants 1 grain
+    /// regardless of the crop sown (spec `C073-normal`).
+    #[test]
+    fn c073_gains_grain_per_unconditional_sow_before_round_11() {
+        let card = set().definition("C073").unwrap().clone();
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![(Good::Food, 2)]);
+        assert_eq!(card.points, 0);
+        let p = c073_after_sow(
+            5,
+            true,
+            &[
+                (1, crate::model::Crop::Grain),
+                (2, crate::model::Crop::Vegetable),
+            ],
+        );
+        assert_eq!(p.supply.grain, 1);
+        assert_eq!(p.supply.vegetable, 0);
+        let boundary = c073_after_sow(10, true, &[(1, crate::model::Crop::Grain)]);
+        assert_eq!(boundary.supply.grain, 1, "round 10 still grants grain");
+        assert_eq!(boundary.supply.vegetable, 0);
+    }
+
+    /// C073-round11: from round 11 the gain is 1 vegetable instead of
+    /// grain (spec `C073-round11`).
+    #[test]
+    fn c073_gains_vegetable_instead_from_round_11() {
+        let p = c073_after_sow(11, true, &[(1, crate::model::Crop::Grain)]);
+        assert_eq!(p.supply.vegetable, 1);
+        assert_eq!(p.supply.grain, 0);
+        let late = c073_after_sow(14, true, &[(1, crate::model::Crop::Vegetable)]);
+        assert_eq!(late.supply.vegetable, 1);
+    }
+
+    /// C073-not-triggered: a restricted card-granted Sow never grants,
+    /// even from round 11 (spec `C073-not-triggered`).
+    #[test]
+    fn c073_not_triggered_by_restricted_sow() {
+        let p = c073_after_sow(12, false, &[(1, crate::model::Crop::Vegetable)]);
+        assert_eq!(p.supply.grain, 0);
+        assert_eq!(p.supply.vegetable, 0);
     }
 }
