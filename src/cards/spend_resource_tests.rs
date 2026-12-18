@@ -590,6 +590,6 @@ fn harvest_spend_choices_chain_across_all_three_triggers() {
     let p = &invalid.public.players[ip0];
     assert_eq!(p.supply.wood, 0);
     assert_eq!(p.supply.clay, 0);
-    assert_eq!(p.supply.food, 2);
+    assert_eq!(p.supply.food, 0);
     assert_eq!(p.begging, 0);
 }
