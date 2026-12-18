@@ -1435,6 +1435,25 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A054 Credit: the recurring debt is not a cost of playing the card.
+        CardDefinition {
+            use_limit: None,
+            id: "A054".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MaximumOccupations(3),
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Food,
+                    amount: 5,
+                },
+                CardEffect::NonHarvestRoundEndFoodDebt,
+            ],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
         // A055 物置 (Junk Room): cost 1 wood + 1 clay, 0 points.
         // Each time you play or build a major or minor improvement (including
         // A055 itself), gain 1 food. Kept out of verified_basic_card_set (#91).
