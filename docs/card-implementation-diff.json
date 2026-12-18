@@ -11178,7 +11178,7 @@
         "resolved"
       ],
       "hooks_spec": [
-        "on_use_day_laborer"
+        "after_worker_space"
       ],
       "players_code": null,
       "players_spec": [
