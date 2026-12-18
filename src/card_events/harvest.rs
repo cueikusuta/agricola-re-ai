@@ -126,20 +126,7 @@ pub(super) fn handle_harvest_field_gain(
         } => (p.animal_count(Animal::Sheep) / *sheep_per)
             .checked_add(p.animal_count(Animal::Cattle) / *cattle_per)
             .ok_or("harvest animal bonus overflow")?,
-        crate::cards::HarvestFieldRule::MixedFields => {
-            let has = |crop: Option<Crop>| {
-                p.farm.iter().any(|cell| {
-                    matches!(
-                        cell.tile,
-                        crate::model::Tile::Field {
-                            crop: found,
-                            ..
-                        } if found == crop
-                    )
-                })
-            };
-            u32::from(has(Some(Crop::Grain)) && has(Some(Crop::Vegetable)) && has(None))
-        }
+        crate::cards::HarvestFieldRule::MixedFields => u32::from(crate::cards::has_mixed_fields(p)),
         crate::cards::HarvestFieldRule::VegetablesHarvested => crate::cards::vegetable_yield(p),
         crate::cards::HarvestFieldRule::HasWheatField => u32::from(p.has_growing_wheat_field()),
         crate::cards::HarvestFieldRule::FieldCountThresholds {
@@ -181,25 +168,7 @@ pub(super) fn handle_harvest_field_gain(
                 is_harvested_field && adjacent_to_house
             })
             .count() as u32,
-        // A112 大鎌使い: one step per growing grain field, the same
-        // pre-harvest quantity as `cards::grain_fields_growing` (used by the
-        // non-dispatcher `cards::harvest_field_rewards`). The dispatcher runs
-        // before crops are removed, and each growing grain field yields
-        // exactly one grain this field phase, so grain in the supply and
-        // empty fields are not counted.
-        crate::cards::HarvestFieldRule::GrainFieldsGrowing => p
-            .farm
-            .iter()
-            .filter(|cell| {
-                matches!(
-                    cell.tile,
-                    crate::model::Tile::Field {
-                        crop: Some(Crop::Grain),
-                        remaining: 1..,
-                    }
-                )
-            })
-            .count() as u32,
+        crate::cards::HarvestFieldRule::GrainFieldsGrowing => crate::cards::grain_fields_growing(p),
         // A104 木材収穫者: the counts come from the PUBLIC accumulation map
         // threaded read-only into the harvest dispatcher; nothing is
         // consumed or mutated. A missing map (a dispatch path without

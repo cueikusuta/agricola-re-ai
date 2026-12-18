@@ -2383,6 +2383,21 @@ pub enum CardEffect {
         rooms: u8,
         gains: Vec<(Good, u32)>,
     },
+    /// B139 森林科学者 (Forest Scientist): at each round's Return Home phase
+    /// (`EventKind::RoundEnd`, harvest rounds included), when no wood stands
+    /// on the game board's wood accumulation spaces (Forest / Copse / Grove),
+    /// the owner gains `food_rounds_1_4` food in rounds 1-4 and
+    /// `food_round_5_plus` food from round 5 on (printed card: 1 food, then
+    /// 2 food). The board reading follows the V03 foundation
+    /// `board_accumulation_total(public, AccumGoodFilter::Good(Wood))`;
+    /// wood scheduled on future round spaces and card-based wood
+    /// accumulation spaces stay in the spec's unresolved scope. Appended at
+    /// the enum tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical.
+    RoundEndGainIfBoardWoodEmpty {
+        food_rounds_1_4: u32,
+        food_round_5_plus: u32,
+    },
 }
 
 /// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
@@ -3082,6 +3097,7 @@ impl CardEffect {
             CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. } => {
                 "end_of_work_phase_gain_if_spaces_occupied"
             }
+            CardEffect::RoundEndGainIfBoardWoodEmpty { .. } => "round_end_gain_if_board_wood_empty",
             // Round-space placement chapter (A019/A044/A047/B020/B045/D043)
             CardEffect::OnPlayPlaceOnRoundSpaces { .. } => "on_play_place_on_round_spaces",
             CardEffect::OnPlayScheduleNonWoodHouse { .. } => "on_play_schedule_non_wood_house",
@@ -3589,7 +3605,9 @@ pub enum PassiveRule {
 /// Single shared constant for the major improvements on the bottom row of the
 /// supply board (shared between `MajorViaMinorScope::SupplyBoardBottomRow` and
 /// bottom-row counting).
-pub const SUPPLY_BOARD_BOTTOM_ROW_MAJORS: [Improvement; 3] = [
+pub const SUPPLY_BOARD_BOTTOM_ROW_MAJORS: [Improvement; 5] = [
+    Improvement::ClayOven,
+    Improvement::StoneOven,
     Improvement::Joinery,
     Improvement::Pottery,
     Improvement::Basketry,
@@ -3892,9 +3910,8 @@ pub enum CardRequirement {
         animal: Animal,
         number: u32,
     },
-    /// B045 Strawberry Patch: at least `number` fields must contain a planted
-    /// crop of exactly `crop`. Unlike `MinimumCropFields`, C006 stone markers
-    /// do not count as a vegetable/grain crop for this printed prerequisite.
+    /// At least `number` physical or declared card fields currently contain
+    /// `crop` (B045, C014). C006 stones count as sown, but not as crops.
     /// Appended to preserve the serialized names of existing variants.
     MinimumFieldsWithCrop {
         crop: Crop,
@@ -4464,6 +4481,12 @@ impl CardSet {
                         | CardEffect::AfterWorkPhaseGainIfResourceGreaterThan { amount, .. }
                         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { amount, .. }
                         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { amount, .. } => *amount,
+                        // B139 森林科学者: the per-round gain is the larger of
+                        // the two printed tiers (rounds 1-4 vs round 5+).
+                        CardEffect::RoundEndGainIfBoardWoodEmpty {
+                            food_rounds_1_4,
+                            food_round_5_plus,
+                        } => (*food_rounds_1_4).max(*food_round_5_plus),
                         // E071/E079: fixed printed amounts (1) on the
                         // after-sow variants (E071 places crop tokens, not
                         // supply goods, but reports the same fixed amount).
@@ -5780,24 +5803,13 @@ pub(crate) fn clay_room_count(player: &Player) -> usize {
 
 /// Count major improvements in the bottom row of the major-improvement supply board.
 ///
-/// The 2016 Revised supply board lays major improvements out in rows by cost;
-/// its bottom row holds exactly the three good-conversion improvements:
-/// Joinery, Pottery and Basketry. `major_improvement_bottom_row` in
-/// `docs/bga-card-effect-vocabulary.md` names this count source; the member
-/// set is pinned by the B007 / D030 test contracts (B007-normal: bottom row 2
-/// -> food_delta 4). This composition is not derivable from repo-internal spec
-/// data alone, so it should be confirmed against the official board before
-/// shipping (noted as an open rule question in PR t_b954c21d).
+/// The five printed slots are shared with
+/// `MajorViaMinorScope::SupplyBoardBottomRow` (Lookout Revised Edition rules, p. 2).
 pub(crate) fn major_improvements_bottom_row(player: &Player) -> usize {
     player
         .improvements
         .iter()
-        .filter(|imp| {
-            matches!(
-                imp,
-                Improvement::Joinery | Improvement::Pottery | Improvement::Basketry
-            )
-        })
+        .filter(|imp| SUPPLY_BOARD_BOTTOM_ROW_MAJORS.contains(imp))
         .count()
 }
 
@@ -6089,14 +6101,7 @@ fn prerequisites_met_in_context(
                     >= usize::from(*number)
             }
             CardRequirement::MinimumFieldsWithCrop { crop, number } => {
-                player
-                    .farm
-                    .iter()
-                    .filter(|cell| {
-                        matches!(cell.tile, Tile::Field { crop: Some(found), .. } if found == *crop)
-                    })
-                    .count()
-                    >= usize::from(*number)
+                declared_crop_fields_growing(player, *crop) >= u32::from(*number)
             }
             CardRequirement::AnimalCountLess { animal, number } => {
                 player.animal_count(*animal) < *number
@@ -6115,7 +6120,7 @@ fn prerequisites_met_in_context(
             CardRequirement::MinimumSownFields(min) => {
                 sown_field_count(player) >= usize::from(*min)
             }
-            CardRequirement::ExactFieldCount(n) => player.fields() == usize::from(*n),
+            CardRequirement::ExactFieldCount(n) => player.farm_fields() == usize::from(*n),
             CardRequirement::MaxGood { good, max } => player.supply.get(*good) <= *max,
             CardRequirement::MinimumFields(min) => player.fields() >= usize::from(*min),
             CardRequirement::HasLShapedFields(_) => {
@@ -7920,24 +7925,36 @@ pub fn vegetable_yield(player: &Player) -> u32 {
     (farm_fields + card_fields) as u32
 }
 
-/// Grain fields the field phase is about to harvest: fields planted with
-/// grain whose crop is still growing (one grain per field). Read pre-harvest
-/// state, before any crops are removed. Supply grain and empty fields are
-/// not counted.
-fn grain_fields_growing(player: &Player) -> u32 {
-    player
+/// Grain fields that yield this phase, for A112 and A064. A declared
+/// card field is a field; supply grain and non-grain plantings are not.
+pub(crate) fn grain_fields_growing(player: &Player) -> u32 {
+    declared_crop_fields_growing(player, Crop::Grain)
+}
+
+/// Count fields actually growing the given crop, bounded by each card's
+/// declared field count even when it provides extra sowing slots.
+pub(crate) fn declared_crop_fields_growing(player: &Player, crop: Crop) -> u32 {
+    let farm_fields = player
         .farm
         .iter()
         .filter(|cell| {
-            matches!(
-                cell.tile,
-                Tile::Field {
-                    crop: Some(Crop::Grain),
-                    remaining: 1..,
-                }
-            )
+            matches!(cell.tile, Tile::Field { crop: Some(grown), remaining: 1.. } if grown == crop)
         })
-        .count() as u32
+        .count();
+    let card_fields: usize = player
+        .card_fields
+        .iter()
+        .map(|field| {
+            field
+                .slots
+                .iter()
+                .flatten()
+                .filter(|planting| planting.crop.as_crop() == Some(crop) && planting.remaining > 0)
+                .count()
+                .min(field.counts_as_fields())
+        })
+        .sum();
+    (farm_fields + card_fields) as u32
 }
 
 /// A104 木材収穫者 (Wood Harvester): counts over the PUBLIC accumulation
@@ -7981,6 +7998,48 @@ pub(crate) fn harvest_field_count_reward(
         .unwrap_or(0)
 }
 
+/// B061 refers to fields (not only farmyard field tiles). Only virtual
+/// spaces that identify as fields can satisfy its wheat/vegetable/empty trio.
+pub(crate) fn has_mixed_fields(player: &Player) -> bool {
+    use crate::card_field::CardFieldCrop;
+    let mut grain = false;
+    let mut vegetable = false;
+    let mut empty = false;
+    for cell in &player.farm {
+        match cell.tile {
+            Tile::Field {
+                crop: Some(Crop::Grain),
+                remaining: 1..,
+            } => grain = true,
+            Tile::Field {
+                crop: Some(Crop::Vegetable),
+                remaining: 1..,
+            } => vegetable = true,
+            Tile::Field { crop: None, .. } => empty = true,
+            _ => {}
+        }
+    }
+    for field in &player.card_fields {
+        let field_count = field.counts_as_fields();
+        if field_count == 0 {
+            continue;
+        }
+        let mut occupied = 0;
+        for crop in field
+            .slots
+            .iter()
+            .flatten()
+            .filter(|crop| crop.remaining > 0)
+        {
+            occupied += 1;
+            grain |= crop.crop == CardFieldCrop::Grain;
+            vegetable |= crop.crop == CardFieldCrop::Vegetable;
+        }
+        empty |= occupied < field_count;
+    }
+    grain && vegetable && empty
+}
+
 pub fn harvest_field_rewards(set: &CardSet, player: &mut Player) -> Result<(), String> {
     for id in player.played_cards.clone() {
         let card = set.definition(&id).ok_or("unknown played card")?;
@@ -7993,14 +8052,7 @@ pub fn harvest_field_rewards(set: &CardSet, player: &mut Player) -> Result<(), S
                     } => (player.animal_count(Animal::Sheep) / *sheep_per)
                         .checked_add(player.animal_count(Animal::Cattle) / *cattle_per)
                         .ok_or("harvest animal bonus overflow")?,
-                    HarvestFieldRule::MixedFields => {
-                        let has = |crop: Option<Crop>| {
-                            player.farm.iter().any(|cell| {
-                            matches!(cell.tile, Tile::Field { crop: found, .. } if found == crop)
-                        })
-                        };
-                        u32::from(has(Some(Crop::Grain)) && has(Some(Crop::Vegetable)) && has(None))
-                    }
+                    HarvestFieldRule::MixedFields => u32::from(has_mixed_fields(player)),
                     HarvestFieldRule::VegetablesHarvested => vegetable_yield(player),
                     HarvestFieldRule::HasWheatField => u32::from(player.has_growing_wheat_field()),
                     HarvestFieldRule::FieldCountThresholds {

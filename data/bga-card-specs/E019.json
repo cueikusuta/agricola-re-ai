@@ -12,11 +12,17 @@
     "ban_status": "none",
     "base_2016": "no",
     "eligibility": {
-      "2": "unknown",
-      "3": "unknown",
-      "4": "unknown"
+      "2": "yes",
+      "3": "yes",
+      "4": "yes"
     },
     "references": [
+      {
+        "url": "https://agricola.cloudfree.jp/wp-content/uploads/E019.jpg",
+        "language": "ja",
+        "checked_on": "2026-12-18",
+        "note": "Japanese printed minor improvement; no player-count restriction."
+      },
       {
         "url": "https://agricola.cloudfree.jp/?p=2734",
         "language": "ja",

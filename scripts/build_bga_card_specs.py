@@ -533,10 +533,16 @@ CARDS = {
             "status": "bga_checked",
             "implementation_status": "tested",
             "unresolved": [],
-            "checked_by": "AgricolaDB transcription + BGA Wiki + Unofficial Compendium v4.1 cross-check",
-            "checked_on": "2026-12-09",
-            "notes": "Cost 1 wood and 1 clay (both required, not a choice), no prerequisite, 0 points, and eligibility 2/3/4 yes are supported by AgricolaDB's transcription of the official Japanese card text, the BGA Wiki and Compendium v4.1 (Cost 1W 1C). The printed-card original was not inspected directly. Effect is 1 food after each own improvement built, including this card. Official verification (verified) remains a separate axis (Issue #91).",
+            "checked_by": "Japanese card face, AgricolaDB transcription, BGA Wiki and Unofficial Compendium v4.1 cross-check",
+            "checked_on": "2026-12-18",
+            "notes": "The Japanese card face shows two required resources (1 wood and 1 clay, not an alternative). There is no prerequisite or printed point value. The effect is 1 food after each own major or minor improvement, including this card. Standard 2-4 player definitions are unchanged. Issue #91 tracks source review; no verification ledger entry is changed here.",
             "extra_references": [
+                {
+                    "url": "https://agricola.cloudfree.jp/wp-content/uploads/A055.jpg",
+                    "language": "ja",
+                    "checked_on": "2026-12-18",
+                    "note": "Japanese printed card face, hosted by the BGA card wiki.",
+                },
                 {
                     "url": "https://www.reedstonefood.com/agricola/compendium",
                     "language": "en",
@@ -4329,6 +4335,7 @@ CARDS = {
     },
     "A051": {
         "post": "played_area",
+        "implementation_status": "tested",
         "effects": [
             effect("after_worker_space", [gain("food", 2)],
                    cond=[cond("worker_space_used", space="fishing")],
@@ -5502,6 +5509,7 @@ CARDS = {
                    freq="once_per_game", dur="permanent", order=1),
         ],
         "notes": "Gain 1 wild boar on play (base ledger goods column: 猪); at the end of round 12 breed for free if there is room.",
+        "implementation_status": "tested",
         "tests": [
             case("A165-normal", {"boar": 0, "food": 0, "empty_pasture": True},
                  {"play": "A165"}, {"boar_delta": 1, "food_delta": 0}),

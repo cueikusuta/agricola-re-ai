@@ -341,7 +341,7 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
         },
         // B007 賃金 (Wages): cost 0 (free); on play gain 2 food + 1 food per
-        // major improvement in the bottom row (Joinery / Pottery / Basketry),
+        // controlled major improvement from the bottom row, including both ovens,
         // then pass the card to the left neighbour's hand (spec
         // post_play.destination = left_neighbor_hand).
         CardDefinition {
@@ -732,6 +732,32 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                     spaces: vec![Space::Forest, Space::ClayPit, Space::ReedBank],
                     good: Good::Grain,
                     amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B139 森林科学者 (Forest Scientist): occupation, no cost; at each
+        // round's Return Home phase, if no wood remains on the game board's
+        // wood accumulation spaces, gain 1 food — from round 5 on, 2 food
+        // instead (agricola.cloudfree.jp ?p=3118, spec B139.json, ledger row
+        // B139). 3+ players only (127-147 rule) -> the MinimumPlayers(3)
+        // guard, same as the other chapter cards. The printed effect is the
+        // `RoundEndGainIfBoardWoodEmpty` variant fired from
+        // `EventKind::RoundEnd` for every player; the board-wood condition
+        // reads the V03 wood-accumulation ledger (Forest / Copse / Grove).
+        CardDefinition {
+            use_limit: None,
+            id: "B139".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::RoundEndGainIfBoardWoodEmpty {
+                    food_rounds_1_4: 1,
+                    food_round_5_plus: 2,
                 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
