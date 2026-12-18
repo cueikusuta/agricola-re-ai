@@ -511,3 +511,382 @@ fn a108_unaffordable_exchange_resolves_without_a_pause() {
         "a 0-wood owner gets no exchange offer (a decline and an unpayable cost are indistinguishable)"
     );
 }
+
+fn web_a108_game() -> Game {
+    web_game_with_mushroom(None)
+}
+
+fn web_game_with_mushroom(companion: Option<&str>) -> Game {
+    let set = card_set_for_game(2, true);
+    let occupations: Vec<_> = set
+        .definitions
+        .iter()
+        .filter(|card| {
+            card.kind == CardKind::Occupation
+                && card.id != "A108"
+                && companion != Some(card.id.as_str())
+        })
+        .map(|card| card.id.clone())
+        .collect();
+    let minors: Vec<_> = set
+        .definitions
+        .iter()
+        .filter(|card| card.kind == CardKind::MinorImprovement)
+        .map(|card| card.id.clone())
+        .collect();
+    let mut hands = [vec!["A108".to_owned()], Vec::new()];
+    if let Some(id) = companion {
+        hands[0].push(id.to_owned());
+    }
+    let remaining = 7 - hands[0].len();
+    hands[0].extend_from_slice(&occupations[..remaining]);
+    hands[1].extend_from_slice(&occupations[remaining..remaining + 7]);
+    hands[0].extend_from_slice(&minors[..7]);
+    hands[1].extend_from_slice(&minors[7..14]);
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        config(2, 0xA108, false),
+        set,
+        hands.to_vec(),
+        0,
+    )
+    .expect("real A108 dealt to seat zero");
+    game.apply(Action {
+        space: Space::Lessons,
+        detail: Detail::PlayOccupation {
+            card_id: "A108".to_owned(),
+        },
+    })
+    .unwrap();
+    game
+}
+
+fn web_session_for(game: &Game) -> agricola_re_ai::web::Session {
+    let save = serde_json::json!({
+        "format":"agricola-web-save", "schema_version":1,
+        "game":serde_json::from_str::<serde_json::Value>(&game.save_json().unwrap()).unwrap(),
+    });
+    let mut session = agricola_re_ai::web::Session::new(game.config.clone()).unwrap();
+    session.import_save(&save).unwrap();
+    session
+}
+
+/// A production card, played through Lessons, stops the normal Web turn
+/// before the optional exchange instead of silently declining it.
+#[test]
+fn web_a108_owner_choices_are_not_defaulted_and_replay() {
+    use serde_json::json;
+
+    let mut game = web_a108_game();
+    game.apply(Action {
+        space: Space::GrainSeeds,
+        detail: Detail::None,
+    })
+    .unwrap();
+
+    for accept in [false, true] {
+        let mut session = web_session_for(&game);
+        let before = session.export_save().unwrap();
+        let work = json!({"space": Space::Forest, "detail": Detail::None});
+        session.play(&work).unwrap();
+        let cancelled_id = session.view()["decision"]["decision_id"].as_u64().unwrap();
+        session
+            .resolve_decision(&json!({"decision_id":cancelled_id,"cancel":true}))
+            .unwrap();
+        assert_eq!(session.export_save().unwrap(), before);
+        session.play(&work).unwrap();
+        let offered = session.view();
+        let choice = &offered["decision"];
+        assert_eq!(choice["source_card"], "A108", "Web must not auto-decline");
+        assert_eq!(choice["type"], "a108_exchange");
+        let id = choice["decision_id"].as_u64().unwrap();
+        assert_ne!(id, cancelled_id);
+        assert!(session
+            .resolve_decision(&json!({"decision_id":cancelled_id,"a108_exchange":accept}))
+            .is_err());
+        assert_eq!(session.view(), offered);
+        session
+            .resolve_decision(&json!({"decision_id":id,"a108_exchange":accept}))
+            .unwrap();
+        let saved = session.export_save().unwrap();
+        assert!(
+            saved["game"]["log"]["events"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|event| {
+                    let resolution = &event["payload"]["PendingResolution"]["resolution"];
+                    event["kind"] == "pending_resolution"
+                        && event["player"] == 0
+                        && resolution["kind"] == "custom"
+                        && resolution["payload"]["confirmed"] == accept
+                }),
+            "the owner answer must be logged"
+        );
+        let resumed = Game::load_json(&saved["game"].to_string()).unwrap();
+        let player = &resumed.public.players[0];
+        assert_eq!(
+            player.supply.food,
+            game.public.players[0].supply.food + if accept { 2 } else { 0 }
+        );
+        assert_eq!(
+            player.supply.wood,
+            game.public.players[0].supply.wood + if accept { 2 } else { 3 }
+        );
+        assert_eq!(
+            resumed
+                .public
+                .accumulations
+                .get(&Space::Forest)
+                .copied()
+                .unwrap_or(0),
+            3 + u32::from(accept)
+        );
+        assert_eq!(web_session_for(&resumed).export_save().unwrap(), saved);
+    }
+}
+
+fn web_a108_r4_before_forest() -> Game {
+    let mut game = web_a108_game();
+    game.apply(Action {
+        space: Space::MeetingPlace,
+        detail: Detail::None,
+    })
+    .unwrap();
+    for _ in 0..13 {
+        if game.public.round == 4 && game.public.workers_placed.iter().sum::<u8>() == 3 {
+            break;
+        }
+        let space = [
+            Space::GrainSeeds,
+            Space::ReedBank,
+            Space::ClayPit,
+            Space::DayLaborer,
+        ]
+        .into_iter()
+        .find(|space| game.available_spaces().contains(space))
+        .unwrap();
+        game.apply(Action {
+            space,
+            detail: Detail::None,
+        })
+        .unwrap();
+    }
+    assert_eq!(game.public.round, 4);
+    assert_eq!(game.public.active_player, 0);
+    assert!(game.will_harvest_after_work());
+    game
+}
+
+#[test]
+fn web_a108_final_worker_exchanges_before_manual_feeding() {
+    use agricola_re_ai::breeding::BreedingPlan;
+    use agricola_re_ai::harvest::FeedingPlan;
+    use serde_json::json;
+
+    let game = web_a108_r4_before_forest();
+    let mut controls = Vec::new();
+    for accept in [false, true] {
+        let mut session = web_session_for(&game);
+        session
+            .play(&json!({"space":Space::Forest,"detail":Detail::None}))
+            .unwrap();
+        let choice = session.view();
+        assert_eq!(choice["decision"]["source_card"], "A108");
+        assert!(choice["harvest"].is_null());
+        session
+            .resolve_decision(&json!({
+                "decision_id":choice["decision"]["decision_id"],"a108_exchange":accept
+            }))
+            .unwrap();
+        let feeding = session.view();
+        assert!(feeding["decision"].is_null());
+        assert_eq!(feeding["harvest"]["phase"], "feeding");
+        let resources = &feeding["harvest"]["preview"]["players"][0]["supply"];
+        controls.push((
+            resources["wood"].as_u64().unwrap(),
+            resources["food"].as_u64().unwrap(),
+        ));
+        session
+            .harvest(&json!({"feeding":FeedingPlan::default()}))
+            .unwrap();
+        assert_eq!(session.view()["harvest"]["phase"], "breeding");
+        let plan = BreedingPlan {
+            births: Vec::new(),
+            before_birth: None,
+        };
+        session.harvest(&json!({"breeding":plan})).unwrap();
+        let saved = session.export_save().unwrap();
+        let resumed = Game::load_json(&saved["game"].to_string()).unwrap();
+        assert_eq!(resumed.public.round, 5);
+        assert_eq!(web_session_for(&resumed).export_save().unwrap(), saved);
+    }
+    assert_eq!(controls[0].0, controls[1].0 + 1);
+    assert_eq!(controls[0].1 + 2, controls[1].1);
+}
+
+#[test]
+fn web_a108_does_not_skip_a115_mandatory_sow_in_either_order() {
+    use agricola_re_ai::model::{Crop, Tile};
+    use serde_json::json;
+
+    let mut game = web_game_with_mushroom(Some("A115"));
+    for (space, detail) in [
+        (Space::DayLaborer, Detail::None),
+        (Space::Farmland, Detail::Plow { cell: 2 }),
+        (Space::Fishing, Detail::None),
+        (
+            Space::Lessons,
+            Detail::PlayOccupation {
+                card_id: "A115".into(),
+            },
+        ),
+        (Space::DayLaborer, Detail::None),
+        (Space::GrainSeeds, Detail::None),
+        (Space::Fishing, Detail::None),
+    ] {
+        game.apply(Action { space, detail }).unwrap();
+    }
+    assert_eq!(game.public.round, 3);
+    assert_eq!(game.public.active_player, 0);
+    assert_eq!(game.public.players[0].supply.grain, 1);
+    for exchange_first in [true, false] {
+        let mut session = web_session_for(&game);
+        session
+            .play(&json!({"space":Space::Forest,"detail":Detail::None}))
+            .unwrap();
+        let offer = session.view();
+        if offer["decision"]["type"] == "a108_trigger_order" {
+            let options = offer["decision"]["cards"].as_array().unwrap();
+            assert_eq!(options.len(), 2);
+            let exchange = options.iter().position(|x| x == "A108").unwrap();
+            let sow = options.iter().position(|x| x == "A115").unwrap();
+            let order = if exchange_first {
+                [exchange, sow]
+            } else {
+                [sow, exchange]
+            };
+            session
+                .resolve_decision(&json!({
+                    "decision_id":offer["decision"]["decision_id"], "order":order,
+                }))
+                .unwrap();
+        }
+        let choice = session.view();
+        assert_eq!(choice["decision"]["type"], "a108_exchange");
+        session
+            .resolve_decision(&json!({
+                "decision_id":choice["decision"]["decision_id"], "a108_exchange":true,
+            }))
+            .unwrap();
+        let save = session.export_save().unwrap();
+        let resumed = Game::load_json(&save["game"].to_string()).unwrap();
+        let p = &resumed.public.players[0];
+        assert_eq!(p.supply.food, game.public.players[0].supply.food + 2);
+        assert_eq!(p.supply.grain, 0);
+        assert!(matches!(
+            p.farm[2].tile,
+            Tile::Field {
+                crop: Some(Crop::Grain),
+                remaining: 3
+            }
+        ));
+        assert_eq!(web_session_for(&resumed).export_save().unwrap(), save);
+    }
+}
+
+#[test]
+fn web_a108_keeps_a091_paid_plow_optional_in_the_same_work() {
+    use serde_json::json;
+
+    let mut game = web_game_with_mushroom(Some("A091"));
+    for (space, detail) in [
+        (Space::Fishing, Detail::None),
+        (Space::DayLaborer, Detail::None),
+        (Space::ClayPit, Detail::None),
+        (
+            Space::Lessons,
+            Detail::PlayOccupation {
+                card_id: "A091".into(),
+            },
+        ),
+        (Space::Fishing, Detail::None),
+        (Space::DayLaborer, Detail::None),
+        (Space::ClayPit, Detail::None),
+    ] {
+        game.apply(Action { space, detail }).unwrap();
+    }
+    assert_eq!(game.public.active_player, 0);
+    assert!(game.public.players[0].supply.food >= 3);
+
+    for mushroom_first in [true, false] {
+        for plow in [true, false] {
+            let mut session = web_session_for(&game);
+            session
+                .play(&json!({"space":Space::Forest,"detail":Detail::None}))
+                .unwrap();
+            let order_offer = session.view();
+            let displayed = &order_offer["decision"];
+            assert_eq!(displayed["type"], "a108_trigger_order");
+            let cards = displayed["cards"].as_array().unwrap();
+            let mushroom = cards.iter().position(|x| x == "A108").unwrap();
+            let shifter = cards.iter().position(|x| x == "A091").unwrap();
+            let order = if mushroom_first {
+                [mushroom, shifter]
+            } else {
+                [shifter, mushroom]
+            };
+            session
+                .resolve_decision(&json!({"decision_id":displayed["decision_id"],"order":order}))
+                .unwrap();
+            let kinds = if mushroom_first {
+                ["a108_exchange", "a108_paired_plow"]
+            } else {
+                ["a108_paired_plow", "a108_exchange"]
+            };
+            for kind in kinds {
+                let view = session.view();
+                let decision = &view["decision"];
+                assert_eq!(decision["type"], kind);
+                let id = &decision["decision_id"];
+                let answer = if kind == "a108_exchange" {
+                    json!({"decision_id":id,"a108_exchange":true})
+                } else {
+                    assert_eq!(decision["food_cost"], 3);
+                    let illegal = json!({"decision_id":id,"a108_plow_cell":45});
+                    assert!(session.resolve_decision(&illegal).is_err());
+                    assert_eq!(session.view(), view);
+                    json!({"decision_id":id,"a108_plow_cell":if plow {decision["cells"][0].clone()} else {serde_json::Value::Null}})
+                };
+                session.resolve_decision(&answer).unwrap();
+            }
+            let saved = session.export_save().unwrap();
+            let resumed = Game::load_json(&saved["game"].to_string()).unwrap();
+            let owner = &resumed.public.players[0];
+            assert_eq!(owner.farm_fields(), usize::from(plow));
+            assert_eq!(
+                owner.supply.food,
+                game.public.players[0].supply.food + 2 - 3 * u32::from(plow)
+            );
+            assert_eq!(web_session_for(&resumed).export_save().unwrap(), saved);
+        }
+    }
+}
+
+#[test]
+#[ignore = "generates a synthetic browser fixture only when given an output path"]
+fn generate_a108_browser_fixture() {
+    let path = std::env::var("AGRICOLA_A108_BROWSER_FIXTURE").unwrap();
+    let mut ordinary = web_a108_game();
+    ordinary
+        .apply(Action {
+            space: Space::GrainSeeds,
+            detail: Detail::None,
+        })
+        .unwrap();
+    let final_work = web_a108_r4_before_forest();
+    let fixture = serde_json::json!({
+        "normal": web_session_for(&ordinary).export_save().unwrap().to_string(),
+        "harvest": web_session_for(&final_work).export_save().unwrap().to_string(),
+    });
+    std::fs::write(path, fixture.to_string()).unwrap();
+}
