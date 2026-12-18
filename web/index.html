@@ -1104,11 +1104,11 @@ function skimmerFields(firstId,pairs){
 }
 function plantFields(){add("種まき（例：3:小麦,4:野菜）","plants","text","","1つの畑に1種。空欄なら種まきなし");}
 function bakeFields(){add("パン焼き（例：レンガ暖炉:1,調理場4:2）","baking","text","","改善名:麦の個数（日本語名または内部ID）。空欄なら焼かない");}
-function fencePaymentField(){
+function fencePaymentField(hints){
  const player=state.public.players[0];
  const rule=player.cost_substitutions?.find(r=>r.scope==="fence_building"&&r.material_from==="wood"&&r.material_to==="clay");
  if(!rule)return;
- const limit=Math.min(player.supply.clay,rule.max_per_action??15,state.fence_hints?.remaining_segments??15);
+ const limit=Math.min(hints?.available_clay??player.supply.clay,rule.max_per_action??15,hints?.remaining_segments??15);
  const choices=[["auto","自動（木が足りない分だけ粘土）"],["wood","木のみ"]];
  for(let n=1;n<=limit;n++)choices.push([String(n),"粘土"+n+"（柵"+n+"本分）＋残りは木"]);
  select("柵の支払い（無料分を除く）","fenceTender",choices,"auto");
@@ -1124,12 +1124,12 @@ switch(space){
 case "resource_market":if(state.public.players.length===3)select("選ぶ資源","market",[["stone","石"],["reed","葦"]]);break;
 case "farmland":add("耕すマス（0〜14）","cell","number",hints.plow_cells&&hints.plow_cells.length?hints.plow_cells[0]:2);skimmerFields("cell",hints.skimmer_plow_pairs);break;
 case "farm_expansion":add("建てる部屋のマス","rooms","text","",hints.room_cells&&hints.room_cells.length?"例："+hints.room_cells.join(","):"建てられる部屋マスなし");add("建てる厩のマス","stables","text","",hints.stable_cells&&hints.stable_cells.length?"例："+hints.stable_cells.join(","):"建てられる厩マスなし");break;
-case "fencing":fencePaymentField();fenceFields(state.fence_hints);break;
+case "fencing":fencePaymentField(state.fence_hints);fenceFields(state.fence_hints);break;
 case "grain_utilization":plantFields();bakeFields();break;
 case "cultivation":add("耕すマス（空欄なら耕さない）","plow","text",hints.plow_cells&&hints.plow_cells.length?String(hints.plow_cells[0]):"");skimmerFields("plow",hints.skimmer_plow_pairs);plantFields();break;
 case "major_improvement":select("種類","buyKind",[["major","主要改善"],["minor","小改善"]]);buyFields("");minorPaymentField(select("使う小改善","minor",choiceFrom(hints.minors&&hints.minors.length?hints.minors:state.hand.filter(id=>state.card_definitions.some(c=>c.id===id&&c.kind==="minor_improvement")),true)),$("buyKind"));break;
 case "house_redevelopment":buyFields("");break;
-case "farm_redevelopment":fencePaymentField();fenceFields(state.farm_redevelopment_fence_hints);break;
+case "farm_redevelopment":fencePaymentField(state.farm_redevelopment_fence_hints);fenceFields(state.farm_redevelopment_fence_hints);break;
 case "sheep_market":case "pig_market":case "cattle_market":case "animal_market":
 if(space==="animal_market")select("家畜の種類","species",Object.entries(animals));else add("家畜の種類（固定）","species","text",space==="sheep_market"?"sheep":space==="pig_market"?"boar":"cattle").disabled=true;
 add("牧場への割り当て（例：0:2,1:3）","animalPastures");add("厩のマス（例：4,5）","animalStables");add("家に1匹置く","pet","checkbox",false);add("調理して食料にする数","cook","number",0);add("返す数","discard","number",0);break;
