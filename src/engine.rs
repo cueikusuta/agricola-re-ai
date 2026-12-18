@@ -5,9 +5,9 @@ pub(crate) use construction::{affordable_room_bundle, build_room_bundle};
 use construction::*;
 pub(crate) use construction::{
     available_room_cells, build_free_stable, build_room_with_payment,
-    build_room_with_reed_discount, build_room_with_reed_discount_for_batch,
-    build_stable_with_clay, build_stable_with_wood, can_build_room_with_reed_discount,
-    can_pay_room_with_wood, can_renovate_with_cost, check_wood_sites, default_room_build_sites,
+    build_room_with_reed_discount, build_room_with_reed_discount_for_batch, build_stable_with_clay,
+    build_stable_with_wood, can_build_room_with_reed_discount, can_pay_room_with_wood,
+    can_renovate_with_cost, check_wood_sites, default_room_build_sites,
     free_stable_site_candidates, plowable_cells, renovate_with_cost, renovation_offer,
     renovation_quote, renovation_reed_cost, renovation_target, room_build_candidates, room_quote,
     settle_renovation_decision, sowable_cells, stable_site_available, take_clay_from_cells,
