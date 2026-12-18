@@ -5526,9 +5526,9 @@ impl Game {
                                 return Err("not enough stables on farm to return".into());
                             }
                         } else if crate::cards::has_minor_choice(card) {
-                            // C044 pays the explicit option after the normal pre-cost
+                            // Pay the explicit alternative after the normal pre-cost
                             // income has been credited, so that wood can fund the choice.
-                            if card_id != "C044" {
+                            if !matches!(card_id.as_str(), "A064" | "C044") {
                                 crate::cards::validate_minor_choice(
                                     card,
                                     &self.public.players[id],
@@ -5937,13 +5937,17 @@ impl Game {
                 // "family growth first, then minor improvement").
                 // The card's own housing space (e.g., B010) must NOT count for this action's room check.
                 grow(p, true, round)?;
-                // Growth offers C044's same explicit payment as a normal minor purchase.
+                // Growth offers the same explicit alternatives as a normal minor purchase.
                 let growth_minor = match detail {
-                    Detail::GrowWithMinor { card_id } if card_id == "C044" => {
-                        return Err("C044 requires a selected payment".into());
+                    Detail::GrowWithMinor { card_id }
+                        if matches!(card_id.as_str(), "A064" | "C044") =>
+                    {
+                        return Err(format!("{card_id} requires a selected payment"));
                     }
                     Detail::GrowWithMinor { card_id } => Some((card_id, None)),
-                    Detail::PlayMinorChoice { card_id, option } if card_id == "C044" => {
+                    Detail::PlayMinorChoice { card_id, option }
+                        if matches!(card_id.as_str(), "A064" | "C044") =>
+                    {
                         Some((card_id, Some(*option)))
                     }
                     _ => None,
@@ -6213,9 +6217,9 @@ impl Game {
                             return Err("not enough stables on farm to return".into());
                         }
                     } else if crate::cards::has_minor_choice(card) {
-                        // C044 pays the explicit option after the normal pre-cost
+                        // Pay the explicit alternative after the normal pre-cost
                         // income has been credited, so that wood can fund the choice.
-                        if card_id != "C044" {
+                        if !matches!(card_id.as_str(), "A064" | "C044") {
                             crate::cards::validate_minor_choice(
                                 card,
                                 &self.public.players[id],
