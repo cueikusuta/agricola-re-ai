@@ -72,7 +72,7 @@
           "target": "owner",
           "params": {
             "good": "wood",
-            "amount": "per_food_paid_as_occupation_cost"
+            "amount": 1
           }
         }
       ],
