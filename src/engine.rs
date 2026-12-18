@@ -240,6 +240,11 @@ pub enum Detail {
         cells: [usize; 2],
         plantings: Vec<Plant>,
     },
+    /// Play Site Manager from a free-occupation reservation and settle its purchase.
+    PlayReservedSiteManager {
+        option_index: usize,
+        baking: Vec<BakeAllocation>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -617,19 +622,6 @@ pub(crate) fn stock_protector_income(
         .unwrap_or(0)
 }
 
-pub(crate) fn fencing_payer<'a>(
-    definitions: &[crate::cards::CardDefinition],
-    player: &'a Player,
-) -> Option<std::borrow::Cow<'a, Player>> {
-    let wood = stock_protector_income(definitions, player, Space::Fencing);
-    if wood == 0 {
-        return Some(std::borrow::Cow::Borrowed(player));
-    }
-    let mut payer = player.clone();
-    payer.supply.wood = payer.supply.wood.checked_add(wood)?;
-    Some(std::borrow::Cow::Owned(payer))
-}
-
 pub(crate) fn knapper_income(
     defs: &[crate::cards::CardDefinition],
     player: &Player,
@@ -689,32 +681,64 @@ pub(crate) fn outrider_income(
         .unwrap_or_default()
 }
 
+/// One list of the guaranteed pre-placement gains, for both payment previews
+/// and actual payment. A missing space means only unconditional placement
+/// income is available.
+pub(crate) fn placement_income(
+    defs: &[crate::cards::CardDefinition],
+    player: &Player,
+    public: &PublicState,
+    space: Option<Space>,
+) -> [(&'static str, Good, u32); 5] {
+    let (workman_good, workman_amount) = space
+        .and_then(|space| workman_placement_gain(defs, player, public, space))
+        .unwrap_or((Good::Wood, 0));
+    [
+        ("C158", Good::Food, campaigner_income(defs, player, public)),
+        (
+            "A124",
+            Good::Stone,
+            space.map_or(0, |space| knapper_income(defs, player, public, space)),
+        ),
+        (
+            "C160",
+            Good::Grain,
+            space.map_or(0, |space| outrider_income(defs, player, public, space)),
+        ),
+        (
+            "B094",
+            Good::Wood,
+            space.map_or(0, |space| stock_protector_income(defs, player, space)),
+        ),
+        ("A126", workman_good, workman_amount),
+    ]
+}
+
+pub(crate) fn checked_placement_payer<'a>(
+    defs: &[crate::cards::CardDefinition],
+    player: &'a Player,
+    public: &PublicState,
+    space: Option<Space>,
+) -> Option<std::borrow::Cow<'a, Player>> {
+    let mut payer = std::borrow::Cow::Borrowed(player);
+    for (_, good, amount) in placement_income(defs, player, public, space) {
+        if amount == 0 {
+            continue;
+        }
+        let total = payer.supply.get(good).checked_add(amount)?;
+        payer.to_mut().supply.set(good, total);
+    }
+    Some(payer)
+}
+
 pub(crate) fn placement_payer<'a>(
     defs: &[crate::cards::CardDefinition],
-    p: &'a Player,
+    player: &'a Player,
     public: &PublicState,
     space: Option<Space>,
 ) -> std::borrow::Cow<'a, Player> {
-    let food = campaigner_income(defs, p, public);
-    let stone = space.map_or(0, |space| knapper_income(defs, p, public, space));
-    let grain = space.map_or(0, |space| outrider_income(defs, p, public, space));
-    if food == 0 && stone == 0 && grain == 0 {
-        return std::borrow::Cow::Borrowed(p);
-    }
-    match (
-        p.supply.food.checked_add(food),
-        p.supply.stone.checked_add(stone),
-        p.supply.grain.checked_add(grain),
-    ) {
-        (Some(food), Some(stone), Some(grain)) => {
-            let mut credited = p.clone();
-            credited.supply.food = food;
-            credited.supply.stone = stone;
-            credited.supply.grain = grain;
-            std::borrow::Cow::Owned(credited)
-        }
-        _ => std::borrow::Cow::Borrowed(p),
-    }
+    checked_placement_payer(defs, player, public, space)
+        .unwrap_or(std::borrow::Cow::Borrowed(player))
 }
 
 /// Wrapper for `construction::can_renovate_with_cost` with a distinct name
@@ -852,10 +876,25 @@ fn payable_major_cost_with_plan_on_space(
     plan: Option<&crate::model::CostSubstitutionPlan>,
     active_space: Option<Space>,
 ) -> Result<BTreeMap<Good, u32>> {
-    let base: BTreeMap<Good, u32> = major_cost_with_cards(defs, p, i, via_minor)?
+    let costs = major_improvement_cost_on_space(defs, p, i, via_minor, active_space)?;
+    p.resolve_cost_with_substitution_plan(
+        crate::model::CostSubstitutionScope::ImprovementCost,
+        &costs,
+        plan,
+    )
+}
+
+pub(crate) fn major_improvement_cost_on_space(
+    defs: &[crate::cards::CardDefinition],
+    p: &Player,
+    i: Improvement,
+    via_minor: bool,
+    active_space: Option<Space>,
+) -> Result<BTreeMap<Good, u32>> {
+    let base = major_cost_with_cards(defs, p, i, via_minor)?
         .into_iter()
         .collect();
-    let discounted = if p.space_scoped_discounts.is_empty() {
+    Ok(if p.space_scoped_discounts.is_empty() {
         base
     } else {
         crate::field_sow_occ_ops::apply_space_scoped_discounts(
@@ -864,12 +903,7 @@ fn payable_major_cost_with_plan_on_space(
             active_space,
             crate::field_sow_occ_ops::DiscountTarget::ImprovementCost,
         )
-    };
-    p.resolve_cost_with_substitution_plan(
-        crate::model::CostSubstitutionScope::ImprovementCost,
-        &discounted,
-        plan,
-    )
+    })
 }
 
 pub(crate) fn payable_major_cost(p: &Player, i: Improvement) -> Option<BTreeMap<Good, u32>> {
@@ -2142,8 +2176,13 @@ impl Game {
                     can_build(me)
                         || affordable_room_bundle(me, 0, Some(self.public.round)).is_some()
                 }
-                Space::Fencing => fencing_payer(&self.card_set.definitions, me)
-                    .is_some_and(|payer| can_fence(&payer)),
+                Space::Fencing => checked_placement_payer(
+                    &self.card_set.definitions,
+                    &self.public.players[self.public.active_player],
+                    &self.public,
+                    Some(s),
+                )
+                .is_some_and(|payer| can_fence(&payer)),
                 Space::GrainUtilization => {
                     let payer = round_space_payer(s);
                     can_sow(&payer)
@@ -2830,14 +2869,12 @@ impl Game {
     pub(crate) fn fence_hints_for(&self, space: Space) -> crate::hints::FenceHints {
         use crate::hints::{FenceHints, FenceProposal};
         let owner = &self.public.players[self.public.active_player];
-        let payer = if space == Space::Fencing {
-            fencing_payer(&self.card_set.definitions, owner)
-        } else {
-            Some(std::borrow::Cow::Borrowed(owner))
-        };
+        let payer =
+            checked_placement_payer(&self.card_set.definitions, owner, &self.public, Some(space));
         let Some(payer) = payer else {
             return FenceHints {
                 available_wood: owner.supply.wood,
+                available_clay: owner.supply.clay,
                 free_fence_wood: owner.free_fence_wood,
                 remaining_segments: 15usize.saturating_sub(owner.fence_budget_used()),
                 extendable_cells: Vec::new(),
@@ -2926,6 +2963,7 @@ impl Game {
         }
         FenceHints {
             available_wood: p.supply.wood,
+            available_clay: p.supply.clay,
             free_fence_wood: free,
             remaining_segments: remaining,
             extendable_cells: extendable.into_iter().collect(),
@@ -3288,7 +3326,7 @@ impl Game {
                     return Ok(current);
                 };
                 if matches!(resolution, WorkResolution::LiveWebRoundBoundary)
-                    && crate::round_boundary::acquirer_offer(pending).is_some()
+                    && crate::round_boundary::keep_live_web_round_boundary(pending)
                 {
                     return Ok(current);
                 }
@@ -4762,6 +4800,55 @@ pub fn expected_active_player(
 impl Game {
     /// Resolve one already-removed reservation. The caller snapshots the game,
     /// so a rejected choice rolls back the removal and any resource changes.
+    fn play_reserved_occupation(&mut self, player: usize, card_id: &str) -> Result<()> {
+        self.pay_for_card_play(player, card_id, crate::cards::CardKind::Occupation, 0, None)?;
+        let mut ctx = CardMoveCtx {
+            cards: &mut self.cards,
+            players: &mut self.public.players,
+            improvement_market: &mut self.public.improvement_market,
+        };
+        play_from_hand(&mut ctx, player, card_id)?;
+        dispatch_play_with_accumulations(
+            &self.card_set,
+            player,
+            card_id,
+            0,
+            &mut self.cards,
+            &mut self.public.players,
+            &mut self.public.card_accumulations,
+            &mut self.public.improvement_market,
+            &mut self.delayed_well,
+            self.public.round,
+            &self.public.used,
+            &mut self.event_budget,
+            &mut self.public.card_uses,
+            &self.card_use_limits,
+            &mut self.pending,
+            false,
+        )?;
+        Ok(())
+    }
+
+    fn reserved_site_manager(&self) -> bool {
+        self.card_set.definition("D095").is_some_and(|card| {
+            card.effects
+                .iter()
+                .any(|effect| matches!(effect, crate::cards::CardEffect::OnPlaySiteManagerPurchase))
+        })
+    }
+
+    pub(crate) fn reserved_site_manager_options(
+        &self,
+        player: usize,
+    ) -> Result<Vec<crate::pending::SiteManagerOption>> {
+        if !self.reserved_site_manager() {
+            return Err("Site Manager is unavailable".into());
+        }
+        let mut probe = self.clone();
+        probe.play_reserved_occupation(player, "D095")?;
+        probe.site_manager_options(player)
+    }
+
     pub(crate) fn execute_round_space_delivery(
         &mut self,
         player: usize,
@@ -4982,40 +5069,33 @@ impl Game {
                         }
                         return Ok(());
                     }
+                    Detail::PlayReservedSiteManager {
+                        option_index,
+                        baking,
+                    } if delivery.card_id == "E028"
+                        && options.contains(&RoundSpaceGrantedAction::FreeOccupation)
+                        && self.reserved_site_manager() =>
+                    {
+                        self.play_reserved_occupation(player, "D095")?;
+                        let offers = self.site_manager_options(player)?;
+                        return self.resolve_site_manager_purchase(
+                            player,
+                            &offers,
+                            *option_index,
+                            baking,
+                        );
+                    }
                     Detail::PlayOccupation { card_id }
                         if options.contains(&RoundSpaceGrantedAction::FreeOccupation) =>
                     {
-                        self.pay_for_card_play(
-                            player,
-                            card_id,
-                            crate::cards::CardKind::Occupation,
-                            0,
-                            None,
-                        )?;
-                        let mut ctx = CardMoveCtx {
-                            cards: &mut self.cards,
-                            players: &mut self.public.players,
-                            improvement_market: &mut self.public.improvement_market,
-                        };
-                        play_from_hand(&mut ctx, player, card_id)?;
-                        dispatch_play_with_accumulations(
-                            &self.card_set,
-                            player,
-                            card_id,
-                            0,
-                            &mut self.cards,
-                            &mut self.public.players,
-                            &mut self.public.card_accumulations,
-                            &mut self.public.improvement_market,
-                            &mut self.delayed_well,
-                            self.public.round,
-                            &self.public.used,
-                            &mut self.event_budget,
-                            &mut self.public.card_uses,
-                            &self.card_use_limits,
-                            &mut self.pending,
-                            false,
-                        )?;
+                        self.play_reserved_occupation(player, card_id)?;
+                        if delivery.card_id == "E028"
+                            && card_id == "D095"
+                            && self.reserved_site_manager()
+                            && !self.site_manager_options(player)?.is_empty()
+                        {
+                            return Err("Site Manager requires an explicit purchase".into());
+                        }
                         return Ok(());
                     }
                     _ => return Err("detail does not match a granted action".into()),
@@ -6597,6 +6677,9 @@ impl Game {
                     // forfeits its bonus.
                     p.sheep_converted_to_food = true;
                 }
+                // D056 屠畜場 (Fatstock Stretcher): each cooking conversion of
+                // a sheep or wild boar gains 1 additional food.
+                crate::d_round_and_cooking_ops::apply_slaughterhouse_bonus(p, *animal, *quantity);
             }
             FreeAction::DiscardAnimal {
                 animal,

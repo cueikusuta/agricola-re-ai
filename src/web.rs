@@ -544,6 +544,8 @@ struct E028Offer {
     id: u64,
     plain: Vec<String>,
     choices: Vec<E028RoundChoice>,
+    supply_choices: Vec<(String, usize, crate::model::Good)>,
+    site_manager: Vec<crate::pending::SiteManagerOption>,
 }
 
 fn e028_offer(game: &Game) -> Option<E028Offer> {
@@ -568,6 +570,8 @@ fn e028_offer(game: &Game) -> Option<E028Offer> {
         id: pending.id,
         plain: Vec::new(),
         choices: Vec::new(),
+        supply_choices: Vec::new(),
+        site_manager: Vec::new(),
     };
     let legal = |detail| {
         let mut probe = game.clone();
@@ -587,6 +591,30 @@ fn e028_offer(game: &Game) -> Option<E028Offer> {
         else {
             continue;
         };
+        if id == "D095" {
+            offer.site_manager = game.reserved_site_manager_options(0).unwrap_or_default();
+            if !offer.site_manager.is_empty() {
+                continue;
+            }
+        }
+        if let Some(goods) = card.effects.iter().find_map(|effect| match effect {
+            CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { max_round, goods }
+                if round <= max_round =>
+            {
+                Some(goods)
+            }
+            _ => None,
+        }) {
+            for (option, &good) in goods.iter().enumerate() {
+                if legal(Detail::PlayOccupationChoice {
+                    card_id: id.clone(),
+                    option,
+                }) {
+                    offer.supply_choices.push((id.clone(), option, good));
+                }
+            }
+            continue;
+        }
         let choices = card.effects.iter().find_map(|effect| match effect {
             CardEffect::OnPlayPlaceFoodOnChosenFutureRound if *round < 14 => {
                 Some(((*round + 1)..=14).map(|r| vec![r]).collect::<Vec<_>>())
@@ -866,7 +894,7 @@ fn finish_web_followups(game: &mut Game, mut transition: Transition) -> Result<(
         if matches!(pending.kind, PendingKind::FinalHarvestBonus { .. }) {
             return finish_cpu_final_bonus(game);
         }
-        if crate::round_boundary::acquirer_offer(&pending).is_some() {
+        if crate::round_boundary::keep_live_web_round_boundary(&pending) {
             return Ok(());
         }
         if pending.player == 0 && plow_sites(&pending).is_some() {
@@ -1064,6 +1092,18 @@ impl Session {
         let space: &dyn SpacePolicy = if self.mcts { &mcts } else { &evaluation };
         for _ in 0..320 {
             if let Some(pending) = self.game.pending() {
+                if let Some(entry) = crate::round_boundary::live_web_round_space_entry(pending)
+                    .filter(|_| pending.player != 0)
+                {
+                    // Only the exact registered type can be declined; do not
+                    // consume an unrelated reservation by position zero.
+                    self.game
+                        .resolve_pending_and_resume(PendingResolution::RoundSpace {
+                            entry,
+                            detail: None,
+                        })?;
+                    continue;
+                }
                 if pending.player != 0 && crate::round_boundary::acquirer_offer(pending).is_some() {
                     let choice = pending
                         .headless_default_resolution()
@@ -1197,7 +1237,10 @@ impl Session {
             _ => self.game.pending().map(|pending| match &pending.kind {
                 PendingKind::RoundSpace { .. } if e028_offer(&self.game).is_some() => {
                     let offer = e028_offer(&self.game).unwrap();
-                    json!({"type":"e028_free_occupation","decision_id":offer.id,"cards":offer.plain,"round_choices":offer.choices})
+                    json!({"type":"e028_free_occupation","decision_id":offer.id,"cards":offer.plain,"round_choices":offer.choices,"supply_choices":offer.supply_choices,"site_manager":offer.site_manager.iter().map(|o| json!({"improvement":o.improvement,"cost":o.cost,"exchange":match o.mode {
+                        crate::engine::PurchaseMode::Exchange(item) => Some(item),
+                        _ => None,
+                    }})).collect::<Vec<_>>() })
                 },
                 PendingKind::ChooseTriggerOrder { .. } if stock_protector_order(&self.game, pending).is_some() => {
                     let (triggers, id) = stock_protector_order(&self.game, pending).unwrap();
@@ -1283,6 +1326,9 @@ impl Session {
                         };
                         if let Some(quote) = quote {
                             value["payment"] = json!(quote);
+                        }
+                        if let Some(wood) = self.wood_expert_hints(space) {
+                            value["wood_expert"] = wood;
                         }
                         map.insert(key, value);
                     }
@@ -1423,6 +1469,64 @@ impl Session {
             view["cube_cutter_id"] = json!(stage.id);
         }
         view
+    }
+
+    /// Wood still in the price after normal discounts. The explicit plan
+    /// is validated again by the same engine when previewed or committed.
+    fn wood_expert_hints(&self, space: Space) -> Option<Value> {
+        use crate::cards::CardKind;
+        use crate::model::CostSubstitutionScope;
+        use std::collections::BTreeMap;
+        let owner = &self.game.public.players[0];
+        let allows_minor = matches!(
+            space,
+            Space::MajorImprovement
+                | Space::MeetingPlace
+                | Space::FamilyGrowthWithRoom
+                | Space::ModestFamilyGrowth
+        );
+        let allows_major = matches!(space, Space::MajorImprovement | Space::HouseRedevelopment);
+        if !(allows_major || allows_minor)
+            || !owner.wood_expert_discount(CostSubstitutionScope::ImprovementCost)
+        {
+            return None;
+        }
+        let cap = |costs: &BTreeMap<Good, u32>| costs.get(&Good::Wood).copied().unwrap_or(0).min(2);
+        let mut minors = BTreeMap::new();
+        if allows_minor {
+            for card in self.game.cards.hands[0]
+                .iter()
+                .filter_map(|id| self.game.card_set.definition(id))
+                .filter(|card| card.kind == CardKind::MinorImprovement)
+            {
+                if let Some(costs) =
+                    crate::cards::card_costs(card, owner, 0, Some(self.game.public.round))
+                {
+                    let remaining = cap(&costs);
+                    if remaining > 0 {
+                        minors.insert(&card.id, remaining);
+                    }
+                }
+            }
+        }
+        let mut majors = BTreeMap::new();
+        if allows_major {
+            for &item in &self.game.public.improvement_market {
+                if let Ok(costs) = crate::engine::major_improvement_cost_on_space(
+                    &self.game.card_set.definitions,
+                    owner,
+                    item,
+                    false,
+                    Some(space),
+                ) {
+                    let remaining = cap(&costs);
+                    if remaining > 0 {
+                        majors.insert(item, remaining);
+                    }
+                }
+            }
+        }
+        Some(json!({"minor": minors, "major": majors}))
     }
 
     // ---- M11 draft foundation (Issue #104) --------------------------------
@@ -2217,7 +2321,7 @@ impl Session {
                     Transition::Completed => next.advance_cpu()?,
                     Transition::Paused(_)
                         if next.game.pending().is_some_and(|p| {
-                            crate::round_boundary::acquirer_offer(p).is_some()
+                            crate::round_boundary::keep_live_web_round_boundary(p)
                         }) =>
                     {
                         next.advance_cpu()?
@@ -2283,10 +2387,54 @@ impl Session {
                 return Err("現在の職業選択ではありません。".into());
             }
             let detail = match input.get("e028_card") {
-                Some(Value::Null) => None,
+                Some(Value::Null)
+                    if input.get("e028_rounds").is_none()
+                        && input.get("e028_supply_choice").is_none()
+                        && input.get("e028_site_manager").is_none()
+                        && input.get("baking").is_none() =>
+                {
+                    None
+                }
                 Some(value) => {
                     let id = value.as_str().ok_or("選択できる職業を指定してください。")?;
-                    if let Some(raw) = input.get("e028_rounds") {
+                    if let Some(raw) = input.get("e028_site_manager") {
+                        let option_index = raw
+                            .as_u64()
+                            .and_then(|n| usize::try_from(n).ok())
+                            .filter(|&n| n < offer.site_manager.len() && id == "D095")
+                            .ok_or("提示された支払いを選んでください。")?;
+                        if input.get("e028_rounds").is_some()
+                            || input.get("e028_supply_choice").is_some()
+                        {
+                            return Err("購入と他の効果を同時に指定できません。".into());
+                        }
+                        let baking = serde_json::from_value(input["baking"].clone())
+                            .map_err(|_| "パン焼きの枚数を指定してください。")?;
+                        Some(Detail::PlayReservedSiteManager {
+                            option_index,
+                            baking,
+                        })
+                    } else if input.get("baking").is_some() {
+                        return Err("購入時だけパンを焼けます。".into());
+                    } else if let Some(raw) = input.get("e028_supply_choice") {
+                        let option = raw
+                            .as_u64()
+                            .and_then(|value| usize::try_from(value).ok())
+                            .filter(|&option| {
+                                offer
+                                    .supply_choices
+                                    .iter()
+                                    .any(|(card, index, _)| card == id && *index == option)
+                            })
+                            .ok_or("提示された資材を選んでください。")?;
+                        if input.get("e028_rounds").is_some() {
+                            return Err("資材と予約を同時に選択できません。".into());
+                        }
+                        Some(Detail::PlayOccupationChoice {
+                            card_id: id.to_owned(),
+                            option,
+                        })
+                    } else if let Some(raw) = input.get("e028_rounds") {
                         let rounds: Vec<u8> = serde_json::from_value(raw.clone())
                             .map_err(|_| "選択できるラウンドを指定してください。")?;
                         if !offer

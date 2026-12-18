@@ -467,6 +467,7 @@ CardEffect::Anytime(_) => TriggerPhase::After,
         CardEffect::StableFertilizerExtraHarvest => TriggerPhase::Interrupt,
         CardEffect::SowYieldDelta { .. } => TriggerPhase::Before,
         CardEffect::HarvestFinalBonusExchange { .. } => TriggerPhase::Before,
+        CardEffect::OnPlayGainIfOnlyOwnerWithRooms { .. } => TriggerPhase::Before,
         CardEffect::AfterWorkerOptionalMultiExchange { .. }
         | CardEffect::AfterWorkerOptionalPayForFoodPerPersonAndGood { .. } => TriggerPhase::After,
         CardEffect::AfterOccupationPlayOptionalPayForFoodPerOccupation { .. } => {
@@ -686,7 +687,7 @@ fn check_card_use(
 }
 
 /// Commit the pre-placement income before payment and before the action can
-/// empty the board. Two cards share this commit point:
+/// empty the board. For example:
 /// - C158 森林活動家 (Forest Campaigner): food when the wood accumulations
 ///   hold at least the printed minimum (space-independent board condition).
 /// - A126 熟練職人 (Master Workman): 1 wood/clay/reed/stone before using the
@@ -700,24 +701,12 @@ pub(crate) fn grant_placement_income(
     budget: &mut u32,
     limits: &BTreeMap<String, u32>,
 ) -> Result<(), String> {
-    let player = &public.players[actor];
-    let food = crate::engine::campaigner_income(&set.definitions, player, public);
-    let stone = crate::engine::knapper_income(&set.definitions, player, public, space);
-    let grain = crate::engine::outrider_income(&set.definitions, player, public, space);
-    let (workman_good, workman_amount) =
-        crate::engine::workman_placement_gain(&set.definitions, player, public, space)
-            .unwrap_or((Good::Wood, 0));
-    let gains = [
-        ("C158", Good::Food, food),
-        ("A124", Good::Stone, stone),
-        ("C160", Good::Grain, grain),
-        (
-            "B094",
-            Good::Wood,
-            crate::engine::stock_protector_income(&set.definitions, player, space),
-        ),
-        ("A126", workman_good, workman_amount),
-    ];
+    let gains = crate::engine::placement_income(
+        &set.definitions,
+        &public.players[actor],
+        public,
+        Some(space),
+    );
     for (id, good, amount) in gains {
         if amount == 0 {
             continue;
@@ -1779,6 +1768,12 @@ fn handle_passive(
             for rule in crate::field_sow_occ_ops::SpaceScopedDiscountRule::d082_hunting_trophy() {
                 crate::field_sow_occ_ops::register_space_scoped_discount(p, rule);
             }
+        }
+        crate::cards::PassiveRule::WoodExpert => {
+            crate::field_sow_occ_ops::register_flexible_cost_substitution(
+                p,
+                crate::field_sow_occ_ops::FlexibleCostSubstitutionRule::d117_wood_expert(),
+            );
         }
         crate::cards::PassiveRule::Millwright => {
             for rule in crate::field_sow_occ_ops::FlexibleCostSubstitutionRule::d088_millwright() {
