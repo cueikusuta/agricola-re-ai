@@ -127,6 +127,9 @@ pub fn apply_on_play_effects_legacy(
             CardEffect::Passive { rule } => match rule {
                 crate::cards::PassiveRule::PastureCapacity(n) => player.pasture_capacity_bonus += n,
                 crate::cards::PassiveRule::FutureBuildingSite => player.future_building_site = true,
+                crate::cards::PassiveRule::FrameBuilderRoomAndRenovationSubstitution => {
+                    player.frame_builder_substitution = true
+                }
                 crate::cards::PassiveRule::PalisadePerimeterFences => {
                     player.palisade_perimeter_fences = true
                 }
@@ -247,6 +250,13 @@ pub fn apply_on_play_effects_legacy(
                 crate::cards::PassiveRule::RenovationReedDiscount(n) => {
                     player.renovation_reed_discount += n
                 }
+                // E017 地ならし鋤: sown field stacks start lower (the same
+                // rule `handle_passive` applies on the dispatcher path, so
+                // both play routes agree).
+                crate::cards::PassiveRule::SowFieldGoodsReduction { per_field } => {
+                    player.sow_yield_delta =
+                        player.sow_yield_delta.saturating_sub(*per_field as i32);
+                }
                 crate::cards::PassiveRule::PastureWithoutStableBonus(n) => {
                     player.pasture_without_stable_bonus += n
                 }
@@ -260,7 +270,6 @@ pub fn apply_on_play_effects_legacy(
                 crate::cards::PassiveRule::PastureWithStableBonus(n) => {
                     player.pasture_with_stable_bonus += n
                 }
-                crate::cards::PassiveRule::SkimmerPlow => player.sow_yield_delta -= 1,
                 crate::cards::PassiveRule::ExtraSowCropPerField(n) => {
                     player.extra_sow_crop_per_field += n
                 }
