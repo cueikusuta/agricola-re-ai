@@ -642,6 +642,11 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterWorkerOptionalExchange { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
+        // B147 緑衣の狩人: the owner's own use of one wood accumulation space
+        // (the definition carries one effect per Forest / Copse / Grove row).
+        CardEffect::AfterWorkerOptionalPayGoodGainAnimal { space, .. } => {
+            trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
+        }
         // A015 大工の手斧: after Forest/Copse/Grove with 7+ wood in supply
         CardEffect::AfterWorkerSpaceBuildStable {
             spaces, min_wood, ..
