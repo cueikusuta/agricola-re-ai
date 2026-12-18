@@ -41,7 +41,6 @@ pub fn verified_band_c_high_count_cards(players: usize) -> Vec<CardDefinition> {
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         }
     }
-    let minor = CardKind::MinorImprovement;
     let occupation = CardKind::Occupation;
     vec![
         // C154 双子の研究者 (Twin Researcher): printed text — each time the
@@ -74,8 +73,13 @@ pub fn verified_band_c_high_count_cards(players: usize) -> Vec<CardDefinition> {
             occupation,
             vec![],
             vec![
-                CardEffect::Prerequisite { rule: CardRequirement::MinimumPlayers(4) },
-                CardEffect::BeforeWorkerGainIfAccumulatedWood { minimum: 8, food: 1 },
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::BeforeWorkerGainIfAccumulatedWood {
+                    minimum: 8,
+                    food: 1,
+                },
             ],
         ),
         // C160 Outrider: 4+ players, gain 1 grain when using most recent round card.
@@ -84,8 +88,13 @@ pub fn verified_band_c_high_count_cards(players: usize) -> Vec<CardDefinition> {
             occupation,
             vec![],
             vec![
-                CardEffect::Prerequisite { rule: CardRequirement::MinimumPlayers(4) },
-                CardEffect::BeforeWorkerGainIfMostRecentRoundCard { good: Good::Grain, amount: 1 },
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::BeforeWorkerGainIfMostRecentRoundCard {
+                    good: Good::Grain,
+                    amount: 1,
+                },
             ],
         ),
     ]
@@ -4323,57 +4332,87 @@ mod verified_band_c_tests {
     #[test]
     fn c154_twin_researcher_in_high_count_set() {
         let cards = verified_band_c_high_count_cards(4);
-        let c154 = cards.iter().find(|c| c.id == "C154").expect("C154 must exist");
+        let c154 = cards
+            .iter()
+            .find(|c| c.id == "C154")
+            .expect("C154 must exist");
         assert_eq!(c154.kind, CardKind::Occupation);
         assert!(c154.effects.iter().any(|e| matches!(
             e,
-            CardEffect::Prerequisite { rule: CardRequirement::MinimumPlayers(4) }
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(4)
+            }
         )));
         assert!(c154.effects.iter().any(|e| matches!(
             e,
-            CardEffect::AfterWorkerAccumulationPairBuyPoints { cost: (Good::Food, 1), points: 1 }
+            CardEffect::AfterWorkerAccumulationPairBuyPoints {
+                cost: (Good::Food, 1),
+                points: 1
+            }
         )));
     }
 
     #[test]
     fn c158_in_high_count_set() {
         let cards = verified_band_c_high_count_cards(4);
-        let c158 = cards.iter().find(|c| c.id == "C158").expect("C158 must exist");
+        let c158 = cards
+            .iter()
+            .find(|c| c.id == "C158")
+            .expect("C158 must exist");
         assert_eq!(c158.kind, CardKind::Occupation);
         assert!(c158.effects.iter().any(|e| matches!(
             e,
-            CardEffect::Prerequisite { rule: CardRequirement::MinimumPlayers(4) }
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(4)
+            }
         )));
         assert!(c158.effects.iter().any(|e| matches!(
             e,
-            CardEffect::BeforeWorkerGainIfAccumulatedWood { minimum: 8, food: 1 }
+            CardEffect::BeforeWorkerGainIfAccumulatedWood {
+                minimum: 8,
+                food: 1
+            }
         )));
     }
 
     #[test]
     fn c160_in_high_count_set() {
         let cards = verified_band_c_high_count_cards(4);
-        let c160 = cards.iter().find(|c| c.id == "C160").expect("C160 must exist");
+        let c160 = cards
+            .iter()
+            .find(|c| c.id == "C160")
+            .expect("C160 must exist");
         assert_eq!(c160.kind, CardKind::Occupation);
         assert!(c160.effects.iter().any(|e| matches!(
             e,
-            CardEffect::Prerequisite { rule: CardRequirement::MinimumPlayers(4) }
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(4)
+            }
         )));
         assert!(c160.effects.iter().any(|e| matches!(
             e,
-            CardEffect::BeforeWorkerGainIfMostRecentRoundCard { good: Good::Grain, amount: 1 }
+            CardEffect::BeforeWorkerGainIfMostRecentRoundCard {
+                good: Good::Grain,
+                amount: 1
+            }
         )));
     }
 
     #[test]
     fn high_count_empty_at_2p() {
         let cards = verified_band_c_high_count_cards(2);
-        assert!(cards.is_empty(), "high-count cards must be empty at 2 players");
+        assert!(
+            cards.is_empty(),
+            "high-count cards must be empty at 2 players"
+        );
     }
 
     #[test]
     fn high_count_empty_at_3p() {
         let cards = verified_band_c_high_count_cards(3);
-        assert!(cards.is_empty(), "high-count cards must be empty at 3 players");
+        assert!(
+            cards.is_empty(),
+            "high-count cards must be empty at 3 players"
+        );
     }
 }

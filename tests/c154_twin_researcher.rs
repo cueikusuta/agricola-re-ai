@@ -254,7 +254,7 @@ fn c154_zero_food_offers_nothing() {
 /// holding it in play, an equal wood pair on the board, and food to spend.
 fn game_with_c154(seed: u64, food: u32) -> Game {
     let registry = build_default_registry().expect("default registry builds");
-    let pool = CardPool::new(&registry, 4, true);
+    let pool = CardPool::new(&registry, 4);
     let mut card_set = card_set_from_pool(&registry, &pool);
     if !card_set.definitions.iter().any(|c| c.id == "C154") {
         card_set
@@ -483,11 +483,11 @@ fn c154_player_count_eligibility() {
     assert_eq!(review.eligibility_at(3), Some(Eligibility::No));
     assert_eq!(review.eligibility_at(4), Some(Eligibility::Yes));
     assert!(
-        !CardPool::new(&registry, 2, true).contains(card_id),
+        !CardPool::new(&registry, 2).contains(card_id),
         "C154 must not be in the experimental 2-player pool"
     );
-    assert!(!CardPool::new(&registry, 3, true).contains(card_id));
-    assert!(CardPool::new(&registry, 4, true).contains(card_id));
+    assert!(!CardPool::new(&registry, 3).contains(card_id));
+    assert!(CardPool::new(&registry, 4).contains(card_id));
     assert!(
         verified_basic_card_set(2)
             .unwrap()
