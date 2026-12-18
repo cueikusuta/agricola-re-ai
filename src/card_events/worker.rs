@@ -1904,8 +1904,10 @@ pub(super) fn handle_after_worker_space_improvement_action(
 // grant an additional Bake Bread action.
 pub(super) fn handle_after_worker_space_bake_bread(
     ctx: &mut DispatchContext<'_>,
+    card_id: &str,
     spaces: &[Space],
     trigger: &PhaseTriggerData,
+    player_count: usize,
 ) -> Result<EffectResult, String> {
     if trigger.event_kind != EventKind::WorkerPlaced {
         return Ok(EffectResult::Resolved);
@@ -1931,6 +1933,30 @@ pub(super) fn handle_after_worker_space_bake_bread(
     });
     if !has_baking {
         return Ok(EffectResult::Resolved);
+    }
+
+    if card_id == "B108" {
+        let starts_with_grain = ctx.player.supply.grain > 0;
+        let gets_grain_before_bake = ctx.player.played_cards.iter().any(|id| {
+            ctx.card_set.definition(id).is_some_and(|card| card.effects.iter().any(|effect| {
+                matches!(effect, CardEffect::BeforeBakeGainPerAccumulationWorker { good: Good::Grain, amount } if *amount > 0)
+            }))
+        });
+        if !matches!(space.accumulation_for(player_count), Some((Good::Wood, _)))
+            || (!starts_with_grain && !gets_grain_before_bake)
+        {
+            return Ok(EffectResult::Resolved);
+        }
+        return Ok(EffectResult::Pending(PendingDecision::new(
+            0,
+            ctx.card_owner,
+            PendingKind::Custom {
+                source_card: card_id.into(),
+                payload: serde_json::json!({"type":"b108_baking","space":space}),
+            },
+            String::new(),
+            serde_json::json!({"card":card_id,"space":space}),
+        )));
     }
 
     // Check if player has grain to bake

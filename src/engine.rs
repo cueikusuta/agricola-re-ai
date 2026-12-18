@@ -21,8 +21,8 @@ pub use fencing::{
     general_split_candidate, single_cell_pasture, split_candidate, split_occupied_candidate,
 };
 mod baking;
-pub(crate) use baking::bake_bread_max;
 use baking::*;
+pub(crate) use baking::{bake_allocated, bake_bread_max};
 mod animals;
 pub(crate) use animals::cook_value as animal_cooking_food;
 pub use animals::place_animals;
@@ -1706,42 +1706,9 @@ impl Game {
         // Bake trigger: only when this action actually baked bread, matching
         // cards::after_harvest_baking's own gate (round >= 2, harvest round).
         if preview_site_manager_baked || is_bake_bread_detail(&action.detail) {
-            let result = crate::card_events::dispatch_after_harvest_bake_with_accumulations(
-                &self.card_set,
-                player,
-                &mut self.cards,
-                &mut self.public.players,
-                &mut self.public.card_accumulations,
-                &mut self.public.improvement_market,
-                &mut self.delayed_well,
-                self.public.round,
-                &self.public.used,
-                &mut self.event_budget,
-                &mut self.public.card_uses,
-                &self.card_use_limits,
-                &mut self.pending,
-                allow_pause, // post-work chain: allow ChooseTriggerOrder pause only when allow_pause=true
-            )?;
-            if let Transition::Paused(_) = result {
-                return Ok((result, Some(crate::pending::ChainStep::AfterHarvestBake)));
-            }
-            let result = crate::card_events::dispatch_after_bake_bread(
-                &self.card_set,
-                player,
-                &mut self.cards,
-                &mut self.public.players,
-                &mut self.public.improvement_market,
-                &mut self.delayed_well,
-                self.public.round,
-                &self.public.used,
-                &mut self.event_budget,
-                &mut self.public.card_uses,
-                &self.card_use_limits,
-                &mut self.pending,
-                allow_pause,
-            )?;
-            if let Transition::Paused(_) = result {
-                return Ok((result, Some(crate::pending::ChainStep::AfterBakeBread)));
+            let (transition, step) = self.dispatch_baking_after_effects(player, allow_pause)?;
+            if step.is_some() {
+                return Ok((transition, step));
             }
         }
         // Clay-construction trigger: `previous` is the pre-action player, so a
@@ -3366,6 +3333,177 @@ impl Game {
                 })
             })
         })
+    }
+
+    /// Use the same ordered after-bake sites for a normal or granted bake.
+    pub(crate) fn dispatch_baking_after_effects(
+        &mut self,
+        player: usize,
+        allow_pause: bool,
+    ) -> Result<(
+        crate::pending::Transition,
+        Option<crate::pending::ChainStep>,
+    )> {
+        let result = crate::card_events::dispatch_after_harvest_bake_with_accumulations(
+            &self.card_set,
+            player,
+            &mut self.cards,
+            &mut self.public.players,
+            &mut self.public.card_accumulations,
+            &mut self.public.improvement_market,
+            &mut self.delayed_well,
+            self.public.round,
+            &self.public.used,
+            &mut self.event_budget,
+            &mut self.public.card_uses,
+            &self.card_use_limits,
+            &mut self.pending,
+            allow_pause, // post-work chain: allow ChooseTriggerOrder pause only when allow_pause=true
+        )?;
+        if let Transition::Paused(_) = result {
+            return Ok((result, Some(crate::pending::ChainStep::AfterHarvestBake)));
+        }
+        let result = crate::card_events::dispatch_after_bake_bread(
+            &self.card_set,
+            player,
+            &mut self.cards,
+            &mut self.public.players,
+            &mut self.public.improvement_market,
+            &mut self.delayed_well,
+            self.public.round,
+            &self.public.used,
+            &mut self.event_budget,
+            &mut self.public.card_uses,
+            &self.card_use_limits,
+            &mut self.pending,
+            allow_pause,
+        )?;
+        if let Transition::Paused(_) = result {
+            return Ok((result, Some(crate::pending::ChainStep::AfterBakeBread)));
+        }
+        Ok((Transition::Completed, None))
+    }
+
+    /// The granted bake follows the wood placement, including its worker.
+    /// May run on a disposable preview or the transactional resume snapshot.
+    pub(crate) fn prepare_b108_bake(
+        &mut self,
+        pending: &crate::pending::PendingDecision,
+        before_exchange: Option<bool>,
+    ) -> Result<()> {
+        let space = pending.b108_baking_space().ok_or("not a B108 bake")?;
+        let player = pending.player;
+        let crate::pending::Continuation::PostWork {
+            completion,
+            player: actor,
+            ..
+        } = &pending.continuation
+        else {
+            return Err("B108 requires a wood placement".into());
+        };
+        if *actor != player
+            || completion.action.space != space
+            || !matches!(
+                space.accumulation_for(self.config.players),
+                Some((Good::Wood, _))
+            )
+            || !self.public.players[player]
+                .played_cards
+                .iter()
+                .any(|id| id == "B108")
+        {
+            return Err("B108 requires the owner's wood placement".into());
+        }
+        let offered_exchanges = self.public.players[player]
+            .played_cards
+            .iter()
+            .filter_map(|id| self.card_set.definition(id))
+            .flat_map(|card| card.effects.iter())
+            .filter(|effect| {
+                matches!(
+                    effect,
+                    crate::cards::CardEffect::BeforeBakeOptionalExchange { .. }
+                        | crate::cards::CardEffect::BeforeBakeBreadOptionalExchange { .. }
+                )
+            })
+            .count();
+        // A sealed answer can resolve one exact D066-style choice. A
+        // multi-exchange sequence still needs its own continuation.
+        if offered_exchanges > 1 {
+            return Err("B108 requires a sequence for multiple before-bake exchanges".into());
+        }
+        if offered_exchanges != 0 {
+            match self.dispatch_b108_before_bake_exchange(player)? {
+                Transition::Completed if before_exchange.is_none() => {}
+                Transition::Paused(decision) => {
+                    let confirmed =
+                        before_exchange.ok_or("choose the before-bake exchange or decline")?;
+                    let crate::pending::PendingKind::BeforeBakeBreadOptionalExchange {
+                        give,
+                        give_amount,
+                        receive,
+                        receive_amount,
+                        bonus_points,
+                        ..
+                    } = decision.kind
+                    else {
+                        return Err("unsupported B108 before-bake decision".into());
+                    };
+                    if decision.player != player {
+                        return Err("B108 bake exchange belongs to another player".into());
+                    }
+                    Self::apply_bake_bread_optional_exchange(
+                        &mut self.public.players[player],
+                        give,
+                        give_amount,
+                        receive,
+                        receive_amount,
+                        bonus_points,
+                        confirmed,
+                    )?;
+                }
+                Transition::Completed => return Err("no before-bake exchange was offered".into()),
+            }
+        } else if before_exchange.is_some() {
+            return Err("no before-bake exchange was offered".into());
+        }
+        let count = self.count_player_workers_on_accumulation_spaces(player)
+            + u32::from(self.public.space_occupant_owner.get(&space) != Some(&player));
+        crate::card_events::apply_before_bake_gains(
+            &self.card_set,
+            &mut self.public.players[player],
+            count,
+            &mut self.event_budget,
+            &mut self.public.card_uses,
+            &self.card_use_limits,
+        )
+    }
+
+    /// Quote the same typed exchange that accepting B108 will resolve.
+    pub(crate) fn preview_b108_before_bake_exchange(&self, player: usize) -> Result<Transition> {
+        self.search_clone()
+            .dispatch_b108_before_bake_exchange(player)
+    }
+
+    fn dispatch_b108_before_bake_exchange(&mut self, player: usize) -> Result<Transition> {
+        // The child belongs to the B108 answer, not to a second placement.
+        let mut decision = None;
+        crate::card_events::dispatch_before_bake_bread(
+            &self.card_set,
+            player,
+            &mut self.cards,
+            &mut self.public.players,
+            &mut self.public.improvement_market,
+            &mut self.delayed_well,
+            self.public.round,
+            &self.public.used,
+            &std::collections::BTreeMap::new(),
+            &mut self.event_budget,
+            &mut self.public.card_uses,
+            &self.card_use_limits,
+            &mut decision,
+            true,
+        )
     }
 
     /// Apply mandatory `before_bake_bread` effects (e.g. B067 手押し台車) for

@@ -945,7 +945,36 @@ if(decision){
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,b094_continue:extra});
    $("actions").append(b);
   }
- }else if(decision.type==="b094_trigger_order"||decision.type==="b166_trigger_order"||decision.type==="b166_c142_choice"){
+ }else if(decision.type==="b108_baking"){
+  const exchange=decision.before_exchange;
+  if(exchange){
+   const goods={wood:"木材",clay:"レンガ",reed:"葦",stone:"石材",food:"食料",grain:"小麦",vegetable:"野菜"};
+   add(`${cardLabel(exchange.card)}：${goods[exchange.give]} ${exchange.give_amount} → ${goods[exchange.receive]} ${exchange.receive_amount}`,
+    "b108Exchange","checkbox",false);
+   $("b108Exchange").disabled=decision.grain_with_exchange===null;
+  }
+  decision.improvements.forEach(([id],index)=>add(improvements[id]||id,"b108_"+index,"number","0"));
+  const submit=document.createElement("button");submit.type="button";submit.textContent="選んだ小麦を焼く";
+  const grainLimit=()=>exchange&&$("b108Exchange").checked?decision.grain_with_exchange:decision.grain;
+  const updateQuote=()=>{
+   const grain=grainLimit();
+   $("notice").textContent=`かまど焚き：小麦${grain}までパンを焼けます。使う改善と個数を選んでください。`;
+   submit.disabled=grain===0||!decision.improvements.length;
+   decision.improvements.forEach(([,cap],i)=>{$("b108_"+i).max=Math.min(cap,grain);});
+  };
+  if(exchange)$("b108Exchange").onchange=updateQuote;
+  updateQuote();
+  submit.onclick=()=>{
+   const baking=decision.improvements.map(([improvement],index)=>({improvement,grain:Number(val("b108_"+index))})).filter(entry=>entry.grain!==0);
+   if(!baking.length){$("notice").textContent="焼く小麦の個数を選ぶか、辞退してください。";return;}
+   const body={decision_id:decision.decision_id,b108_baking:baking};
+   if(exchange)body.before_exchange=$("b108Exchange").checked;
+   request("/api/decision",body);
+  };
+  const decline=document.createElement("button");decline.type="button";decline.textContent="辞退する";
+  decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,b108_baking:[]});
+  $("actions").append(submit,decline);
+ }else if(decision.type==="b094_trigger_order"||decision.type==="b108_trigger_order"||decision.type==="b166_trigger_order"||decision.type==="b166_c142_choice"){
   const order=decision.type.endsWith("_trigger_order");
   $("notice").textContent=order?"先に解決するカードを選んでください。":"てき屋：小麦と野菜を受け取ると、他の全員も小麦1を得ます。";
   if(order){
@@ -971,7 +1000,7 @@ if(decision){
   }
   const choices=order?[]:
    [{text:"受け取る",body:{confirmed:true}},{text:"辞退する",body:{confirmed:false}}];
-  if(decision.type!=="b094_trigger_order") choices.push({text:"この手を取り消す",body:{cancel:true}});
+  if(decision.type!=="b094_trigger_order"&&decision.type!=="b108_trigger_order") choices.push({text:"この手を取り消す",body:{cancel:true}});
   for(const choice of choices){
    const b=document.createElement("button");b.type="button";b.textContent=choice.text;
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,...choice.body});

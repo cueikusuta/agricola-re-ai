@@ -684,7 +684,24 @@ impl PendingDecision {
             if source_card == "B094" && payload["type"] == "b094_followup")
     }
 
+    pub(crate) fn b108_baking_space(&self) -> Option<crate::model::Space> {
+        match &self.kind {
+            PendingKind::Custom {
+                source_card,
+                payload,
+            } if source_card == "B108" && payload["type"] == "b108_baking" => {
+                serde_json::from_value(payload["space"].clone()).ok()
+            }
+            _ => None,
+        }
+    }
+
     pub(crate) fn headless_default_resolution(&self) -> Option<PendingResolution> {
+        if self.b108_baking_space().is_some() {
+            return Some(PendingResolution::Custom {
+                payload: serde_json::json!({"baking":[]}),
+            });
+        }
         if self.is_stock_protector_offer() {
             return Some(PendingResolution::Custom {
                 payload: serde_json::json!({"confirmed":false}),

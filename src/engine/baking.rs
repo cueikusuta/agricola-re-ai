@@ -67,7 +67,7 @@ pub(super) fn can_bake(p: &Player) -> bool {
 
 /// Execute an explicit allocation. A fireplace/hearth can bake any number of grain;
 /// each oven has a per-baking-action cap and cannot be used twice.
-pub(super) fn bake_allocated(p: &mut Player, allocation: &[BakeAllocation]) -> Result<()> {
+pub(crate) fn bake_allocated(p: &mut Player, allocation: &[BakeAllocation]) -> Result<()> {
     let mut used = BTreeSet::new();
     let mut total = 0u32;
     let mut food = 0u32;

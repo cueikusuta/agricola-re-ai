@@ -2377,6 +2377,7 @@ enum RoomEventSource<'a> {
     Live,
     Preview,
     GrainSequenceBeforeHarvest,
+    B108BakeBeforeHarvest(Space),
     Replay {
         recorded: Option<&'a crate::room_renovation_events::RoomConstructionEvent>,
         expected_after: &'a str,
@@ -3912,6 +3913,29 @@ impl Game {
         self.resume_pending_with_room_event(resolution, RoomEventSource::GrainSequenceBeforeHarvest)
     }
 
+    /// Reapply the real B108 answer on a disposable copy, stopping after
+    /// the worker and its card effects, before any feeding decisions.
+    pub(crate) fn preview_resume_b108_bake(
+        &mut self,
+        resolution: PendingResolution,
+    ) -> Result<Transition, String> {
+        let pending = self.pending.as_ref().ok_or("no B108 bake is pending")?;
+        let crate::pending::Continuation::PostWork { completion, .. } = &pending.continuation
+        else {
+            return Err("no B108 worker is pending".into());
+        };
+        let space = completion.action.space;
+        let b108_order = matches!(&pending.kind, PendingKind::ChooseTriggerOrder { triggers, .. }
+            if triggers.iter().any(|(card, _, _)| card == "B108"));
+        if pending.b108_baking_space() != Some(space) && !b108_order {
+            return Err("no B108 bake is pending".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::B108BakeBeforeHarvest(space),
+        )
+    }
+
     /// Only replay may choose the historical rules for an unannotated A149
     /// event. Live pending input can never supply the replay override.
     pub(crate) fn replay_pending_room_event(
@@ -4197,7 +4221,11 @@ impl Game {
                         player,
                         resume,
                         completion,
-                        matches!(room_source, RoomEventSource::GrainSequenceBeforeHarvest),
+                        match room_source {
+                            RoomEventSource::GrainSequenceBeforeHarvest => Some(Space::GrainSeeds),
+                            RoomEventSource::B108BakeBeforeHarvest(space) => Some(space),
+                            _ => None,
+                        },
                         pending.is_stock_protector_offer()
                             && matches!(&resolution, PendingResolution::Custom { payload } if payload["confirmed"] == true),
                     ) {
@@ -4236,7 +4264,7 @@ impl Game {
         player: usize,
         resume: crate::pending::PostWorkResume,
         completion: crate::pending::WorkCompletion,
-        stop_before_harvest: bool,
+        stop_before_harvest: Option<Space>,
         keep_fencing_actor: bool,
     ) -> Result<Transition, String> {
         // The paused space must still be legal at resume time: a stale save (or
@@ -4954,9 +4982,9 @@ impl Game {
             self.public.players[player].family,
         )?;
 
-        if stop_before_harvest {
-            if !will_harvest || space != Space::GrainSeeds {
-                return Err("expected the final Grain Seeds worker before harvest".into());
+        if let Some(expected) = stop_before_harvest {
+            if !will_harvest || space != expected {
+                return Err("expected the requested final worker before harvest".into());
             }
             *self = next;
             return Ok(Transition::Completed);
@@ -5136,7 +5164,7 @@ impl Game {
     /// form a valid replay chain. For a resumed work action that means AFTER the
     /// continuation, so the logged order is
     /// `work.before -> work.after == paused -> pending_resolution.after`.
-    fn apply_bake_bread_optional_exchange(
+    pub(crate) fn apply_bake_bread_optional_exchange(
         player: &mut Player,
         give: Good,
         give_amount: u32,
@@ -5511,6 +5539,37 @@ impl Game {
                             .is_none()
                     {
                         return Err("invalid fencing follow-up".into());
+                    }
+                    return Ok(());
+                }
+
+                if pending.b108_baking_space().is_some() {
+                    let baking: Vec<crate::engine::BakeAllocation> =
+                        serde_json::from_value(payload["baking"].clone())
+                            .map_err(|_| "choose a baking allocation or decline")?;
+                    let before_exchange = payload
+                        .get("before_exchange")
+                        .map(|value| value.as_bool().ok_or("expected a before-bake answer"))
+                        .transpose()?;
+                    if baking.is_empty() {
+                        if before_exchange.is_some() {
+                            return Err(
+                                "a declined B108 bake cannot use a before-bake exchange".into()
+                            );
+                        }
+                        return Ok(());
+                    }
+                    self.prepare_b108_bake(pending, before_exchange)?;
+                    crate::engine::bake_allocated(
+                        &mut self.public.players[pending.player],
+                        &baking,
+                    )?;
+                    let (transition, _) =
+                        self.dispatch_baking_after_effects(pending.player, true)?;
+                    if !matches!(transition, Transition::Completed) {
+                        return Err(
+                            "B108 interactive after-bake choice still needs a continuation".into(),
+                        );
                     }
                     return Ok(());
                 }
