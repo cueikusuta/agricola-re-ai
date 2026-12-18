@@ -628,7 +628,7 @@ pub struct PlacePersonFromSupplyResult {
 ///
 /// Returns an error if:
 /// - Player index is out of bounds
-/// - Player has no unplaced workers in personal supply (family_size >= 5)
+/// - Player has no unplaced workers in personal supply (all available workers already placed)
 /// - Target space is not in the allowed filter (if filter is non-empty)
 /// - Target space is already occupied and not allowed by ignore-occupation rules
 pub fn place_person_from_supply(
@@ -643,14 +643,13 @@ pub fn place_person_from_supply(
 
     let quota = state.work_quota.get(player).copied().unwrap_or(0);
     let placed = state.workers_placed.get(player).copied().unwrap_or(0);
-    let _remaining = quota.saturating_sub(placed);
+    let remaining = quota.saturating_sub(placed);
 
     // Check if player has unplaced workers in personal supply
-    // (family_size < 5 means there's at least one worker not yet placed)
-    let family_size = state.players[player].family;
-    if family_size >= 5 {
+    // No workers in supply means all available workers are already placed
+    if remaining == 0 {
         return Err(format!(
-            "player {player} has no unplaced workers in personal supply (family_size={family_size})"
+            "player {player} has no unplaced workers in personal supply (all {quota} workers placed)"
         ));
     }
 

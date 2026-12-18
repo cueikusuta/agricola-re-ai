@@ -363,10 +363,10 @@ fn v05_place_person_from_supply_without_space() {
 }
 
 #[test]
-fn v05_place_person_from_supply_family_full() {
+fn v05_place_person_from_supply_all_placed() {
     let mut game = four_player_game();
     game.public.work_quota[0] = 5; // Family of 5
-    game.public.workers_placed[0] = 0;
+    game.public.workers_placed[0] = 5; // All workers placed
     // Manually set family to 5 (max)
     game.public.players[0].family = 5;
 
@@ -377,7 +377,7 @@ fn v05_place_person_from_supply_family_full() {
 
     // Should fail - no unplaced workers in supply
     let err = place_person_from_supply(&mut game.public, 0, Some(Space::Forest), &rule)
-        .expect_err("family full should fail");
+        .expect_err("all workers placed should fail");
     assert!(err.contains("no unplaced workers"));
 }
 
