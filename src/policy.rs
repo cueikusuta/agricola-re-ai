@@ -2423,7 +2423,7 @@ pub(crate) fn apply_policy_action(
                     .filter(|choice| matches!(choice.good, Good::Wood | Good::Clay))
                     .min_by_key(|choice| (supply.get(choice.good), choice.good != Good::Wood))
                     .cloned()
-                    .map(PendingResolution::ChooseGain)
+                    .map(|chosen| PendingResolution::ChooseGain { chosen })
                     .ok_or("policy action needs a player decision")?
             }
             // All other decisions: use the deterministic headless default.
