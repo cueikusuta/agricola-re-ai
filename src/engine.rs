@@ -4381,7 +4381,14 @@ impl Game {
     /// this single validation path so they cannot drift apart.
     pub fn apply_recorded(&mut self, event: &Event) -> Result<()> {
         if self.state_hash() != event.before {
-            return Err("replay prestate hash mismatch".into());
+            return Err(format!(
+                "replay prestate hash mismatch: kind={} player={:?} before={} current={} payload={}",
+                event.kind,
+                event.player,
+                event.before,
+                self.state_hash(),
+                event.payload
+            ));
         }
         let action: RecordedAction =
             serde_json::from_value(event.payload.clone()).map_err(|e| e.to_string())?;
@@ -4494,7 +4501,14 @@ impl Game {
             }
         }
         if self.state_hash() != event.after {
-            return Err("replay poststate hash mismatch".into());
+            return Err(format!(
+                "replay poststate hash mismatch: kind={} player={:?} after={} current={} payload={}",
+                event.kind,
+                event.player,
+                event.after,
+                self.state_hash(),
+                event.payload
+            ));
         }
         Ok(())
     }
@@ -4591,7 +4605,14 @@ impl Game {
             }
         }
         if self.state_hash() != event.after {
-            return Err("replay poststate hash mismatch".into());
+            return Err(format!(
+                "replay poststate hash mismatch (with-pause): kind={} player={:?} after={} current={} payload={}",
+                event.kind,
+                event.player,
+                event.after,
+                self.state_hash(),
+                event.payload
+            ));
         }
         Ok(())
     }
@@ -4602,7 +4623,14 @@ impl Game {
     /// following pending_resolution, and for all free/pending_resolution events.
     fn apply_recorded_no_pause(&mut self, event: &Event) -> Result<()> {
         if self.state_hash() != event.before {
-            return Err("replay prestate hash mismatch".into());
+            return Err(format!(
+                "replay prestate hash mismatch (no-pause): kind={} player={:?} before={} current={} payload={}",
+                event.kind,
+                event.player,
+                event.before,
+                self.state_hash(),
+                event.payload
+            ));
         }
         let action: RecordedAction =
             serde_json::from_value(event.payload.clone()).map_err(|e| e.to_string())?;
@@ -4638,7 +4666,14 @@ impl Game {
             }
         }
         if self.state_hash() != event.after {
-            return Err("replay poststate hash mismatch".into());
+            return Err(format!(
+                "replay poststate hash mismatch (no-pause): kind={} player={:?} after={} current={} payload={}",
+                event.kind,
+                event.player,
+                event.after,
+                self.state_hash(),
+                event.payload
+            ));
         }
         Ok(())
     }
