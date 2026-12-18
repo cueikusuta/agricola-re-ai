@@ -383,6 +383,22 @@ pub enum CardEffect {
         space: Space,
         rounds: u32,
     },
+    /// C124 石材輸入業者 (Stone Importer): in the breeding phase of each harvest
+    /// (1st..=6th harvest = rounds 4, 7, 9, 11, 13, 14), optionally pay the
+    /// harvest-specific food cost once to gain `gain_amount` of `gain_good`.
+    HarvestBreedingOptionalBuy {
+        food_costs_by_harvest: [u32; 6],
+        gain_good: Good,
+        gain_amount: u32,
+    },
+    /// D125 森林交易人 (Forest Trader): after using any listed accumulation
+    /// space, optionally buy 1 building resource (wood/clay/reed for
+    /// `wood_clay_reed_food_cost` food, or stone for `stone_food_cost` food).
+    AfterWorkerOptionalBuyBuildingResource {
+        spaces: Vec<Space>,
+        wood_clay_reed_food_cost: u32,
+        stone_food_cost: u32,
+    },
     /// D092 児童相談員 (Child Ombudsman): from `min_round` onward, after any
     /// own worker action, if the owner has an empty room and fewer than 5
     /// family members, may grow family at the cost of `bonus_point_delta`
@@ -2942,6 +2958,10 @@ impl CardEffect {
                 "after_worker_spend_animal_exchange"
             }
             CardEffect::AfterWorkerScheduleFood { .. } => "after_worker_schedule_food",
+            CardEffect::HarvestBreedingOptionalBuy { .. } => "harvest_breeding_optional_buy",
+            CardEffect::AfterWorkerOptionalBuyBuildingResource { .. } => {
+                "after_worker_optional_buy_building_resource"
+            }
             CardEffect::AfterWorkerOptionalBuySpecificAnimal { .. } => {
                 "after_worker_optional_buy_specific_animal"
             }
@@ -4379,6 +4399,8 @@ impl CardSet {
                         | CardEffect::AfterWorkerBonusPoints { .. }
                         | CardEffect::OpenAirFarmer
                         | CardEffect::AfterWorkerScheduleFood { .. }
+                        | CardEffect::HarvestBreedingOptionalBuy { .. }
+                        | CardEffect::AfterWorkerOptionalBuyBuildingResource { .. }
                         | CardEffect::AfterWorkerOptionalBuyAnimalFromTable { .. }
                         | CardEffect::AfterAnimalMarketOptionalBuySameAnimal { .. }
                         | CardEffect::AfterBuildRoomOptionalFamilyGrowth { .. }
