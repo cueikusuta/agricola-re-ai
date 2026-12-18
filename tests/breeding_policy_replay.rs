@@ -22,6 +22,7 @@ impl HarvestDetailPolicy for ReturnOffspring {
                 })
                 .collect(),
             before_birth: None,
+            e090_plows: 0,
         }
     }
 }
