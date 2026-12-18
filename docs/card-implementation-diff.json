@@ -6565,7 +6565,8 @@
       "points_code": 0,
       "points_spec": 0,
       "hooks_code": [
-        "after_worker_space"
+        "after_worker_space",
+        "prerequisite"
       ],
       "effects_state": [
         "resolved"
@@ -6573,12 +6574,17 @@
       "hooks_spec": [
         "after_worker_space"
       ],
-      "players_code": null,
+      "players_code": [
+        3,
+        4
+      ],
       "players_spec": [
         3,
         4
       ],
-      "requirements": [],
+      "requirements": [
+        "MinimumPlayers"
+      ],
       "registered_pools": [
         "verified_band_a_cards"
       ],
