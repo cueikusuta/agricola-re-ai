@@ -812,7 +812,7 @@ pub(super) fn effect_condition_holds(
             rule: crate::cards::PassiveRule::SpecialFoodFirstAccumulationLivestock,
         } => special_food_points(ctx, card_id, trigger) > 0,
         CardEffect::Passive { .. } => true,
-        CardEffect::Prerequisite { .. } => true,
+        CardEffect::Prerequisite { .. } | CardEffect::PlayCost { .. } => true,
         CardEffect::OpenAirFarmer => true,
         CardEffect::PlaceClayOnUnusedFarmyard => true,
         CardEffect::FreePlayRoundOneLaborStart => true,

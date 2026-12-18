@@ -214,6 +214,13 @@ pub enum Detail {
         occupancy: Option<Vec<PastureOccupancy>>,
     },
     Animals(AnimalPlan),
+    /// Play a minor improvement selecting a specific alternative play-cost
+    /// option index (0-based in `raw_card_cost_options` order for `V08_PLAY_COST`).
+    PlayMinorCostOption {
+        card_id: String,
+        cost_option: usize,
+    },
+
     /// Execute an inner action detail with an explicit player-chosen cost substitution plan.
     WithCostSubstitution {
         detail: Box<Detail>,
@@ -864,22 +871,6 @@ fn payable_major_cost_with_plan(
     payable_major_cost_with_plan_on_space(defs, p, i, via_minor, plan, None)
 }
 
-fn payable_major_cost_with_plan_on_space(
-    defs: &[crate::cards::CardDefinition],
-    p: &Player,
-    i: Improvement,
-    via_minor: bool,
-    plan: Option<&crate::model::CostSubstitutionPlan>,
-    active_space: Option<Space>,
-) -> Result<BTreeMap<Good, u32>> {
-    let costs = major_improvement_cost_on_space(defs, p, i, via_minor, active_space)?;
-    p.resolve_cost_with_substitution_plan(
-        crate::model::CostSubstitutionScope::ImprovementCost,
-        &costs,
-        plan,
-    )
-}
-
 pub(crate) fn major_improvement_cost_on_space(
     defs: &[crate::cards::CardDefinition],
     p: &Player,
@@ -900,6 +891,22 @@ pub(crate) fn major_improvement_cost_on_space(
             crate::field_sow_occ_ops::DiscountTarget::ImprovementCost,
         )
     })
+}
+
+fn payable_major_cost_with_plan_on_space(
+    defs: &[crate::cards::CardDefinition],
+    p: &Player,
+    i: Improvement,
+    via_minor: bool,
+    plan: Option<&crate::model::CostSubstitutionPlan>,
+    active_space: Option<Space>,
+) -> Result<BTreeMap<Good, u32>> {
+    let costs = major_improvement_cost_on_space(defs, p, i, via_minor, active_space)?;
+    p.resolve_cost_with_substitution_plan(
+        crate::model::CostSubstitutionScope::ImprovementCost,
+        &costs,
+        plan,
+    )
 }
 
 pub(crate) fn payable_major_cost(p: &Player, i: Improvement) -> Option<BTreeMap<Good, u32>> {
@@ -2408,13 +2415,10 @@ impl Game {
                     can_build(me)
                         || affordable_room_bundle(me, 0, Some(self.public.round)).is_some()
                 }
-                Space::Fencing => checked_placement_payer(
-                    &self.card_set.definitions,
-                    &self.public.players[self.public.active_player],
-                    &self.public,
-                    Some(s),
-                )
-                .is_some_and(|payer| can_fence(&payer)),
+                Space::Fencing => {
+                    checked_placement_payer(&self.card_set.definitions, me, &self.public, Some(s))
+                        .is_some_and(|payer| can_fence(&payer))
+                }
                 Space::GrainUtilization => {
                     let payer = round_space_payer(s);
                     can_sow(&payer)
@@ -5312,7 +5316,8 @@ impl Game {
                     Detail::PlayMinor { .. }
                     | Detail::PlayMinorChoice { .. }
                     | Detail::PlayMinorWithPlow { .. }
-                    | Detail::PlayMinorWithRoundSpaces { .. } => (
+                    | Detail::PlayMinorWithRoundSpaces { .. }
+                    | Detail::PlayMinorCostOption { .. } => (
                         RoundSpaceGrantedAction::MinorImprovement,
                         Space::MajorImprovement,
                     ),
@@ -5624,6 +5629,25 @@ impl Game {
         extra_food: u32,
         substitution_plan: Option<&crate::model::CostSubstitutionPlan>,
     ) -> Result<()> {
+        self.pay_for_card_play_with_cost_option(
+            player,
+            card_id,
+            kind,
+            extra_food,
+            substitution_plan,
+            None,
+        )
+    }
+
+    fn pay_for_card_play_with_cost_option(
+        &mut self,
+        player: usize,
+        card_id: &str,
+        kind: crate::cards::CardKind,
+        extra_food: u32,
+        substitution_plan: Option<&crate::model::CostSubstitutionPlan>,
+        cost_option: Option<usize>,
+    ) -> Result<()> {
         let context = crate::cards::CardPlayContext::with_worker_spaces(
             self.public.round,
             self.public.used_by_player.get(player),
@@ -5638,6 +5662,7 @@ impl Game {
             context,
             extra_food,
             substitution_plan,
+            cost_option,
         })
     }
 
@@ -5830,7 +5855,13 @@ impl Game {
                 // cards::play to reject plays when no set exists.
                 match detail {
                     Detail::None => {}
-                    Detail::PlayMinor { card_id } if self.card_set.enabled() => {
+                    Detail::PlayMinor { card_id } | Detail::PlayMinorCostOption { card_id, .. }
+                        if self.card_set.enabled() =>
+                    {
+                        let cost_option = match detail {
+                            Detail::PlayMinorCostOption { cost_option, .. } => Some(*cost_option),
+                            _ => None,
+                        };
                         // Fail closed (same rule as the MajorImprovement arm).
                         if let Some(card) = self.card_set.definition(card_id) {
                             let choice_effects = card
@@ -5867,12 +5898,13 @@ impl Game {
                             }
                         }
                         // Validate and pay costs
-                        self.pay_for_card_play(
+                        self.pay_for_card_play_with_cost_option(
                             id,
                             card_id,
                             crate::cards::CardKind::MinorImprovement,
                             0,
                             substitution_plan,
+                            cost_option,
                         )?;
                         // Canonical zone move: hand -> played (2016 Lookout p.6)
                         let mut ctx = CardMoveCtx {
@@ -6529,7 +6561,13 @@ impl Game {
             }
             Space::MajorImprovement => match detail {
                 // Handle card play first (before borrowing p for the rest)
-                Detail::PlayMinor { card_id } if self.card_set.enabled() => {
+                Detail::PlayMinor { card_id } | Detail::PlayMinorCostOption { card_id, .. }
+                    if self.card_set.enabled() =>
+                {
+                    let cost_option = match detail {
+                        Detail::PlayMinorCostOption { cost_option, .. } => Some(*cost_option),
+                        _ => None,
+                    };
                     // Fail closed: choice-requiring OnPlayChoiceGain cards
                     // (C007 刈り鋏) must be played through PlayMinorChoice so
                     // the chosen option is action data, never auto-resolved.
@@ -6568,12 +6606,13 @@ impl Game {
                         }
                     }
                     // Validate and pay costs (use internal fn; cards::play does full legacy for direct callers)
-                    self.pay_for_card_play(
+                    self.pay_for_card_play_with_cost_option(
                         id,
                         card_id,
                         crate::cards::CardKind::MinorImprovement,
                         0,
                         substitution_plan,
+                        cost_option,
                     )?;
                     // Move card from hand to played
                     let mut ctx = CardMoveCtx {
