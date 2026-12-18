@@ -820,6 +820,27 @@ PR #681（B5 V05/V10 基盤 + 対象9枚）の差分から **Rust 実装を除�
 | `gain_corresponding_building_resource` | `amount`, `choice_when_multiple`：トリガー元カードが変換対象とする建築資材を `amount` 個得る。`choice_when_multiple: true` の場合、複数資材対応カードでは所有者が対象資材からちょうど1種を選択する。E144 で使用。 |
 | `gain_improvement_printed_cost` | `source`, `includes_food_cost`, `cooking_hearth_upgrade_grants_clay_cost`：直前にプレイ／建設した進歩の印刷コストを一般ストックから得る（調理場のかまど返却アップグレード時はレンガ4/5、食料コストも対象）。E146 で使用。 |
 
+## 追補：E140 荷馬車の運転手（プレイ翌ラウンド限定・採取量比例の食料）
+
+本節はカード仕様JSON `data/bga-card-specs/E140.json` と Rust 実装の対応を記録する。
+
+### 新しい `CardEffect` バリアント
+| バリアント | フィールド | 意味 |
+|---|---|---|
+| `AfterWorkerGainPerBuildingResourceTaken` | `amount_per_resource: u32` | 所有者が建築資材の累積スペースを使ったとき、その使用で実際に取った建築資材1個につき `amount_per_resource` 食料を得る。発動は「プレイしたラウンドの翌ラウンド」に限る。 |
+
+### 語彙
+- 発動条件（trigger）: `after_worker_space`（`EventKind::WorkerPlaced`、`dispatch_after_worker` から発火）。
+- 条件判定（predicate）: 仕様JSONでは `next_round_after_play`（プレイ翌ラウンド限定）と `worker_space_used`（`params.space: "any_building_resource_accumulation_space"`、建築資材の累積スペース限定）を使う。
+- 原子操作（operation）: `gain_resource`（食料）。獲得量は `custom` の `count` / `building_resources_taken_from_space`（その使用で取った建築資材の個数）で表す。
+- 建築資材の累積スペース: `src/cards/mod.rs` の `building_resource_accumulation_spaces()` が唯一の定義で、森林（`Forest`、木3）・雑木林（`Copse`、木1）・木立（`Grove`、木2）・粘土坑（`ClayPit`、粘土1）・窪地（`Hollow`、粘土1。4人時は2）・葦原（`ReedBank`、葦1）・西部採石場（`WesternQuarry`、石1）・東部採石場（`EasternQuarry`、石1）の8スペース。資源市場（`ResourceMarket`）は建築資材を出すが、固定取引であり累積スペースではないため含めない。
+
+### 状態の持ち方（プレイ翌ラウンドの判定）
+- `Player::card_play_rounds: BTreeMap<String, u8>`（カードID → プレイしたラウンド番号）を新設した。`card_fields` と同じく `#[serde(default, skip_serializing_if = "BTreeMap::is_empty")]` を付け、`PlayerHashMaterialV5` からは外してある。そのため E140 を使わないゲームのセーブJSONと `state_hash` は従来と1バイトも変わらない。
+- 書き込みはゾーン移動と同一処理で行う `card_zones::play_from_hand_in_round` が、エンジンのプレイ経路（手札からのプレイと、カード効果で職業を出す付与アクション経路）から呼ばれる。プレイのトランザクションと同じ処理単位なので、「場に E140 があるのにプレイしたラウンドが無い」状態はセーブにも現れない。
+- 採取量は `PhaseTriggerData::previous_player`（アクション前の所有者スナップショット）との差で測る。B015 工作台と同じ計測方法で、`PublicState::accumulations` は使わない（エンジンはこの時点で既に累積を取り除いている）。木材・粘土・葦・石材の4種類だけを数える。
+- プレイしたラウンドの記録が無い場合は発動しない（初期化前の状態で推測しない）。
+
 ## 2026-12-11追補：カード畑のデータ語彙（Phase 3 非Rust契約）
 
 本節は仕様データとJSONスキーマの契約であり、**Rustエンジンでの実装完了を意味しない**。`card_as_field` と `harvested_this_card_at_least` は既存の「2026-12-11追補：カード付属ゾーン（保管・畑化・アクションスペース）の語彙（V07/V13/V14 系）」節を正本とし、本節は特殊畑クラスタ（B072 / E068 / E069 / D025 とスキーマの複合ロール語彙）で使う語彙を補う。対象カードの `review.implementation_status` は `not_started` のままとする。
