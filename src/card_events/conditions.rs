@@ -1195,6 +1195,9 @@ pub(super) fn effect_condition_holds(
                 })
         }
         CardEffect::BeforeHarvestDiscardFieldGrainForBoars { .. } => false,
+        // CardStackLoad (D126): created by the engine's play executor, so the
+        // generic phase scan must never report it as triggerable.
+        CardEffect::CardStackLoad { .. } => false,
         // E140 荷馬車の運転手: only the owner's own placement counts, and only
         // on a building-resource accumulation space, during the round after
         // the round the card was played. The round window and the space set
