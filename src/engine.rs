@@ -6610,6 +6610,9 @@ impl Game {
                     // forfeits its bonus.
                     p.sheep_converted_to_food = true;
                 }
+                // D056 屠畜場 (Fatstock Stretcher): each cooking conversion of
+                // a sheep or wild boar gains 1 additional food.
+                crate::d_round_and_cooking_ops::apply_slaughterhouse_bonus(p, *animal, *quantity);
             }
             FreeAction::DiscardAnimal {
                 animal,
