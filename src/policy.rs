@@ -2392,10 +2392,11 @@ pub(crate) fn apply_policy_action(
             return Ok(());
         };
         let answer = match &decision.kind {
-            // C126 trigger order: keep the printed order.
-            PendingKind::ChooseTriggerOrder { triggers, .. }
-                if decision.player == actor && triggers.iter().any(|(id, _, _)| id == "C126") =>
-            {
+            // Trigger order: keep the printed order. The one-shot path never
+            // offers this decision (the engine used the printed order
+            // internally); the headless loop must resolve it the same way
+            // instead of stalling on multi-card after-work triggers.
+            PendingKind::ChooseTriggerOrder { triggers, .. } if decision.player == actor => {
                 PendingResolution::ChooseTriggerOrder {
                     chosen_order: (0..triggers.len()).collect(),
                 }
