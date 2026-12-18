@@ -1197,6 +1197,19 @@ pub(super) fn effect_condition_holds(
         // CardStackLoad (D126): created by the engine's play executor, so the
         // generic phase scan must never report it as triggerable.
         CardEffect::CardStackLoad { .. } => false,
+        // E140 荷馬車の運転手: only the owner's own placement counts, and only
+        // on a building-resource accumulation space, during the round after
+        // the round the card was played. The round window and the space set
+        // are cheap to test here, so the scan stays quiet outside them (the
+        // amount of building resources taken is judged by the handler).
+        CardEffect::AfterWorkerGainPerBuildingResourceTaken { .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| {
+                    crate::cards::building_resource_accumulation_spaces().contains(&s)
+                })
+                && crate::bonus_scoring_ops::card_play_round(player, card_id)
+                    .is_some_and(|played_round| played_round.checked_add(1) == Some(round))
+        }
         #[cfg(test)]
         CardEffect::PendingProbe { .. } => true,
     }
