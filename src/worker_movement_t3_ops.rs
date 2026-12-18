@@ -517,6 +517,11 @@ mod tests {
             "relocation must vacate Farmland"
         );
 
+        // Round 6 is a separate trigger: place a worker back on Farmland first,
+        // since the round-3 relocation vacated it (spec: worker_on_space farmland).
+        ledger
+            .place_worker(Space::Farmland, 0, WorkerTokenKind::RegularFamily, false)
+            .expect("owner back on farmland for round 6");
         e010_resolve_end_of_work_phase(&mut player, &mut ledger, 0, 6, E010Choice::GainOneFood)
             .expect("gain 1 food in round 6");
         assert_eq!(player.supply.get(Good::Food), 3);
