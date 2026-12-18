@@ -4370,16 +4370,14 @@ mod verified_band_a_tests {
             }),
         })
         .expect("SheepMarket triggers A046 food schedule");
-        assert!(game
-            .public
-            .well_food_schedule
+        assert!(game.public.players[0]
+            .round_space_deliveries
             .get(&2)
-            .is_some_and(|v| v.contains(&0)));
-        assert!(game
-            .public
-            .well_food_schedule
+            .is_some_and(|v| v.iter().any(|d| d.source_card == "A046")));
+        assert!(game.public.players[0]
+            .round_space_deliveries
             .get(&3)
-            .is_some_and(|v| v.contains(&0)));
+            .is_some_and(|v| v.iter().any(|d| d.source_card == "A046")));
     }
 
     #[test]

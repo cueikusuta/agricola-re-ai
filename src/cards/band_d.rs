@@ -869,11 +869,16 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
         // The planning document's card table (wood 1 / rounds=remaining)
         // disagrees with the spec JSON; the spec JSON is the source of truth
         // (recorded human decision, 2026-11-30).
-        card(
-            "D043",
-            CardKind::MinorImprovement,
-            vec![(Good::Wood, 1), (Good::Reed, 1)],
-            vec![
+        // Full literal instead of the local `card()` helper: that helper fixes
+        // `points: 0`, while the ledger and the spec JSON both record the
+        // printed 1 point (Issue #2128).
+        CardDefinition {
+            use_limit: None,
+            id: "D043".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1), (Good::Reed, 1)],
+            points: 1,
+            effects: vec![
                 CardEffect::OnPlayPlaceOnRoundSpaces {
                     targets: crate::cards::RoundSpaceTargets::Offsets(vec![1, 2, 3, 4]),
                     action: None,
@@ -899,7 +904,8 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 },
                 CardEffect::StartRoundCollectOwnRoundSpace,
             ],
-        ),
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // D047 教会墓地 (Churchyard): minor improvement, cost 1 stone + 1 reed,
         // prereq 10 cards in front (occupations + improvements), 1 pt. Place 2
         // food on each remaining round space; gain at those round starts.
