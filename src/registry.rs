@@ -931,6 +931,11 @@ impl CardRegistryBuilder {
                     EventKind::CardPlayed
                 }
                 crate::cards::CardEffect::BeforeHarvestDiscardFieldGrainForBoars { .. } => continue,
+                // E140 荷馬車の運転手: an after-worker trigger on the owner's
+                // own building-resource accumulation space use.
+                crate::cards::CardEffect::AfterWorkerGainPerBuildingResourceTaken { .. } => {
+                    EventKind::WorkerPlaced
+                }
                 #[cfg(test)]
                 crate::cards::CardEffect::PendingProbe { .. } => continue,
             };
@@ -1163,6 +1168,14 @@ impl CardRegistryBuilder {
                             amount,
                             ..
                         } => *amount,
+                        // E140: the food amount is read from the space use at
+                        // resolution time, not fixed here; report the per
+                        // resource multiplier so the sanity check still
+                        // rejects a zero/absurd printed value.
+                        crate::cards::CardEffect::AfterWorkerGainPerBuildingResourceTaken {
+                            amount_per_resource,
+                            ..
+                        } => *amount_per_resource,
                         | crate::cards::CardEffect::AfterClayConstructionGain { amount, .. }
                         | crate::cards::CardEffect::AfterRoomBuildGain { amount, .. }
                                                                         | crate::cards::CardEffect::AfterRenovationGain { amount, .. }
