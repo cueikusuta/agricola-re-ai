@@ -354,7 +354,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // AfterClayConstructionGain they share the ClayConstruction site with.
         CardEffect::AfterRenovationGain { .. } => TriggerPhase::After,
         CardEffect::AfterRenovationBuildStable { .. } => TriggerPhase::After,
-        CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange { .. } => TriggerPhase::After,
+        CardEffect::AfterRenovationOptionalWoodForGrainAndPoint
+        | CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange { .. } => TriggerPhase::After,
         // B-band ch01 remaining effects (B054/B117/B160) — After phase of
         // their dedicated sites (`EventKind::AfterSow` / `WorkPhaseEnd`).
         CardEffect::AfterSowGainPerStable { .. }

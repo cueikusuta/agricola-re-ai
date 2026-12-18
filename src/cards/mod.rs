@@ -2287,6 +2287,8 @@ pub enum CardEffect {
     StockProtectorFencing {
         wood: u32,
     },
+    /// A037: optionally pay one wood for one grain and one bonus point.
+    AfterRenovationOptionalWoodForGrainAndPoint,
 }
 
 /// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
@@ -2906,6 +2908,9 @@ impl CardEffect {
             }
             CardEffect::AfterRenovationGain { .. } => "after_renovation_gain",
             CardEffect::AfterRenovationBuildStable { .. } => "after_renovation_build_stable",
+            CardEffect::AfterRenovationOptionalWoodForGrainAndPoint => {
+                "after_renovation_optional_wood_for_grain_and_point"
+            }
             CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange { .. } => {
                 "after_renovation_gain_food_and_points_if_round_in_range"
             }

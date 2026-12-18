@@ -348,6 +348,11 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterRenovationGain { .. } | CardEffect::AfterRenovationBuildStable { .. } => {
             renovation_qualifies(player, trigger)
         }
+        CardEffect::AfterRenovationOptionalWoodForGrainAndPoint => {
+            trigger.previous_player.as_ref().is_some_and(|old| old.played_cards.iter().any(|id| id == card_id))
+                && renovation_qualifies(player, trigger)
+                && player.supply.wood > 0
+        }
         CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
             min_round,
             max_round,

@@ -578,7 +578,8 @@ impl CardRegistryBuilder {
                                 | crate::cards::CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { .. } => {
                                     EventKind::ClayConstruction
                                 }
-                crate::cards::CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange { .. } => {
+                crate::cards::CardEffect::AfterRenovationOptionalWoodForGrainAndPoint
+                | crate::cards::CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange { .. } => {
                     EventKind::ClayConstruction
                 }
                 crate::cards::CardEffect::AfterRenovationInRounds { .. } => {

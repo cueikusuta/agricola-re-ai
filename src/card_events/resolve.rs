@@ -852,6 +852,18 @@ pub(super) fn resolve_effect(
         CardEffect::AfterClayConstructionGain { good, amount } => {
             handle_after_clay_construction_gain(ctx, player, good, *amount, trigger_data)?
         }
+        CardEffect::AfterRenovationOptionalWoodForGrainAndPoint => {
+            EffectResult::Pending(PendingDecision::new(
+                0,
+                ctx.card_owner,
+                PendingKind::Custom {
+                    source_card: card_id.into(),
+                    payload: serde_json::json!({"type":"a037_bucksaw"}),
+                },
+                String::new(),
+                serde_json::json!({"card":card_id}),
+            ))
+        }
         // D081 屋根梯子 (Roof Ladder): fixed 1-stone gain after each
         // renovation; unconditional once the condition holds.
         CardEffect::AfterRenovationGain { good, amount } => {

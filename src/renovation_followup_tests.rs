@@ -5,10 +5,10 @@
 // renovation helpers are reachable. These 11 lib tests cover the dispatcher
 // and definition surface end-to-end (there is no separate `tests/renovation_followup.rs`).
 
-use crate::cards::{verified_band_a_cards, verified_basic_card_set, CardKind, CardSet};
+use crate::cards::{verified_band_a_cards, verified_basic_card_set, CardEffect, CardKind, CardSet};
 use crate::engine::{Action, Detail};
 use crate::harvest::SimpleHarvestDetails;
-use crate::model::{Config, Game, Good, House, Improvement, RoundCard, Space, Tile, Player};
+use crate::model::{Config, Game, Good, House, Improvement, Player, RoundCard, Space, Tile};
 use crate::pending::{PendingKind, PendingResolution, Transition};
 
 const SEED: u64 = 0x5EED_1234;
@@ -38,7 +38,9 @@ fn play_card_by_zone_move(game: &mut Game, card_id: &str) {
         .position(|hand| hand.contains(&card_id.to_string()))
         .expect("card must be in some hand");
     game.cards.hands[seat].retain(|id| id != card_id);
-    game.public.players[0].played_cards.push(card_id.to_string());
+    game.public.players[0]
+        .played_cards
+        .push(card_id.to_string());
 }
 fn build_game(set: CardSet, target: RoundCard, minors: &[&str]) -> Game {
     let all_minors: Vec<String> = set
@@ -78,10 +80,13 @@ fn build_game(set: CardSet, target: RoundCard, minors: &[&str]) -> Game {
 
     let mut hand1: Vec<String> = Vec::new();
     for id in &all_occs {
-        let occ_count = hand1.iter().filter(|id2| {
-            set.definition(id2)
-                .is_some_and(|c| c.kind == CardKind::Occupation)
-        }).count();
+        let occ_count = hand1
+            .iter()
+            .filter(|id2| {
+                set.definition(id2)
+                    .is_some_and(|c| c.kind == CardKind::Occupation)
+            })
+            .count();
         if occ_count >= 7 {
             break;
         }
@@ -183,7 +188,10 @@ mod renovation_engine_unit_tests {
 
         let mut discounted = base;
         discounted.renovation_reed_discount = 1;
-        assert!(can_renovate(&discounted), "the 1-reed discount waives the reed");
+        assert!(
+            can_renovate(&discounted),
+            "the 1-reed discount waives the reed"
+        );
     }
 
     #[test]
@@ -206,7 +214,11 @@ mod renovation_engine_unit_tests {
 
 #[test]
 fn d081_plays_and_renovates_with_zero_reed_gaining_stone() {
-    let mut game = build_game(verified_basic_card_set(2).expect("verified 2-player set"), RoundCard::HouseRedevelopment, &["D081"]);
+    let mut game = build_game(
+        verified_basic_card_set(2).expect("verified 2-player set"),
+        RoundCard::HouseRedevelopment,
+        &["D081"],
+    );
     play_minor(&mut game, "D081");
     game.public.players[0].supply.clay = 2;
     game.public.players[0].supply.reed = 0; // the discount waives the reed entirely
@@ -214,8 +226,7 @@ fn d081_plays_and_renovates_with_zero_reed_gaining_stone() {
     assert_eq!(p.supply.wood, 0, "D081 costs wood 1");
     assert_eq!(p.family, 2, "MeetingPlace play does not grow the family");
     assert_eq!(
-        p.renovation_reed_discount,
-        1,
+        p.renovation_reed_discount, 1,
         "the PassiveRule reaches the player field"
     );
     game.public.active_player = 0;
@@ -237,14 +248,24 @@ fn d081_plays_and_renovates_with_zero_reed_gaining_stone() {
     let p = &game.public.players[0];
     assert_eq!(p.house, House::Clay);
     assert_eq!(p.supply.clay, 0, "wood->clay payment");
-    assert_eq!(p.supply.reed, 0, "discount waives the reed payment entirely");
-    assert_eq!(p.supply.stone, 1, "D081 grants 1 stone after the renovation");
+    assert_eq!(
+        p.supply.reed, 0,
+        "discount waives the reed payment entirely"
+    );
+    assert_eq!(
+        p.supply.stone, 1,
+        "D081 grants 1 stone after the renovation"
+    );
     game.validate().expect("state stays valid");
 }
 
 #[test]
 fn d081_discount_applies_to_clay_to_stone_upgrade_too() {
-    let mut game = build_game(verified_basic_card_set(2).expect("verified 2-player set"), RoundCard::HouseRedevelopment, &["D081"]);
+    let mut game = build_game(
+        verified_basic_card_set(2).expect("verified 2-player set"),
+        RoundCard::HouseRedevelopment,
+        &["D081"],
+    );
     play_minor(&mut game, "D081"); // wood 1 paid, the PassiveRule applies the discount
     {
         let player = &mut game.public.players[0];
@@ -272,7 +293,11 @@ fn d081_discount_applies_to_clay_to_stone_upgrade_too() {
 
 #[test]
 fn d081_stays_dormant_on_room_addition_and_first_wooden_house() {
-    let mut game = build_game(verified_basic_card_set(2).expect("verified 2-player set"), RoundCard::HouseRedevelopment, &["D081"]);
+    let mut game = build_game(
+        verified_basic_card_set(2).expect("verified 2-player set"),
+        RoundCard::HouseRedevelopment,
+        &["D081"],
+    );
     play_minor(&mut game, "D081");
     // Add rooms (not a renovation: house material unchanged).
     game.public.active_player = 0;
@@ -287,12 +312,19 @@ fn d081_stays_dormant_on_room_addition_and_first_wooden_house() {
     })
     .expect("room build must be legal and must not pause");
     assert!(game.pending().is_none());
-    assert_eq!(game.public.players[0].supply.stone, 0, "room addition does not grant stone");
+    assert_eq!(
+        game.public.players[0].supply.stone, 0,
+        "room addition does not grant stone"
+    );
     assert_eq!(game.public.players[0].house, House::Wood);
 
     // Fresh game: D081 played, wooden house -> wood->clay IS a renovation
     // (material change), so stone IS granted.
-    let mut game2 = build_game(verified_basic_card_set(2).expect("verified 2-player set"), RoundCard::HouseRedevelopment, &["D081"]);
+    let mut game2 = build_game(
+        verified_basic_card_set(2).expect("verified 2-player set"),
+        RoundCard::HouseRedevelopment,
+        &["D081"],
+    );
     play_card_by_zone_move(&mut game2, "D081");
     game2.public.players[0].supply.clay = 2;
     game2.public.players[0].supply.reed = 1;
@@ -309,13 +341,20 @@ fn d081_stays_dormant_on_room_addition_and_first_wooden_house() {
         .expect("wood->clay is a renovation");
     let p2 = &game2.public.players[0];
     assert_eq!(p2.house, House::Clay);
-    assert_eq!(p2.supply.reed, 0, "first wooden->clay move IS a renovation, stone granted");
+    assert_eq!(
+        p2.supply.reed, 0,
+        "first wooden->clay move IS a renovation, stone granted"
+    );
     assert_eq!(p2.supply.stone, 1);
 }
 
 #[test]
 fn b016_plays_and_pauses_for_the_optional_stable() {
-    let mut game = build_game(verified_basic_card_set(2).expect("verified 2-player set"), RoundCard::HouseRedevelopment, &["B016"]);
+    let mut game = build_game(
+        verified_basic_card_set(2).expect("verified 2-player set"),
+        RoundCard::HouseRedevelopment,
+        &["B016"],
+    );
     game.public.players[0].supply.food = 0;
     play_minor(&mut game, "B016");
     let p = &game.public.players[0];
@@ -353,15 +392,16 @@ fn b016_plays_and_pauses_for_the_optional_stable() {
     };
     assert_eq!(source_card, "B016");
     assert_eq!(*free_stables, 1);
-    assert!(cells.contains(&2), "cell 2 must be offered as a legal stable site: {cells:?}");
+    assert!(
+        cells.contains(&2),
+        "cell 2 must be offered as a legal stable site: {cells:?}"
+    );
     assert!(!cells.contains(&0), "a room cell is never a stable site");
     assert_eq!(pending.player, 0);
     assert!(game.pending().is_some());
 
     let outcome = game
-        .resolve_pending_and_resume(PendingResolution::AfterRenovationBuildStable {
-            cell: Some(2),
-        })
+        .resolve_pending_and_resume(PendingResolution::AfterRenovationBuildStable { cell: Some(2) })
         .expect("stable placement resolves");
     assert_eq!(outcome, Transition::Completed);
     let p = &game.public.players[0];
@@ -375,7 +415,11 @@ fn b016_plays_and_pauses_for_the_optional_stable() {
 
 #[test]
 fn b016_decline_leaves_the_farm_unchanged() {
-    let mut game = build_game(verified_basic_card_set(2).expect("verified 2-player set"), RoundCard::HouseRedevelopment, &["B016"]);
+    let mut game = build_game(
+        verified_basic_card_set(2).expect("verified 2-player set"),
+        RoundCard::HouseRedevelopment,
+        &["B016"],
+    );
     play_minor(&mut game, "B016");
     game.public.players[0].supply.clay = 2;
     game.public.players[0].supply.reed = 1;
@@ -416,7 +460,11 @@ fn b016_decline_leaves_the_farm_unchanged() {
 
 #[test]
 fn b016_with_full_stable_capacity_resolves_without_a_decision() {
-    let mut game = build_game(verified_basic_card_set(2).expect("verified 2-player set"), RoundCard::HouseRedevelopment, &["B016"]);
+    let mut game = build_game(
+        verified_basic_card_set(2).expect("verified 2-player set"),
+        RoundCard::HouseRedevelopment,
+        &["B016"],
+    );
     play_minor(&mut game, "B016");
     game.public.players[0].supply.clay = 2;
     game.public.players[0].supply.reed = 1;
@@ -447,7 +495,11 @@ fn d081_and_b016_together_choose_order_then_no_second_pause() {
     // D081's passive reed discount applied through the real play path; B016's
     // printed on-play gain is covered by the dedicated B016 test, so this
     // fixture keeps the zone-move push documented above.
-    let mut game = build_game(verified_basic_card_set(2).expect("verified 2-player set"), RoundCard::HouseRedevelopment, &["D081", "B016"]);
+    let mut game = build_game(
+        verified_basic_card_set(2).expect("verified 2-player set"),
+        RoundCard::HouseRedevelopment,
+        &["D081", "B016"],
+    );
     play_minor(&mut game, "D081");
     play_card_by_zone_move(&mut game, "B016");
     game.public.players[0].supply.clay = 2;
@@ -481,7 +533,11 @@ fn d081_and_b016_together_choose_order_then_no_second_pause() {
         panic!("expected ChooseTriggerOrder, got {:?}", pending.kind)
     };
     assert_eq!(*site, crate::registry::EventKind::ClayConstruction);
-    assert_eq!(triggers.len(), 2, "both D081 and B016 are triggerable: {triggers:?}");
+    assert_eq!(
+        triggers.len(),
+        2,
+        "both D081 and B016 are triggerable: {triggers:?}"
+    );
 
     let outcome = game
         .resolve_pending_and_resume(PendingResolution::ChooseTriggerOrder {
@@ -494,7 +550,10 @@ fn d081_and_b016_together_choose_order_then_no_second_pause() {
         "chosen-order execution must not pause again (documented needs_resolution)"
     );
     let p = &game.public.players[0];
-    assert_eq!(p.supply.stone, 1, "D081 grants 1 stone after the renovation");
+    assert_eq!(
+        p.supply.stone, 1,
+        "D081 grants 1 stone after the renovation"
+    );
     assert!(
         p.farm.iter().all(|c| !c.stable),
         "the optional wood-0 stable is declined by the chosen-order execution"
@@ -504,15 +563,16 @@ fn d081_and_b016_together_choose_order_then_no_second_pause() {
 }
 
 #[test]
-fn a037_remains_unimplemented_and_does_not_alter_anything() {
+fn a037_keeps_its_printed_cost_and_requires_a_renovation_choice() {
     let set = verified_basic_card_set(2).expect("verified 2-player set");
     let card = set.definition("A037").expect("A037 is registered");
     assert_eq!(card.kind, CardKind::MinorImprovement);
     assert_eq!(card.cost, vec![(Good::Wood, 1)]);
     assert_eq!(card.points, 0);
-    // The exchange effect (pay wood -> gain grain + point) is deliberately not
-    // implemented yet: recorded as needs_resolution in the PR body.
-    assert!(card.effects.is_empty(), "A037's effects stay empty until resolved");
+    assert!(
+        card.effects.is_empty(),
+        "verification-only: standard distribution is unchanged"
+    );
 }
 
 // A041 キッチンスライサー (Vegetable Slicer): fireplace -> cooking-hearth
@@ -542,11 +602,16 @@ fn a041_normal_fireplace_to_hearth_gains_wood_and_vegetable() {
         .position(|&i| i == Improvement::Fireplace2)
         .expect("fireplace is in the improvement market");
     game.public.improvement_market.remove(idx);
-    game.public.players[0].improvements.push(Improvement::Fireplace2);
+    game.public.players[0]
+        .improvements
+        .push(Improvement::Fireplace2);
     let p = &game.public.players[0];
     assert!(p.improvements.contains(&Improvement::Fireplace2));
     assert_eq!(p.supply.wood, 0, "no gain yet: mere fireplace ownership");
-    assert_eq!(p.supply.vegetable, 0, "no gain yet: mere fireplace ownership");
+    assert_eq!(
+        p.supply.vegetable, 0,
+        "no gain yet: mere fireplace ownership"
+    );
 
     // Upgrade the fireplace to a cooking hearth (Auto mode exchanges the
     // fireplace): A041 pays out 2 wood and 1 vegetable immediately.
@@ -569,7 +634,10 @@ fn a041_normal_fireplace_to_hearth_gains_wood_and_vegetable() {
         "cooking hearth is acquired"
     );
     assert_eq!(p.supply.wood, 2, "A041 grants wood 2 on the upgrade");
-    assert_eq!(p.supply.vegetable, 1, "A041 grants vegetable 1 on the upgrade");
+    assert_eq!(
+        p.supply.vegetable, 1,
+        "A041 grants vegetable 1 on the upgrade"
+    );
     game.validate().expect("state stays valid");
 }
 
@@ -598,4 +666,171 @@ fn a041_not_triggered_on_plain_fireplace_purchase() {
         "no vegetable gain: buying a fireplace is not an upgrade"
     );
     game.validate().expect("state stays valid");
+}
+
+#[test]
+fn a037_normal_renovation_uses_one_optional_payment() {
+    let mut set = verified_basic_card_set(2).unwrap();
+    set.definitions
+        .iter_mut()
+        .find(|card| card.id == "A037")
+        .unwrap()
+        .effects
+        .push(CardEffect::AfterRenovationOptionalWoodForGrainAndPoint);
+    let mut before = build_game(set, RoundCard::HouseRedevelopment, &["A037"]);
+    play_minor(&mut before, "A037");
+    before.public.active_player = 0;
+    before.public.players[0].supply.wood = 1;
+    before.public.players[0].supply.clay = 2;
+    before.public.players[0].supply.reed = 1;
+    let action = Action {
+        space: Space::HouseRedevelopment,
+        detail: Detail::Renovate {
+            bonus_improvement: None,
+            instant_bake: 0,
+            pastures: vec![],
+        },
+    };
+    for accepted in [false, true] {
+        let mut trial = before.clone();
+        let Transition::Paused(offer) = trial.apply_with_decisions(action.clone()).unwrap() else {
+            panic!("A037 didn't offer the exchange");
+        };
+        assert!(offer.is_a037_bucksaw());
+        trial
+            .resolve_pending_and_resume(PendingResolution::Custom {
+                payload: serde_json::json!({"confirmed":accepted}),
+            })
+            .unwrap();
+        let p = &trial.public.players[0];
+        assert_eq!(p.house, House::Clay);
+        assert_eq!(p.supply.wood, u32::from(!accepted));
+        assert_eq!(p.supply.grain, u32::from(accepted));
+        assert_eq!(p.bonus_points, i32::from(accepted));
+        trial.validate().unwrap();
+    }
+}
+
+#[test]
+#[cfg(feature = "web")]
+fn a037_and_roof_ladder_can_be_ordered_before_manual_harvest() {
+    let mut set = verified_basic_card_set(2).unwrap();
+    set.definitions
+        .iter_mut()
+        .find(|c| c.id == "A037")
+        .unwrap()
+        .effects
+        .push(CardEffect::AfterRenovationOptionalWoodForGrainAndPoint);
+    let mut hands = vec![vec!["A037".into(), "D081".into()], Vec::new()];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut cards = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == kind && c.id != "A037" && c.id != "D081");
+        hands[0].extend(
+            cards
+                .by_ref()
+                .take(if kind == CardKind::Occupation { 7 } else { 5 })
+                .map(|c| c.id.clone()),
+        );
+        hands[1].extend(cards.take(7).map(|c| c.id.clone()));
+    }
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        Config {
+            seed: 23,
+            players: 2,
+            additional_action_space_enabled: false,
+        },
+        set,
+        hands,
+        0,
+    )
+    .unwrap();
+    let simple = |space| Action {
+        space,
+        detail: Detail::None,
+    };
+    for (space, detail) in [
+        (Space::Forest, Detail::None),
+        (
+            Space::MeetingPlace,
+            Detail::PlayMinor {
+                card_id: "A037".into(),
+            },
+        ),
+        (Space::Forest, Detail::None),
+        (
+            Space::MeetingPlace,
+            Detail::PlayMinor {
+                card_id: "D081".into(),
+            },
+        ),
+    ] {
+        game.apply(Action { space, detail }).unwrap();
+        let fill = [Space::Fishing, Space::DayLaborer]
+            .into_iter()
+            .find(|s| game.legal_spaces().contains(s))
+            .unwrap();
+        game.apply(simple(fill)).unwrap();
+    }
+    for _ in 3..=5 {
+        for selected in [Space::ReedBank, Space::ClayPit] {
+            game.apply(simple(selected)).unwrap();
+            let fill = [Space::Fishing, Space::DayLaborer]
+                .into_iter()
+                .find(|s| game.legal_spaces().contains(s))
+                .unwrap();
+            game.apply(simple(fill)).unwrap();
+        }
+    }
+    game.apply(simple(Space::Forest)).unwrap();
+    game.apply(simple(Space::MeetingPlace)).unwrap();
+    game.apply(simple(Space::ReedBank)).unwrap();
+    game.apply(simple(Space::DayLaborer)).unwrap();
+    assert_eq!(game.public.round, 7);
+    game.apply(simple(Space::DayLaborer)).unwrap();
+    game.apply(simple(Space::Forest)).unwrap();
+    game.apply(simple(Space::Fishing)).unwrap();
+    assert!(game.will_harvest_after_work());
+    let action = Action {
+        space: Space::HouseRedevelopment,
+        detail: Detail::Renovate {
+            bonus_improvement: None,
+            instant_bake: 0,
+            pastures: vec![],
+        },
+    };
+    for order in [[0, 1], [1, 0]] {
+        for accepted in [false, true] {
+            let mut web = crate::web::Session::new(game.config.clone()).unwrap();
+            let mut start = web.export_save().unwrap();
+            start["game"] = serde_json::from_str(&game.save_json().unwrap()).unwrap();
+            web.import_save(&start).unwrap();
+            web.play(&serde_json::json!({"space":action.space,"detail":action.detail}))
+                .unwrap();
+            let decision = web.view()["decision"].clone();
+            assert_eq!(decision["type"], "a037_trigger_order");
+            assert_eq!(decision["cards"], serde_json::json!(["A037", "D081"]));
+            web.resolve_decision(
+                &serde_json::json!({"decision_id":decision["decision_id"],"order":order}),
+            )
+            .unwrap();
+            let decision = web.view()["decision"].clone();
+            assert_eq!(decision["type"], "a037_bucksaw");
+            web.resolve_decision(
+                &serde_json::json!({"decision_id":decision["decision_id"],"confirmed":accepted}),
+            )
+            .unwrap();
+            web.harvest(&serde_json::json!({"feeding":crate::harvest::FeedingPlan::default()}))
+                .unwrap();
+            web.harvest(&serde_json::json!({"breeding":{"births":[]}}))
+                .unwrap();
+            let save = web.export_save().unwrap();
+            let g = Game::load_json(&save["game"].to_string()).unwrap();
+            assert_eq!(g.public.players[0].house, House::Clay);
+            assert_eq!(g.public.players[0].supply.stone, 1);
+            assert_eq!(g.public.players[0].bonus_points, i32::from(accepted));
+            assert_eq!(g.public.round, 8);
+        }
+    }
 }

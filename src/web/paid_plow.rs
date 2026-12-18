@@ -84,13 +84,13 @@ impl HarvestWork {
     ) -> Result<Transition, String> {
         match self {
             Self::Ordinary(_) => Ok(step),
-            Self::CattleSequence { answers, .. } => {
+            Self::WorkerCardSequence { answers, .. } => {
                 let mut step = step;
                 for answer in answers {
                     if !matches!(step, Transition::Paused(_))
-                        || super::cattle_sequence_offer(game, 0).is_none()
+                        || super::worker_card_sequence_offer(game, 0).is_none()
                     {
-                        return Err("小麦の種のカード選択を再現できません。".into());
+                        return Err("配置に続くカード選択を再現できません。".into());
                     }
                     step = game.resolve_pending_and_resume(answer.clone())?;
                 }

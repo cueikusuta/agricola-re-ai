@@ -2376,7 +2376,7 @@ pub struct Observation {
 enum RoomEventSource<'a> {
     Live,
     Preview,
-    GrainSequenceBeforeHarvest,
+    WorkerCardSequenceBeforeHarvest,
     Replay {
         recorded: Option<&'a crate::room_renovation_events::RoomConstructionEvent>,
         expected_after: &'a str,
@@ -3905,11 +3905,14 @@ impl Game {
         self.resume_pending_with_room_event(resolution, RoomEventSource::Preview)
     }
 
-    pub(crate) fn preview_resume_grain_sequence(
+    pub(crate) fn preview_resume_worker_card_sequence(
         &mut self,
         resolution: PendingResolution,
     ) -> Result<Transition, String> {
-        self.resume_pending_with_room_event(resolution, RoomEventSource::GrainSequenceBeforeHarvest)
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::WorkerCardSequenceBeforeHarvest,
+        )
     }
 
     /// Only replay may choose the historical rules for an unannotated A149
@@ -4197,7 +4200,7 @@ impl Game {
                         player,
                         resume,
                         completion,
-                        matches!(room_source, RoomEventSource::GrainSequenceBeforeHarvest),
+                        matches!(room_source, RoomEventSource::WorkerCardSequenceBeforeHarvest),
                         pending.is_stock_protector_offer()
                             && matches!(&resolution, PendingResolution::Custom { payload } if payload["confirmed"] == true),
                     ) {
@@ -4955,8 +4958,18 @@ impl Game {
         )?;
 
         if stop_before_harvest {
-            if !will_harvest || space != Space::GrainSeeds {
-                return Err("expected the final Grain Seeds worker before harvest".into());
+            if !will_harvest
+                || !(space == Space::GrainSeeds
+                    || (matches!(space, Space::HouseRedevelopment | Space::FarmRedevelopment)
+                        && completion
+                            .previous_player
+                            .played_cards
+                            .iter()
+                            .any(|id| id == "A037")))
+            {
+                return Err(
+                    "expected the final worker with a supported choice before harvest".into(),
+                );
             }
             *self = next;
             return Ok(Transition::Completed);
@@ -5490,6 +5503,49 @@ impl Game {
                 )
             }
             (PendingKind::Custom { .. }, PendingResolution::Custom { payload }) => {
+                if pending.is_a037_bucksaw() {
+                    let confirmed = payload["confirmed"]
+                        .as_bool()
+                        .ok_or("choose exchange or decline")?;
+                    let crate::pending::Continuation::PostWork {
+                        player,
+                        completion,
+                        resume,
+                    } = &pending.continuation
+                    else {
+                        return Err("A037 requires a completed renovation".into());
+                    };
+                    let owner = self
+                        .public
+                        .players
+                        .get_mut(*player)
+                        .ok_or("invalid A037 owner")?;
+                    if *player != pending.player
+                        || resume.step != crate::pending::ChainStep::AfterClayConstruction
+                        || !matches!(
+                            (completion.previous_player.house, owner.house),
+                            (House::Wood, House::Clay) | (House::Clay, House::Stone)
+                        )
+                        || !completion
+                            .previous_player
+                            .played_cards
+                            .iter()
+                            .any(|id| id == "A037")
+                        || !owner.played_cards.iter().any(|id| id == "A037")
+                    {
+                        return Err("A037 requires the owner's completed renovation".into());
+                    }
+                    if confirmed {
+                        let mut supply = owner.supply.clone();
+                        supply.pay(Good::Wood, 1)?;
+                        supply.grain = supply.grain.checked_add(1).ok_or("grain overflow")?;
+                        let points = owner.bonus_points.checked_add(1).ok_or("point overflow")?;
+                        owner.supply = supply;
+                        owner.bonus_points = points;
+                    }
+                    return Ok(());
+                }
+
                 if pending.is_stock_protector_offer() {
                     let crate::pending::Continuation::PostWork {
                         player,

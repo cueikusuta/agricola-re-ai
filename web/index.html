@@ -937,7 +937,20 @@ if(choosingCubeCutter){
  $("actions").append(b);
 }
 if(decision){
- if(decision.type==="b094_followup"){
+ if(decision.type==="a037_bucksaw"){
+  $("notice").textContent="大枠のこぎり：木材1を払って小麦1とボーナス1点を得ますか？";
+  for(const confirmed of [true,false]){
+   const b=document.createElement("button");b.type="button";
+   b.textContent=confirmed?"交換する":"辞退する";
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed});
+   $("actions").append(b);
+  }
+  if(decision.cancellable){
+   const cancel=document.createElement("button");cancel.type="button";cancel.textContent="この手を取り消す";
+   cancel.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cancel:true});
+   $("actions").append(cancel);
+  }
+ }else if(decision.type==="b094_followup"){
   $("notice").textContent="家畜警護：残っている人物を今すぐもう1人配置しますか？";
   for(const extra of [true,false]){
    const b=document.createElement("button");b.type="button";
@@ -945,7 +958,7 @@ if(decision){
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,b094_continue:extra});
    $("actions").append(b);
   }
- }else if(decision.type==="b094_trigger_order"||decision.type==="b166_trigger_order"||decision.type==="b166_c142_choice"){
+ }else if(decision.type==="a037_trigger_order"||decision.type==="b094_trigger_order"||decision.type==="b166_trigger_order"||decision.type==="b166_c142_choice"){
   const order=decision.type.endsWith("_trigger_order");
   $("notice").textContent=order?"先に解決するカードを選んでください。":"てき屋：小麦と野菜を受け取ると、他の全員も小麦1を得ます。";
   if(order){
