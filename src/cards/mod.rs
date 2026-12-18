@@ -2327,6 +2327,14 @@ pub enum CardEffect {
     StockProtectorFencing {
         wood: u32,
     },
+    /// B163 Pastor: on play, if the owner is the ONLY player with exactly
+    /// `rooms` rooms, gain all `(good, amount)` entries. Appended at the enum
+    /// tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical.
+    OnPlayGainIfOnlyOwnerWithRooms {
+        rooms: u8,
+        gains: Vec<(Good, u32)>,
+    },
 }
 
 /// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
@@ -3197,6 +3205,9 @@ impl CardEffect {
                 "after_renovation_place_on_round_spaces_repeating"
             }
             CardEffect::HarvestFinalBonusExchange { .. } => "harvest_final_bonus_exchange",
+            CardEffect::OnPlayGainIfOnlyOwnerWithRooms { .. } => {
+                "on_play_gain_if_only_owner_with_rooms"
+            }
             CardEffect::HarvestStartGainAnimalByFencedStables => {
                 "harvest_start_gain_animal_by_fenced_stables"
             }
@@ -3489,6 +3500,8 @@ pub enum PassiveRule {
     HuntingTrophy,
     /// D088 石臼職人: substitute up to 2 building resources with 1 grain each on construction/fencing/renovation.
     Millwright,
+    /// D117: pay one food to replace up to two wood on an improvement.
+    WoodExpert,
     /// D121 左官: clay renovation costs 1 clay + 1 reed, clay room costs 3 clay + 2 reed.
     ClayPlasterer,
     /// D154 煙突掃除人: stone renovation -2 stone, +1 VP per other player in stone house.
@@ -4259,6 +4272,7 @@ impl CardSet {
                         | CardEffect::OnPlayGainPerOtherOccupationIfFirstOwn { .. }
                         | CardEffect::HarvestFieldBonusExchange { .. }
                         | CardEffect::HarvestFinalBonusExchange { .. }
+                        | CardEffect::OnPlayGainIfOnlyOwnerWithRooms { .. }
                         | CardEffect::AfterWorkerOptionalMultiExchange { .. }
                         | CardEffect::AfterWorkerOptionalPayForFoodPerPersonAndGood { .. }
                         | CardEffect::AfterOccupationPlayOptionalPayForFoodPerOccupation {
@@ -6751,6 +6765,12 @@ pub(crate) fn apply_on_play_effects_at_round(
                     {
                         crate::field_sow_occ_ops::register_space_scoped_discount(player, rule);
                     }
+                }
+                PassiveRule::WoodExpert => {
+                    crate::field_sow_occ_ops::register_flexible_cost_substitution(
+                        player,
+                        crate::field_sow_occ_ops::FlexibleCostSubstitutionRule::d117_wood_expert(),
+                    );
                 }
                 PassiveRule::Millwright => {
                     for rule in

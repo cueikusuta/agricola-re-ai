@@ -534,7 +534,13 @@ type StockProtectorOrder<'a> = (&'a [(String, usize, String)], u64);
 
 // Canonical committed order decisions can be saved and restored without
 // a separate frontend staging record.
-fn b096_offer(game: &Game) -> Option<(u64, Vec<String>)> {
+struct B096Offer {
+    id: u64,
+    cards: Vec<String>,
+    payments: std::collections::BTreeMap<String, Vec<usize>>,
+}
+
+fn b096_offer(game: &Game) -> Option<B096Offer> {
     use crate::model::{RoundSpaceAction, RoundSpaceGrantedAction, RoundSpacePayload};
     let pending = game.pending().filter(|pending| pending.player == 0)?;
     let PendingKind::RoundSpace { round, entries } = &pending.kind else {
@@ -557,29 +563,48 @@ fn b096_offer(game: &Game) -> Option<(u64, Vec<String>)> {
     {
         return None;
     }
-    let choices = game.cards.hands[0]
-        .iter()
-        .filter(|id| {
-            if !game
-                .card_set
-                .definition(id)
-                .is_some_and(|card| card.kind == crate::cards::CardKind::MinorImprovement)
-            {
-                return false;
-            }
-            let mut probe = game.clone();
-            probe
-                .resolve_pending_and_resume(PendingResolution::RoundSpace {
-                    entry: 0,
-                    detail: Some(Detail::PlayMinor {
-                        card_id: (*id).clone(),
-                    }),
+    let can_play = |detail| {
+        game.clone()
+            .resolve_pending_and_resume(PendingResolution::RoundSpace {
+                entry: 0,
+                detail: Some(detail),
+            })
+            .is_ok()
+    };
+    let mut cards = Vec::new();
+    let mut payments = std::collections::BTreeMap::new();
+    for id in &game.cards.hands[0] {
+        if !game
+            .card_set
+            .definition(id)
+            .is_some_and(|card| card.kind == crate::cards::CardKind::MinorImprovement)
+        {
+            continue;
+        }
+        if matches!(id.as_str(), "A064" | "C044") {
+            let legal: Vec<usize> = (0..2)
+                .filter(|&option| {
+                    can_play(Detail::PlayMinorChoice {
+                        card_id: id.clone(),
+                        option,
+                    })
                 })
-                .is_ok()
-        })
-        .cloned()
-        .collect();
-    Some((pending.id, choices))
+                .collect();
+            if !legal.is_empty() {
+                cards.push(id.clone());
+                payments.insert(id.clone(), legal);
+            }
+        } else if can_play(Detail::PlayMinor {
+            card_id: id.clone(),
+        }) {
+            cards.push(id.clone());
+        }
+    }
+    Some(B096Offer {
+        id: pending.id,
+        cards,
+        payments,
+    })
 }
 
 fn stock_protector_order<'a>(
@@ -811,7 +836,7 @@ fn finish_web_followups(game: &mut Game, mut transition: Transition) -> Result<(
         if matches!(pending.kind, PendingKind::FinalHarvestBonus { .. }) {
             return finish_cpu_final_bonus(game);
         }
-        if crate::round_boundary::acquirer_offer(&pending).is_some() {
+        if crate::round_boundary::keep_live_web_round_boundary(&pending) {
             return Ok(());
         }
         if pending.player == 0 && plow_sites(&pending).is_some() {
@@ -1009,6 +1034,18 @@ impl Session {
         let space: &dyn SpacePolicy = if self.mcts { &mcts } else { &evaluation };
         for _ in 0..320 {
             if let Some(pending) = self.game.pending() {
+                if let Some(entry) = crate::round_boundary::live_web_round_space_entry(pending)
+                    .filter(|_| pending.player != 0)
+                {
+                    // Only the exact registered type can be declined; do not
+                    // consume an unrelated reservation by position zero.
+                    self.game
+                        .resolve_pending_and_resume(PendingResolution::RoundSpace {
+                            entry,
+                            detail: None,
+                        })?;
+                    continue;
+                }
                 if pending.player != 0 && crate::round_boundary::acquirer_offer(pending).is_some() {
                     let choice = pending
                         .headless_default_resolution()
@@ -1141,8 +1178,9 @@ impl Session {
             })),
             _ => self.game.pending().map(|pending| match &pending.kind {
                 PendingKind::RoundSpace { .. } if b096_offer(&self.game).is_some() => {
-                    let (id, cards) = b096_offer(&self.game).unwrap();
-                    json!({"type":"b096_minor_improvement","decision_id":id,"cards":cards})
+                    let offer = b096_offer(&self.game).unwrap();
+                    json!({"type":"b096_minor_improvement","decision_id":offer.id,
+                        "cards":offer.cards,"payments":offer.payments})
                 },
                 PendingKind::ChooseTriggerOrder { .. } if stock_protector_order(&self.game, pending).is_some() => {
                     let (triggers, id) = stock_protector_order(&self.game, pending).unwrap();
@@ -1228,6 +1266,9 @@ impl Session {
                         };
                         if let Some(quote) = quote {
                             value["payment"] = json!(quote);
+                        }
+                        if let Some(wood) = self.wood_expert_hints(space) {
+                            value["wood_expert"] = wood;
                         }
                         map.insert(key, value);
                     }
@@ -1368,6 +1409,64 @@ impl Session {
             view["cube_cutter_id"] = json!(stage.id);
         }
         view
+    }
+
+    /// Wood still in the price after normal discounts. The explicit plan
+    /// is validated again by the same engine when previewed or committed.
+    fn wood_expert_hints(&self, space: Space) -> Option<Value> {
+        use crate::cards::CardKind;
+        use crate::model::CostSubstitutionScope;
+        use std::collections::BTreeMap;
+        let owner = &self.game.public.players[0];
+        let allows_minor = matches!(
+            space,
+            Space::MajorImprovement
+                | Space::MeetingPlace
+                | Space::FamilyGrowthWithRoom
+                | Space::ModestFamilyGrowth
+        );
+        let allows_major = matches!(space, Space::MajorImprovement | Space::HouseRedevelopment);
+        if !(allows_major || allows_minor)
+            || !owner.wood_expert_discount(CostSubstitutionScope::ImprovementCost)
+        {
+            return None;
+        }
+        let cap = |costs: &BTreeMap<Good, u32>| costs.get(&Good::Wood).copied().unwrap_or(0).min(2);
+        let mut minors = BTreeMap::new();
+        if allows_minor {
+            for card in self.game.cards.hands[0]
+                .iter()
+                .filter_map(|id| self.game.card_set.definition(id))
+                .filter(|card| card.kind == CardKind::MinorImprovement)
+            {
+                if let Some(costs) =
+                    crate::cards::card_costs(card, owner, 0, Some(self.game.public.round))
+                {
+                    let remaining = cap(&costs);
+                    if remaining > 0 {
+                        minors.insert(&card.id, remaining);
+                    }
+                }
+            }
+        }
+        let mut majors = BTreeMap::new();
+        if allows_major {
+            for &item in &self.game.public.improvement_market {
+                if let Ok(costs) = crate::engine::major_improvement_cost_on_space(
+                    &self.game.card_set.definitions,
+                    owner,
+                    item,
+                    false,
+                    Some(space),
+                ) {
+                    let remaining = cap(&costs);
+                    if remaining > 0 {
+                        majors.insert(item, remaining);
+                    }
+                }
+            }
+        }
+        Some(json!({"minor": minors, "major": majors}))
     }
 
     // ---- M11 draft foundation (Issue #104) --------------------------------
@@ -2162,7 +2261,7 @@ impl Session {
                     Transition::Completed => next.advance_cpu()?,
                     Transition::Paused(_)
                         if next.game.pending().is_some_and(|p| {
-                            crate::round_boundary::acquirer_offer(p).is_some()
+                            crate::round_boundary::keep_live_web_round_boundary(p)
                         }) =>
                     {
                         next.advance_cpu()?
@@ -2223,29 +2322,45 @@ impl Session {
     /// Resolve a supported card decision belonging to the human player.
     /// The engine remains the authority for legal choices and continuation.
     pub fn resolve_decision(&mut self, input: &Value) -> Result<(), String> {
-        if let Some((id, choices)) = b096_offer(&self.game) {
-            if input["decision_id"].as_u64() != Some(id) {
+        if let Some(offer) = b096_offer(&self.game) {
+            if input["decision_id"].as_u64() != Some(offer.id) {
                 return Err("現在の小進歩選択ではありません。".into());
             }
+            let payment = input.get("b096_payment");
             let detail = match input.get("b096_card") {
-                Some(Value::Null) => None,
+                Some(Value::Null) if payment.is_none() => None,
                 Some(value) => {
                     let id = value
                         .as_str()
-                        .filter(|id| choices.iter().any(|choice| choice.as_str() == *id))
+                        .filter(|id| offer.cards.iter().any(|choice| choice == *id))
                         .ok_or("選択できる小進歩を指定してください。")?;
-                    Some(Detail::PlayMinor {
-                        card_id: id.to_owned(),
-                    })
+                    let detail = if let Some(options) = offer.payments.get(id) {
+                        let option = payment
+                            .and_then(Value::as_u64)
+                            .and_then(|n| usize::try_from(n).ok())
+                            .filter(|option| options.contains(option))
+                            .ok_or("提示された小進歩の支払いを選んでください。")?;
+                        Detail::PlayMinorChoice {
+                            card_id: id.to_owned(),
+                            option,
+                        }
+                    } else {
+                        if payment.is_some() {
+                            return Err("この小進歩は追加の支払い選択がありません。".into());
+                        }
+                        Detail::PlayMinor {
+                            card_id: id.to_owned(),
+                        }
+                    };
+                    Some(detail)
                 }
                 None => return Err("小進歩か辞退を指定してください。".into()),
             };
             let mut next = self.clone();
             next.game
                 .resolve_pending_and_resume(PendingResolution::RoundSpace { entry: 0, detail })?;
-            if !next.game.has_pending() {
-                next.advance_cpu()?;
-            }
+            next.advance_cpu()?;
+            next.bind_stage_id();
             *self = next;
             return Ok(());
         }
