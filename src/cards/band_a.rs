@@ -505,6 +505,25 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A079 園芸用くわ (Garden Hoe): cost 1 wood, no prerequisites,
+        // 0 points. After each unconditional Sow action that plants a
+        // vegetable in at least one field, gain 1 clay + 1 stone
+        // (ledger card_text; spec data/bga-card-specs/A079.json:
+        // `sow_unconditional` + `vegetables_planted` min 1, once per
+        // action). Fires from the shared after-sow dispatcher
+        // (`EventKind::AfterSow`) on the rich `SowPayload`, so restricted
+        // card-granted sows and grain-only sows never qualify.
+        CardDefinition {
+            use_limit: None,
+            id: "A079".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![CardEffect::AfterSowGainIfVegetableSown {
+                gains: vec![(Good::Clay, 1), (Good::Stone, 1)],
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A135 家畜官 (Animal Reeve): on play, gain wood based on remaining
         // rounds (1->1, 3->2, 6->3, 9->4); at scoring, 1/3/5 points for
         // 2+/3+/4+ of EACH animal type (sheep, boar, cattle). Only available
@@ -735,6 +754,38 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                     },
                 ],
             }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A064 大麦製粉機 (Barley Mill): minor improvement, 1 printed point, no
+        // prerequisites. The printed cost line 「1 木,4 レンガ/2 石」
+        // (agricola.cloudfree.jp ?p=3361) follows the same comma/slash
+        // convention as the verified A055 ("1 木,1 レンガ" -> wood 1 + clay 1)
+        // and C044 ("2 木/2 レンガ,1 葦" -> 1 reed plus a choice of 2 wood or
+        // 2 clay) transcriptions: 1 wood is always paid and 4 clay OR 2 stone
+        // is chosen when playing, so the base wood sits in `cost` and the
+        // choice rides OnPlayPayAlternativeCost (the C044 shape). Each
+        // harvest's field phase grants 1 food per harvested grain field; the
+        // dispatcher runs before crops are removed and each growing grain
+        // field yields exactly one grain this field phase, so the shared
+        // GrainFieldsGrowing count equals the fields harvested this phase
+        // (the A112 equivalence; data/bga-card-specs/A064.json
+        // `harvested_grain_field`).
+        CardDefinition {
+            use_limit: None,
+            id: "A064".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 1,
+            effects: vec![
+                CardEffect::OnPlayPayAlternativeCost {
+                    options: vec![vec![(Good::Clay, 4)], vec![(Good::Stone, 2)]],
+                },
+                CardEffect::HarvestFieldGain {
+                    rule: HarvestFieldRule::GrainFieldsGrowing,
+                    good: Good::Food,
+                    amount: 1,
+                },
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // A134 満載畜産家 (Full Farmer): on play gain 1 wood and 1 clay; at the
@@ -976,6 +1027,50 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                     (None, vec![(Good::Stone, 1)]),
                 ],
             }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A164 柴刈り (Wood Worker): no cost, 0 points. Each time the owner
+        // uses one of the wood accumulation spaces Forest / Copse / Grove,
+        // they may exchange 1 of the taken wood for 1 sheep; the exchanged
+        // wood stays on that accumulation space (BGA wiki A164 p=3261, the
+        // English list and the Unofficial Compendium v4.1 A164 entry; spec
+        // `return_to: accumulation_space`, data/bga-card-specs/A164.json).
+        // The 2016 Consul Dirigens eligibility rule makes A164 a 4-player
+        // card, so the effects are guarded by `MinimumPlayers(4)`, the same
+        // pattern A161 uses. One row per space fixes the trigger set, the
+        // same shape B017 森林鋤 uses for the same three spaces.
+        CardDefinition {
+            use_limit: None,
+            id: "A164".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::AfterWorkerSpendAnimalExchange {
+                    space: Space::Forest,
+                    give: Good::Wood,
+                    give_amount: 1,
+                    animal: Animal::Sheep,
+                    animal_amount: 1,
+                },
+                CardEffect::AfterWorkerSpendAnimalExchange {
+                    space: Space::Copse,
+                    give: Good::Wood,
+                    give_amount: 1,
+                    animal: Animal::Sheep,
+                    animal_amount: 1,
+                },
+                CardEffect::AfterWorkerSpendAnimalExchange {
+                    space: Space::Grove,
+                    give: Good::Wood,
+                    give_amount: 1,
+                    animal: Animal::Sheep,
+                    animal_amount: 1,
+                },
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // A019 手押し鋤 (Handplow): minor improvement costing 1 wood, 0 points,
@@ -2255,6 +2350,99 @@ mod verified_band_a_tests {
         dispatch_sow_action(&set, &mut p, Space::Forest, None);
         after_worker(&set, &mut p, Space::DayLaborer).unwrap();
         assert_eq!(p.supply.grain, 0);
+    }
+
+    /// A079 園芸用くわ (Garden Hoe): dispatch one Sow through the shared
+    /// after-sow dispatcher with a rich payload and return the owner.
+    fn a079_after_sow(unconditional: bool, plantings: &[(usize, crate::model::Crop)]) -> Player {
+        let set = CardSet {
+            definitions: verified_band_a_cards(),
+        };
+        let mut players = vec![Player::new(0, 0), Player::new(1, 0)];
+        players[0].played_cards.push("A079".into());
+        let plants: Vec<crate::engine::Plant> = plantings
+            .iter()
+            .map(|&(cell, crop)| crate::engine::Plant {
+                cell,
+                crop,
+                extra: false,
+            })
+            .collect();
+        let payload = crate::sow_hooks::SowPayload::from_plantings(
+            &players[0],
+            Some(Space::GrainUtilization),
+            unconditional,
+            &plants,
+            &[],
+        );
+        let mut cards = crate::cards::CardState::default();
+        let mut accumulations = std::collections::BTreeMap::new();
+        let mut market = vec![];
+        let mut well = std::collections::BTreeMap::new();
+        let mut budget = 64u32;
+        let mut uses = std::collections::BTreeMap::new();
+        let mut uses_game = std::collections::BTreeMap::new();
+        let limits = std::collections::BTreeMap::new();
+        let mut pending = None;
+        crate::card_events::dispatch_after_sow_with_payload(
+            &set,
+            0,
+            Some(&payload),
+            &mut cards,
+            &mut players,
+            &mut accumulations,
+            &mut market,
+            &mut well,
+            5,
+            &std::collections::BTreeSet::new(),
+            &mut budget,
+            &mut uses,
+            &mut uses_game,
+            &limits,
+            &mut pending,
+        )
+        .unwrap();
+        assert!(pending.is_none(), "unconditional gains never pause");
+        players.into_iter().next().unwrap()
+    }
+
+    /// A079-normal: an unconditional Sow planting a vegetable in at least
+    /// one field grants 1 clay + 1 stone, once per Sow action even when
+    /// two vegetable fields are sown (spec `A079-normal`/`A079-boundary`).
+    #[test]
+    fn a079_gains_clay_and_stone_per_unconditional_vegetable_sow() {
+        let p = a079_after_sow(
+            true,
+            &[
+                (1, crate::model::Crop::Vegetable),
+                (2, crate::model::Crop::Vegetable),
+                (3, crate::model::Crop::Grain),
+            ],
+        );
+        assert_eq!(p.supply.clay, 1, "once per action, not per vegetable field");
+        assert_eq!(p.supply.stone, 1);
+        let card = CardSet {
+            definitions: verified_band_a_cards(),
+        }
+        .definition("A079")
+        .unwrap()
+        .clone();
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![(Good::Wood, 1)]);
+        assert_eq!(card.points, 0);
+    }
+
+    /// A079-not-triggered: grain-only unconditional sows, restricted
+    /// (card-granted) vegetable sows, and other players' sows grant
+    /// nothing (spec `A079-not-triggered`).
+    #[test]
+    fn a079_not_triggered_by_grain_only_or_restricted_sow() {
+        let grain_only = a079_after_sow(true, &[(1, crate::model::Crop::Grain)]);
+        assert_eq!(grain_only.supply.clay, 0);
+        assert_eq!(grain_only.supply.stone, 0);
+        let restricted = a079_after_sow(false, &[(1, crate::model::Crop::Vegetable)]);
+        assert_eq!(restricted.supply.clay, 0);
+        assert_eq!(restricted.supply.stone, 0);
     }
 
     #[test]
@@ -3664,6 +3852,461 @@ mod verified_band_a_tests {
             game.public.players[0].supply.get(Good::Food),
             food_after_fishing + 2
         );
+    }
+
+    #[test]
+    fn a164_definition_matches_spec_and_is_four_player_only() {
+        let a164 = verified_band_a_cards()
+            .into_iter()
+            .find(|c| c.id == "A164")
+            .expect("A164 must be registered in band A");
+        assert_eq!(a164.kind, CardKind::Occupation);
+        assert!(a164.cost.is_empty());
+        assert_eq!(a164.points, 0);
+        assert_eq!(a164.post_play, PostPlayDestination::PlayedArea);
+        assert!(a164.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(4)
+            }
+        )));
+        // One row per wood accumulation space; every row exchanges 1 wood
+        // for 1 sheep and returns the paid wood to the used space.
+        let rows: Vec<Space> = a164
+            .effects
+            .iter()
+            .filter_map(|e| match e {
+                CardEffect::AfterWorkerSpendAnimalExchange {
+                    space,
+                    give,
+                    give_amount,
+                    animal,
+                    animal_amount,
+                } => {
+                    assert_eq!(*give, Good::Wood);
+                    assert_eq!(*give_amount, 1);
+                    assert_eq!(*animal, Animal::Sheep);
+                    assert_eq!(*animal_amount, 1);
+                    Some(*space)
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            rows,
+            vec![Space::Forest, Space::Copse, Space::Grove],
+            "spec conditions worker_space_used [forest, copse, grove]"
+        );
+        // The 2016 Consul Dirigens eligibility rule makes A164 a 4-player
+        // card, so the 2/3-player projections drop it.
+        assert!(crate::cards::card_set_for_game(2, true)
+            .definition("A164")
+            .is_none());
+        assert!(crate::cards::card_set_for_game(3, true)
+            .definition("A164")
+            .is_none());
+        assert!(crate::cards::card_set_for_game(4, true)
+            .definition("A164")
+            .is_some());
+    }
+
+    #[test]
+    fn a164_exchanged_wood_stays_on_the_space_and_yields_one_sheep() {
+        use crate::engine::{Action, Detail};
+        use crate::pending::PendingResolution;
+
+        let mut game = four_player_band_a_game("A164");
+        game.public.players[0].supply.set(Good::Wood, 1);
+        let wood_before = game.public.players[0].supply.get(Good::Wood);
+        let sheep_before = game.public.players[0].animal_count(Animal::Sheep);
+
+        let transition = game
+            .apply_with_plans(
+                Action {
+                    space: Space::Forest,
+                    detail: Detail::None,
+                },
+                None,
+                None,
+                &crate::harvest::SimpleHarvestDetails,
+            )
+            .expect("Forest use with an affordable A164 owner must pause");
+        assert!(
+            matches!(transition, crate::pending::Transition::Paused(_)),
+            "expected the A164 decision, got: {transition:?}"
+        );
+        let decision = game.pending.clone().expect("the pause is recorded");
+        match &decision.kind {
+            crate::pending::PendingKind::Custom {
+                source_card,
+                payload,
+            } => {
+                assert_eq!(source_card, "A164");
+                assert_eq!(
+                    payload.get("type").and_then(|v| v.as_str()),
+                    Some("after_worker_optional_animal_exchange")
+                );
+                assert_eq!(
+                    payload.get("space_return_amount").and_then(|v| v.as_u64()),
+                    Some(1),
+                    "the exchanged wood stays on the accumulation space"
+                );
+            }
+            other => panic!("unexpected pending kind: {other:?}"),
+        }
+        // The core action already took the Forest pile, so the owner holds
+        // the taken wood plus the setup wood.
+        let wood_at_pause = game.public.players[0].supply.get(Good::Wood);
+        assert!(wood_at_pause > wood_before, "Forest paid out its pile");
+        let forest_acc_at_pause = game
+            .public
+            .accumulations
+            .get(&Space::Forest)
+            .copied()
+            .unwrap_or(0);
+
+        game.resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({ "confirmed": true }),
+        })
+        .expect("confirming the exchange succeeds");
+        assert_eq!(
+            game.public.players[0].supply.get(Good::Wood),
+            wood_at_pause - 1,
+            "one wood is paid"
+        );
+        assert_eq!(
+            game.public.players[0].animal_count(Animal::Sheep),
+            sheep_before + 1,
+            "one sheep is gained (the derived plan places it, pet slot when no enclosure exists)"
+        );
+        assert_eq!(
+            game.public.accumulations.get(&Space::Forest).copied(),
+            Some(forest_acc_at_pause + 1),
+            "the exchanged wood stays on the accumulation space"
+        );
+    }
+
+    #[test]
+    fn a164_decline_pays_nothing_and_a_non_owner_use_does_not_pause() {
+        use crate::engine::{Action, Detail};
+        use crate::pending::{PendingResolution, Transition};
+
+        // Declined: nothing is paid, gained or returned.
+        let mut game = four_player_band_a_game("A164");
+        game.public.players[0].supply.set(Good::Wood, 1);
+        let transition = game
+            .apply_with_plans(
+                Action {
+                    space: Space::Forest,
+                    detail: Detail::None,
+                },
+                None,
+                None,
+                &crate::harvest::SimpleHarvestDetails,
+            )
+            .expect("affordable owner pauses");
+        assert!(matches!(transition, Transition::Paused(_)));
+        let wood_at_pause = game.public.players[0].supply.get(Good::Wood);
+        let sheep_at_pause = game.public.players[0].animal_count(Animal::Sheep);
+        let forest_acc_at_pause = game
+            .public
+            .accumulations
+            .get(&Space::Forest)
+            .copied()
+            .unwrap_or(0);
+        game.resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({ "confirmed": false }),
+        })
+        .expect("declining succeeds");
+        assert_eq!(game.public.players[0].supply.get(Good::Wood), wood_at_pause);
+        assert_eq!(
+            game.public.players[0].animal_count(Animal::Sheep),
+            sheep_at_pause
+        );
+        assert_eq!(
+            game.public
+                .accumulations
+                .get(&Space::Forest)
+                .copied()
+                .unwrap_or(0),
+            forest_acc_at_pause,
+            "a decline returns no wood to the space"
+        );
+
+        // Another player using a wood accumulation space never offers the
+        // owner's exchange; the owner's own Grove use does (second row).
+        let mut game = four_player_band_a_game("A164");
+        game.public.players[0].supply.set(Good::Wood, 1);
+        game.public.players[1].supply.set(Good::Wood, 1);
+        game.apply(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .expect("seat 0 first worker takes no wood space");
+        assert!(
+            game.pending.is_none(),
+            "a non-wood space must not offer the exchange"
+        );
+        let seat1_wood_before = game.public.players[1].supply.get(Good::Wood);
+        game.apply(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .expect("seat 1 uses Forest");
+        assert!(
+            game.pending.is_none(),
+            "another player's wood use must not offer the owner's exchange"
+        );
+        assert_eq!(
+            game.public.players[1].supply.get(Good::Wood),
+            seat1_wood_before + 3,
+            "seat 1 simply takes the Forest pile"
+        );
+        // Turn rotation: seats 2 and 3 place their first workers before seat
+        // 0's second worker is up again. (One placement advances the active
+        // seat by one, so exactly two filler placements leave the turn with
+        // seat 0's second worker.)
+        game.apply(Action {
+            space: Space::ClayPit,
+            detail: Detail::None,
+        })
+        .expect("seat 2 filler");
+        game.apply(Action {
+            space: Space::Fishing,
+            detail: Detail::None,
+        })
+        .expect("seat 3 filler");
+        let transition = game
+            .apply_with_plans(
+                Action {
+                    space: Space::Grove,
+                    detail: Detail::None,
+                },
+                None,
+                None,
+                &crate::harvest::SimpleHarvestDetails,
+            )
+            .expect("the owner's own Grove use pauses on the second row");
+        assert!(matches!(transition, Transition::Paused(_)));
+        let decision = game.pending.clone().expect("the pause is recorded");
+        match &decision.kind {
+            crate::pending::PendingKind::Custom {
+                source_card,
+                payload,
+            } => {
+                assert_eq!(source_card, "A164");
+                assert_eq!(
+                    payload.get("space").map(|v| v.to_string()),
+                    Some("\"grove\"".to_string()),
+                    "the Grove row fired"
+                );
+            }
+            other => panic!("unexpected pending kind: {other:?}"),
+        }
+        game.resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({ "confirmed": true }),
+        })
+        .expect("confirming the Grove exchange succeeds");
+        assert_eq!(
+            game.public.accumulations.get(&Space::Grove).copied(),
+            Some(1),
+            "the exchanged wood stays on the Grove pile"
+        );
+    }
+
+    /// A064 大麦製粉機 (Barley Mill) spec parity (data/bga-card-specs/A064.json):
+    /// minor improvement, cost 1 wood, 1 printed point, no prerequisites; the
+    /// printed alternative 4 clay / 2 stone is paid on top of the base wood,
+    /// and the single harvest effect grants 1 food per harvested grain field.
+    #[test]
+    fn a064_cost_points_and_effect_params_match_the_spec() {
+        let set = CardSet {
+            definitions: verified_band_a_cards(),
+        };
+        let card = set.definition("A064").expect("A064 in the band A pool");
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![(Good::Wood, 1)]);
+        assert_eq!(card.points, 1);
+        assert_eq!(
+            card.post_play,
+            crate::cards::PostPlayDestination::PlayedArea
+        );
+        assert!(
+            !card
+                .effects
+                .iter()
+                .any(|e| matches!(e, CardEffect::Prerequisite { .. })),
+            "A064 prints no prerequisites"
+        );
+        assert_eq!(
+            card.effects,
+            vec![
+                CardEffect::OnPlayPayAlternativeCost {
+                    options: vec![vec![(Good::Clay, 4)], vec![(Good::Stone, 2)]],
+                },
+                CardEffect::HarvestFieldGain {
+                    rule: HarvestFieldRule::GrainFieldsGrowing,
+                    good: Good::Food,
+                    amount: 1,
+                },
+            ]
+        );
+
+        // Affordability gates: the base wood is always required, plus at least
+        // one whole alternative (4 clay or 2 stone).
+        let mut p = Player::new(0, 0);
+        assert!(!can_play(&set, card, &p, 1, 0), "no wood at all");
+        p.supply.wood = 1;
+        assert!(
+            !can_play(&set, card, &p, 1, 0),
+            "wood alone pays neither alternative"
+        );
+        p.supply.stone = 2;
+        assert!(can_play(&set, card, &p, 1, 0));
+        p.supply.stone = 0;
+        p.supply.clay = 4;
+        assert!(can_play(&set, card, &p, 1, 0));
+        p.supply.clay = 3;
+        assert!(!can_play(&set, card, &p, 1, 0), "3 clay is not 4 clay");
+    }
+
+    /// The engine's explicit alternative-cost choice: option 0 (4 clay)
+    /// validates and option 1 (2 stone) is rejected without the stone; the
+    /// chosen option is paid without ever touching the base wood.
+    #[test]
+    fn a064_alternative_cost_choice_validates_and_pays_one_option() {
+        let set = CardSet {
+            definitions: verified_band_a_cards(),
+        };
+        let card = set.definition("A064").expect("A064 in the band A pool");
+        let mut p = Player::new(0, 0);
+        p.supply.wood = 1;
+        p.supply.clay = 4;
+        validate_minor_choice(card, &p, 0).expect("4 clay covers option 0");
+        assert!(
+            validate_minor_choice(card, &p, 1).is_err(),
+            "2 stone is not available for option 1"
+        );
+        p.supply.stone = 2;
+        validate_minor_choice(card, &p, 1).expect("2 stone covers option 1");
+        apply_minor_choice(&set.definitions, card, &mut p, 1).expect("pay the stone option");
+        assert_eq!(p.supply.stone, 0);
+        assert_eq!(p.supply.wood, 1, "the choice never touches the base wood");
+        assert_eq!(p.supply.clay, 4);
+    }
+
+    /// A064 dispatcher contract (A064-normal / A064-zero in
+    /// data/bga-card-tests/A064.json): two growing grain fields are both
+    /// harvested this field phase -> exactly 2 food; no growing grain field ->
+    /// nothing. Vegetable fields and grain in the supply never count, and the
+    /// dispatcher grants only the card bonus (the fields' own yield happens in
+    /// harvest_fields afterwards), so the card fires again every harvest.
+    #[test]
+    fn a064_food_per_harvested_grain_field_via_dispatcher() {
+        use crate::card_events::dispatch_harvest_field;
+        use std::collections::BTreeMap;
+
+        let set = CardSet {
+            definitions: verified_band_a_cards(),
+        };
+        let mut cards = CardState::default();
+        let mut players = vec![Player::new(0, 0)];
+        players[0].played_cards.push("A064".into());
+        let used_spaces = std::collections::BTreeSet::new();
+        let mut event_budget = 100;
+        let mut card_uses = BTreeMap::new();
+        let card_use_limits = BTreeMap::new();
+        let mut pending = None;
+
+        // A064-normal: remaining 2 and remaining 1 are both harvested fields.
+        players[0].farm[2].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 2,
+        };
+        players[0].farm[3].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 1,
+        };
+        players[0].farm[4].tile = Tile::Field {
+            crop: Some(Crop::Vegetable),
+            remaining: 2,
+        };
+        players[0].supply.grain = 3;
+        dispatch_harvest_field(
+            &set,
+            0,
+            &mut cards,
+            &mut players,
+            &mut vec![],
+            &mut BTreeMap::new(),
+            4,
+            &used_spaces,
+            &BTreeMap::new(),
+            &mut event_budget,
+            &mut card_uses,
+            &card_use_limits,
+            &mut pending,
+        )
+        .unwrap();
+        assert_eq!(
+            players[0].supply.food, 2,
+            "two harvested grain fields -> exactly 2 food"
+        );
+        assert_eq!(
+            players[0].supply.grain, 3,
+            "the fields' own yield is not part of the dispatcher"
+        );
+
+        // A064-zero: no growing grain field -> nothing (every_harvest).
+        players[0].farm[2].tile = Tile::Empty;
+        players[0].farm[3].tile = Tile::Empty;
+        dispatch_harvest_field(
+            &set,
+            0,
+            &mut cards,
+            &mut players,
+            &mut vec![],
+            &mut BTreeMap::new(),
+            4,
+            &used_spaces,
+            &BTreeMap::new(),
+            &mut event_budget,
+            &mut card_uses,
+            &card_use_limits,
+            &mut pending,
+        )
+        .unwrap();
+        assert_eq!(
+            players[0].supply.food, 2,
+            "a growing vegetable field pays nothing"
+        );
+    }
+
+    /// The legacy `harvest_field_rewards` differential path keeps the same
+    /// per-field equivalence for A064.
+    #[test]
+    fn a064_legacy_harvest_field_rewards_match_the_dispatcher() {
+        let set = CardSet {
+            definitions: verified_band_a_cards(),
+        };
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("A064".into());
+        p.farm[2].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 3,
+        };
+        harvest_field_rewards(&set, &mut p).unwrap();
+        assert_eq!(p.supply.food, 1, "one harvested grain field -> 1 food");
+        p.farm[3].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 1,
+        };
+        harvest_field_rewards(&set, &mut p).unwrap();
+        assert_eq!(p.supply.food, 3, "a second field adds exactly 1 food");
+        p.farm[2].tile = Tile::Empty;
+        p.farm[3].tile = Tile::Empty;
+        harvest_field_rewards(&set, &mut p).unwrap();
+        assert_eq!(p.supply.food, 3, "no growing grain field -> nothing");
     }
 }
 

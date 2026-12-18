@@ -1062,6 +1062,30 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             }],
             post_play: super::PostPlayDestination::PlayedArea,
         },
+        // D083 残飯 (Pigswill): minor improvement, 0 points. Cost is the OR
+        // cost itself — BGA wiki (agricola.cloudfree.jp cardlist_587, the
+        // ?p=2838 redirect) 基本情報 lists コスト「2 飯/1 小麦」 and 条件「ー」,
+        // so there is no separate base resource cost; the ledger's base-cost
+        // column stays `unknown` for the same reason (same shape as A004
+        // 幅木). Each use of 柵の建設 (Fencing) grants 1 additional boar via
+        // the shared after-worker animal-placement decision (identical shape
+        // to C147 牛の飼育士; the gained boar is placed through the standard
+        // AnimalPlan vocabulary: pastures, empty stables, pet slot, discard).
+        card(
+            "D083",
+            CardKind::MinorImprovement,
+            vec![],
+            vec![
+                CardEffect::OnPlayPayAlternativeCost {
+                    options: vec![vec![(Good::Food, 2)], vec![(Good::Grain, 1)]],
+                },
+                CardEffect::AfterWorkerGainAnimal {
+                    space: Space::Fencing,
+                    animal: Animal::Boar,
+                    amount: 1,
+                },
+            ],
+        ),
         // D088 石臼職人 (Millwright): on play +1 grain; substitute up to 2 building resources with 1 grain each.
         card(
             "D088",
@@ -4424,6 +4448,309 @@ mod verified_band_d_tests {
         assert_eq!(game.public.players[0].supply.wood, 0);
         assert_eq!(game.public.players[0].supply.vegetable, 0);
         assert_eq!(game.public.players[0].supply.food, food_before + 1);
+    }
+
+    // --- D083 残飯 (Pigswill) --------------------------------------------
+
+    /// Printed definition: minor improvement with no base cost — the OR cost
+    /// (2 food / 1 grain) rides on `OnPlayPayAlternativeCost` — 0 points, the
+    /// Fencing after-worker boar grant, played-area destination.
+    #[test]
+    fn d083_definition_alternative_cost_and_fencing_boar() {
+        let set = set();
+        let card = set.definition("D083").expect("D083 defined");
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        assert_eq!(
+            card.effects,
+            vec![
+                CardEffect::OnPlayPayAlternativeCost {
+                    options: vec![vec![(Good::Food, 2)], vec![(Good::Grain, 1)]],
+                },
+                CardEffect::AfterWorkerGainAnimal {
+                    space: Space::Fencing,
+                    animal: Animal::Boar,
+                    amount: 1,
+                },
+            ]
+        );
+        assert_eq!(
+            card.post_play,
+            crate::cards::PostPlayDestination::PlayedArea
+        );
+    }
+
+    /// The production after-worker dispatcher: the owner's Fencing use must
+    /// pause on the shared animal-placement decision (boar, 1) while every
+    /// other space and every other actor's use stays silent. The boar is not
+    /// a supply good, so the owner state itself is unchanged until the
+    /// placement decision is resolved.
+    #[test]
+    fn d083_owner_fencing_use_offers_boar_placement() {
+        use crate::card_events::dispatch_after_worker;
+        use crate::cards::CardState;
+        use crate::pending::{PendingDecision, PendingKind};
+        use std::collections::{BTreeMap, BTreeSet};
+
+        fn dispatch(
+            set: &CardSet,
+            owner: &Player,
+            actor: usize,
+            space: Space,
+        ) -> (Player, Option<PendingDecision>) {
+            let mut cards = CardState::default();
+            let mut players = vec![owner.clone(), Player::new(1, 0)];
+            let mut market: Vec<crate::model::Improvement> = vec![];
+            let mut delayed_well = BTreeMap::new();
+            let mut event_budget = 64u32;
+            let mut card_uses = BTreeMap::new();
+            let mut card_uses_game = BTreeMap::new();
+            let card_use_limits = BTreeMap::new();
+            let mut pending: Option<PendingDecision> = None;
+            let used_spaces = BTreeSet::new();
+            let mut accumulations = BTreeMap::new();
+            let animal_accumulations = BTreeMap::new();
+            dispatch_after_worker(
+                set,
+                actor,
+                space,
+                None,
+                &mut cards,
+                &mut players,
+                &mut market,
+                &mut delayed_well,
+                1,
+                0,
+                &used_spaces,
+                &mut accumulations,
+                &animal_accumulations,
+                &mut event_budget,
+                &mut card_uses,
+                &mut card_uses_game,
+                &card_use_limits,
+                &mut pending,
+                false,
+                &mut BTreeMap::new(),
+            )
+            .expect("dispatch must succeed");
+            (players[0].clone(), pending)
+        }
+
+        let set = set();
+        let mut owner = Player::new(0, 0);
+        owner.played_cards.push("D083".into());
+
+        let (owner_after, pending) = dispatch(&set, &owner, 0, Space::Fencing);
+        assert!(matches!(
+            &pending
+                .expect("the owner's Fencing use must pause for placement")
+                .kind,
+            PendingKind::ChooseAnimalPlacement {
+                animal: Animal::Boar,
+                amount: 1,
+                ..
+            }
+        ));
+        assert_eq!(
+            owner_after.supply, owner.supply,
+            "the gained boar is not a supply good"
+        );
+
+        let (_, other_space_pending) = dispatch(&set, &owner, 0, Space::Forest);
+        assert!(
+            other_space_pending.is_none(),
+            "only the Fencing space triggers D083"
+        );
+        let (_, other_actor_pending) = dispatch(&set, &owner, 1, Space::Fencing);
+        assert!(
+            other_actor_pending.is_none(),
+            "another player's Fencing use must not trigger the owner's D083"
+        );
+    }
+
+    /// Two-player engine game with one `D083` in seat 0's minor slot (same
+    /// recipe as `d055_engine_game`).
+    fn d083_engine_game() -> Game {
+        let mut card_set = verified_basic_card_set(2).expect("verified basic card set");
+        card_set.definitions.push(
+            verified_band_d_cards()
+                .into_iter()
+                .find(|c| c.id == "D083")
+                .expect("D083 in band D"),
+        );
+        let card_set = card_set
+            .projected_for_players(2)
+            .expect("projected 2p card set");
+
+        let occs: Vec<String> = card_set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation)
+            .map(|c| c.id.clone())
+            .take(14)
+            .collect();
+        let minors: Vec<String> = card_set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::MinorImprovement && c.id != "D083")
+            .map(|c| c.id.clone())
+            .take(13)
+            .collect();
+        assert_eq!(occs.len(), 14);
+        assert_eq!(minors.len(), 13);
+
+        let mut hand0 = Vec::with_capacity(14);
+        hand0.extend(occs[0..7].iter().cloned());
+        hand0.push("D083".to_owned());
+        hand0.extend(minors[0..6].iter().cloned());
+
+        let hand1: Vec<String> = occs[7..14]
+            .iter()
+            .chain(minors[6..13].iter())
+            .cloned()
+            .collect();
+
+        Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 7,
+                additional_action_space_enabled: false,
+            },
+            card_set,
+            vec![hand0, hand1],
+            0,
+        )
+        .expect("explicit 7+7 hands")
+    }
+
+    /// Play path: the plain `PlayMinor` detail is rejected because the OR
+    /// cost demands a choice; each chosen option pays exactly its own goods,
+    /// and D083 stays in the played area (ongoing card, not a pass-left
+    /// one-shot).
+    #[test]
+    fn d083_play_pays_chosen_alternative_cost_and_stays_in_played_area() {
+        let mut game = d083_engine_game();
+        game.public.players[0].supply.set(Good::Food, 3);
+        game.public.players[0].supply.set(Good::Grain, 1);
+
+        let rejected = game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "D083".into(),
+            },
+        });
+        assert!(
+            rejected.is_err(),
+            "the OR cost requires the PlayMinorChoice detail"
+        );
+
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinorChoice {
+                card_id: "D083".into(),
+                option: 0,
+            },
+        })
+        .expect("play D083 with 2 food");
+        assert_eq!(game.public.players[0].supply.food, 1, "2 food paid");
+        assert_eq!(game.public.players[0].supply.grain, 1, "grain untouched");
+        assert!(game.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == "D083"));
+        assert!(
+            !game.cards.hands[1].iter().any(|id| id == "D083"),
+            "D083 is an ongoing card and must not pass left"
+        );
+
+        // Return the card to the hand and replay it with the grain option.
+        game.cards.hands[0].push("D083".to_owned());
+        game.public.players[0]
+            .played_cards
+            .retain(|id| id != "D083");
+        game.public.used.remove(&Space::MeetingPlace);
+        game.public.workers_placed[0] = 0;
+        game.public.active_player = 0;
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinorChoice {
+                card_id: "D083".into(),
+                option: 1,
+            },
+        })
+        .expect("play D083 with 1 grain");
+        assert_eq!(game.public.players[0].supply.grain, 0, "1 grain paid");
+        assert_eq!(game.public.players[0].supply.food, 1, "food untouched");
+    }
+
+    /// Full chain on the real work path: play D083, use 柵の建設 (Fencing) to
+    /// build a pasture — the use pauses on the boar-placement decision and
+    /// the owner's plan places the gained boar in that new pasture.
+    #[test]
+    fn d083_fencing_use_pauses_and_places_gained_boar_in_new_pasture() {
+        use crate::engine::AnimalPlan;
+        use crate::model::RoundCard;
+        use crate::pending::{PendingKind, PendingResolution, Transition};
+
+        let mut game = d083_engine_game();
+        game.public.players[0].supply.set(Good::Food, 3);
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinorChoice {
+                card_id: "D083".into(),
+                option: 0,
+            },
+        })
+        .expect("play D083 with 2 food");
+
+        // Re-use the round for the Fencing placement; reveal Fencing in case
+        // the shuffled stage-1 deck has not revealed it in round 1 yet.
+        if !game.public.revealed.contains(&RoundCard::Fencing) {
+            game.public.revealed.push(RoundCard::Fencing);
+        }
+        game.public.workers_placed[0] = 0;
+        game.public.active_player = 0;
+        game.public.players[0].supply.set(Good::Wood, 8);
+
+        let Transition::Paused(pending) = game
+            .apply_with_decisions(Action {
+                space: Space::Fencing,
+                detail: Detail::Fence {
+                    pastures: vec![vec![6]],
+                },
+            })
+            .expect("Fencing placement")
+        else {
+            panic!("D083 must pause for the boar placement decision");
+        };
+        assert!(matches!(
+            &pending.kind,
+            PendingKind::ChooseAnimalPlacement {
+                animal: Animal::Boar,
+                amount: 1,
+                ..
+            }
+        ));
+
+        game.resolve_pending_and_resume(PendingResolution::ChooseAnimalPlacement {
+            plan: AnimalPlan {
+                animal: Animal::Boar,
+                to_pastures: vec![(0, 1)],
+                to_stables: vec![],
+                pet: false,
+                cook: 0,
+                discard: 0,
+                to_cards: vec![],
+            },
+        })
+        .expect("place the gained boar");
+        assert_eq!(game.public.players[0].pastures.len(), 1);
+        assert_eq!(
+            game.public.players[0].pastures[0].animal,
+            Some(Animal::Boar)
+        );
+        assert_eq!(game.public.players[0].pastures[0].quantity, 1);
     }
 
     // ---------------- D162 レンガ焼き (Clay Firer) ----------------
