@@ -127,6 +127,9 @@ pub fn apply_on_play_effects_legacy(
             CardEffect::Passive { rule } => match rule {
                 crate::cards::PassiveRule::PastureCapacity(n) => player.pasture_capacity_bonus += n,
                 crate::cards::PassiveRule::FutureBuildingSite => player.future_building_site = true,
+                crate::cards::PassiveRule::FrameBuilderRoomAndRenovationSubstitution => {
+                    player.frame_builder_substitution = true
+                }
                 crate::cards::PassiveRule::PalisadePerimeterFences => {
                     player.palisade_perimeter_fences = true
                 }
