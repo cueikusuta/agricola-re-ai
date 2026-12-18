@@ -145,6 +145,20 @@ impl RegisteredCard {
                     | StartRoundPlayCardIfStoneHouse { .. }
                     | StartRoundExchangeForFoodAndPoints { .. }
                     | StartRoundPlaceFoodOnNextRoundSpaces { .. }
+                    // B5 V05/V10 turn-flow cards stay in the catalog and the
+                    // registry (tests, builtin_implemented_cards, specs) but are
+                    // kept out of the shared dealing pool: the simple web/CPU
+                    // harness does not drive their windows (consecutive
+                    // placements, granted actions, skip-harvest, ...), and a
+                    // dealt copy stalls full-game fixtures. The V05/V10 test
+                    // harness injects them explicitly per test.
+                    | AnytimeFreeAction { .. }
+                    | ConsecutivePlacement { .. }
+                    | ReplaceAction { .. }
+                    | GrantActionAfterSpace { .. }
+                    | OnPlaySkipPhase { .. }
+                    | ForbidAction { .. }
+                    | OnPlayOptionalExchange { .. }
             )
         })
     }
