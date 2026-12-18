@@ -157,7 +157,7 @@ mod tests {
     #[test]
     fn unintegrated_cards_are_not_in_verified_pools() {
         for players in [2, 3, 4] {
-            let set = crate::cards::verified_basic_card_set(players).unwrap();
+            let set = crate::cards::card_set_for_game(players, true);
             for id in ["D138", "E015", "E152", "E166"] {
                 assert!(set.definition(id).is_none(), "{id} is not integrated yet");
             }
