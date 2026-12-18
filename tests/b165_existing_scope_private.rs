@@ -15,8 +15,8 @@ fn b165_is_absent_from_all_real_decks_and_its_helper_is_only_a_farm_exchange() {
     }
     let mut owner = Player::new(0, 0);
     owner.supply.grain = 9;
-    for i in 2..=5 {
-        owner.farm[i].tile = Tile::Field {
+    for cell in &mut owner.farm[2..=5] {
+        cell.tile = Tile::Field {
             crop: Some(Crop::Grain),
             remaining: 2,
         };

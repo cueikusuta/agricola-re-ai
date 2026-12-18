@@ -94,8 +94,8 @@ fn standalone_exchange_uses_distinct_fields_and_preserves_normal_cooking_and_dec
     p.supply.grain = 9;
     p.pet = Some(Animal::Sheep);
     p.improvements.push(Improvement::Fireplace2);
-    for index in 2..=4 {
-        p.farm[index].tile = Tile::Field {
+    for cell in &mut p.farm[2..=4] {
+        cell.tile = Tile::Field {
             crop: Some(Crop::Grain),
             remaining: 1,
         };
