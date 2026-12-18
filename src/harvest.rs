@@ -2772,18 +2772,20 @@ mod c053_gypsys_crock_tests {
         // Vegetables first: 2 cooked vegetables (4 food) already cover both
         // meals, so the grain priority is never reached (the loop stops once
         // nothing is owed) and the standing grain survives. C053 adds +1.
-        let mut plan = FeedingPlan::default();
-        plan.priorities = vec![
-            FeedSource::Vegetables,
-            FeedSource::Grain,
-            FeedSource::StoredFood,
-            FeedSource::Joinery,
-            FeedSource::Pottery,
-            FeedSource::Basketry,
-            FeedSource::Sheep,
-            FeedSource::Boar,
-            FeedSource::Cattle,
-        ];
+        let plan = FeedingPlan {
+            priorities: vec![
+                FeedSource::Vegetables,
+                FeedSource::Grain,
+                FeedSource::StoredFood,
+                FeedSource::Joinery,
+                FeedSource::Pottery,
+                FeedSource::Basketry,
+                FeedSource::Sheep,
+                FeedSource::Boar,
+                FeedSource::Cattle,
+            ],
+            ..FeedingPlan::default()
+        };
         feed(&mut player, &plan).unwrap();
         assert_eq!(player.supply.food, 1);
         assert_eq!(player.supply.vegetable, 0);
