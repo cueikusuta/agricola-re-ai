@@ -380,7 +380,7 @@ pub(super) fn handle_harvest_field_optional_exchange(
                 "gain_amount": gain_amount,
             }),
         );
-        Ok(EffectResult::Pending(decision))
+        Ok(EffectResult::Pending(Box::new(decision)))
     } else {
         Ok(EffectResult::Resolved)
     }
