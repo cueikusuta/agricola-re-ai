@@ -5526,3 +5526,137 @@ mod a126_master_workman_tests {
         assert_eq!(rival.supply.stone, 0, "seat 1 has no A126");
     }
 }
+
+/// A091 焼畑農家 (Shifting Cultivator) decline / no-site / non-trigger lib
+/// tests, rebuilt from PR #1805. The definition shape, the paid accept path
+/// and the unaffordable boundary are already proven by
+/// `a091_definition_is_paid_extra_plow_on_wood_spaces` and
+/// `a091_plows_extra_on_forest_for_3_food_and_not_without_food` (the PR's
+/// duplicates of those were dropped during the rebuild), so only the cases
+/// main lacks are kept here: the shared optional paid-plow route
+/// (CardEffect::PlowField + AfterWorkerSpaces + PendingKind::PlowFields)
+/// exercised through the engine's after-worker dispatch and the typed
+/// pending resolution (decline / no legal site / other spaces).
+#[cfg(test)]
+mod a091_shifting_cultivator_tests {
+    use super::super::*;
+    use crate::card_events::dispatch_after_worker_with_previous;
+    use crate::model::{Config, Game};
+    use crate::pending::{PendingDecision, PendingResolution};
+    use std::collections::BTreeMap;
+
+    fn a091_dispatch(
+        space: Space,
+        owner_food: u32,
+        prepare: impl FnOnce(&mut Player),
+    ) -> (Player, Option<PendingDecision>) {
+        let set = CardSet {
+            definitions: verified_band_a_cards(),
+        };
+        let mut players = vec![Player::new(0, owner_food)];
+        prepare(&mut players[0]);
+        players[0].played_cards.push("A091".to_owned());
+        let mut cards = crate::cards::CardState::default();
+        let mut market = Vec::new();
+        let mut well: BTreeMap<u8, Vec<usize>> = BTreeMap::new();
+        let used = std::collections::BTreeSet::new();
+        let mut accumulations: BTreeMap<Space, u32> = BTreeMap::new();
+        let animal_accumulations: BTreeMap<Space, u32> = BTreeMap::new();
+        let mut budget = 64u32;
+        let mut uses: BTreeMap<String, u32> = BTreeMap::new();
+        let mut uses_game: BTreeMap<String, u32> = BTreeMap::new();
+        let limits: BTreeMap<String, u32> = BTreeMap::new();
+        let mut pending = None;
+        let mut well_schedule: BTreeMap<u8, Vec<usize>> = BTreeMap::new();
+        dispatch_after_worker_with_previous(
+            &set,
+            0,
+            space,
+            None,
+            &mut cards,
+            &mut players,
+            &mut market,
+            &mut well,
+            1,
+            0,
+            &used,
+            &mut accumulations,
+            &animal_accumulations,
+            &mut budget,
+            &mut uses,
+            &mut uses_game,
+            &limits,
+            &mut pending,
+            false,
+            &mut well_schedule,
+            None,
+            None,
+            None,
+            0,
+            vec![],
+        )
+        .expect("after-worker dispatch resolves");
+        (players.remove(0), pending)
+    }
+
+    /// Resolves `decision` on a fresh two-player game whose player 0 owns the
+    /// card, with the state hash stamped so the typed resolution accepts it.
+    fn resolve_on_game(
+        p: Player,
+        mut decision: PendingDecision,
+        resolution: PendingResolution,
+    ) -> Player {
+        let mut game = Game::new(Config {
+            players: 2,
+            seed: 7,
+            additional_action_space_enabled: false,
+        });
+        game.public.players[0] = p;
+        decision.state_hash_before = game.state_hash();
+        game.pending = Some(decision);
+        game.resolve_pending(resolution)
+            .expect("the typed resolution applies");
+        game.public.players.remove(0)
+    }
+
+    /// Declining the offered paid plow changes nothing: no field, no payment.
+    #[test]
+    fn a091_decline_pays_nothing_and_plows_nothing() {
+        let (p, pending) = a091_dispatch(Space::Forest, 5, |_| {});
+        let decision = pending.expect("A091 offers the paid plow on Forest");
+        let fields_before = p.fields();
+        let owner = resolve_on_game(
+            p,
+            decision,
+            PendingResolution::PlowFields {
+                site_indices: vec![],
+            },
+        );
+        assert_eq!(owner.fields(), fields_before, "no extra field");
+        assert_eq!(owner.supply.food, 5, "nothing paid on decline");
+    }
+
+    /// A farm without a legal plow site offers nothing even when affordable.
+    #[test]
+    fn a091_without_a_legal_field_site_no_offer() {
+        let (p, pending) = a091_dispatch(Space::Forest, 5, |player| {
+            for cell in player.farm.iter_mut() {
+                cell.tile = Tile::Room;
+            }
+        });
+        assert!(pending.is_none(), "no legal plow site means no offer");
+        assert_eq!(p.supply.food, 5);
+        assert_eq!(p.fields(), 0);
+    }
+
+    /// Non-wood spaces never trigger the card.
+    #[test]
+    fn a091_not_triggered_by_other_spaces() {
+        for space in [Space::ClayPit, Space::DayLaborer, Space::Fishing] {
+            let (p, pending) = a091_dispatch(space, 5, |_| {});
+            assert!(pending.is_none(), "{space:?} must not offer the A091 plow");
+            assert_eq!(p.supply.food, 5, "{space:?} must not charge food");
+            assert_eq!(p.fields(), 0, "{space:?} must not plow");
+        }
+    }
+}
