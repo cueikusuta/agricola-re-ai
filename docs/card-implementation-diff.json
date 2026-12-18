@@ -14674,7 +14674,7 @@
         4
       ],
       "requirements": [
-        "MinimumCropFields"
+        "MinimumFieldsWithCrop"
       ],
       "registered_pools": [
         "verified_band_c_cards"
