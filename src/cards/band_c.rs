@@ -4285,6 +4285,13 @@ mod verified_band_c_tests {
 #[cfg(test)]
 mod c053_gypsys_crock_tests {
     use super::*;
+    use crate::cards::{CardSet, PostPlayDestination};
+
+    fn set() -> CardSet {
+        CardSet {
+            definitions: verified_band_c_cards(),
+        }
+    }
 
     #[test]
     fn c053_costs_two_clay_one_point_and_is_playable_without_prerequisite() {

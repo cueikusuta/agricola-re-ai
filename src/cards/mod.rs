@@ -4776,6 +4776,11 @@ impl CardSet {
                         CardEffect::AfterFireplaceUpgradeGain { wood, vegetable } => {
                             (*wood).max(*vegetable)
                         }
+                        // C053 三つ足やかん: the printed bonus is the food
+                        // granted per conversion batch; bound it by `amount`.
+                        CardEffect::AfterCookingConversionBatchGain { amount, .. } => {
+                            *amount
+                        }
                         CardEffect::OnPlayPlowField { .. } => 1,
                         // B132: no good-amount to validate (points only)
                         CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 1,
@@ -7086,6 +7091,10 @@ pub(crate) fn apply_on_play_effects_at_round(
             CardEffect::OnPlaySowCrop { crop, max_fields } => {
                 sow_first_empty_field(player, *crop, *max_fields)?;
             }
+            // C053 三つ足やかん: engine-fired at the cooking-conversion sites
+            // (harvest feeding / Bake Bread / CookAnimal), not on play; the
+            // legacy on-play projection intentionally grants nothing.
+            CardEffect::AfterCookingConversionBatchGain { .. } => {}
             CardEffect::OnPlayBarterBuildingResourcesForAnimals { max_exchanges } => {
                 for _ in 0..*max_exchanges {
                     let mut traded = false;
