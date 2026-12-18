@@ -1,0 +1,6 @@
+{
+  "stop_reason": "state_mismatch",
+  "mismatch_kind": "other",
+  "target_card": "",
+  "summary": "A080石ばさみは現行main(origin/main=9f8281196, fetch済みと同一)で既に実装・配線・テスト済みであり、カード前提(未実装)が古い。台帳data/bga-card-base-ledger.csvのA080行はimplementation_status=implemented、仕様data/bga-card-specs/A080.jsonはreview.status=bga_checked + implementation_status=implemented。実体はsrc/cards/presets.rs:363-372(verified_minor_worker_cards, 木1/0点, CardEffect::AfterWorkerGain{WesternQuarry,E:Stone,1})で標準語彙。本番カードプールへ配線済み(src/cards/mod.rs:8089,8739, src/cards/band_d.rs:2154, src/registry.rs:1816)、本番dispatcherも対応(src/card_events.rs:179 TriggerPhase::After)。テスト3件: tests/card_scenarios/band_a.rs:478(フルエンジン: 東西採石場で累積+カード石1=計2, 粘土pit不発), tests/card_scenarios/preset_gain_and_scoring_cards.rs:299(dispatcher: 両採石場+1石)と:309(否定: 粘土pit・非所有者)、加えてpresets.rs:459(ResourceMarket不発)。実装・テストとも完了条件を既に満たすため着手不要。変更0・コミット0・PR不要。"
+}
