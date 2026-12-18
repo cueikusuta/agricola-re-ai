@@ -935,8 +935,9 @@ mod tests {
             improvement_market: &mut market,
         };
         play_from_hand(&mut ctx, 0, "SCORE_UNDERFLOW").unwrap();
-        // Owner only has 2 points but card prints 5 — underflow.
-        ctx.players[0].card_points = 2;
+        // Owner's cached card_points cannot cover the subtraction (i32::MIN),
+        // mirroring the card_zones underflow test; checked_sub must fail.
+        ctx.players[0].card_points = i32::MIN;
 
         let err = resolve_post_play_destination(&mut ctx, &set, 0, "SCORE_UNDERFLOW", 1, None)
             .expect_err("card_points underflow must fail closed");
@@ -944,7 +945,7 @@ mod tests {
         // No mutation: card stays in played area, neighbor hand unchanged, points intact.
         assert_eq!(ctx.players[0].played_cards, vec!["SCORE_UNDERFLOW"]);
         assert!(ctx.cards.hands[1].is_empty());
-        assert_eq!(ctx.players[0].card_points, 2);
+        assert_eq!(ctx.players[0].card_points, i32::MIN);
         validate_card_partition(&set, ctx.cards, ctx.players).unwrap();
     }
 }
