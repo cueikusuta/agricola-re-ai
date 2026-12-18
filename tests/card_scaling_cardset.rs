@@ -24,7 +24,10 @@ fn config() -> Config {
 
 fn scaled_set(limit: usize) -> CardSet {
     let mut set = verified_basic_card_set(2).expect("verified two-player preset");
-    if limit > set.definitions.len() {
+    if limit <= set.definitions.len() {
+        return set;
+    }
+    {
         let mut seen: BTreeSet<String> = set.definitions.iter().map(|card| card.id.clone()).collect();
         for card in card_set_full_catalog().definitions {
             if set.definitions.len() >= limit {
@@ -42,7 +45,6 @@ fn scaled_set(limit: usize) -> CardSet {
             set.definitions.push(card);
         }
     }
-    set.definitions.truncate(limit);
     set
 }
 

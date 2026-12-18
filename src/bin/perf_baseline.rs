@@ -566,7 +566,12 @@ fn budgeted_search(name: &str, game: &Game, puct: bool, budget_ms: u64) -> Value
 /// whole harness rather than measure anything).
 fn card_set_with_limit(limit: usize) -> CardSet {
     let mut set = verified_basic_card_set(2).expect("verified two-player preset");
-    if limit > set.definitions.len() {
+    if limit <= set.definitions.len() {
+        // The preset already deals; truncating it would drop below the
+        // seven-cards-per-kind-per-player minimum that `with_cards` enforces.
+        return set;
+    }
+    {
         let mut seen: BTreeSet<String> = set.definitions.iter().map(|c| c.id.clone()).collect();
         for card in card_set_full_catalog().definitions {
             if set.definitions.len() >= limit {
@@ -584,7 +589,6 @@ fn card_set_with_limit(limit: usize) -> CardSet {
             set.definitions.push(card);
         }
     }
-    set.definitions.truncate(limit);
     set
 }
 
