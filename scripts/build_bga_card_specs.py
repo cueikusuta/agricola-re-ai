@@ -5931,6 +5931,7 @@ CARDS = {
                 },
         "C053": {
             "post": "played_area",
+            "implementation_status": "tested",
             "checked_on": "2026-12-13",
             "extra_references": [
                 {
@@ -5951,9 +5952,9 @@ CARDS = {
                        [gain("food", 1)],
                        cond=[cond("cooking_conversion_goods", n=2, source="cooking_improvement")],
                        freq="every_use", dur="permanent",
-                       notes="Each time you use a cooking improvement (bowl icon: Fireplace, Cooking Hearth, or minor cooking improvement such as Oriental Fireplace A060) to convert 2 goods into food at the same time, gain 1 additional food. Compendium v4.1 confirms baking bread and converting another good on the same cooking improvement simultaneously counts.")
+                       notes="Each time you use a cooking improvement (bowl icon: Fireplace, Cooking Hearth, or minor cooking improvement such as Oriental Fireplace A060) to convert 2 goods into food at the same time, gain 1 additional food. Compendium v4.1 confirms baking bread and converting another good on the same cooking improvement simultaneously counts. Implemented (issue #1895): the engine pays floor(n/2) food per simultaneous conversion batch through a cooking improvement (bowl-icon family = engine is_cooking: Fireplace2/3, Hearth4/5) at the harvest feeding phase, Bake Bread actions on cooking improvements, market-time AnimalPlan cooks, and CookAnimal free actions; ovens and the Joinery/Pottery/Basketry workshops never count.")
             ],
-            "notes": "Core semantics clarified (2026-12-13, Compendium v4.1 + BGA Wiki): Cost 2 clay, 1 VP, no prerequisite. Applies to any cooking improvement (bowl icon). Compendium v4.1 confirms you may bake bread and convert another good on a cooking improvement at the same time to activate C053. Remains needs_resolution due to unimplemented V01 after_cooking_conversion, unregistered cooking_conversion_goods batch predicate, and multi-improvement / action-space-animal batching edge cases. Previous note retained: Cost: 2 clay. Printed points: 1. Source: https://agricola.cloudfree.jp/?p=3036 (ja, 2026-11-16). 条件なし。コスト：2粘土（台帳準拠、Wikiは2レンガと表記）。勝利点：1。効果：鍋進歩を使って品物2つを同時に食料に変えるたび、追加で食料1を得る。プレイエリアに残る。",
+            "notes": "Implemented for issue #1895 (2026-12-18) on top of the core semantics clarified (2026-12-13, Compendium v4.1 + BGA Wiki): Cost 2 clay, 1 VP, no prerequisite. Applies to any cooking improvement (bowl icon); Compendium v4.1 confirms you may bake bread and convert another good on a cooking improvement at the same time to activate C053. Engine implementation: src/cards/band_c.rs definition + CardEffect::AfterCookingConversionBatchGain, paid by src/c053_gypsys_crock_ops.rs at the conversion sites; the batch is per conversion site (one harvest feeding phase, one bake action, one animal-cook plan, one CookAnimal free action) and a batch of n goods grants floor(n/2) food (per-pair reading, the D056 per-animal analogy). Still needs_resolution: the >2-goods and cross-improvement batching readings below await a primary BGA developer ruling (see docs/rule-decisions.md). Previous note retained: Cost: 2 clay. Printed points: 1. Source: https://agricola.cloudfree.jp/?p=3036 (ja, 2026-11-16). 条件なし。コスト：2粘土（台帳準拠、Wikiは2レンガと表記）。勝利点：1。効果：鍋進歩を使って品物2つを同時に食料に変えるたび、追加で食料1を得る。プレイエリアに残る。",
             "tests": [
                 case("C053-normal", {"food": 4, "cooking_improvement": "fireplace_2"}, {"cook_simultaneous": {"goods_count": 2}},
                      {"bonus_food_delta": 1},
@@ -5967,13 +5968,14 @@ CARDS = {
                      notes="Compendium v4.1: baking bread and converting another good to food at the same time on a cooking improvement activates Gypsy's Crock."),
                 case("C053-timing-pending", {"food": 4}, {"cook": 2},
                      {"review_status": "needs_resolution"},
-                     notes="Fail-closed: V01 after_cooking_conversion and simultaneous batch conversion predicate are not yet implemented."),
+                     notes="Pending: converting 2 goods without a named cooking-improvement site (e.g. spread across conversion sites). The engine counts one batch per site (one feeding phase, one bake action, one cook plan); cross-site batching awaits a primary ruling."),
             ],
             "status": "needs_resolution",
             "unresolved": [
-                "effects[0].trigger: V01 'after_cooking_conversion' is proposal-only and not yet implemented in core vocabulary/engine; engine lacks a simultaneous multi-good cooking/baking batch event",
-                "effects[0].conditions[0].predicate: 'cooking_conversion_goods' is not in established vocabulary (must represent pairs of 2 goods converted simultaneously on a cooking improvement, including simultaneous bake-bread + cooking per Compendium v4.1)",
-                "semantics.edge_case: whether 2 goods converted across two different cooking improvements simultaneously or combining newly acquired action-space animals with supply goods counts as one batch is not yet confirmed by primary BGA developer ruling (see docs/rule-decisions.md)",
+                "semantics.batch_size: whether a single conversion of MORE than 2 goods counts per pair (implemented reading: floor(n/2), the D056 per-animal analogy) or once per batch is not confirmed by a primary BGA developer ruling (see docs/rule-decisions.md)",
+                "semantics.cross_improvement: whether 2 goods converted across two different cooking improvements in the same action counts as one batch is not yet confirmed by primary BGA developer ruling; the engine forms one batch per conversion site (one harvest feeding phase, one bake action, one AnimalPlan cook, one CookAnimal free action)",
+                "scope.non_bowl_conversions: ovens (ClayOven/StoneOven) and the Joinery/Pottery/Basketry workshops carry no bowl icon and are excluded via engine Improvement::is_cooking (same reading as the C052 HasCookingImprovement prerequisite); minor cooking improvements (Oriental Fireplace A060 family) are not wired into the bonus yet",
+                "semantics.feeding_timing: the bonus lands before begging markers are recorded, so it can cover an outstanding meal in the same feeding phase; BGA parity for that ordering is unconfirmed",
             ],
         },
     }

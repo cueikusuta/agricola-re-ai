@@ -23,6 +23,7 @@ pub mod card_fields;
 pub mod card_play_order_ops;
 pub mod card_pool;
 pub mod card_special_ops;
+pub mod c053_gypsys_crock_ops;
 pub mod card_stack;
 pub mod card_storage;
 pub mod card_zones;

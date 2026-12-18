@@ -1320,13 +1320,13 @@ fn animal_food(p: &Player, animal: Animal) -> Option<u32> {
         None
     }
 }
-fn feed_animals(p: &mut Player, owed: &mut u32, species: Animal, preserve_pair: bool) {
+fn feed_animals(p: &mut Player, owed: &mut u32, species: Animal, preserve_pair: bool) -> u32 {
     if *owed == 0 {
-        return;
+        return 0;
     }
     let food = match animal_food(p, species) {
         Some(v) => v,
-        None => return,
+        None => return 0,
     };
     // D056 屠畜場 (Fatstock Stretcher): slaughtering a sheep or wild boar
     // through the cooking improvement yields 1 additional food per animal.
@@ -1336,6 +1336,7 @@ fn feed_animals(p: &mut Player, owed: &mut u32, species: Animal, preserve_pair: 
     let mut removable = p
         .animal_count(species)
         .saturating_sub(if preserve_pair { 2 } else { 0 });
+    let mut converted = 0u32;
     for holding in &mut p.card_animal_holdings {
         if *owed == 0 || removable == 0 {
             break;
@@ -1346,6 +1347,7 @@ fn feed_animals(p: &mut Player, owed: &mut u32, species: Animal, preserve_pair: 
             };
             holding.animals.remove(position);
             removable -= 1;
+            converted += 1;
             let spent = (*owed).min(food);
             *owed -= spent;
             p.supply.food += food - spent;
@@ -1359,6 +1361,7 @@ fn feed_animals(p: &mut Player, owed: &mut u32, species: Animal, preserve_pair: 
             while *owed > 0 && removable > 0 && pasture.quantity > 0 {
                 pasture.quantity -= 1;
                 removable -= 1;
+                converted += 1;
                 let spent = (*owed).min(food);
                 *owed -= spent;
                 p.supply.food += food - spent;
@@ -1371,6 +1374,7 @@ fn feed_animals(p: &mut Player, owed: &mut u32, species: Animal, preserve_pair: 
     if *owed > 0 && removable > 0 && p.pet == Some(species) {
         p.pet = None;
         removable -= 1;
+        converted += 1;
         use_food(p, owed, food);
     }
     for stable in &mut p.farm {
@@ -1380,16 +1384,24 @@ fn feed_animals(p: &mut Player, owed: &mut u32, species: Animal, preserve_pair: 
         if stable.stable_animal == Some(species) {
             stable.stable_animal = None;
             removable -= 1;
+            converted += 1;
             let spent = (*owed).min(food);
             *owed -= spent;
             p.supply.food += food - spent;
         }
     }
+    converted
 }
 fn feed(p: &mut Player, plan: &FeedingPlan) -> Result<()> {
     plan.validate()?;
     let mut owed = (p.family - p.newborns) as u32 * 2 + p.newborns as u32;
     let mut used_workshops = BTreeSet::new();
+    // C053 三つ足やかん (Gypsy's Crock): goods converted into food through a
+    // cooking improvement during this feeding phase form one simultaneous
+    // batch at engine granularity. Vegetables cooked at the fireplace/hearth
+    // rate and cooked livestock count; raw vegetables (no improvement), raw
+    // grain, and the Joinery/Pottery/Basketry workshops (no bowl icon) do not.
+    let mut cooking_conversion_items = 0u32;
     for source in &plan.priorities {
         if owed == 0 {
             break;
@@ -1428,8 +1440,14 @@ fn feed(p: &mut Player, plan: &FeedingPlan) -> Result<()> {
                 } else {
                     1
                 };
+                // C053: only the fireplace/hearth rate is a cooking conversion;
+                // the value-1 path is eating a raw vegetable with no improvement.
+                let cooked_by_improvement = value > 1;
                 while owed > 0 && p.supply.vegetable > 0 {
                     p.supply.vegetable -= 1;
+                    if cooked_by_improvement {
+                        cooking_conversion_items += 1;
+                    }
                     use_food(p, &mut owed, value);
                 }
             }
@@ -1440,11 +1458,16 @@ fn feed(p: &mut Player, plan: &FeedingPlan) -> Result<()> {
                 }
             }
             FeedSource::Sheep => {
-                feed_animals(p, &mut owed, Animal::Sheep, plan.preserve_pairs_first)
+                cooking_conversion_items +=
+                    feed_animals(p, &mut owed, Animal::Sheep, plan.preserve_pairs_first);
             }
-            FeedSource::Boar => feed_animals(p, &mut owed, Animal::Boar, plan.preserve_pairs_first),
+            FeedSource::Boar => {
+                cooking_conversion_items +=
+                    feed_animals(p, &mut owed, Animal::Boar, plan.preserve_pairs_first);
+            }
             FeedSource::Cattle => {
-                feed_animals(p, &mut owed, Animal::Cattle, plan.preserve_pairs_first)
+                cooking_conversion_items +=
+                    feed_animals(p, &mut owed, Animal::Cattle, plan.preserve_pairs_first);
             }
         }
     }
@@ -1452,9 +1475,15 @@ fn feed(p: &mut Player, plan: &FeedingPlan) -> Result<()> {
         // Do not take begging markers while edible livestock still exists.
         for source in &plan.priorities {
             match source {
-                FeedSource::Sheep => feed_animals(p, &mut owed, Animal::Sheep, false),
-                FeedSource::Boar => feed_animals(p, &mut owed, Animal::Boar, false),
-                FeedSource::Cattle => feed_animals(p, &mut owed, Animal::Cattle, false),
+                FeedSource::Sheep => {
+                    cooking_conversion_items += feed_animals(p, &mut owed, Animal::Sheep, false);
+                }
+                FeedSource::Boar => {
+                    cooking_conversion_items += feed_animals(p, &mut owed, Animal::Boar, false);
+                }
+                FeedSource::Cattle => {
+                    cooking_conversion_items += feed_animals(p, &mut owed, Animal::Cattle, false);
+                }
                 _ => (),
             }
         }
@@ -1477,6 +1506,22 @@ fn feed(p: &mut Player, plan: &FeedingPlan) -> Result<()> {
         p.supply.pay(good, 1)?;
         use_food(p, &mut owed, produced);
         used_workshops.insert(*card);
+    }
+    // C053 三つ足やかん (Gypsy's Crock): 「鍋進歩を使って品物2つを同時に
+    // 食料に変えるたび、追加で食料1を得る。」 The whole feeding phase is one
+    // simultaneous conversion batch at engine granularity (the workshops
+    // above never count: they carry no bowl icon). The bonus lands before
+    // begging is recorded, so it can still cover an outstanding meal exactly
+    // like the food the conversions themselves produced; a single converted
+    // good grants nothing (`C053-one-good`).
+    if cooking_conversion_items >= crate::c053_gypsys_crock_ops::GOODS_PER_BATCH
+        && crate::c053_gypsys_crock_ops::player_has_gypsys_crock(p)
+    {
+        use_food(
+            p,
+            &mut owed,
+            crate::c053_gypsys_crock_ops::gypsys_crock_bonus_food(cooking_conversion_items),
+        );
     }
     p.begging += owed;
     Ok(())
@@ -2657,5 +2702,108 @@ mod d071_replant_plan_tests {
             ..Default::default()
         };
         assert!(plan.validate().is_err());
+    }
+}
+
+#[cfg(test)]
+mod c053_gypsys_crock_tests {
+    use super::*;
+
+    #[test]
+    fn c053_grants_bonus_food_for_two_vegetables_cooked_together() {
+        let mut player = Player::new(0, 0);
+        player.improvements.push(Improvement::Hearth4);
+        player.played_cards.push("C053".into());
+        player.supply.vegetable = 2;
+        feed(&mut player, &FeedingPlan::default()).unwrap();
+        // Two people owe 4; cooking 2 vegetables at the hearth rate (3 each)
+        // covers it with 2 surplus, and C053 adds 1 bonus food (C053-normal).
+        assert_eq!(player.supply.food, 3);
+        assert_eq!(player.supply.vegetable, 0);
+        assert_eq!(player.begging, 0);
+    }
+
+    #[test]
+    fn c053_does_not_fire_for_one_good() {
+        let mut player = Player::new(0, 0);
+        player.improvements.push(Improvement::Fireplace2);
+        player.played_cards.push("C053".into());
+        player.supply.vegetable = 1;
+        feed(&mut player, &FeedingPlan::default()).unwrap();
+        // One vegetable cooked alone (2 food) still leaves 2 owed and no
+        // bonus (C053-one-good).
+        assert_eq!(player.supply.food, 0);
+        assert_eq!(player.begging, 2);
+    }
+
+    #[test]
+    fn c053_needs_the_card_in_play() {
+        let mut player = Player::new(0, 0);
+        player.improvements.push(Improvement::Hearth4);
+        player.supply.vegetable = 2;
+        feed(&mut player, &FeedingPlan::default()).unwrap();
+        assert_eq!(player.supply.food, 2);
+    }
+
+    #[test]
+    fn c053_ignores_workshop_conversions_without_a_cooking_improvement() {
+        let mut player = Player::new(0, 0);
+        player.improvements.push(Improvement::Joinery);
+        player.played_cards.push("C053".into());
+        player.supply.wood = 1;
+        player.supply.vegetable = 4;
+        feed(&mut player, &FeedingPlan::default()).unwrap();
+        // The Joinery converts 1 wood into 2 food (owed 4 -> 2); the rest is
+        // paid with RAW vegetables (value 1, no cooking improvement), so the
+        // bowl-icon batch never forms and C053 stays silent.
+        assert_eq!(player.supply.food, 0);
+        assert_eq!(player.supply.wood, 0);
+        assert_eq!(player.supply.vegetable, 2);
+        assert_eq!(player.begging, 0);
+    }
+
+    #[test]
+    fn c053_bonus_food_covers_an_outstanding_meal() {
+        let mut player = Player::new(0, 0);
+        player.improvements.push(Improvement::Fireplace2);
+        player.played_cards.push("C053".into());
+        player.supply.vegetable = 2;
+        player.supply.grain = 1;
+        // Vegetables first: 2 cooked vegetables (4 food) already cover both
+        // meals, so the grain priority is never reached (the loop stops once
+        // nothing is owed) and the standing grain survives. C053 adds +1.
+        let mut plan = FeedingPlan::default();
+        plan.priorities = vec![
+            FeedSource::Vegetables,
+            FeedSource::Grain,
+            FeedSource::StoredFood,
+            FeedSource::Joinery,
+            FeedSource::Pottery,
+            FeedSource::Basketry,
+            FeedSource::Sheep,
+            FeedSource::Boar,
+            FeedSource::Cattle,
+        ];
+        feed(&mut player, &plan).unwrap();
+        assert_eq!(player.supply.food, 1);
+        assert_eq!(player.supply.vegetable, 0);
+        assert_eq!(player.begging, 0);
+    }
+
+    #[test]
+    fn c053_counts_livestock_and_vegetables_in_one_feeding_batch() {
+        let mut player = Player::new(0, 0);
+        player.improvements.push(Improvement::Fireplace2);
+        player.played_cards.push("C053".into());
+        player.supply.vegetable = 1;
+        player.supply.food = 0;
+        player.farm[6].stable = true;
+        player.farm[6].stable_animal = Some(Animal::Sheep);
+        feed(&mut player, &FeedingPlan::default()).unwrap();
+        // Owed 4: 1 cooked vegetable (2 food) + 1 cooked sheep (2 food) is
+        // one simultaneous batch of 2 goods -> +1 bonus food.
+        assert_eq!(player.supply.food, 1);
+        assert_eq!(player.animal_count(Animal::Sheep), 0);
+        assert_eq!(player.begging, 0);
     }
 }

@@ -2369,6 +2369,21 @@ pub enum CardEffect {
         animal: Animal,
         amount: u32,
     },
+    /// C053 三つ足やかん (Gypsy's Crock): each time a cooking improvement
+    /// (bowl icon; the same `Improvement::is_cooking()` family the C052
+    /// prerequisite reads) converts `goods` goods into food simultaneously,
+    /// gain `amount` additional food. The engine pays this bonus directly at
+    /// the cooking-conversion sites (harvest feeding phase, Bake Bread on
+    /// cooking improvements, market-time AnimalPlan cook groups, and
+    /// CookAnimal free actions); the generic event dispatcher scan stays
+    /// dormant for this variant (see `effect_phase`, `effect_condition_holds`,
+    /// and `resolve_effect`). Appended at the enum tail so existing serde
+    /// variants, saved-game bytes, and `CardSet::content_hash` stay
+    /// byte-identical.
+    AfterCookingConversionBatchGain {
+        goods: u32,
+        amount: u32,
+    },
     /// B147 緑衣の狩人 (Green Huntsman): after the owner uses `space` (a wood
     /// accumulation space — Forest / Copse / Grove), optionally pay `pay_amount`
     /// of `pay_good` (1 grain) to gain `amount` of `animal` (1 boar). The
@@ -3248,6 +3263,9 @@ impl CardEffect {
                 "after_bake_bread_optional_exchange"
             }
             CardEffect::AfterBakeBreadGainIfAnimal { .. } => "after_bake_bread_gain_if_animal",
+            CardEffect::AfterCookingConversionBatchGain { .. } => {
+                "after_cooking_conversion_batch_gain"
+            }
             CardEffect::WorkPhaseStartGain { .. } => "work_phase_start_gain",
             CardEffect::WorkPhaseStartGainPointsIfResources { .. } => {
                 "work_phase_start_gain_points_if_resources"
