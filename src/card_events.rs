@@ -45,8 +45,8 @@ pub use dispatch::{
     dispatch_play_with_accumulations, dispatch_play_with_accumulations_and_space,
     dispatch_round_end, dispatch_round_end_with_accumulations, dispatch_start_round,
     dispatch_start_round_with_accumulations, dispatch_work_phase_end,
-    dispatch_work_phase_end_with_accumulations, dispatch_work_phase_start,
-    dispatch_work_phase_start_with_accumulations, trigger_wares_salesman_for_building_resources,
+    dispatch_work_phase_end_with_accumulations, dispatch_work_phase_start_with_accumulations,
+    trigger_wares_salesman_for_building_resources,
 };
 pub(crate) use dispatch::{dispatch_other_player_renovation, dispatch_room_build_rewards};
 
@@ -195,21 +195,19 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // space — After phase, same as the sibling spend/exchange variants.
         CardEffect::AfterWorkerSpendAnimalExchange { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerScheduleFood { .. } => TriggerPhase::After,
-        CardEffect::AfterWorkerOptionalFamilyGrowthForPenalty { .. } => TriggerPhase::After,
-        // C113 冬場の管理人: harvest-breeding optional buy — After phase.
         CardEffect::HarvestBreedingOptionalBuy { .. } => TriggerPhase::After,
-        // B016/B081 renovation follow-up: optional building resource purchase — After phase.
         CardEffect::AfterWorkerOptionalBuyBuildingResource { .. } => TriggerPhase::After,
+        CardEffect::AfterWorkerOptionalFamilyGrowthForPenalty { .. } => TriggerPhase::After,
         CardEffect::OnAnyPlayerBuildingResourceConverterPlayed => TriggerPhase::After,
         CardEffect::AfterWorkerOptionalBuyAnimalFromTable { .. }
         | CardEffect::AfterWorkerOptionalBuySpecificAnimal { .. } => TriggerPhase::After,
-        // B147 緑衣の狩人: after-worker optional pay-for-animal — After phase.
-        CardEffect::AfterWorkerOptionalPayGoodGainAnimal { .. } => TriggerPhase::After,
         CardEffect::AfterAnimalMarketOptionalBuySameAnimal { .. } => TriggerPhase::After,
         CardEffect::AfterBuildRoomOptionalFamilyGrowth { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerGainPerAnimal { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerPayToScheduleFood { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerOptionalExchange { .. } => TriggerPhase::After,
+        // B147 緑衣の狩人: after-worker optional pay-for-animal — After phase.
+        CardEffect::AfterWorkerOptionalPayGoodGainAnimal { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerGainOtherAccumulationFood { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerOptionalTakeOtherAccumulation { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerOptionalBundleGain { .. } => TriggerPhase::After,
@@ -499,6 +497,7 @@ CardEffect::Anytime(_) => TriggerPhase::After,
         // scan (the play executor cannot pause, Issue #268); the phase only
         // documents that it fires on the play turn itself.
         CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => TriggerPhase::Before,
+        CardEffect::BeforeHarvestDiscardFieldGrainForBoars { .. } => TriggerPhase::Before,
     }
 }
 
@@ -640,12 +639,52 @@ pub(crate) fn dispatch_work_phase_owner_usage(
 /// Observe an actual family change, not the name of the space: an occupation
 /// or an ordered card effect can also add a person. Run on the same working
 /// copy as the growth so a failed payment never commits a partial action.
+pub(crate) fn settle_own_family_growth(
+    game: &mut crate::model::Game,
+    actor: usize,
+    before: u8,
+) -> Result<(), String> {
+    let after = game.public.players[actor].family;
+    if before >= after {
+        return Ok(());
+    }
+    let owner = &mut game.public.players[actor];
+    for id in &owner.played_cards {
+        let Some(card) = game.card_set.definition(id) else {
+            continue;
+        };
+        for effect in &card.effects {
+            let CardEffect::AfterOwnFamilyGrowthGain { good, amount } = effect else {
+                continue;
+            };
+            let total = owner
+                .supply
+                .get(*good)
+                .checked_add(*amount)
+                .ok_or("resource overflow")?;
+            consume_budget(&mut game.event_budget)?;
+            let limit = game.card_use_limits.get(id).copied().unwrap_or(u32::MAX);
+            check_card_use(
+                &mut game.public.card_uses,
+                id,
+                EventKind::AfterFamilyGrowth,
+                limit,
+            )?;
+            owner.supply.set(*good, total);
+        }
+    }
+
+    Ok(())
+}
+
 pub(crate) fn settle_family_growth(
     game: &mut crate::model::Game,
     actor: usize,
     before: u8,
 ) -> Result<(), String> {
-    if before != 4 || game.public.players[actor].family != 5 {
+    settle_own_family_growth(game, actor, before)?;
+    let after = game.public.players[actor].family;
+    if before != 4 || after != 5 {
         return Ok(());
     }
     for (seat, owner) in game.public.players.iter_mut().enumerate() {
@@ -961,8 +1000,19 @@ fn resolve_phase_scan(
     // permitted (non-post-work dispatcher, Interrupt phase, or resume): fall
     // back to play order so legacy behavior parity is preserved.
     if triggerable.len() >= 2 {
-        // Fallback: auto-resolve with play order (for dispatchers without post-work chain)
-        let chosen_order: Vec<usize> = (0..triggerable.len()).collect();
+        // Fallback for dispatchers without an interactive trigger-order chain.
+        let mut chosen_order: Vec<usize> = (0..triggerable.len()).collect();
+        if trigger_data.site == EventKind::RoundEnd && !ctx.pause_permitted {
+            // Preserve the relative order of all other effects. A food debt
+            // settles after returning-home gains and ordinary end-of-round gains.
+            chosen_order.sort_by_key(|&i| {
+                let candidate = &triggerable[i];
+                ctx.card_set
+                    .definition(&candidate.card_id)
+                    .and_then(|card| card.effects.get(candidate.effect_index))
+                    .is_some_and(|effect| matches!(effect, CardEffect::NonHarvestRoundEndFoodDebt))
+            });
+        }
 
         // Serialize the triggerable list once for the chosen-order executor.
         let triggerable_public: Vec<TriggerableEffect> = triggerable
@@ -2602,7 +2652,14 @@ fn handle_special_breed(
     if trigger.site != EventKind::RoundEnd || crate::model::HARVEST_ROUNDS.contains(&ctx.round) {
         return Ok(EffectResult::Resolved);
     }
-    crate::breeding::special_breed_one(ctx.player, grain, allow_field_grain);
+    let bred = crate::breeding::special_breed_one(ctx.player, grain, allow_field_grain);
+    // A153/B154: a special-breed birth is an animal acquisition too — the
+    // spec trigger `after_animal_acquisition` evaluates after every birth
+    // route (harvest breeding, D167/A084/C084 special breed), not only the
+    // breeding phase. The once-per-game guard lives in the bonus tracker.
+    if bred.is_some() {
+        crate::card_events::award_animal_acquisition_bonuses(ctx.card_set, ctx.player)?;
+    }
     Ok(EffectResult::Resolved)
 }
 

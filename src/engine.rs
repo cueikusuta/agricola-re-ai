@@ -3329,6 +3329,7 @@ impl Game {
             let mut preview = next.clone();
             let feeding = harvest_plans.as_deref().expect("feeding plans");
             preview.dispatch_owner_work_phase_end()?;
+            preview.apply_before_harvest_plans(feeding)?;
             preview.harvest_fields_with_plan(feeding)?;
             preview.feed_after_fields(feeding)?;
             let plans = if let Some(value) = forced_breeding {
@@ -3819,6 +3820,7 @@ impl Game {
             let mut preview = next.clone();
             let feeding = harvest_plans.as_deref().expect("feeding plans");
             preview.dispatch_owner_work_phase_end()?;
+            preview.apply_before_harvest_plans(feeding)?;
             preview.harvest_fields_with_plan(feeding)?;
             preview.feed_after_fields(feeding)?;
             let plans = if let Some(value) = completion.breeding_plans {
@@ -4095,6 +4097,7 @@ impl Game {
         next.commit_worker_placement(id, action.space);
         next.dispatch_owner_work_phase_end()?;
         if let Some(plans) = feeding {
+            next.apply_before_harvest_plans(plans)?;
             next.harvest_fields_with_plan(plans)?;
             next.feed_after_fields(plans)?;
         } else {

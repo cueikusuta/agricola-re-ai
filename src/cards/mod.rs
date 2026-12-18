@@ -2456,6 +2456,18 @@ pub enum CardEffect {
     /// A054 Credit: settle one food at the end of a non-harvest round.
     /// With no food in stock, take one begging marker instead.
     NonHarvestRoundEndFoodDebt,
+    /// Immediately before each harvest (`trigger: before_harvest`), the owner
+    /// may discard 1 grain from each of `grain_count` **distinct** standing
+    /// grain fields to gain `boar_count` wild boars (B165 獲物調達人 / Game
+    /// Provider: 1/3/4 grain from separate fields -> 1/2/3 wild boars).
+    /// Executed plan-driven via `FeedingPlan::b165_grain_fields` before the
+    /// harvest field phase; the event dispatcher scan stays dormant.
+    /// Appended at the enum tail so existing serde variants and content hashes
+    /// remain byte-identical.
+    BeforeHarvestDiscardFieldGrainForBoars {
+        /// `(distinct_grain_fields_to_discard, boars_gained)` tiers.
+        tiers: Vec<(u32, u32)>,
+    },
 }
 
 /// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
@@ -3300,6 +3312,9 @@ impl CardEffect {
             }
             CardEffect::PlowField { .. } => "plow_field",
             CardEffect::AfterWorkerMatcherBakeBread { .. } => "after_worker_matcher_bake_bread",
+            CardEffect::BeforeHarvestDiscardFieldGrainForBoars { .. } => {
+                "before_harvest_discard_field_grain_for_boars"
+            }
             CardEffect::AfterImprovementGain { .. } => "after_improvement_gain",
             CardEffect::AfterImprovementChooseGain { .. } => "after_improvement_choose_gain",
             CardEffect::AfterFenceBuildStable { .. } => "after_fence_build_stable",
@@ -4900,6 +4915,7 @@ impl CardSet {
                         | CardEffect::GrowFamilyNoRoom
                         | CardEffect::MoveAllCardCounterToSupply { .. }
                         | CardEffect::ExchangeCardCounterForBoarOnCard { .. }
+                        | CardEffect::BeforeHarvestDiscardFieldGrainForBoars { .. }
                         | CardEffect::EndScoringGainVegetablesByCardSets => 1,
                         CardEffect::Anytime(_) => 1,
                         // C113 冬場の管理人: the purchased amount bounds the
