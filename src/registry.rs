@@ -682,8 +682,12 @@ impl CardRegistryBuilder {
                 // B054 肥料運搬車: the per-stable food gain fires when the
                 // owner's Sow action resolves.
                 crate::cards::CardEffect::AfterSowGainPerStable { .. } => EventKind::AfterSow,
+                // A079 園芸用くわ / C073 海藻肥料: both fire after the
+                // owner's unconditional Sow resolves.
+                crate::cards::CardEffect::AfterSowGainIfVegetableSown { .. }
+                | crate::cards::CardEffect::AfterSowGainWithRoundAlternative { .. }
                 // E071/E079: both halves fire when the owner's sow resolves.
-                crate::cards::CardEffect::AfterSowGainIfSownAtLeast { .. }
+                | crate::cards::CardEffect::AfterSowGainIfSownAtLeast { .. }
                 | crate::cards::CardEffect::AfterSowExtraCropOnPastureAdjacent { .. } => {
                     EventKind::AfterSow
                 }
@@ -1299,6 +1303,15 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterWorkerBonusPoints { amount, .. } => {
                             *amount
                         }
+                        // A079: bundle total; C073: larger round-switch amount.
+                        crate::cards::CardEffect::AfterSowGainIfVegetableSown { gains } => {
+                            gains.iter().map(|(_, amount)| *amount).sum()
+                        }
+                        crate::cards::CardEffect::AfterSowGainWithRoundAlternative {
+                            primary_amount,
+                            alternate_amount,
+                            ..
+                        } => (*primary_amount).max(*alternate_amount),
                         // A019/A044/A047/B020/B045/D043: the payoff is per placed
                         // payload; a field tile pays no good (neutral unit).
                         crate::cards::CardEffect::OnPlayPlaceAlternatingPayloads {
