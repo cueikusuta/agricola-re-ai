@@ -1880,11 +1880,14 @@ fn card_priority(
                                 } => 2,
                                 // No guaranteed gain: the owner needs standing crops and pays once.
                                 CardEffect::HarvestFieldOptionalAddCrop { .. }
-                                | CardEffect::SkipNextHarvest
+                                | CardEffect::HarvestFieldBonusExchange { .. } => 0,
+                                CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { max_round } => {
+                                    on_play_animal_double_priority(player, round, *max_round)
+                                }
+                                CardEffect::SkipNextHarvest
                                 | CardEffect::ReplantLastCropAfterHarvest
                                 | CardEffect::StableFertilizerExtraHarvest
                                 | CardEffect::SowYieldDelta { .. }
-                                | CardEffect::HarvestFieldBonusExchange { .. }
                                 | CardEffect::HarvestFinalBonusExchange { .. } => 0,
                                 CardEffect::OnPlayGainIfOnlyOwnerWithRooms { gains, .. } => {
                                     gains
@@ -1921,9 +1924,34 @@ fn card_priority(
                                 CardEffect::EndScoringGainVegetablesByCardSets => {
                                     card_good_value(crate::model::Good::Vegetable)
                                 }
-                                };
+                            };
     }
     Some(value)
+}
+
+/// E138 heuristic: value of the best species choice — animals that would
+/// actually be placed (discards excluded) times the per-head card value.
+/// Zero after `max_round` (playing then grants nothing) or with no animals.
+fn on_play_animal_double_priority(player: &crate::model::Player, round: u8, max_round: u8) -> i64 {
+    if round > max_round {
+        return 0;
+    }
+    [
+        crate::model::Animal::Sheep,
+        crate::model::Animal::Boar,
+        crate::model::Animal::Cattle,
+    ]
+    .iter()
+    .map(|animal| {
+        let kept = player.animal_count(*animal);
+        if kept == 0 {
+            return 0;
+        }
+        let plan = crate::card_events::auto_animal_plan(player, *animal, kept);
+        i64::from(kept.saturating_sub(plan.discard)) * card_animal_value(*animal)
+    })
+    .max()
+    .unwrap_or(0)
 }
 
 fn preferred_card(

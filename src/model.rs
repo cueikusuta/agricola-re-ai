@@ -4496,6 +4496,54 @@ impl Game {
                                         return Ok(Transition::Paused(Box::new(dec)));
                                     }
                                 }
+                                if let crate::cards::CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost {
+                                    max_round,
+                                } = effect
+                                {
+                                    // E138: mandatory species choice when the
+                                    // newly played card fires (round bound and
+                                    // at least one kept animal); otherwise the
+                                    // card simply stays played with no gain.
+                                    if let Some(mut dec) =
+                                        crate::card_events::build_choose_animal_double_decision(
+                                            &players[player],
+                                            player,
+                                            card_id,
+                                            round,
+                                            *max_round,
+                                        )
+                                    {
+                                        dec.id = next.next_decision_id;
+                                        dec.context = serde_json::json!({
+                                            "card_index": card_index,
+                                            "effect_index": effect_index,
+                                            "phase": "After",
+                                        });
+                                        next.next_decision_id += 1;
+                                        next.cards = cards;
+                                        next.public.players = players;
+                                        next.public.improvement_market = improvement_market;
+                                        next.delayed_well = delayed_well;
+                                        next.public.well_food_schedule = well_food_schedule;
+                                        next.event_budget = event_budget;
+                                        next.public.card_uses = card_uses;
+                                        next.public.card_uses_game = card_uses_game;
+                                        dec.state_hash_before = next.state_hash();
+                                        dec.continuation = crate::pending::Continuation::PostWork {
+                                            player,
+                                            resume: crate::pending::PostWorkResume {
+                                                step: crate::pending::ChainStep::AfterCardPlay,
+                                                phase: crate::card_events::TriggerPhase::After,
+                                                after: pos,
+                                                space_applied: true,
+                                            },
+                                            completion: Box::new(completion),
+                                        };
+                                        next.pending = Some(dec.clone());
+                                        *self = next;
+                                        return Ok(Transition::Paused(Box::new(dec)));
+                                    }
+                                }
                             }
                         }
                     }
@@ -6534,6 +6582,29 @@ impl Game {
                     crate::pending::Continuation::HarvestReplan(_)
                 ) =>
             {
+                Ok(())
+            }
+            (
+                PendingKind::ChooseAnimalDouble { options, .. },
+                PendingResolution::ChooseAnimalDouble {
+                    animal,
+                    animal_plan,
+                },
+            ) => {
+                // E138: gain a number of the chosen species equal to its
+                // pre-effect count (captured in the offered options).
+                let amount = options
+                    .iter()
+                    .find(|(a, _)| a == animal)
+                    .map(|(_, count)| *count)
+                    .ok_or("choose_animal_double animal not offered")?;
+                let player = &mut self.public.players[pending.player];
+                let plan = animal_plan.clone().unwrap_or_else(|| {
+                    crate::card_events::auto_animal_plan(player, *animal, amount)
+                });
+                crate::engine::place_animals(player, &plan, amount, &self.card_set.definitions)
+                    .map_err(|e| format!("choose_animal_double placement failed: {e}"))?;
+                crate::card_events::award_animal_acquisition_bonuses(&self.card_set, player)?;
                 Ok(())
             }
             (
