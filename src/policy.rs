@@ -2034,7 +2034,7 @@ impl DetailPolicy for CardChoiceDetails {
                         let detail = match card_play_detail(obs, space, card_id.clone(), false, 0) {
                             Some(chosen @ Detail::PlayMinorWithPlow { .. }) => chosen,
                             Some(Detail::PlayMinorChoice { card_id, option })
-                                if card_id == "C044" =>
+                                if matches!(card_id.as_str(), "A064" | "C044") =>
                             {
                                 Detail::PlayMinorChoice { card_id, option }
                             }
