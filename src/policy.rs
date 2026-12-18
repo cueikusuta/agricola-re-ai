@@ -1932,6 +1932,11 @@ fn card_priority(
                                 CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
                                     ..
                                 } => 2,
+                                // E140 荷馬車の運転手: one round of food tied to
+                                // how many building resources the owner takes, which
+                                // this heuristic cannot read; valued like a small
+                                // one-shot gain.
+                                CardEffect::AfterWorkerGainPerBuildingResourceTaken { .. } => 4,
                                 // No guaranteed gain: the owner needs standing crops and pays once.
                                 CardEffect::HarvestFieldOptionalAddCrop { .. }
                                 | CardEffect::HarvestFieldBonusExchange { .. } => 0,
