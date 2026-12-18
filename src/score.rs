@@ -391,9 +391,9 @@ impl<'a> ScoringArg<'a> for &'a Player {
     }
 }
 
-impl<'a, 'b> ScoringArg<'a> for &'b &'a Player {
+impl<'a> ScoringArg<'a> for &&'a Player {
     fn into_scoring_input(self) -> ScoringInput<'a> {
-        ScoringInput::new(*self, 0)
+        ScoringInput::new(self, 0)
     }
 }
 
@@ -540,14 +540,14 @@ pub trait StandingsWithCardsArg {
     fn compute_standings(self, cards: &crate::cards::CardSet) -> Self::Output;
 }
 
-impl<'a> StandingsWithCardsArg for &'a [Player] {
+impl StandingsWithCardsArg for &[Player] {
     type Output = Standings;
     fn compute_standings(self, cards: &crate::cards::CardSet) -> Standings {
         standings_for_players_ref(self, cards)
     }
 }
 
-impl<'a> StandingsWithCardsArg for &'a Vec<Player> {
+impl StandingsWithCardsArg for &Vec<Player> {
     type Output = Standings;
     fn compute_standings(self, cards: &crate::cards::CardSet) -> Standings {
         standings_for_players_ref(self.as_slice(), cards)

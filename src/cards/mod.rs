@@ -7638,10 +7638,7 @@ pub fn highest_capacity_cross_player_bonuses(
                 )
             })
     };
-    let capacities: Vec<u32> = players
-        .iter()
-        .map(|player| best_single_pasture_capacity(player))
-        .collect();
+    let capacities: Vec<u32> = players.iter().map(best_single_pasture_capacity).collect();
     let best = capacities.iter().copied().max().unwrap_or(0);
     if best == 0 {
         // Nobody owns a pasture, so nobody is "the player with the most
