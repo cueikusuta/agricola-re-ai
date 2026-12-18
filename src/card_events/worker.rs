@@ -439,7 +439,7 @@ pub(super) fn handle_after_worker_optional_pay_good_gain_animal(
             String::new(),
             serde_json::json!({}),
         );
-        return Ok(EffectResult::Pending(decision));
+        return Ok(EffectResult::Pending(Box::new(decision)));
     }
     Ok(EffectResult::Resolved)
 }
@@ -2334,7 +2334,7 @@ pub(super) fn handle_after_worker_space_sow_one_field(
         String::new(),
         serde_json::json!({ "card": "A115", "space": space }),
     );
-    Ok(EffectResult::Pending(decision))
+    Ok(EffectResult::Pending(Box::new(decision)))
 }
 
 // A050 (others half): each time ANY player uses the specified space,
