@@ -3728,6 +3728,7 @@ pub enum PassiveRule {
     /// sown field's crop stack `per_field` goods lower than normal (printed
     /// drawback: "each field you sow must receive 1 fewer good"). Applied
     /// in `engine::sow` via `Player::sow_yield_delta`.
+    #[serde(alias = "skimmer_plow")]
     SowFieldGoodsReduction {
         per_field: u32,
     },

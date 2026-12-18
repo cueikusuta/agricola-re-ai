@@ -1006,6 +1006,11 @@ impl PendingKind {
             // A095/A023 precedent). An empty list never reaches this method
             // (the handler resolves it without pausing).
             Self::SowOneField { .. } => Some(PendingResolution::SowOneField { option: 0 }),
+            // ChooseGain: the handler only offers legal free gains (printed on
+            // cards), so the first option is always a legal headless default.
+            Self::ChooseGain { options, .. } if !options.is_empty() => {
+                Some(PendingResolution::ChooseGain { chosen: options[0].clone() })
+            },
             _ => None,
         }
     }
