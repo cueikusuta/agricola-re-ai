@@ -4373,11 +4373,11 @@ mod verified_band_a_tests {
         assert!(game.public.players[0]
             .round_space_deliveries
             .get(&2)
-            .is_some_and(|v| v.iter().any(|d| d.source_card == "A046")));
+            .is_some_and(|v| v.iter().any(|d| d.card_id == "A046")));
         assert!(game.public.players[0]
             .round_space_deliveries
             .get(&3)
-            .is_some_and(|v| v.iter().any(|d| d.source_card == "A046")));
+            .is_some_and(|v| v.iter().any(|d| d.card_id == "A046")));
     }
 
     #[test]
