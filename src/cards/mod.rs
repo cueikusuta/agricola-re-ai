@@ -3724,6 +3724,10 @@ pub enum PassiveRule {
     BeforeOccupationCostCopyFoodCounter,
     /// Discount the total cost of two or more rooms built in the same action.
     CarpentersHammer,
+    /// A123 梁打ち (Frame Builder): when building a clay/stone room (once per room)
+    /// or renovating to clay/stone (once per action), replace 2 clay or 2 stone
+    /// with 1 wood. Appended at the enum tail for serde stability.
+    FrameBuilderRoomAndRenovationSubstitution,
 }
 
 /// Single shared constant for the major improvements on the bottom row of the
@@ -6926,6 +6930,9 @@ pub(crate) fn apply_on_play_effects_at_round(
                         max_per_action: *max_per_action,
                     }),
                 PassiveRule::FutureBuildingSite => player.future_building_site = true,
+                PassiveRule::FrameBuilderRoomAndRenovationSubstitution => {
+                    player.frame_builder_substitution = true
+                }
                 PassiveRule::PalisadePerimeterFences => player.palisade_perimeter_fences = true,
                 PassiveRule::FreeOuterEdgeFences => player.free_outer_edge_fences = true,
                 PassiveRule::FreeFieldFencesOnce => player.free_field_fences_once = true,

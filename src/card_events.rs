@@ -1731,6 +1731,9 @@ fn handle_passive(
         crate::cards::PassiveRule::StoneDiscount(n) => p.stone_cost_discount += n,
         crate::cards::PassiveRule::HousingSpace(n) => p.extra_housing += n,
         crate::cards::PassiveRule::FutureBuildingSite => p.future_building_site = true,
+        crate::cards::PassiveRule::FrameBuilderRoomAndRenovationSubstitution => {
+            p.frame_builder_substitution = true
+        }
         crate::cards::PassiveRule::PalisadePerimeterFences => p.palisade_perimeter_fences = true,
         crate::cards::PassiveRule::FreeOuterEdgeFences => p.free_outer_edge_fences = true,
         crate::cards::PassiveRule::FreeFieldFencesOnce => p.free_field_fences_once = true,

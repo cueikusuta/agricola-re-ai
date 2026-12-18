@@ -4646,6 +4646,7 @@ CARDS = {
         ],
     },
     "A123": {
+        "implementation_status": "tested",
         "post": "played_area",
         "effects": [
             effect("passive",
