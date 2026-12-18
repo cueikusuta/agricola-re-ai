@@ -933,7 +933,7 @@ impl CardRegistryBuilder {
                 // D126 畑の耕作者: the stack is created when the card is
                 // played, so the event index treats it as a CardPlayed entry.
                 crate::cards::CardEffect::CardStackLoad { .. } => EventKind::CardPlayed,
-                crate::cards::CardEffect::BeforeHarvestDiscardFieldGrainForBoars { .. } | crate::cards::CardEffect::HarvestStartBasketCarrierPurchase { .. } => continue,
+                crate::cards::CardEffect::HarvestStartBasketCarrierPurchase { .. } => continue,
                 // E140 荷馬車の運転手: an after-worker trigger on the owner's
                 // own building-resource accumulation space use.
                 crate::cards::CardEffect::AfterWorkerGainPerBuildingResourceTaken { .. } => {
