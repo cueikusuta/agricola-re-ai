@@ -1,5 +1,28 @@
 use super::*;
 
+// These boundaries share only trigger data, not phase order, snapshots or
+// pause handling. Keep those site-specific decisions at each call site.
+fn boundary_trigger(
+    site: EventKind,
+    used_spaces: &BTreeSet<Space>,
+    revealed_round_cards: &[crate::model::RoundCard],
+) -> PhaseTriggerData {
+    PhaseTriggerData {
+        space: None,
+        improvement: None,
+        baked: false,
+        previous_player: None,
+        used_spaces: used_spaces.clone(),
+        site,
+        event_kind: site,
+        revealed_round_cards: revealed_round_cards.to_vec(),
+        c066_take_food_instead: false,
+        sow_detail: None,
+        worker_gain: None,
+        all_accumulated_animals_accommodated: false,
+    }
+}
+
 fn is_building_resource(good: Good) -> bool {
     matches!(good, Good::Wood | Good::Clay | Good::Reed | Good::Stone)
 }
@@ -356,20 +379,8 @@ pub fn dispatch_work_phase_start_with_accumulations(
             previous_animal_accumulations: None,
             worker_ordinal: 0,
         };
-        let trigger = PhaseTriggerData {
-            space: None,
-            improvement: None,
-            baked: false,
-            previous_player: None,
-            used_spaces: used_spaces.clone(),
-            site: EventKind::WorkPhaseStart,
-            event_kind: EventKind::WorkPhaseStart,
-            revealed_round_cards: revealed_round_cards.to_vec(),
-            c066_take_food_instead: false,
-            sow_detail: None,
-            worker_gain: None,
-            all_accumulated_animals_accommodated: false,
-        };
+        let trigger =
+            boundary_trigger(EventKind::WorkPhaseStart, used_spaces, revealed_round_cards);
         let transition = resolve_phase(
             &mut ctx,
             player,
@@ -440,20 +451,7 @@ pub fn dispatch_work_phase_end_with_accumulations(
     pending: &mut Option<PendingDecision>,
 ) -> Result<Transition, String> {
     let all_players = players.to_vec();
-    let trigger = PhaseTriggerData {
-        space: None,
-        improvement: None,
-        baked: false,
-        previous_player: None,
-        used_spaces: used_spaces.clone(),
-        site: EventKind::WorkPhaseEnd,
-        event_kind: EventKind::WorkPhaseEnd,
-        revealed_round_cards: Vec::new(),
-        c066_take_food_instead: false,
-        sow_detail: None,
-        worker_gain: None,
-        all_accumulated_animals_accommodated: false,
-    };
+    let trigger = boundary_trigger(EventKind::WorkPhaseEnd, used_spaces, &[]);
     // The context borrows several `players` fields at once (`player` plus the
     // `all_players` snapshot below), so an indexed loop is the only shape the
     // borrow checker accepts here.
@@ -1882,20 +1880,8 @@ pub fn dispatch_start_round_with_accumulations(
             worker_ordinal: 0,
         };
 
-        let trigger = PhaseTriggerData {
-            space: None,
-            improvement: None,
-            baked: false,
-            previous_player: None,
-            used_spaces: used_spaces.clone(),
-            site: EventKind::RoundStart,
-            event_kind: EventKind::RoundStart,
-            revealed_round_cards: revealed_round_cards.to_vec(),
-            c066_take_food_instead: false,
-            sow_detail: None,
-            worker_gain: None,
-            all_accumulated_animals_accommodated: false,
-        };
+        let trigger =
+            boundary_trigger(EventKind::RoundStart, used_spaces, revealed_round_cards);
 
         resolve_phase(
             &mut ctx,
@@ -3024,4 +3010,37 @@ pub fn dispatch_before_work_step(
         }
     }
     Ok(None)
+}
+
+#[cfg(test)]
+mod boundary_trigger_tests {
+    use super::*;
+    use crate::model::RoundCard;
+
+    #[test]
+    fn boundary_trigger_keeps_the_site_and_owns_its_snapshot() {
+        for site in [
+            EventKind::RoundStart,
+            EventKind::WorkPhaseStart,
+            EventKind::WorkPhaseEnd,
+        ] {
+            let mut used = BTreeSet::from([Space::Forest]);
+            let mut revealed = vec![RoundCard::Fencing];
+            let trigger = boundary_trigger(site, &used, &revealed);
+            used.clear();
+            revealed.clear();
+            assert_eq!(trigger.site, site);
+            assert_eq!(trigger.event_kind, site);
+            assert_eq!(trigger.used_spaces, BTreeSet::from([Space::Forest]));
+            assert_eq!(trigger.revealed_round_cards, vec![RoundCard::Fencing]);
+            assert!(trigger.space.is_none());
+            assert!(trigger.improvement.is_none());
+            assert!(!trigger.baked);
+            assert!(trigger.previous_player.is_none());
+            assert!(!trigger.c066_take_food_instead);
+            assert!(trigger.sow_detail.is_none());
+            assert!(trigger.worker_gain.is_none());
+            assert!(!trigger.all_accumulated_animals_accommodated);
+        }
+    }
 }

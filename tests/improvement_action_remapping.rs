@@ -465,3 +465,20 @@ fn permission_keeps_play_minor_and_none_legal_and_leaves_state_unchanged_on_erro
     .expect("Detail::None must remain legal when AllowMajorViaMinorScoped is active");
     assert_eq!(game.public.start_player, 0);
 }
+
+#[test]
+fn remapping_public_types_keep_their_serialized_contract() {
+    let scope = MajorViaMinorScope::Only(vec![Improvement::Joinery, Improvement::Well]);
+    let encoded = serde_json::to_string(&scope).unwrap();
+    assert_eq!(encoded, r#"{"only":["joinery","well"]}"#);
+    assert_eq!(
+        serde_json::from_str::<MajorViaMinorScope>(&encoded).unwrap(),
+        scope
+    );
+    let mode = MajorCostOverrideMode::Fixed;
+    assert_eq!(serde_json::to_string(&mode).unwrap(), r#""fixed""#);
+    assert_eq!(
+        serde_json::from_str::<MajorCostOverrideMode>(r#""fixed""#).unwrap(),
+        mode
+    );
+}

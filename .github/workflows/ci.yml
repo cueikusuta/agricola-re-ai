@@ -266,6 +266,14 @@ jobs:
               echo "=== ${names[$i]} (exit=$status) ==="
               cat "$LOG_DIR/${names[$i]}.log"
               if (( status != 0 )); then
+                # Preserve a concise failure in check annotations even when
+                # the runner log download is unavailable to the caller.
+                local detail
+                detail=$(tail -c 3000 "$LOG_DIR/${names[$i]}.log")
+                detail=${detail//'%'/'%25'}
+                detail=${detail//$'\r'/'%0D'}
+                detail=${detail//$'\n'/'%0A'}
+                echo "::error title=Benchmark ${names[$i]} failed::exit=$status%0A$detail"
                 failed=1
               fi
             done
