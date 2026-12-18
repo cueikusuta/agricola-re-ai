@@ -34,7 +34,14 @@
   "play": {
     "action": "minor_improvement",
     "cost": [],
-    "prerequisites": [],
+    "prerequisites": [
+      {
+        "predicate": "occupation_count",
+        "params": {
+          "n": 3
+        }
+      }
+    ],
     "printed_points": 0
   },
   "effects": [
@@ -74,6 +81,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "not_started",
-    "notes": "Place 1 reed on each of the next 3 round spaces."
+    "notes": "Place 1 reed on each of the next 3 round spaces. prerequisite 出典: 職業3（BGA wiki ?p=2843 条件欄，2026-12-19 再確認）。実装（PR #2188）と一致するよう prerequisites を同期。"
   }
 }

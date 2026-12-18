@@ -145,6 +145,7 @@
 | `rooms_exceed_people` | — | 部屋数 > 人物数 |
 | `occupation_count` | `n` / `max` | 出している職業数 |
 | `improvement_count` | `n` | 出している進歩数 |
+| `cards_in_front` | `n` | 自分の前に出している職業・進歩カードの合計枚数が `n` 枚以上（D047 教会墓地の「あなたの前のカード*10枚」＝職業と進歩の合計、E041 泥水の「あなたの前にカードが5枚ある」に対応） |
 | `grain_field_count` | `n` | 小麦畑の数 |
 | `field_count` | `n` | 畑タイル数 |
 | `empty_field_count` | `n` | 何も植えていない畑の数 |
