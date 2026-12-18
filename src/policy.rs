@@ -1893,6 +1893,7 @@ fn card_priority(
                                 CardEffect::AfterStableOrdinalGain { .. } => 6,
                                 CardEffect::OtherPlayerReactionCard { .. } => 10,
                                 CardEffect::OtherPlayerInterruptCard { .. } => 10,
+                                CardEffect::HardCluster2Card { .. } => 12,
                                 CardEffect::OnPlayGainPerRemainingRound {
                                     good,
                                     amount,

@@ -1459,6 +1459,50 @@ pub fn verified_b_afterworker_simple_cards() -> Vec<CardDefinition> {
         // may pay 2 wood to plow 1 field. The wood stays on the accumulation space.
         CardDefinition {
             use_limit: None,
+            id: "B085".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::HardCluster2Card {
+                kind: crate::hard_cluster_2_ops::HardCluster2CardKind::B085FarmHand,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "B093".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::HardCluster2Card {
+                kind: crate::hard_cluster_2_ops::HardCluster2CardKind::B093Confidant,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "B096".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::HardCluster2Card {
+                kind: crate::hard_cluster_2_ops::HardCluster2CardKind::B096TreeFarmJoiner,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "B119".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::HardCluster2Card {
+                kind: crate::hard_cluster_2_ops::HardCluster2CardKind::B119Lumberjack,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
             id: "B017".to_owned(),
             kind: minor,
             cost: vec![(Good::Wood, 1)],

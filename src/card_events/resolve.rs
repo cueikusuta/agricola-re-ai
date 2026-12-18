@@ -1940,6 +1940,10 @@ pub(super) fn resolve_effect(
             }
             EffectResult::Resolved
         }
+        CardEffect::HardCluster2Card { kind } => {
+            crate::hard_cluster_2_ops::on_play(ctx.player, round_now, card_id, *kind)?;
+            EffectResult::Resolved
+        }
         CardEffect::OnPlayGainPerRemainingRound {
             good,
             amount,

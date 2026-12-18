@@ -1169,6 +1169,7 @@ pub(super) fn effect_condition_holds(
         CardEffect::OnPlayGainIfOnlyOwnerWithRooms { .. } => false,
         CardEffect::OtherPlayerReactionCard { .. } => false,
         CardEffect::OtherPlayerInterruptCard { .. } => false,
+        CardEffect::HardCluster2Card { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::OnPlayGainPerRemainingRound { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::AfterOccupationPlayOrderReward { .. } => false,
         CardEffect::OnPlayGainBySpace { .. } => trigger.site == EventKind::CardPlayed,
