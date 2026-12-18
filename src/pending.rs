@@ -861,10 +861,30 @@ impl PendingKind {
                     Some("after_worker_optional")
                 ) | ("D092", Some("optional_family_growth_penalty"))
                     | ("A093", Some("optional_family_growth_after_room"))
+                    // A164 柴刈り: the optional wood-for-sheep exchange is
+                    // DECLINED on the one-shot headless path, matching the
+                    // B017/B060 "may pay" family above.
+                    | ("A164", Some("after_worker_optional_animal_exchange"))
             ) =>
             {
                 Some(PendingResolution::Custom {
                     payload: serde_json::json!({ "confirmed": false }),
+                })
+            }
+            // A137 川辺の羊飼い (Riverside Shepherd): the take costs nothing and
+            // moves one standing item to the owner, so the one-shot headless
+            // path takes it — like the free renovation default below.
+            // Interactive and search policies still receive the optional
+            // decision and may decline.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "A137"
+                && payload.get("type").and_then(serde_json::Value::as_str)
+                    == Some("after_worker_optional_take_other_accumulation") =>
+            {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({ "confirmed": true }),
                 })
             }
             // Optional bakery exchanges decline on the one-shot AI path.
