@@ -1648,6 +1648,39 @@ impl Game {
                                 ));
                             }
                         }
+                        // E138 Livestock Expert: mandatory species choice on the
+                        // play turn when the round bound holds and the owner
+                        // already keeps animals. Queued here (post-work) because
+                        // the play executor cannot pause (Issue #268); the
+                        // specific scan resumes in `resume_post_work`.
+                        if let crate::cards::CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost {
+                            max_round,
+                        } = effect
+                        {
+                            if let Some(mut decision) =
+                                crate::card_events::build_choose_animal_double_decision(
+                                    &self.public.players[player],
+                                    player,
+                                    card_id,
+                                    self.public.round,
+                                    *max_round,
+                                )
+                            {
+                                // `commit_pause_decision` derives the resume
+                                // position from these context fields; without
+                                // them the post-work resume scan would re-queue
+                                // the same choice after resolution.
+                                decision.context = serde_json::json!({
+                                    "card_index": card_index,
+                                    "effect_index": effect_index,
+                                    "phase": "After",
+                                });
+                                return Ok((
+                                    Transition::Paused(Box::new(decision)),
+                                    Some(crate::pending::ChainStep::AfterCardPlay),
+                                ));
+                            }
+                        }
                         if let crate::cards::CardEffect::OnPlayRenovate {
                             cost,
                             optional: true,
@@ -2656,11 +2689,14 @@ impl Game {
         Ok(())
     }
 
-    /// C084 ライ麦飼料 family (A084/C084/D167): dispatch the round-end
-    /// trigger for every player (`card_events::dispatch_round_end`). Called by
-    /// `next_worker_or_round` after the harvest (if any) resolved and before
-    /// the round counter advances; each card's own condition (non-harvest
-    /// rounds only) gates whether anything happens.
+    /// C084 ライ麦飼料 family (A084/C084/D167) and B139 森林科学者: dispatch
+    /// the round-end trigger for every player
+    /// (`card_events::dispatch_round_end`). Called by `next_worker_or_round`
+    /// after the harvest (if any) resolved and before the round counter
+    /// advances; each card's own condition gates whether anything happens
+    /// (the C084 family only on non-harvest rounds, B139 in every round's
+    /// Return Home phase when no wood stands on the board). The live public
+    /// accumulation ledger is threaded read-only for B139's board condition.
     pub fn dispatch_round_end(&mut self) -> Result<()> {
         crate::card_events::dispatch_round_end_with_accumulations(
             &self.card_set,
@@ -2671,6 +2707,7 @@ impl Game {
             &mut self.delayed_well,
             self.public.round,
             &self.public.used,
+            &mut self.public.accumulations,
             &mut self.event_budget,
             &mut self.public.card_uses,
             &mut self.public.card_uses_game,
