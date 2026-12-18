@@ -2,15 +2,15 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 487,
-    "default_registry_cards": 475,
-    "code_definitions": 493,
+    "code_cards": 488,
+    "default_registry_cards": 476,
+    "code_definitions": 494,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 456,
+    "cards_with_findings": 457,
     "cards_with_hard_findings": 19,
-    "cards_with_informational_findings_only": 436,
+    "cards_with_informational_findings_only": 437,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 9,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 12,
       "player-count-variants": 1,
       "points-differ-from-spec": 5,
-      "preliminary-says-unimplemented": 435,
+      "preliminary-says-unimplemented": 436,
       "spec-cost-not-comparable": 7
     },
     "hard_finding_counts": {
@@ -297,6 +297,7 @@
       "C108",
       "C109",
       "C111",
+      "C113",
       "C116",
       "C117",
       "C118",
@@ -17744,6 +17745,60 @@
       ],
       "hooks_spec": [
         "round_start"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_c_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_c_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_c.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "C113",
+      "name_ja": "冬場の管理人",
+      "name_en": "Winter Caretaker",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "after_harvest",
+        "on_play"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_harvest",
+        "on_play"
       ],
       "players_code": null,
       "players_spec": [

@@ -7,6 +7,15 @@
 - 実装 Issue: #2116（C4）/ #2117（C1）/ #2118（C3a）/ #2119（C5）。実装結果は各 Issue と PR を参照。
 - **制約（重要）**: 本調査環境には Rust ツールチェーンが無い（`cargo` / `rustc` 不在）。数値は静的解析と、既存の性能ベースライン `docs/perf/*.json` の引用である。ビルド・テスト・性能再測は未実行。実装時の可否は CI（rustfmt / clippy / nextest / M1・M2・M7）をゲートにする。
 
+### 更新（main 取り込み後、2026-12-18）
+
+本書の数値は基点 `7ca59c2` の静的実測である。実装ブランチでは `main` を `de057f8`（C113 / C124 / E139 / D125 / B166 / B111 追加、`#2122` の死コード削除）まで取り込んだため、以下を再測定した。
+
+- 到達性（`scripts/audit_card_reachability.py`）: `ids=840 defined=361 orphan=1 reference_only=478 integration_tested=338 conflicts=5`。§4 の 360 / 479 / 337 は main のカード追加でそれぞれ **361 / 478 / 338** に動いた（分類ロジックは不変）。
+- `Player` フィールド数は **86 のまま**（allowlist と一致）。
+- main 側で `docs/card-implementation-diff.{json,md}` が 1 枚分（`code_cards` 487 対 488）古く、Python テスト `tests/test_card_impl_diff.py` が main 取り込み後の CI で失敗していた。本ブランチで同ファイルを再生成して解消した（カード定義そのものは変更していない）。
+- 並行セッションの調査 `result-card-refactor-selection-2026-12-18.md`（dispatch ラッパ爆発・死コード）は main に統合済みで、その PR-1（死コード削除、約 149 行）は `#2122` として実装済みである。本書の C7（死コード）はこの時点で完了しており、C2（dispatch 入口の整理）は先方の PR-2 系列と重なるため、実装は先方の計画に委ねる。
+
 ---
 
 ## 0. 結論
