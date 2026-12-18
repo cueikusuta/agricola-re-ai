@@ -772,6 +772,21 @@ impl PendingDecision {
                 payload: serde_json::json!({ "confirmed": false }),
             });
         }
+        // Animal-placement decisions carry a fully derived `auto_plan` in
+        // their context (see `auto_animal_plan`); the one-shot headless path
+        // takes it, so simulations and the seeded benchmarks never stall on
+        // a mandatory animal placement. Interactive callers still receive
+        // the decision.
+        if matches!(&self.kind, PendingKind::ChooseAnimalPlacement { .. }) {
+            if let Some(plan) = self
+                .context
+                .get("auto_plan")
+                .cloned()
+                .and_then(|v| serde_json::from_value::<crate::engine::AnimalPlan>(v).ok())
+            {
+                return Some(PendingResolution::ChooseAnimalPlacement { plan });
+            }
+        }
         self.kind.default_resolution()
     }
 
