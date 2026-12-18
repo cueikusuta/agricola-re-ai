@@ -148,10 +148,27 @@ INFORMATIONAL_FINDINGS = {
     # The spec writes the cost as `one_of` / `by_round`, which has no single
     # comparable list. Reported so the gap is visible, not as an error.
     "spec-cost-not-comparable",
+    # The definition ships `vec![]` on purpose: the printed effect is enforced
+    # by engine operations outside `CardDefinition.effects` (see
+    # ENGINE_WIRED_EFFECTS below). Reported so the wiring stays visible, not
+    # as a missing implementation.
+    "effect-wired-outside-definition",
 }
 # Neither a card gap nor vocabulary noise: the parser could not read the
 # expression, so the report states no opinion about the hook.
 PARSER_GAP_FINDINGS = {"effect-hook-not-modelled-in-parser"}
+# Cards whose printed effect is enforced by engine operations rather than by
+# `CardDefinition.effects`, so an empty `effects` vector is intentional.
+# Same maintenance rule as `registry.rs::has_unwired_gameplay_effect`: the
+# citation must point at the code that actually runs, and a card whose wiring
+# is later removed belongs back in the hard findings.
+ENGINE_WIRED_EFFECTS = {
+    "D056": (
+        "d_round_and_cooking_ops::apply_slaughterhouse_bonus fires from the "
+        "kitchen, oven and hearth cook actions (src/d_round_and_cooking_ops.rs; "
+        "tests/d056_slaughterhouse.rs; ledger status `tested`)"
+    ),
+}
 # Calls that only forward an expression; expanding them as card builders would
 # duplicate variants or loop back into the caller.
 SKIP_CALLS = {"vec", "CardEffect", "CardRequirement", "Some", "matches", "if"}
@@ -1036,6 +1053,13 @@ def _cost_expr_items(expression) -> list[dict[str, object]] | None:
                     "amount": int(item.get("amount", 0)),
                 }
             ]
+        if item.get("kind") not in (None, "good"):
+            # A payment shape with no goods equivalent at all (D082's
+            # `return_or_cook_animal`, `return_improvement`, ...): the engine
+            # enforces it through a dedicated play-cost path that neither
+            # `Vec<(Good, u32)>` nor a consumed prerequisite expresses.
+            # Report "not comparable" instead of a fabricated empty good.
+            return None
         return [
             {
                 "good": str(item.get("good", "")).lower(),
@@ -1240,7 +1264,12 @@ def compare_cards(
                 if not code_hooks and spec_hooks:
                     # The card is in the code but ships `vec![]` while the spec
                     # records a trigger: a hard gap, not a vocabulary difference.
-                    findings.append("effect-hook-unresolved-in-code")
+                    # Unless the wiring lives in engine code the parser does
+                    # not read (D056), where `vec![]` is deliberate.
+                    if card_id in ENGINE_WIRED_EFFECTS:
+                        findings.append("effect-wired-outside-definition")
+                    else:
+                        findings.append("effect-hook-unresolved-in-code")
                 elif code_hooks and spec_hooks and code_hooks != spec_hooks:
                     findings.append("effect-hook-differs-from-spec")
             if not_comparable:
