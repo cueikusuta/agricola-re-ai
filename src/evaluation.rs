@@ -589,7 +589,17 @@ fn project_action(obs: &Observation, action: &Action) -> Option<ActionProjection
             for &cell in rooms {
                 p.farm[cell].tile = Tile::Room;
                 let n = p.supply.get(room_good);
-                p.supply.set(room_good, n.saturating_sub(room_cost));
+                if p.frame_builder_substitution
+                    && matches!(room_good, Good::Clay | Good::Stone)
+                    && room_cost >= 2
+                    && n < room_cost
+                    && p.supply.wood >= 1
+                {
+                    p.supply.set(room_good, n.saturating_sub(room_cost - 2));
+                    p.supply.wood -= 1;
+                } else {
+                    p.supply.set(room_good, n.saturating_sub(room_cost));
+                }
                 p.supply.reed = p.supply.reed.saturating_sub(2);
             }
             for &cell in stables {
@@ -692,7 +702,18 @@ fn project_action(obs: &Observation, action: &Action) -> Option<ActionProjection
                 0
             });
             cost = cost.saturating_sub(extra_discount);
-            p.supply.set(good, p.supply.get(good).saturating_sub(cost));
+            let avail = p.supply.get(good);
+            if p.frame_builder_substitution
+                && matches!(good, Good::Clay | Good::Stone)
+                && cost >= 2
+                && avail < cost
+                && p.supply.wood >= 1
+            {
+                p.supply.set(good, avail.saturating_sub(cost - 2));
+                p.supply.wood -= 1;
+            } else {
+                p.supply.set(good, avail.saturating_sub(cost));
+            }
             p.supply.reed = p.supply.reed.saturating_sub(1);
             p.house = new_house;
         }
