@@ -78,11 +78,12 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "A124-normal",
-      "A124-not-triggered"
+      "A124-not-triggered",
+      "A124-previously-revealed"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "Before using an action space card on rounds 5-7: 1 stone."
+    "implementation_status": "tested",
+    "notes": "Earn 1 stone before using a card revealed in slots 5-7, even in a later round. Farmland is a fixed board space and never qualifies. The owner may pay for the current action with this stone."
   }
 }

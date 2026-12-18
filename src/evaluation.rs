@@ -443,7 +443,9 @@ fn project_play_card(
         definitions: obs.card_definitions.clone(),
     };
     let mut hand = obs.hand.clone();
-    crate::cards::play(&set, &mut hand, player, id, kind, obs.public.round, fee).ok()?;
+    let context = crate::cards::CardPlayContext::with_worker_spaces(obs.public.round, None)
+        .with_card_counters(obs.public.card_accumulations.get(&obs.player_id));
+    crate::cards::play_in_context(&set, &mut hand, player, id, kind, context, fee).ok()?;
     crate::cards::apply_player_count_play_gains(&set, player, id, obs.public.players.len()).ok()?;
     Some(())
 }
@@ -455,6 +457,7 @@ fn project_action(obs: &Observation, action: &Action) -> Option<Player> {
         &obs.card_definitions,
         obs.public.players.get(obs.player_id)?,
         &obs.public,
+        Some(action.space),
     )
     .into_owned();
     match (&action.space, &action.detail) {
