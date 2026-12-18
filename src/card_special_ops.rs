@@ -746,6 +746,28 @@ impl PostSpaceBuildingResourceExchangeRule {
     }
 }
 
+/// Register the printed special-ops rules that start working when a card is
+/// played. Called from the play dispatcher (`card_events::dispatch_play`)
+/// once the played card's own on-play effects have resolved. Idempotent: a
+/// card id that already has its rule registered is skipped, so replays and
+/// repeated play paths cannot double-register a rule. The state is excluded
+/// from `PlayerHashMaterialV5`, so registration never moves the
+/// `LOG_VERSION=5` state hash.
+pub fn register_played_card_special_ops(player: &mut Player, card_id: &str) {
+    if card_id == "E082"
+        && !player
+            .special_ops
+            .post_space_building_exchanges
+            .iter()
+            .any(|rule| rule.card_id == "E082")
+    {
+        player
+            .special_ops
+            .post_space_building_exchanges
+            .push(PostSpaceBuildingResourceExchangeRule::profiteering_e082());
+    }
+}
+
 /// Owner choice for a single post-space building-resource exchange.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BuildingResourceExchangeChoice {
@@ -1314,6 +1336,41 @@ mod tests {
         assert_eq!(p.supply.wood, 0);
         assert_eq!(p.supply.clay, 0);
         assert_eq!(p.supply.stone, 1);
+    }
+
+    #[test]
+    fn e082_play_registration_is_idempotent_and_id_gated() {
+        // Other cards register nothing.
+        let mut p = Player::new(0, 0);
+        register_played_card_special_ops(&mut p, "E121");
+        assert!(p.special_ops.post_space_building_exchanges.is_empty());
+
+        // Playing E082 registers exactly the canonical Profiteering rule.
+        register_played_card_special_ops(&mut p, "E082");
+        assert_eq!(
+            p.special_ops.post_space_building_exchanges,
+            vec![PostSpaceBuildingResourceExchangeRule::profiteering_e082()]
+        );
+
+        // Repeated registration (replay / second play path) must not duplicate.
+        register_played_card_special_ops(&mut p, "E082");
+        assert_eq!(p.special_ops.post_space_building_exchanges.len(), 1);
+
+        // The registered rule drives the real exchange.
+        p.supply.clay = 1;
+        let applied = apply_post_space_building_resource_exchanges(
+            &mut p,
+            Space::DayLaborer,
+            &[BuildingResourceExchangeChoice {
+                card_id: "E082".into(),
+                give: Good::Clay,
+                receive: Good::Wood,
+            }],
+        )
+        .unwrap();
+        assert_eq!(applied.len(), 1);
+        assert_eq!(p.supply.clay, 0);
+        assert_eq!(p.supply.wood, 1);
     }
 
     // ---- 6. Serde Round-Trip & LOG_VERSION=5 state_hash Stability ----

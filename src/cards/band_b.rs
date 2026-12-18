@@ -1485,7 +1485,12 @@ pub fn verified_b_afterworker_simple_cards() -> Vec<CardDefinition> {
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // B051 採掘シャベル (Digging Spade): cost 1 wood; playable from round 7;
-        // after using Clay Pit, gain food equal to the number of wild boars.
+        // after using a brick (clay) accumulation space, gain food equal to the
+        // number of wild boars on the farm. The ledger card_text names the brick
+        // accumulation spaces in the plural, and the base game has two of them:
+        // Clay Pit and Hollow (see B122/B144, which list the same pair).
+        // `AfterWorkerGainPerAnimal` carries one space, so the two spaces are
+        // two effect entries; each fires on its own space only.
         CardDefinition {
             use_limit: None,
             id: "B051".to_owned(),
@@ -1498,6 +1503,11 @@ pub fn verified_b_afterworker_simple_cards() -> Vec<CardDefinition> {
                 },
                 CardEffect::AfterWorkerGainPerAnimal {
                     space: Space::ClayPit,
+                    good: Good::Food,
+                    per: 1,
+                },
+                CardEffect::AfterWorkerGainPerAnimal {
+                    space: Space::Hollow,
                     good: Good::Food,
                     per: 1,
                 },
@@ -2939,7 +2949,42 @@ mod verified_b_afterworker_simple_tests {
     }
 
     // B051 採掘シャベル (Digging Spade): cost 1 wood; playable from round 7;
-    // after using Clay Pit, gain food equal to the number of wild boars.
+    // after using a brick (clay) accumulation space (Clay Pit / Hollow), gain
+    // food equal to the number of wild boars.
+    #[test]
+    fn b051_gains_food_per_boar_on_hollow() {
+        let s = set();
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("B051".into());
+        p.pastures.push(crate::model::Pasture {
+            id: 0,
+            cells: vec![2, 3, 4],
+            animal: Some(Animal::Boar),
+            quantity: 3,
+        });
+        after_worker_simple(&s, &mut p, Space::Hollow);
+        assert_eq!(p.supply.food, 3); // 3 boars * 1
+    }
+
+    #[test]
+    fn b051_hollow_and_clay_pit_do_not_stack_on_one_use() {
+        let s = set();
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("B051".into());
+        p.pastures.push(crate::model::Pasture {
+            id: 0,
+            cells: vec![2, 3, 4],
+            animal: Some(Animal::Boar),
+            quantity: 2,
+        });
+        // One Clay Pit use must fire only the Clay Pit entry (food 2, not 4).
+        after_worker_simple(&s, &mut p, Space::ClayPit);
+        assert_eq!(p.supply.food, 2);
+        // A later Hollow use fires the Hollow entry once more.
+        after_worker_simple(&s, &mut p, Space::Hollow);
+        assert_eq!(p.supply.food, 4);
+    }
+
     #[test]
     fn b051_gains_food_per_boar_on_clay_pit() {
         let s = set();
@@ -3361,6 +3406,128 @@ mod verified_b_afterworker_simple_tests {
         assert_eq!(card.kind, CardKind::MinorImprovement);
         assert_eq!(card.cost, vec![(Good::Wood, 2)]);
         assert_eq!(card.points, 1);
+    }
+
+    // Regression (PR #1857 m7 seeded benchmark): every Lessons use of a B063
+    // owner holding grain pauses the play for the printed 「1穀物を食料4個に
+    // 変えてもよい」 exchange, and the one-shot `apply` contract (batch runs,
+    // the AI policies and the seeded benchmark) cannot represent that pause.
+    // The headless default now declines the optional exchange (contract
+    // B063-decline), while the interactive path keeps the real decision; both
+    // answers must land on the same state hash.
+    #[test]
+    fn b063_headless_lessons_declines_the_grain_exchange() {
+        use crate::engine::{Action, Detail};
+        use crate::model::Game;
+        use crate::pending::PendingResolution;
+
+        let mut set = verified_basic_card_set(2).unwrap();
+        // B063 味見 lives in the after-worker simple pool (the same pool the
+        // module's `set()` helper and the B033/B109 game tests read it from);
+        // `verified_band_b_cards()` does not carry it, and the lookup used to
+        // panic there before GitHub Actions ran this regression test.
+        let b063 = verified_b_afterworker_simple_cards()
+            .into_iter()
+            .find(|c| c.id == "B063")
+            .unwrap();
+        set.definitions.push(b063);
+        let minors: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::MinorImprovement && c.id != "B063")
+            .map(|c| c.id.clone())
+            .collect();
+        let occs: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation)
+            .map(|c| c.id.clone())
+            .collect();
+        // B107 must actually sit in seat 0's hand for the Lessons play below.
+        // The occupation pool keeps growing (B121/A121/A125/A116/... now all
+        // precede B107), so an index-based take(7) silently drops it and the
+        // play fails with "card is not in the player's hand" (CI, 789674a24).
+        // Deal B107 explicitly and keep it out of the shared occupation
+        // slices so neither seat draws it twice.
+        let mut p0_hand = vec!["B063".to_owned(), "B107".to_owned()];
+        p0_hand.extend(minors.iter().take(6).cloned());
+        p0_hand.extend(
+            occs.iter()
+                .filter(|id| id.as_str() != "B107")
+                .take(6)
+                .cloned(),
+        );
+        let mut p1_hand: Vec<String> = minors.iter().skip(6).take(7).cloned().collect();
+        p1_hand.extend(
+            occs.iter()
+                .filter(|id| id.as_str() != "B107")
+                .skip(6)
+                .take(7)
+                .cloned(),
+        );
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            crate::model::Config::default(),
+            set,
+            vec![p0_hand, p1_hand],
+            0,
+        )
+        .unwrap();
+        game.public.players[0].supply.set(Good::Wood, 5);
+        game.public.players[0].supply.set(Good::Food, 5);
+        // Play B063 itself so the owner has it in play for later Lessons uses.
+        // MeetingPlace accepts minor improvements from round 1 (same path as
+        // the B067/B033 game tests); the MajorImprovement round space is only
+        // revealed in some seeds, so it is not reliably legal here.
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "B063".into(),
+            },
+        })
+        .expect("playing B063 succeeds");
+        // Opponent filler so seat 0 acts again with its second worker (same
+        // turn-order pattern as the A055 game test).
+        game.apply(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .expect("opponent filler succeeds");
+        game.public.players[0].supply.set(Good::Grain, 1);
+        let food_before = game.public.players[0].supply.get(Good::Food);
+
+        let action = Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "B107".into(),
+            },
+        };
+        let mut headless = game.clone();
+        headless
+            .apply(action.clone())
+            .expect("headless B063 declines the optional exchange");
+        assert!(!headless.has_pending());
+        assert_eq!(
+            headless.public.players[0].supply.grain, 1,
+            "a decline pays no grain"
+        );
+        assert_eq!(
+            headless.public.players[0].supply.get(Good::Food),
+            food_before,
+            "a decline receives no food"
+        );
+
+        game.apply_with_plans(action, None, None, &crate::harvest::SimpleHarvestDetails)
+            .expect("the interactive Lessons play pauses for the printed choice");
+        assert!(game.pending.is_some());
+        game.resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({ "confirmed": false }),
+        })
+        .expect("declining B063 resumes the Lessons play");
+        assert_eq!(
+            game.state_hash(),
+            headless.state_hash(),
+            "declined interactive play and the headless default agree"
+        );
     }
 
     #[test]
