@@ -4585,7 +4585,17 @@ CARDS = {
                    cond=[cond("worker_space_used", space="grain_utilization")],
                    freq="every_use", dur="permanent"),
         ],
-        "notes": "Each Grain Utilization use also gives 2 clay and 1 wood.",
+        "checked_by": "Japanese printed card face and normal 2–4 player engine games",
+        "checked_on": "2026-12-18",
+        "extra_references": [
+            {
+                "url": "https://agricola.cloudfree.jp/wp-content/uploads/A122.jpg",
+                "language": "ja",
+                "checked_on": "2026-12-18",
+                "note": "Japanese printed card face: 1+, no cost, prerequisite or points; one bundle per Grain Utilization use.",
+            },
+        ],
+        "notes": "Each Grain Utilization use also gives 2 clay and 1 wood, once whether the owner sows, bakes, or does both. Other spaces and other players’ actions do not trigger it.",
         "tests": [
             case("A122-normal", {"clay": 0, "wood": 0}, {"use_space": "grain_utilization"},
                  {"clay_delta": 2, "wood_delta": 1}),
