@@ -475,7 +475,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::OtherPlayerReactionCard { .. } => TriggerPhase::After,
         CardEffect::OtherPlayerInterruptCard { .. } => TriggerPhase::After,
         CardEffect::AfterOccupationPlayOrderReward { .. } => TriggerPhase::After, // fired by the dedicated after-play scan
-CardEffect::Anytime(_) => TriggerPhase::After,
+        CardEffect::Anytime(_) => TriggerPhase::After,
         CardEffect::OnPlayGainBySpace { .. } => TriggerPhase::Before,
         CardEffect::HarvestStartBuyAnimalPerPasture { .. } => TriggerPhase::After,
         CardEffect::AfterClaySpacePlaceClayToPlow
@@ -483,6 +483,9 @@ CardEffect::Anytime(_) => TriggerPhase::After,
         | CardEffect::BeforeFinalHarvestCollectAllBoardGoods
         | CardEffect::AfterGrainUtilizationPlaceFoodForBonusPoint => TriggerPhase::After,
         CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse { .. } => TriggerPhase::After,
+        // E140 荷馬車の運転手: the food follows the building resources the
+        // worker's space use handed out, so it resolves in the After phase.
+        CardEffect::AfterWorkerGainPerBuildingResourceTaken { .. } => TriggerPhase::After,
         CardEffect::HarvestFieldOptionalAddCrop { .. }
         | CardEffect::HarvestFieldBonusExchange { .. } => TriggerPhase::Interrupt,
         CardEffect::EndScoringGainVegetablesByCardSets => TriggerPhase::After,
@@ -1728,6 +1731,9 @@ fn handle_passive(
         crate::cards::PassiveRule::StoneDiscount(n) => p.stone_cost_discount += n,
         crate::cards::PassiveRule::HousingSpace(n) => p.extra_housing += n,
         crate::cards::PassiveRule::FutureBuildingSite => p.future_building_site = true,
+        crate::cards::PassiveRule::FrameBuilderRoomAndRenovationSubstitution => {
+            p.frame_builder_substitution = true
+        }
         crate::cards::PassiveRule::PalisadePerimeterFences => p.palisade_perimeter_fences = true,
         crate::cards::PassiveRule::FreeOuterEdgeFences => p.free_outer_edge_fences = true,
         crate::cards::PassiveRule::FreeFieldFencesOnce => p.free_field_fences_once = true,
@@ -1799,6 +1805,12 @@ fn handle_passive(
         // D081 屋根梯子: each renovation pays `n` less reed. The engine's
         // renovation gate and payment consult the accumulated field.
         crate::cards::PassiveRule::RenovationReedDiscount(n) => p.renovation_reed_discount += n,
+        // E017 地ならし鋤: sown field stacks start `per_field` goods lower.
+        // Consulted by `engine::sow` through `Player::sow_yield_delta`; the
+        // 1-good sowing payment is unchanged.
+        crate::cards::PassiveRule::SowFieldGoodsReduction { per_field } => {
+            p.sow_yield_delta = p.sow_yield_delta.saturating_sub(*per_field as i32);
+        }
         crate::cards::PassiveRule::PastureWithoutStableBonus(n) => {
             p.pasture_without_stable_bonus += n
         }
@@ -1807,7 +1819,6 @@ fn handle_passive(
         crate::cards::PassiveRule::PastureWithStableBonus(n) => p.pasture_with_stable_bonus += n,
         crate::cards::PassiveRule::BuildStableAlternateCost { .. } => {}
         crate::cards::PassiveRule::ExtraSowCropPerField(n) => p.extra_sow_crop_per_field += n,
-        crate::cards::PassiveRule::SkimmerPlow => p.sow_yield_delta -= 1,
         crate::cards::PassiveRule::SheepBreedingRequirement(n) => {
             p.sheep_breeding_requirement = Some(*n)
         }

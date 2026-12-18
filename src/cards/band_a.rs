@@ -1662,14 +1662,19 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             kind: CardKind::Occupation,
             cost: vec![],
             points: 0,
-            effects: vec![CardEffect::AfterWorkerOptionalPayForFoodPerPersonAndGood {
-                space: Space::Fishing,
-                give: Good::Wood,
-                give_amount: 1,
-                food_per_person: 1,
-                bonus_good: Good::Reed,
-                bonus_amount: 1,
-            }],
+            effects: vec![
+                CardEffect::AfterWorkerOptionalPayForFoodPerPersonAndGood {
+                    space: Space::Fishing,
+                    give: Good::Wood,
+                    give_amount: 1,
+                    food_per_person: 1,
+                    bonus_good: Good::Reed,
+                    bonus_amount: 1,
+                },
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         CardDefinition {
@@ -1757,6 +1762,21 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             points: 0,
             effects: vec![CardEffect::OtherPlayerInterruptCard {
                 kind: crate::other_player_interrupt_t3_ops::OtherPlayerInterruptCardKind::A160LutePlayer,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A123 梁打ち (Frame Builder): occupation, no cost, no prerequisites, 0 points.
+        // Each time you build a room (once per room) or renovate (once per action),
+        // you may replace exactly 2 clay or 2 stone with 1 wood.
+        // Spec: data/bga-card-specs/A123.json.
+        CardDefinition {
+            use_limit: None,
+            id: "A123".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::Passive {
+                rule: PassiveRule::FrameBuilderRoomAndRenovationSubstitution,
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
@@ -4374,14 +4394,34 @@ mod verified_band_a_tests {
     }
 
     #[test]
+    fn a138_harpooner_is_available_only_for_three_or_four_players() {
+        let registry = crate::registry::build_default_registry().unwrap();
+        let id = registry.card_id("A138").unwrap();
+        for players in 2..=4 {
+            let pool = crate::registry::CardPool::new(&registry, players);
+            assert_eq!(pool.eligible().contains(&id), players >= 3);
+        }
+    }
+
+    #[test]
     fn a138_harpooner_offers_optional_wood_for_food_per_person_and_reed() {
         use crate::engine::{Action, Detail};
         use crate::model::{Config, Game};
         let mut set = verified_basic_card_set(2).unwrap();
-        let a138 = verified_band_a_cards()
+        let mut a138 = verified_band_a_cards()
             .into_iter()
             .find(|c| c.id == "A138")
             .unwrap();
+        // The built-in test fixture is two-player only; remove the eligibility
+        // guard here to exercise the effect independently of player count.
+        a138.effects.retain(|effect| {
+            !matches!(
+                effect,
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3)
+                }
+            )
+        });
         let replace_idx = set
             .definitions
             .iter()
