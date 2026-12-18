@@ -192,6 +192,10 @@ class ReportHonestyTests(unittest.TestCase):
         # Each entry was confirmed against the source, not inferred from the diff.
         # Updated after V05/V10 spec port (PR #1230) which revealed new cost/points diffs.
         # Updated 2026-12: A005 spec now records cost/points (PR #1222), so it no longer has hard findings.
+        # Updated 2026-12-18 (#2128/#2129): D043 now carries its printed point
+        # in band_d.rs, D056 ships `vec![]` on purpose (effect wired in
+        # d_round_and_cooking_ops.rs), and D082's animal payment has no goods
+        # equivalent, so all three moved to informational findings.
         hard = {
             card["card_id"]: card["finding_class"]["hard"]
             for card in self.report["cards"]
@@ -201,13 +205,13 @@ class ReportHonestyTests(unittest.TestCase):
             sorted(hard),
             [
                 "A037", "B021", "B048", "B054", "B055", "B117", "B151",
-                "B160", "C075", "C117", "C120", "D020", "D043", "D082", "E031", "E038",
+                "B160", "C075", "C117", "C120", "D020", "E031", "E038",
                 "E052", "E056",
             ],
         )
-        self.assertEqual(
-            hard["D043"], ["points-differ-from-spec"]
-        )
+        self.assertNotIn("D043", hard)  # printed point fixed (#2128).
+        self.assertNotIn("D056", hard)  # engine-wired, not a missing effect.
+        self.assertNotIn("D082", hard)  # animal payment, not comparable as goods.
         self.assertIn("duplicate-id-across-builders", hard["B054"])
         self.assertIn("kind-differs-from-spec", hard["C117"])
         # Counter cards (B021, B048, B055) and later bands have cost/points diffs from spec.
@@ -246,6 +250,40 @@ class ReportHonestyTests(unittest.TestCase):
         rows = {card["card_id"]: card for card in self.report["cards"]}
         self.assertIn("cost-modelled-as-requirement", rows["D009"]["findings"])
         self.assertEqual(rows["D009"]["finding_class"]["hard"], [])
+
+    def test_engine_wired_effects_are_not_reported_as_missing(self):
+        # D056's definition ships `vec![]` on purpose: its printed effect runs
+        # in d_round_and_cooking_ops.rs, which this parser does not read (#2129).
+        rows = {card["card_id"]: card for card in self.report["cards"]}
+        self.assertEqual(rows["D056"]["effects_state"], ["empty"])
+        self.assertEqual(rows["D056"]["finding_class"]["hard"], [])
+        self.assertIn(
+            "effect-wired-outside-definition",
+            rows["D056"]["finding_class"]["informational"],
+        )
+        # A037 ships the same `vec![]` but is genuinely unwired, so it stays hard.
+        self.assertEqual(
+            rows["A037"]["finding_class"]["hard"],
+            ["effect-hook-unresolved-in-code"],
+        )
+
+    def test_d082_animal_payment_is_not_a_cost_mismatch(self):
+        # D082's spec cost is `return_or_cook_animal`, which the engine enforces
+        # through AnimalPlayCost, not through `Vec<(Good, u32)>` (#2129).
+        rows = {card["card_id"]: card for card in self.report["cards"]}
+        self.assertNotIn("cost-differs-from-spec", rows["D082"]["findings"])
+        self.assertIn("spec-cost-not-comparable", rows["D082"]["findings"])
+        self.assertEqual(rows["D082"]["finding_class"]["hard"], [])
+
+    def test_cost_expr_items_without_a_goods_equivalent_are_not_comparable(self):
+        from scripts.card_impl_diff import _CostNotComparable
+
+        for kind in ("return_or_cook_animal", "return_improvement", "return_stable"):
+            with self.assertRaises(_CostNotComparable, msg=kind):
+                spec_cost({"play": {"cost": None, "cost_expr": {
+                    "type": "item",
+                    "item": {"kind": kind, "animal": "boar", "amount": 1},
+                }}})
 
     def test_the_sample_covers_more_than_one_outcome_class(self):
         sample = self.report["stratified_sample"]

@@ -123,6 +123,11 @@ impl RegisteredCard {
         if self.external_id == "D027" {
             return true;
         }
+        // The old Bucksaw definition has its printed price but no effect.
+        // Keep it in the catalog, not in new games' card pool.
+        if self.external_id == "A037" && self.effects.is_empty() {
+            return true;
+        }
         self.effects.iter().any(|effect| {
             matches!(
                 effect,
@@ -536,6 +541,11 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction {
                     ..
                 } => EventKind::WorkerPlaced,
+                // A115 森林官: the granted one-field sow follows the worker
+                // placement.
+                crate::cards::CardEffect::AfterWorkerSpaceSowOneField { .. } => {
+                    EventKind::WorkerPlaced
+                }
                 crate::cards::CardEffect::HarvestFieldGainIfNoMinorPlayed { .. } => {
                     EventKind::Harvest
                 }
@@ -566,6 +576,14 @@ impl CardRegistryBuilder {
                     EventKind::AfterHarvestComplete
                 }
                 crate::cards::CardEffect::AfterHarvestChooseGainIfAtLeast { .. } => {
+                    EventKind::AfterHarvestComplete
+                }
+                crate::cards::CardEffect::AfterHarvestGainPointsIfHouse { .. } => {
+                    EventKind::AfterHarvestComplete
+                }
+                // C113 冬場の管理人: "at the end of each harvest" — the same
+                // harvest-tail site as the A145/C066 family.
+                crate::cards::CardEffect::AfterHarvestOptionalExchange { .. } => {
                     EventKind::AfterHarvestComplete
                 }
                 crate::cards::CardEffect::HarvestFieldOptionalExchange { .. } => EventKind::Harvest,
@@ -639,6 +657,12 @@ impl CardRegistryBuilder {
                     EventKind::WorkerPlaced
                 }
                 crate::cards::CardEffect::AfterWorkerScheduleFood { .. } => EventKind::WorkerPlaced,
+                crate::cards::CardEffect::HarvestBreedingOptionalBuy { .. } => {
+                    EventKind::CardPlayed
+                }
+                crate::cards::CardEffect::AfterWorkerOptionalBuyBuildingResource { .. } => {
+                    EventKind::WorkerPlaced
+                }
                 crate::cards::CardEffect::AfterWorkerOptionalBuySpecificAnimal { .. }
                 | crate::cards::CardEffect::AfterWorkerOptionalBuyAnimalFromTable { .. } => {
                     EventKind::WorkerPlaced
@@ -658,7 +682,11 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterWorkerOptionalExchange { .. } => {
                     EventKind::WorkerPlaced
                 }
-                crate::cards::CardEffect::AfterOtherPlayerFifthPersonGain { .. } => EventKind::AfterFamilyGrowth,
+                crate::cards::CardEffect::AfterWorkerOptionalPayGoodGainAnimal { .. } => {
+                    EventKind::WorkerPlaced
+                }
+                crate::cards::CardEffect::AfterOwnFamilyGrowthGain { .. }
+                | crate::cards::CardEffect::AfterOtherPlayerFifthPersonGain { .. } => EventKind::AfterFamilyGrowth,
                 crate::cards::CardEffect::AfterOtherPlayerRenovationGain { .. }
                 | crate::cards::CardEffect::AfterRoomBuildPerRoomFoodPoints { .. }
                 | crate::cards::CardEffect::AfterAnyWoodRoomBuildGain { .. } => EventKind::ClayConstruction,
@@ -721,7 +749,14 @@ impl CardRegistryBuilder {
                 // C084 ライ麦飼料 family / B053 / D064: fires at the round-end dispatch.
                 crate::cards::CardEffect::SpecialBreed { .. }
                 | crate::cards::CardEffect::NonHarvestRoundEndChooseExchange { .. }
-                | crate::cards::CardEffect::NonHarvestRoundEndBakeBread => EventKind::RoundEnd,
+                | crate::cards::CardEffect::NonHarvestRoundEndBakeBread
+                | crate::cards::CardEffect::NonHarvestRoundEndFoodDebt => EventKind::RoundEnd,
+                // B139 森林科学者: fires at the round-end dispatch in EVERY
+                // round (printed trigger: each round's Return Home phase,
+                // harvest rounds included).
+                crate::cards::CardEffect::RoundEndGainIfBoardWoodEmpty { .. } => {
+                    EventKind::RoundEnd
+                }
                 crate::cards::CardEffect::HarvestStartGainIfFields { .. }
                 | crate::cards::CardEffect::HarvestStartGain { .. }
                 | crate::cards::CardEffect::HarvestStartGainAnimalByFencedStables => {
@@ -874,6 +909,9 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterOccupationPlayOrderReward { .. } => {
                     EventKind::CardPlayed
                 }
+                crate::cards::CardEffect::OnPlayGainIfOnlyOwnerWithRooms { .. } => {
+                    EventKind::CardPlayed
+                }
                 crate::cards::CardEffect::OnPlayGainBySpace { .. }
                 | crate::cards::CardEffect::HarvestFinalBonusExchange { .. } => EventKind::CardPlayed,
                 crate::cards::CardEffect::HarvestStartBuyAnimalPerPasture { .. }
@@ -901,6 +939,18 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
                     ..
                 } => EventKind::WorkerPlaced,
+                crate::cards::CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => {
+                    EventKind::CardPlayed
+                }
+                crate::cards::CardEffect::BeforeHarvestDiscardFieldGrainForBoars { .. } => continue,
+                // D126 畑の耕作者: the stack is created when the card is
+                // played, so the event index treats it as a CardPlayed entry.
+                crate::cards::CardEffect::CardStackLoad { .. } => EventKind::CardPlayed,
+                // E140 荷馬車の運転手: an after-worker trigger on the owner's
+                // own building-resource accumulation space use.
+                crate::cards::CardEffect::AfterWorkerGainPerBuildingResourceTaken { .. } => {
+                    EventKind::WorkerPlaced
+                }
                 #[cfg(test)]
                 crate::cards::CardEffect::PendingProbe { .. } => continue,
             };
@@ -978,7 +1028,19 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::AfterImprovementGainAnimalIfMajor { amount, .. }
                         | crate::cards::CardEffect::AfterBakeBreadGainIfAnimal { amount, .. } => *amount,
                         crate::cards::CardEffect::OnPlayGainChoice { .. } => 1,
+                        crate::cards::CardEffect::HarvestBreedingOptionalBuy {
+                            gain_amount, ..
+                        } => *gain_amount,
+                        crate::cards::CardEffect::AfterWorkerOptionalBuyBuildingResource {
+                            ..
+                        } => 1,
                         crate::cards::CardEffect::AfterWorkerOptionalBuySpecificAnimal { food_cost, .. } => *food_cost,
+                        // B139 森林科学者: the per-round gain is the larger of
+                        // the two printed tiers (rounds 1-4 vs round 5+).
+                        crate::cards::CardEffect::RoundEndGainIfBoardWoodEmpty {
+                            food_rounds_1_4,
+                            food_round_5_plus,
+                        } => (*food_rounds_1_4).max(*food_round_5_plus),
                         crate::cards::CardEffect::AfterWorkerOptionalBuyAnimalFromTable {
                             ..
                         } => 1,
@@ -1003,6 +1065,10 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterWorkerOptionalExchange {
                             give_amount: amount,
                             ..
+                        }
+                        | crate::cards::CardEffect::AfterWorkerOptionalPayGoodGainAnimal {
+                            amount,
+                            ..
                         } => *amount,
                         crate::cards::CardEffect::OnPlayGainAmountEqualRound { .. } => 1,
                         crate::cards::CardEffect::EndGameBonus { .. }
@@ -1023,6 +1089,7 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::HarvestFieldBonusExchange { .. }
                         | crate::cards::CardEffect::EndScoringGainVegetablesByCardSets
                         | crate::cards::CardEffect::HarvestFinalBonusExchange { .. } => 1,
+                        | crate::cards::CardEffect::OnPlayGainIfOnlyOwnerWithRooms { .. } => 1,
                         | crate::cards::CardEffect::AfterWorkerOptionalMultiExchange { .. }
                         | crate::cards::CardEffect::AfterWorkerOptionalPayForFoodPerPersonAndGood {
                             ..
@@ -1128,6 +1195,14 @@ impl CardRegistryBuilder {
                             amount,
                             ..
                         } => *amount,
+                        // E140: the food amount is read from the space use at
+                        // resolution time, not fixed here; report the per
+                        // resource multiplier so the sanity check still
+                        // rejects a zero/absurd printed value.
+                        crate::cards::CardEffect::AfterWorkerGainPerBuildingResourceTaken {
+                            amount_per_resource,
+                            ..
+                        } => *amount_per_resource,
                         | crate::cards::CardEffect::AfterClayConstructionGain { amount, .. }
                         | crate::cards::CardEffect::AfterRoomBuildGain { amount, .. }
                                                                         | crate::cards::CardEffect::AfterRenovationGain { amount, .. }
@@ -1143,6 +1218,14 @@ impl CardRegistryBuilder {
                                                 | crate::cards::CardEffect::AfterHarvestGainIfAtLeast { amount, .. } => {
                                                     *amount
                                                 }
+                                                // C113 冬場の管理人: the purchased amount bounds the
+                                                // gain; the paid food is a cost, not a grant.
+                                                crate::cards::CardEffect::AfterHarvestOptionalExchange {
+                                                    gain_amount,
+                                                    ..
+                                                } => {
+                                                    *gain_amount
+                                                }
                         // A041 キッチンスライサー: 一回の改良で二種の資源を得る。
                         // 両方の量が上限を超えるほど大きいことはないので、大きい量が上限となる。
                         crate::cards::CardEffect::AfterFireplaceUpgradeGain { wood, vegetable } => {
@@ -1153,6 +1236,12 @@ impl CardRegistryBuilder {
                             upgrade_amount,
                             ..
                         } => (*amount).max(*upgrade_amount),
+                        // E099: bonus points are not a supply resource; the
+                        // printed 1 point still participates in the sanity cap.
+                        crate::cards::CardEffect::AfterHarvestGainPointsIfHouse {
+                            points,
+                            ..
+                        } => *points,
                         crate::cards::CardEffect::HarvestFieldOptionalExchange {
                             gain_amount,
                             ..
@@ -1176,7 +1265,8 @@ impl CardRegistryBuilder {
                         // C084 / B053 / D064: non-harvest round-end effects.
                         crate::cards::CardEffect::SpecialBreed { .. }
                         | crate::cards::CardEffect::NonHarvestRoundEndChooseExchange { .. }
-                        | crate::cards::CardEffect::NonHarvestRoundEndBakeBread => 1,
+                        | crate::cards::CardEffect::NonHarvestRoundEndBakeBread
+                        | crate::cards::CardEffect::NonHarvestRoundEndFoodDebt => 1,
                         // B134: the food amount bounds the resource gain; the
                         // bonus points are not a supply resource.
                         crate::cards::CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
@@ -1193,6 +1283,7 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterAnyWorkerGain { amount, .. }
                         | crate::cards::CardEffect::AfterAnyWorkerPigMarketGain { amount, .. }
                         | crate::cards::CardEffect::AfterAnyWorkerOthersGain { amount, .. }
+                        | crate::cards::CardEffect::AfterOwnFamilyGrowthGain { amount, .. }
                         | crate::cards::CardEffect::AfterOtherPlayerFifthPersonGain { amount, .. }
                         | crate::cards::CardEffect::AfterOtherPlayerWorkerGain { amount, .. }
                         | crate::cards::CardEffect::AfterAnyWorkerWoodlandPairGain { amount, .. }
@@ -1573,17 +1664,29 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::GrowFamilyNoRoom
                         | crate::cards::CardEffect::MoveAllCardCounterToSupply { .. }
                         | crate::cards::CardEffect::ExchangeCardCounterForBoarOnCard { .. }
+                        | crate::cards::CardEffect::BeforeHarvestDiscardFieldGrainForBoars {
+                            ..
+                        }
                         | crate::cards::CardEffect::Anytime(_)
                         | crate::cards::CardEffect::HarvestStartBuyAnimalPerPasture { .. }
                         | crate::cards::CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
                             ..
-                        } => 1,
+                        }
+                        | crate::cards::CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => 1,
                         // A095 釣り師 grants an action, not goods: the
                         // resource-amount sanity check reports the neutral
                         // unit like the sibling after-worker space effects.
                         crate::cards::CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction {
                             ..
-                        } => 1,
+                        }
+                        // A115 森林官's granted sow grants no good either.
+                        | crate::cards::CardEffect::AfterWorkerSpaceSowOneField { .. } => 1,
+                        // D126 畑の耕作者: the effect places tokens on the card
+                        // instead of granting them; the token count bounds the
+                        // sanity check (the CardSet::validate twin).
+                        crate::cards::CardEffect::CardStackLoad { tokens } => {
+                            tokens.len().max(1) as u32
+                        }
                     };
                     amount == 0 || amount > 30
                 })

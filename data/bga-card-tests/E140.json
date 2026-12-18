@@ -16,7 +16,130 @@
         "cost_paid": [],
         "printed_points": 0
       },
-      "notes": "Verify occupation can be played for free with no prerequisites."
+      "notes": "Verify occupation can be played for free with no prerequisites; the play round is recorded for the one-round window."
+    },
+    {
+      "id": "E140-next-round-gain",
+      "scope": "effect_only",
+      "setup": {
+        "round": 2,
+        "e140_played_round": 1,
+        "accumulations": {
+          "forest": 3,
+          "grove": 2,
+          "reed_bank": 1
+        }
+      },
+      "action": {
+        "use_space": "forest"
+      },
+      "expected": {
+        "food_gain": 3,
+        "note": "1 food per building resource taken"
+      },
+      "notes": "Round immediately after the play: each building resource taken from a building resource accumulation space pays 1 food."
+    },
+    {
+      "id": "E140-play-round-no-gain",
+      "scope": "effect_only",
+      "setup": {
+        "round": 1,
+        "e140_played_round": 1,
+        "accumulations": {
+          "forest": 3
+        }
+      },
+      "action": {
+        "use_space": "forest"
+      },
+      "expected": {
+        "food_gain": 0
+      },
+      "notes": "The play round itself is outside the window."
+    },
+    {
+      "id": "E140-window-closed",
+      "scope": "effect_only",
+      "setup": {
+        "round": 3,
+        "e140_played_round": 1,
+        "accumulations": {
+          "forest": 3
+        }
+      },
+      "action": {
+        "use_space": "forest"
+      },
+      "expected": {
+        "food_gain": 0
+      },
+      "notes": "The window covers exactly one round; from the second round after the play the effect is dormant."
+    },
+    {
+      "id": "E140-empty-pile",
+      "scope": "effect_only",
+      "setup": {
+        "round": 2,
+        "e140_played_round": 1,
+        "accumulations": {
+          "forest": 0
+        }
+      },
+      "action": {
+        "use_space": "forest"
+      },
+      "expected": {
+        "food_gain": 0
+      },
+      "notes": "An empty pile takes no building resource, so no food is paid."
+    },
+    {
+      "id": "E140-non-building-space",
+      "scope": "effect_only",
+      "setup": {
+        "round": 2,
+        "e140_played_round": 1
+      },
+      "action": {
+        "use_space": "day_laborer"
+      },
+      "expected": {
+        "food_gain": 0
+      },
+      "notes": "Spaces that do not accumulate a building resource never fire the effect, including the Resource Market."
+    },
+    {
+      "id": "E140-other-player-use",
+      "scope": "effect_only",
+      "setup": {
+        "round": 2,
+        "e140_played_round": 1,
+        "actor": 1
+      },
+      "action": {
+        "use_space": "forest"
+      },
+      "expected": {
+        "food_gain": 0,
+        "owner_gain": 0
+      },
+      "notes": "Only the owner's own use of the space pays food."
+    },
+    {
+      "id": "E140-save-load-replay",
+      "scope": "effect_only",
+      "setup": {
+        "played_round": 1,
+        "round": 2
+      },
+      "action": {
+        "save_load_then_use_space": "forest"
+      },
+      "expected": {
+        "same_gain_after_load": true,
+        "replay_state_hash_equal": true
+      },
+      "notes": "The recorded play round survives save/load, a loaded save behaves like the original, and a logged-action replay never grants the food twice."
     }
   ]
 }
