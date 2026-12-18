@@ -93,7 +93,7 @@ jobs:
         shell: bash
         run: |
           set +e
-          cargo nextest run --cargo-profile ci-test --locked --no-fail-fast --lib --tests --bin agricola-re-ai --bin ai_diagnostics --bin eval_harness --bin paired_eval > "$RUNNER_TEMP/nextest.log" 2>&1
+          cargo nextest run --cargo-profile ci-test --locked -E 'test(web::tests::complete_two_player_verified_cards_through_manual_requests)' > "$RUNNER_TEMP/nextest.log" 2>&1
           st=$?
           if (( st != 0 )); then
             python3 - "$RUNNER_TEMP/nextest.log" <<'PY'
@@ -113,14 +113,15 @@ jobs:
                   continue
               if "FAIL [" in line:
                   picked.append(line)
-                  for extra in lines[i + 1:i + 8]:
-                      if "FAIL [" in extra or extra.strip().startswith(("panicked at", "assertion", "left:", "right:", "note:", "run with", "thread", "----")):
-                          picked.append(extra)
-                      else:
+                  # Capture the whole failure block until the next test marker.
+                  for extra in lines[i + 1:i + 60]:
+                      s = extra.strip()
+                      if "FAIL [" in extra or s.startswith(("PASS [", "error:")):
                           break
+                      picked.append(extra)
               elif re.match(r"^(error|warning)(\[|:| )", line) or line.startswith(" --> "):
                   picked.append(line)
-              elif any(k in line for k in ("panicked at", "assertion `", "left:", "right:", "mismatch")):
+              elif any(k in line for k in ("DIAG ", "panicked at", "assertion `", "left:", "right:", "mismatch")):
                   picked.append(line)
           if not picked:
               picked = lines[-150:]
