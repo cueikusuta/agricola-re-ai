@@ -259,6 +259,12 @@ pub(super) fn handle_after_worker_optional_bundle_gain(
     Ok(EffectResult::Pending(decision))
 }
 
+pub(super) fn can_offer_growth_for_penalty(ctx: &DispatchContext<'_>, min_round: u8) -> bool {
+    ctx.round >= min_round
+        && ctx.player.family < 5
+        && usize::from(ctx.player.family) < ctx.player.rooms()
+}
+
 /// D092 児童相談員 (Child Ombudsman): from `min_round` onward, after any own
 /// worker action, if the owner has an empty room and fewer than 5 family
 /// members, offers optional family growth at the cost of `bonus_point_delta`
@@ -269,10 +275,7 @@ pub(super) fn handle_after_worker_optional_family_growth_for_penalty(
     min_round: u8,
     bonus_point_delta: i32,
 ) -> Result<EffectResult, String> {
-    if ctx.round < min_round {
-        return Ok(EffectResult::Resolved);
-    }
-    if ctx.player.family >= 5 || usize::from(ctx.player.family) >= ctx.player.rooms() {
+    if !can_offer_growth_for_penalty(ctx, min_round) {
         return Ok(EffectResult::Resolved);
     }
     let context = serde_json::json!({
@@ -320,6 +323,69 @@ pub(super) fn handle_after_worker_optional_buy_animal_from_table(
     };
     let decision = PendingDecision::new(0, ctx.card_owner, kind, String::new(), payload);
     Ok(EffectResult::Pending(decision))
+}
+
+/// Legal ways to use the acquired animal, in farm/card order, followed by
+/// immediate cooking. Never display a payment that can only discard it.
+pub(super) fn fixed_animal_purchase_options(
+    player: &Player,
+    animal: Animal,
+    food_cost: u32,
+    cards: &CardSet,
+) -> Vec<crate::engine::AnimalPlan> {
+    use crate::engine::{AnimalPlan, CardAnimalMove};
+    let mut after_payment = player.clone();
+    if after_payment.supply.pay(Good::Food, food_cost).is_err() {
+        return Vec::new();
+    }
+    let empty = AnimalPlan::discard_all(animal, 0);
+    let mut plans = vec![AnimalPlan {
+        pet: true,
+        ..empty.clone()
+    }];
+    plans.extend(
+        player
+            .pastures
+            .iter()
+            .filter(|pasture| pasture.quantity < player.pasture_capacity(pasture))
+            .map(|p| AnimalPlan {
+                to_pastures: vec![(p.id, 1)],
+                ..empty.clone()
+            }),
+    );
+    plans.extend(
+        player
+            .farm
+            .iter()
+            .enumerate()
+            .filter(|(_, cell)| cell.stable)
+            .map(|(cell, _)| AnimalPlan {
+                to_stables: vec![cell],
+                ..empty.clone()
+            }),
+    );
+    plans.extend(
+        player
+            .card_animal_holdings
+            .iter()
+            .map(|holding| AnimalPlan {
+                to_cards: vec![CardAnimalMove {
+                    card_id: holding.card_id.clone(),
+                    quantity: 1,
+                }],
+                ..empty.clone()
+            }),
+    );
+    if crate::future_delivery_ops::cook_value_for_player(player, animal)
+        .is_some_and(|food| after_payment.supply.food.checked_add(food).is_some())
+    {
+        plans.push(AnimalPlan { cook: 1, ..empty });
+    }
+    plans.retain(|plan| {
+        crate::engine::place_animals(&mut after_payment.clone(), plan, 1, &cards.definitions)
+            .is_ok()
+    });
+    plans
 }
 
 pub(super) fn handle_after_animal_market_optional_buy_same_animal(
@@ -458,6 +524,28 @@ pub(super) fn handle_after_worker_ordinal_accumulation_gain(
     Ok(EffectResult::Resolved)
 }
 
+// Use the same pre-placement snapshot and tier selection before ordering
+// triggers and when paying the grant. A missing snapshot is not a match.
+pub(super) fn accumulation_count_gains<'a>(
+    ctx: &DispatchContext<'_>,
+    space: Space,
+    matcher: AccumulationMatcher,
+    mode: AccumulationCountMode,
+    tiers: &'a [(u32, Vec<(Good, u32)>)],
+) -> Option<&'a [(Good, u32)]> {
+    if !accumulation_matcher_accepts(matcher, space) {
+        return None;
+    }
+    let pre_count = accumulation_pre_count(ctx, space)?;
+    tiers
+        .iter()
+        .find(|(count, _)| match mode {
+            AccumulationCountMode::Exact => pre_count == *count,
+            AccumulationCountMode::AtLeast => pre_count >= *count,
+        })
+        .map(|(_, gains)| gains.as_slice())
+}
+
 // A146 倉庫管理係 (Storehouse Steward) / B162 伐採人 (Forest Clearer) /
 // D140 大口たたき (Loudmouth) / D143 木材裁断師 (Tree Cutter) /
 // D146 荷物運搬人 (Porter) / E055 石の堰 (Stone Weir): after the owner uses
@@ -481,23 +569,7 @@ pub(super) fn handle_after_worker_accumulation_count_gain(
     let Some(space) = trigger.space else {
         return Ok(EffectResult::Resolved);
     };
-    if !accumulation_matcher_accepts(*matcher, space) {
-        return Ok(EffectResult::Resolved);
-    }
-    let Some(pre_count) = accumulation_pre_count(ctx, space) else {
-        return Ok(EffectResult::Resolved);
-    };
-    let matched = match mode {
-        AccumulationCountMode::Exact => tiers
-            .iter()
-            .find(|(count, _)| *count == pre_count)
-            .map(|(_, gains)| gains),
-        AccumulationCountMode::AtLeast => tiers
-            .iter()
-            .find(|(count, _)| pre_count >= *count)
-            .map(|(_, gains)| gains),
-    };
-    let Some(gains) = matched else {
+    let Some(gains) = accumulation_count_gains(ctx, space, *matcher, mode, tiers) else {
         return Ok(EffectResult::Resolved);
     };
     grant_goods(ctx, gains)?;
@@ -849,6 +921,63 @@ pub(super) fn handle_after_worker_spend_plow_field(
     Ok(EffectResult::Resolved)
 }
 
+// A164 柴刈り: after using the trigger space (Forest/Copse/Grove), the owner
+// MAY pay `give_amount` of `give` (1 wood) to gain `animal_amount` `animal`
+// (1 sheep); the paid wood stays on the used accumulation space (spec
+// `return_to: accumulation_space`, data/bga-card-specs/A164.json).
+//
+// Spec `optional: true, decision_owner: owner`: paying is the owner's choice,
+// so an affordable owner pauses the chain on a Custom PendingDecision instead
+// of firing unconditionally (the B017 pattern). The payment, the animal
+// placement and the accumulation return all happen at resolution
+// (`Game::apply_pending_resolution`'s after_worker_optional_animal_exchange
+// branch, which also runs the animal-acquisition bonus scan with the card
+// set); a decline changes nothing. Animal housing never blocks the offer:
+// the derived placement plan discards overflow, the official destination for
+// animals with no room.
+pub(super) fn handle_after_worker_spend_animal_exchange(
+    ctx: &mut DispatchContext<'_>,
+    space: &Space,
+    give: &Good,
+    give_amount: u32,
+    animal: &Animal,
+    animal_amount: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.space == Some(*space) {
+        // Offer the choice only when the cost is payable; an owner who cannot
+        // pay simply gets nothing (same as a decline).
+        if ctx.player.supply.get(*give) >= give_amount {
+            let decision = PendingDecision::new(
+                0, // stamped by the engine
+                ctx.card_owner,
+                crate::pending::PendingKind::Custom {
+                    source_card: "A164".to_string(),
+                    // The parameters ride in the kind payload: the
+                    // phase scan overwrites `context` with its resume
+                    // bookkeeping (B017 keeps its parameters in the
+                    // kind for the same reason).
+                    payload: serde_json::json!({
+                    "type": "after_worker_optional_animal_exchange",
+                    "card": "A164",
+                    "space": space,
+                    "cost_good": give,
+                    "cost_amount": give_amount,
+                    "animal": animal,
+                    "animal_amount": animal_amount,
+                    // The paid wood returns to the used accumulation space.
+                    "space_return_amount": give_amount,
+                    }),
+                },
+                String::new(),
+                serde_json::json!({}),
+            );
+            return Ok(EffectResult::Pending(decision));
+        }
+    }
+    Ok(EffectResult::Resolved)
+}
+
 // B047 ニシン鍋: after using the trigger space, schedule food on the next N round spaces.
 pub(super) fn handle_after_worker_schedule_food(
     ctx: &mut DispatchContext<'_>,
@@ -951,6 +1080,8 @@ pub(super) fn handle_after_worker_pay_to_schedule_food(
     Ok(EffectResult::Resolved)
 }
 
+// C126 and B063 both use this exchange. Keep the actual source in the
+// decision so the headless C126 rule cannot affect B063 on Lessons.
 // B063 味見: after using the trigger space (Lessons), the owner MAY exchange
 // `give_amount` of `give` (1 grain) for `receive_amount` of `receive`
 // (4 food).
@@ -967,8 +1098,10 @@ pub(super) fn handle_after_worker_pay_to_schedule_food(
 // AGENTS.md §3 (issue cueikusuta/agricola-re-ai#525: the engine's pause
 // machinery is post-work-chain only, so a pre-cost pause inside the Lessons
 // arm would break the one-shot apply/replay paths), not silently dropped.
+#[allow(clippy::too_many_arguments)] // mirrors the typed exchange parameters
 pub(super) fn handle_after_worker_optional_exchange(
     ctx: &mut DispatchContext<'_>,
+    card_id: &str,
     space: &Space,
     give: &Good,
     give_amount: u32,
@@ -977,21 +1110,21 @@ pub(super) fn handle_after_worker_optional_exchange(
     trigger: &PhaseTriggerData,
 ) -> Result<EffectResult, String> {
     if trigger.space == Some(*space) {
-        // Offer the choice only when the grain is payable; a decline and an
+        // Offer the choice only when the cost is payable; a decline and an
         // unpayable cost are indistinguishable on the board (nothing happens).
         if ctx.player.supply.get(*give) >= give_amount {
             let decision = PendingDecision::new(
                 0, // stamped by the engine
                 ctx.card_owner,
                 crate::pending::PendingKind::Custom {
-                    source_card: "B063".to_string(),
+                    source_card: card_id.to_owned(),
                     // The parameters ride in the kind payload: the
                     // phase scan overwrites `context` with its resume
                     // bookkeeping (C147 keeps its parameters in the
                     // kind for the same reason).
                     payload: serde_json::json!({
                     "type": "after_worker_optional",
-                    "card": "B063",
+                    "card": card_id,
                     "space": space,
                     "action": "optional_exchange",
                     "cost_good": give,
@@ -1092,7 +1225,7 @@ pub(super) fn handle_after_worker_optional_pay_for_food_per_person_and_good(
 // - B060: pay the grain and reserve well food on the next N round spaces in
 //   BOTH the source of truth (`delayed_well`) and its public mirror
 //   (PR #265 Finding A), capped at round 14.
-// - B063: exchange the goods.
+// - B063/C126: exchange the goods.
 //
 // Shared by the engine's resolution arm (`Game::apply_pending_resolution`)
 // and the synthetic dispatch harness, so both paths apply identical behavior.
@@ -1183,7 +1316,7 @@ pub fn apply_after_worker_optional_decision(
             }
             Ok(())
         }
-        ("B063", "optional_exchange") => {
+        ("B063" | "C126", "optional_exchange") => {
             let receive_good: Good = payload
                 .get("receive_good")
                 .and_then(|v| serde_json::from_value(v.clone()).ok())
@@ -1200,6 +1333,38 @@ pub fn apply_after_worker_optional_decision(
                 .checked_add(receive_amount)
                 .ok_or("resource overflow")?;
             player.supply.set(receive_good, next);
+            Ok(())
+        }
+        // A056 かご (Basket): the exchange differs from B063/C126 only in the
+        // printed `return_to: accumulation_space` step — the paid 2 wood is
+        // placed onto the wood accumulation space that was just used
+        // (data/bga-card-specs/A056.json; contract A056-normal asserts
+        // space_wood_delta +2). Forest/Copse/Grove natively accumulate wood,
+        // so the return is a plain public-accumulations increment, exactly
+        // like B017's space return above.
+        ("A056", "optional_exchange") => {
+            let space: Space = payload
+                .get("space")
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .ok_or("after-worker optional decision missing space")?;
+            let receive_good: Good = payload
+                .get("receive_good")
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .ok_or("after-worker optional decision missing receive_good")?;
+            let receive_amount = payload
+                .get("receive_amount")
+                .and_then(|v| v.as_u64())
+                .ok_or("after-worker optional decision missing receive_amount")?
+                as u32;
+            player.supply.pay(cost_good, cost_amount)?;
+            let next = player
+                .supply
+                .get(receive_good)
+                .checked_add(receive_amount)
+                .ok_or("resource overflow")?;
+            player.supply.set(receive_good, next);
+            let accums = accumulations.ok_or("A056 wood return requires the public map")?;
+            *accums.entry(space).or_insert(0) += cost_amount;
             Ok(())
         }
         (_, "after_fence_build_exchange") => {
@@ -1322,7 +1487,11 @@ pub(super) fn handle_after_worker_space_build_rooms(
     }
 
     let valid_sites = crate::engine::room_build_candidates(ctx.player);
-    let default_sites = crate::engine::default_room_build_sites(ctx.player, reed_discount_per_room);
+    let default_sites = crate::engine::default_room_build_sites(
+        ctx.player,
+        reed_discount_per_room,
+        Some(ctx.round),
+    );
     if default_sites.is_empty()
         && !crate::engine::can_pay_room_with_wood(ctx.player, reed_discount_per_room, ctx.card_set)
     {
@@ -1516,6 +1685,14 @@ pub(super) fn handle_plow_field(
             return Ok(EffectResult::Resolved);
         }
     }
+    // B090-style gate: the trigger space must already have been used this
+    // round (e.g. Grain Seeds occupied) for the extra plow to be offered.
+    let required_space_used = match plow_trigger {
+        crate::cards::PlowFieldTrigger::AfterWorkerSpacesIfUsed { required_space, .. } => {
+            trigger.used_spaces.contains(required_space)
+        }
+        _ => true,
+    };
     match plow_trigger {
         crate::cards::PlowFieldTrigger::OnPlay => {
             if trigger.site != EventKind::CardPlayed {
@@ -1537,8 +1714,9 @@ pub(super) fn handle_plow_field(
             let _placed = crate::engine::auto_plow_fields(ctx.player, amount, true, false)?;
             Ok(EffectResult::Resolved)
         }
-        crate::cards::PlowFieldTrigger::AfterWorkerSpaces { spaces } => {
-            if trigger.site != EventKind::WorkerPlaced {
+        crate::cards::PlowFieldTrigger::AfterWorkerSpaces { spaces }
+        | crate::cards::PlowFieldTrigger::AfterWorkerSpacesIfUsed { spaces, .. } => {
+            if !required_space_used || trigger.site != EventKind::WorkerPlaced {
                 return Ok(EffectResult::Resolved);
             }
             let Some(space) = trigger.space else {

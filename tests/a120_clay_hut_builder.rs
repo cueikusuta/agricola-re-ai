@@ -53,7 +53,7 @@ fn a120_is_registered_as_a_free_occupation_with_both_halves() {
     assert_eq!(card.kind, CardKind::Occupation);
     assert!(card.cost.is_empty());
     assert_eq!(card.points, 0);
-    assert_eq!(card.effects.len(), 2);
+    assert_eq!(card.effects.len(), 3);
     assert!(matches!(
         card.effects[0],
         agricola_re_ai::cards::CardEffect::AfterRenovationPlaceOnRoundSpaces {
@@ -63,7 +63,7 @@ fn a120_is_registered_as_a_free_occupation_with_both_halves() {
         }
     ));
     assert!(matches!(
-        card.effects[1],
+        card.effects[2],
         agricola_re_ai::cards::CardEffect::StartRoundCollectOwnRoundSpace
     ));
 }
@@ -277,14 +277,13 @@ fn a120_not_triggered_by_room_addition_in_a_clay_house() {
     assert!(player.round_space_deliveries.is_empty());
 }
 
-/// The clay -> stone renovation also leaves the house non-wooden, so it
-/// schedules too (the spec condition is a negated `house_is: wood`).
+/// Clay -> stone does not make an already non-wood house eligible again.
 #[test]
-fn a120_schedules_on_the_clay_to_stone_renovation() {
+fn a120_does_not_schedule_on_the_clay_to_stone_renovation() {
     let set = a120_set();
     let previous = player_with_a120(House::Clay);
     let player = dispatch_renovation(&set, &previous, House::Stone, 5, &mut BTreeMap::new());
-    assert_eq!(scheduled_rounds(&player, "A120"), vec![6, 7, 8, 9, 10]);
+    assert!(scheduled_rounds(&player, "A120").is_empty());
 }
 
 /// Boundary: a round-12 renovation can only reach rounds 13 and 14; the game
@@ -611,4 +610,82 @@ fn a120_engine_renovation_collects_clay_over_five_round_starts() {
     .expect("replay");
     assert_eq!(replay.public, game.public);
     assert_eq!(replay.integrity_hash(), game.integrity_hash());
+}
+
+#[test]
+fn a120_engine_late_play_schedules_from_the_current_round_and_replays() {
+    let (mut game, _) = game_with_a120(SEED);
+    for _ in 1..11 {
+        fillers(
+            &mut game,
+            [
+                Space::ClayPit,
+                Space::Forest,
+                Space::ReedBank,
+                Space::GrainSeeds,
+            ],
+        );
+    }
+    apply0(
+        &mut game,
+        Space::HouseRedevelopment,
+        Detail::Renovate {
+            bonus_improvement: None,
+            instant_bake: 0,
+            pastures: vec![],
+        },
+    );
+    assert_eq!(game.public.players[0].house, House::Clay);
+    assert!(engine_scheduled_rounds(&game, "A120").is_empty());
+    apply0(&mut game, Space::Forest, Detail::None);
+    let clay = game.public.players[0].supply.clay;
+    apply0(
+        &mut game,
+        Space::Lessons,
+        Detail::PlayOccupation {
+            card_id: "A120".into(),
+        },
+    );
+    assert_eq!(game.public.players[0].supply.clay, clay);
+    assert_eq!(engine_scheduled_rounds(&game, "A120"), vec![12, 13, 14]);
+    assert!(game.public.players[1].round_space_deliveries.is_empty());
+    let saved = game.save_json().unwrap();
+    assert_eq!(Game::load_json(&saved).unwrap().save_json().unwrap(), saved);
+    apply0(&mut game, Space::DayLaborer, Detail::None);
+    assert_eq!(game.public.round, 12);
+    assert_eq!(game.public.players[0].supply.clay, clay + 2);
+    assert_eq!(engine_scheduled_rounds(&game, "A120"), vec![13, 14]);
+}
+
+#[test]
+fn a120_on_play_checks_house_and_only_creates_future_slots() {
+    let set = a120_set();
+    for (house, round, expected) in [
+        (House::Wood, 5, vec![]),
+        (House::Clay, 5, vec![6, 7, 8, 9, 10]),
+        (House::Stone, 12, vec![13, 14]),
+        (House::Stone, 14, vec![]),
+    ] {
+        let mut players = vec![player_with_a120(house), Player::new(1, 0)];
+        agricola_re_ai::card_events::dispatch_play(
+            &set,
+            0,
+            "A120",
+            0,
+            &mut Default::default(),
+            &mut players,
+            &mut vec![],
+            &mut BTreeMap::new(),
+            round,
+            &BTreeSet::new(),
+            &mut 64,
+            &mut BTreeMap::new(),
+            &BTreeMap::new(),
+            &mut None,
+            false,
+        )
+        .unwrap();
+        assert_eq!(scheduled_rounds(&players[0], "A120"), expected);
+        assert!(players[1].round_space_deliveries.is_empty());
+    }
 }
