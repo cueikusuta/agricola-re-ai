@@ -1527,6 +1527,30 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A028 森の学校 (Forest School): minor improvement, cost 1 wood + 1 clay,
+        // 1 point. Ignore occupation on Lessons; may pay 1 wood instead of 1 food
+        // for occupation costs. Spec: data/bga-card-specs/A028.json.
+        CardDefinition {
+            use_limit: None,
+            id: "A028".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1), (Good::Clay, 1)],
+            points: 1,
+            effects: vec![
+                CardEffect::Passive {
+                    rule: PassiveRule::IgnoreOccupationLessons,
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::SubstituteCost {
+                        scope: CostSubstitutionScope::OccupationCost,
+                        material_from: Good::Food,
+                        material_to: Good::Wood,
+                        max_per_action: None,
+                    },
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A004 幅木 (Baseboards): alt cost 2 food or 1 grain; gain 1 wood per room + 1 extra if rooms > family; pass left.
         CardDefinition {
             use_limit: None,
@@ -3746,6 +3770,7 @@ mod verified_band_a_tests {
             BreedingPlan {
                 births: Vec::new(),
                 before_birth: None,
+                e090_plows: 0,
             };
             4
         ];
@@ -3801,6 +3826,7 @@ mod verified_band_a_tests {
             BreedingPlan {
                 births: Vec::new(),
                 before_birth: None,
+                e090_plows: 0,
             };
             4
         ];
@@ -3824,6 +3850,7 @@ mod verified_band_a_tests {
                     BreedingPlan {
                         births: Vec::new(),
                         before_birth: None,
+                        e090_plows: 0,
                     };
                     4
                 ],
@@ -3856,6 +3883,7 @@ mod verified_band_a_tests {
                     BreedingPlan {
                         births: Vec::new(),
                         before_birth: None,
+                        e090_plows: 0,
                     };
                     4
                 ]

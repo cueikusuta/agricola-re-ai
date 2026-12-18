@@ -1996,6 +1996,11 @@ pub enum CardEffect {
     OnPlayFirstOccupationImprovementBonus,
     /// One bonus point per stage not yet started when this occupation is played.
     OnPlayUnstartedStageBonus,
+    /// Pay `amount` of `animal` from anywhere on the player's farm on play (e.g., E021).
+    OnPlayPayAnimal {
+        animal: Animal,
+        amount: u32,
+    },
     OnPlayGainPerCompletedRoundDiv {
         good: Good,
         divisor: u32,
@@ -3256,6 +3261,7 @@ impl CardEffect {
                 "on_play_first_occupation_improvement_bonus"
             }
             CardEffect::OnPlayUnstartedStageBonus => "on_play_unstarted_stage_bonus",
+            CardEffect::OnPlayPayAnimal { .. } => "on_play_pay_animal",
             CardEffect::OnPlayGainPerCompletedRoundDiv { .. } => {
                 "on_play_gain_per_completed_round_div"
             }
@@ -3684,6 +3690,23 @@ pub enum PassiveRule {
     OtherFieldGain(crate::field_sow_occ_ops::CrossPlayerFieldGainTrigger),
     /// After this card enters the played area, its owner cannot play another occupation.
     ForbidOccupationPlay,
+    /// A028 Forest School: ignore occupation on Lessons / ExtraLessons.
+    IgnoreOccupationLessons,
+    /// B129 Seatmate: ignore occupation on round 13 space if occupied by neighbors only.
+    IgnoreOccupationNeighborRound13,
+    /// C129 Second Spouse: ignore occupation on Urgent Wish for Children if occupied only
+    /// by other players' first person placed this round and owner is not present.
+    IgnoreOccupationUrgentWishFirstPerson,
+    /// E021 Sheep Rug: ignore occupation on Basic Wish for Children if occupied by others.
+    IgnoreOccupationWishForChildren,
+    /// E129 Imitator: in rounds 1..=9, if owner has a person on Day Laborer, ignore
+    /// occupation by others on any non-accumulating action space.
+    IgnoreOccupationDayLaborerNonAccumulatingR1To9,
+    /// E150 Rock Beater: ignore occupation by others on spaces providing Stone + another
+    /// building resource (`Space::ResourceMarket`).
+    IgnoreOccupationStoneAndBuildingResource,
+    /// E150 Rock Beater: stone room construction costs `n` fewer stone.
+    StoneRoomDiscount(u32),
     /// The owner can explicitly replace the 1–2 reed due per room or renovation with one wood.
     ConstructionReedForWood,
     /// C014 わら葺き屋根: waives reed cost on room building and renovation.
@@ -4480,6 +4503,7 @@ impl CardSet {
                         | CardEffect::OnPlayGainChoice { .. }
                         | CardEffect::OnPlayFirstOccupationImprovementBonus
                         | CardEffect::OnPlayUnstartedStageBonus
+                        | CardEffect::OnPlayPayAnimal { .. }
                         | CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { .. }
                         | CardEffect::OnPlayGainPerOtherOccupationIfFirstOwn { .. }
                         | CardEffect::HarvestFieldBonusExchange { .. }
@@ -6666,6 +6690,11 @@ pub(crate) fn apply_on_play_effects_at_round(
             CardEffect::OnPlayUnstartedStageBonus => {
                 award_unstarted_stage_bonus(player, round.ok_or("missing current round")?)?;
             }
+            CardEffect::OnPlayPayAnimal { animal, amount } => {
+                crate::field_sow_occ_ops::remove_animals_from_any_location(
+                    player, *animal, *amount,
+                )?;
+            }
             CardEffect::OnPlayGainPerCompletedRoundDiv {
                 good,
                 divisor,
@@ -6884,10 +6913,17 @@ pub(crate) fn apply_on_play_effects_at_round(
                 | PassiveRule::BeforeOccupationCostCopyFoodCounter
                 | PassiveRule::BeforeImprovementCostGain { .. }
                 | PassiveRule::ForbidOccupationPlay
+                | PassiveRule::IgnoreOccupationLessons
+                | PassiveRule::IgnoreOccupationNeighborRound13
+                | PassiveRule::IgnoreOccupationUrgentWishFirstPerson
+                | PassiveRule::IgnoreOccupationWishForChildren
+                | PassiveRule::IgnoreOccupationDayLaborerNonAccumulatingR1To9
+                | PassiveRule::IgnoreOccupationStoneAndBuildingResource
                 | PassiveRule::ConstructionReedForWood
                 | PassiveRule::CarpentersHammer
                 | PassiveRule::SpecialFoodFirstAccumulationLivestock => {}
                 PassiveRule::HardworkingManPersonalSpace => {}
+                PassiveRule::StoneRoomDiscount(n) => player.stone_room_cost_discount += n,
                 PassiveRule::FirstRenovationStoneDiscount {
                     min_wooden_rooms,
                     discount,
@@ -8569,6 +8605,20 @@ pub fn after_clay_construction(
 /// C117, C132, D036, E016, E033, E036, E096.
 /// Costs and printed points come from each card's spec JSON; eligibility is
 /// honoured so 2-player-only pools never see a 3/4-player card.
+/// Generalized player-count eligibility table (`D-9` in
+/// `docs/vocab-design/fence-stable-livestock-six-cards.md`).
+/// Centralizes 3+p and 4p-only card gates so new mechanism cards (e.g., A167
+/// Breeding Stock Buyer) do not need ad-hoc per-call-site closures.
+pub fn card_allowed_for_player_count(card_id: &str, players: usize) -> bool {
+    match card_id {
+        // B149/C132: 2p不可、A145: 3p+可
+        // A157/A167: 4p専用
+        "A157" | "A167" | "B149" => players >= 4,
+        "A145" | "C132" => players >= 3,
+        _ => true,
+    }
+}
+
 pub fn new_mechanism_card_definitions(players: usize) -> Vec<CardDefinition> {
     fn def(
         id: &str,
@@ -8587,7 +8637,6 @@ pub fn new_mechanism_card_definitions(players: usize) -> Vec<CardDefinition> {
             effects,
         }
     }
-    let no_2p = |id: &str| players == 2 && matches!(id, "B149" | "C132");
     [
         ("A040", vec![CardEffect::PlaceClayOnUnusedFarmyard]),
         (
@@ -8676,7 +8725,7 @@ pub fn new_mechanism_card_definitions(players: usize) -> Vec<CardDefinition> {
         ("E096", vec![CardEffect::FreePlayRoundOneLaborStart]),
     ]
     .into_iter()
-    .filter(|(id, _)| !no_2p(id))
+    .filter(|(id, _)| card_allowed_for_player_count(id, players))
     .map(|(id, effects)| {
         let kind = if matches!(
             id,
