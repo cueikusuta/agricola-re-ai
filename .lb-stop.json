@@ -1,0 +1,6 @@
+{
+  "stop_reason": "state_mismatch",
+  "mismatch_kind": "other",
+  "target_card": "1708",
+  "summary": "Issue #1708 (split 1/3 of #1597: 占有無視と複数配置の基盤) is already implemented on current main. main contains PR #2115/#1643 (src/worker_placement_ops.rs multi-occupant SpaceOccupancyLedger + legal_spaces occupation-ignore integration, tests/t_e1000f0d_occupation_ignore.rs) and PR #1659 (src/worker_placement_t3_ops.rs, 11 tier-3 cards). Branch atelier/issue-1708 (HEAD 1157fe826) is based on a pre-foundation main and is 375 commits behind; implementing here would duplicate/conflict. No changes made."
+}
