@@ -1441,7 +1441,12 @@ impl Game {
             players: &mut self.public.players,
             improvement_market: &mut self.public.improvement_market,
         };
-        if let Err(err) = play_from_hand(&mut ctx, player_id, card_id) {
+        if let Err(err) = crate::card_zones::play_from_hand_in_round(
+            &mut ctx,
+            player_id,
+            card_id,
+            self.public.round,
+        ) {
             self.public = snapshot_public;
             self.cards = snapshot_cards;
             return Err(err.to_string());
