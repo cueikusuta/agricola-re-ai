@@ -2358,6 +2358,27 @@ pub enum CardEffect {
         animal: Animal,
         amount: u32,
     },
+    /// B147 緑衣の狩人 (Green Huntsman): after the owner uses `space` (a wood
+    /// accumulation space — Forest / Copse / Grove), optionally pay `pay_amount`
+    /// of `pay_good` (1 grain) to gain `amount` of `animal` (1 boar). The
+    /// owner's yes/no decision pauses the after-worker chain through
+    /// `PendingKind::Custom` (payload type `after_worker_optional`, action
+    /// `optional_pay_good_gain_animal`); the payment and the animal placement
+    /// happen at resolution ([`apply_after_worker_optional_decision`]). A
+    /// decline changes nothing. A separate variant (instead of widening
+    /// `AfterWorkerOptionalExchange`, whose `receive` is a `Good` and can
+    /// never be a livestock species) keeps the serialized shape of existing
+    /// variants byte-identical for saves and content hashes. Appended at the
+    /// enum tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical.
+    AfterWorkerOptionalPayGoodGainAnimal {
+        space: Space,
+        pay_good: Good,
+        pay_amount: u32,
+        animal: Animal,
+        amount: u32,
+    },
+
     /// Food and points for each room the owner builds in this material.
     AfterRoomBuildPerRoomFoodPoints {
         house: House,
@@ -2912,6 +2933,9 @@ impl CardEffect {
             }
             CardEffect::AfterWorkerOptionalBuyAnimalFromTable { .. } => {
                 "after_worker_optional_buy_animal_from_table"
+            }
+            CardEffect::AfterWorkerOptionalPayGoodGainAnimal { .. } => {
+                "after_worker_optional_pay_good_gain_animal"
             }
             CardEffect::AfterAnimalMarketOptionalBuySameAnimal { .. } => {
                 "after_animal_market_optional_buy_same_animal"
@@ -4344,7 +4368,10 @@ impl CardSet {
                         | CardEffect::AfterWorkerOptionalExchange {
                             give_amount: amount,
                             ..
-                        } => *amount,
+                        }
+                        | CardEffect::AfterWorkerOptionalPayGoodGainAnimal { amount, .. } => {
+                            *amount
+                        }
                         CardEffect::AfterWorkerOptionalBuySpecificAnimal { food_cost, .. } => {
                             *food_cost
                         }

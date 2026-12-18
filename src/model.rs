@@ -5887,6 +5887,17 @@ impl Game {
                         .and_then(|v| v.as_bool())
                         .unwrap_or(false);
                     let beneficiary = pending.player;
+                    // B147 緑衣の狩人: the shared resolver pays and places the
+                    // gained animal; the animal-acquisition bonus scan (A153
+                    // 豚持ち / B154 羊持ち) needs the card set, so it runs
+                    // here after a confirmed pay — the same award the
+                    // `optional_buy_animal` path applies below.
+                    let pay_gain_animal = matches!(
+                        &pending.kind,
+                        crate::pending::PendingKind::Custom { payload, .. }
+                            if payload.get("action").and_then(|v| v.as_str())
+                                == Some("optional_pay_good_gain_animal")
+                    );
                     crate::card_events::apply_after_worker_optional_decision(
                         pending,
                         &mut self.public.players[beneficiary],
@@ -5895,7 +5906,14 @@ impl Game {
                         Some(&mut self.public.accumulations),
                         self.public.round,
                         confirmed,
-                    )
+                    )?;
+                    if pay_gain_animal && confirmed {
+                        crate::card_events::award_animal_acquisition_bonuses(
+                            &self.card_set,
+                            &mut self.public.players[beneficiary],
+                        )?;
+                    }
+                    Ok(())
                 } else if matches!(
                     &pending.kind,
                     crate::pending::PendingKind::Custom { payload: p, .. }
