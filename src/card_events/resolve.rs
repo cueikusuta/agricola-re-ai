@@ -567,6 +567,19 @@ pub(super) fn resolve_effect(
         CardEffect::AfterWorkerSpacePlowFields { spaces, amount } => {
             handle_after_worker_space_plow_fields(ctx, spaces, *amount, trigger_data)?
         }
+        CardEffect::AfterWorkerSpaceFamilyGrowth {
+            space: Space::SheepMarket,
+            food_amount: 0,
+        } if card_id == "B092" => EffectResult::Pending(PendingDecision::new(
+            0,
+            ctx.card_owner,
+            PendingKind::Custom {
+                source_card: card_id.into(),
+                payload: serde_json::json!({"type":"b092_family_growth"}),
+            },
+            String::new(),
+            serde_json::json!({"card":card_id}),
+        )),
         // A021 家族向け住宅
         CardEffect::AfterWorkerSpaceFamilyGrowth { space, food_amount } => {
             handle_after_worker_space_family_growth(ctx, space, *food_amount, trigger_data)?

@@ -636,6 +636,7 @@ pub(super) fn effect_condition_holds(
             trigger.event_kind == EventKind::WorkerPlaced
                 && trigger.space == Some(*space)
                 && player.rooms() > player.family as usize
+                && (card_id != "B092" || (ctx.round >= 5 && player.family < 5))
         }
         // A023 採石事業所: after Western/Eastern Quarry
         CardEffect::AfterWorkerSpaceImprovementAction { spaces, .. } => {

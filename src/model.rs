@@ -2376,7 +2376,7 @@ pub struct Observation {
 enum RoomEventSource<'a> {
     Live,
     Preview,
-    GrainSequenceBeforeHarvest,
+    WorkerCardSequenceBeforeHarvest,
     Replay {
         recorded: Option<&'a crate::room_renovation_events::RoomConstructionEvent>,
         expected_after: &'a str,
@@ -3905,11 +3905,14 @@ impl Game {
         self.resume_pending_with_room_event(resolution, RoomEventSource::Preview)
     }
 
-    pub(crate) fn preview_resume_grain_sequence(
+    pub(crate) fn preview_resume_worker_card_sequence(
         &mut self,
         resolution: PendingResolution,
     ) -> Result<Transition, String> {
-        self.resume_pending_with_room_event(resolution, RoomEventSource::GrainSequenceBeforeHarvest)
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::WorkerCardSequenceBeforeHarvest,
+        )
     }
 
     /// Only replay may choose the historical rules for an unannotated A149
@@ -4197,7 +4200,10 @@ impl Game {
                         player,
                         resume,
                         completion,
-                        matches!(room_source, RoomEventSource::GrainSequenceBeforeHarvest),
+                        matches!(
+                            room_source,
+                            RoomEventSource::WorkerCardSequenceBeforeHarvest
+                        ),
                         pending.is_stock_protector_offer()
                             && matches!(&resolution, PendingResolution::Custom { payload } if payload["confirmed"] == true),
                     ) {
@@ -4955,8 +4961,17 @@ impl Game {
         )?;
 
         if stop_before_harvest {
-            if !will_harvest || space != Space::GrainSeeds {
-                return Err("expected the final Grain Seeds worker before harvest".into());
+            if !will_harvest
+                || !(space == Space::GrainSeeds
+                    || (space == Space::SheepMarket
+                        && next.public.players[player]
+                            .played_cards
+                            .iter()
+                            .any(|card| card == "B092")))
+            {
+                return Err(
+                    "expected the final worker of a supported card sequence before harvest".into(),
+                );
             }
             *self = next;
             return Ok(Transition::Completed);
@@ -5511,6 +5526,45 @@ impl Game {
                             .is_none()
                     {
                         return Err("invalid fencing follow-up".into());
+                    }
+                    return Ok(());
+                }
+
+                if pending.is_b092_growth() {
+                    let confirmed = payload["confirmed"]
+                        .as_bool()
+                        .ok_or("choose growth or decline")?;
+                    let crate::pending::Continuation::PostWork {
+                        player, completion, ..
+                    } = &pending.continuation
+                    else {
+                        return Err("B092 requires the owner's Sheep Market placement".into());
+                    };
+                    if *player != pending.player
+                        || completion.action.space != Space::SheepMarket
+                        || self.public.round < 5
+                    {
+                        return Err(
+                            "B092 requires the owner's Sheep Market placement after round four"
+                                .into(),
+                        );
+                    }
+                    let owner = self
+                        .public
+                        .players
+                        .get_mut(*player)
+                        .ok_or("invalid B092 owner")?;
+                    if !owner.played_cards.iter().any(|card| card == "B092")
+                        || owner.family >= 5
+                        || usize::from(owner.family) >= owner.rooms()
+                    {
+                        return Err("B092 requires room for another family member".into());
+                    }
+                    if confirmed {
+                        let before = owner.family;
+                        owner.family += 1;
+                        owner.newborns += 1;
+                        crate::card_events::settle_family_growth(self, *player, before)?;
                     }
                     return Ok(());
                 }

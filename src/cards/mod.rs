@@ -4267,6 +4267,11 @@ impl CardSet {
                         | CardEffect::OnPlayGainEachOtherPlayer { amount, .. } => *amount,
                         CardEffect::OnPlayGainAmountEqualRound { .. } => 1,
                         CardEffect::AfterWorkerSpacePlowFields { amount, .. } => *amount,
+                        // B092 grants growth only, not A021's food bonus.
+                        CardEffect::AfterWorkerSpaceFamilyGrowth {
+                            space: Space::SheepMarket,
+                            food_amount: 0,
+                        } if card.id == "B092" && card.kind == CardKind::Occupation => 1,
                         CardEffect::AfterWorkerSpaceFamilyGrowth { food_amount, .. } => {
                             *food_amount
                         }
