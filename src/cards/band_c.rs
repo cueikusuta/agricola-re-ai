@@ -3891,10 +3891,7 @@ mod verified_band_c_tests {
                 },
             })
             .expect_err("plain PlayMinor must be rejected for a choice card");
-        assert!(
-            err.contains("requires a choice"),
-            "unexpected error: {err}"
-        );
+        assert!(err.contains("requires a choice"), "unexpected error: {err}");
         // With neither 1 grain nor 1 reed in stock, play legality rejects
         // before any state changes (the empty `cost` vec alone must not make
         // the card free — review finding on PR #1691).
@@ -3911,8 +3908,14 @@ mod verified_band_c_tests {
             err.contains("cannot pay alternative card cost"),
             "unexpected error: {err}"
         );
-        let c040_in_played = game.public.players[0].played_cards.iter().any(|id| id == "C040");
-        assert!(!c040_in_played, "a rejected play must not move C040 into the played area");
+        let c040_in_played = game.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == "C040");
+        assert!(
+            !c040_in_played,
+            "a rejected play must not move C040 into the played area"
+        );
     }
 
     #[test]
