@@ -2647,45 +2647,42 @@ impl Game {
     /// Execute the ordered pre-harvest returning-home stages (`ReturningHomeStart` ->
     /// `WorkerReturning` + real worker-return boundary -> `DuringReturningHome` ->
     /// `AfterReturningHome`). Idempotent per round via `completed_stages`.
+    ///
+    /// A stage that pauses for a player decision makes this return `Err`: the
+    /// current call sites (commit path, previews, harvest resume) cannot yet
+    /// route a `Continuation::ReturningHome` pause back into the remaining
+    /// pipeline, so failing loudly is safer than marking stages complete or
+    /// skipping the harvest. Unreachable today (no card wires effects yet);
+    /// when card wiring lands, resume chaining must be implemented here.
     pub fn run_pre_harvest_returning_home_stages(&mut self) -> Result<()> {
         use crate::returning_home::{execute_returning_home_queue, ReturningHomeStage};
-        if !self
-            .public
-            .returning_home
-            .is_stage_completed(ReturningHomeStage::ReturningHomeStart)
-        {
-            execute_returning_home_queue(self, ReturningHomeStage::ReturningHomeStart, Vec::new())?;
-        }
-        if !self
-            .public
-            .returning_home
-            .is_stage_completed(ReturningHomeStage::WorkerReturning)
-        {
-            execute_returning_home_queue(self, ReturningHomeStage::WorkerReturning, Vec::new())?;
-            self.public.returning_home.workers_returned = true;
-        }
-        if !self
-            .public
-            .returning_home
-            .is_stage_completed(ReturningHomeStage::DuringReturningHome)
-        {
-            execute_returning_home_queue(
-                self,
-                ReturningHomeStage::DuringReturningHome,
-                Vec::new(),
-            )?;
-        }
-        if !self
-            .public
-            .returning_home
-            .is_stage_completed(ReturningHomeStage::AfterReturningHome)
-        {
-            execute_returning_home_queue(self, ReturningHomeStage::AfterReturningHome, Vec::new())?;
+        let stages = [
+            ReturningHomeStage::ReturningHomeStart,
+            ReturningHomeStage::WorkerReturning,
+            ReturningHomeStage::DuringReturningHome,
+            ReturningHomeStage::AfterReturningHome,
+        ];
+        for stage in stages {
+            if self.public.returning_home.is_stage_completed(stage) {
+                continue;
+            }
+            let transition = execute_returning_home_queue(self, stage, Vec::new())?;
+            if let Transition::Paused(_) = transition {
+                return Err(format!(
+                    "returning-home stage {stage:?} paused for a decision; paused returning-home decisions are not yet wired into this path"
+                ));
+            }
+            if stage == ReturningHomeStage::WorkerReturning {
+                self.public.returning_home.workers_returned = true;
+            }
         }
         Ok(())
     }
 
     /// Execute the post-harvest `RoundEnd` stage. Idempotent per round.
+    ///
+    /// Returns `Err` if the stage pauses for a player decision; see
+    /// [`Self::run_pre_harvest_returning_home_stages`] for why.
     pub fn run_post_harvest_round_end_stage(&mut self) -> Result<()> {
         use crate::returning_home::{execute_returning_home_queue, ReturningHomeStage};
         if !self
@@ -2693,7 +2690,13 @@ impl Game {
             .returning_home
             .is_stage_completed(ReturningHomeStage::RoundEnd)
         {
-            execute_returning_home_queue(self, ReturningHomeStage::RoundEnd, Vec::new())?;
+            let transition =
+                execute_returning_home_queue(self, ReturningHomeStage::RoundEnd, Vec::new())?;
+            if let Transition::Paused(_) = transition {
+                return Err(
+                    "round-end stage paused for a decision; paused returning-home decisions are not yet wired into this path".to_string(),
+                );
+            }
         }
         Ok(())
     }
@@ -3512,9 +3515,9 @@ impl Game {
         };
         let breeding_plans = if will_harvest {
             let mut preview = next.clone();
+            preview.dispatch_owner_work_phase_end()?;
             preview.run_pre_harvest_returning_home_stages()?;
             let feeding = harvest_plans.as_deref().expect("feeding plans");
-            preview.dispatch_owner_work_phase_end()?;
             preview.apply_before_harvest_plans(feeding)?;
             preview.harvest_fields_with_plan(feeding)?;
             preview.feed_after_fields(feeding)?;
@@ -4008,6 +4011,7 @@ impl Game {
             let mut preview = next.clone();
             let feeding = harvest_plans.as_deref().expect("feeding plans");
             preview.dispatch_owner_work_phase_end()?;
+            preview.run_pre_harvest_returning_home_stages()?;
             preview.apply_before_harvest_plans(feeding)?;
             preview.harvest_fields_with_plan(feeding)?;
             preview.feed_after_fields(feeding)?;

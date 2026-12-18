@@ -166,6 +166,11 @@ impl ReturningHomeRoundLedger {
     }
 
     /// Accumulate positive supply deltas gained by `player` during a work-phase action.
+    ///
+    /// Deltas are **net** per action (`after - before`, only when `after > before`),
+    /// not gross gains: a good gained and consumed within the same action is not
+    /// counted. Consumers (e.g. `A053` Claypipe's resource threshold) must read
+    /// `work_phase_gains` with this net semantics in mind.
     pub fn record_supply_delta(&mut self, player: usize, before: &Player, after: &Player) {
         if self.work_phase_gains.len() <= player {
             self.work_phase_gains.resize_with(player + 1, BTreeMap::new);
