@@ -468,7 +468,10 @@ fn pay_or_decline_after_immediate_and_deferred_minors() {
                     PendingKind::FurrowsSow { options } => PendingResolution::FurrowsSow {
                         planting: if yes { Some(options[0].clone()) } else { None },
                     },
-                    PendingKind::Custom { source_card, payload } if source_card == "B003" => {
+                    PendingKind::Custom {
+                        source_card,
+                        payload,
+                    } if source_card == "B003" => {
                         assert_eq!(payload["type"], "b003_moonshine");
                         assert!(payload["draw"]["card_id"].as_str().is_some());
                         if yes && payload["draw"]["pay_available"] != true {
