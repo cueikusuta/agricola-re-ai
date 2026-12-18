@@ -785,6 +785,30 @@ pub(super) fn effect_condition_holds(
                     .as_ref()
                     .is_some_and(|sow| sow.sown_adjacent_to_pasture)
         }
+        // A079 園芸用くわ: unconditional Sow (`sow_unconditional`) with a
+        // vegetable planted in at least one field (`vegetables_planted`
+        // min 1), judged on the rich payload the after-sow dispatcher
+        // records. A payload-less legacy probe cannot prove a vegetable
+        // was planted, so it stays silent; a restricted card-granted sow
+        // payload has `is_unconditional == false` and never qualifies.
+        CardEffect::AfterSowGainIfVegetableSown { .. } => {
+            trigger.site == EventKind::AfterSow
+                && player
+                    .last_sow_payload
+                    .as_ref()
+                    .is_some_and(|sow| sow.matches_unconditional_vegetables(1))
+        }
+        // C073 海藻肥料: every unconditional Sow; the round switch (grain
+        // before round 11, vegetable from round 11) is resolved in the
+        // handler. Payload-less legacy probes keep the B054 fallback
+        // (no payload = the dispatcher's unconditional caller).
+        CardEffect::AfterSowGainWithRoundAlternative { .. } => {
+            trigger.site == EventKind::AfterSow
+                && player
+                    .last_sow_payload
+                    .as_ref()
+                    .is_none_or(|sow| sow.is_unconditional && sow.sown_field_count > 0)
+        }
         // B117 情報屋: end of each work phase, strictly more `good` than
         // `than` in supply. The strict inequality is judged here so the
         // handler stays an unconditional gain.
