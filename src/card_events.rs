@@ -204,6 +204,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterWorkerGainPerAnimal { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerPayToScheduleFood { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerOptionalExchange { .. } => TriggerPhase::After,
+        // B147 緑衣の狩人: after-worker optional pay-for-animal — After phase.
+        CardEffect::AfterWorkerOptionalPayGoodGainAnimal { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerGainOtherAccumulationFood { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerOptionalTakeOtherAccumulation { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerOptionalBundleGain { .. } => TriggerPhase::After,
@@ -2646,7 +2648,14 @@ fn handle_special_breed(
     if trigger.site != EventKind::RoundEnd || crate::model::HARVEST_ROUNDS.contains(&ctx.round) {
         return Ok(EffectResult::Resolved);
     }
-    crate::breeding::special_breed_one(ctx.player, grain, allow_field_grain);
+    let bred = crate::breeding::special_breed_one(ctx.player, grain, allow_field_grain);
+    // A153/B154: a special-breed birth is an animal acquisition too — the
+    // spec trigger `after_animal_acquisition` evaluates after every birth
+    // route (harvest breeding, D167/A084/C084 special breed), not only the
+    // breeding phase. The once-per-game guard lives in the bonus tracker.
+    if bred.is_some() {
+        crate::card_events::award_animal_acquisition_bonuses(ctx.card_set, ctx.player)?;
+    }
     Ok(EffectResult::Resolved)
 }
 
