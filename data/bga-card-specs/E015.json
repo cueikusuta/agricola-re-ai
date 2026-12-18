@@ -93,6 +93,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "After you use a wood accumulation space, you can place 1 stone from your supply on that space (for the next player to take) and take a Build Fences action. The 2026-12-06 batch replaces the non-standard vocabulary: trigger on_use_wood_accumulation -> after_worker_space + worker_space_used space selector any_wood_accumulation (docs/bga-card-effect-vocabulary.md V03), and spend_resource destination: used_space -> return_to: accumulation_space (B017/A056/C036 family)."
+    "notes": "After you use a wood accumulation space, you can place 1 stone from your supply on that space (for the next player to take) and take a Build Fences action. The 2026-12-06 batch replaces the non-standard vocabulary: trigger on_use_wood_accumulation -> after_worker_space + worker_space_used space selector any_wood_accumulation (docs/bga-card-effect-vocabulary.md V03), and spend_resource destination: used_space -> return_to: accumulation_space (B017/A056/C036 family). #1613 再調査: 操作ヘルパーは src/space_transfer_group_de_ops.rs に存在するが、通常プレイ経路と任意決定の実装完了を意味しない。verified プールには追加せず implementation_status=not_started を維持する。新規の一次出典確認は行っていない。残る統合契約は docs/pr-1613-remediation.md を参照。"
   }
 }
