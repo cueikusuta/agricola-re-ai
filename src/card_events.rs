@@ -1341,6 +1341,7 @@ pub fn execute_chosen_triggers(
     if chosen_order.iter().any(|&i| i >= triggerable.len()) {
         return Err("invalid trigger index".into());
     }
+    ctx.pause_permitted = false;
     if let Some((_, child)) = execute_ordered_effects(
         ctx,
         player,
@@ -1365,8 +1366,7 @@ pub(crate) fn execute_ordered_effects<'a>(
     player_count: usize,
     effects: impl Iterator<Item = &'a TriggerableEffect>,
 ) -> Result<Option<(usize, PendingDecision)>, String> {
-    // Keep the existing opt-out of handlers gated by pause_permitted (B016).
-    ctx.pause_permitted = false;
+    let offer_ordered_stable = ctx.pause_permitted;
     // Map card_id to its definition for quick lookup
     let mut card_defs: std::collections::BTreeMap<String, &crate::cards::CardDefinition> =
         std::collections::BTreeMap::new();
@@ -1415,6 +1415,10 @@ pub(crate) fn execute_ordered_effects<'a>(
 
         ctx.card_owner = player;
         ctx.beneficiary = player;
+        // Only the opted-in stable choice may suspend this ordered chain.
+        ctx.pause_permitted = offer_ordered_stable
+            && card_id == "B016"
+            && matches!(effect, CardEffect::AfterRenovationBuildStable { .. });
         let result = resolve_effect(
             ctx,
             player,
@@ -1424,7 +1428,9 @@ pub(crate) fn execute_ordered_effects<'a>(
             player_count,
             &[],
             ResolutionRoute::ChosenOrder,
-        )?;
+        );
+        ctx.pause_permitted = offer_ordered_stable;
+        let result = result?;
 
         // Handle pending interrupt: pause with the resume position.
         // The handler's context (e.g. C142's optional-bundle payload) is

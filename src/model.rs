@@ -5200,6 +5200,24 @@ impl Game {
             | crate::pending::Continuation::HarvestWindow(_)
             | crate::pending::Continuation::HarvestReplan(_) => None,
         };
+        // The opted-in A037 renovation flow supports a visible B016 follow-up,
+        // even if A037 itself has already been resolved in this same order.
+        let offer_ordered_stable = matches!(
+            pending.continuation,
+            crate::pending::Continuation::PostWork { .. }
+        ) && self
+            .public
+            .players
+            .get(card_owner)
+            .is_some_and(|player| player.played_cards.iter().any(|card| card == "A037"))
+            && self.card_set.definition("A037").is_some_and(|card| {
+                card.effects.iter().any(|effect| {
+                    matches!(
+                        effect,
+                        crate::cards::CardEffect::AfterRenovationOptionalWoodForGrainAndPoint
+                    )
+                })
+            });
         // Build dispatch context for the card owner
         let mut ctx = crate::card_events::DispatchContext {
             card_set: &self.card_set,
@@ -5230,7 +5248,7 @@ impl Game {
             actor: pending.player,
             card_owner,
             beneficiary: card_owner,
-            pause_permitted: false,
+            pause_permitted: offer_ordered_stable,
             previous_accumulations: placement.map(|p| &p.accumulations),
             previous_animal_accumulations: placement.map(|p| &p.animal_accumulations),
             worker_ordinal: placement.map_or(0, |p| p.ordinal),
