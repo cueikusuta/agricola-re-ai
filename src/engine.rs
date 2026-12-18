@@ -5937,6 +5937,21 @@ impl Game {
                         )?;
                         // Points were applied centrally by dispatch_play; do not
                         // apply them a second time on this choice-play path.
+                        // An explicit alternative payment rides the same option
+                        // index as the chosen gain (C040 ズタ袋 pairs
+                        // OnPlayPayAlternativeCost with OnPlayChoiceGain), so
+                        // settle the payment before the gain. Cards carrying
+                        // only one of the two effects behave as before.
+                        if let Some(card) = self.card_set.definition(card_id).cloned() {
+                            if crate::cards::has_minor_choice(&card) {
+                                crate::cards::apply_minor_choice(
+                                    &self.card_set.definitions,
+                                    &card,
+                                    &mut self.public.players[id],
+                                    *option,
+                                )?;
+                            }
+                        }
                         if let Some(ref options) = choice_options {
                             crate::cards::apply_choice_gain(
                                 &mut self.public.players[id],
@@ -5953,15 +5968,6 @@ impl Game {
                                 amount_per_stable,
                                 *option,
                             )?;
-                        } else if let Some(card) = self.card_set.definition(card_id).cloned() {
-                            if crate::cards::has_minor_choice(&card) {
-                                crate::cards::apply_minor_choice(
-                                    &self.card_set.definitions,
-                                    &card,
-                                    &mut self.public.players[id],
-                                    *option,
-                                )?;
-                            }
                         }
                     }
                     Detail::Buy {
@@ -6647,7 +6653,21 @@ impl Game {
                         false,
                         Some(space),
                     )?;
-                    // Apply the chosen on-play gain or stable-return option (C007/E076).
+                    // Apply the chosen on-play gain or stable-return option
+                    // (C007/E076), after any explicit alternative payment that
+                    // rides the same option index (C040 ズタ袋 pairs
+                    // OnPlayPayAlternativeCost with OnPlayChoiceGain). Cards
+                    // carrying only one of the two effects behave as before.
+                    if let Some(card) = self.card_set.definition(card_id).cloned() {
+                        if crate::cards::has_minor_choice(&card) {
+                            crate::cards::apply_minor_choice(
+                                &self.card_set.definitions,
+                                &card,
+                                &mut self.public.players[id],
+                                *option,
+                            )?;
+                        }
+                    }
                     if let Some(ref options) = choice_options {
                         crate::cards::apply_choice_gain(
                             &mut self.public.players[id],
@@ -6663,15 +6683,6 @@ impl Game {
                             amount_per_stable,
                             *option,
                         )?;
-                    } else if let Some(card) = self.card_set.definition(card_id).cloned() {
-                        if crate::cards::has_minor_choice(&card) {
-                            crate::cards::apply_minor_choice(
-                                &self.card_set.definitions,
-                                &card,
-                                &mut self.public.players[id],
-                                *option,
-                            )?;
-                        }
                     }
                     self.apply_post_play_engine_effects(id, card_id)?;
                 }

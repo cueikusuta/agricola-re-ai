@@ -474,6 +474,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::OnPlayGainPerRemainingRound { .. } => TriggerPhase::Before,
         CardEffect::OtherPlayerReactionCard { .. } => TriggerPhase::After,
         CardEffect::OtherPlayerInterruptCard { .. } => TriggerPhase::After,
+        CardEffect::OnPlayGainByMajorImprovementsThresholds { .. } => TriggerPhase::Before,
         CardEffect::AfterOccupationPlayOrderReward { .. } => TriggerPhase::After, // fired by the dedicated after-play scan
         CardEffect::Anytime(_) => TriggerPhase::After,
         CardEffect::OnPlayGainBySpace { .. } => TriggerPhase::Before,
