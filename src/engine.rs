@@ -7301,7 +7301,7 @@ pub(crate) fn place_auto_fields(p: &mut Player, fields: u32, adjacent: bool) -> 
     Ok(planned_cells)
 }
 
-fn grow(p: &mut Player, room_only: bool, round: u8) -> Result<()> {
+pub(crate) fn grow(p: &mut Player, room_only: bool, round: u8) -> Result<()> {
     if p.family >= 5
         || crate::persistent_effects::is_action_prohibited(
             p,

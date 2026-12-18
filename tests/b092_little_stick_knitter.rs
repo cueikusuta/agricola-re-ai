@@ -208,3 +208,32 @@ fn final_worker_web_growth_changes_the_harvest_quote_and_replays_manual_plans() 
         assert_eq!(restored.export_save().unwrap(), saved);
     }
 }
+
+#[test]
+fn sheep_market_uses_effective_housing_not_just_physical_rooms() {
+    use agricola_re_ai::model::Tile;
+    let mut game = before_round_four();
+    owner_action(&mut game, simple(Space::Forest));
+    owner_action(&mut game, simple(Space::ReedBank));
+    assert_eq!(game.public.round, 5);
+    // Synthetic housing contrast, not a saved-game fixture.
+    game.public.players[0].farm[1].tile = Tile::Empty;
+    let action = sheep_market(&game);
+    let mut no_room = game.clone();
+    assert!(matches!(
+        no_room.apply_with_decisions(action.clone()).unwrap(),
+        Transition::Completed
+    ));
+    game.public.players[0].extra_housing = 1;
+    assert_eq!(game.public.players[0].rooms(), 2);
+    assert!(matches!(
+        game.apply_with_decisions(action).unwrap(),
+        Transition::Paused(_)
+    ));
+    game.resolve_pending_and_resume(PendingResolution::Custom {
+        payload: json!({"confirmed":true}),
+    })
+    .unwrap();
+    assert_eq!(game.public.players[0].family, 3);
+    assert_eq!(game.public.players[0].newborns, 1);
+}

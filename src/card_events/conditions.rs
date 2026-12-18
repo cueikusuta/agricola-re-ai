@@ -635,8 +635,11 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterWorkerSpaceFamilyGrowth { space, .. } => {
             trigger.event_kind == EventKind::WorkerPlaced
                 && trigger.space == Some(*space)
-                && player.rooms() > player.family as usize
-                && (card_id != "B092" || (ctx.round >= 5 && player.family < 5))
+                && if card_id == "B092" {
+                    round >= 5 && crate::persistent_effects::can_grow_family_with_room(player, round)
+                } else {
+                    player.rooms() > usize::from(player.family)
+                }
         }
         // A023 採石事業所: after Western/Eastern Quarry
         CardEffect::AfterWorkerSpaceImprovementAction { spaces, .. } => {

@@ -5555,15 +5555,16 @@ impl Game {
                         .get_mut(*player)
                         .ok_or("invalid B092 owner")?;
                     if !owner.played_cards.iter().any(|card| card == "B092")
-                        || owner.family >= 5
-                        || usize::from(owner.family) >= owner.rooms()
+                        || !crate::persistent_effects::can_grow_family_with_room(
+                            owner,
+                            self.public.round,
+                        )
                     {
-                        return Err("B092 requires room for another family member".into());
+                        return Err("B092 requires legal room-backed family growth".into());
                     }
                     if confirmed {
                         let before = owner.family;
-                        owner.family += 1;
-                        owner.newborns += 1;
+                        crate::engine::grow(owner, true, self.public.round)?;
                         crate::card_events::settle_family_growth(self, *player, before)?;
                     }
                     return Ok(());
