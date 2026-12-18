@@ -225,6 +225,42 @@ fn b021_empty_food_trigger_grows_family_once_without_a_room() {
     );
 }
 
+/// B021 干し草小屋 at the family cap: the empty-food trigger resolves as a
+/// no-op instead of failing the whole carrier action. The base rule caps the
+/// family at 5, so the printed growth action is simply unusable there; a
+/// hard error used to abort the entire Grain Utilization action (seen as the
+/// M7 seeded-benchmark failure "card B021: family is already at the maximum
+/// of 5").
+#[test]
+fn b021_empty_food_trigger_at_family_cap_is_a_no_op() {
+    let mut c = counter_ctx(&[]);
+    c.players[0].family = 5;
+    c.players[0].supply.grain = 4;
+    play_card(&mut c, "B021");
+    assert_eq!(
+        counter_of(&c, "B021", Good::Food),
+        4,
+        "4 food start on the card"
+    );
+    let family_before = c.players[0].family;
+
+    // Four grain utilisations drain the card's four food; the 0-reach fires
+    // the trigger, which can grant nothing at the cap.
+    for _ in 0..4 {
+        worker_action(&mut c, Space::GrainUtilization, None, 5);
+    }
+    assert_eq!(counter_of(&c, "B021", Good::Food), 0);
+    assert_eq!(
+        c.players[0].family, family_before,
+        "the growth is unusable at the cap: no member is added"
+    );
+    assert_eq!(c.players[0].newborns, 0, "no newborn is granted at the cap");
+
+    // Later actions still succeed and the trigger never re-fires.
+    worker_action(&mut c, Space::GrainUtilization, None, 5);
+    assert_eq!(c.players[0].family, family_before);
+}
+
 /// The empty-trigger one-shot latch must stay OUT of `card_accumulations`:
 /// the state validator rejects any accumulation key that is not a played card
 /// id, so the former synthetic `B021_empty_fired` entry made every state after

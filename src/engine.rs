@@ -617,19 +617,6 @@ pub(crate) fn stock_protector_income(
         .unwrap_or(0)
 }
 
-pub(crate) fn fencing_payer<'a>(
-    definitions: &[crate::cards::CardDefinition],
-    player: &'a Player,
-) -> Option<std::borrow::Cow<'a, Player>> {
-    let wood = stock_protector_income(definitions, player, Space::Fencing);
-    if wood == 0 {
-        return Some(std::borrow::Cow::Borrowed(player));
-    }
-    let mut payer = player.clone();
-    payer.supply.wood = payer.supply.wood.checked_add(wood)?;
-    Some(std::borrow::Cow::Owned(payer))
-}
-
 pub(crate) fn knapper_income(
     defs: &[crate::cards::CardDefinition],
     player: &Player,
@@ -689,32 +676,64 @@ pub(crate) fn outrider_income(
         .unwrap_or_default()
 }
 
+/// One list of the guaranteed pre-placement gains, for both payment previews
+/// and actual payment. A missing space means only unconditional placement
+/// income is available.
+pub(crate) fn placement_income(
+    defs: &[crate::cards::CardDefinition],
+    player: &Player,
+    public: &PublicState,
+    space: Option<Space>,
+) -> [(&'static str, Good, u32); 5] {
+    let (workman_good, workman_amount) = space
+        .and_then(|space| workman_placement_gain(defs, player, public, space))
+        .unwrap_or((Good::Wood, 0));
+    [
+        ("C158", Good::Food, campaigner_income(defs, player, public)),
+        (
+            "A124",
+            Good::Stone,
+            space.map_or(0, |space| knapper_income(defs, player, public, space)),
+        ),
+        (
+            "C160",
+            Good::Grain,
+            space.map_or(0, |space| outrider_income(defs, player, public, space)),
+        ),
+        (
+            "B094",
+            Good::Wood,
+            space.map_or(0, |space| stock_protector_income(defs, player, space)),
+        ),
+        ("A126", workman_good, workman_amount),
+    ]
+}
+
+pub(crate) fn checked_placement_payer<'a>(
+    defs: &[crate::cards::CardDefinition],
+    player: &'a Player,
+    public: &PublicState,
+    space: Option<Space>,
+) -> Option<std::borrow::Cow<'a, Player>> {
+    let mut payer = std::borrow::Cow::Borrowed(player);
+    for (_, good, amount) in placement_income(defs, player, public, space) {
+        if amount == 0 {
+            continue;
+        }
+        let total = payer.supply.get(good).checked_add(amount)?;
+        payer.to_mut().supply.set(good, total);
+    }
+    Some(payer)
+}
+
 pub(crate) fn placement_payer<'a>(
     defs: &[crate::cards::CardDefinition],
-    p: &'a Player,
+    player: &'a Player,
     public: &PublicState,
     space: Option<Space>,
 ) -> std::borrow::Cow<'a, Player> {
-    let food = campaigner_income(defs, p, public);
-    let stone = space.map_or(0, |space| knapper_income(defs, p, public, space));
-    let grain = space.map_or(0, |space| outrider_income(defs, p, public, space));
-    if food == 0 && stone == 0 && grain == 0 {
-        return std::borrow::Cow::Borrowed(p);
-    }
-    match (
-        p.supply.food.checked_add(food),
-        p.supply.stone.checked_add(stone),
-        p.supply.grain.checked_add(grain),
-    ) {
-        (Some(food), Some(stone), Some(grain)) => {
-            let mut credited = p.clone();
-            credited.supply.food = food;
-            credited.supply.stone = stone;
-            credited.supply.grain = grain;
-            std::borrow::Cow::Owned(credited)
-        }
-        _ => std::borrow::Cow::Borrowed(p),
-    }
+    checked_placement_payer(defs, player, public, space)
+        .unwrap_or(std::borrow::Cow::Borrowed(player))
 }
 
 /// Wrapper for `construction::can_renovate_with_cost` with a distinct name
@@ -2142,8 +2161,13 @@ impl Game {
                     can_build(me)
                         || affordable_room_bundle(me, 0, Some(self.public.round)).is_some()
                 }
-                Space::Fencing => fencing_payer(&self.card_set.definitions, me)
-                    .is_some_and(|payer| can_fence(&payer)),
+                Space::Fencing => checked_placement_payer(
+                    &self.card_set.definitions,
+                    &self.public.players[self.public.active_player],
+                    &self.public,
+                    Some(s),
+                )
+                .is_some_and(|payer| can_fence(&payer)),
                 Space::GrainUtilization => {
                     let payer = round_space_payer(s);
                     can_sow(&payer)
@@ -2850,14 +2874,12 @@ impl Game {
     pub(crate) fn fence_hints_for(&self, space: Space) -> crate::hints::FenceHints {
         use crate::hints::{FenceHints, FenceProposal};
         let owner = &self.public.players[self.public.active_player];
-        let payer = if space == Space::Fencing {
-            fencing_payer(&self.card_set.definitions, owner)
-        } else {
-            Some(std::borrow::Cow::Borrowed(owner))
-        };
+        let payer =
+            checked_placement_payer(&self.card_set.definitions, owner, &self.public, Some(space));
         let Some(payer) = payer else {
             return FenceHints {
                 available_wood: owner.supply.wood,
+                available_clay: owner.supply.clay,
                 free_fence_wood: owner.free_fence_wood,
                 remaining_segments: 15usize.saturating_sub(owner.fence_budget_used()),
                 extendable_cells: Vec::new(),
@@ -2946,6 +2968,7 @@ impl Game {
         }
         FenceHints {
             available_wood: p.supply.wood,
+            available_clay: p.supply.clay,
             free_fence_wood: free,
             remaining_segments: remaining,
             extendable_cells: extendable.into_iter().collect(),
@@ -3308,7 +3331,7 @@ impl Game {
                     return Ok(current);
                 };
                 if matches!(resolution, WorkResolution::LiveWebRoundBoundary)
-                    && crate::round_boundary::acquirer_offer(pending).is_some()
+                    && crate::round_boundary::keep_live_web_round_boundary(pending)
                 {
                     return Ok(current);
                 }
@@ -5568,9 +5591,9 @@ impl Game {
                                 return Err("not enough stables on farm to return".into());
                             }
                         } else if crate::cards::has_minor_choice(card) {
-                            // C044 pays the explicit option after the normal pre-cost
+                            // Pay the explicit alternative after the normal pre-cost
                             // income has been credited, so that wood can fund the choice.
-                            if card_id != "C044" {
+                            if !matches!(card_id.as_str(), "A064" | "C044") {
                                 crate::cards::validate_minor_choice(
                                     card,
                                     &self.public.players[id],
@@ -5979,13 +6002,17 @@ impl Game {
                 // "family growth first, then minor improvement").
                 // The card's own housing space (e.g., B010) must NOT count for this action's room check.
                 grow(p, true, round)?;
-                // Growth offers C044's same explicit payment as a normal minor purchase.
+                // Growth offers the same explicit alternatives as a normal minor purchase.
                 let growth_minor = match detail {
-                    Detail::GrowWithMinor { card_id } if card_id == "C044" => {
-                        return Err("C044 requires a selected payment".into());
+                    Detail::GrowWithMinor { card_id }
+                        if matches!(card_id.as_str(), "A064" | "C044") =>
+                    {
+                        return Err(format!("{card_id} requires a selected payment"));
                     }
                     Detail::GrowWithMinor { card_id } => Some((card_id, None)),
-                    Detail::PlayMinorChoice { card_id, option } if card_id == "C044" => {
+                    Detail::PlayMinorChoice { card_id, option }
+                        if matches!(card_id.as_str(), "A064" | "C044") =>
+                    {
                         Some((card_id, Some(*option)))
                     }
                     _ => None,
@@ -6255,9 +6282,9 @@ impl Game {
                             return Err("not enough stables on farm to return".into());
                         }
                     } else if crate::cards::has_minor_choice(card) {
-                        // C044 pays the explicit option after the normal pre-cost
+                        // Pay the explicit alternative after the normal pre-cost
                         // income has been credited, so that wood can fund the choice.
-                        if card_id != "C044" {
+                        if !matches!(card_id.as_str(), "A064" | "C044") {
                             crate::cards::validate_minor_choice(
                                 card,
                                 &self.public.players[id],
@@ -6648,6 +6675,9 @@ impl Game {
                     // forfeits its bonus.
                     p.sheep_converted_to_food = true;
                 }
+                // D056 屠畜場 (Fatstock Stretcher): each cooking conversion of
+                // a sheep or wild boar gains 1 additional food.
+                crate::d_round_and_cooking_ops::apply_slaughterhouse_bonus(p, *animal, *quantity);
             }
             FreeAction::DiscardAnimal {
                 animal,
