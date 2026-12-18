@@ -23,8 +23,8 @@ python3 scripts/card_impl_diff.py \
 | 既定レジストリに登録されたID | 477 |
 | 一次台帳が「実装済み」と主張するID | 52 |
 | 差分が1件以上あるカード | 458 |
-| うち**重い差分**（下記3節） | 19 |
-| 情報提供の差分だけのカード | 438 |
+| うち**重い差分**（下記3節） | 16 |
+| 情報提供の差分だけのカード | 441 |
 | パーサ限界だけのカード（効果を判定していない） | 1 |
 
 定義数はコードにある `CardDefinition` を数える。**配布可能でも公式照合済みでもない。**
@@ -64,20 +64,21 @@ Issue #115 が名指しした高リスクカードの在処:
 
 | 差分 | 種別 | 件数 |
 |---|---|---:|
-| `cost-differs-from-spec` | **重い** | 9 |
+| `cost-differs-from-spec` | **重い** | 8 |
 | `cost-modelled-as-requirement` | 情報提供 | 2 |
 | `duplicate-id-across-builders` | **重い** | 4 |
 | `effect-hook-differs-from-spec` | 情報提供 | 163 |
 | `effect-hook-not-modelled-in-parser` | パーサ限界 | 1 |
-| `effect-hook-unresolved-in-code` | **重い** | 2 |
+| `effect-hook-unresolved-in-code` | **重い** | 1 |
+| `effect-wired-outside-definition` | 情報提供 | 1 |
 | `kind-differs-from-audit-ledger` | **重い** | 1 |
 | `kind-differs-from-preliminary-ledger` | **重い** | 1 |
 | `kind-differs-from-spec` | **重い** | 1 |
 | `not-in-default-registry` | 情報提供 | 12 |
 | `player-count-variants` | 情報提供 | 1 |
-| `points-differ-from-spec` | **重い** | 5 |
+| `points-differ-from-spec` | **重い** | 4 |
 | `preliminary-says-unimplemented` | 情報提供 | 437 |
-| `spec-cost-not-comparable` | 情報提供 | 7 |
+| `spec-cost-not-comparable` | 情報提供 | 8 |
 
 ### 3.1 重い差分の全件
 
@@ -95,9 +96,6 @@ Issue #115 が名指しした高リスクカードの在処:
 | C117 | 補助作業員 | `kind-differs-from-audit-ledger`, `kind-differs-from-preliminary-ledger`, `kind-differs-from-spec` | mod.rs / 未登録=new_mechanism_card_definitions |
 | C120 | 農作業従事者 | `cost-differs-from-spec` | counter_cards.rs / pool=verified_band_c_counter_cards |
 | D020 | 折り返し鋤 | `cost-differs-from-spec` | counter_cards.rs / pool=verified_band_d_counter_cards |
-| D043 | ウサギ小屋 | `points-differ-from-spec` | band_d.rs / pool=verified_band_d_cards |
-| D056 | 屠畜場 | `effect-hook-unresolved-in-code` | band_d.rs / pool=verified_band_d_cards |
-| D082 | 狩りの記念品 | `cost-differs-from-spec` | band_d.rs / pool=verified_band_d_cards |
 | E031 | 室内装飾品 | `cost-differs-from-spec` | counter_cards.rs / pool=verified_band_e_counter_cards |
 | E038 | 釣竿集め | `points-differ-from-spec` | counter_cards.rs / pool=verified_band_e_counter_cards |
 | E052 | 小部屋 | `cost-differs-from-spec`, `points-differ-from-spec` | counter_cards.rs / pool=verified_band_e_counter_cards |
@@ -468,12 +466,12 @@ Issue #115 が名指しした高リスクカードの在処:
 | D040 | 汚水溜め | Cesspit | minor_improvement/minor_improvement/minor_improvement | 0/0 | -1/-1 | on_play, prerequisite, round_start/on_play | 未記録/2, 3, 4 | resolved | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | D041 | 馬力船 | Horse-Drawn Boat | minor_improvement/minor_improvement/minor_improvement | wood2/wood2 | 0/0 | on_play, prerequisite, round_start/on_play | 未記録/2, 3, 4 | resolved | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | D042 | 教育手当 | Education Bonus | minor_improvement/minor_improvement/minor_improvement | food1/food1 | 0/0 | after_occupation, prerequisite/未記録 | 未記録/2, 3, 4 | resolved | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented` |
-| D043 | ウサギ小屋 | Hutch | minor_improvement/minor_improvement/minor_improvement | reed1 wood1/reed1 wood1 | 0/1 | on_play, round_start/on_play | 未記録/2, 3, 4 | resolved | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec`, `points-differ-from-spec` |
+| D043 | ウサギ小屋 | Hutch | minor_improvement/minor_improvement/minor_improvement | reed1 wood1/reed1 wood1 | 1/1 | on_play, round_start/on_play | 未記録/2, 3, 4 | resolved | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | D047 | 教会墓地 | Churchyard | minor_improvement/minor_improvement/minor_improvement | reed1 stone1/reed1 stone1 | 1/1 | on_play, round_start/on_play | 未記録/2, 3, 4 | resolved | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | D049 | 本棚 | Bookshelf | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 1/1 | passive, prerequisite/before_play_occupation | 未記録/2, 3, 4 | resolved | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | D054 | マスの池 | Trout Pool | minor_improvement/minor_improvement/minor_improvement | clay2/clay2 | 1/1 | round_start/round_start | 未記録/2, 3, 4 | resolved | presets.rs; pool=verified_round_and_harvest_cards | `preliminary-says-unimplemented` |
 | D055 | 新しい市場 | New Market | minor_improvement/minor_improvement/minor_improvement | clay1 wood1/clay1 wood1 | 1/1 | after_worker_space/after_worker_space | 未記録/2, 3, 4 | resolved | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented` |
-| D056 | 屠畜場 | Fatstock Stretcher | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 0/0 | （なし）/after_cooking_conversion | 未記録/2, 3, 4 | empty | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented`, `effect-hook-unresolved-in-code` |
+| D056 | 屠畜場 | Fatstock Stretcher | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 0/0 | （なし）/after_cooking_conversion | 未記録/2, 3, 4 | empty | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented`, `effect-wired-outside-definition` |
 | D057 | 卸売市場 | Wholesale Market | minor_improvement/minor_improvement/minor_improvement | vegetable2 wood1/vegetable2 wood1 | 3/3 | on_play, round_start/on_play | 未記録/2, 3, 4 | resolved | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | D061 | わらのたわら | Bale of Straw | minor_improvement/minor_improvement/minor_improvement | 0/0 | 0/0 | harvest_start/harvest_start | 未記録/2, 3, 4 | resolved | presets.rs; pool=verified_round_and_harvest_cards | `preliminary-says-unimplemented` |
 | D062 | ビールタップ | Beer Tap | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 0/0 | harvest_feeding, on_play/harvest_feeding, on_play | 未記録/2, 3, 4 | resolved | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented` |
@@ -487,7 +485,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | D072 | 厩舎肥料 | Stable Manure | minor_improvement/minor_improvement/minor_improvement | 0/0 | 0/0 | other, prerequisite/harvest_field_phase | 未記録/2, 3, 4 | resolved | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | D078 | 葦の池 | Reed Pond | minor_improvement/minor_improvement/minor_improvement | 0/0 | 0/0 | on_play, round_start/on_play | 未記録/2, 3, 4 | resolved | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | D081 | 屋根梯子 | Roof Ladder | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 0/0 | after_renovation, passive/after_renovation | 未記録/2, 3, 4 | resolved | presets.rs; pool=verified_round_and_harvest_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
-| D082 | 狩りの記念品 | Hunting Trophy | minor_improvement/minor_improvement/minor_improvement | 0/1 | 1/1 | passive/未記録 | 未記録/2, 3, 4 | resolved | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented`, `cost-differs-from-spec` |
+| D082 | 狩りの記念品 | Hunting Trophy | minor_improvement/minor_improvement/minor_improvement | 0/未記録 | 1/1 | passive/未記録 | 未記録/2, 3, 4 | resolved | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented`, `spec-cost-not-comparable` |
 | D083 | 残飯 | Pigswill | minor_improvement/minor_improvement/minor_improvement | 0/未記録 | 0/0 | after_worker_space, on_play/after_worker_space | 未記録/2, 3, 4 | resolved | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec`, `spec-cost-not-comparable` |
 | D084 | 飼料ペレット | Feed Pellets | minor_improvement/minor_improvement/minor_improvement | 0/0 | 0/0 | harvest_feeding, on_play/harvest_feeding, on_play | 未記録/2, 3, 4 | resolved | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented` |
 | D086 | 羊仲介者 | Sheep Agent | occupation/occupation/occupation | 0/0 | 0/0 | other/passive | 未記録/2, 3, 4 | resolved | animal_holding.rs; pool=verified_animal_holding_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
