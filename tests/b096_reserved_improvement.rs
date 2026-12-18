@@ -147,7 +147,7 @@ fn setup(players: usize, seed: u64, mixed: bool) -> Game {
             );
         }
     }
-    let game = Game::with_cards_and_hands_with_start_player(
+    Game::with_cards_and_hands_with_start_player(
         Config {
             players,
             seed,
@@ -157,8 +157,7 @@ fn setup(players: usize, seed: u64, mixed: bool) -> Game {
         hands,
         0,
     )
-    .unwrap();
-    game
+    .unwrap()
 }
 
 #[test]
