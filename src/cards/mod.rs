@@ -383,6 +383,22 @@ pub enum CardEffect {
         space: Space,
         rounds: u32,
     },
+    /// C124 石材輸入業者 (Stone Importer): in the breeding phase of each harvest
+    /// (1st..=6th harvest = rounds 4, 7, 9, 11, 13, 14), optionally pay the
+    /// harvest-specific food cost once to gain `gain_amount` of `gain_good`.
+    HarvestBreedingOptionalBuy {
+        food_costs_by_harvest: [u32; 6],
+        gain_good: Good,
+        gain_amount: u32,
+    },
+    /// D125 森林交易人 (Forest Trader): after using any listed accumulation
+    /// space, optionally buy 1 building resource (wood/clay/reed for
+    /// `wood_clay_reed_food_cost` food, or stone for `stone_food_cost` food).
+    AfterWorkerOptionalBuyBuildingResource {
+        spaces: Vec<Space>,
+        wood_clay_reed_food_cost: u32,
+        stone_food_cost: u32,
+    },
     /// D092 児童相談員 (Child Ombudsman): from `min_round` onward, after any
     /// own worker action, if the owner has an empty room and fewer than 5
     /// family members, may grow family at the cost of `bonus_point_delta`
@@ -2439,6 +2455,18 @@ pub enum CardEffect {
     /// A054 Credit: settle one food at the end of a non-harvest round.
     /// With no food in stock, take one begging marker instead.
     NonHarvestRoundEndFoodDebt,
+    /// Immediately before each harvest (`trigger: before_harvest`), the owner
+    /// may discard 1 grain from each of `grain_count` **distinct** standing
+    /// grain fields to gain `boar_count` wild boars (B165 獲物調達人 / Game
+    /// Provider: 1/3/4 grain from separate fields -> 1/2/3 wild boars).
+    /// Executed plan-driven via `FeedingPlan::b165_grain_fields` before the
+    /// harvest field phase; the event dispatcher scan stays dormant.
+    /// Appended at the enum tail so existing serde variants and content hashes
+    /// remain byte-identical.
+    BeforeHarvestDiscardFieldGrainForBoars {
+        /// `(distinct_grain_fields_to_discard, boars_gained)` tiers.
+        tiers: Vec<(u32, u32)>,
+    },
 }
 
 /// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
@@ -2947,6 +2975,10 @@ impl CardEffect {
                 "after_worker_spend_animal_exchange"
             }
             CardEffect::AfterWorkerScheduleFood { .. } => "after_worker_schedule_food",
+            CardEffect::HarvestBreedingOptionalBuy { .. } => "harvest_breeding_optional_buy",
+            CardEffect::AfterWorkerOptionalBuyBuildingResource { .. } => {
+                "after_worker_optional_buy_building_resource"
+            }
             CardEffect::AfterWorkerOptionalBuySpecificAnimal { .. } => {
                 "after_worker_optional_buy_specific_animal"
             }
@@ -3278,6 +3310,9 @@ impl CardEffect {
                 "exchange_card_counter_for_boar_on_card"
             }
             CardEffect::PlowField { .. } => "plow_field",
+            CardEffect::BeforeHarvestDiscardFieldGrainForBoars { .. } => {
+                "before_harvest_discard_field_grain_for_boars"
+            }
             CardEffect::AfterImprovementGain { .. } => "after_improvement_gain",
             CardEffect::AfterImprovementChooseGain { .. } => "after_improvement_choose_gain",
             CardEffect::AfterFenceBuildStable { .. } => "after_fence_build_stable",
@@ -4385,6 +4420,8 @@ impl CardSet {
                         | CardEffect::AfterWorkerBonusPoints { .. }
                         | CardEffect::OpenAirFarmer
                         | CardEffect::AfterWorkerScheduleFood { .. }
+                        | CardEffect::HarvestBreedingOptionalBuy { .. }
+                        | CardEffect::AfterWorkerOptionalBuyBuildingResource { .. }
                         | CardEffect::AfterWorkerOptionalBuyAnimalFromTable { .. }
                         | CardEffect::AfterAnimalMarketOptionalBuySameAnimal { .. }
                         | CardEffect::AfterBuildRoomOptionalFamilyGrowth { .. }
@@ -4874,6 +4911,7 @@ impl CardSet {
                         | CardEffect::GrowFamilyNoRoom
                         | CardEffect::MoveAllCardCounterToSupply { .. }
                         | CardEffect::ExchangeCardCounterForBoarOnCard { .. }
+                        | CardEffect::BeforeHarvestDiscardFieldGrainForBoars { .. }
                         | CardEffect::EndScoringGainVegetablesByCardSets => 1,
                         CardEffect::Anytime(_) => 1,
                         // C113 冬場の管理人: the purchased amount bounds the
