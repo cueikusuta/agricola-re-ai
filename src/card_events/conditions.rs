@@ -591,6 +591,11 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterWorkerSpendPlowField { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
+        // A164 柴刈り: the owner's own use of the listed wood accumulation
+        // space; affordability is checked inside the handler.
+        CardEffect::AfterWorkerSpendAnimalExchange { space, .. } => {
+            trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
+        }
         CardEffect::AfterWorkerScheduleFood { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
