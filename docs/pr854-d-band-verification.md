@@ -4,6 +4,7 @@
 
 - 検証対象のPR #854 はマージされずにクローズ済みです。
 - 実装4枚（D042教育手当、D055新しい市場、D089厩番、D123改築準備）は main に入っています。
+- D089厩番は、PR #854 時点では任意→強制への反転（2007年旧版テキストの混入）があったが、main では `after_fence_build` + `build_stable(amount=1, wood_cost=0)`・`optional: true`・`decision_owner: "owner"` の任意建設（`PendingKind::BuildStable` による辞退・配置マス選択つき）として実装済みです（`data/bga-card-specs/D089.json`、`src/card_events/worker.rs::handle_after_fence_build_stable`）。本記録の D089 節は、当時の誤りとその経緯を残す歴史的記録です。
 - 保留5枚（D020折り返し鋤、D023開拓者の魂、D027再教育、D051アーチ道、D127稼ぎ頭）は未着手で、保留の結論は現在の状態と一致しています。
 - この記録は、D089厩番の任意と強制を取り違えた誤り（2007年旧版テキストの混入）と、D027再教育の未裏付けの注記を、将来の実装で同じ誤りを繰り返さないために残すものです。
 
@@ -21,7 +22,7 @@
 |---|---|---|---|---|
 | 実装（4枚） | **D042** | 教育手当 / Education Bonus | **概ね正当** | コスト・条件・1〜6番目の報酬（6番目は畑1）・非遡及・`played_area` 修正はいずれも出典と一致。軽微な注記あり（6番目畑の決定的配置の明記漏れ、`occupation_count` の完全一致運用） |
 | 実装（4枚） | **D055** | 新しい市場 / New Market | **正当** | ラウンド8〜11の4スペース（第3・第4ステージ）への対応、コスト・1点・`played_area` 修正はいずれも公式ルールおよび出典と一致。実装・テストとも妥当 |
-| 実装（4枚） | **D089** | 厩番 / Stablehand | **要修正（重大な誤り）** | **2007年旧版（E207）のテキストを混入**し、2016年改訂版では **任意（`建設してもよい` / `you can also build`）** である無料厩建設を **強制（`optional: false`）** に反転させている。また既存 `PendingDecision`（B016）を使わず決定的強制配置としており、`data/bga-card-tests/D089.json` との契約矛盾も残存 |
+| 実装（4枚） | **D089** | 厩番 / Stablehand | **PR #854 時点では重大な誤り → main で修正済み** | PR #854 は **2007年旧版（E207）のテキストを混入**し、2016年改訂版では **任意** である無料厩建設を **強制（`optional: false`）** に反転させていた。現在の main では任意建設（`PendingKind::BuildStable`、`wood_cost: 0`、`optional: true`、`decision_owner: "owner"`）として実装済み。詳細は 3.3 節 |
 | 実装（4枚） | **D123** | 改築準備 / Renovation Preparer | **正当** | 木の部屋1につきレンガ2・レンガの部屋1につき石材2・石の部屋対象外、および `dispatch_after_clay_construction` が全ワーカーアクション後に呼ばれる配線とも正当（コメント中のスペース名例示のみ軽微な不正確さあり） |
 | 保留（5枚） | **D020** | 折り返し鋤 / Turnwrest Plow | **保留正当** | カード上の畑タイル2枚保持・消費と、農地/耕作後の追加耕作窓口が現行エンジンに未実装 |
 | 保留（5枚） | **D023** | 開拓者の魂 / Pioneering Spirit | **保留正当** | `Space` が閉列挙体であり、所有者限定カード定義アクションスペース・人物配置動詞が未実装 |
@@ -50,10 +51,10 @@
 #### 出典照合
 - **BGA Wiki** (`https://agricola.cloudfree.jp/?p=2879`):
   - 区分: 小進歩 / 条件: 進歩2 / コスト: 1飯 / 勝利点: ー（0点）
-  - 効果: 「ゲーム中であなたの1/2/3/4/5/6番目の職業を出すとき、すぐに小麦1/レンガ1/葦1/石材1/野菜1/畑1を得る。（遡って適用しない。）」
+  - 効果: 自分が出した職業の1〜6番目に応じて、順に小麦・レンガ・葦・石材・野菜・畑を即時1つずつ獲得。遡及適用なし。
+  - （カード原文は著作権保護のため本記録には転記しない。詳細は上記URLを参照）
 - **Agricola Revised Edition Unofficial Compendium v4.1**:
-  - `Education Bonus (Req 2 Imps. Cost 1F.) D042`
-  - `After you play your 1st/2nd/3rd/4th/5th/6th occupation this game, you immediately get 1 grain/clay/reed/stone/vegetable/field (not retroactively).`
+  - `Education Bonus (Req 2 Imps. Cost 1F.) D042` — 効果内容は BGA Wiki と同旨（1〜6番目の職業プレイ時に順に資源を獲得、遡及なし）。カード原文は転記しない。
 - **公式 PDF 裏付け（周辺規則）**:
   - `Consul Dirigens Rules` p.4（「About Deck Structure」）：`cards 001-084 are minor improvements (of which 001-009 are always wandering cards)` → D042 は移動カードではなく `played_area` に残る。PR #854 による `post_play.destination` の `left_neighbor_hand` → `played_area` 修正は正当。
   - `Lookout Appendix (2016)` p.3（「4 Occupations and Minor Improvements — The Prerequisite」）：`If an improvement requires "x Occupations" or "x Improvements", having more than that is fine. The required cards must be in front of you (i.e. traveling cards you played do not count).` → `CardRequirement::MinimumImprovements(2)` が `improvement_count_in_front`（大進歩＋前の小進歩）で2枚以上を判定する実装と整合。
@@ -76,11 +77,10 @@
 #### 出典照合
 - **BGA Wiki** (`https://agricola.cloudfree.jp/?p=2866`):
   - 区分: 小進歩 / 条件: ー / コスト: 1木, 1レンガ / 勝利点: 1
-  - 効果: 「ラウンド8～11のアクションスペースを使用するたび、追加で食料1を得る。」
-  - 寸評: 「発動場所は卸売業者と同じ。猪、野菜、牛、石。」
+  - 効果: ラウンド8〜11のアクションスペースを使用するたび、追加で食料1を得る。発動場所は卸売業者と同じ（猪・野菜・牛・石）との寸評あり。
+  - （カード原文は著作権保護のため本記録には転記しない。詳細は上記URLを参照）
 - **Agricola Revised Edition Unofficial Compendium v4.1**:
-  - `New Market (1VP. Cost 1W 1C.) D055`
-  - `Each time you use an action space card on round spaces 8 to 11, you get 1 additional food.`
+  - `New Market (1VP. Cost 1W 1C.) D055` — 効果内容は BGA Wiki と同旨（ラウンド8〜11のスペース使用ごとに食料1追加）。カード原文は転記しない。
 - **公式 PDF 裏付け（ラウンド8〜11のスペース集合・周辺規則）**:
   - `Lookout Rules (2016)` p.8: `The "Sheep Market" accumulation space comes into play between rounds 1 and 4, "Pig Market" in round 8 or 9, and "Cattle Market" in round 10 or 11.`
   - `Lookout Rules (2016)` p.9: `Vegetables become available in round 8 or 9 on the "Vegetable Seeds" action space.`
@@ -96,25 +96,27 @@
 
 ---
 
-### 3.3 D089 厩番（Stablehand）— 要修正（重大な誤り）
+### 3.3 D089 厩番（Stablehand）— PR #854 時点では重大な誤り → main で修正済み
+
+> **現在の状態（main）**: 本節は PR #854 時点の誤りとその経緯を残す歴史的記録です。現在の main では、`data/bga-card-specs/D089.json` が `optional: true`・`decision_owner: "owner"`・`after_fence_build` + `build_stable(amount=1, wood_cost=0)` を持ち、`src/card_events/worker.rs::handle_after_fence_build_stable` が `PendingKind::BuildStable` による任意建設（辞退可・配置マス選択可・柵1本以上を建てたアクションごとに最大1厩・厩4棟上限）として実装しています。したがって「要修正」という表示は PR #854 時点のものであり、現在の main には当てはまりません。
 
 #### 出典照合
 - **BGA Wiki** (`https://agricola.cloudfree.jp/?p=2832`):
   - 区分: 職業 / 条件: ー / コスト: ー / 勝利点: ー
-  - 効果: 「柵1本以上建設するたび、追加で木材を支払わずに厩1を建設**してもよい**。」
+  - 効果: 柵を1本以上建設するたび、追加の木材コストなしで厩1を建設して**もよい**（任意効果）。
+  - （カード原文は著作権保護のため本記録には転記しない。詳細は上記URLを参照）
 - **Agricola Revised Edition Unofficial Compendium v4.1**:
-  - `Stablehand D089`
-  - `Each time you build at least 1 fence, you **can** also build a stable without paying wood for the stable.`
+  - `Stablehand D089` — 効果内容は BGA Wiki と同旨（柵1本以上の建設ごとに、木材を追加支払いせず厩1を任意で追加建設できる）。カード原文は転記しない。
 - **【比較】2007年旧版（Original Edition）E207 Stablehand**（The Unofficial Agricola Compendium v9.0, 2010 / `play-agricola.com/Agricola/Cards/index.php?id=1606`）:
-  - `Stablehand (E207). Whenever you build at least 1 fence, you also receive 1 stable **which you must build immediately**. (This may be built inside or outside the fenced area.) (You do not need to pay any Wood for the stable.) Is activated when you play the Mini Pasture.`
+  - 旧版 E207 は「柵1本以上の建設時に厩を必ず即時建設しなければならない」旨の強制効果であり、ミニ牧場プレイ時に発動するとの注記がある。この旧版テキストが PR #854 に混入した。カード原文は転記しない。
 - **公式 PDF 裏付け（周辺規則）**:
   - `Lookout Rules (2016)` p.2, p.8, p.12: 各プレイヤーの厩は最大4つ（`four stables` / `Each player has 4 stables in their supply`）、1農場スペースに最大1つ、タイル上のないスペースまたは牧場内に配置可能、隣接制約なし。
   - 個別カード原文そのものは公式 PDF 未掲載（BGA Wiki と Revised Compendium v4.1 の双方が任意建設で一致）。
 
 #### PR #854 の誤り・問題点
 1. **【重大】2007年旧版（E207）のテキスト混入により、任意効果を強制効果へ反転させている**
-   - PR #854 は `src/card_events.rs`、`src/cards/band_d.rs`、`src/cards/mod.rs`、`tests/d089_stablehand.rs` のコメントに 2007年旧版 E207 の原文（`"which you must build immediately"`）と旧版 Compendium v9.0 の `Mini Pasture` 注記を引用し、`data/bga-card-specs/D089.json` を `optional: true, decision_owner: "owner"` から `optional: false, decision_owner: "none"` へ変更、Rust 実装も無条件の強制建設（`handle_after_worker_fence_build_stable`）とした。
-   - 2016年改訂版（D089）では BGA Wiki（「建設してもよい」）および Revised Compendium v4.1（`"you can also build"`）のいずれも **任意（optional）** であり、強制建設は誤り。アグリコラでは厩上限が4つであるため、別の牧場のために厩を温存する選択や、将来の畑・部屋予定マスを塞がない選択が実戦上重要となる。
+   - PR #854 は `src/card_events.rs`、`src/cards/band_d.rs`、`src/cards/mod.rs`、`tests/d089_stablehand.rs` のコメントに 2007年旧版 E207 の原文（強制建設を命じる文言）と旧版 Compendium v9.0 の `Mini Pasture` 注記を引用し、`data/bga-card-specs/D089.json` を `optional: true, decision_owner: "owner"` から `optional: false, decision_owner: "none"` へ変更、Rust 実装も無条件の強制建設（`handle_after_worker_fence_build_stable`）とした。
+   - 2016年改訂版（D089）では BGA Wiki および Revised Compendium v4.1 のいずれも **任意（optional）** であり、強制建設は誤り。アグリコラでは厩上限が4つであるため、別の牧場のために厩を温存する選択や、将来の畑・部屋予定マスを塞がない選択が実戦上重要となる。
 2. **【中〜重】既存の `PendingDecision` 任意無料厩基盤が未使用（「決定チャネルが無い」は不正確）**
    - PR #854 の自己点検 P2 では「配置は決定チャネルが無いため決定的選択」と説明しているが、`src/card_events.rs:4284–4321` には **B016 解体ハンマー（Mining Hammer）** 向けに、After フェイズで無料厩の建設有無（辞退可）と配置セルをプレイヤーに尋ねる `PendingKind::AfterRenovationBuildStable` が既に実装されている。D089 も同様の `PendingDecision` 基盤を用いて「辞退＋配置マス選択」を伴う任意建設として実装可能である。
 3. **【中】`data/bga-card-specs/D089.json` と `data/bga-card-tests/D089.json` の矛盾**
@@ -125,10 +127,11 @@
 - 発動回数：「柵1本ごと」ではなく「柵を1本以上建設したアクションごとに最大1厩」（BGA Wiki / Revised Compendium v4.1 と一致）。
 - コスト木0、4厩上限、柵の内外を問わない配置（`StablePlacementScope::AnySite`）、および `Fencing` だけでなく `FarmRedevelopment` 等を含む全柵建設アクションを `player.fences.len() > prev.fences.len()` で捕捉する設計。
 
-#### 修正案
-1. `data/bga-card-specs/D089.json`: `effects[0].optional` を `true`、`decision_owner` を `"owner"` に戻し、2007年旧版 E207 由来の記述（「mandatory」「which you must build immediately」）を除去する。
-2. Rust 実装（`src/card_events.rs` / `src/pending.rs` / `src/cards/band_d.rs`）: B016（`AfterRenovationBuildStable`）と同じ `PendingDecision` パターンで、柵建設後の After フェイズに辞退・配置マス選択を許す任意建設へ改める（あるいは対応する `PendingKind` 追加まで実装を見送る）。
-3. `data/bga-card-tests/D089.json`: `D089-build-3-fences-get-3-stables` の期待値を「柵3本でも厩1つ（1アクション1回）」に是正（ケースID更新を含む）し、`D089-decline-stable` と整合させる。
+#### 修正状況（main で実施済み）
+以下の修正は PR #854 後の main で既に実施済みであり、本記録は経緯の記録である。
+1. `data/bga-card-specs/D089.json`: `effects[0].optional` は `true`、`decision_owner` は `"owner"` になっており、2007年旧版 E207 由来の記述は除去されている。
+2. Rust 実装: `src/card_events/worker.rs::handle_after_fence_build_stable` が `PendingKind::BuildStable` による任意建設（辞退可・配置マス選択可・柵1本以上を建てたアクションごとに最大1厩）として実装されている。
+3. `data/bga-card-tests/D089.json`: `D089-build-3-fences-get-3-stables`（柵3本で厩3棟を期待する旧契約）は仕様側の `test_case_ids` から除外され、「柵3本でも厩は1棟」という正しい解釈が `D089.json` の notes に明記されている。契約本体（`stables_built: 3` の期待値）自体は未修正のまま残っている点に留意。
 
 ---
 
@@ -137,10 +140,10 @@
 #### 出典照合
 - **BGA Wiki** (`https://agricola.cloudfree.jp/?p=2798`):
   - 区分: 職業 / 条件: ー / コスト: ー / 勝利点: ー
-  - 効果: 「木材/レンガの部屋を建設するたび、1部屋につきレンガ2/石材2を得る。」
+  - 効果: 木材またはレンガの部屋を建設するたび、1部屋につきレンガ2（木の部屋の場合）／石材2（レンガの部屋の場合）を得る。
+  - （カード原文は著作権保護のため本記録には転記しない。詳細は上記URLを参照）
 - **Agricola Revised Edition Unofficial Compendium v4.1**:
-  - `Renovation Preparer D123`
-  - `For each new wood/clay room you build, you get 2 clay/2 stone.`
+  - `Renovation Preparer D123` — 効果内容は BGA Wiki と同旨（木/レンガの部屋1つごとにレンガ2/石材2）。カード原文は転記しない。
 - **公式 PDF 裏付け（周辺規則）**:
   - `Lookout Rules (2016)` p.7（「House Building and Family Planning — Adding Rooms / Renovation」）：
     - `Once you live in a clay house, you can only add clay rooms to your house: when you use the "Farm Expansion" action space, you must pay 5 clay and 2 reed for every new room—later 5 stone and 2 reed once you live in a stone house.`
@@ -162,8 +165,8 @@
 
 ### 4.1 D020 折り返し鋤（Turnwrest Plow）— 保留正当
 - **出典**:
-  - BGA Wiki (`https://agricola.cloudfree.jp/?p=2901`): 区分: 小進歩 / 条件: 職業2 / コスト: 3木 / 勝利点: ー。効果: 「このカードの上に畑タイル2枚を置く。アクションスペース「農地」または「耕作」を使用するたび、このカードの畑2までを追加で耕してよい。」
-  - Revised Compendium v4.1: `Turnwrest Plow (Req 2 Occs. Cost 3W.) D020 — Place 2 field tiles on this card. Each time you use the "Farmland" or "Cultivation" action space, you can also plow up to 2...`
+  - BGA Wiki (`https://agricola.cloudfree.jp/?p=2901`): 区分: 小進歩 / 条件: 職業2 / コスト: 3木 / 勝利点: ー。効果: このカード上に畑タイル2枚を置き、「農地」または「耕作」使用のたびにそのカード上の畑を最大2枚まで追加で耕せる（任意）。カード原文は転記しない。
+  - Revised Compendium v4.1: `Turnwrest Plow (Req 2 Occs. Cost 3W.) D020` — 効果内容は BGA Wiki と同旨。カード原文は転記しない。
   - 公式 PDF: `Lookout Appendix (2016)` p.5（畑タイル定義・隣接耕作規則）。個別カード原文は公式 PDF 未掲載。
 - **現行基盤の検証**:
   - `src/model.rs::Player`（lines 223–260）にはカード上に畑タイルを保持・残数管理する領域が存在せず、畑は `Player::farm: Vec<Cell>` の `Tile::Field` のみ。
@@ -172,8 +175,8 @@
 
 ### 4.2 D023 開拓者の魂（Pioneering Spirit）— 保留正当
 - **出典**:
-  - BGA Wiki (`https://agricola.cloudfree.jp/?p=2898`): 区分: 小進歩 / 条件: ー / コスト: ー / 勝利点: ー。効果: 「このカードはあなただけ使えるアクションスペースである。ラウンド3～5では「改築」アクションを行う。ラウンド6～8では、野菜、猪、牛いずれか1つを選んで得る。」
-  - Revised Compendium v4.1: `Pioneering Spirit D023 — This card is an action space for you only. In rounds 3-5, it provides a "Renovation" action. In rounds 6-8, it...`
+  - BGA Wiki (`https://agricola.cloudfree.jp/?p=2898`): 区分: 小進歩 / 条件: ー / コスト: ー / 勝利点: ー。効果: 自分専用のアクションスペースとなり、ラウンド3〜5では「改築」、ラウンド6〜8では野菜・猪・牛から1つを選んで得る。カード原文は転記しない。
+  - Revised Compendium v4.1: `Pioneering Spirit D023` — 効果内容は BGA Wiki と同旨。カード原文は転記しない。
   - 公式 PDF: `Lookout Rules (2016)` p.6 / `Lookout Appendix (2016)` p.3, p.5（アクションスペース・人物配置規則）。個別カード原文は公式 PDF 未掲載。
 - **現行基盤の検証**:
   - `src/model.rs::Space`（lines 598–631）は固定32種の閉じた列挙体であり、`src/engine.rs::space_pool`（lines 571–585）および `Detail`（lines 60–138）にカード定義アクションスペース・所有者限定フィルタ・カード上人物配置の仕組みが存在しない。
@@ -181,8 +184,8 @@
 
 ### 4.3 D027 再教育（Retraining）— 保留正当（出典精度に注記あり）
 - **出典**:
-  - BGA Wiki (`https://agricola.cloudfree.jp/?p=2894`): 区分: 小進歩 / 条件: 職業1 / コスト: 1飯 / 勝利点: 1。効果: 「改築した手番の終わりに、あなたの家具製作所を製陶所に、もしくは製陶所をカゴ製作所に交換できる。」
-  - Revised Compendium v4.1: `Retraining (1VP. Req 1 Occ. Cost 1F.) D027 — At the end of each turn in which you renovate, you can exchange your Joinery for the Pottery or your Pottery for the Basketmaker's Workshop.`
+  - BGA Wiki (`https://agricola.cloudfree.jp/?p=2894`): 区分: 小進歩 / 条件: 職業1 / コスト: 1飯 / 勝利点: 1。効果: 改築した手番の終わりに、家具製作所を製陶所に、または製陶所をカゴ製作所に交換できる（任意）。カード原文は転記しない。
+  - Revised Compendium v4.1: `Retraining (1VP. Req 1 Occ. Cost 1F.) D027` — 効果内容は BGA Wiki と同旨。カード原文は転記しない。
   - 公式 PDF: `Lookout Appendix (2016)` p.2（`3 Major Improvements` — 家具製作所・製陶所・カゴ製作所の供給ボード管理）。個別カード原文は公式 PDF 未掲載。
 - **現行基盤の検証**:
   - `src/cards/mod.rs::CardEffect`・`src/pending.rs::PendingKind`・`src/engine.rs` のいずれにも、改築後の手番終了時に `Player::improvements` と `PublicState::improvement_market` の間で大進歩（`Joinery → Pottery` / `Pottery → Basketry`）を任意交換する操作が存在しない（既存の `PurchaseMode` はかまど→調理場の購入時アップグレード専用）。
@@ -192,7 +195,7 @@
 
 ### 4.4 D051 アーチ道（Archway）— 保留正当
 - **出典**:
-  - BGA Wiki (`https://agricola.cloudfree.jp/?p=2870`): 区分: 小進歩 / 条件: 職業なし / コスト: 2レンガ / 勝利点: 4。効果: 「このカードは全員が使えるアクションスペースである。このスペースを使用したプレイヤーはすぐに食料1を得る。帰宅フェイズの直前に、このカードの上の人物で、未占有のアクションスペースを使用できる。」
+  - BGA Wiki (`https://agricola.cloudfree.jp/?p=2870`): 区分: 小進歩 / 条件: 職業なし / コスト: 2レンガ / 勝利点: 4。効果: 全員が使えるアクションスペースであり、使用したプレイヤーは即座に食料1を得る。帰宅フェイズ直前に、このカード上の人物で未占有のアクションスペースを使用できる。カード原文は転記しない。
   - 公式 PDF:
     - `Lookout Rules (2016)` p.6（「2. Work Phase」「3. Returning Home Phase」）：労働フェイズ終了後に帰宅フェイズが続く基本構造。
     - `Consul Dirigens Rules` p.4: `001-009` のみが移動カードなので、PR #854 による `D051.json` の `post_play.destination` 修正（`left_neighbor_hand` → `played_area`）は正当。
@@ -203,8 +206,8 @@
 
 ### 4.5 D127 稼ぎ頭（Hardworking Man）— 保留正当
 - **出典**:
-  - BGA Wiki (`https://agricola.cloudfree.jp/?p=2794`): 区分: 職業 / 条件: ー / コスト: ー / 勝利点: ー（3人以上用）。効果: 「このカードはあなただけが使えるアクションスペースである。他のプレイヤーそれぞれがあなたより多くの部屋を持っているなら、「日雇い労働者」「部屋の建設」そして「大きい進歩」アクション（3つともすべて）ができる。」
-  - Revised Compendium v4.1: `Hardworking Man D127 — This card is an action space for you only. If each other player has more rooms than you, it provides the "Day Laborer", "Build Rooms", and "Major Improvement"...`
+  - BGA Wiki (`https://agricola.cloudfree.jp/?p=2794`): 区分: 職業 / 条件: ー / コスト: ー / 勝利点: ー（3人以上用）。効果: 自分専用のアクションスペースとなり、他の全プレイヤーが自分より多くの部屋を持つ場合、「日雇い労働者」「部屋の建設」「大きい進歩」の3アクションすべてを実行できる。カード原文は転記しない。
+  - Revised Compendium v4.1: `Hardworking Man D127` — 効果内容は BGA Wiki と同旨。カード原文は転記しない。
   - 公式 PDF:
     - `Lookout Appendix (2016)` p.3（「Using an action space, taking an action」）：`Using an action space always entails placing a person on that action space. Using the effect of an action space or taking an action does not necessarily entail placing a person (but it can).` → 「日雇い労働者」スペースの使用ではなくアクション付与であるため日雇いスペース使用コンボが発火しない点と整合。
     - `Consul Dirigens Rules` p.4: `cards 127-147 are "3+" occupations` → D127 の 3人以上用区分（`eligibility["2"] = "no"`）と一致。
