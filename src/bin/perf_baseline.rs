@@ -580,19 +580,16 @@ fn card_set_with_limit(limit: usize) -> CardSet {
             if !seen.insert(card.id.clone()) {
                 continue;
             }
-            let single = CardSet {
-                definitions: vec![card.clone()],
-            };
-            // Projection alone is not enough: a whole-card player-count
-            // requirement survives as an unsatisfied guard, which `validate`
-            // rejects at the game entry. Skip those cards here instead.
-            let usable = single
-                .projected_for_players(2)
-                .and_then(|projected| projected.validate(2));
-            if usable.is_err() {
+            // Validate the whole deck with the candidate appended, exactly as
+            // `Game::with_cards` will: a single-card set fails the
+            // seven-cards-per-kind minimum, and a whole-card player-count guard
+            // only surfaces through `validate`.
+            let mut trial = set.clone();
+            trial.definitions.push(card);
+            if trial.projected_for_players(2).and_then(|p| p.validate(2)).is_err() {
                 continue;
             }
-            set.definitions.push(card);
+            set = trial;
         }
     }
     set
