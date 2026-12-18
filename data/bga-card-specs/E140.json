@@ -90,11 +90,18 @@
     "status": "bga_checked",
     "unresolved_fields": [],
     "test_case_ids": [
-      "E140-play"
+      "E140-play",
+      "E140-next-round-gain",
+      "E140-play-round-no-gain",
+      "E140-window-closed",
+      "E140-empty-pile",
+      "E140-non-building-space",
+      "E140-other-player-use",
+      "E140-save-load-replay"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-08",
-    "implementation_status": "not_started",
-    "notes": "Resolved from Revised Edition Compendium v4.1 and BGA wiki hints. During the next round after play, each time you use a building resource accumulation space, gain 1 food for each building resource taken from that space. Stays in played area."
+    "implementation_status": "implemented",
+    "notes": "Resolved from Revised Edition Compendium v4.1 and BGA wiki hints. During the next round after play, each time you use a building resource accumulation space, gain 1 food for each building resource taken from that space. Stays in played area. Implemented in src/cards/band_e.rs as CardEffect::AfterWorkerGainPerBuildingResourceTaken with the one-round window keyed off the existing Player::played_card_rounds ledger; scenario tests live in tests/e140_carter.rs."
   }
 }
