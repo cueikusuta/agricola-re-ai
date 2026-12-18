@@ -7439,11 +7439,6 @@ mod synthetic_accumulation_key_tests {
         game.cards.undealt.retain(|id| id != "B021");
         game.public.players[0].played_cards.push("B021".to_string());
 
-        // Advance to round 1 so the running-position state validates.
-        game.public.round = 1;
-        let revealed = game.hidden_round_deck.pop().expect("round deck");
-        game.public.revealed.push(revealed);
-
         assert!(
             game.validate().is_ok(),
             "the played-B021 state must validate before the latch"
