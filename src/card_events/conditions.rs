@@ -1194,6 +1194,9 @@ pub(super) fn effect_condition_holds(
                 })
         }
         CardEffect::BeforeHarvestDiscardFieldGrainForBoars { .. } => false,
+        // CardStackLoad (D126): created by the engine's play executor, so the
+        // generic phase scan must never report it as triggerable.
+        CardEffect::CardStackLoad { .. } => false,
         #[cfg(test)]
         CardEffect::PendingProbe { .. } => true,
     }
