@@ -1348,8 +1348,9 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             ],
         ),
         // D028 書き机 (Writing Desk): 1 wood, prereq 2 occupations, 1 pt.
-        // After using Lessons (or ExtraLessons), may pay 2 food to play 1
-        // additional occupation from hand.
+        // After using Lessons, may pay 2 food to play 1 additional occupation
+        // from hand. BGA wiki (?p=2893, checked 2026-12-18): 条件「職業2」、
+        // 効果はアクションスペース「授業」のみ（ExtraLessons は対象外）。
         CardDefinition {
             use_limit: None,
             id: "D028".to_owned(),
@@ -1361,7 +1362,7 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                     rule: CardRequirement::MinimumOccupations(2),
                 },
                 CardEffect::AfterWorkerSpacePlayOccupation {
-                    spaces: vec![Space::Lessons, Space::ExtraLessons],
+                    spaces: vec![Space::Lessons],
                     food_cost: 2,
                 },
             ],

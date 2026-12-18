@@ -39,7 +39,14 @@
         "amount": 1
       }
     ],
-    "prerequisites": [],
+    "prerequisites": [
+      {
+        "predicate": "occupation_count",
+        "params": {
+          "n": 2
+        }
+      }
+    ],
     "printed_points": 1
   },
   "effects": [
@@ -91,6 +98,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "not_started",
-    "notes": "After Lessons: pay 2 food to play 1 additional occupation."
+    "notes": "After Lessons: pay 2 food to play 1 additional occupation. BGA wiki (?p=2893, re-checked 2026-12-18) states 条件「職業2」and trigger アクションスペース「授業」only; earlier empty prerequisites corrected to occupation_count n=2. ExtraLessons is not a trigger."
   }
 }
