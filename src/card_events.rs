@@ -260,6 +260,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         | CardEffect::AfterAnyWorkerPigMarketGain { .. } => TriggerPhase::After,
         CardEffect::AfterAnyWorkerOthersGain { .. } => TriggerPhase::After,
         CardEffect::AfterOtherPlayerWorkerGain { .. }
+        | CardEffect::AfterOwnFamilyGrowthGain { .. }
         | CardEffect::AfterOtherPlayerFifthPersonGain { .. }
         | CardEffect::AfterRoomBuildPerRoomFoodPoints { .. }
         | CardEffect::StockProtectorFencing { .. }
@@ -632,12 +633,52 @@ pub(crate) fn dispatch_work_phase_owner_usage(
 /// Observe an actual family change, not the name of the space: an occupation
 /// or an ordered card effect can also add a person. Run on the same working
 /// copy as the growth so a failed payment never commits a partial action.
+pub(crate) fn settle_own_family_growth(
+    game: &mut crate::model::Game,
+    actor: usize,
+    before: u8,
+) -> Result<(), String> {
+    let after = game.public.players[actor].family;
+    if before >= after {
+        return Ok(());
+    }
+    let owner = &mut game.public.players[actor];
+    for id in &owner.played_cards {
+        let Some(card) = game.card_set.definition(id) else {
+            continue;
+        };
+        for effect in &card.effects {
+            let CardEffect::AfterOwnFamilyGrowthGain { good, amount } = effect else {
+                continue;
+            };
+            let total = owner
+                .supply
+                .get(*good)
+                .checked_add(*amount)
+                .ok_or("resource overflow")?;
+            consume_budget(&mut game.event_budget)?;
+            let limit = game.card_use_limits.get(id).copied().unwrap_or(u32::MAX);
+            check_card_use(
+                &mut game.public.card_uses,
+                id,
+                EventKind::AfterFamilyGrowth,
+                limit,
+            )?;
+            owner.supply.set(*good, total);
+        }
+    }
+
+    Ok(())
+}
+
 pub(crate) fn settle_family_growth(
     game: &mut crate::model::Game,
     actor: usize,
     before: u8,
 ) -> Result<(), String> {
-    if before != 4 || game.public.players[actor].family != 5 {
+    settle_own_family_growth(game, actor, before)?;
+    let after = game.public.players[actor].family;
+    if before != 4 || after != 5 {
         return Ok(());
     }
     for (seat, owner) in game.public.players.iter_mut().enumerate() {
