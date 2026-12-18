@@ -33,7 +33,7 @@
         "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
         "language": "en",
         "checked_on": "2026-12-08",
-        "note": "Agricola Revised Edition Unofficial Compendium v4.1 confirms printed English text: breeding phase of 1st-6th harvest, buy exactly 2 stone for 2/2/3/3/4/1 food"
+        "note": "Agricola Revised Edition Unofficial Compendium v4.1 confirms printed English card text: breeding phase of 1st-6th harvest, buy exactly 2 stone for 2/2/3/3/4/1 food"
       }
     ]
   },
@@ -287,7 +287,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-08",
-    "implementation_status": "not_started",
-    "notes": "Confirmed per printed English card text (Compendium v4.1): in the breeding phase of the 1st/2nd/3rd/4th/5th/6th harvest, you can use this card once per harvest to buy exactly 2 stone (corrected from 1 stone) for 2/2/3/3/4/1 food."
+    "implementation_status": "tested",
+    "notes": "Implemented via HarvestBreedingOptionalBuy effect with food_costs_by_harvest [2, 2, 3, 3, 4, 1] and gain_amount 2 stone. The food costs correspond to harvests 1-6 as specified in the Revised Edition Compendium v4.1."
   }
 }
