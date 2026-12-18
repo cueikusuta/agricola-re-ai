@@ -5926,11 +5926,15 @@ impl Game {
                 grow(p, true, round)?;
                 // Growth offers the same explicit alternatives as a normal minor purchase.
                 let growth_minor = match detail {
-                    Detail::GrowWithMinor { card_id } if matches!(card_id.as_str(), "A064" | "C044") => {
+                    Detail::GrowWithMinor { card_id }
+                        if matches!(card_id.as_str(), "A064" | "C044") =>
+                    {
                         return Err(format!("{card_id} requires a selected payment"));
                     }
                     Detail::GrowWithMinor { card_id } => Some((card_id, None)),
-                    Detail::PlayMinorChoice { card_id, option } if matches!(card_id.as_str(), "A064" | "C044") => {
+                    Detail::PlayMinorChoice { card_id, option }
+                        if matches!(card_id.as_str(), "A064" | "C044") =>
+                    {
                         Some((card_id, Some(*option)))
                     }
                     _ => None,
