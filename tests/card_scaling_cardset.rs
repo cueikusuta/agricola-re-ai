@@ -74,6 +74,7 @@ fn truncated_catalogs_build_and_grow_with_the_limit() {
         sizes[0] < sizes[1] && sizes[1] < sizes[2],
         "card counts must grow with the limit: {sizes:?}"
     );
+    println!("scaling card counts: {sizes:?}");
 }
 
 #[test]

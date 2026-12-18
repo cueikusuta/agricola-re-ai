@@ -184,7 +184,7 @@ jobs:
           if [ "$status" -ne 0 ]; then
             # The Actions log API is not always readable (for agents and for
             # forks); surface the failing test names as check annotations.
-            grep -E "^( +FAIL|  *panicked|thread .* panicked|error:)" /tmp/nextest.log | tail -20 | sed 's/^/::error::/' || true
+            grep -E -A3 "(panicked at|^ +FAIL|error:)" /tmp/nextest.log | tail -40 | sed 's/^/::error::/' || true
           fi
           exit "$status"
         env:
