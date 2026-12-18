@@ -1133,6 +1133,17 @@ fn card_priority(
                                         .sum();
                                     (owner_value + card_good_value(*others_good) * i64::from(*others_amount)) * horizon / 4
                                 }
+                                // A137 川辺の羊飼い: one optional item from the paired
+                                // space (reed for Sheep Market use, sheep for Reed Bank
+                                // use). The heuristic cannot know which side the owner
+                                // will use, so value the cheaper half at the same
+                                // conditional discount as the sibling optional family.
+                                CardEffect::AfterWorkerOptionalTakeOtherAccumulation { .. } => {
+                                    card_good_value(Good::Reed)
+                                        .min(card_animal_value(Animal::Sheep))
+                                        * horizon
+                                        / 4
+                                }
                 CardEffect::OnPlayFirstOccupationImprovementBonus
                 | CardEffect::OnPlayUnstartedStageBonus => {
                     (i64::from(after.bonus_points) - i64::from(player.bonus_points)) * 6
@@ -1354,6 +1365,14 @@ fn card_priority(
                                 CardEffect::AfterWorkerOptionalExchange { give, give_amount, receive, receive_amount, .. } => {
                                     // Net value per use
                                     let gain = card_good_value(*receive) * i64::from(*receive_amount);
+                                    let cost = card_good_value(*give) * i64::from(*give_amount);
+                                    (gain - cost) * horizon / 4
+                                }
+                                // A164 柴刈り: net value per use; the paid wood
+                                // returns to the accumulation space, so the
+                                // exchange only defers spending it.
+                                CardEffect::AfterWorkerSpendAnimalExchange { give, give_amount, animal, animal_amount, .. } => {
+                                    let gain = card_animal_value(*animal) * i64::from(*animal_amount);
                                     let cost = card_good_value(*give) * i64::from(*give_amount);
                                     (gain - cost) * horizon / 4
                                 }
@@ -2038,7 +2057,7 @@ impl DetailPolicy for CardChoiceDetails {
                         let detail = match card_play_detail(obs, space, card_id.clone(), false, 0) {
                             Some(chosen @ Detail::PlayMinorWithPlow { .. }) => chosen,
                             Some(Detail::PlayMinorChoice { card_id, option })
-                                if card_id == "C044" =>
+                                if matches!(card_id.as_str(), "A064" | "C044") =>
                             {
                                 Detail::PlayMinorChoice { card_id, option }
                             }
