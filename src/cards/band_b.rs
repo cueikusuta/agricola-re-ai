@@ -1255,19 +1255,17 @@ pub fn verified_b_onplay_simple_cards() -> Vec<CardDefinition> {
             }],
             post_play: PostPlayDestination::LeftNeighborHand,
         },
-        // B008 露店 (Market Stall): cost 1 grain; on play exchange 1 grain
-        // for 1 vegetable (the printed cost is paid separately by the play).
+        // B008 露店 (Market Stall): pay 1 grain once, then gain 1
+        // vegetable and pass the card left.
         CardDefinition {
             use_limit: None,
             id: "B008".to_owned(),
             kind: minor,
             cost: vec![(Good::Grain, 1)],
             points: 0,
-            effects: vec![CardEffect::OnPlayExchangeGain {
-                give: Good::Grain,
-                give_amount: 1,
-                receive: Good::Vegetable,
-                receive_amount: 1,
+            effects: vec![CardEffect::OnPlayGain {
+                good: Good::Vegetable,
+                amount: 1,
             }],
             post_play: PostPlayDestination::LeftNeighborHand,
         },
