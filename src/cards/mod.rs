@@ -9320,11 +9320,19 @@ mod p1_2_repro_tests {
         let mut insert_cards = |players: usize, cards: &[CardDefinition]| {
             for card in cards {
                 let entry = catalog.entry(card.id.clone()).or_default();
-                assert!(
-                    entry.insert(players, card.clone()).is_none(),
-                    "cards.rs catalog duplicate: {} at {players} players",
-                    card.id
-                );
+                // v05_v10_turn_flow_cards re-exports the canonical band-C
+                // definitions of C018/C108 so the V05/V10 harness sees all nine
+                // target cards; identical re-exports are fine, conflicting
+                // duplicates are not.
+                if let Some(existing) = entry.get(&players) {
+                    assert_eq!(
+                        existing, card,
+                        "cards.rs catalog conflicting duplicate: {} at {players} players",
+                        card.id
+                    );
+                    continue;
+                }
+                entry.insert(players, card.clone());
             }
         };
         for players in [2usize, 3, 4] {
