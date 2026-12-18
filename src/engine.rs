@@ -240,6 +240,11 @@ pub enum Detail {
         cells: [usize; 2],
         plantings: Vec<Plant>,
     },
+    /// Play Site Manager from a free-occupation reservation and settle its purchase.
+    PlayReservedSiteManager {
+        option_index: usize,
+        baking: Vec<BakeAllocation>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -4832,6 +4837,55 @@ pub fn expected_active_player(
 impl Game {
     /// Resolve one already-removed reservation. The caller snapshots the game,
     /// so a rejected choice rolls back the removal and any resource changes.
+    fn play_reserved_occupation(&mut self, player: usize, card_id: &str) -> Result<()> {
+        self.pay_for_card_play(player, card_id, crate::cards::CardKind::Occupation, 0, None)?;
+        let mut ctx = CardMoveCtx {
+            cards: &mut self.cards,
+            players: &mut self.public.players,
+            improvement_market: &mut self.public.improvement_market,
+        };
+        play_from_hand(&mut ctx, player, card_id)?;
+        dispatch_play_with_accumulations(
+            &self.card_set,
+            player,
+            card_id,
+            0,
+            &mut self.cards,
+            &mut self.public.players,
+            &mut self.public.card_accumulations,
+            &mut self.public.improvement_market,
+            &mut self.delayed_well,
+            self.public.round,
+            &self.public.used,
+            &mut self.event_budget,
+            &mut self.public.card_uses,
+            &self.card_use_limits,
+            &mut self.pending,
+            false,
+        )?;
+        Ok(())
+    }
+
+    fn reserved_site_manager(&self) -> bool {
+        self.card_set.definition("D095").is_some_and(|card| {
+            card.effects
+                .iter()
+                .any(|effect| matches!(effect, crate::cards::CardEffect::OnPlaySiteManagerPurchase))
+        })
+    }
+
+    pub(crate) fn reserved_site_manager_options(
+        &self,
+        player: usize,
+    ) -> Result<Vec<crate::pending::SiteManagerOption>> {
+        if !self.reserved_site_manager() {
+            return Err("Site Manager is unavailable".into());
+        }
+        let mut probe = self.clone();
+        probe.play_reserved_occupation(player, "D095")?;
+        probe.site_manager_options(player)
+    }
+
     pub(crate) fn execute_round_space_delivery(
         &mut self,
         player: usize,
@@ -4941,7 +4995,7 @@ impl Game {
                             improvement_market: &mut self.public.improvement_market,
                         };
                         play_from_hand(&mut ctx, player, card_id)?;
-                        dispatch_play_with_accumulations_and_space(
+                        crate::card_events::dispatch_play_with_accumulations_at(
                             &self.card_set,
                             player,
                             card_id,
@@ -4958,7 +5012,14 @@ impl Game {
                             &self.card_use_limits,
                             &mut self.pending,
                             true,
-                            None,
+                            if delivery.card_id == "B096"
+                                && self.card_set.definition(card_id)
+                                    .is_some_and(crate::on_play_real_actions::is_furrows)
+                            {
+                                crate::card_events::CardPlayLocation::ReservedFurrows
+                            } else {
+                                crate::card_events::CardPlayLocation::Board(None)
+                            },
                         )?;
                         return Ok(());
                     }
@@ -5052,40 +5113,33 @@ impl Game {
                         }
                         return Ok(());
                     }
+                    Detail::PlayReservedSiteManager {
+                        option_index,
+                        baking,
+                    } if delivery.card_id == "E028"
+                        && options.contains(&RoundSpaceGrantedAction::FreeOccupation)
+                        && self.reserved_site_manager() =>
+                    {
+                        self.play_reserved_occupation(player, "D095")?;
+                        let offers = self.site_manager_options(player)?;
+                        return self.resolve_site_manager_purchase(
+                            player,
+                            &offers,
+                            *option_index,
+                            baking,
+                        );
+                    }
                     Detail::PlayOccupation { card_id }
                         if options.contains(&RoundSpaceGrantedAction::FreeOccupation) =>
                     {
-                        self.pay_for_card_play(
-                            player,
-                            card_id,
-                            crate::cards::CardKind::Occupation,
-                            0,
-                            None,
-                        )?;
-                        let mut ctx = CardMoveCtx {
-                            cards: &mut self.cards,
-                            players: &mut self.public.players,
-                            improvement_market: &mut self.public.improvement_market,
-                        };
-                        play_from_hand(&mut ctx, player, card_id)?;
-                        dispatch_play_with_accumulations(
-                            &self.card_set,
-                            player,
-                            card_id,
-                            0,
-                            &mut self.cards,
-                            &mut self.public.players,
-                            &mut self.public.card_accumulations,
-                            &mut self.public.improvement_market,
-                            &mut self.delayed_well,
-                            self.public.round,
-                            &self.public.used,
-                            &mut self.event_budget,
-                            &mut self.public.card_uses,
-                            &self.card_use_limits,
-                            &mut self.pending,
-                            false,
-                        )?;
+                        self.play_reserved_occupation(player, card_id)?;
+                        if delivery.card_id == "E028"
+                            && card_id == "D095"
+                            && self.reserved_site_manager()
+                            && !self.site_manager_options(player)?.is_empty()
+                        {
+                            return Err("Site Manager requires an explicit purchase".into());
+                        }
                         return Ok(());
                     }
                     _ => return Err("detail does not match a granted action".into()),
@@ -7457,7 +7511,7 @@ struct PurchaseArgs<'a> {
 }
 
 impl Game {
-    fn payable_fireplace_options(
+    pub(crate) fn payable_fireplace_options(
         &self,
         player: usize,
     ) -> Result<Vec<crate::pending::ImprovementOption>> {

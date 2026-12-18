@@ -269,16 +269,33 @@ pub(crate) fn furrows_sow_options(player: &Player) -> Vec<Plant> {
     options
 }
 
+/// Only an on-play child minted by the round-space continuation has this tag.
+pub(crate) fn reserved_on_play_child(pending: &crate::pending::PendingDecision) -> Option<&str> {
+    if !matches!(pending.continuation, Continuation::RoundSpace) {
+        return None;
+    }
+    match (&pending.kind, pending.context["reserved_source"].as_str()) {
+        (PendingKind::FurrowsSow { .. }, Some("B096")) => Some("D003"),
+        (PendingKind::ImprovementAction { source_card, .. }, Some("E028"))
+            if source_card == "A139" =>
+        {
+            Some("A139")
+        }
+        _ => None,
+    }
+}
+
 pub(crate) fn is_furrows_pending(
     game: &Game,
     pending: &crate::pending::PendingDecision,
     player: usize,
 ) -> bool {
     pending.player == player
-        && game.public.active_player == player
         && matches!(pending.kind, PendingKind::FurrowsSow { .. })
-        && matches!(&pending.continuation, Continuation::PostWork { player: owner, resume, .. }
-            if *owner == player && resume.step == ChainStep::AfterCardPlay)
+        && (reserved_on_play_child(pending) == Some("D003")
+            || (game.public.active_player == player
+                && matches!(&pending.continuation, Continuation::PostWork { player: owner, resume, .. }
+                    if *owner == player && resume.step == ChainStep::AfterCardPlay)))
         && game
             .public
             .players

@@ -3600,35 +3600,117 @@ impl Game {
         pending: &PendingDecision,
         resolution: &PendingResolution,
     ) -> Result<Transition, String> {
+        let player = pending.player;
+        let mut after_minor = None;
         if let (
-            PendingKind::RoundSpace { .. },
+            PendingKind::RoundSpace { entries, .. },
             PendingResolution::RoundSpace {
+                entry,
                 detail: Some(detail),
-                ..
             },
         ) = (&pending.kind, resolution)
         {
-            let player = pending.player;
-            if let Some((_, mut dec)) = crate::field_sow_special_ops::after_minor_plow_offer(
+            let source = &entries
+                .get(*entry)
+                .ok_or("invalid reservation index")?
+                .card_id;
+            let effective_detail = match detail {
+                crate::engine::Detail::WithCostSubstitution { detail, .. } => detail.as_ref(),
+                other => other,
+            };
+            let newly_played = |id: &str| {
+                self.public.players[player]
+                    .played_cards
+                    .iter()
+                    .any(|card| card == id)
+                    && !previous.public.players[player]
+                        .played_cards
+                        .iter()
+                        .any(|card| card == id)
+            };
+            let child = match (source.as_str(), effective_detail) {
+                ("E028", crate::engine::Detail::PlayOccupation { card_id })
+                    if card_id == "A139"
+                        && newly_played("A139")
+                        && self.card_set.definition("A139").is_some_and(|card| {
+                            card.effects.iter().any(|effect| {
+                                matches!(effect, crate::cards::CardEffect::OnPlayBuildFireplace)
+                            })
+                        }) =>
+                {
+                    let available_improvements = self.payable_fireplace_options(player)?;
+                    (!available_improvements.is_empty()).then_some(PendingKind::ImprovementAction {
+                        source_card: card_id.clone(),
+                        available_improvements,
+                        trigger_space: Space::Lessons,
+                        must_spend_stone: false,
+                    })
+                }
+                ("B096", crate::engine::Detail::PlayMinor { card_id })
+                    if card_id == "D003"
+                        && newly_played("D003")
+                        && self
+                            .card_set
+                            .definition("D003")
+                            .is_some_and(crate::on_play_real_actions::is_furrows) =>
+                {
+                    let options = crate::on_play_real_actions::furrows_sow_options(
+                        &self.public.players[player],
+                    );
+                    if options.is_empty() {
+                        crate::on_play_real_actions::finish_furrows(self, player, None)?;
+                        None
+                    } else {
+                        Some(PendingKind::FurrowsSow { options })
+                    }
+                }
+                _ => None,
+            };
+            if let Some(kind) = child {
+                return self.pause_reserved_child(PendingDecision::new(
+                    0,
+                    player,
+                    kind,
+                    String::new(),
+                    serde_json::json!({ "reserved_source": source }),
+                ));
+            }
+            after_minor = Some(detail.clone());
+        } else if crate::on_play_real_actions::reserved_on_play_child(pending) == Some("D003") {
+            // D003 has sown or declined and passed left. Only now should
+            // E018 and the remaining reservations run.
+            after_minor = Some(crate::engine::Detail::PlayMinor {
+                card_id: "D003".into(),
+            });
+        }
+        if let Some((_, dec)) = after_minor.as_ref().and_then(|detail| {
+            crate::field_sow_special_ops::after_minor_plow_offer(
                 &self.card_set,
                 &previous.public.players[player],
                 &self.public.players[player],
                 Space::MajorImprovement,
                 detail,
                 None,
-            ) {
-                if self.pending.is_some() {
-                    return Err("another decision is pending".into());
-                }
-                dec.id = self.next_decision_id;
-                self.next_decision_id = dec.id.checked_add(1).ok_or("decision ID overflow")?;
-                dec.state_hash_before = self.state_hash();
-                dec.continuation = crate::pending::Continuation::RoundSpace;
-                self.pending = Some(dec.clone());
-                return Ok(Transition::Paused(Box::new(dec)));
-            }
+            )
+        }) {
+            return self.pause_reserved_child(dec);
         }
         self.queue_due_round_space()
+    }
+
+    fn pause_reserved_child(
+        &mut self,
+        mut decision: PendingDecision,
+    ) -> Result<Transition, String> {
+        if self.pending.is_some() {
+            return Err("another decision is pending".into());
+        }
+        decision.id = self.next_decision_id;
+        self.next_decision_id = decision.id.checked_add(1).ok_or("decision ID overflow")?;
+        decision.state_hash_before = self.state_hash();
+        decision.continuation = crate::pending::Continuation::RoundSpace;
+        self.pending = Some(decision.clone());
+        Ok(Transition::Paused(Box::new(decision)))
     }
 
     /// Offer the first player's due reservations in starting-player order.

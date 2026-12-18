@@ -615,6 +615,58 @@ pub fn dispatch_play_with_accumulations_and_space(
     is_improvement_action: bool,
     played_on_space: Option<Space>,
 ) -> Result<(), String> {
+    dispatch_play_with_accumulations_at(
+        card_set,
+        player,
+        new_card_id,
+        extra_food_paid,
+        cards,
+        players,
+        card_accumulations,
+        improvement_market,
+        delayed_well,
+        round,
+        used_spaces,
+        event_budget,
+        card_uses,
+        card_use_limits,
+        pending,
+        is_improvement_action,
+        CardPlayLocation::Board(played_on_space),
+    )
+}
+
+pub(crate) enum CardPlayLocation {
+    Board(Option<Space>),
+    /// Card-play effects see no worker space, but D003's traveling
+    /// destination waits until the reservation's sowing choice is resolved.
+    ReservedFurrows,
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn dispatch_play_with_accumulations_at(
+    card_set: &CardSet,
+    player: usize,
+    new_card_id: &str,
+    extra_food_paid: u32,
+    cards: &mut crate::cards::CardState,
+    players: &mut [Player],
+    card_accumulations: &mut BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
+    improvement_market: &mut Vec<crate::model::Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    used_spaces: &std::collections::BTreeSet<Space>,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
+    is_improvement_action: bool,
+    location: CardPlayLocation,
+) -> Result<(), String> {
+    let (played_on_space, reserved_furrows) = match location {
+        CardPlayLocation::Board(space) => (space, false),
+        CardPlayLocation::ReservedFurrows => (None, true),
+    };
     // Clone players for all_players parameter to avoid borrow checker issues
     let all_players = players.to_vec();
     // B109 Paper Maker: whenever an occupation is played while B109 is already
@@ -1172,7 +1224,9 @@ pub fn dispatch_play_with_accumulations_and_space(
                 card,
                 &players[player],
                 card_set,
-            ) || crate::on_play_real_actions::can_defer_furrows(card, &players[player]));
+            ) || crate::on_play_real_actions::can_defer_furrows(card, &players[player]))
+                || (reserved_furrows
+                    && crate::on_play_real_actions::can_defer_furrows(card, &players[player]));
         if !deferred {
             let num_players = players.len();
             let mut move_ctx = CardMoveCtx {
