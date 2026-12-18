@@ -990,9 +990,6 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { .. } => {
             trigger.site == EventKind::ClayConstruction && trigger.improvement.is_some()
         }
-        CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { space, .. } => {
-            trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
-        }
         CardEffect::BeforeCookingImprovementMoveFromCard { .. } => {
             trigger.site == EventKind::ClayConstruction
                 && trigger.improvement.is_some_and(is_fireplace_hearth_or_kiln)

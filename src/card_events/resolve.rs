@@ -950,12 +950,6 @@ pub(super) fn resolve_effect(
             good,
             amount,
             rounds,
-        }
-        | CardEffect::AfterWorkerSpacePlaceOnRoundSpaces {
-            good,
-            amount,
-            rounds,
-            ..
         } => {
             let current = ctx.round;
             for offset in 1..=*rounds {

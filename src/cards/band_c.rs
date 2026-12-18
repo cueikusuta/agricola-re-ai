@@ -189,10 +189,12 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             vec![(Good::Clay, 1)],
             vec![
                 CardEffect::AfterWorkerSpacePlaceOnRoundSpaces {
-                    space: Space::DayLaborer,
-                    good: Good::Food,
-                    amount: 1,
-                    rounds: 4,
+                    spaces: vec![Space::DayLaborer],
+                    targets: crate::cards::RoundSpaceTargets::Offsets(vec![1, 2, 3, 4]),
+                    payloads: vec![crate::model::RoundSpacePayload::Good {
+                        good: Good::Food,
+                        amount: 1,
+                    }],
                 },
                 CardEffect::StartRoundCollectOwnRoundSpace,
             ],

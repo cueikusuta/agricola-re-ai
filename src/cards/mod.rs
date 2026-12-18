@@ -2054,14 +2054,6 @@ pub enum CardEffect {
         amount: u32,
         rounds: u8,
     },
-    /// C045 Stew: after using `space`, place `amount` of `good` on each of the
-    /// next `rounds` round spaces.
-    AfterWorkerSpacePlaceOnRoundSpaces {
-        space: Space,
-        good: Good,
-        amount: u32,
-        rounds: u8,
-    },
     /// E079 土起こしシャベル (Field Spade): after a sow in at least
     /// `min_fields` fields, gain `amount` of `good` (printed: 1 stone when
     /// at least 1 field was sown). Fired from the after-sow dispatcher
@@ -3394,9 +3386,6 @@ impl CardEffect {
             }
             CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { .. } => {
                 "after_major_improvement_place_on_round_spaces"
-            }
-            CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { .. } => {
-                "after_worker_space_place_on_round_spaces"
             }
             CardEffect::AfterWorkerOptionalMultiExchange { .. } => {
                 "after_worker_optional_multi_exchange"
@@ -4808,8 +4797,9 @@ impl CardSet {
                         | CardEffect::AfterWorkerSpaceSowOneField { .. } => 1,
                         CardEffect::HarvestFeedingGain { amount, .. }
                         | CardEffect::AfterRoomBuildPlaceOnRoundSpaces { amount, .. }
-                        | CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { amount, .. }
-                        | CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { amount, .. } => *amount,
+                        | CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { amount, .. } => {
+                            *amount
+                        }
                         CardEffect::HarvestFeedingOptionalExchange { options, .. } => options
                             .iter()
                             .map(|option| {
