@@ -158,7 +158,12 @@ pub struct BreedingHints {
 pub fn breeding_hints(p: &Player) -> BreedingHints {
     let mut eligible = Vec::new();
     for species in [Animal::Sheep, Animal::Boar, Animal::Cattle] {
-        if p.animal_count(species) < 2 {
+        let threshold = if species == Animal::Sheep {
+            p.sheep_breeding_threshold()
+        } else {
+            2
+        };
+        if p.animal_count(species) < threshold {
             continue;
         }
         let mut destinations = Vec::new();
