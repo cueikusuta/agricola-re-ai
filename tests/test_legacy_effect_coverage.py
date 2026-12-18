@@ -81,6 +81,7 @@ UNHANDLED_ALLOWLIST = frozenset(
     "StockProtectorFencing", "WorkPhaseStartGain", "WorkPhaseStartGainPointsIfResources", "WorkPhaseStartOptionalExchange",
     "BeforeHarvestDiscardFieldGrainForBoars",
     "PlayCost",
+    "OnPlayGainByMajorImprovementsThresholds",
     "AfterFoodPairMoveFoodForCattle", "AfterWoodSpacePlaceStoneToFence", "LeaveSingleAnimalForBonus", "RoundStartPlaceFoodOnTravelingPlayersPlayMinor",
     }
 )
