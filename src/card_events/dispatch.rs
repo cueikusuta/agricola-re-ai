@@ -1,4 +1,5 @@
 use super::*;
+use crate::other_player_interrupt_t3_ops::OtherPlayerInterruptCardKind;
 
 fn is_building_resource(good: Good) -> bool {
     matches!(good, Good::Wood | Good::Clay | Good::Reed | Good::Stone)
@@ -1163,9 +1164,9 @@ pub fn dispatch_play_with_accumulations_and_space(
     Ok(())
 }
 
-// Pay immediate Pig Market and woodland rewards before the actor can pause.
-// The resume path only continues that actor's effects, not a second seat scan.
-// All other cross-seat effects keep their original timing.
+// Pay immediate Pig Market, woodland, and A142 Reed Bank rewards before the
+// actor can pause. The resume path only continues that actor's effects, not a
+// second seat scan. All other cross-seat effects keep their original timing.
 #[allow(clippy::too_many_arguments)]
 fn dispatch_after_worker_any_player(
     card_set: &CardSet,
@@ -1176,10 +1177,12 @@ fn dispatch_after_worker_any_player(
     card_uses: &mut BTreeMap<String, u32>,
     card_use_limits: &BTreeMap<String, u32>,
     trigger: &PhaseTriggerData,
+    previous_accumulations: Option<&std::collections::BTreeMap<Space, u32>>,
     immediate_only: bool,
 ) -> Result<(), String> {
-    // For each player (as card owner), check their played cards for the new variants
-    // Use index-based loop to avoid borrow checker issues with mutable access
+    // For each player (as card owner), check played cards for cross-player worker
+    // effects, including A142's Reed Bank threshold reaction. Use index-based loops
+    // to avoid borrow checker issues with mutable access.
     for card_owner in 0..players.len() {
         let played_cards = players[card_owner].played_cards.clone();
         for card_id in played_cards {
@@ -1194,6 +1197,9 @@ fn dispatch_after_worker_any_player(
                         | CardEffect::AfterOtherPlayerWorkerGain {
                             space: Space::Forest,
                             ..
+                        }
+                        | CardEffect::OtherPlayerInterruptCard {
+                            kind: OtherPlayerInterruptCardKind::A142CordMaker,
                         }
                 );
                 if immediate_only != is_immediate {
@@ -1222,6 +1228,19 @@ fn dispatch_after_worker_any_player(
                             continue;
                         }
                         *space
+                    }
+                    CardEffect::OtherPlayerInterruptCard {
+                        kind:
+                            OtherPlayerInterruptCardKind::A142CordMaker,
+                    } => {
+                        let reed_taken = previous_accumulations
+                            .and_then(|before| before.get(&Space::ReedBank))
+                            .copied()
+                            .unwrap_or(0);
+                        if space != Space::ReedBank || reed_taken < 2 {
+                            continue;
+                        }
+                        Space::ReedBank
                     }
                     _ => continue,
                 };
@@ -1263,6 +1282,34 @@ fn dispatch_after_worker_any_player(
                             *amount,
                             trigger,
                         )?;
+                    }
+                    CardEffect::OtherPlayerInterruptCard {
+                        kind:
+                            OtherPlayerInterruptCardKind::A142CordMaker,
+                    } => {
+                        // A142 applies to any Reed Bank user, including the
+                        // card owner. The pre-placement pile is the number of
+                        // reed taken from this accumulation space. Its printed
+                        // choice is resolved by the existing deterministic
+                        // policy: buy a vegetable when 2 food is affordable;
+                        // otherwise take the free grain.
+                        let owner = &mut players[card_owner];
+                        if owner.supply.get(Good::Food) >= 2 {
+                            owner.supply.pay(Good::Food, 2)?;
+                            let vegetables = owner
+                                .supply
+                                .get(Good::Vegetable)
+                                .checked_add(1)
+                                .ok_or("resource overflow")?;
+                            owner.supply.set(Good::Vegetable, vegetables);
+                        } else {
+                            let grain = owner
+                                .supply
+                                .get(Good::Grain)
+                                .checked_add(1)
+                                .ok_or("resource overflow")?;
+                            owner.supply.set(Good::Grain, grain);
+                        }
                     }
                     CardEffect::AfterAnyWorkerGainByCountIfNotActor {
                         base_good,
@@ -1614,7 +1661,10 @@ pub fn dispatch_after_worker_with_board_context_and_accumulations(
         all_accumulated_animals_accommodated,
     };
 
-    if matches!(space, Space::PigMarket | Space::Forest | Space::Grove) {
+    if matches!(
+        space,
+        Space::PigMarket | Space::Forest | Space::Grove | Space::ReedBank
+    ) {
         dispatch_after_worker_any_player(
             card_set,
             player,
@@ -1624,6 +1674,7 @@ pub fn dispatch_after_worker_with_board_context_and_accumulations(
             card_uses,
             card_use_limits,
             &trigger,
+            previous_accumulations,
             true,
         )?;
     }
@@ -1668,10 +1719,10 @@ pub fn dispatch_after_worker_with_board_context_and_accumulations(
         return Ok(Transition::Paused(p));
     }
 
-    // AfterAnyWorkerGain / AfterAnyWorkerOthersGain: scan ALL players' cards
-    // (not just the actor's) because these effects trigger on any player's
-    // use of the space. We do this after the actor's own effects so that
-    // ChooseTriggerOrder pause only applies to the active player's effects.
+    // Cross-player worker effects scan ALL players' cards (not just the
+    // actor's), including A142's any-player Reed Bank trigger. We do this after
+    // the actor's own effects so ChooseTriggerOrder pause only applies to the
+    // active player's effects.
     dispatch_after_worker_any_player(
         card_set,
         player,
@@ -1681,6 +1732,7 @@ pub fn dispatch_after_worker_with_board_context_and_accumulations(
         card_uses,
         card_use_limits,
         &trigger,
+        previous_accumulations,
         false,
     )?;
 

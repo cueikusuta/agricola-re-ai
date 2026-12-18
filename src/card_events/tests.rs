@@ -2,7 +2,7 @@ use super::*;
 use crate::cards::{verified_band_a_cards, CardDefinition, CardKind, CardSet};
 use crate::model::{Animal, Crop, Good, Improvement, Pasture, Player, Space, Tile};
 use crate::pending::Transition;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 fn setup_game() -> (CardSet, Vec<Player>, crate::cards::CardState) {
     let set = CardSet {
@@ -7021,5 +7021,127 @@ fn harvested_grain_field_bonuses_share_declared_field_counts() {
     for player in [&ctx.players[0], &legacy, &helper] {
         assert_eq!(player.supply.grain, before.grain + 2);
         assert_eq!(player.supply.food, before.food + 2);
+    }
+}
+
+fn dispatch_a142_for_test(
+    actor: usize,
+    space: Space,
+    owner_food: u32,
+    reed_before: Option<u32>,
+) -> Vec<Player> {
+    let card = verified_band_a_cards()
+        .into_iter()
+        .find(|card| card.id == "A142")
+        .expect("A142 definition");
+    let set = CardSet {
+        definitions: vec![card],
+    };
+    let mut players = vec![Player::new(0, 0), Player::new(1, 0)];
+    players[0].played_cards.push("A142".into());
+    players[0].supply.set(Good::Food, owner_food);
+
+    let previous_accumulations = reed_before.map(|count| {
+        BTreeMap::from([(Space::ReedBank, count)])
+    });
+    let mut cards = crate::cards::CardState::default();
+    let mut market = vec![];
+    let mut delayed_well = BTreeMap::new();
+    let mut accumulations = BTreeMap::new();
+    let animal_accumulations = BTreeMap::new();
+    let mut budget = 64;
+    let mut card_uses = BTreeMap::new();
+    let mut card_uses_game = BTreeMap::new();
+    let card_use_limits = BTreeMap::new();
+    let mut pending = None;
+    let mut well_food_schedule = BTreeMap::new();
+    let used_spaces = BTreeSet::new();
+    let used_by_player = vec![BTreeSet::new(), BTreeSet::new()];
+    let player_count = players.len();
+
+    crate::card_events::dispatch_after_worker_with_board_context(
+        &set,
+        actor,
+        space,
+        None,
+        &mut cards,
+        &mut players,
+        &mut market,
+        &mut delayed_well,
+        1,
+        0,
+        &used_spaces,
+        &used_by_player,
+        player_count,
+        false,
+        &mut accumulations,
+        &animal_accumulations,
+        &mut budget,
+        &mut card_uses,
+        &mut card_uses_game,
+        &card_use_limits,
+        &mut pending,
+        false,
+        &mut well_food_schedule,
+        None,
+        previous_accumulations.as_ref(),
+        None,
+        0,
+        Vec::new(),
+    )
+    .expect("A142 after-worker dispatch");
+
+    players
+}
+
+#[test]
+fn a142_definition_matches_printed_occupation_cost_and_points() {
+    let card = verified_band_a_cards()
+        .into_iter()
+        .find(|card| card.id == "A142")
+        .expect("A142 definition");
+    assert_eq!(card.kind, CardKind::Occupation);
+    assert!(card.cost.is_empty());
+    assert_eq!(card.points, 0);
+    assert_eq!(
+        card.effects,
+        vec![CardEffect::OtherPlayerInterruptCard {
+            kind: crate::other_player_interrupt_t3_ops::OtherPlayerInterruptCardKind::A142CordMaker,
+        }]
+    );
+}
+
+#[test]
+fn a142_triggers_for_another_players_reedbank_take_and_targets_owner() {
+    let players = dispatch_a142_for_test(1, Space::ReedBank, 0, Some(2));
+    assert_eq!(players[0].supply.get(Good::Grain), 1);
+    assert_eq!(players[0].supply.get(Good::Vegetable), 0);
+    assert_eq!(players[1].supply.get(Good::Grain), 0);
+}
+
+#[test]
+fn a142_includes_owner_and_pays_exactly_two_food_for_vegetable_when_affordable() {
+    let players = dispatch_a142_for_test(0, Space::ReedBank, 2, Some(3));
+    assert_eq!(players[0].supply.get(Good::Food), 0);
+    assert_eq!(players[0].supply.get(Good::Vegetable), 1);
+    assert_eq!(players[0].supply.get(Good::Grain), 0);
+
+    let players = dispatch_a142_for_test(1, Space::ReedBank, 1, Some(2));
+    assert_eq!(players[0].supply.get(Good::Food), 1);
+    assert_eq!(players[0].supply.get(Good::Grain), 1);
+    assert_eq!(players[0].supply.get(Good::Vegetable), 0);
+}
+
+#[test]
+fn a142_does_not_trigger_below_threshold_on_other_spaces_or_without_snapshot() {
+    for (space, snapshot) in [
+        (Space::ReedBank, Some(1)),
+        (Space::Forest, Some(3)),
+        (Space::ReedBank, None),
+    ] {
+        let players = dispatch_a142_for_test(1, space, 1, snapshot);
+        assert_eq!(players[0].supply.get(Good::Food), 1);
+        assert_eq!(players[0].supply.get(Good::Grain), 0);
+        assert_eq!(players[0].supply.get(Good::Vegetable), 0);
     }
 }
