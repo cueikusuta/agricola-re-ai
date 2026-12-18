@@ -507,6 +507,15 @@ CARDS = {
     },
     "A054": {
         "post": "played_area",
+        "implementation_status": "tested",
+        "extra_references": [
+            {
+                "url": "https://agricola.cloudfree.jp/wp-content/uploads/A054.jpg",
+                "language": "ja",
+                "checked_on": "2026-12-18",
+                "note": "Printed Credit: maximum three occupations, five immediate food, and the non-harvest round-end debt."
+            },
+        ],
         "effects": [
             effect("on_play", [gain("food", 5)]),
             effect("round_end",
