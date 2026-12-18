@@ -7041,9 +7041,8 @@ fn dispatch_a142_for_test(
     players[0].played_cards.push("A142".into());
     players[0].supply.set(Good::Food, owner_food);
 
-    let previous_accumulations = reed_before.map(|count| {
-        BTreeMap::from([(Space::ReedBank, count)])
-    });
+    let previous_accumulations =
+        reed_before.map(|count| BTreeMap::from([(Space::ReedBank, count)]));
     let mut cards = crate::cards::CardState::default();
     let mut market = vec![];
     let mut delayed_well = BTreeMap::new();

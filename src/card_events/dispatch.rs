@@ -1230,8 +1230,7 @@ fn dispatch_after_worker_any_player(
                         *space
                     }
                     CardEffect::OtherPlayerInterruptCard {
-                        kind:
-                            OtherPlayerInterruptCardKind::A142CordMaker,
+                        kind: OtherPlayerInterruptCardKind::A142CordMaker,
                     } => {
                         let reed_taken = previous_accumulations
                             .and_then(|before| before.get(&Space::ReedBank))
@@ -1284,8 +1283,7 @@ fn dispatch_after_worker_any_player(
                         )?;
                     }
                     CardEffect::OtherPlayerInterruptCard {
-                        kind:
-                            OtherPlayerInterruptCardKind::A142CordMaker,
+                        kind: OtherPlayerInterruptCardKind::A142CordMaker,
                     } => {
                         // A142 applies to any Reed Bank user, including the
                         // card owner. The pre-placement pile is the number of
