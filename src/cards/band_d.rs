@@ -880,11 +880,16 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
         // The planning document's card table (wood 1 / rounds=remaining)
         // disagrees with the spec JSON; the spec JSON is the source of truth
         // (recorded human decision, 2026-11-30).
-        card(
-            "D043",
-            CardKind::MinorImprovement,
-            vec![(Good::Wood, 1), (Good::Reed, 1)],
-            vec![
+        // Full literal instead of the local `card()` helper: that helper fixes
+        // `points: 0`, while the ledger and the spec JSON both record the
+        // printed 1 point (Issue #2128).
+        CardDefinition {
+            use_limit: None,
+            id: "D043".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1), (Good::Reed, 1)],
+            points: 1,
+            effects: vec![
                 CardEffect::OnPlayPlaceOnRoundSpaces {
                     targets: crate::cards::RoundSpaceTargets::Offsets(vec![1, 2, 3, 4]),
                     action: None,
@@ -910,7 +915,8 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 },
                 CardEffect::StartRoundCollectOwnRoundSpace,
             ],
-        ),
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // D017 ドリル鍬 (Drill Harrow): minor improvement, cost 1 wood, 0 VP, no prerequisite.
         // Each time before you take an unconditional "Sow" action, you can pay 3 food
         // to plow 1 field.
