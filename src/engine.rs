@@ -624,19 +624,6 @@ pub(crate) fn stock_protector_income(
         .unwrap_or(0)
 }
 
-pub(crate) fn fencing_payer<'a>(
-    definitions: &[crate::cards::CardDefinition],
-    player: &'a Player,
-) -> Option<std::borrow::Cow<'a, Player>> {
-    let wood = stock_protector_income(definitions, player, Space::Fencing);
-    if wood == 0 {
-        return Some(std::borrow::Cow::Borrowed(player));
-    }
-    let mut payer = player.clone();
-    payer.supply.wood = payer.supply.wood.checked_add(wood)?;
-    Some(std::borrow::Cow::Owned(payer))
-}
-
 pub(crate) fn knapper_income(
     defs: &[crate::cards::CardDefinition],
     player: &Player,
