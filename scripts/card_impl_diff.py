@@ -94,6 +94,7 @@ VARIANT_FAMILIES = (
     ("AfterWorker", "after_worker_space"),
     ("AfterAnyWorker", "after_worker_space"),
     ("StartRound", "round_start"),
+    ("NonHarvestRoundEndFoodDebt", "round_end"),
     ("HarvestField", "harvest_field_phase"),
     ("HarvestFeeding", "harvest_feeding"),
     ("HarvestStart", "harvest_start"),

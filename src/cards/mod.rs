@@ -2398,6 +2398,9 @@ pub enum CardEffect {
         food_rounds_1_4: u32,
         food_round_5_plus: u32,
     },
+    /// A054 Credit: settle one food at the end of a non-harvest round.
+    /// With no food in stock, take one begging marker instead.
+    NonHarvestRoundEndFoodDebt,
 }
 
 /// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
@@ -3188,6 +3191,7 @@ impl CardEffect {
                 "non_harvest_round_end_choose_exchange"
             }
             CardEffect::NonHarvestRoundEndBakeBread => "non_harvest_round_end_bake_bread",
+            CardEffect::NonHarvestRoundEndFoodDebt => "non_harvest_round_end_food_debt",
             CardEffect::AfterFireplaceUpgradeGain { .. } => "after_fireplace_upgrade_gain",
             CardEffect::OnPlayPlaceOnCard { .. } => "on_play_place_on_card",
             CardEffect::AfterWorkerPlaceOnCard { .. } => "after_worker_place_on_card",
@@ -4661,7 +4665,8 @@ impl CardSet {
                             .max()
                             .unwrap_or(1)
                             .clamp(1, 30),
-                        CardEffect::NonHarvestRoundEndBakeBread => 1,
+                        CardEffect::NonHarvestRoundEndBakeBread
+                        | CardEffect::NonHarvestRoundEndFoodDebt => 1,
                         // A041 キッチンスライサー: two goods are granted per
                         // upgrade; the larger printed amount bounds the check.
                         CardEffect::AfterFireplaceUpgradeGain { wood, vegetable } => {

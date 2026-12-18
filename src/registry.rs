@@ -722,7 +722,8 @@ impl CardRegistryBuilder {
                 // C084 ライ麦飼料 family / B053 / D064: fires at the round-end dispatch.
                 crate::cards::CardEffect::SpecialBreed { .. }
                 | crate::cards::CardEffect::NonHarvestRoundEndChooseExchange { .. }
-                | crate::cards::CardEffect::NonHarvestRoundEndBakeBread => EventKind::RoundEnd,
+                | crate::cards::CardEffect::NonHarvestRoundEndBakeBread
+                | crate::cards::CardEffect::NonHarvestRoundEndFoodDebt => EventKind::RoundEnd,
                 // B139 森林科学者: fires at the round-end dispatch in EVERY
                 // round (printed trigger: each round's Return Home phase,
                 // harvest rounds included).
@@ -1190,7 +1191,8 @@ impl CardRegistryBuilder {
                         // C084 / B053 / D064: non-harvest round-end effects.
                         crate::cards::CardEffect::SpecialBreed { .. }
                         | crate::cards::CardEffect::NonHarvestRoundEndChooseExchange { .. }
-                        | crate::cards::CardEffect::NonHarvestRoundEndBakeBread => 1,
+                        | crate::cards::CardEffect::NonHarvestRoundEndBakeBread
+                        | crate::cards::CardEffect::NonHarvestRoundEndFoodDebt => 1,
                         // B134: the food amount bounds the resource gain; the
                         // bonus points are not a supply resource.
                         crate::cards::CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
