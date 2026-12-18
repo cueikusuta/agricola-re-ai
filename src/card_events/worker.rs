@@ -1214,6 +1214,93 @@ pub(super) fn handle_after_worker_optional_exchange(
     Ok(EffectResult::Resolved)
 }
 
+// C154 双子の研究者 (Twin Researcher): after the owner uses an accumulation
+// space, if at least one OTHER accumulation space for the same type of good
+// held exactly the same number of goods BEFORE this use's take, offer the
+// printed deal — pay `cost`, buy `points` bonus points (optional; declining
+// pays nothing). The pre-take count comes from the dispatch context's
+// `previous_accumulations` snapshot (the engine captures the public map
+// before `execute_work`; the resume path re-stamps it from
+// `PlacementSnapshot`), while sibling counts read the live public map:
+// sibling spaces are untouched by this action's own take. Every
+// precondition that cannot be proven from the dispatch context resolves as
+// a no-op instead of guessing: a missing pre-take snapshot, an empty
+// space, or no equal-count sibling.
+//
+// The offer rides the shared `after_worker_optional` Custom decision
+// (B017/B060/B063 pattern); confirmation applies payment + points in
+// [`apply_after_worker_optional_decision`].
+pub(super) fn handle_after_worker_accumulation_pair_buy_points(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    cost: (Good, u32),
+    points: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    let Some((good, _)) = space.accumulation() else {
+        return Ok(EffectResult::Resolved);
+    };
+    // Pre-take evidence is mandatory: without it the pair count cannot be
+    // judged, so the offer stays dormant rather than comparing post-take
+    // (possibly emptied) counts. The empty-pair exclusion follows the
+    // human decision of 2026-12-08: an all-zero pair never qualifies.
+    let Some(before) = ctx
+        .previous_accumulations
+        .and_then(|previous| previous.get(&space).copied())
+    else {
+        return Ok(EffectResult::Resolved);
+    };
+    if before == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    // Human decision 2026-12-08: at least ONE other accumulation space of
+    // the same good held exactly `before` goods before this use — an equal
+    // three-way count qualifies as well. Counts come from the live public
+    // map: sibling spaces are untouched by this action's own take.
+    let Some(accumulations) = ctx.accumulations.as_deref() else {
+        return Ok(EffectResult::Resolved);
+    };
+    let has_equal_sibling = accumulations.iter().any(|(other, &count)| {
+        *other != space && other.accumulation().is_some_and(|(g, _)| g == good) && count == before
+    });
+    if !has_equal_sibling {
+        return Ok(EffectResult::Resolved);
+    }
+    // Offer the choice only when the cost is payable; a decline and an
+    // unpayable cost are indistinguishable on the board (nothing happens).
+    if ctx.player.supply.get(cost.0) < cost.1 {
+        return Ok(EffectResult::Resolved);
+    }
+    let decision = PendingDecision::new(
+        0, // stamped by the engine
+        ctx.card_owner,
+        crate::pending::PendingKind::Custom {
+            source_card: card_id.to_string(),
+            // The parameters ride in the kind payload: the phase scan
+            // overwrites `context` with its resume bookkeeping (C147
+            // keeps its parameters in the kind for the same reason).
+            payload: serde_json::json!({
+            "type": "after_worker_optional",
+            "card": card_id,
+            "space": space,
+            "action": "buy_bonus_point",
+            "cost_good": cost.0,
+            "cost_amount": cost.1,
+            "points": points,
+            }),
+        },
+        String::new(),
+        serde_json::json!({}),
+    );
+    Ok(EffectResult::Pending(decision))
+}
+
 pub(super) fn handle_after_worker_optional_multi_exchange(
     ctx: &mut DispatchContext<'_>,
     space: &Space,
@@ -1300,6 +1387,7 @@ pub(super) fn handle_after_worker_optional_pay_for_food_per_person_and_good(
 // - B063/C126: exchange the goods.
 // - A108: exchange the goods AND return the paid wood onto the used
 //   accumulation space (spec `return_to: accumulation_space`).
+// - C154: pay the cost and gain the bought bonus points.
 //
 // Shared by the engine's resolution arm (`Game::apply_pending_resolution`)
 // and the synthetic dispatch harness, so both paths apply identical behavior.
@@ -1443,6 +1531,24 @@ pub fn apply_after_worker_optional_decision(
             // dropping the printed return (same contract as B017).
             let accums = accumulations.ok_or("A108 accumulation return requires the public map")?;
             *accums.entry(space).or_insert(0) += cost_amount;
+            Ok(())
+        }
+        ("C154", "buy_bonus_point") => {
+            // C154 双子の研究者: pay the printed cost (1 food) to buy
+            // `points` bonus points. Effect-granted points live in
+            // `bonus_points`, never in `card_points` (the printed-points
+            // invariant).
+            let points = payload
+                .get("points")
+                .and_then(|v| v.as_u64())
+                .ok_or("after-worker optional decision missing points")?
+                as u32;
+            player.supply.pay(cost_good, cost_amount)?;
+            let next = player
+                .bonus_points
+                .checked_add(points as i32)
+                .ok_or("point overflow")?;
+            player.bonus_points = next;
             Ok(())
         }
         // A056 かご (Basket): the exchange differs from B063/C126 only in the

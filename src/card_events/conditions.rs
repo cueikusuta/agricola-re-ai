@@ -641,6 +641,12 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterWorkerOptionalExchange { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
+        // C154: fires when the owner places on any accumulation space; the
+        // dynamic pair/snapshot evidence is re-checked in the handler.
+        CardEffect::AfterWorkerAccumulationPairBuyPoints { .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| s.accumulation().is_some())
+        }
         // A015 大工の手斧: after Forest/Copse/Grove with 7+ wood in supply
         CardEffect::AfterWorkerSpaceBuildStable {
             spaces, min_wood, ..
