@@ -298,8 +298,9 @@ fn empty_player() -> Player {
 
 #[test]
 fn ch04_all_five_cards_exist_with_the_expected_shape() {
+    // `wood` is u32 (cost amounts) and `points` is i32 (CardDefinition::points).
     for (id, kind, wood, points) in [
-        ("A019", CardKind::MinorImprovement, 1u32, 0u32),
+        ("A019", CardKind::MinorImprovement, 1u32, 0i32),
         ("A044", CardKind::MinorImprovement, 1, 1),
         ("A047", CardKind::MinorImprovement, 1, 0),
         ("B020", CardKind::MinorImprovement, 3, 0),
