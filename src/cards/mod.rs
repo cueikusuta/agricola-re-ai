@@ -1824,9 +1824,6 @@ pub enum CardEffect {
         good_rewards: Vec<(u32, Good, u32)>,
         animal_rewards: Vec<(u32, crate::model::Animal, u32)>,
     },
-    HardCluster2Card {
-        kind: crate::hard_cluster_2_ops::HardCluster2CardKind,
-    },
     /// Instant on-play reward scaled by the number of complete rounds not yet
     /// started (`14u8.saturating_sub(round)`): immediately gain `amount` of
     /// `good` and `bonus_points` bonus points per remaining round (e.g.,
@@ -2502,6 +2499,12 @@ pub enum CardEffect {
     /// saved-game bytes and `content_hash` stay byte-identical.
     CardStackLoad {
         tokens: Vec<CardStackToken>,
+    },
+    /// Priority 4 cluster 2 cards (A039/A100/B085/B093/B096/B119/E028/E090): explicitly
+    /// isolated in `cluster_two_cards()`; not in the default pool. Implementation
+    /// incomplete: some effects are no-op placeholders pending future wiring.
+    HardCluster2Card {
+        kind: crate::hard_cluster_2_ops::HardCluster2CardKind,
     },
 }
 /// Atomic play-cost item in [`PlayCostExpr`].
@@ -3420,7 +3423,6 @@ impl CardEffect {
                 "after_turn_multiple_stables_gain_animal"
             }
             CardEffect::AfterStableOrdinalGain { .. } => "after_stable_ordinal_gain",
-            CardEffect::HardCluster2Card { .. } => "hard_cluster_2_card",
             CardEffect::OnPlayGainPerRemainingRound { .. } => "on_play_gain_per_remaining_round",
             CardEffect::OtherPlayerReactionCard { .. } => "other_player_reaction_card",
             CardEffect::OtherPlayerInterruptCard { .. } => "other_player_interrupt_card",
@@ -3491,6 +3493,7 @@ impl CardEffect {
             CardEffect::OnPlayPlaceFoodOnChosenFutureRound => {
                 "on_play_place_food_on_chosen_future_round"
             }
+            CardEffect::HardCluster2Card { .. } => "hard_cluster_2_card",
         }
     }
 }
