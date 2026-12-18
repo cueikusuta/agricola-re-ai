@@ -947,48 +947,6 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // B080 硬磁器 (Hard Porcelain): minor improvement costing 1 clay,
-        // 0 points, no prerequisite, 2/3/4 players. At any time, exchange
-        // 2 clay -> 1 stone, 3 clay -> 2 stone, or 4 clay -> 3 stone.
-        // Source: agricola.cloudfree.jp ?p=3177 and Unofficial Compendium v4.1
-        // (referenced by data/bga-card-specs/B080.json).
-        CardDefinition {
-            use_limit: None,
-            id: "B080".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![(Good::Clay, 1)],
-            points: 0,
-            effects: vec![CardEffect::AnytimeExchange {
-                frequency: crate::cards::AnytimeFrequency::EachTime,
-                options: vec![
-                    crate::cards::AnytimeExchangeOption {
-                        give: vec![(Good::Clay, 2)],
-                        give_animals: vec![],
-                        receive: vec![(Good::Stone, 1)],
-                        receive_animals: vec![],
-                        points: 0,
-                        reserve: None,
-                    },
-                    crate::cards::AnytimeExchangeOption {
-                        give: vec![(Good::Clay, 3)],
-                        give_animals: vec![],
-                        receive: vec![(Good::Stone, 2)],
-                        receive_animals: vec![],
-                        points: 0,
-                        reserve: None,
-                    },
-                    crate::cards::AnytimeExchangeOption {
-                        give: vec![(Good::Clay, 4)],
-                        give_animals: vec![],
-                        receive: vec![(Good::Stone, 3)],
-                        receive_animals: vec![],
-                        points: 0,
-                        reserve: None,
-                    },
-                ],
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
         // B067 手押し台車 (Hand Truck): cost 1 wood, 0 VP.
         // Before each Bake Bread action, gain 1 grain for each of your family
         // members currently occupying an accumulation space.
