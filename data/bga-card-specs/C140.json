@@ -62,7 +62,7 @@
       "duration": "instant",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "owner"
+      "decision_owner": "none"
     },
     {
       "trigger": "replace_action",
@@ -91,19 +91,15 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects[1].trigger: 'replace_action' is documented in the 2026-12-11 B5 V05 addendum of docs/bga-card-effect-vocabulary.md, awaiting engine action-substitution foundation (PR #681 review P1-4/P2-3, Issue #714)",
-      "engine: house redevelopment counts as a Minor Improvement action for this card only if the replacement is offered before the choice (BGA bug #111715); not implemented (PR #681 review P1-6)",
-      "engine: the V10 anytime free-action window and the B5 V05/V10 turn-flow foundation are not merged into the engine; only the spec contract is recorded here (PR #681 review P1-2/P1-3, Issue #714)"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "C140-on-play",
       "C140-substitute-bake-bread"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-11",
-    "implementation_status": "not_started",
-    "notes": "3+ player occupation, printed points 0. Gain 1 grain on play; each Minor Improvement action may be replaced by a Bake Bread action (B5 V05 ReplaceAction / Detail::SubstituteBakeBread). Verified via BGA Wiki (https://agricola.cloudfree.jp/?p=2949), the ledger card_text and BGA bug #111715. The substitution foundation and the engine implementation stay open (PR #681 review P1-4/P1-6, Issue #714)."
+    "implementation_status": "implemented",
+    "notes": "3+ player occupation, printed points 0. Gain 1 grain on play; each Minor Improvement action may be replaced by a Bake Bread action (B5 V05 ReplaceAction / Detail::SubstituteBakeBread). Verified via BGA Wiki (https://agricola.cloudfree.jp/?p=2949), the ledger card_text and BGA bug #111715."
   }
 }
