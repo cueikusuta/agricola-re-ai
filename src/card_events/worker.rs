@@ -1938,9 +1938,28 @@ pub(super) fn handle_after_worker_space_bake_bread(
     if card_id == "B108" {
         let starts_with_grain = ctx.player.supply.grain > 0;
         let gets_grain_before_bake = ctx.player.played_cards.iter().any(|id| {
-            ctx.card_set.definition(id).is_some_and(|card| card.effects.iter().any(|effect| {
-                matches!(effect, CardEffect::BeforeBakeGainPerAccumulationWorker { good: Good::Grain, amount } if *amount > 0)
-            }))
+            ctx.card_set.definition(id).is_some_and(|card| {
+                card.effects.iter().any(|effect| match effect {
+                    CardEffect::BeforeBakeGainPerAccumulationWorker {
+                        good: Good::Grain,
+                        amount,
+                    } => *amount > 0,
+                    CardEffect::BeforeBakeOptionalExchange {
+                        pay_good,
+                        pay_amount,
+                        gain_good: Good::Grain,
+                        gain_amount,
+                    } => *gain_amount > 0 && ctx.player.supply.get(*pay_good) >= *pay_amount,
+                    CardEffect::BeforeBakeBreadOptionalExchange {
+                        give,
+                        give_amount,
+                        receive: Good::Grain,
+                        receive_amount,
+                        ..
+                    } => *receive_amount > 0 && ctx.player.supply.get(*give) >= *give_amount,
+                    _ => false,
+                })
+            })
         });
         if !matches!(space.accumulation_for(player_count), Some((Good::Wood, _)))
             || (!starts_with_grain && !gets_grain_before_bake)

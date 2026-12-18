@@ -8,6 +8,15 @@ use agricola_re_ai::web::Session;
 use serde_json::json;
 
 fn playable(seed_grain: bool, after_bake_gain: bool, pottery: bool, final_worker: bool) -> Game {
+    playable_with_cart(seed_grain, after_bake_gain, pottery, final_worker, true)
+}
+fn playable_with_cart(
+    seed_grain: bool,
+    after_bake_gain: bool,
+    pottery: bool,
+    final_worker: bool,
+    cart: bool,
+) -> Game {
     let mut set = card_set_for_game(2, true);
     assert!(set.definition("B108").is_none());
     set.definitions.push(CardDefinition {
@@ -31,7 +40,10 @@ fn playable(seed_grain: bool, after_bake_gain: bool, pottery: bool, final_worker
             .effects
             .push(CardEffect::AfterHarvestBakeGain { amount: 3 });
     }
-    let mut hands = vec![vec!["B108".to_owned(), "B067".to_owned()], Vec::new()];
+    let mut hands = vec![vec!["B108".to_owned()], Vec::new()];
+    if cart {
+        hands[0].push("B067".to_owned());
+    }
     if pottery {
         hands[0].push("D066".to_owned());
     }
@@ -40,13 +52,11 @@ fn playable(seed_grain: bool, after_bake_gain: bool, pottery: bool, final_worker
             .definitions
             .iter()
             .filter(|c| c.kind == kind && !["B108", "B067", "D066"].contains(&c.id.as_str()));
-        let fixed_pottery = pottery && kind == CardKind::MinorImprovement;
-        hands[0].extend(
-            cards
-                .by_ref()
-                .take(6 - usize::from(fixed_pottery))
-                .map(|c| c.id.clone()),
-        );
+        let fixed_cards = match kind {
+            CardKind::Occupation => 1,
+            CardKind::MinorImprovement => usize::from(cart) + usize::from(pottery),
+        };
+        hands[0].extend(cards.by_ref().take(7 - fixed_cards).map(|c| c.id.clone()));
         hands[1].extend(cards.take(7).map(|c| c.id.clone()));
     }
     let mut game = (1..100)
@@ -72,8 +82,12 @@ fn playable(seed_grain: bool, after_bake_gain: bool, pottery: bool, final_worker
         },
         Action {
             space: Space::MeetingPlace,
-            detail: Detail::PlayMinor {
-                card_id: "B067".into(),
+            detail: if cart {
+                Detail::PlayMinor {
+                    card_id: "B067".into(),
+                }
+            } else {
+                Detail::None
             },
         },
         Action {
@@ -188,10 +202,10 @@ fn owner_can_partially_bake_new_grain_or_decline_and_replay() {
             let mut restored = Session::new(game.config.clone()).unwrap();
             restored.import_save(&paused).unwrap();
             assert_eq!(restored.view()["decision"], offer);
-            assert!(restored.resolve_decision(&json!({"decision_id":offer["decision_id"], "b108_baking":[{"improvement":"Fireplace2","grain":99}]})).is_err());
+            assert!(restored.resolve_decision(&json!({"decision_id":offer["decision_id"], "b108_baking":[{"improvement":Improvement::Fireplace2,"grain":99}]})).is_err());
             assert_eq!(restored.export_save().unwrap(), paused);
             let allocation = if confirm {
-                json!([{"improvement":"Fireplace2","grain":1}])
+                json!([{"improvement":Improvement::Fireplace2,"grain":1}])
             } else {
                 json!([])
             };
@@ -234,13 +248,15 @@ fn d066_is_an_explicit_single_choice_on_b108_and_round_trips() {
         .unwrap();
     let offer = session.view()["decision"].clone();
     assert_eq!(offer["before_exchange"]["card"], "D066");
-    assert_eq!(offer["grain_with_exchange"], 2);
+    assert_eq!(offer["grain"], 2);
+    assert_eq!(offer["grain_with_exchange"], 3);
     let paused = session.export_save().unwrap();
     for confirmed in [false, true] {
         let mut branch = Session::new(game.config.clone()).unwrap();
         branch.import_save(&paused).unwrap();
         assert_eq!(branch.view()["decision"], offer);
-        let baking = json!([{"improvement":"Fireplace2", "grain":1+u32::from(confirmed)}]);
+        let baking =
+            json!([{"improvement":Improvement::Fireplace2, "grain":2+u32::from(confirmed)}]);
         branch
             .resolve_decision(&json!({"decision_id":offer["decision_id"],
             "b108_baking":baking, "before_exchange":confirmed}))
@@ -250,7 +266,7 @@ fn d066_is_an_explicit_single_choice_on_b108_and_round_trips() {
         let got = &loaded.public.players[0].supply;
         assert_eq!(got.clay, stock.clay - u32::from(confirmed));
         assert_eq!(got.grain, 0);
-        assert_eq!(got.food, stock.food + 2 + 2 * u32::from(confirmed));
+        assert_eq!(got.food, stock.food + 4 + 2 * u32::from(confirmed));
     }
 }
 
@@ -266,10 +282,11 @@ fn last_worker_bakes_then_the_human_confirms_feeding_and_breeding() {
         .unwrap();
     let offer = session.view();
     assert_eq!(offer["decision"]["before_exchange"]["card"], "D066");
-    assert_eq!(offer["decision"]["grain_with_exchange"], 2);
+    assert_eq!(offer["decision"]["grain"], 2);
+    assert_eq!(offer["decision"]["grain_with_exchange"], 3);
     session
         .resolve_decision(&json!({"decision_id":offer["decision"]["decision_id"],
-        "b108_baking":[{"improvement":"Fireplace2","grain":2}],"before_exchange":true}))
+        "b108_baking":[{"improvement":Improvement::Fireplace2,"grain":3}],"before_exchange":true}))
         .unwrap();
     assert_eq!(session.view()["harvest"]["phase"], "feeding");
     session
@@ -282,10 +299,46 @@ fn last_worker_bakes_then_the_human_confirms_feeding_and_breeding() {
     assert_eq!(replay.public.round, 5);
     let supply = &replay.public.players[0].supply;
     assert_eq!(supply.clay, game.public.players[0].supply.clay - 1);
-    assert_eq!(supply.food, game.public.players[0].supply.food);
+    assert_eq!(supply.food, game.public.players[0].supply.food + 2);
     assert_eq!(supply.grain, 0);
     assert_eq!(
         serde_json::from_str::<serde_json::Value>(&replay.save_json().unwrap()).unwrap(),
         saved["game"]
     );
+}
+
+#[test]
+fn d066_alone_can_provide_the_first_grain_and_declining_spends_nothing() {
+    let game = playable_with_cart(false, false, true, false, false);
+    let stock = &game.public.players[0].supply;
+    assert_eq!(stock.grain, 0);
+    assert!(stock.clay >= 1);
+    let mut session = Session::new(game.config.clone()).unwrap();
+    let mut save = session.export_save().unwrap();
+    save["game"] = serde_json::from_str(&game.save_json().unwrap()).unwrap();
+    session.import_save(&save).unwrap();
+    session
+        .play(&json!({"space":"forest","detail":"None"}))
+        .unwrap();
+    let offer = session.view()["decision"].clone();
+    assert_eq!(offer["type"], "b108_baking");
+    assert_eq!(offer["grain"], 0);
+    assert_eq!(offer["grain_with_exchange"], 1);
+    let paused = session.export_save().unwrap();
+    for confirm in [false, true] {
+        let mut branch = Session::new(game.config.clone()).unwrap();
+        branch.import_save(&paused).unwrap();
+        let payload = if confirm {
+            json!({"decision_id":offer["decision_id"],"before_exchange":true,
+            "b108_baking":[{"improvement":Improvement::Fireplace2,"grain":1}]})
+        } else {
+            json!({"decision_id":offer["decision_id"],"b108_baking":[]})
+        };
+        branch.resolve_decision(&payload).unwrap();
+        let result = Game::load_json(&branch.export_save().unwrap()["game"].to_string()).unwrap();
+        let got = &result.public.players[0].supply;
+        assert_eq!(got.clay, stock.clay - u32::from(confirm));
+        assert_eq!(got.food, stock.food + 2 * u32::from(confirm));
+        assert_eq!(got.grain, 0);
+    }
 }
