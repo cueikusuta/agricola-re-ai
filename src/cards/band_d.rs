@@ -1013,6 +1013,27 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // D056 屠畜場 (Fatstock Stretcher): cost 1 wood, 0 printed points, no
+        // prerequisite. Whenever the owner converts a sheep or wild boar into
+        // food using a cooking improvement (the bowl-icon fireplace / cooking
+        // hearth set), gain 1 additional food per converted animal. The
+        // engine's cooking conversion routes are the anytime cook
+        // (`FreeAction::CookAnimal`), cooking while accommodating market or
+        // card animals (`place_animals` with `plan.cook`), and the harvest
+        // feeding slaughter (`feed_animals`); all three require a cooking
+        // improvement, and the grant is applied at those sites via
+        // `d_round_and_cooking_ops` (same engine-level pattern as D036), so
+        // the printed definition carries no vocabulary effect. Discarding an
+        // animal without a cooking improvement never triggers.
+        CardDefinition {
+            use_limit: None,
+            id: "D056".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // D141 種屋 (Seed Seller): no cost, 0 points. On play, gain 1 grain
         // D144 水辺の労働者 (Water Worker): no cost, 0 points. Each use of
         // 漁 (Fishing), 葦原 (Reed Bank), 日雇い労働者 (Day Laborer), or
@@ -1524,6 +1545,26 @@ mod verified_band_d_tests {
                 once_per_game: false,
                 cost: Some((Good::Food, 3)),
             }
+        ));
+    }
+
+    /// D056 屠畜場 (Fatstock Stretcher): minor improvement, 1 wood, 0 points,
+    /// no prerequisite; the printed grant is applied at the engine
+    /// cooking-conversion sites (anytime cook, market-take cooking, harvest
+    /// feeding) via `d_round_and_cooking_ops`, so the definition carries no
+    /// vocabulary effect (same engine-level pattern as D014). Behaviour is
+    /// covered by tests/d056_slaughterhouse.rs.
+    #[test]
+    fn d056_definition_is_a_one_wood_minor_with_engine_level_grant() {
+        let set = set();
+        let card = set.definition("D056").expect("D056 registered in band D");
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![(Good::Wood, 1)]);
+        assert_eq!(card.points, 0);
+        assert!(card.effects.is_empty());
+        assert!(matches!(
+            card.post_play,
+            crate::cards::PostPlayDestination::PlayedArea
         ));
     }
 
