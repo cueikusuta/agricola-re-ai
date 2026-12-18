@@ -112,15 +112,24 @@ jobs:
           python3 - <<'PY'
           import json
           data = json.load(open("baseline.json"))
+          wanted = ("cards_scale", "cards_2p_off")
           for scenario in data["scenarios"]:
-              if "cards_scale" in scenario["name"]:
-                  print(
-                      "::notice title={}::card_definitions={} legal_spaces={}".format(
-                          scenario["name"],
-                          scenario["card_definitions"],
-                          scenario["legal_spaces"],
-                      )
+              if not any(key in scenario["name"] for key in wanted):
+                  continue
+              print(
+                  "::notice title={}::card_definitions={} legal_spaces={} "
+                  "clone_us={:.1f} observation_us={:.1f} sample_game_us={:.1f} "
+                  "definition_lookup_us={:.3f} save_json_bytes={}".format(
+                      scenario["name"],
+                      scenario["card_definitions"],
+                      scenario["legal_spaces"],
+                      scenario["clone"]["median_us"],
+                      scenario["observation"]["median_us"],
+                      scenario["sample_game"]["median_us"],
+                      scenario["definition_lookup_mean_us"],
+                      scenario["save_json_bytes"],
                   )
+              )
           PY
 
       - name: Write step summary
