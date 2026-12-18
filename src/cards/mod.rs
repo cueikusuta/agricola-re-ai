@@ -110,6 +110,7 @@ pub enum CardEffect {
         amount: u32,
     },
     Passive {
+        #[serde(deserialize_with = "deserialize_passive_rule")]
         rule: PassiveRule,
     },
     AfterClayConstructionGain {
@@ -3793,7 +3794,6 @@ pub enum PassiveRule {
     /// sown field's crop stack `per_field` goods lower than normal (printed
     /// drawback: "each field you sow must receive 1 fewer good"). Applied
     /// in `engine::sow` via `Player::sow_yield_delta`.
-    #[serde(alias = "skimmer_plow")]
     SowFieldGoodsReduction {
         per_field: u32,
     },
@@ -3817,6 +3817,31 @@ pub enum PassiveRule {
     /// or renovating to clay/stone (once per action), replace 2 clay or 2 stone
     /// with 1 wood. Appended at the enum tail for serde stability.
     FrameBuilderRoomAndRenovationSubstitution,
+}
+
+/// Deserialize a [`PassiveRule`], accepting the pre-E017-rework unit variant
+/// `"skimmer_plow"` found in saved games as `SowFieldGoodsReduction {
+/// per_field: 1 }`. All other inputs use the current externally tagged
+/// representation unchanged.
+fn deserialize_passive_rule<'de, D>(deserializer: D) -> Result<PassiveRule, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum PassiveRuleRepr {
+        Current(PassiveRule),
+        Legacy(String),
+    }
+    match PassiveRuleRepr::deserialize(deserializer)? {
+        PassiveRuleRepr::Current(rule) => Ok(rule),
+        PassiveRuleRepr::Legacy(name) => match name.as_str() {
+            "skimmer_plow" => Ok(PassiveRule::SowFieldGoodsReduction { per_field: 1 }),
+            other => Err(serde::de::Error::custom(format!(
+                "unknown passive rule `{other}`"
+            ))),
+        },
+    }
 }
 
 /// Single shared constant for the major improvements on the bottom row of the
