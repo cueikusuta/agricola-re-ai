@@ -4329,6 +4329,7 @@ CARDS = {
     },
     "A051": {
         "post": "played_area",
+        "implementation_status": "tested",
         "effects": [
             effect("after_worker_space", [gain("food", 2)],
                    cond=[cond("worker_space_used", space="fishing")],
