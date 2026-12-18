@@ -370,14 +370,15 @@ pub(super) fn handle_after_harvest_optional_exchange(
     }
     let mut paid = ctx.player.supply.clone();
     paid.pay(*cost, cost_amount)?;
-    ctx.player.supply = paid;
     let p = &mut ctx.player;
-    let next = p
-        .supply
+    let next = paid
         .get(*gain)
         .checked_add(gain_amount)
         .ok_or("resource overflow")?;
-    p.supply.set(*gain, next);
+    // Commit the payment only now that the gain side has been validated.
+    let mut committed = paid;
+    committed.set(*gain, next);
+    p.supply = committed;
     Ok(EffectResult::Resolved)
 }
 
