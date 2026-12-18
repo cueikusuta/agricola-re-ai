@@ -238,6 +238,18 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterWorkerGainOtherAccumulationFood { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
+        // A137 川辺の羊飼い: fires on the owner's own use of either paired
+        // space; whether the other space actually holds an item (and the
+        // optional owner decision) is decided in the handler.
+        CardEffect::AfterWorkerOptionalTakeOtherAccumulation {
+            sheep_market,
+            reed_bank,
+        } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger
+                    .space
+                    .is_some_and(|space| space == *sheep_market || space == *reed_bank)
+        }
         CardEffect::AfterWorkerOptionalBundleGain { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
@@ -580,6 +592,11 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterWorkerSpendPlowField { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
+        // A164 柴刈り: the owner's own use of the listed wood accumulation
+        // space; affordability is checked inside the handler.
+        CardEffect::AfterWorkerSpendAnimalExchange { space, .. } => {
+            trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
+        }
         CardEffect::AfterWorkerScheduleFood { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
@@ -780,6 +797,30 @@ pub(super) fn effect_condition_holds(
                     .as_ref()
                     .is_some_and(|sow| sow.sown_adjacent_to_pasture)
         }
+        // A079 園芸用くわ: unconditional Sow (`sow_unconditional`) with a
+        // vegetable planted in at least one field (`vegetables_planted`
+        // min 1), judged on the rich payload the after-sow dispatcher
+        // records. A payload-less legacy probe cannot prove a vegetable
+        // was planted, so it stays silent; a restricted card-granted sow
+        // payload has `is_unconditional == false` and never qualifies.
+        CardEffect::AfterSowGainIfVegetableSown { .. } => {
+            trigger.site == EventKind::AfterSow
+                && player
+                    .last_sow_payload
+                    .as_ref()
+                    .is_some_and(|sow| sow.matches_unconditional_vegetables(1))
+        }
+        // C073 海藻肥料: every unconditional Sow; the round switch (grain
+        // before round 11, vegetable from round 11) is resolved in the
+        // handler. Payload-less legacy probes keep the B054 fallback
+        // (no payload = the dispatcher's unconditional caller).
+        CardEffect::AfterSowGainWithRoundAlternative { .. } => {
+            trigger.site == EventKind::AfterSow
+                && player
+                    .last_sow_payload
+                    .as_ref()
+                    .is_none_or(|sow| sow.is_unconditional && sow.sown_field_count > 0)
+        }
         // B117 情報屋: end of each work phase, strictly more `good` than
         // `than` in supply. The strict inequality is judged here so the
         // handler stays an unconditional gain.
@@ -956,6 +997,14 @@ pub(super) fn effect_condition_holds(
                     trigger.site == EventKind::WorkerPlaced
                         && trigger.space.is_some_and(|s| spaces.contains(&s))
                 }
+                crate::cards::PlowFieldTrigger::AfterWorkerSpacesIfUsed {
+                    spaces,
+                    required_space,
+                } => {
+                    trigger.site == EventKind::WorkerPlaced
+                        && trigger.space.is_some_and(|s| spaces.contains(&s))
+                        && used_spaces.contains(required_space)
+                }
                 crate::cards::PlowFieldTrigger::AfterAccumulatedAnimalsAccommodated => {
                     trigger.site == EventKind::WorkerPlaced
                         && trigger.all_accumulated_animals_accommodated
@@ -1079,6 +1128,7 @@ pub(super) fn effect_condition_holds(
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
         CardEffect::AfterOccupationPlayOptionalPayForFoodPerOccupation { .. } => false,
+        CardEffect::OnPlayGainIfOnlyOwnerWithRooms { .. } => false,
         CardEffect::OtherPlayerReactionCard { .. } => false,
         CardEffect::OtherPlayerInterruptCard { .. } => false,
         CardEffect::OnPlayGainPerRemainingRound { .. } => trigger.site == EventKind::CardPlayed,
