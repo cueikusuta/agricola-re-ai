@@ -1560,6 +1560,18 @@ pub(super) fn resolve_effect(
         CardEffect::NonHarvestRoundEndBakeBread => {
             handle_non_harvest_round_end_bake_bread(ctx, trigger_data)?
         }
+        CardEffect::NonHarvestRoundEndFoodDebt => {
+            if ctx.player.supply.food > 0 {
+                ctx.player.supply.pay(Good::Food, 1)?;
+            } else {
+                ctx.player.begging = ctx
+                    .player
+                    .begging
+                    .checked_add(1)
+                    .ok_or("begging marker overflow")?;
+            }
+            EffectResult::Resolved
+        }
         // B139 森林科学者: the condition scan (effect_condition_holds) already
         // gated the round-end site and the empty-board-wood check, so the
         // handler only picks the printed tier for the round and grants it.

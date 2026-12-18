@@ -853,7 +853,8 @@ pub(super) fn effect_condition_holds(
                 && player.supply.get(*good) > player.supply.get(*than)
         }
         CardEffect::SpecialBreed { .. }
-        | CardEffect::NonHarvestRoundEndChooseExchange { .. } => {
+        | CardEffect::NonHarvestRoundEndChooseExchange { .. }
+        | CardEffect::NonHarvestRoundEndFoodDebt => {
             trigger.site == EventKind::RoundEnd && !crate::model::HARVEST_ROUNDS.contains(&round)
         }
         CardEffect::NonHarvestRoundEndBakeBread => {

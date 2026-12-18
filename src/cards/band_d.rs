@@ -435,7 +435,7 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
         ),
         // D030 職人地区 (Artisan District): cost 1 stone, prerequisites 3
         // occupations, printed points 1; at scoring, 2/5/8 bonus points when
-        // the bottom row of the supply board holds 3/4/5+ major improvements
+        // the owner has 3/4/5 major improvements from the supply board's bottom row
         // (2 or fewer -> no bonus).
         CardDefinition {
             use_limit: None,
@@ -2087,32 +2087,24 @@ mod verified_band_d_tests {
         assert_eq!(card.points, 0);
     }
 
-    /// Bottom row = Joinery / Pottery / Basketry (same canonical set as
-    /// `CountKind::MajorImprovementsBottomRow` / B007), each contributing one
-    /// to the count; 3/4/5+ -> 2/5/8, 0-2 -> 0.
     #[test]
     fn d030_thresholds_two_five_eight_for_three_four_five_bottom_row_majors() {
         let set = set();
         let mut p = Player::new(0, 0);
         p.played_cards.push("D030".into());
-        // 0 and 2 bottom-row majors -> no bonus (2 is the exact boundary).
+        // A top-row major does not advance any threshold.
+        p.improvements.push(Improvement::Well);
         assert_eq!(end_game_bonus(&set, &p), 0);
-        for imp in [Improvement::Joinery, Improvement::Pottery] {
-            p.improvements.push(imp);
+        for (major, bonus) in [
+            (Improvement::ClayOven, 0),
+            (Improvement::StoneOven, 0),
+            (Improvement::Joinery, 2),
+            (Improvement::Pottery, 5),
+            (Improvement::Basketry, 8),
+        ] {
+            p.improvements.push(major);
+            assert_eq!(end_game_bonus(&set, &p), bonus, "after {major:?}");
         }
-        assert_eq!(end_game_bonus(&set, &p), 0);
-        // 3 -> +2 (spec contract D030-three-majors).
-        p.improvements.push(Improvement::Basketry);
-        assert_eq!(end_game_bonus(&set, &p), 2);
-        // 4 -> +5.
-        p.improvements.push(Improvement::Joinery);
-        assert_eq!(end_game_bonus(&set, &p), 5);
-        // 5 -> +8.
-        p.improvements.push(Improvement::Pottery);
-        assert_eq!(end_game_bonus(&set, &p), 8);
-        // 6 (above the top threshold) still caps at +8.
-        p.improvements.push(Improvement::Basketry);
-        assert_eq!(end_game_bonus(&set, &p), 8);
     }
 
     #[test]
@@ -2140,8 +2132,8 @@ mod verified_band_d_tests {
             Improvement::Fireplace2,
             Improvement::Fireplace3,
             Improvement::Hearth4,
-            Improvement::ClayOven,
-            Improvement::StoneOven,
+            Improvement::Hearth5,
+            Improvement::Well,
         ]);
         assert_eq!(end_game_bonus(&set, &p), 2);
         // Two bottom-row majors mixed with others stays below the threshold.
@@ -2151,7 +2143,7 @@ mod verified_band_d_tests {
             Improvement::Joinery,
             Improvement::Basketry,
             Improvement::Fireplace2,
-            Improvement::ClayOven,
+            Improvement::Well,
         ]);
         assert_eq!(end_game_bonus(&set, &q), 0);
     }
