@@ -122,8 +122,8 @@ pub struct CostSubstitutionRule {
 }
 
 /// One explicit substitution entry chosen by a player for a single action:
-/// replace `amount` units of `material_from` in the base cost with `amount` units
-/// of `material_to` (1-for-1).
+/// replace `amount` units of `material_from` in the base cost, paying the
+/// active rule's price in `material_to`. Ordinary rules charge one-for-one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct CostSubstitutionEntry {
     pub material_from: Good,
@@ -824,6 +824,16 @@ impl Player {
         !skip.armed
     }
 
+    // D117 is the only grouped wood-to-food substitution on improvements.
+    // Its typed registration keeps it separate from one-for-one rules.
+    pub(crate) fn wood_expert_discount(&self, scope: CostSubstitutionScope) -> bool {
+        scope == CostSubstitutionScope::ImprovementCost
+            && self
+                .flexible_cost_substitutions
+                .iter()
+                .any(|rule| rule.source_card == "D117")
+    }
+
     /// Resolve a post-discount cost map using either an explicit player-chosen
     /// [`CostSubstitutionPlan`] (`Some(plan)`) or the deterministic automatic
     /// shortfall-only fallback (`None`).
@@ -880,27 +890,34 @@ impl Player {
                         entry.amount, entry.material_from, base_avail, entry.material_from
                     ));
                 }
+                let grouped_wood = self.wood_expert_discount(scope)
+                    && entry.material_from == Good::Wood
+                    && entry.material_to == Good::Food;
                 let mut needed = entry.amount;
-                let mut matched_any = false;
-                for (idx, rule) in self.cost_substitutions.iter().enumerate() {
-                    if rule.scope != scope
-                        || rule.material_from != entry.material_from
-                        || rule.material_to != entry.material_to
-                    {
-                        continue;
-                    }
-                    matched_any = true;
-                    match rule_remaining[idx] {
-                        None => {
-                            needed = 0;
-                            break;
+                let mut matched_any = grouped_wood;
+                if grouped_wood {
+                    needed = needed.saturating_sub(2);
+                } else {
+                    for (idx, rule) in self.cost_substitutions.iter().enumerate() {
+                        if rule.scope != scope
+                            || rule.material_from != entry.material_from
+                            || rule.material_to != entry.material_to
+                        {
+                            continue;
                         }
-                        Some(rem) => {
-                            let take = needed.min(rem);
-                            rule_remaining[idx] = Some(rem - take);
-                            needed -= take;
-                            if needed == 0 {
+                        matched_any = true;
+                        match rule_remaining[idx] {
+                            None => {
+                                needed = 0;
                                 break;
+                            }
+                            Some(rem) => {
+                                let take = needed.min(rem);
+                                rule_remaining[idx] = Some(rem - take);
+                                needed -= take;
+                                if needed == 0 {
+                                    break;
+                                }
                             }
                         }
                     }
@@ -930,7 +947,7 @@ impl Player {
                 }
                 let to_entry = actual_payment.entry(entry.material_to).or_default();
                 *to_entry = to_entry
-                    .checked_add(entry.amount)
+                    .checked_add(if grouped_wood { 1 } else { entry.amount })
                     .ok_or_else(|| "cost substitution payment overflow".to_string())?;
             }
         }
@@ -969,6 +986,10 @@ impl Player {
             {
                 pairs.insert((rule.material_from, rule.material_to));
             }
+        }
+        if self.wood_expert_discount(scope) && base_costs.get(&Good::Wood).copied().unwrap_or(0) > 0
+        {
+            pairs.insert((Good::Wood, Good::Food));
         }
         let pair_list: Vec<(Good, Good)> = pairs.into_iter().collect();
         if pair_list.is_empty() {
@@ -1014,7 +1035,14 @@ impl Player {
                     None => u32::MAX,
                     Some(c) => acc.saturating_add(c),
                 });
-            let max_amt = rem_from.min(cap_sum).min(ctx.player.supply.get(to));
+            let max_amt = if from == Good::Wood
+                && to == Good::Food
+                && ctx.player.wood_expert_discount(ctx.scope)
+            {
+                rem_from.min(2)
+            } else {
+                rem_from.min(cap_sum).min(ctx.player.supply.get(to))
+            };
             for amt in 1..=max_amt {
                 ctx.base_rem.insert(from, rem_from - amt);
                 ctx.current.push(CostSubstitutionEntry {
@@ -1064,7 +1092,8 @@ impl Player {
         scope: CostSubstitutionScope,
         base_costs: &BTreeMap<Good, u32>,
     ) -> Option<BTreeMap<Good, u32>> {
-        if self.cost_substitutions.is_empty() {
+        let wood_expert = self.wood_expert_discount(scope);
+        if self.cost_substitutions.is_empty() && !wood_expert {
             return base_costs
                 .iter()
                 .all(|(&good, &amount)| self.supply.get(good) >= amount)
@@ -1088,6 +1117,14 @@ impl Player {
             }
         }
         for (missing_good, mut shortfall) in shortfalls {
+            if wood_expert && missing_good == Good::Wood && remaining_supply.food > 0 {
+                // Printed food was reserved above. Pay the single extra food
+                // here without discarding any other applicable substitutions.
+                remaining_supply.pay(Good::Food, 1).ok()?;
+                let food = actual_payment.entry(Good::Food).or_default();
+                *food = food.checked_add(1)?;
+                shortfall = shortfall.saturating_sub(2);
+            }
             for rule in &self.cost_substitutions {
                 if rule.scope != scope || rule.material_from != missing_good {
                     continue;
@@ -4459,6 +4496,54 @@ impl Game {
                                         return Ok(Transition::Paused(Box::new(dec)));
                                     }
                                 }
+                                if let crate::cards::CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost {
+                                    max_round,
+                                } = effect
+                                {
+                                    // E138: mandatory species choice when the
+                                    // newly played card fires (round bound and
+                                    // at least one kept animal); otherwise the
+                                    // card simply stays played with no gain.
+                                    if let Some(mut dec) =
+                                        crate::card_events::build_choose_animal_double_decision(
+                                            &players[player],
+                                            player,
+                                            card_id,
+                                            round,
+                                            *max_round,
+                                        )
+                                    {
+                                        dec.id = next.next_decision_id;
+                                        dec.context = serde_json::json!({
+                                            "card_index": card_index,
+                                            "effect_index": effect_index,
+                                            "phase": "After",
+                                        });
+                                        next.next_decision_id += 1;
+                                        next.cards = cards;
+                                        next.public.players = players;
+                                        next.public.improvement_market = improvement_market;
+                                        next.delayed_well = delayed_well;
+                                        next.public.well_food_schedule = well_food_schedule;
+                                        next.event_budget = event_budget;
+                                        next.public.card_uses = card_uses;
+                                        next.public.card_uses_game = card_uses_game;
+                                        dec.state_hash_before = next.state_hash();
+                                        dec.continuation = crate::pending::Continuation::PostWork {
+                                            player,
+                                            resume: crate::pending::PostWorkResume {
+                                                step: crate::pending::ChainStep::AfterCardPlay,
+                                                phase: crate::card_events::TriggerPhase::After,
+                                                after: pos,
+                                                space_applied: true,
+                                            },
+                                            completion: Box::new(completion),
+                                        };
+                                        next.pending = Some(dec.clone());
+                                        *self = next;
+                                        return Ok(Transition::Paused(Box::new(dec)));
+                                    }
+                                }
                             }
                         }
                     }
@@ -6255,6 +6340,36 @@ impl Game {
                 }
             }
             (
+                PendingKind::SowOneField { options, .. },
+                PendingResolution::SowOneField { option },
+            ) => {
+                // A115 森林官: the granted sow plants exactly one field through
+                // the canonical engine sow (empty-field check, B068
+                // vegetable-only gate, B115 extra handling, sow yield), so the
+                // granted action and the ordinary sow space can never
+                // disagree. The after-sow trigger then fires exactly as it
+                // does for the sow spaces; the payload records
+                // `action_space: None` (no sow space was used) and
+                // `is_unconditional: false` (a restricted one-field sow), so
+                // unrestricted-only cards (A079/C073/D017/B054) do not fire
+                // while E050's granted-sow variant does.
+                let planting = options.get(*option).ok_or("invalid sow option index")?;
+                {
+                    let player = &mut self.public.players[pending.player];
+                    crate::engine::sow(player, std::slice::from_ref(planting))?;
+                }
+                let player = &mut self.public.players[pending.player];
+                let payload = crate::sow_hooks::SowPayload::from_plantings(
+                    player,
+                    None,
+                    false,
+                    std::slice::from_ref(planting),
+                    &[],
+                );
+                self.dispatch_after_sow_with_payload(pending.player, payload)?;
+                Ok(())
+            }
+            (
                 PendingKind::SiteManagerPurchase { options },
                 PendingResolution::SiteManagerPurchase {
                     option_index,
@@ -6467,6 +6582,29 @@ impl Game {
                     crate::pending::Continuation::HarvestReplan(_)
                 ) =>
             {
+                Ok(())
+            }
+            (
+                PendingKind::ChooseAnimalDouble { options, .. },
+                PendingResolution::ChooseAnimalDouble {
+                    animal,
+                    animal_plan,
+                },
+            ) => {
+                // E138: gain a number of the chosen species equal to its
+                // pre-effect count (captured in the offered options).
+                let amount = options
+                    .iter()
+                    .find(|(a, _)| a == animal)
+                    .map(|(_, count)| *count)
+                    .ok_or("choose_animal_double animal not offered")?;
+                let player = &mut self.public.players[pending.player];
+                let plan = animal_plan.clone().unwrap_or_else(|| {
+                    crate::card_events::auto_animal_plan(player, *animal, amount)
+                });
+                crate::engine::place_animals(player, &plan, amount, &self.card_set.definitions)
+                    .map_err(|e| format!("choose_animal_double placement failed: {e}"))?;
+                crate::card_events::award_animal_acquisition_bonuses(&self.card_set, player)?;
                 Ok(())
             }
             (
