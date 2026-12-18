@@ -1196,6 +1196,7 @@ pub(super) fn effect_condition_holds(
                             >= *min_stables
                 })
         }
+        CardEffect::BeforeHarvestDiscardFieldGrainForBoars { .. } => false,
         #[cfg(test)]
         CardEffect::PendingProbe { .. } => true,
     }
