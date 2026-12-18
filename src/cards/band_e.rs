@@ -164,6 +164,23 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E140 荷馬車の運転手 (Carter): "Next round, each time you use a
+        // building resource accumulation space, you also get 1 food for each
+        // building resource that you take from the space"
+        // (agricola.cloudfree.jp ?p=2613; E-deck 2016, free occupation,
+        // no prerequisite, 0 printed points). The trigger itself enforces the
+        // one-round window from the play round recorded at play time.
+        CardDefinition {
+            use_limit: None,
+            id: "E140".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerGainPerBuildingResourceTaken {
+                amount_per_resource: 1,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // E098 Prodigy: printed 1+; one point per already-owned improvement
         // if played as the owner's first occupation.
         CardDefinition {
