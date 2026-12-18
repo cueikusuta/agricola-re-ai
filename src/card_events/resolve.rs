@@ -398,6 +398,16 @@ pub(super) fn resolve_effect(
                 trigger_data,
             )?
         }
+        CardEffect::AfterWorkerOptionalTakeOtherAccumulation {
+            sheep_market,
+            reed_bank,
+        } => handle_after_worker_optional_take_other_accumulation(
+            ctx,
+            card_id,
+            sheep_market,
+            reed_bank,
+            trigger_data,
+        )?,
         CardEffect::AfterWorkerOptionalBundleGain {
             space,
             owner_goods,
@@ -424,6 +434,23 @@ pub(super) fn resolve_effect(
             amount,
             plow,
         } => handle_after_worker_spend_plow_field(ctx, space, good, *amount, *plow, trigger_data)?,
+        // A164 柴刈り: after using a wood accumulation space, optionally pay
+        // wood for an animal; the paid wood returns to the space at resolution.
+        CardEffect::AfterWorkerSpendAnimalExchange {
+            space,
+            give,
+            give_amount,
+            animal,
+            animal_amount,
+        } => handle_after_worker_spend_animal_exchange(
+            ctx,
+            space,
+            give,
+            *give_amount,
+            animal,
+            *animal_amount,
+            trigger_data,
+        )?,
         CardEffect::AfterWorkerScheduleFood { space, rounds } => {
             handle_after_worker_schedule_food(ctx, space, *rounds, trigger_data)?
         }
@@ -597,6 +624,10 @@ pub(super) fn resolve_effect(
                 *max_food,
                 trigger_data,
             )?
+        }
+        // A115 森林官
+        CardEffect::AfterWorkerSpaceSowOneField { spaces } => {
+            handle_after_worker_space_sow_one_field(ctx, spaces, trigger_data)?
         }
         // A149 塗装美術家: grant the discounted extra Build Rooms action.
         CardEffect::AfterWorkerSpaceBuildRooms {
@@ -1011,6 +1042,9 @@ pub(super) fn resolve_effect(
             gain,
             amount,
         } => handle_after_harvest_gain_if_at_least(ctx, player, good, *threshold, gain, *amount)?,
+        CardEffect::AfterHarvestGainPointsIfHouse { house, points } => {
+            handle_after_harvest_gain_points_if_house(ctx, house, *points)?
+        }
         CardEffect::AfterHarvestChooseGainIfAtLeast {
             good,
             threshold,
@@ -1401,6 +1435,24 @@ pub(super) fn resolve_effect(
         CardEffect::AfterSowGainPerStable { good, amount } => {
             handle_after_sow_gain_per_stable(ctx, good, *amount)?
         }
+        // A079 園芸用くわ / C073 海藻肥料 (after_sow, `sow_unconditional`)
+        CardEffect::AfterSowGainIfVegetableSown { gains } => {
+            handle_after_sow_gain_if_vegetable_sown(ctx, gains)?
+        }
+        CardEffect::AfterSowGainWithRoundAlternative {
+            primary_good,
+            primary_amount,
+            alternate_good,
+            alternate_amount,
+            alternate_from_round,
+        } => handle_after_sow_gain_with_round_alternative(
+            ctx,
+            primary_good,
+            *primary_amount,
+            alternate_good,
+            *alternate_amount,
+            *alternate_from_round,
+        )?,
         // E071/E079: the after-sow handlers read the rich `SowPayload`
         // recorded on the player by the after-sow dispatcher.
         CardEffect::AfterSowGainIfSownAtLeast {
@@ -1879,7 +1931,11 @@ pub(super) fn resolve_effect(
             crate::bonus_scoring_ops::record_card_play_round(ctx.player, card_id, ctx.round);
             EffectResult::Resolved
         }
+        CardEffect::OnPlayGainIfOnlyOwnerWithRooms { .. } => EffectResult::Resolved,
         CardEffect::HarvestStartBuyAnimalPerPasture { .. } => EffectResult::Resolved,
+        // E138: queued by the engine's post-work AfterCardPlay scan; the
+        // generic resolve path must not queue a second decision.
+        CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => EffectResult::Resolved,
         CardEffect::AfterClaySpacePlaceClayToPlow
         | CardEffect::AfterReedBankExchangeReedForVegetable
         | CardEffect::BeforeFinalHarvestCollectAllBoardGoods

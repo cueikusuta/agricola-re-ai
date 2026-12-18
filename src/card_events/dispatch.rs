@@ -674,6 +674,40 @@ pub fn dispatch_play_with_accumulations_and_space(
             }
         }
     }
+    // B163 Pastor: on play, if the owner is the ONLY player with exactly
+    // `rooms` rooms, immediately grant all listed goods.
+    if let Some(new_card) = card_set.definition(new_card_id) {
+        for effect in &new_card.effects {
+            if let CardEffect::OnPlayGainIfOnlyOwnerWithRooms { rooms, gains } = effect {
+                let target = usize::from(*rooms);
+                let owner_rooms = players[player]
+                    .farm
+                    .iter()
+                    .filter(|c| c.tile == crate::model::Tile::Room)
+                    .count();
+                let only_owner = owner_rooms == target
+                    && players.iter().enumerate().all(|(i, other)| {
+                        i == player
+                            || other
+                                .farm
+                                .iter()
+                                .filter(|c| c.tile == crate::model::Tile::Room)
+                                .count()
+                                != target
+                    });
+                if only_owner {
+                    for (good, amount) in gains {
+                        let next = players[player]
+                            .supply
+                            .get(*good)
+                            .checked_add(*amount)
+                            .ok_or("resource overflow")?;
+                        players[player].supply.set(*good, next);
+                    }
+                }
+            }
+        }
+    }
     // start_player and card_uses_game are only needed for AfterWorkerSpace
     // effects (first_person_of_round / once_per_game), which are dispatched
     // via dispatch_after_worker, not dispatch_play. Provide neutral values.
@@ -1099,6 +1133,17 @@ pub fn dispatch_play_with_accumulations_and_space(
     // This ensures points are added before they might be subtracted for pass-left cards.
     if let Some(card) = card_set.definition(new_card_id) {
         crate::cards::update_card_points_on_play(&mut players[player], card.points)?;
+        // E082 不当利得 (Profiteering): the printed post-Day-Laborer
+        // building-resource exchange is applied by the owner through
+        // `Game::apply_post_space_building_exchanges` (rule, validation and
+        // application live in `card_special_ops.rs`). The play path registers
+        // that rule here so the exchange works exactly from the play onward;
+        // registration is idempotent and never moves the LOG_VERSION=5
+        // state hash.
+        crate::card_special_ops::register_played_card_special_ops(
+            &mut players[player],
+            new_card_id,
+        );
         let converted = building_resources_converted_to_food_by_card(card);
         if !converted.is_empty() {
             trigger_wares_salesman_for_building_resources(players, card_set, &converted, None);
