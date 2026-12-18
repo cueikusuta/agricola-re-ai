@@ -834,6 +834,10 @@ impl PendingKind {
                     Some("after_worker_optional")
                 ) | ("D092", Some("optional_family_growth_penalty"))
                     | ("A093", Some("optional_family_growth_after_room"))
+                    // A164 柴刈り: the optional wood-for-sheep exchange is
+                    // DECLINED on the one-shot headless path, matching the
+                    // B017/B060 "may pay" family above.
+                    | ("A164", Some("after_worker_optional_animal_exchange"))
             ) =>
             {
                 Some(PendingResolution::Custom {
