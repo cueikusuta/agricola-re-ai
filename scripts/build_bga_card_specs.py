@@ -1647,7 +1647,7 @@ CARDS = {
                    optional=True, freq="every_use", dur="permanent", decision="owner",
                    notes="From round 11 on, 1 vegetable may be taken instead of the grain."),
         ],
-        "notes": "After each unconstrained Sow action: 1 grain from the general supply; from round 11 on, 1 vegetable may be taken instead.",
+        "notes": "After each unconstrained Sow action: 1 grain from the general supply; from round 11 on, 1 vegetable may be taken instead. Implemented with the dedicated AfterSowGainWithRoundAlternative variant fired from the shared after-sow dispatcher (EventKind::AfterSow); the dispatcher cannot pause for the printed grain-or-vegetable choice, so the round switch resolves deterministically (primary grain before round 11, alternate vegetable from round 11 on) and restricted sows grant nothing (src/cards/band_c.rs tests c073_gains_grain_per_unconditional_sow_before_round_11 / c073_gains_vegetable_instead_from_round_11 / c073_not_triggered_by_restricted_sow).", "implementation_status": "tested",
         "tests": [
             case("C073-normal", {"round": 5, "grain": 0}, {"sow": 1},
                  {"grain_delta": 1}),
