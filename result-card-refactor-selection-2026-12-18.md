@@ -236,3 +236,42 @@ enum のほぼ全バリアントに次のような doc が付いている:
 2. §3 の `model.rs:6354` は**未検証の仮説**。実際にカウンター効果がその経路で発火するかは固定シードテストでの確認が必要。
 3. 候補A の呼び出しサイト数は静的解析（`#[cfg(test)]` リージョンの行追跡）による分類であり、テストハーネス経由の動的呼び出しは含まない。
 4. CI 所要時間（50〜132秒）は `docs/ci-performance.md` の既存実測値であり、本調査での再計測ではない。
+
+---
+
+## 7. 実施結果（2026-12-18、GitHub Actions で検証してマージ済み）
+
+本サンドボックスに Rust toolchain が無いため、全ての検証は GitHub Actions（ubuntu-24.04 ホストランナー）で実施した。下表の run URL が各 PR の結論の証跡。
+
+| PR | Issue | 内容 | 結果 |
+|---|---|---|---|
+| [#2125](https://github.com/cueikusuta/agricola-re-ai/pull/2125) | #2122 | 候補D: 死コード5関数の削除（`legacy.rs` 旧フック4＋`dispatch_work_phase_start`、−117行） | **マージ**（6/6 pass、[run 50269030149](https://github.com/cueikusuta/agricola-re-ai/actions/runs/50269030149)） |
+| [#2126](https://github.com/cueikusuta/agricola-re-ai/pull/2126) | #2121 | §3 の仮説を**赤→緑**で確定・修正。`model.rs` の Minor 分岐が使い捨て `card_accumulations` に書いていた | **マージ**（[run 50276179177](https://github.com/cueikusuta/agricola-re-ai/actions/runs/50276179177)） |
+| [#2141](https://github.com/cueikusuta/agricola-re-ai/pull/2141) | #2123 | 候補B-1: `tests/test_legacy_effect_coverage.py`（全284バリアント − legacy側46件 = allowlist 238件、双方向検証） | **マージ**（428 tests OK、[run 50278861723](https://github.com/cueikusuta/agricola-re-ai/actions/runs/50278861723)） |
+| — | #2112 | 候補A 段階1（dispatch ラッパ解消） | **スキップ（重複回避）**、後述 |
+
+### 7.1 §3 の仮説は「実在」だった（PR-0 の赤）
+
+回帰テスト `a095_granted_action_minor_keeps_card_accumulations` だけを投げたコミット `85c1469` で `cargo test` が失敗（clippy は通過）。修正（`dispatch_play_with_accumulations_and_space` + `&mut public.card_accumulations` + `None`）で全チェック緑。**§6.2 の「未検証の仮説」は解消済み。**
+
+- 修正コミットは並行する自動化（atelier）が同じブランチに `6d00e71` として投入しており内容は同等だった。force push はせずマージ（`34bdb57`）で統合した。
+- ついでに main 側の破綻を解消: `de057f8`（#1702）が `docs/card-implementation-diff.{json,md}` の再生成漏れを起こし、`test_card_impl_diff` の2テストが **main ツリー上で常に失敗**していた（`code_cards` 487→488、`default_registry_cards` 475→476）。再生成して本 PR に含め、main を緑に戻した。
+
+### 7.2 候補A（PR-2）は重複作業のためスキップ
+
+`dispatch.rs` の実測（削除後）: 36関数のうち純転送ラッパは **15関数・約620行**。base 系の本番呼出しは `dispatch_play` の1件のみで、それは PR-0 で解消済み。
+
+一方、**別セッションのブランチ `arena/40e4084e-agricola-re-ai`（HEAD `a494ae1`、09:30 UTC）に段階1と同等の作業が既に存在**する:
+
+- `PhaseTriggerData` の共通構築を `boundary_trigger(...)` として抽出（`WorkPhaseStart` / `WorkPhaseEnd` / `RoundStart` の3サイト）
+- ユニットテスト `boundary_trigger_keeps_the_site_and_owns_its_snapshot` を追加
+- スナップショット・発火順・pause 処理は各サイトに残す（Issue の「複数サイトを一律に統合しない」に整合）
+- Rust 全テスト成功・性能ジョブのみ #2124 で失敗と同セッションが報告。**PR は未開設**
+
+二重実装は競合と重複 PR を生むため、ユーザー判断のもとスキップし、経緯を [#2112 のコメント](https://github.com/cueikusuta/agricola-re-ai/issues/2112#issuecomment-7838491186)に記録した。**段階2（引数バンドル構造体、§4.4）は当該ブランチの PR マージ後も本 Issue に残る。**
+
+### 7.3 残る論点
+
+- **#2114（旧フック調査）**: 調査結果は Issue に還元済み。クローズ可否は未判断。
+- **#2113（カード分割）**: 調査時点で保留。変更しない。
+- **候補C / B-2 / E / F**: §4.3 のとおり見送り・保留のまま。
