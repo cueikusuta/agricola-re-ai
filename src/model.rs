@@ -987,8 +987,7 @@ impl Player {
                 pairs.insert((rule.material_from, rule.material_to));
             }
         }
-        if self.wood_expert_discount(scope)
-            && base_costs.get(&Good::Wood).copied().unwrap_or(0) > 0
+        if self.wood_expert_discount(scope) && base_costs.get(&Good::Wood).copied().unwrap_or(0) > 0
         {
             pairs.insert((Good::Wood, Good::Food));
         }

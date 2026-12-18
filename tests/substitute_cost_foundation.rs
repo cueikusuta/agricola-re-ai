@@ -459,10 +459,7 @@ fn d117_d095_can_replace_two_wood_and_one_stone_without_double_charging() {
         .iter()
         .position(|option| {
             option.improvement == Improvement::Joinery
-                && option.cost
-                    == [(Good::Food, 2), (Good::Stone, 1)]
-                        .into_iter()
-                        .collect()
+                && option.cost == [(Good::Food, 2), (Good::Stone, 1)].into_iter().collect()
         })
         .expect("one extra food covers two wood, the other covers one stone");
     game.resolve_pending_and_resume(PendingResolution::SiteManagerPurchase {
