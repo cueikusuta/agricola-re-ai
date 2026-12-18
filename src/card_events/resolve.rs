@@ -93,6 +93,10 @@ pub(super) fn resolve_effect(
             handle_pending_probe(ctx, player, card_id, options.clone(), trigger_data)?
         }
         CardEffect::BeforeHarvestDiscardFieldGrainForBoars { .. } => EffectResult::Resolved,
+        // D126 畑の耕作者: the stack lives in `PublicState::card_stacks` and is
+        // created by the engine's play executor, so the dispatcher resolves it
+        // as a no-op (never a double creation).
+        CardEffect::CardStackLoad { .. } => EffectResult::Resolved,
         CardEffect::AdditionalPlayCostInRounds { .. }
         | CardEffect::PlayCostPerFamilyMember { .. } => EffectResult::Resolved,
         CardEffect::OnPlayPlowUpTo { maximum, sites } => {
@@ -175,6 +179,12 @@ pub(super) fn resolve_effect(
         }
         CardEffect::OnPlayUnstartedStageBonus => {
             crate::cards::award_unstarted_stage_bonus(ctx.player, round_now)?;
+            EffectResult::Resolved
+        }
+        CardEffect::OnPlayPayAnimal { animal, amount } => {
+            crate::field_sow_occ_ops::remove_animals_from_any_location(
+                ctx.player, *animal, *amount,
+            )?;
             EffectResult::Resolved
         }
         CardEffect::OnPlayGainPerImprovementPlayed { good, amount } => {
@@ -2014,5 +2024,18 @@ pub(super) fn resolve_effect(
             );
             return Ok(EffectResult::Pending(decision));
         }
+        // E140 荷馬車の運転手: food per building resource taken from a
+        // building-resource accumulation space, one round only. Both the
+        // phase-scan and chosen-order routes reach this single arm, so the
+        // >=2-triggerable fallback path behaves identically.
+        CardEffect::AfterWorkerGainPerBuildingResourceTaken {
+            amount_per_resource,
+        } => handle_after_worker_gain_per_building_resource_taken(
+            ctx,
+            *amount_per_resource,
+            card_id,
+            trigger_data,
+            round_now,
+        )?,
     })
 }

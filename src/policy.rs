@@ -1158,6 +1158,7 @@ fn card_priority(
                 | CardEffect::OnPlayUnstartedStageBonus => {
                     (i64::from(after.bonus_points) - i64::from(player.bonus_points)) * 6
                 }
+                CardEffect::OnPlayPayAnimal { .. } => 0,
                 CardEffect::OnPlayGainPerCompletedRoundDiv { amount, .. } => {
                     i64::from(*amount) * 8
                 }
@@ -1845,6 +1846,24 @@ fn card_priority(
                                     card_good_value(Good::Food) * i64::from(*amount) * horizon / 2
                                 }
                                 CardEffect::BeforeHarvestDiscardFieldGrainForBoars { .. } => 0,
+                                // D126 畑の耕作者: seven goods trickle in one per
+                                // field harvest. The heuristic cannot count
+                                // harvests, so value one building-resource good
+                                // per remaining round at the conditional
+                                // half-weight the sibling conditional arms use.
+                                CardEffect::CardStackLoad { tokens } => {
+                                    let per_good = tokens
+                                        .iter()
+                                        .filter_map(|token| match token {
+                                            crate::card_stack::CardStackToken::Good(good) => {
+                                                Some(card_good_value(*good))
+                                            }
+                                            _ => None,
+                                        })
+                                        .sum::<i64>()
+                                        / tokens.len().max(1) as i64;
+                                    per_good * horizon / 2
+                                }
                                 CardEffect::AfterImprovementGain { good, amount, .. } => {
                                     card_good_value(*good) * i64::from(*amount) * horizon
                                 }
@@ -1930,6 +1949,11 @@ fn card_priority(
                                 CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
                                     ..
                                 } => 2,
+                                // E140 荷馬車の運転手: one round of food tied to
+                                // how many building resources the owner takes, which
+                                // this heuristic cannot read; valued like a small
+                                // one-shot gain.
+                                CardEffect::AfterWorkerGainPerBuildingResourceTaken { .. } => 4,
                                 // No guaranteed gain: the owner needs standing crops and pays once.
                                 CardEffect::HarvestFieldOptionalAddCrop { .. }
                                 | CardEffect::HarvestFieldBonusExchange { .. } => 0,

@@ -33,7 +33,8 @@ use crate::breeding::BreedingPlan;
 use crate::card_events::{
     dispatch_play_with_accumulations, dispatch_play_with_accumulations_and_space,
 };
-use crate::card_zones::{play_from_hand, CardMoveCtx};
+use crate::card_stack::{CardStack, CardStackKey};
+use crate::card_zones::{play_from_hand_in_round, CardMoveCtx};
 use crate::harvest::{FeedingPlan, HarvestDetailPolicy, SimpleHarvestDetails};
 use crate::model::*;
 use crate::pending::Transition;
@@ -2183,6 +2184,17 @@ impl Game {
                 }
             }
         }
+        // Occupation ignore (A028/B158/E021/E150/A114/etc.): add spaces that are
+        // enterable via passive occupation-ignore rules.
+        for s in self.space_pool() {
+            if self.public.used.contains(&s)
+                && !(s.additional_for(players) && group_occupied(&self.public.used, players))
+                && self.occupancy_ignore_allowed(self.public.active_player, s)
+                && !list.contains(&s)
+            {
+                list.push(s);
+            }
+        }
         list.retain(|&s| {
             let occupied = self.public.space_occupants.get(&s).copied().unwrap_or(0);
             let is_accumulating = s.accumulation_for(players).is_some();
@@ -2195,11 +2207,13 @@ impl Game {
             let c129_allows = Some(s) == c129_target;
             // B151 小百姓: any used space except the Meeting Place.
             let little_peasant_allows = little_peasant_open && s != Space::MeetingPlace;
+            let occ_ignore_allows = self.occupancy_ignore_allowed(self.public.active_player, s);
             if (self.public.used.contains(&s)
                 && !bassinet_allows
                 && !sleeping_corner_allows
                 && !c129_allows
-                && !little_peasant_allows)
+                && !little_peasant_allows
+                && !occ_ignore_allows)
                 || s.additional_for(players) && group_occupied(&self.public.used, players)
             {
                 return false;
@@ -2514,12 +2528,110 @@ impl Game {
         self.public
             .round_placement_history
             .record_placement(player, space);
+        let allow_co_occupancy = self.public.space_occupancy_ledger.is_occupied(space);
+        let _ = self.public.space_occupancy_ledger.place_worker(
+            space,
+            player,
+            crate::worker_placement_ops::WorkerTokenKind::RegularFamily,
+            allow_co_occupancy,
+        );
+    }
+
+    pub(crate) fn occupancy_ignore_allowed(&self, player: usize, space: Space) -> bool {
+        use crate::cards::PassiveRule;
+        let ledger = &self.public.space_occupancy_ledger;
+        let occupants = ledger.occupants_of(space);
+        if occupants.is_empty() {
+            return false;
+        }
+        let others_only = occupants.iter().all(|tok| tok.player != player);
+        if self.player_has_passive(player, PassiveRule::IgnoreOccupationLessons)
+            && matches!(space, Space::Lessons | Space::ExtraLessons)
+            && others_only
+        {
+            return true;
+        }
+        if self.player_has_passive(player, PassiveRule::IgnoreOccupationNeighborRound13)
+            && self.public.revealed.get(12).copied().map(Space::from) == Some(space)
+            && self.config.players >= 3
+            && occupants.iter().all(|tok| {
+                tok.player != player
+                    && (tok.player == (player + 1) % self.config.players
+                        || tok.player == (player + self.config.players - 1) % self.config.players)
+            })
+        {
+            return true;
+        }
+        if self.player_has_passive(player, PassiveRule::IgnoreOccupationUrgentWishFirstPerson)
+            && space == Space::FamilyGrowthNoRoom
+            && occupants.iter().all(|tok| {
+                tok.player != player
+                    && self
+                        .public
+                        .round_placement_history
+                        .player_nth_placement(tok.player, 1)
+                        .is_some_and(|rec| rec.space == space)
+                    && self
+                        .public
+                        .round_placement_history
+                        .player_records(tok.player)
+                        .filter(|rec| rec.space == space)
+                        .count()
+                        == 1
+            })
+        {
+            return true;
+        }
+        if self.player_has_passive(player, PassiveRule::IgnoreOccupationWishForChildren)
+            && crate::worker_placement_ops::e021_can_ignore_occupation(ledger, player, space)
+        {
+            return true;
+        }
+        if self.player_has_passive(
+            player,
+            PassiveRule::IgnoreOccupationDayLaborerNonAccumulatingR1To9,
+        ) && (1..=9).contains(&self.public.round)
+            && space.accumulation_for(self.config.players).is_none()
+            && ledger
+                .occupants_of(Space::DayLaborer)
+                .iter()
+                .any(|tok| tok.player == player)
+            && others_only
+        {
+            return true;
+        }
+        if self.player_has_passive(
+            player,
+            PassiveRule::IgnoreOccupationStoneAndBuildingResource,
+        ) && crate::worker_placement_ops::e150_can_ignore_occupation(ledger, player, space)
+        {
+            return true;
+        }
+        false
     }
 
     fn c129_can_share_urgent_wish(&self, player: usize) -> bool {
         let space = Space::FamilyGrowthNoRoom;
+        // Occupancy must be exactly one person by BOTH occupancy records: the
+        // legacy per-space count map and the shared SpaceOccupancyLedger
+        // (issue #1597's common placement base). Real placements update the
+        // two together in `commit_worker_placement`, so taking the larger
+        // count is a no-op there; it only closes the gap for states where one
+        // record carries a co-occupant the other has not replayed (for
+        // example a second person of the round recorded only in the shared
+        // ledger). Two or more occupants are not a single-occupant share.
+        let occupants = self
+            .public
+            .space_occupants
+            .get(&space)
+            .copied()
+            .unwrap_or(0)
+            .max(
+                u8::try_from(self.public.space_occupancy_ledger.occupants_of(space).len())
+                    .unwrap_or(u8::MAX),
+            );
         (12..=13).contains(&self.public.round)
-            && self.public.space_occupants.get(&space) == Some(&1)
+            && occupants == 1
             && self
                 .public
                 .c129_urgent_wish_first_worker
@@ -2545,6 +2657,9 @@ impl Game {
         // engine-level data and is enforced separately by every caller, so
         // it is not part of this gate.
         if space != Space::MeetingPlace && self.little_peasant_active(player) {
+            return true;
+        }
+        if self.occupancy_ignore_allowed(player, space) {
             return true;
         }
         let me = &self.public.players[player];
@@ -4848,6 +4963,37 @@ pub fn expected_active_player(
 impl Game {
     /// Resolve one already-removed reservation. The caller snapshots the game,
     /// so a rejected choice rolls back the removal and any resource changes.
+    /// Card-stacking vocabulary: create the on-play token stacks a played
+    /// card declares (`CardEffect::CardStackLoad`). Called from every play
+    /// executor arm once the card sits in the played zone, so the full game
+    /// state — including the registry keyed by (player, card_id) — is
+    /// available. Stacks are created non-empty: the effect always lists its
+    /// tokens, and an empty declaration would register an entry the state
+    /// validator rejects. Replaying a play reconstructs the identical stack.
+    /// `pub(crate)`: the "Major or Minor Improvement" pending-resume play path
+    /// (`model.rs::apply_pending_resolution`) is a play executor arm too.
+    pub(crate) fn load_played_card_stacks(&mut self, player: usize, card_id: &str) {
+        if !self.card_set.enabled() {
+            return;
+        }
+        let Some(card) = self.card_set.definition(card_id) else {
+            return;
+        };
+        for effect in &card.effects {
+            if let crate::cards::CardEffect::CardStackLoad { tokens } = effect {
+                if tokens.is_empty() {
+                    continue;
+                }
+                let key = CardStackKey {
+                    player,
+                    card_id: card_id.to_string(),
+                };
+                self.public
+                    .card_stacks
+                    .insert(key, CardStack::new_stack(tokens.clone()));
+            }
+        }
+    }
     pub(crate) fn execute_round_space_delivery(
         &mut self,
         player: usize,
@@ -4956,7 +5102,8 @@ impl Game {
                             players: &mut self.public.players,
                             improvement_market: &mut self.public.improvement_market,
                         };
-                        play_from_hand(&mut ctx, player, card_id)?;
+                        play_from_hand_in_round(&mut ctx, player, card_id, self.public.round)?;
+                        self.load_played_card_stacks(player, card_id);
                         dispatch_play_with_accumulations_and_space(
                             &self.card_set,
                             player,
@@ -5042,7 +5189,8 @@ impl Game {
                             players: &mut self.public.players,
                             improvement_market: &mut self.public.improvement_market,
                         };
-                        play_from_hand(&mut ctx, player, card_id)?;
+                        play_from_hand_in_round(&mut ctx, player, card_id, self.public.round)?;
+                        self.load_played_card_stacks(player, card_id);
                         dispatch_play_with_accumulations(
                             &self.card_set,
                             player,
@@ -5083,7 +5231,8 @@ impl Game {
                             players: &mut self.public.players,
                             improvement_market: &mut self.public.improvement_market,
                         };
-                        play_from_hand(&mut ctx, player, card_id)?;
+                        play_from_hand_in_round(&mut ctx, player, card_id, self.public.round)?;
+                        self.load_played_card_stacks(player, card_id);
                         dispatch_play_with_accumulations(
                             &self.card_set,
                             player,
@@ -5547,7 +5696,8 @@ impl Game {
                             players: &mut self.public.players,
                             improvement_market: &mut self.public.improvement_market,
                         };
-                        play_from_hand(&mut ctx, id, card_id)?;
+                        play_from_hand_in_round(&mut ctx, id, card_id, self.public.round)?;
+                        self.load_played_card_stacks(id, card_id);
                         // Dispatch Replace/Before phases for the new card only
                         // MeetingPlace + PlayMinor is a "Minor Improvement" action → improvement action path
                         dispatch_play_with_accumulations_and_space(
@@ -5632,7 +5782,8 @@ impl Game {
                             players: &mut self.public.players,
                             improvement_market: &mut self.public.improvement_market,
                         };
-                        play_from_hand(&mut ctx, id, card_id)?;
+                        play_from_hand_in_round(&mut ctx, id, card_id, self.public.round)?;
+                        self.load_played_card_stacks(id, card_id);
                         dispatch_play_with_accumulations_and_space(
                             &self.card_set,
                             id,
@@ -5849,7 +6000,8 @@ impl Game {
                     players: &mut self.public.players,
                     improvement_market: &mut self.public.improvement_market,
                 };
-                play_from_hand(&mut ctx, id, card_id)?;
+                play_from_hand_in_round(&mut ctx, id, card_id, self.public.round)?;
+                self.load_played_card_stacks(id, card_id);
                 // Dispatch Replace/Before phases for the new card only
                 // Lessons/ExtraLessons + PlayOccupation is an occupation action → NOT improvement action path
                 dispatch_play_with_accumulations_and_space(
@@ -6068,7 +6220,8 @@ impl Game {
                         players: &mut self.public.players,
                         improvement_market: &mut self.public.improvement_market,
                     };
-                    play_from_hand(&mut ctx, id, card_id)?;
+                    play_from_hand_in_round(&mut ctx, id, card_id, self.public.round)?;
+                    self.load_played_card_stacks(id, card_id);
                     // Dispatch Replace/Before phases
                     // FamilyGrowthWithRoom/ModestFamilyGrowth + GrowWithMinor is a family growth action → NOT improvement action path
                     dispatch_play_with_accumulations_and_space(
@@ -6244,7 +6397,8 @@ impl Game {
                         players: &mut self.public.players,
                         improvement_market: &mut self.public.improvement_market,
                     };
-                    play_from_hand(&mut ctx, id, card_id)?;
+                    play_from_hand_in_round(&mut ctx, id, card_id, self.public.round)?;
+                    self.load_played_card_stacks(id, card_id);
                     // Dispatch Replace/Before phases
                     // MajorImprovement + PlayMinor is a "Minor Improvement" action (on Major Improvement space) → improvement action path
                     dispatch_play_with_accumulations_and_space(
@@ -6332,7 +6486,8 @@ impl Game {
                         players: &mut self.public.players,
                         improvement_market: &mut self.public.improvement_market,
                     };
-                    play_from_hand(&mut ctx, id, card_id)?;
+                    play_from_hand_in_round(&mut ctx, id, card_id, self.public.round)?;
+                    self.load_played_card_stacks(id, card_id);
                     // Dispatch Replace/Before phases
                     dispatch_play_with_accumulations_and_space(
                         &self.card_set,
@@ -7969,6 +8124,12 @@ mod b095_major_stone_discount_boundary_tests;
 mod a017_market_detail_tests;
 #[cfg(test)]
 mod explicit_cost_substitution_tests;
+// D126 畑の耕作者 card-stack tests through the real engine paths. Lives as an
+// in-src test module (the `tests/` integration tree is a protected path this
+// change may not touch); `cargo nextest` runs it with the rest of the lib
+// tests. Port of PR #825's `tests/d126_field_cultivator.rs`.
+#[cfg(test)]
+mod d126_field_cultivator_tests;
 
 pub(crate) fn action_accommodated_all_accumulated_animals(action: &Action) -> bool {
     matches!(

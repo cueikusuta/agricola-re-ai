@@ -164,6 +164,23 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E140 荷馬車の運転手 (Carter): "Next round, each time you use a
+        // building resource accumulation space, you also get 1 food for each
+        // building resource that you take from the space"
+        // (agricola.cloudfree.jp ?p=2613; E-deck 2016, free occupation,
+        // no prerequisite, 0 printed points). The trigger itself enforces the
+        // one-round window from the play round recorded at play time.
+        CardDefinition {
+            use_limit: None,
+            id: "E140".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerGainPerBuildingResourceTaken {
+                amount_per_resource: 1,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // E098 Prodigy: printed 1+; one point per already-owned improvement
         // if played as the owner's first occupation.
         CardDefinition {
@@ -729,6 +746,70 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E021 羊皮の絨毯 (Sheep Rug): minor improvement, prereq 4 sheep, cost 1 sheep,
+        // 1 point. Ignore occupation by others on Wish for Children (with room).
+        // Spec: data/bga-card-specs/E021.json.
+        CardDefinition {
+            use_limit: None,
+            id: "E021".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumAnimals {
+                        animal: crate::model::Animal::Sheep,
+                        number: 4,
+                    },
+                },
+                CardEffect::OnPlayPayAnimal {
+                    animal: crate::model::Animal::Sheep,
+                    amount: 1,
+                },
+                CardEffect::Passive {
+                    rule: crate::cards::PassiveRule::IgnoreOccupationWishForChildren,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E129 模倣者 (Imitator): occupation, prereq person on Day Laborer, 0 points.
+        // In rounds 1..=9, if owner has a person on Day Laborer, may use occupied
+        // non-accumulating action spaces. Spec: data/bga-card-specs/E129.json.
+        CardDefinition {
+            use_limit: None,
+            id: "E129".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::WorkerOnSpace(Space::DayLaborer),
+                },
+                CardEffect::Passive {
+                    rule: crate::cards::PassiveRule::IgnoreOccupationDayLaborerNonAccumulatingR1To9,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E150 石打ち (Rock Beater): occupation, 0 points. Ignore occupation by others
+        // on Resource Market (stone + building resource); stone rooms cost 2 less stone.
+        // Spec: data/bga-card-specs/E150.json.
+        CardDefinition {
+            use_limit: None,
+            id: "E150".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Passive {
+                    rule: crate::cards::PassiveRule::IgnoreOccupationStoneAndBuildingResource,
+                },
+                CardEffect::Passive {
+                    rule: crate::cards::PassiveRule::StoneRoomDiscount(2),
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // E138 家畜の専門家 (Livestock Expert): occupation, no cost, no
         // prerequisite, 0 points. When played in round 11 or earlier, choose
         // 1 livestock species and immediately gain animals of that species
@@ -830,6 +911,7 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E145 成金 (Parvenu): occupation, 0 points. If round ≤ 7, double chosen supply (clay/reed).
         CardDefinition {
             use_limit: None,
             id: "E145".to_owned(),
@@ -842,6 +924,7 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E157 使用権利人 (Usufructuary): occupation, 0 points. Gain 1 food per other occupation if first own, cap 7.
         CardDefinition {
             use_limit: None,
             id: "E157".to_owned(),

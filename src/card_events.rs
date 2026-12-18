@@ -14,6 +14,10 @@ mod resolve;
 use resolve::{resolve_effect, ResolutionRoute};
 mod conditions;
 use conditions::*;
+pub use conditions::{
+    fences_built_this_event, new_pasture_created, new_pastures, rooms_built_this_turn,
+    stables_built_this_turn,
+};
 mod on_play;
 pub use on_play::handle_moonshine;
 use on_play::*;
@@ -123,6 +127,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::OnPlayGainPerImprovementPlayed { .. }
         | CardEffect::OnPlayFirstOccupationImprovementBonus
         | CardEffect::OnPlayUnstartedStageBonus
+        | CardEffect::OnPlayPayAnimal { .. }
         | CardEffect::OnPlayGainPerCompletedRoundDiv { .. }
         | CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { .. }
         | CardEffect::OnPlayGainPerOtherOccupationIfFirstOwn { .. } => TriggerPhase::Before,
@@ -470,7 +475,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::OtherPlayerReactionCard { .. } => TriggerPhase::After,
         CardEffect::OtherPlayerInterruptCard { .. } => TriggerPhase::After,
         CardEffect::AfterOccupationPlayOrderReward { .. } => TriggerPhase::After, // fired by the dedicated after-play scan
-CardEffect::Anytime(_) => TriggerPhase::After,
+        CardEffect::Anytime(_) => TriggerPhase::After,
         CardEffect::OnPlayGainBySpace { .. } => TriggerPhase::Before,
         CardEffect::HarvestStartBuyAnimalPerPasture { .. } => TriggerPhase::After,
         CardEffect::AfterClaySpacePlaceClayToPlow
@@ -478,6 +483,9 @@ CardEffect::Anytime(_) => TriggerPhase::After,
         | CardEffect::BeforeFinalHarvestCollectAllBoardGoods
         | CardEffect::AfterGrainUtilizationPlaceFoodForBonusPoint => TriggerPhase::After,
         CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse { .. } => TriggerPhase::After,
+        // E140 荷馬車の運転手: the food follows the building resources the
+        // worker's space use handed out, so it resolves in the After phase.
+        CardEffect::AfterWorkerGainPerBuildingResourceTaken { .. } => TriggerPhase::After,
         CardEffect::HarvestFieldOptionalAddCrop { .. }
         | CardEffect::HarvestFieldBonusExchange { .. } => TriggerPhase::Interrupt,
         CardEffect::EndScoringGainVegetablesByCardSets => TriggerPhase::After,
@@ -497,6 +505,9 @@ CardEffect::Anytime(_) => TriggerPhase::After,
         // documents that it fires on the play turn itself.
         CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => TriggerPhase::Before,
         CardEffect::BeforeHarvestDiscardFieldGrainForBoars { .. } => TriggerPhase::Before,
+        // D126 畑の耕作者: the stack is created by the engine's play executor,
+        // so the phase scan only records the play-time trigger.
+        CardEffect::CardStackLoad { .. } => TriggerPhase::Before,
     }
 }
 
@@ -1790,10 +1801,19 @@ fn handle_passive(
         | crate::cards::PassiveRule::BeforeOccupationCostCopyFoodCounter
         | crate::cards::PassiveRule::BeforeImprovementCostGain { .. }
         | crate::cards::PassiveRule::ForbidOccupationPlay
+        | crate::cards::PassiveRule::IgnoreOccupationLessons
+        | crate::cards::PassiveRule::IgnoreOccupationNeighborRound13
+        | crate::cards::PassiveRule::IgnoreOccupationUrgentWishFirstPerson
+        | crate::cards::PassiveRule::IgnoreOccupationWishForChildren
+        | crate::cards::PassiveRule::IgnoreOccupationDayLaborerNonAccumulatingR1To9
+        | crate::cards::PassiveRule::IgnoreOccupationStoneAndBuildingResource
         | crate::cards::PassiveRule::ConstructionReedForWood
         | crate::cards::PassiveRule::CarpentersHammer
         | crate::cards::PassiveRule::SpecialFoodFirstAccumulationLivestock => {}
         crate::cards::PassiveRule::HardworkingManPersonalSpace => {}
+        crate::cards::PassiveRule::StoneRoomDiscount(n) => {
+            p.stone_room_cost_discount += n;
+        }
         // D081 屋根梯子: each renovation pays `n` less reed. The engine's
         // renovation gate and payment consult the accumulated field.
         crate::cards::PassiveRule::RenovationReedDiscount(n) => p.renovation_reed_discount += n,
