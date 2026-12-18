@@ -213,13 +213,27 @@ fn owner_only_income_stacks_with_patron_for_lessons_and_moonshine() {
             let via_minor = action.space == Space::MeetingPlace;
             branch.validate_action(&action).unwrap();
             assert!(branch.save_json().unwrap() == saved);
+            let previous = branch.public.players[0].played_cards.clone();
+            let dealt = branch.cards.hands[0].clone();
             branch.apply(action).unwrap();
             let p = &branch.public.players[0];
+            let mut new_occupations = p
+                .played_cards
+                .iter()
+                .filter(|id| !previous.contains(id))
+                .filter(|id| branch.card_set.definition(id).unwrap().kind == CardKind::Occupation);
+            let played = new_occupations.next().expect("one occupation was played");
+            assert!(new_occupations.next().is_none());
+            assert!(dealt.contains(played));
+            if !via_minor {
+                assert_eq!(played, "D141");
+            }
+            // D049 and Patron pay for any of the remaining occupations, but
+            // only a drawn D141 grants this immediate grain.
             assert_eq!(
                 (p.supply.food, p.supply.grain),
-                (income - fee, old_grain + 1)
+                (income - fee, old_grain + u32::from(played == "D141"))
             );
-            assert!(p.played_cards.iter().any(|x| x == "D141"));
             assert_eq!(branch.cards.hands[1].iter().any(|x| x == "B003"), via_minor);
             replay(&branch);
         }
