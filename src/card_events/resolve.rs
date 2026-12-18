@@ -397,6 +397,16 @@ pub(super) fn resolve_effect(
                 trigger_data,
             )?
         }
+        CardEffect::AfterWorkerOptionalTakeOtherAccumulation {
+            sheep_market,
+            reed_bank,
+        } => handle_after_worker_optional_take_other_accumulation(
+            ctx,
+            card_id,
+            sheep_market,
+            reed_bank,
+            trigger_data,
+        )?,
         CardEffect::AfterWorkerOptionalBundleGain {
             space,
             owner_goods,
@@ -423,6 +433,23 @@ pub(super) fn resolve_effect(
             amount,
             plow,
         } => handle_after_worker_spend_plow_field(ctx, space, good, *amount, *plow, trigger_data)?,
+        // A164 柴刈り: after using a wood accumulation space, optionally pay
+        // wood for an animal; the paid wood returns to the space at resolution.
+        CardEffect::AfterWorkerSpendAnimalExchange {
+            space,
+            give,
+            give_amount,
+            animal,
+            animal_amount,
+        } => handle_after_worker_spend_animal_exchange(
+            ctx,
+            space,
+            give,
+            *give_amount,
+            animal,
+            *animal_amount,
+            trigger_data,
+        )?,
         CardEffect::AfterWorkerScheduleFood { space, rounds } => {
             handle_after_worker_schedule_food(ctx, space, *rounds, trigger_data)?
         }
