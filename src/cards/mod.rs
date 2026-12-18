@@ -681,6 +681,28 @@ pub enum CardEffect {
         /// The good granted (food on the printed card).
         good: Good,
     },
+    /// A137 川辺の羊飼い (Riverside Shepherd): after the owner uses Sheep
+    /// Market or Reed Bank, the owner MAY take 1 item from the OTHER space —
+    /// 1 reed from Reed Bank when the Sheep Market was used, 1 sheep from the
+    /// Sheep Market when the Reed Bank was used
+    /// (data/bga-card-specs/A137.json, agricola.cloudfree.jp ?p=3288).
+    ///
+    /// `optional: true` / `decision_owner: owner` on the printed specification,
+    /// so the take is the owner's choice: whenever the other space holds at
+    /// least one item the after-worker scan pauses on a `PendingKind::Custom`
+    /// decision (context type
+    /// `after_worker_optional_take_other_accumulation`) and a decline changes
+    /// nothing. Taking consumes 1 from that space's public accumulation — the
+    /// goods map for the Reed Bank, the animal-market ledger for the Sheep
+    /// Market — and grants it to the owner (reed into supply, sheep placed on
+    /// the farm through the standard accommodation rules) on
+    /// `apply_pending_resolution`, never twice across replay/resume.
+    AfterWorkerOptionalTakeOtherAccumulation {
+        /// The paired animal-market space (Sheep Market: 1 sheep to the farm).
+        sheep_market: Space,
+        /// The paired goods-accumulation space (Reed Bank: 1 reed to supply).
+        reed_bank: Space,
+    },
     /// C142 てき屋 (Market Crier): each time the OWNER uses `space`
     /// (GrainSeeds), the owner may take `owner_goods` as an all-or-nothing
     /// bundle; if taken, every OTHER player gains `others_amount` of
@@ -2913,6 +2935,9 @@ impl CardEffect {
             CardEffect::AfterWorkerGainOtherAccumulationFood { .. } => {
                 "after_worker_gain_other_accumulation_food"
             }
+            CardEffect::AfterWorkerOptionalTakeOtherAccumulation { .. } => {
+                "after_worker_optional_take_other_accumulation"
+            }
             CardEffect::AfterWorkerOptionalBundleGain { .. } => "after_worker_optional_bundle_gain",
             CardEffect::OnPlayPlowField { .. } => "on_play_plow_field",
             CardEffect::OnPlayBuildStable { .. } => "on_play_build_stable",
@@ -4025,6 +4050,15 @@ pub enum ScoreBonusRule {
     SoleFivePeople,
     /// D029: one point per species with exactly one single-animal unfenced stable.
     UniqueSingleAnimalStables,
+    /// C033 緑化計画 (Greening Plan): at end-game scoring, 2/4/5/6+ empty
+    /// plowed fields (`Tile::Field` with no crop planted) score 1/2/3/5
+    /// bonus points. The count reuses the canonical empty-field definition
+    /// `bonus_scoring_ops::empty_field_indices` (the same one C099 庭園デザイナー
+    /// reads) and the tiered values come from
+    /// `end_scoring_c031_c033_ops::greening_plan_bonus_points`. Appended at
+    /// the enum tail so existing serde variants and saved-game bytes are
+    /// unchanged.
+    EmptyFieldsTiered,
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;
@@ -4476,8 +4510,11 @@ impl CardSet {
                         } => (*gain_amount).max(*pay_amount),
                         // A140: the amount is read from the public
                         // accumulations at resolution time, not fixed here.
+                        // A137: one item moves from the paired space, so the
+                        // per-effect ceiling is the single unit.
                         // Chapter 1 round-start cards: no direct resource amount to validate
                         CardEffect::AfterWorkerGainOtherAccumulationFood { .. }
+                        | CardEffect::AfterWorkerOptionalTakeOtherAccumulation { .. }
                         | CardEffect::StartRoundPlowFieldIfHouse { .. }
                         | CardEffect::StartRoundCopyUnusedRoundSpace { .. }
                         | CardEffect::StartRoundPlayOccupationIfLessonsUnderused { .. }
@@ -7314,6 +7351,17 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                     } else {
                         0
                     }
+                }
+                ScoreBonusRule::EmptyFieldsTiered => {
+                    // C033 緑化計画 (Greening Plan): 2/4/5/6+ empty plowed
+                    // fields score 1/2/3/5 bonus points. An empty field is a
+                    // plowed farm cell with no crop planted — exactly the
+                    // state the engine leaves after plowing and after each
+                    // harvest — read through the shared
+                    // `bonus_scoring_ops::empty_field_indices` helper.
+                    crate::end_scoring_c031_c033_ops::greening_plan_bonus_points(
+                        crate::bonus_scoring_ops::empty_field_indices(player).len() as u32,
+                    ) as i32
                 }
             },
             _ => 0,

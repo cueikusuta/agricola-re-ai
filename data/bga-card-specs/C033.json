@@ -87,7 +87,7 @@
     ],
     "checked_by": "primary source verification (agricola.cloudfree.jp)",
     "checked_on": "2026-11-24",
-    "implementation_status": "not_started",
-    "notes": "Verified against BGA wiki page https://agricola.cloudfree.jp/?p=3056"
+    "implementation_status": "tested",
+    "notes": "Verified against BGA wiki page https://agricola.cloudfree.jp/?p=3056. Implemented as the EmptyFieldsTiered end-game bonus rule: 2/4/5/6+ empty plowed fields (Tile::Field with no crop, the shared empty_field_indices definition) score 1/2/3/5 bonus points in the card_bonus category."
   }
 }
