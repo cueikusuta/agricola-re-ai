@@ -1,10 +1,36 @@
 //! Engine-level selectable player match clock foundation (Issue #217).
 //!
+//! This is the single canonical clock state contract (consolidated from the
+//! former `game_clock.rs` / `game_clock_ops.rs` pair; Issue #610 / #2068).
+//!
+//! Contract (per the #217 decision of 2026-12-18):
+//! - Default is unlimited time (`ClockPreset::default() == Unlimited`);
+//!   elapsed time is still tracked for analytics/replay.
+//! - On timeout the engine records a warning event and instructs the caller to
+//!   play a provisional legal move (`TimeoutPolicy::ProvisionalAutoLegalMove`,
+//!   the default). It never forfeits by itself.
+//! - The authoritative clock is the server-side monotonic clock. Clients never
+//!   supply authoritative timestamps; `now_ms` arguments must come from the
+//!   server's monotonic source. Client-reported times are only usable as
+//!   untrusted hints outside this module.
+//!
 //! Explicitly separated from per-move AI search budgets (`decision_budget.rs` /
 //! Issue #167): this module tracks each player's match clock (initial bank +
 //! per-turn Fischer increment + optional bank cap), unlimited mode, pause/resume
 //! for save/load & replay consistency, and server-side monotonic timestamp
 //! validation to reject client clock tampering.
+//!
+//! Save/restore contract:
+//! - `canonical_digest_json` / `from_json` round-trip the full clock state.
+//! - `ClockEvent::client_turn_id` makes a resent commit idempotent: resending
+//!   the same `client_turn_id` returns the recorded event without applying the
+//!   move twice.
+//! - After restore, call `rebase_after_restore` with the server's current
+//!   monotonic time so server downtime is not charged to players and the
+//!   monotonic invariant continues from the restored snapshot.
+//! - The legacy `game_clock_ops::MatchClockState` JSON format was never
+//!   released; it is removed here rather than migrated. Old `GameClock` JSON
+//!   (without `client_turn_id`) still deserializes via `#[serde(default)]`.
 //!
 //! Note: Preset durations provided here are local configurable defaults and do
 //! not claim to duplicate any specific external platform's official clock table.
@@ -33,6 +59,13 @@ pub enum ClockPreset {
     Fast,
     Standard,
     Relaxed,
+}
+
+impl Default for ClockPreset {
+    /// #217: the default match clock is unlimited time.
+    fn default() -> Self {
+        ClockPreset::Unlimited
+    }
 }
 
 impl ClockPreset {
@@ -65,9 +98,18 @@ pub enum TimeoutPolicy {
     /// Record the timeout event and allow the match to continue.
     RecordOnly,
     /// Record the timeout and instruct the caller to play a provisional legal move.
+    /// This is the #217 default: warn the player and automatically play a legal move.
     ProvisionalAutoLegalMove,
-    /// Mark the player as expired/forfeited on timeout.
+    /// Mark the player as expired/forfeited on timeout. Not the #217 default;
+    /// kept for compatibility with existing call sites and saved states.
     Forfeit,
+}
+
+impl Default for TimeoutPolicy {
+    /// #217: on timeout, warn and automatically play a legal move.
+    fn default() -> Self {
+        TimeoutPolicy::ProvisionalAutoLegalMove
+    }
 }
 
 /// Per-player clock state.
@@ -88,6 +130,10 @@ pub struct ClockEvent {
     pub remaining_after_ms: u64,
     pub increment_applied_ms: u64,
     pub timed_out: bool,
+    /// Optional client-supplied idempotency key for the commit request.
+    /// `#[serde(default)]` keeps pre-existing saved states readable.
+    #[serde(default)]
+    pub client_turn_id: Option<String>,
 }
 
 /// Authoritative match clock with monotonic timestamp validation and pause/resume.
@@ -277,7 +323,40 @@ impl GameClock {
     /// Commits `player`'s active turn at `now_ms`, updating remaining bank,
     /// applying Fischer increment (respecting `max_ms`), and recording a `ClockEvent`.
     pub fn commit_turn(&mut self, player: usize, now_ms: u64) -> Result<ClockEvent, String> {
+        self.commit_turn_with_client_id(player, now_ms, None)
+    }
+
+    /// Idempotent variant of [`Self::commit_turn`] for client resends.
+    ///
+    /// If `client_turn_id` is `Some` and a previously recorded event carries the
+    /// same id, the stored event is returned unchanged and no time is charged a
+    /// second time. Otherwise the commit proceeds as usual and the id is stored
+    /// on the resulting event. `None` behaves exactly like [`Self::commit_turn`].
+    pub fn commit_turn_with_client_id(
+        &mut self,
+        player: usize,
+        now_ms: u64,
+        client_turn_id: Option<&str>,
+    ) -> Result<ClockEvent, String> {
         self.validate_player(player)?;
+        // Idempotent resend check happens before monotonic validation so a
+        // resent commit with a stale timestamp still returns the recorded event
+        // instead of failing.
+        if let Some(id) = client_turn_id {
+            if let Some(existing) = self
+                .events
+                .iter()
+                .find(|e| e.client_turn_id.as_deref() == Some(id))
+            {
+                if existing.player != player {
+                    return Err(format!(
+                        "client_turn_id {id} was already used by player {}",
+                        existing.player
+                    ));
+                }
+                return Ok(existing.clone());
+            }
+        }
         self.validate_monotonic(now_ms)?;
         if self.paused {
             return Err("cannot commit turn while clock is paused".to_string());
@@ -339,6 +418,7 @@ impl GameClock {
             remaining_after_ms,
             increment_applied_ms,
             timed_out,
+            client_turn_id: client_turn_id.map(str::to_string),
         };
         self.events.push(event.clone());
         Ok(event)
@@ -347,6 +427,47 @@ impl GameClock {
     /// Canonical JSON representation for save/load and replay auditing.
     pub fn canonical_digest_json(&self) -> Result<String, String> {
         serde_json::to_string(self).map_err(|e| format!("clock serialize failed: {e}"))
+    }
+
+    /// Restores a clock from its canonical JSON representation.
+    ///
+    /// Validates basic structural invariants so a corrupt save is rejected
+    /// instead of silently producing an inconsistent clock. The saved
+    /// `last_timestamp_ms` is preserved; callers that cannot guarantee the
+    /// server's monotonic clock still covers the saved range must call
+    /// [`Self::rebase_after_restore`] with the current server time.
+    pub fn from_json(json: &str) -> Result<Self, String> {
+        let clock: Self =
+            serde_json::from_str(json).map_err(|e| format!("clock deserialize failed: {e}"))?;
+        if clock.players.is_empty() || clock.players.len() > 4 {
+            return Err(format!(
+                "restored clock has invalid player count {}",
+                clock.players.len()
+            ));
+        }
+        if let Some(active) = clock.active_player {
+            if active >= clock.players.len() {
+                return Err(format!(
+                    "restored clock active_player {active} out of bounds for {} players",
+                    clock.players.len()
+                ));
+            }
+        }
+        Ok(clock)
+    }
+
+    /// Rebases a restored clock onto the server's current monotonic time.
+    ///
+    /// Server downtime between save and restore must not be charged to players:
+    /// this sets `last_timestamp_ms` to `now_ms` and, if a turn is in progress
+    /// (and the clock is not paused), restarts the live segment at `now_ms`
+    /// while preserving `accumulated_turn_ms`. Paused clocks keep their banked
+    /// `accumulated_turn_ms` untouched.
+    pub fn rebase_after_restore(&mut self, now_ms: u64) {
+        self.last_timestamp_ms = now_ms;
+        if !self.paused && self.active_player.is_some() && self.turn_started_ms.is_some() {
+            self.turn_started_ms = Some(now_ms);
+        }
     }
 }
 
@@ -465,7 +586,107 @@ mod tests {
         clock.start_turn(0, 1_000).expect("start");
         clock.commit_turn(0, 4_000).expect("commit");
         let json = clock.canonical_digest_json().expect("serialize");
-        let parsed: GameClock = serde_json::from_str(&json).expect("deserialize");
+        let parsed = GameClock::from_json(&json).expect("deserialize");
         assert_eq!(parsed, clock);
+    }
+
+    #[test]
+    fn defaults_match_217_spec() {
+        assert_eq!(ClockPreset::default(), ClockPreset::Unlimited);
+        assert_eq!(
+            TimeoutPolicy::default(),
+            TimeoutPolicy::ProvisionalAutoLegalMove
+        );
+        assert_eq!(ClockPreset::default().to_mode(), ClockMode::Unlimited);
+    }
+
+    #[test]
+    fn resent_commit_with_client_turn_id_is_idempotent() {
+        let mut clock = GameClock::new(
+            2,
+            ClockMode::FischerIncrement {
+                initial_ms: 60_000,
+                increment_ms: 5_000,
+                max_ms: None,
+            },
+            TimeoutPolicy::ProvisionalAutoLegalMove,
+            0,
+        )
+        .expect("clock");
+        clock.start_turn(0, 1_000).expect("start");
+        let first = clock
+            .commit_turn_with_client_id(0, 6_000, Some("req-1"))
+            .expect("first commit");
+        // Resend the exact same request (e.g. client retry after a lost ack).
+        let resent = clock
+            .commit_turn_with_client_id(0, 6_000, Some("req-1"))
+            .expect("resend must succeed");
+        assert_eq!(first, resent);
+        assert_eq!(clock.events.len(), 1, "resend must not apply twice");
+        assert_eq!(clock.players[0].remaining_ms, 59_000);
+        assert_eq!(clock.players[0].total_spent_ms, 5_000);
+        // A resend with a stale timestamp still returns the recorded event.
+        let resent_stale = clock
+            .commit_turn_with_client_id(0, 2_000, Some("req-1"))
+            .expect("stale resend must succeed");
+        assert_eq!(first, resent_stale);
+        // Reusing the id for the other player is rejected.
+        assert!(clock
+            .commit_turn_with_client_id(1, 7_000, Some("req-1"))
+            .is_err());
+        // A different id commits as a new turn.
+        clock.start_turn(0, 7_000).expect("restart");
+        let second = clock
+            .commit_turn_with_client_id(0, 9_000, Some("req-2"))
+            .expect("second commit");
+        assert_ne!(first.seq, second.seq);
+        assert_eq!(clock.events.len(), 2);
+    }
+
+    #[test]
+    fn restore_preserves_monotonic_floor_and_rebase_skips_downtime() {
+        let mut clock = GameClock::from_preset(
+            2,
+            ClockPreset::Standard,
+            TimeoutPolicy::ProvisionalAutoLegalMove,
+            1_000,
+        )
+        .expect("standard");
+        clock.start_turn(0, 1_000).expect("start");
+        clock.pause(4_000).expect("pause after 3s");
+        let json = clock.canonical_digest_json().expect("serialize");
+
+        // Restore: saved last_timestamp_ms is kept, so pre-save timestamps are rejected.
+        let mut restored = GameClock::from_json(&json).expect("restore");
+        assert_eq!(restored.last_timestamp_ms, 4_000);
+        assert!(restored.resume(3_999).is_err());
+
+        // Simulate server downtime: rebase to the current monotonic clock instead of
+        // charging the gap. Paused clock keeps its banked 3s of elapsed time.
+        restored.rebase_after_restore(500_000);
+        assert_eq!(restored.last_timestamp_ms, 500_000);
+        restored.resume(500_000).expect("resume after rebase");
+        let ev = restored.commit_turn(0, 503_000).expect("commit");
+        assert_eq!(ev.elapsed_ms, 6_000, "3s before pause + 3s after resume");
+    }
+
+    #[test]
+    fn restore_rejects_structurally_invalid_state() {
+        let mut clock =
+            GameClock::from_preset(2, ClockPreset::Unlimited, TimeoutPolicy::default(), 0)
+                .expect("clock");
+        clock.start_turn(0, 0).expect("start");
+        let json = clock.canonical_digest_json().expect("serialize");
+        let mut value: serde_json::Value = serde_json::from_str(&json).expect("json value");
+        value["active_player"] = serde_json::json!(9);
+        let tampered = serde_json::to_string(&value).expect("tampered json");
+        assert!(GameClock::from_json(&tampered).is_err());
+    }
+
+    #[test]
+    fn legacy_event_json_without_client_turn_id_still_deserializes() {
+        let legacy = r#"{"seq":1,"player":0,"elapsed_ms":1000,"remaining_after_ms":9000,"increment_applied_ms":0,"timed_out":false}"#;
+        let event: ClockEvent = serde_json::from_str(legacy).expect("legacy event parses");
+        assert_eq!(event.client_turn_id, None);
     }
 }
