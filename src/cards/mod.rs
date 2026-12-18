@@ -2209,6 +2209,11 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// Each actual Family Growth action by this card's owner.
+    AfterOwnFamilyGrowthGain {
+        good: Good,
+        amount: u32,
+    },
     /// The next time another seat gains a fifth person, once per game.
     AfterOtherPlayerFifthPersonGain {
         good: Good,
@@ -2913,6 +2918,7 @@ impl CardEffect {
             CardEffect::AfterWorkerPayToScheduleFood { .. } => "after_worker_pay_to_schedule_food",
             CardEffect::AfterWorkerOptionalExchange { .. } => "after_worker_optional_exchange",
             CardEffect::AfterAnyWorkerOthersGain { .. } => "after_any_worker_others_gain",
+            CardEffect::AfterOwnFamilyGrowthGain { .. } => "after_own_family_growth_gain",
             CardEffect::AfterOtherPlayerFifthPersonGain { .. } => {
                 "after_other_player_fifth_person_gain"
             }
@@ -4513,6 +4519,7 @@ impl CardSet {
                         CardEffect::AfterAnyWorkerGain { amount, .. }
                         | CardEffect::AfterAnyWorkerPigMarketGain { amount, .. }
                         | CardEffect::AfterAnyWorkerOthersGain { amount, .. }
+                        | CardEffect::AfterOwnFamilyGrowthGain { amount, .. }
                         | CardEffect::AfterOtherPlayerFifthPersonGain { amount, .. }
                         | CardEffect::AfterOtherPlayerWorkerGain { amount, .. }
                         | CardEffect::AfterAnyWorkerWoodlandPairGain { amount, .. }
