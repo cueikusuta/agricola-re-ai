@@ -900,6 +900,13 @@ impl PendingKind {
                     // DECLINED on the one-shot headless path, matching the
                     // B017/B060 "may pay" family above.
                     | ("A164", Some("after_worker_optional_animal_exchange"))
+                    // A034 剪定ばさみ (Loppers): the optional fence-building
+                    // exchange (1 wood + 1 stock fence -> 2 food + 1 point) is
+                    // DECLINED on the one-shot headless path, like the other
+                    // optional after-fence-build exchanges; without this the
+                    // batch benchmark aborts on Fencing with "action paused on
+                    // a pending decision".
+                    | ("A034", Some("after_worker_optional"))
             ) =>
             {
                 Some(PendingResolution::Custom {
