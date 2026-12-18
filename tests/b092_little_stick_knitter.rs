@@ -39,7 +39,7 @@ fn sheep_market(game: &Game) -> Action {
     }
 }
 
-fn before_round_four() -> Game {
+fn before_round_four(claw_knife: bool) -> Game {
     let mut set = card_set_for_game(2, true);
     assert!(set.definition("B092").is_none());
     set.definitions.push(CardDefinition {
@@ -55,15 +55,22 @@ fn before_round_four() -> Game {
         use_limit: None,
     });
     let mut hands = vec![vec!["B092".to_owned()], Vec::new()];
+    if claw_knife {
+        hands[0].push("A046".into());
+    }
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
         let mut cards = set
             .definitions
             .iter()
-            .filter(|c| c.kind == kind && c.id != "B092");
+            .filter(|c| c.kind == kind && c.id != "B092" && (!claw_knife || c.id != "A046"));
         hands[0].extend(
             cards
                 .by_ref()
-                .take(if kind == CardKind::Occupation { 6 } else { 7 })
+                .take(if kind == CardKind::Occupation || claw_knife {
+                    6
+                } else {
+                    7
+                })
                 .map(|c| c.id.clone()),
         );
         hands[1].extend(cards.take(7).map(|c| c.id.clone()));
@@ -96,7 +103,16 @@ fn before_round_four() -> Game {
                 stables: vec![],
             },
         ),
-        (Space::ReedBank, Detail::None),
+        if claw_knife {
+            (
+                Space::MeetingPlace,
+                Detail::PlayMinor {
+                    card_id: "A046".into(),
+                },
+            )
+        } else {
+            (Space::ReedBank, Detail::None)
+        },
     ] {
         owner_action(&mut game, Action { space, detail });
     }
@@ -105,7 +121,7 @@ fn before_round_four() -> Game {
 
 #[test]
 fn round_four_does_not_offer_growth_and_round_five_does() {
-    let mut game = before_round_four();
+    let mut game = before_round_four(false);
     assert_eq!(game.public.round, 4);
     let action = sheep_market(&game);
     let mut preview = game.clone();
@@ -153,9 +169,8 @@ fn simple(space: Space) -> Action {
     }
 }
 
-#[test]
-fn final_worker_web_growth_changes_the_harvest_quote_and_replays_manual_plans() {
-    let mut game = before_round_four();
+fn before_last_worker(claw_knife: bool) -> Game {
+    let mut game = before_round_four(claw_knife);
     while game.public.round < 6 {
         let space = if game.legal_spaces().contains(&Space::Forest) {
             Space::Forest
@@ -175,44 +190,83 @@ fn final_worker_web_growth_changes_the_harvest_quote_and_replays_manual_plans() 
     game.apply(simple(Space::ReedBank)).unwrap();
     game.apply(simple(Space::Fishing)).unwrap();
     assert_eq!(game.public.active_player, 0);
+    game
+}
+
+#[test]
+fn final_worker_web_growth_changes_the_harvest_quote_and_replays_manual_plans() {
+    assert_last_worker_web(false);
+}
+
+#[test]
+fn final_worker_can_order_claw_knife_and_growth_before_harvest() {
+    assert_last_worker_web(true);
+}
+
+fn assert_last_worker_web(claw_knife: bool) {
+    let game = before_last_worker(claw_knife);
     let action = sheep_market(&game);
-    for (confirmed, owed_food, family) in [(false, 4, 2), (true, 5, 3)] {
-        let mut session = Session::new(game.config.clone()).unwrap();
-        let mut save = session.export_save().unwrap();
-        save["game"] = serde_json::from_str(&game.save_json().unwrap()).unwrap();
-        session.import_save(&save).unwrap();
-        session
-            .play(&json!({"space":action.space,"detail":action.detail}))
-            .unwrap();
-        let offer = session.view()["decision"].clone();
-        assert_eq!(offer["type"], "b092_family_growth");
-        assert_eq!(offer["cancellable"], true);
-        // As with the existing staged Cattle sequence, saves are temporarily
-        // disabled rather than dropping the chosen action or its answers.
-        assert!(session.export_save().is_err());
-        session
-            .resolve_decision(&json!({"decision_id":offer["decision_id"],"confirmed":confirmed}))
-            .unwrap();
-        assert_eq!(session.view()["feeding_hints"]["owed_food"], owed_food);
-        session
-            .harvest(&json!({"feeding":FeedingPlan::default()}))
-            .unwrap();
-        session.harvest(&json!({"breeding":{"births":[]}})).unwrap();
-        let saved = session.export_save().unwrap();
-        let result = Game::load_json(&saved["game"].to_string()).unwrap();
-        assert_eq!(result.public.round, 8);
-        assert_eq!(result.public.players[0].family, family);
-        assert_eq!(result.public.players[0].newborns, 0);
-        let mut restored = Session::new(game.config.clone()).unwrap();
-        restored.import_save(&saved).unwrap();
-        assert_eq!(restored.export_save().unwrap(), saved);
+    let orders: &[Option<&[usize]>] = if claw_knife {
+        &[Some(&[0, 1]), Some(&[1, 0])]
+    } else {
+        &[None]
+    };
+    for order in orders {
+        for (confirmed, owed_food, family) in [(false, 4, 2), (true, 5, 3)] {
+            let mut session = Session::new(game.config.clone()).unwrap();
+            let mut save = session.export_save().unwrap();
+            save["game"] = serde_json::from_str(&game.save_json().unwrap()).unwrap();
+            session.import_save(&save).unwrap();
+            session
+                .play(&json!({"space":action.space,"detail":action.detail}))
+                .unwrap();
+            if let Some(order) = order {
+                let first = session.view()["decision"].clone();
+                assert_eq!(first["type"], "b092_trigger_order");
+                assert_eq!(first["cards"], json!(["B092", "A046"]));
+                assert!(session
+                    .resolve_decision(&json!({"decision_id":first["decision_id"],"order":[0,0]}))
+                    .is_err());
+                assert_eq!(session.view()["decision"], first);
+                session
+                    .resolve_decision(&json!({"decision_id":first["decision_id"],"order":order}))
+                    .unwrap();
+            }
+            let offer = session.view()["decision"].clone();
+            assert_eq!(offer["type"], "b092_family_growth");
+            assert_eq!(offer["cancellable"], true);
+            // As with the existing staged Cattle sequence, saves are temporarily
+            // disabled rather than dropping the chosen action or its answers.
+            assert!(session.export_save().is_err());
+            session
+                .resolve_decision(
+                    &json!({"decision_id":offer["decision_id"],"confirmed":confirmed}),
+                )
+                .unwrap();
+            assert_eq!(session.view()["feeding_hints"]["owed_food"], owed_food);
+            session
+                .harvest(&json!({"feeding":FeedingPlan::default()}))
+                .unwrap();
+            session.harvest(&json!({"breeding":{"births":[]}})).unwrap();
+            let saved = session.export_save().unwrap();
+            let result = Game::load_json(&saved["game"].to_string()).unwrap();
+            if claw_knife {
+                assert_eq!(result.public.well_food_schedule.get(&9), Some(&vec![0]));
+            }
+            assert_eq!(result.public.round, 8);
+            assert_eq!(result.public.players[0].family, family);
+            assert_eq!(result.public.players[0].newborns, 0);
+            let mut restored = Session::new(game.config.clone()).unwrap();
+            restored.import_save(&saved).unwrap();
+            assert_eq!(restored.export_save().unwrap(), saved);
+        }
     }
 }
 
 #[test]
 fn sheep_market_uses_effective_housing_not_just_physical_rooms() {
     use agricola_re_ai::model::Tile;
-    let mut game = before_round_four();
+    let mut game = before_round_four(false);
     owner_action(&mut game, simple(Space::Forest));
     owner_action(&mut game, simple(Space::ReedBank));
     assert_eq!(game.public.round, 5);
