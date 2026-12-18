@@ -1,7 +1,6 @@
 {
-  "stop_reason": "ops_issue",
-  "recommended_action": "archive_self",
-  "canonical_card": "",
-  "duplicate_prs": [],
-  "summary": "B123はmainでは未実装(台帳・仕様ともnot_started、CardDefinition無し)だが、オープンPR #1656 (head cba70cc1、feat: implement 15 on-play immediate action/exchange/purchase/build cards, Refs #573) がB123屋根付けを既に実装・配線済み (ImmediateOnPlayKind::B123RooferStonePerRoom + apply_b123_roofer: src/on_play_immediate_batch_ops.rs:33/544、CardDefinition: src/cards/band_b.rs:1086、registry.rs/policy.rs/card_events系にも配線)。#1656は本日3回のレビューサイクル(request_changes、05:03/05:44/06:25UTC)を経て活発に修正中(head更新08:33UTC、直近レビューでCIはHEAD上緑)で、直近レビューの指摘対象にB123自体は含まれていない。本カードが触るべきsrc/cards/band_b.rs・src/cards/mod.rs・src/card_events.rs・src/card_events/conditions.rs・src/card_events/resolve.rs・src/registry.rs・src/policy.rsは#1656と完全重複し、docs/agents/ai-tasks.md『同じ変更箇所を並行編集しない』『PRがある作業はそのPRで続ける』に反するため、本カードでの重複実装(別名の同目的機構)は行わない。#1656はB123を含む15枚の正本なので閉じないこと(duplicate_prsを意図的に空にした)。#1656がB123を取り込めないまま消滅・置換された場合のみ、本カード(または新規B123カード)を再キューすること。"
+  "stop_reason": "state_mismatch",
+  "mismatch_kind": "other",
+  "target_card": "",
+  "summary": "A080石ばさみは現行main(origin/main=9f8281196, fetch済みと同一)で既に実装・配線・テスト済みであり、カード前提(未実装)が古い。台帳data/bga-card-base-ledger.csvのA080行はimplementation_status=implemented、仕様data/bga-card-specs/A080.jsonはreview.status=bga_checked + implementation_status=implemented。実体はsrc/cards/presets.rs:363-372(verified_minor_worker_cards, 木1/0点, CardEffect::AfterWorkerGain{WesternQuarry,E:Stone,1})で標準語彙。本番カードプールへ配線済み(src/cards/mod.rs:8089,8739, src/cards/band_d.rs:2154, src/registry.rs:1816)、本番dispatcherも対応(src/card_events.rs:179 TriggerPhase::After)。テスト3件: tests/card_scenarios/band_a.rs:478(フルエンジン: 東西採石場で累積+カード石1=計2, 粘土pit不発), tests/card_scenarios/preset_gain_and_scoring_cards.rs:299(dispatcher: 両採石場+1石)と:309(否定: 粘土pit・非所有者)、加えてpresets.rs:459(ResourceMarket不発)。実装・テストとも完了条件を既に満たすため着手不要。変更0・コミット0・PR不要。"
 }
