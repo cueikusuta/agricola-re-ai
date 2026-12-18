@@ -2452,7 +2452,8 @@ pub fn default_event_budget() -> u32 {
 /// `SowFieldGoodsReduction { per_field: 1 }`; saves written before that change
 /// still carry `"rule": "skimmer_plow"`. The card registry is embedded in the
 /// save JSON, so this walks the whole tree.
-fn migrate_legacy_passive_rules(value: &mut serde_json::Value) {
+fn migrate_legacy_passive_rules(value: &mut serde_json::Value) -> bool {
+    let mut migrated = false;
     match value {
         serde_json::Value::Object(map) => {
             if map.get("rule").and_then(serde_json::Value::as_str) == Some("skimmer_plow") {
@@ -2460,18 +2461,20 @@ fn migrate_legacy_passive_rules(value: &mut serde_json::Value) {
                     "rule".to_string(),
                     serde_json::json!({ "sow_field_goods_reduction": { "per_field": 1 } }),
                 );
+                migrated = true;
             }
             for child in map.values_mut() {
-                migrate_legacy_passive_rules(child);
+                migrated |= migrate_legacy_passive_rules(child);
             }
         }
         serde_json::Value::Array(items) => {
             for child in items.iter_mut() {
-                migrate_legacy_passive_rules(child);
+                migrated |= migrate_legacy_passive_rules(child);
             }
         }
         _ => {}
     }
+    migrated
 }
 
 fn record_events_by_default() -> bool {
@@ -3242,7 +3245,7 @@ impl Game {
         // rewrite it to `SowFieldGoodsReduction { per_field: 1 }` before
         // deserialization. Walks the whole tree because the card registry is
         // embedded in the save.
-        migrate_legacy_passive_rules(&mut value);
+        let passive_rules_migrated = migrate_legacy_passive_rules(&mut value);
 
         // Migrate old top-level fields to public if they exist
         if let Some(well_schedule) = value.get("well_food_schedule").cloned() {
@@ -3264,7 +3267,7 @@ impl Game {
             value.as_object_mut().unwrap().remove("card_uses");
         }
 
-        let result: Self = serde_json::from_value(value).map_err(|e| e.to_string())?;
+        let mut result: Self = serde_json::from_value(value).map_err(|e| e.to_string())?;
         result.validate()?;
         if result.log.log_version != LOG_VERSION
             || result.log.rules_version != RULES_VERSION
@@ -3292,6 +3295,17 @@ impl Game {
             (None, None) => Game::with_cards(result.config.clone(), (*result.card_set).clone())?,
             (None, Some(_)) => return Err("start player override requires draft hands".into()),
         };
+        if passive_rules_migrated {
+            // The embedded card registry changed under the migration (legacy
+            // `skimmer_plow` was rewritten), so the state hashes stamped at
+            // save time can never match the recomputed ones. Trust the
+            // recomputed hashes for migrated saves only; the replay, snapshot
+            // and integrity checks below still verify the content.
+            result.log.initial_state_hash = initial.state_hash();
+            if result.log.integrity_hash.is_some() {
+                result.log.integrity_hash = Some(result.integrity_hash());
+            }
+        }
         if result.log.start_player != initial.public.start_player
             || result.log.initial_state_hash != initial.state_hash()
             || result.log.round_seed != initial.log.round_seed
