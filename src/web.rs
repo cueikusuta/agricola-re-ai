@@ -1906,7 +1906,7 @@ impl Session {
                 Some("standard") => crate::game_clock::ClockPreset::Standard,
                 Some("relaxed") => crate::game_clock::ClockPreset::Relaxed,
                 None => crate::game_clock::ClockPreset::Unlimited,
-                Some(other) => return Err(format!("unknown clock preset: {other}").into()),
+                Some(other) => return Err(format!("unknown clock preset: {other}")),
             };
         let config = Config {
             players: players as usize,
@@ -4168,6 +4168,7 @@ mod tests {
             game.apply(Action { space, detail })
                 .expect("advance the fixture to the human seat");
         }
+        let players = game.config.players;
         Session {
             game,
             mcts: false,
@@ -4175,7 +4176,7 @@ mod tests {
             pending: None,
             draft: None,
             clock: crate::game_clock::GameClock::from_preset(
-                game.config.players,
+                players,
                 crate::game_clock::ClockPreset::Unlimited,
                 crate::game_clock::TimeoutPolicy::default(),
                 now_millis(),
