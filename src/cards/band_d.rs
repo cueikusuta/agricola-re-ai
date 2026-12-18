@@ -1585,7 +1585,9 @@ mod verified_band_d_tests {
 
         // 発動条件・対象範囲: すぐに、自分の栽培中の畑の数だけレンガ1を得る。
         assert_eq!(spec["effects"][0]["trigger"], "on_play");
-        let steps = spec["effects"][0]["steps"].as_array().expect("on-play steps");
+        let steps = spec["effects"][0]["steps"]
+            .as_array()
+            .expect("on-play steps");
         assert_eq!(steps.len(), 1, "single on-play step");
         assert_eq!(steps[0]["operation"], "gain_resource");
         assert_eq!(steps[0]["target"], "owner");
@@ -1618,7 +1620,11 @@ mod verified_band_d_tests {
         // The single effect above also means no Prerequisite effect is attached;
         // the spec-side empty prerequisites list is pinned by ch03's
         // spec_cost_prereq_parity_with_verified_cards.
-        assert_eq!(card.effects.len(), 1, "only the on-play gain, no prerequisite effect");
+        assert_eq!(
+            card.effects.len(),
+            1,
+            "only the on-play gain, no prerequisite effect"
+        );
         assert_eq!(
             card.post_play,
             crate::cards::PostPlayDestination::PlayedArea,
