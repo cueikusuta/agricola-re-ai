@@ -869,6 +869,20 @@ impl PendingKind {
             // decision", so the optional exchange keeps the B063-decline
             // contract answer (data/bga-card-tests/B063.json) as its headless
             // default.
+            // A034 剪定ばさみ (Loppers): the optional fence-building exchange is
+            // DECLINED on the one-shot headless path (same contract as the other
+            // optional after-worker offers), so the seeded card benchmarks keep
+            // the one-shot `apply` contract on a Fencing action.
+            Self::Custom { payload, .. }
+                if payload.get("type").and_then(serde_json::Value::as_str)
+                    == Some("after_worker_optional")
+                    && payload.get("action").and_then(serde_json::Value::as_str)
+                        == Some("after_fence_build_exchange") =>
+            {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({ "confirmed": false }),
+                })
+            }
             Self::Custom {
                 source_card,
                 payload,
