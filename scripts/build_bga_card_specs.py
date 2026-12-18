@@ -1096,6 +1096,7 @@ CARDS = {
                    decision="owner"),
         ],
         "notes": "Gain 1 wood and 1 reed on play; declining a minor/major improvement action gives 1 food/vegetable instead.",
+        "implementation_status": "implemented",
         "tests": [
             case("B103-normal", {"wood": 0, "reed": 0}, {"play": "B103"},
                  {"wood_delta": 1, "reed_delta": 1}),
@@ -2298,6 +2299,7 @@ CARDS = {
                    optional=True, freq="every_use", dur="permanent", decision="owner"),
         ],
         "notes": "Declining a Minor Improvement action while a room is free: may take Family Growth instead.",
+        "implementation_status": "implemented",
         "tests": [
             case("D021-normal", {"empty_rooms": 1}, {"decline_improvement": "minor"},
                  {"family_growth_granted": True}),
