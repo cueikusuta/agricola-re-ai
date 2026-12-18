@@ -626,6 +626,75 @@ fn d091_stable_offers(game: &Game) -> Vec<D091StableOffer> {
         .collect()
 }
 
+#[derive(serde::Serialize)]
+struct B093Option {
+    label: String,
+    detail: Detail,
+}
+
+fn b093_options(game: &Game) -> Option<(u64, Vec<B093Option>)> {
+    use crate::model::{Crop, RoundSpaceAction, RoundSpaceGrantedAction, RoundSpacePayload};
+    let pending = game.pending().filter(|decision| decision.player == 0)?;
+    let PendingKind::RoundSpace { round, entries } = &pending.kind else {
+        return None;
+    };
+    let [entry] = entries.as_slice() else {
+        return None;
+    };
+    if *round != game.public.round
+        || entry.card_id != "B093"
+        || !matches!(
+            entry.payload,
+            RoundSpacePayload::Good {
+                good: Good::Food,
+                amount: 1
+            }
+        )
+        || !matches!(&entry.action, Some(RoundSpaceAction::ChooseAction { options })
+            if options.as_slice() == [RoundSpaceGrantedAction::Sow, RoundSpaceGrantedAction::Fence])
+    {
+        return None;
+    }
+
+    let mut options = Vec::new();
+    let mut offer = |label, detail: Detail| {
+        let mut probe = game.clone();
+        if probe
+            .resolve_pending_and_resume(PendingResolution::RoundSpace {
+                entry: 0,
+                detail: Some(detail.clone()),
+            })
+            .is_ok()
+            && !probe.has_pending()
+        {
+            options.push(B093Option { label, detail });
+        }
+    };
+    // Single-cell options are a deliberately limited first UI slice.
+    for cell in 0..crate::model::FARM_CELLS {
+        for (crop, name) in [(Crop::Grain, "小麦"), (Crop::Vegetable, "野菜")] {
+            offer(
+                format!("マス{cell}に{name}をまく"),
+                Detail::Sow {
+                    plantings: vec![Plant {
+                        cell,
+                        crop,
+                        extra: false,
+                    }],
+                    bake: 0,
+                },
+            );
+        }
+        offer(
+            format!("マス{cell}に柵を建てる"),
+            Detail::Fence {
+                pastures: vec![vec![cell]],
+            },
+        );
+    }
+    Some((pending.id, options))
+}
+
 fn stock_protector_order<'a>(
     game: &Game,
     decision: &'a crate::pending::PendingDecision,
@@ -1168,6 +1237,43 @@ impl Session {
             && self.game.log.events.iter().all(|event| event.player != Some(0))
     }
 
+    fn b093_start_choices(&self, space: Space) -> Option<Vec<Vec<u8>>> {
+        use crate::cards::{CardEffect, RoundSpaceTargets};
+        if !matches!(space, Space::Lessons | Space::ExtraLessons)
+            || !self.game.cards.hands[0].iter().any(|card| card == "B093")
+        {
+            return None;
+        }
+        let card = self.game.card_set.definition("B093")?;
+        let targets = card.effects.iter().find_map(|effect| match effect {
+            CardEffect::OnPlayPlaceOnRoundSpaces {
+                targets: targets @ RoundSpaceTargets::ChooseConsecutive { min: 2, max: 4 },
+                from_supply: true,
+                ..
+            } => Some(targets),
+            _ => None,
+        })?;
+        let round = self.game.public.round;
+        Some(
+            (2..=4)
+                .map(|count| ((round + 1)..=(round + count)).collect::<Vec<_>>())
+                .filter(|rounds| targets.validate_selection(round, rounds).is_ok())
+                .filter(|rounds| {
+                    self.game
+                        .clone()
+                        .apply_with_decisions(Action {
+                            space,
+                            detail: Detail::PlayOccupationWithRoundSpaces {
+                                card_id: "B093".into(),
+                                rounds: rounds.clone(),
+                            },
+                        })
+                        .is_ok()
+                })
+                .collect(),
+        )
+    }
+
     pub fn view(&self) -> Value {
         let human_turn = self.human_turn();
         let decision = match &self.pending {
@@ -1200,6 +1306,10 @@ impl Session {
                 "food_cost": cost.map(|(_, c)| c).unwrap_or(0),
             })),
             _ => self.game.pending().map(|pending| match &pending.kind {
+                PendingKind::RoundSpace { .. } if b093_options(&self.game).is_some() => {
+                    let (id, choices) = b093_options(&self.game).unwrap();
+                    json!({"type":"b093_round_action","decision_id":id,"choices":choices.iter().map(|option| &option.label).collect::<Vec<_>>()})
+                },
                 PendingKind::RoundSpace { .. } if d091_offer(&self.game).is_some() => {
                     let (id, _, cost, cells) = d091_offer(&self.game).unwrap();
                     json!({"type":"d091_plow","decision_id":id,"cost":cost,"cells":cells,"stables":d091_stable_offers(&self.game)})
@@ -1295,6 +1405,9 @@ impl Session {
                         }
                         if let Some(wood) = self.wood_expert_hints(space) {
                             value["wood_expert"] = wood;
+                        }
+                        if let Some(rounds) = self.b093_start_choices(space) {
+                            value["b093_rounds"] = json!(rounds);
                         }
                         map.insert(key, value);
                     }
@@ -2358,6 +2471,58 @@ impl Session {
     /// Resolve a supported card decision belonging to the human player.
     /// The engine remains the authority for legal choices and continuation.
     pub fn resolve_decision(&mut self, input: &Value) -> Result<(), String> {
+        if let Some((id, options)) = b093_options(&self.game) {
+            if input["decision_id"].as_u64() != Some(id) {
+                return Err("現在の予約選択ではありません。".into());
+            }
+            if input.get("b093_detail").is_some() && input.get("b093_option").is_some() {
+                return Err("種まき・柵・食料のみのいずれか一つを選んでください。".into());
+            }
+            let detail = if let Some(raw) = input.get("b093_detail") {
+                use crate::model::FARM_CELLS;
+                let detail: Detail = serde_json::from_value(raw.clone())
+                    .map_err(|_| "不正な種まき・柵の選択です。")?;
+                let cells = match &detail {
+                    Detail::Sow { plantings, bake: 0 }
+                        if plantings.iter().all(|plant| !plant.extra) =>
+                    {
+                        plantings.iter().map(|plant| plant.cell).collect::<Vec<_>>()
+                    }
+                    Detail::Fence { pastures } if pastures.len() == 1 => pastures[0].clone(),
+                    _ => return Err("種まきか1つの牧場を指定してください。".into()),
+                };
+                if cells.is_empty()
+                    || cells.iter().any(|&cell| cell >= FARM_CELLS)
+                    || cells.windows(2).any(|pair| pair[0] >= pair[1])
+                {
+                    return Err("重複のない農場マスを指定してください。".into());
+                }
+                Some(detail)
+            } else {
+                match input.get("b093_option") {
+                    Some(Value::Null) => None,
+                    Some(value) => Some(
+                        value
+                            .as_u64()
+                            .and_then(|value| usize::try_from(value).ok())
+                            .and_then(|index| options.get(index))
+                            .ok_or("選択できる種まきか柵を指定してください。")?
+                            .detail
+                            .clone(),
+                    ),
+                    None => {
+                        return Err("種まき・柵建設・食料だけのいずれかを指定してください。".into())
+                    }
+                }
+            };
+            let mut next = self.clone();
+            next.game
+                .resolve_pending_and_resume(PendingResolution::RoundSpace { entry: 0, detail })?;
+            next.advance_cpu()?;
+            next.bind_stage_id();
+            *self = next;
+            return Ok(());
+        }
         if let Some(value) = input.get("d091_stable_entry") {
             let pending = self
                 .game
