@@ -5,11 +5,11 @@ pub(crate) use construction::{affordable_room_bundle, build_room_bundle};
 use construction::*;
 pub(crate) use construction::{
     build_free_stable, build_room_with_payment, build_room_with_reed_discount,
-    build_stable_with_clay, build_stable_with_wood, can_build_room_with_reed_discount,
-    can_pay_room_with_wood, can_renovate_with_cost, check_wood_sites, default_room_build_sites,
-    free_stable_site_candidates, renovate_with_cost, renovation_offer, renovation_quote,
-    renovation_target, room_build_candidates, room_quote, settle_renovation_decision,
-    stable_site_available, take_clay_from_cells, ConstructionQuote,
+    build_room_with_reed_discount_for_batch, build_stable_with_clay, build_stable_with_wood,
+    can_build_room_with_reed_discount, can_pay_room_with_wood, can_renovate_with_cost,
+    check_wood_sites, default_room_build_sites, free_stable_site_candidates, renovate_with_cost,
+    renovation_offer, renovation_quote, renovation_target, room_build_candidates, room_quote,
+    settle_renovation_decision, stable_site_available, take_clay_from_cells, ConstructionQuote,
 };
 mod fencing;
 use fencing::*;
@@ -33,7 +33,8 @@ use crate::breeding::BreedingPlan;
 use crate::card_events::{
     dispatch_play_with_accumulations, dispatch_play_with_accumulations_and_space,
 };
-use crate::card_zones::{play_from_hand, CardMoveCtx};
+use crate::card_stack::{CardStack, CardStackKey};
+use crate::card_zones::{play_from_hand_in_round, CardMoveCtx};
 use crate::harvest::{FeedingPlan, HarvestDetailPolicy, SimpleHarvestDetails};
 use crate::model::*;
 use crate::pending::Transition;
@@ -4848,6 +4849,37 @@ pub fn expected_active_player(
 impl Game {
     /// Resolve one already-removed reservation. The caller snapshots the game,
     /// so a rejected choice rolls back the removal and any resource changes.
+    /// Card-stacking vocabulary: create the on-play token stacks a played
+    /// card declares (`CardEffect::CardStackLoad`). Called from every play
+    /// executor arm once the card sits in the played zone, so the full game
+    /// state — including the registry keyed by (player, card_id) — is
+    /// available. Stacks are created non-empty: the effect always lists its
+    /// tokens, and an empty declaration would register an entry the state
+    /// validator rejects. Replaying a play reconstructs the identical stack.
+    /// `pub(crate)`: the "Major or Minor Improvement" pending-resume play path
+    /// (`model.rs::apply_pending_resolution`) is a play executor arm too.
+    pub(crate) fn load_played_card_stacks(&mut self, player: usize, card_id: &str) {
+        if !self.card_set.enabled() {
+            return;
+        }
+        let Some(card) = self.card_set.definition(card_id) else {
+            return;
+        };
+        for effect in &card.effects {
+            if let crate::cards::CardEffect::CardStackLoad { tokens } = effect {
+                if tokens.is_empty() {
+                    continue;
+                }
+                let key = CardStackKey {
+                    player,
+                    card_id: card_id.to_string(),
+                };
+                self.public
+                    .card_stacks
+                    .insert(key, CardStack::new_stack(tokens.clone()));
+            }
+        }
+    }
     pub(crate) fn execute_round_space_delivery(
         &mut self,
         player: usize,
@@ -4956,7 +4988,8 @@ impl Game {
                             players: &mut self.public.players,
                             improvement_market: &mut self.public.improvement_market,
                         };
-                        play_from_hand(&mut ctx, player, card_id)?;
+                        play_from_hand_in_round(&mut ctx, player, card_id, self.public.round)?;
+                        self.load_played_card_stacks(player, card_id);
                         dispatch_play_with_accumulations_and_space(
                             &self.card_set,
                             player,
@@ -5042,7 +5075,8 @@ impl Game {
                             players: &mut self.public.players,
                             improvement_market: &mut self.public.improvement_market,
                         };
-                        play_from_hand(&mut ctx, player, card_id)?;
+                        play_from_hand_in_round(&mut ctx, player, card_id, self.public.round)?;
+                        self.load_played_card_stacks(player, card_id);
                         dispatch_play_with_accumulations(
                             &self.card_set,
                             player,
@@ -5083,7 +5117,8 @@ impl Game {
                             players: &mut self.public.players,
                             improvement_market: &mut self.public.improvement_market,
                         };
-                        play_from_hand(&mut ctx, player, card_id)?;
+                        play_from_hand_in_round(&mut ctx, player, card_id, self.public.round)?;
+                        self.load_played_card_stacks(player, card_id);
                         dispatch_play_with_accumulations(
                             &self.card_set,
                             player,
@@ -5547,7 +5582,8 @@ impl Game {
                             players: &mut self.public.players,
                             improvement_market: &mut self.public.improvement_market,
                         };
-                        play_from_hand(&mut ctx, id, card_id)?;
+                        play_from_hand_in_round(&mut ctx, id, card_id, self.public.round)?;
+                        self.load_played_card_stacks(id, card_id);
                         // Dispatch Replace/Before phases for the new card only
                         // MeetingPlace + PlayMinor is a "Minor Improvement" action → improvement action path
                         dispatch_play_with_accumulations_and_space(
@@ -5632,7 +5668,8 @@ impl Game {
                             players: &mut self.public.players,
                             improvement_market: &mut self.public.improvement_market,
                         };
-                        play_from_hand(&mut ctx, id, card_id)?;
+                        play_from_hand_in_round(&mut ctx, id, card_id, self.public.round)?;
+                        self.load_played_card_stacks(id, card_id);
                         dispatch_play_with_accumulations_and_space(
                             &self.card_set,
                             id,
@@ -5849,7 +5886,8 @@ impl Game {
                     players: &mut self.public.players,
                     improvement_market: &mut self.public.improvement_market,
                 };
-                play_from_hand(&mut ctx, id, card_id)?;
+                play_from_hand_in_round(&mut ctx, id, card_id, self.public.round)?;
+                self.load_played_card_stacks(id, card_id);
                 // Dispatch Replace/Before phases for the new card only
                 // Lessons/ExtraLessons + PlayOccupation is an occupation action → NOT improvement action path
                 dispatch_play_with_accumulations_and_space(
@@ -5953,6 +5991,7 @@ impl Game {
                     if rooms.is_empty() && stables.is_empty() {
                         return Err("build at least one item".into());
                     }
+                    let reserved_wood = (stables.len() as u32).saturating_mul(2);
                     if rooms.len() >= 2 && p.played_cards.iter().any(|id| id == "A014") {
                         build_room_bundle(
                             p,
@@ -5964,7 +6003,7 @@ impl Game {
                             true,
                         )?;
                     } else {
-                        for &i in rooms {
+                        for (idx, &i) in rooms.iter().enumerate() {
                             if wood_sites.contains(&i) {
                                 build_room_paid_at_round(
                                     p,
@@ -5973,7 +6012,13 @@ impl Game {
                                     Some(self.public.round),
                                 )?;
                             } else {
-                                build_room_paid_at_round(p, i, None, Some(self.public.round))?;
+                                build_room_for_batch(
+                                    p,
+                                    i,
+                                    rooms.len() - idx,
+                                    reserved_wood,
+                                    Some(self.public.round),
+                                )?;
                             }
                         }
                     }
@@ -6061,7 +6106,8 @@ impl Game {
                         players: &mut self.public.players,
                         improvement_market: &mut self.public.improvement_market,
                     };
-                    play_from_hand(&mut ctx, id, card_id)?;
+                    play_from_hand_in_round(&mut ctx, id, card_id, self.public.round)?;
+                    self.load_played_card_stacks(id, card_id);
                     // Dispatch Replace/Before phases
                     // FamilyGrowthWithRoom/ModestFamilyGrowth + GrowWithMinor is a family growth action → NOT improvement action path
                     dispatch_play_with_accumulations_and_space(
@@ -6237,7 +6283,8 @@ impl Game {
                         players: &mut self.public.players,
                         improvement_market: &mut self.public.improvement_market,
                     };
-                    play_from_hand(&mut ctx, id, card_id)?;
+                    play_from_hand_in_round(&mut ctx, id, card_id, self.public.round)?;
+                    self.load_played_card_stacks(id, card_id);
                     // Dispatch Replace/Before phases
                     // MajorImprovement + PlayMinor is a "Minor Improvement" action (on Major Improvement space) → improvement action path
                     dispatch_play_with_accumulations_and_space(
@@ -6325,7 +6372,8 @@ impl Game {
                         players: &mut self.public.players,
                         improvement_market: &mut self.public.improvement_market,
                     };
-                    play_from_hand(&mut ctx, id, card_id)?;
+                    play_from_hand_in_round(&mut ctx, id, card_id, self.public.round)?;
+                    self.load_played_card_stacks(id, card_id);
                     // Dispatch Replace/Before phases
                     dispatch_play_with_accumulations_and_space(
                         &self.card_set,
@@ -7254,19 +7302,12 @@ fn require_none(d: &Detail) -> Result<()> {
         Ok(())
     }
 }
-pub(crate) fn may_plow_two(p: &Player, defs: &[crate::cards::CardDefinition]) -> bool {
-    p.played_cards.iter().any(|id| id == "E017")
-        && defs.iter().any(|d| {
-            d.id == "E017"
-                && d.effects.iter().any(|e| {
-                    matches!(
-                        e,
-                        crate::cards::CardEffect::Passive {
-                            rule: crate::cards::PassiveRule::SkimmerPlow
-                        }
-                    )
-                })
-        })
+// E017's ordered double plow now rides the generic
+// `CardEffect::PlowField { trigger: AfterWorkerSpaces }` on the card
+// definition (PR #900 supersedes #1740's engine-specific path), so no
+// definition enables the `PlowTwo`/`CultivateTwo` details anymore.
+pub(crate) fn may_plow_two(_p: &Player, _defs: &[crate::cards::CardDefinition]) -> bool {
+    false
 }
 
 pub(crate) fn skimmer_plow_pairs(p: &Player) -> impl Iterator<Item = [usize; 2]> + '_ {
@@ -7969,6 +8010,12 @@ mod b095_major_stone_discount_boundary_tests;
 mod a017_market_detail_tests;
 #[cfg(test)]
 mod explicit_cost_substitution_tests;
+// D126 畑の耕作者 card-stack tests through the real engine paths. Lives as an
+// in-src test module (the `tests/` integration tree is a protected path this
+// change may not touch); `cargo nextest` runs it with the rest of the lib
+// tests. Port of PR #825's `tests/d126_field_cultivator.rs`.
+#[cfg(test)]
+mod d126_field_cultivator_tests;
 
 pub(crate) fn action_accommodated_all_accumulated_animals(action: &Action) -> bool {
     matches!(

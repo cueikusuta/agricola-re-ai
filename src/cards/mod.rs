@@ -1,6 +1,7 @@
 //! Card-set metadata is supplied by callers; copyrighted card text is never bundled.
 //! This is a deliberately small deterministic effect vocabulary, not a claim that
 //! the full Agricola Revised deck has been implemented.
+use crate::card_stack::CardStackToken;
 use crate::model::{
     Animal, Crop, FirstRenovationStoneDiscount, Good, House, Improvement, Player,
     RoundSpacePayload, Space, Tile,
@@ -1917,6 +1918,16 @@ pub enum CardEffect {
         min_rooms: usize,
         min_stables: usize,
     },
+    /// E140 荷馬車の運転手 (Carter): during the round immediately after the
+    /// owner played this card, each use of a building-resource accumulation
+    /// space also grants `amount_per_resource` food for each building resource
+    /// taken from that space by the use. The owner's play round is recorded in
+    /// the shared [`Player::played_card_rounds`] ledger, so the window needs
+    /// no extra state.
+    /// Appended at the enum tail so existing serde variants are unchanged.
+    AfterWorkerGainPerBuildingResourceTaken {
+        amount_per_resource: u32,
+    },
     /// E083 牧人の笛 (Shepherd's Whistle): at the start of the breeding
     /// phase of each harvest, if the owner has at least one unfenced stable
     /// without an animal, gain `amount` of `animal` (printed: 1 sheep). Like
@@ -2465,6 +2476,40 @@ pub enum CardEffect {
         /// `(distinct_grain_fields_to_discard, boars_gained)` tiers.
         tiers: Vec<(u32, u32)>,
     },
+    /// Card-stacking vocabulary (mechanism t_8ad80548, applied by D126 畑の
+    /// 耕作者): on play, load `tokens` as an ordered LIFO stack on this card
+    /// (bottom-to-top order, so the LAST listed token is the top). The stack
+    /// lives in `PublicState::card_stacks` keyed by (player, card_id) and is
+    /// created by the engine's play executor once the card is in the played
+    /// zone (`Game::load_played_card_stacks`); this projection path has no
+    /// access to the game state, so it no-ops here. Consumption is card
+    /// specific: D126 takes the top good on every field-tile harvest
+    /// (`harvest.rs`). Appended at the enum tail so existing serde variants,
+    /// saved-game bytes and `content_hash` stay byte-identical.
+    CardStackLoad {
+        tokens: Vec<CardStackToken>,
+    },
+}
+
+/// The action spaces that both accumulate a building resource and hand out
+/// that building resource: Forest / Copse / Grove (wood), Clay Pit / Hollow
+/// (clay), Reed Bank (reed) and Western / Eastern Quarry (stone). E140
+/// 荷馬車の運転手 counts the building resources a player takes from these
+/// spaces, so the list is the single definition of "building resource
+/// accumulation space" in the code base. The Resource Market also pays a
+/// building material, but it is not an accumulation space (its payout is a
+/// fixed transaction, not an accumulating pile), so it is deliberately absent.
+pub fn building_resource_accumulation_spaces() -> Vec<Space> {
+    vec![
+        Space::Forest,
+        Space::Copse,
+        Space::Grove,
+        Space::ClayPit,
+        Space::Hollow,
+        Space::ReedBank,
+        Space::WesternQuarry,
+        Space::EasternQuarry,
+    ]
 }
 
 /// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
@@ -3311,6 +3356,7 @@ impl CardEffect {
             CardEffect::BeforeHarvestDiscardFieldGrainForBoars { .. } => {
                 "before_harvest_discard_field_grain_for_boars"
             }
+            CardEffect::CardStackLoad { .. } => "card_stack_load",
             CardEffect::AfterImprovementGain { .. } => "after_improvement_gain",
             CardEffect::AfterImprovementChooseGain { .. } => "after_improvement_choose_gain",
             CardEffect::AfterFenceBuildStable { .. } => "after_fence_build_stable",
@@ -3339,6 +3385,9 @@ impl CardEffect {
             }
             CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse { .. } => {
                 "after_worker_build_room_and_stable_gain_animal_by_house"
+            }
+            CardEffect::AfterWorkerGainPerBuildingResourceTaken { .. } => {
+                "after_worker_gain_per_building_resource_taken"
             }
             CardEffect::HarvestFieldOptionalAddCrop { .. } => "harvest_field_optional_add_crop",
             CardEffect::SkipNextHarvest => "skip_next_harvest",
@@ -3661,9 +3710,13 @@ pub enum PassiveRule {
     ChimneySweep,
     /// A physical field tile gained by the player who already owns this card.
     OwnFieldGain(crate::field_sow_special_ops::AfterFieldGainedRule),
-    /// E017: two fields may replace the single Farmland/Cultivation plow,
-    /// and each field sown receives one fewer good.
-    SkimmerPlow,
+    /// E017 地ならし鋤 (Skimmer Plow): every sow by the owner starts each
+    /// sown field's crop stack `per_field` goods lower than normal (printed
+    /// drawback: "each field you sow must receive 1 fewer good"). Applied
+    /// in `engine::sow` via `Player::sow_yield_delta`.
+    SowFieldGoodsReduction {
+        per_field: u32,
+    },
     /// Mandatory credit for an improvement purchase, only while played.
     BeforeImprovementCostGain {
         good: Good,
@@ -3680,6 +3733,10 @@ pub enum PassiveRule {
     BeforeOccupationCostCopyFoodCounter,
     /// Discount the total cost of two or more rooms built in the same action.
     CarpentersHammer,
+    /// A123 梁打ち (Frame Builder): when building a clay/stone room (once per room)
+    /// or renovating to clay/stone (once per action), replace 2 clay or 2 stone
+    /// with 1 wood. Appended at the enum tail for serde stability.
+    FrameBuilderRoomAndRenovationSubstitution,
 }
 
 /// Single shared constant for the major improvements on the bottom row of the
@@ -4442,6 +4499,12 @@ impl CardSet {
                         | CardEffect::HarvestStartBuyAnimalPerPasture { .. }
                         | CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse { .. }
                         | CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => 1,
+                        // E140: the printed value is the per-resource food
+                        // multiplier; the total depends on the space use.
+                        CardEffect::AfterWorkerGainPerBuildingResourceTaken {
+                            amount_per_resource,
+                            ..
+                        } => *amount_per_resource,
                         // t_128d1f02 action-space trigger chapter: every row of
                         // every tier grants a single unit of a good (or one
                         // animal), so the per-effect ceiling is 1.
@@ -4917,6 +4980,10 @@ impl CardSet {
                         CardEffect::AfterHarvestOptionalExchange { gain_amount, .. } => {
                             *gain_amount
                         }
+                        // CardStackLoad places tokens on the card instead of
+                        // granting them; the token count bounds the sanity
+                        // check the same way a grant amount would.
+                        CardEffect::CardStackLoad { tokens } => tokens.len().max(1) as u32,
                     };
                     amount == 0 || amount > 30
                 })
@@ -6857,7 +6924,9 @@ pub(crate) fn apply_on_play_effects_at_round(
                 PassiveRule::UnfencedStableBonus(n) => player.unfenced_stable_bonus += n,
                 PassiveRule::PastureWithStableBonus(n) => player.pasture_with_stable_bonus += n,
                 PassiveRule::ExtraSowCropPerField(n) => player.extra_sow_crop_per_field += n,
-                PassiveRule::SkimmerPlow => player.sow_yield_delta -= 1,
+                PassiveRule::SowFieldGoodsReduction { per_field } => {
+                    player.sow_yield_delta -= *per_field as i32
+                }
                 PassiveRule::BuildStableAlternateCost { .. } => {}
                 PassiveRule::SheepBreedingRequirement(n) => {
                     player.sheep_breeding_requirement = Some(*n)
@@ -6876,6 +6945,9 @@ pub(crate) fn apply_on_play_effects_at_round(
                         max_per_action: *max_per_action,
                     }),
                 PassiveRule::FutureBuildingSite => player.future_building_site = true,
+                PassiveRule::FrameBuilderRoomAndRenovationSubstitution => {
+                    player.frame_builder_substitution = true
+                }
                 PassiveRule::PalisadePerimeterFences => player.palisade_perimeter_fences = true,
                 PassiveRule::FreeOuterEdgeFences => player.free_outer_edge_fences = true,
                 PassiveRule::FreeFieldFencesOnce => player.free_field_fences_once = true,
@@ -7082,6 +7154,25 @@ pub(crate) fn apply_on_play_effects_at_round(
                     if !traded {
                         break;
                     }
+                }
+            }
+            // D126 畑の耕作者: the stack is game state (`PublicState::
+            // card_stacks`), which this hand-less projection cannot reach.
+            // The engine's play executor creates it once the card is in the
+            // played zone; the projection no-ops exactly like the other
+            // game-state-dependent arms above.
+            CardEffect::CardStackLoad { .. } => {}
+            // E140 荷馬車の運転手 (Carter): no food moves at play time — the
+            // window opens in the round AFTER the play and the food is paid by
+            // the after-worker dispatcher
+            // (`card_events::worker::handle_after_worker_gain_per_building_resource_taken`).
+            // Remembering the play round in the shared ledger here (and at the
+            // zone-layer move) lets that handler recognise the window; a play
+            // without a known round stays unrecorded (dormant window) instead
+            // of failing the play.
+            CardEffect::AfterWorkerGainPerBuildingResourceTaken { .. } => {
+                if let Some(round) = round.filter(|round| (1..=14).contains(round)) {
+                    crate::bonus_scoring_ops::record_card_play_round(player, id, round);
                 }
             }
             _ => {}
