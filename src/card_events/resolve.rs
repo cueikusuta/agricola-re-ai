@@ -115,6 +115,7 @@ pub(super) fn resolve_effect(
         CardEffect::Prerequisite { rule } => {
             handle_prerequisite(ctx, player, card_id, rule, trigger_data)?
         }
+        CardEffect::PlayCost { .. } => EffectResult::Resolved,
         CardEffect::OnPlayGain { good, amount } => handle_on_play_gain(ctx, player, good, *amount)?,
         CardEffect::OnPlayGainChoice { options } => {
             if let Some((good, amount)) = options.first() {
