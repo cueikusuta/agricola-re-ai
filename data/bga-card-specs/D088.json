@@ -18,6 +18,12 @@
     },
     "references": [
       {
+        "url": "https://agricola.cloudfree.jp/wp-content/uploads/D088.jpg",
+        "language": "ja",
+        "checked_on": "2026-12-18",
+        "note": "Japanese printed card face, hosted by the BGA wiki."
+      },
+      {
         "url": "https://agricola.cloudfree.jp/?p=2833",
         "language": "ja",
         "checked_on": "2026-11-20",
@@ -92,8 +98,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "V04 substitution choice: the owner must explicitly choose 0–2 building resources in total per eligible action (including mixed payments), with one grain per resource; the same selected plan must be validated and applied to payment (#711). The existing substitute_cost representation and engine do not fully implement this choice; see docs/vocab-design/cost-discounts-and-substitutions.md.",
-      "source verification: PR #1205 reports Unofficial Compendium v4.1 p. 37 and BGA bug #131400 for this card; neither the printed card nor those external pages could be independently accessed in this session. Confirm the precise action-scope cap against a primary card source before marking bga_checked.",
+      "V04 substitution choice: the runtime registers D088 and the four capped flexible-cost rules, and currently permits automatic shortfall substitution. The owner still needs verified explicit 0–2 resource choices, including substituting even when normal payment is affordable, mixed payments, and a consistent preview and commit (#711).",
       "test coverage: existing contracts do not cover declining a substitution, mixed payments, and exceeding the shared cap; executable coverage is needed with the payment-plan implementation."
     ],
     "test_case_ids": [
@@ -104,8 +109,8 @@
       "D088-substitute-renovation-2-grain-max"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-20",
+    "checked_on": "2026-12-18",
     "implementation_status": "not_started",
-    "notes": "Gain 1 grain on play; for fence, stable or room building or renovation, optionally replace up to 2 building resources per action with one grain each. The passive permission is mandatory but each payment substitution is optional (docs/vocab-design/cost-discounts-and-substitutions.md). Issue #1315 splits this work from PR #1205; test contracts remain unchanged and are not evidence of executable coverage."
+    "notes": "The printed card confirms an immediate gain of 1 grain and, per eligible action (build fences, stables or rooms, or renovate), substitution of no more than 2 building resources total at a rate of 1 grain each. The standing permission is passive; the owner may decline or choose which resources to substitute. See docs/vocab-design/cost-discounts-and-substitutions.md and prior PR #1205. Existing test contracts are unchanged and do not prove executable coverage."
   }
 }

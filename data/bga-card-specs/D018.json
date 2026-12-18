@@ -18,6 +18,12 @@
     },
     "references": [
       {
+        "url": "https://agricola.cloudfree.jp/wp-content/uploads/D018.jpg",
+        "language": "ja",
+        "checked_on": "2026-12-18",
+        "note": "Japanese printed card face, hosted by the BGA wiki."
+      },
+      {
         "url": "https://agricola.cloudfree.jp/?p=2903",
         "language": "ja",
         "checked_on": "2026-11-14",
@@ -56,7 +62,7 @@
     "status": "needs_resolution",
     "unresolved_fields": [
       "effects: V01 after_returning_home and V05 grant_action without_person / Farmland space use are not implemented; effects remains null rather than approximating the ability. The base ledger and vocabulary describe payment of 2 wood and 1 food immediately after returning home; see issue #1315 and PR #1205 for the once-per-round interpretation.",
-      "source verification: PR #1205 reports Unofficial Compendium v4.1 pp. 28–29 and BGA bug #198495 as supporting repeatability; neither the printed card nor those external pages could be independently accessed in this session. Confirm the once-per-round interpretation against a primary card source before marking bga_checked.",
+      "frequency: the printed card offers one use of Farmland immediately after returning home but does not explicitly state a numeric activation limit. Keep the once-per-returning-home reading from PR #1205 separate from explicit printed wording; repeatability in the same window still needs a ruling and executable coverage.",
       "test coverage: existing D018-normal and D018-not-triggered contracts do not isolate payment, round frequency, or harvest timing; executable coverage is needed when the vocabulary is implemented."
     ],
     "test_case_ids": [
@@ -64,8 +70,8 @@
       "D018-not-triggered"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-18",
     "implementation_status": "not_started",
-    "notes": "Issue #1315 and prior PR #1205 describe an optional use once after each returning home phase, before harvest if any: pay 2 wood and 1 food to use Farmland without placing a person. The existing ledger and docs/bga-card-effect-vocabulary.md support the timing and cost; the once-per-round reading is attributed to the prior research, not independently verified here. Existing test IDs are retained because tests are outside this issue scope."
+    "notes": "The printed card confirms cost wood 1 + food 1, 1 point, and the optional ability immediately after returning home: pay wood 2 + food 1 to use Farmland without placing a person. The once-per-returning-home reading is from PR #1205; the printed card does not separately specify a numeric cap. Existing test contracts are unchanged and do not prove executable coverage."
   }
 }
