@@ -724,7 +724,7 @@ pub(crate) fn default_room_build_sites(
 /// This predicate checks the site and stable supply, but not wood payment.
 pub(crate) fn stable_site_available(p: &Player, i: usize) -> bool {
     i < FARM_CELLS
-        && p.stables_committed() < 4
+        && p.stables_budget_used() < 4
         && !p.farm[i].stable
         && matches!(p.farm[i].tile, Tile::Empty | Tile::Pasture { .. })
         && !crate::cards::future_site_locked(p, i)
