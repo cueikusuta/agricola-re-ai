@@ -1,0 +1,12 @@
+{
+  "kind": "structural_conflict",
+  "cause_key": "game_clock_rearchitecture_2068",
+  "unresolved_reason": "mainブランチでPR #2068がマージされ、game clock実装が大幅に再設計された。src/game_clock_ops.rsが削除され、src/game_clock.rsに統合された。PR #2101は削除されたgame_clock_ops.rsを編集しているため、競合解決が不可能",
+  "question": "マージするには、PR #2101の作業をmainの新しいgame_clock.rsアーキテクチャに合わせて再作成する必要がある",
+  "options": [
+    "A: 新しいmainブランチからPR #2101の作業内容を含む新しいブランチを作成",
+    "B: mainブランチのgame_clock.rsに基づいてPR #2101のUI実装を再設計"
+  ],
+  "recommendation": "A",
+  "evidence": "mainコミットd46f9894c '対局クロック状態契約の再設計（#610）：#217仕様への置換PR (#2068) (#2085)'でgame_clock_ops.rsが削除され、game_clock.rsが統合された。PR #2101のHEAD (6d7326b45)はgame_clock_ops.rsを編集している。競合: git merge origin/main --no-edit 実行時 'CONFLICT (modify/delete): src/game_clock_ops.rs deleted in origin/main and modified in HEAD' エラー発生"
+}
