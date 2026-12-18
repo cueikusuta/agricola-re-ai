@@ -81,26 +81,99 @@ fn construction_charge(
     scope: crate::field_sow_occ_ops::FlexibleCostScope,
     selected: Option<&crate::cards::CardSet>,
 ) -> Result<Supply> {
+    construction_charge_with_a123_preference(
+        player, material, amount, reed_due, scope, selected, false,
+    )
+}
+
+/// A123 梁打ち (Frame Builder): exactly 2 clay or 2 stone may be replaced by
+/// 1 wood, once per room / once per renovation action. The amount here is
+/// the already-discounted material due, so a due below 2 can never trigger it.
+fn frame_builder_substitution_applies(player: &Player, material: Good, amount: u32) -> bool {
+    player.frame_builder_substitution && matches!(material, Good::Clay | Good::Stone) && amount >= 2
+}
+
+fn frame_builder_charge(
+    player: &Player,
+    material: Good,
+    amount: u32,
+    reed_due: u32,
+) -> Result<Supply> {
+    let mut after = player.supply.clone();
+    after.pay(material, amount.saturating_sub(2))?;
+    after.pay(Good::Wood, 1)?;
+    after.pay(Good::Reed, reed_due)?;
+    Ok(after)
+}
+
+/// Batch planning for A123: prefer the substitution on an early room when
+/// paying the ordinary material due for every remaining room is impossible
+/// but a wood (not reserved for stables in the same action) is available.
+fn frame_builder_preferred(
+    p: &Player,
+    material: Good,
+    material_cost: u32,
+    remaining_rooms: usize,
+    reserved_wood: u32,
+) -> bool {
+    remaining_rooms > 1
+        && frame_builder_substitution_applies(p, material, material_cost)
+        && p.supply.get(material) < material_cost.saturating_mul(remaining_rooms as u32)
+        && p.supply.wood.saturating_sub(reserved_wood) >= 1
+}
+
+#[allow(clippy::too_many_arguments)]
+fn construction_charge_with_a123_preference(
+    player: &Player,
+    material: Good,
+    amount: u32,
+    reed_due: u32,
+    scope: crate::field_sow_occ_ops::FlexibleCostScope,
+    selected: Option<&crate::cards::CardSet>,
+    prefer_frame_builder: bool,
+) -> Result<Supply> {
     use crate::field_sow_occ_ops::{resolve_flexible_cost, FlexibleCostSubstitutionRule};
     let mut after = player.supply.clone();
     let Some(set) = selected else {
-        if player.flexible_cost_substitutions.is_empty() {
-            after.pay(material, amount)?;
-            after.pay(Good::Reed, reed_due)?;
-            return Ok(after);
+        let a123_applies = frame_builder_substitution_applies(player, material, amount);
+        if prefer_frame_builder && a123_applies {
+            if let Ok(preferred) = frame_builder_charge(player, material, amount, reed_due) {
+                return Ok(preferred);
+            }
         }
-        let costs = BTreeMap::from([(material, amount), (Good::Reed, reed_due)]);
-        let payment = resolve_flexible_cost(
-            &player.supply,
-            &costs,
-            &player.flexible_cost_substitutions,
-            scope,
-        )
-        .ok_or("cannot afford the chosen construction payment")?;
-        for (good, qty) in payment {
-            after.pay(good, qty)?;
-        }
-        return Ok(after);
+        let ordinary: Result<Supply> = (|| {
+            let mut after = player.supply.clone();
+            if player.flexible_cost_substitutions.is_empty() {
+                after.pay(material, amount)?;
+                after.pay(Good::Reed, reed_due)?;
+                return Ok(after);
+            }
+            let costs = BTreeMap::from([(material, amount), (Good::Reed, reed_due)]);
+            let payment = resolve_flexible_cost(
+                &player.supply,
+                &costs,
+                &player.flexible_cost_substitutions,
+                scope,
+            )
+            .ok_or("cannot afford the chosen construction payment")?;
+            for (good, qty) in payment {
+                after.pay(good, qty)?;
+            }
+            Ok(after)
+        })();
+        return match ordinary {
+            Ok(after) => Ok(after),
+            Err(e) => {
+                if a123_applies {
+                    match frame_builder_charge(player, material, amount, reed_due) {
+                        Ok(after) => Ok(after),
+                        Err(_) => Err(e),
+                    }
+                } else {
+                    Err(e)
+                }
+            }
+        };
     };
     let allowed = player.played_cards.iter().any(|id| {
         set.definition(id).is_some_and(|def| {
@@ -361,13 +434,24 @@ fn room_charge_for_round(
     selected: Option<&crate::cards::CardSet>,
     round: Option<u8>,
 ) -> Result<Supply> {
-    construction_charge(
+    room_charge_for_round_preference(p, discount, selected, round, false)
+}
+
+fn room_charge_for_round_preference(
+    p: &Player,
+    discount: u32,
+    selected: Option<&crate::cards::CardSet>,
+    round: Option<u8>,
+    prefer_frame_builder: bool,
+) -> Result<Supply> {
+    construction_charge_with_a123_preference(
         p,
         room_material(p),
         room_build_cost_for_round(p, round),
         crate::persistent_effects::effective_room_reed_cost_for_round(p, discount, round),
         crate::field_sow_occ_ops::FlexibleCostScope::RoomBuilding,
         selected,
+        prefer_frame_builder,
     )
 }
 
@@ -552,16 +636,39 @@ pub(crate) fn build_room_with_reed_discount(
     build_room_with_payment(p, i, reed_discount_per_room, None)
 }
 
+/// Build one room with a one-action per-room reed discount, planning A123
+/// Frame Builder substitution across `remaining_rooms` in the same action.
+pub(crate) fn build_room_with_reed_discount_for_batch(
+    p: &mut Player,
+    i: usize,
+    reed_discount_per_room: u32,
+    remaining_rooms: usize,
+) -> Result<()> {
+    let prefer_frame_builder =
+        frame_builder_preferred(p, room_material(p), room_build_cost(p), remaining_rooms, 0);
+    build_room_with_payment_preference(p, i, reed_discount_per_room, None, prefer_frame_builder)
+}
+
 pub(crate) fn build_room_with_payment(
     p: &mut Player,
     i: usize,
     discount: u32,
     selected: Option<&crate::cards::CardSet>,
 ) -> Result<()> {
+    build_room_with_payment_preference(p, i, discount, selected, false)
+}
+
+fn build_room_with_payment_preference(
+    p: &mut Player,
+    i: usize,
+    discount: u32,
+    selected: Option<&crate::cards::CardSet>,
+    prefer_frame_builder: bool,
+) -> Result<()> {
     if !room_build_site_available(p, i) {
         return Err("room location illegal".into());
     }
-    p.supply = room_charge(p, discount, selected)?;
+    p.supply = room_charge_for_round_preference(p, discount, selected, None, prefer_frame_builder)?;
     p.farm[i].tile = Tile::Room;
     Ok(())
 }
@@ -666,11 +773,8 @@ pub(crate) fn free_stable_site_candidates(
 }
 
 pub(super) fn can_build(p: &Player) -> bool {
-    let reed_cost = crate::persistent_effects::effective_room_reed_cost(p, 0);
     let has_c056 = p.played_cards.iter().any(|id| id == "C056");
-    (p.supply.reed >= reed_cost
-        && p.supply.get(room_material(p)) >= room_build_cost(p)
-        && available_room(p))
+    can_build_room_with_reed_discount(p, 0)
         || ((p.supply.wood >= 2 || (has_c056 && p.supply.clay >= 1))
             && (0..FARM_CELLS).any(|i| stable_site_available(p, i)))
 }
@@ -695,6 +799,35 @@ pub(super) fn build_room_paid_at_round(
     selected: Option<&crate::cards::CardSet>,
     round: Option<u8>,
 ) -> Result<()> {
+    build_room_paid_at_round_preference(p, i, selected, round, false)
+}
+
+/// Build one ordinary Farm Expansion room, planning A123 substitution across
+/// `remaining_rooms` while reserving wood for stables in the same action.
+pub(super) fn build_room_for_batch(
+    p: &mut Player,
+    i: usize,
+    remaining_rooms: usize,
+    reserved_wood: u32,
+    round: Option<u8>,
+) -> Result<()> {
+    let prefer_frame_builder = frame_builder_preferred(
+        p,
+        room_material(p),
+        room_build_cost_for_round(p, round),
+        remaining_rooms,
+        reserved_wood,
+    );
+    build_room_paid_at_round_preference(p, i, None, round, prefer_frame_builder)
+}
+
+fn build_room_paid_at_round_preference(
+    p: &mut Player,
+    i: usize,
+    selected: Option<&crate::cards::CardSet>,
+    round: Option<u8>,
+    prefer_frame_builder: bool,
+) -> Result<()> {
     if i >= FARM_CELLS
         || !matches!(p.farm[i].tile, Tile::Empty)
         || p.farm[i].stable
@@ -707,7 +840,7 @@ pub(super) fn build_room_paid_at_round(
     if crate::cards::future_site_locked(p, i) {
         return Err("future building site locks this space".into());
     }
-    p.supply = room_charge_for_round(p, 0, selected, round)?;
+    p.supply = room_charge_for_round_preference(p, 0, selected, round, prefer_frame_builder)?;
     p.farm[i].tile = Tile::Room;
     take_clay_from_cells(p, &[i]);
     Ok(())
