@@ -1884,6 +1884,13 @@ fn card_priority(
                                 | CardEffect::SowYieldDelta { .. }
                                 | CardEffect::HarvestFieldBonusExchange { .. }
                                 | CardEffect::HarvestFinalBonusExchange { .. } => 0,
+                                CardEffect::OnPlayGainIfOnlyOwnerWithRooms { gains, .. } => {
+                                    gains
+                                        .iter()
+                                        .map(|(g, a)| card_good_value(*g) * i64::from(*a))
+                                        .sum::<i64>()
+                                        / 2
+                                }
                                 // E139: the policy chooses round 14, so the
                                 // food amount is the remaining-round count.
                                 CardEffect::OnPlayPlaceFoodOnChosenFutureRound => {
