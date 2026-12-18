@@ -941,6 +941,7 @@ if(choosingCubeCutter){
  $("actions").append(b);
 }
 if(decision){
+ const mixed=decision.type==="e028_b096_reservations";
  if(decision.type==="d091_plow"||decision.type==="d091_stable"){
   if(decision.type==="d091_plow"){
   $("notice").textContent=`鋤手：食料${decision.cost}で畑1つを耕せます。`;
@@ -957,6 +958,52 @@ if(decision){
     $("actions").append(b);
    }
   }
+ }else if(mixed||decision.type==="b096_minor_improvement"||decision.type==="e028_free_occupation"){
+  const renderB096=mixed||decision.type==="b096_minor_improvement";
+  const renderE028=mixed||decision.type==="e028_free_occupation";
+  if(renderB096){
+   const offer=mixed?decision.b096:decision;
+  $("notice").textContent="木材を受け取り、小進歩を1枚出せます。費用は通常どおりです。";
+  for(const id of [...offer.cards,null]){
+   const choices=id===null?[null]:(offer.payments?.[id]||[null]);
+   for(const option of choices){
+    const b=document.createElement("button");b.type="button";
+    b.textContent=id===null?(mixed?"B096を辞退する":"辞退する"):cardLabel(id)+(option===null?"":"："+explicitMinorPayments[id][option]);
+    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,b096_card:id,
+     ...(option===null?{}:{b096_payment:option})});
+    $("actions").append(b);
+   }
+  }
+
+  }
+  if(renderE028){
+   const offer=mixed?decision.e028:decision;
+  $("notice").textContent="職業を無料で1枚出せます。";
+  for(const id of [...offer.cards,null]){
+   const b=document.createElement("button");b.type="button";b.textContent=id===null?(mixed?"E028を辞退する":"辞退する"):cardLabel(id);
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,e028_card:id});
+   $("actions").append(b);
+  }
+  if(offer.site_manager?.length){
+   const b=document.createElement("button");b.type="button";b.textContent=cardLabel("D095")+"：建てる進歩を選ぶ";
+   b.onclick=()=>openSiteManager();$("actions").append(b);
+  }
+  for(const [id,option,material] of offer.supply_choices||[]){
+   const b=document.createElement("button");b.type="button";
+   b.textContent=cardLabel(id)+"："+(material==="clay"?"レンガ":material==="reed"?"葦":material);
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,e028_card:id,e028_supply_choice:option});
+   $("actions").append(b);
+  }
+  for(const option of offer.round_choices||[]){
+   const b=document.createElement("button");b.type="button";
+   const label=option.rounds.length?option.rounds.map(x=>"R"+x).join("・"):"予約しない";
+   b.textContent=cardLabel(option.card_id)+"："+label;
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,e028_card:option.card_id,e028_rounds:option.rounds});
+   $("actions").append(b);
+  }
+
+  }
+  if(mixed)$("notice").textContent="処理する予約を選んでください。";
  }else if(decision.type==="b094_followup"){
   $("notice").textContent="家畜警護：残っている人物を今すぐもう1人配置しますか？";
   for(const extra of [true,false]){
@@ -1289,15 +1336,17 @@ function openFurrows(){
  select("種まき","furrowsPlant",[["","畑と作物を選ぶ"],...choices,["decline","辞退してカードを渡す"]],"").focus();
 }
 function openSiteManager(){
- const decision=state?.decision;
- if(decision?.type!=="site_manager_purchase"||decision.player!==0)return;
+ const decision=state?.decision?.type==="e028_b096_reservations"?state.decision.e028:state?.decision;
+ const reserved=decision?.type==="e028_free_occupation";
+ const offers=reserved?decision.site_manager:decision?.options;
+ if(!offers?.length||(!reserved&&(decision.type!=="site_manager_purchase"||decision.player!==0)))return;
  openEditor("現場監督：大きい進歩を建てる","建てる進歩と支払いを選んでください。窯を建てる場合は続けてパンを焼けます。","site_manager_purchase",null);
  const names=id=>improvements[id]||id;
- const options=decision.options.map(({improvement,cost,exchange},i)=>[String(i),names(improvement)+"（"+(exchange?names(exchange)+"を返す":Object.entries(cost).map(([good,n])=>(goods[good]||good)+n).join("・")||"費用なし")+"）"]);
+ const options=offers.map(({improvement,cost,exchange},i)=>[String(i),names(improvement)+"（"+(exchange?names(exchange)+"を返す":Object.entries(cost).map(([good,n])=>(goods[good]||good)+n).join("・")||"費用なし")+"）"]);
  const choice=select("大きい進歩と支払い","siteManagerChoice",[["","進歩を選ぶ"],...options],"");
  bakeFields();
  const bake=$("baking");
- const toggle=()=>{bake.disabled=!["clay_oven","stone_oven"].includes(decision.options[Number(choice.value||-1)]?.improvement);if(bake.disabled)bake.value="";};
+ const toggle=()=>{bake.disabled=!["clay_oven","stone_oven"].includes(offers[Number(choice.value||-1)]?.improvement);if(bake.disabled)bake.value="";};
  choice.onchange=toggle;toggle();choice.focus();
 }
 function openFireplace(){
@@ -1680,7 +1729,9 @@ function editorPayload(){
     return {decision_id:decision.decision_id,planting};
   }
   if(mode==="site_manager_purchase"){
-    const decision=state?.decision,value=val("siteManagerChoice");
+    const decision=state?.decision?.type==="e028_b096_reservations"?state.decision.e028:state?.decision,value=val("siteManagerChoice");
+    if(decision?.type==="e028_free_occupation"&&value&&decision.site_manager?.[Number(value)])
+      return {decision_id:decision.decision_id,e028_card:"D095",e028_site_manager:Number(value),baking:parseBaking()};
     if(decision?.type!=="site_manager_purchase"||!value||!decision.options[Number(value)])throw Error("建てる進歩と支払いを選んでください。");
     return {decision_id:decision.decision_id,option:Number(value),baking:parseBaking()};
   }
