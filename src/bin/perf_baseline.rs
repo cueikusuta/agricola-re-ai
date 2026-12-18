@@ -672,16 +672,24 @@ fn main() {
         }
     }
 
-    // Late phase only: the archived baselines show the card overhead is fixed
-    // across early/mid/late, so one phase per size is enough to see scaling.
+    // Opening position only.  Advancing a 120/280-card deck with the fixed
+    // detail policy is not guaranteed to produce a legal action for every
+    // appended card, and the archived baselines already show that the card
+    // overhead is fixed across early/mid/late; the opening position is the
+    // position every deck is guaranteed to reach.
     for (name, game) in [
         ("cards_scale_30_2p_off", &cards_scale_30),
         ("cards_scale_120_2p_off", &cards_scale_120),
         ("cards_scale_280_2p_off", &cards_scale_280),
     ] {
-        let (late, late_advance) = advance_to_round(game, 14);
-        let uses = late.card_set.enabled();
-        scenario_entries.push((format!("{name}_late"), late, uses, late_advance));
+        let uses = game.card_set.enabled();
+        let advance_info = json!({
+            "seed": 0x23E0_0000_0000_0BA5u64,
+            "method": "initial",
+            "moves": 0,
+            "state_hash": game.state_hash(),
+        });
+        scenario_entries.push((format!("{name}_early"), game.clone(), uses, advance_info));
     }
 
     let scenarios: Vec<Value> = scenario_entries
