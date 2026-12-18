@@ -1,16 +1,18 @@
 //! C5 / Issue #2119: the card-count scaling scenarios must be constructible.
 //!
-//! `perf_baseline` truncates the full catalog to 30 / 120 / 280 definitions and
-//! measures `observation`, `sample_game`, `clone` and the definition-vector
-//! clone.  This test proves the same construction the harness uses is valid and
-//! that the recorded `card_definitions` value grows with the limit, so a
-//! scaling run cannot silently measure the same deck three times.
+//! `perf_baseline` starts from the verified two-player preset (30 cards) and
+//! appends catalog cards up to 120 / 280, skipping ids that are already present
+//! and cards whose effects project away at two players.  This test performs the
+//! same construction and proves the recorded `card_definitions` value grows with
+//! the limit, so a scaling run cannot silently measure the same deck three
+//! times.
 
-use agricola_re_ai::cards::card_set_full_catalog;
+use agricola_re_ai::cards::{card_set_full_catalog, verified_basic_card_set, CardSet};
 use agricola_re_ai::mcts;
 use agricola_re_ai::model::{Config, Game};
 use rand::SeedableRng;
 use rand_chacha::ChaCha8Rng;
+use std::collections::BTreeSet;
 
 fn config() -> Config {
     Config {
@@ -20,10 +22,28 @@ fn config() -> Config {
     }
 }
 
-fn scaled_game(limit: usize) -> Game {
-    let mut set = card_set_full_catalog();
+fn scaled_set(limit: usize) -> CardSet {
+    let mut set = verified_basic_card_set(2).expect("verified two-player preset");
+    if limit > set.definitions.len() {
+        let mut seen: BTreeSet<String> = set.definitions.iter().map(|card| card.id.clone()).collect();
+        for card in card_set_full_catalog().definitions {
+            if set.definitions.len() >= limit {
+                break;
+            }
+            if !seen.insert(card.id.clone()) {
+                continue;
+            }
+            let single = CardSet {
+                definitions: vec![card.clone()],
+            };
+            if single.projected_for_players(2).is_err() {
+                continue;
+            }
+            set.definitions.push(card);
+        }
+    }
     set.definitions.truncate(limit);
-    Game::with_cards(config(), set).expect("truncated catalog must build a game")
+    set
 }
 
 #[test]
@@ -31,7 +51,8 @@ fn truncated_catalogs_build_and_grow_with_the_limit() {
     let sizes: Vec<usize> = [30usize, 120, 280]
         .into_iter()
         .map(|limit| {
-            let game = scaled_game(limit);
+            let game =
+                Game::with_cards(config(), scaled_set(limit)).expect("scaled deck must build a game");
             let cards = game.card_set.definitions.len();
             assert!(
                 cards > 0 && cards <= limit,
@@ -49,7 +70,7 @@ fn truncated_catalogs_build_and_grow_with_the_limit() {
 #[test]
 fn observation_and_sampling_work_at_every_size() {
     for limit in [30usize, 120, 280] {
-        let game = scaled_game(limit);
+        let game = Game::with_cards(config(), scaled_set(limit)).expect("scaled deck");
         let obs = game
             .observation(game.public.active_player)
             .expect("observation for the active player");

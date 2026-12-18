@@ -43,6 +43,7 @@ use agricola_re_ai::policy::{
 use rand::SeedableRng;
 use rand_chacha::ChaCha8Rng;
 use serde_json::{json, Value};
+use std::collections::BTreeSet;
 use std::hint::black_box;
 use std::time::{Duration, Instant};
 
@@ -555,13 +556,35 @@ fn budgeted_search(name: &str, game: &Game, puct: bool, budget_ms: u64) -> Value
 }
 
 /// C5 / Issue #2119: a deterministic card set of a requested size for the
-/// card-count scaling scenarios.  The full catalog is truncated in registry
-/// order; `Game::with_cards` still projects the set for the player count, so the
-/// measured `card_definitions` value is recorded per scenario rather than
-/// assumed.
+/// card-count scaling scenarios.
+///
+/// The 30-card point is the existing verified two-player preset, so the shape of
+/// the growth curve is measured from a deck the engine already ships.  Larger
+/// sizes append cards from the full catalog in registry order, skipping ids that
+/// are already present and cards whose effects project away at two players
+/// (`projected_for_players` rejects those, so appending them would fail the
+/// whole harness rather than measure anything).
 fn card_set_with_limit(limit: usize) -> CardSet {
-    let mut set = card_set_full_catalog();
-    set.definitions.truncate(limit.min(set.definitions.len()));
+    let mut set = verified_basic_card_set(2).expect("verified two-player preset");
+    if limit > set.definitions.len() {
+        let mut seen: BTreeSet<String> = set.definitions.iter().map(|c| c.id.clone()).collect();
+        for card in card_set_full_catalog().definitions {
+            if set.definitions.len() >= limit {
+                break;
+            }
+            if !seen.insert(card.id.clone()) {
+                continue;
+            }
+            let single = CardSet {
+                definitions: vec![card.clone()],
+            };
+            if single.projected_for_players(2).is_err() {
+                continue;
+            }
+            set.definitions.push(card);
+        }
+    }
+    set.definitions.truncate(limit);
     set
 }
 
