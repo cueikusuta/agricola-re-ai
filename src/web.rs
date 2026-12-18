@@ -534,28 +534,31 @@ type StockProtectorOrder<'a> = (&'a [(String, usize, String)], u64);
 
 // Canonical committed order decisions can be saved and restored without
 // a separate frontend staging record.
-fn d091_offer(game: &Game) -> Option<(u64, usize, u32, Vec<usize>)> {
+fn d091_entry(pending: &crate::pending::PendingDecision, current: u8) -> Option<(usize, u32)> {
     use crate::model::{RoundSpaceAction, RoundSpacePayload};
-    let pending = game.pending().filter(|pending| pending.player == 0)?;
     let PendingKind::RoundSpace { round, entries } = &pending.kind else {
         return None;
     };
-    if *round != game.public.round {
+    if *round != current {
         return None;
     }
-    let (index, food_cost) =
-        entries
-            .iter()
-            .enumerate()
-            .find_map(|(index, entry)| match entry.action {
-                Some(RoundSpaceAction::Plow { food_cost })
-                    if entry.card_id == "D091"
-                        && matches!(entry.payload, RoundSpacePayload::FieldTile) =>
-                {
-                    Some((index, food_cost))
-                }
-                _ => None,
-            })?;
+    entries
+        .iter()
+        .enumerate()
+        .find_map(|(index, entry)| match entry.action {
+            Some(RoundSpaceAction::Plow { food_cost })
+                if entry.card_id == "D091"
+                    && matches!(entry.payload, RoundSpacePayload::FieldTile) =>
+            {
+                Some((index, food_cost))
+            }
+            _ => None,
+        })
+}
+
+fn d091_offer(game: &Game) -> Option<(u64, usize, u32, Vec<usize>)> {
+    let pending = game.pending().filter(|pending| pending.player == 0)?;
+    let (index, food_cost) = d091_entry(pending, game.public.round)?;
     let player = &game.public.players[0];
     let cells = if player.supply.food < food_cost {
         Vec::new()
@@ -1044,6 +1047,18 @@ impl Session {
         let space: &dyn SpacePolicy = if self.mcts { &mcts } else { &evaluation };
         for _ in 0..320 {
             if let Some(pending) = self.game.pending() {
+                if let Some((entry, _)) =
+                    d091_entry(pending, self.game.public.round).filter(|_| pending.player != 0)
+                {
+                    // The CPU declines only its optional plow. Other
+                    // reservations in that window remain independent.
+                    self.game
+                        .resolve_pending_and_resume(PendingResolution::RoundSpace {
+                            entry,
+                            detail: None,
+                        })?;
+                    continue;
+                }
                 if pending.player != 0 && crate::round_boundary::acquirer_offer(pending).is_some() {
                     let choice = pending
                         .headless_default_resolution()

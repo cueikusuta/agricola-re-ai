@@ -6,6 +6,10 @@ use agricola_re_ai::model::{Config, Game, RoundSpaceAction, RoundSpacePayload, S
 use agricola_re_ai::pending::{PendingKind, Transition};
 
 fn d091_r5(players: usize, seed: u64) -> Game {
+    d091_r5_for_owner(players, seed, 0, false)
+}
+
+fn d091_r5_for_owner(players: usize, seed: u64, owner: usize, no_food: bool) -> Game {
     let mut set = card_set_for_game(players, true);
     assert!(set.definition("D091").is_none());
     set.definitions.push(CardDefinition {
@@ -23,7 +27,7 @@ fn d091_r5(players: usize, seed: u64) -> Game {
         }],
     });
     let mut hands = vec![Vec::new(); players];
-    hands[0].push("D091".into());
+    hands[owner].push("D091".into());
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
         let mut cards = set
             .definitions
@@ -33,7 +37,7 @@ fn d091_r5(players: usize, seed: u64) -> Game {
             hand.extend(
                 cards
                     .by_ref()
-                    .take(7 - usize::from(seat == 0 && kind == CardKind::Occupation))
+                    .take(7 - usize::from(seat == owner && kind == CardKind::Occupation))
                     .map(|card| card.id.clone()),
             );
         }
@@ -46,7 +50,7 @@ fn d091_r5(players: usize, seed: u64) -> Game {
         },
         set,
         hands,
-        0,
+        owner,
     )
     .unwrap();
     game.apply(Action {
@@ -57,7 +61,7 @@ fn d091_r5(players: usize, seed: u64) -> Game {
     })
     .unwrap();
     assert_eq!(
-        game.public.players[0]
+        game.public.players[owner]
             .round_space_deliveries
             .keys()
             .copied()
@@ -79,7 +83,15 @@ fn d091_r5(players: usize, seed: u64) -> Game {
             Space::MeetingPlace,
         ]
         .into_iter()
-        .find(|space| legal.contains(space))
+        .find(|space| {
+            legal.contains(space)
+                && (!no_food
+                    || game.public.active_player != owner
+                    || !matches!(
+                        space,
+                        Space::DayLaborer | Space::Fishing | Space::TravelingPlayers
+                    ))
+        })
         .expect("filler");
         game.apply(Action {
             space,
@@ -101,7 +113,15 @@ fn d091_r5(players: usize, seed: u64) -> Game {
         Space::MeetingPlace,
     ]
     .into_iter()
-    .find(|space| legal.contains(space))
+    .find(|space| {
+        legal.contains(space)
+            && (!no_food
+                || game.public.active_player != owner
+                || !matches!(
+                    space,
+                    Space::DayLaborer | Space::Fishing | Space::TravelingPlayers
+                ))
+    })
     .expect("last R4 fixer");
     let t = game
         .apply_with_decisions(Action {
@@ -112,14 +132,14 @@ fn d091_r5(players: usize, seed: u64) -> Game {
     let Transition::Paused(p) = t else {
         panic!("R5 reservation should pause")
     };
-    assert_eq!(p.player, 0);
+    assert_eq!(p.player, owner);
     let PendingKind::RoundSpace { round, entries } = &p.kind else {
         panic!("round-space offer");
     };
     assert_eq!(*round, 5);
     assert_eq!(entries[0].card_id, "D091");
     assert_eq!(entries.len(), 1);
-    assert!(game.public.players[0].supply.food >= 1);
+    assert_eq!(game.public.players[owner].supply.food == 0, no_food);
     game
 }
 
@@ -471,6 +491,177 @@ fn owner_answers_plow_and_stable_in_either_order_and_reopens_between() {
                 assert!(owner.round_space_deliveries.contains_key(&8));
                 assert!(owner.round_space_deliveries.contains_key(&11));
             }
+        }
+    }
+}
+
+fn d091_first_play_r8(players: usize, seed: u64) -> Game {
+    let mut set = card_set_for_game(players, true);
+    assert!(set.definition("D091").is_none());
+    set.definitions.push(CardDefinition {
+        id: "D091".into(),
+        kind: CardKind::Occupation,
+        cost: vec![],
+        points: 0,
+        use_limit: None,
+        post_play: PostPlayDestination::PlayedArea,
+        effects: vec![CardEffect::OnPlayPlaceOnRoundSpaces {
+            targets: RoundSpaceTargets::Offsets(vec![4, 7, 10]),
+            payloads: vec![RoundSpacePayload::FieldTile],
+            action: Some(RoundSpaceAction::Plow { food_cost: 1 }),
+            from_supply: false,
+        }],
+    });
+    let mut hands = vec![Vec::new(); players];
+    hands[0].push("D091".into());
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut cards = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && card.id != "D091");
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            hand.extend(
+                cards
+                    .by_ref()
+                    .take(7 - usize::from(seat == 0 && kind == CardKind::Occupation))
+                    .map(|card| card.id.clone()),
+            );
+        }
+    }
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        Config {
+            players,
+            seed,
+            ..Config::default()
+        },
+        set,
+        hands,
+        0,
+    )
+    .unwrap();
+    for _ in 0..100 {
+        if game.public.round == 8 && game.public.active_player == 0 {
+            break;
+        }
+        let legal = game.legal_spaces();
+        let space = [
+            Space::DayLaborer,
+            Space::Fishing,
+            Space::Forest,
+            Space::ClayPit,
+            Space::ReedBank,
+            Space::GrainSeeds,
+            Space::Copse,
+            Space::Grove,
+            Space::TravelingPlayers,
+        ]
+        .into_iter()
+        .find(|x| legal.contains(x))
+        .unwrap();
+        game.apply(Action {
+            space,
+            detail: Detail::None,
+        })
+        .unwrap();
+    }
+    assert_eq!((game.public.round, game.public.active_player), (8, 0));
+    game.apply(Action {
+        space: Space::Lessons,
+        detail: Detail::PlayOccupation {
+            card_id: "D091".into(),
+        },
+    })
+    .unwrap();
+    assert_eq!(
+        game.public.players[0]
+            .round_space_deliveries
+            .keys()
+            .copied()
+            .collect::<Vec<_>>(),
+        [12]
+    );
+    advance(&mut game, 12);
+    game
+}
+
+#[test]
+fn empty_plow_candidates_do_not_spend_food_and_cpu_hides_its_choice() {
+    use agricola_re_ai::web::Session;
+    use serde_json::json;
+    for players in [2, 3, 4] {
+        for owner in [0, 1] {
+            let game = d091_r5_for_owner(players, 23, owner, owner == 0);
+            let mut session = Session::new(game.config.clone()).unwrap();
+            let mut wrapper = session.export_save().unwrap();
+            wrapper["game"] = serde_json::from_str(&game.save_json().unwrap()).unwrap();
+            session.import_save(&wrapper).unwrap();
+            let offer = session.view()["decision"].clone();
+            if owner == 0 {
+                assert_eq!(offer["type"], "d091_plow");
+                assert_eq!(offer["cells"], json!([]));
+                let before = session.export_save().unwrap();
+                assert!(session
+                    .resolve_decision(&json!({"decision_id":offer["decision_id"],"d091_cell":2}))
+                    .is_err());
+                assert_eq!(session.export_save().unwrap(), before);
+                session
+                    .resolve_decision(&json!({"decision_id":offer["decision_id"],"d091_cell":null}))
+                    .unwrap();
+            } else {
+                assert_ne!(offer["type"], "d091_plow");
+                session.advance_cpu().unwrap();
+            }
+            let saved = session.export_save().unwrap();
+            let result = Game::load_json(&saved["game"].to_string()).unwrap();
+            if owner == 0 {
+                assert_eq!(result.public.players[owner].fields(), 0);
+                assert_eq!(result.public.players[owner].supply.food, 0);
+            } else {
+                assert!(result.log.events.iter().any(|event| {
+                    event.player == Some(owner)
+                        && event.payload["PendingResolution"]["round_space"]["delivery"]["card_id"]
+                            == "D091"
+                }));
+            }
+            assert!(!result.public.players[owner]
+                .round_space_deliveries
+                .contains_key(&5));
+            assert!(result.public.players[owner]
+                .round_space_deliveries
+                .contains_key(&8));
+            assert!(result.public.players[owner]
+                .round_space_deliveries
+                .contains_key(&11));
+        }
+    }
+}
+
+#[test]
+fn playing_d091_late_only_offers_r12_on_web() {
+    use agricola_re_ai::web::Session;
+    use serde_json::json;
+    for players in [2, 3, 4] {
+        let game = d091_first_play_r8(players, 23);
+        let mut session = Session::new(game.config.clone()).unwrap();
+        let mut wrapper = session.export_save().unwrap();
+        wrapper["game"] = serde_json::from_str(&game.save_json().unwrap()).unwrap();
+        session.import_save(&wrapper).unwrap();
+        let offer = session.view()["decision"].clone();
+        assert_eq!(offer["type"], "d091_plow");
+        for cell in [None, Some(2)] {
+            let mut retry = Session::new(game.config.clone()).unwrap();
+            retry.import_save(&wrapper).unwrap();
+            retry
+                .resolve_decision(&json!({"decision_id":offer["decision_id"],"d091_cell":cell}))
+                .unwrap();
+            let saved = retry.export_save().unwrap();
+            let result = Game::load_json(&saved["game"].to_string()).unwrap();
+            assert_eq!(result.public.round, 12);
+            assert_eq!(
+                result.public.players[0].fields(),
+                usize::from(cell.is_some())
+            );
+            assert!(result.public.players[0].round_space_deliveries.is_empty());
         }
     }
 }
