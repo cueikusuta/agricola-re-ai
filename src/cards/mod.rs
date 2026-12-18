@@ -681,6 +681,28 @@ pub enum CardEffect {
         /// The good granted (food on the printed card).
         good: Good,
     },
+    /// A137 川辺の羊飼い (Riverside Shepherd): after the owner uses Sheep
+    /// Market or Reed Bank, the owner MAY take 1 item from the OTHER space —
+    /// 1 reed from Reed Bank when the Sheep Market was used, 1 sheep from the
+    /// Sheep Market when the Reed Bank was used
+    /// (data/bga-card-specs/A137.json, agricola.cloudfree.jp ?p=3288).
+    ///
+    /// `optional: true` / `decision_owner: owner` on the printed specification,
+    /// so the take is the owner's choice: whenever the other space holds at
+    /// least one item the after-worker scan pauses on a `PendingKind::Custom`
+    /// decision (context type
+    /// `after_worker_optional_take_other_accumulation`) and a decline changes
+    /// nothing. Taking consumes 1 from that space's public accumulation — the
+    /// goods map for the Reed Bank, the animal-market ledger for the Sheep
+    /// Market — and grants it to the owner (reed into supply, sheep placed on
+    /// the farm through the standard accommodation rules) on
+    /// `apply_pending_resolution`, never twice across replay/resume.
+    AfterWorkerOptionalTakeOtherAccumulation {
+        /// The paired animal-market space (Sheep Market: 1 sheep to the farm).
+        sheep_market: Space,
+        /// The paired goods-accumulation space (Reed Bank: 1 reed to supply).
+        reed_bank: Space,
+    },
     /// C142 てき屋 (Market Crier): each time the OWNER uses `space`
     /// (GrainSeeds), the owner may take `owner_goods` as an all-or-nothing
     /// bundle; if taken, every OTHER player gains `others_amount` of
@@ -2051,6 +2073,35 @@ pub enum CardEffect {
     AfterSowExtraCropOnPastureAdjacent {
         amount: u32,
     },
+    /// A079 園芸用くわ (Garden Hoe): after each unconditional Sow action in
+    /// which at least one field was planted with a vegetable, gain `gains`
+    /// (printed: 1 clay + 1 stone; `predicate: vegetables_planted min=1`).
+    /// Fired once per Sow action from the after-sow dispatcher
+    /// (`EventKind::AfterSow`), gated on the rich `SowPayload`
+    /// (`is_unconditional && sown_vegetable_fields >= 1`). A restricted
+    /// (card-granted, field-limited) sow payload never qualifies. Appended
+    /// at the enum tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical.
+    AfterSowGainIfVegetableSown {
+        gains: Vec<(Good, u32)>,
+    },
+    /// C073 海藻肥料 (Seaweed Fertilizer): after each unconditional Sow
+    /// action, gain `primary_amount` of `primary_good` (printed: 1 grain);
+    /// from round `alternate_from_round` onward the printed text allows
+    /// taking `alternate_amount` of `alternate_good` instead (printed:
+    /// 1 vegetable from round 11). The after-sow dispatcher cannot pause
+    /// for a choice, so the engine resolves the round switch
+    /// deterministically: primary before `alternate_from_round`, the
+    /// alternate from that round on. Fired from
+    /// `EventKind::AfterSow` like `AfterSowGainPerStable`. Appended at the
+    /// enum tail for serde/hash stability (see above).
+    AfterSowGainWithRoundAlternative {
+        primary_good: Good,
+        primary_amount: u32,
+        alternate_good: Good,
+        alternate_amount: u32,
+        alternate_from_round: u8,
+    },
     /// Additional printed play cost, applied only in the specified rounds.
     AdditionalPlayCostInRounds {
         rounds: RoundFilter,
@@ -2216,6 +2267,24 @@ pub enum CardEffect {
     BeforeWorkerGainIfAccumulatedWood {
         minimum: u32,
         food: u32,
+    },
+    /// A164 柴刈り (Wood Worker): after the owner uses `space` (printed: one
+    /// of the wood accumulation spaces Forest / Copse / Grove), they MAY pay
+    /// `give_amount` of `give` (1 wood) to gain `animal_amount` `animal`
+    /// (1 sheep). The paid wood stays on the used accumulation space (spec
+    /// `return_to: accumulation_space`), so the next worker to use that space
+    /// takes it. The printed trigger is the owner's own use of the space (spec
+    /// predicate `worker_space_used`), the same reading B017 森林鋤 implements
+    /// for the same three spaces; a used space cannot be re-entered in the
+    /// same round, so every reachable trigger always takes its pile's wood.
+    /// Appended at the enum tail so existing serde variants, saved-game bytes
+    /// and `CardSet::content_hash` stay byte-identical.
+    AfterWorkerSpendAnimalExchange {
+        space: Space,
+        give: Good,
+        give_amount: u32,
+        animal: Animal,
+        animal_amount: u32,
     },
     /// Each listed good is charged once per family member, including newborns.
     PlayCostPerFamilyMember {
@@ -2766,6 +2835,9 @@ impl CardEffect {
             }
             CardEffect::AfterWorkerGainAnimal { .. } => "after_worker_gain_animal",
             CardEffect::AfterWorkerSpendPlowField { .. } => "after_worker_spend_plow_field",
+            CardEffect::AfterWorkerSpendAnimalExchange { .. } => {
+                "after_worker_spend_animal_exchange"
+            }
             CardEffect::AfterWorkerScheduleFood { .. } => "after_worker_schedule_food",
             CardEffect::AfterWorkerOptionalBuySpecificAnimal { .. } => {
                 "after_worker_optional_buy_specific_animal"
@@ -2859,6 +2931,9 @@ impl CardEffect {
             CardEffect::AfterWorkerGainOtherAccumulationFood { .. } => {
                 "after_worker_gain_other_accumulation_food"
             }
+            CardEffect::AfterWorkerOptionalTakeOtherAccumulation { .. } => {
+                "after_worker_optional_take_other_accumulation"
+            }
             CardEffect::AfterWorkerOptionalBundleGain { .. } => "after_worker_optional_bundle_gain",
             CardEffect::OnPlayPlowField { .. } => "on_play_plow_field",
             CardEffect::OnPlayBuildStable { .. } => "on_play_build_stable",
@@ -2913,6 +2988,10 @@ impl CardEffect {
             CardEffect::AfterSowGainIfSownAtLeast { .. } => "after_sow_gain_if_sown_at_least",
             CardEffect::AfterSowExtraCropOnPastureAdjacent { .. } => {
                 "after_sow_extra_crop_on_pasture_adjacent"
+            }
+            CardEffect::AfterSowGainIfVegetableSown { .. } => "after_sow_gain_if_vegetable_sown",
+            CardEffect::AfterSowGainWithRoundAlternative { .. } => {
+                "after_sow_gain_with_round_alternative"
             }
             CardEffect::AfterWorkerOrdinalAccumulationGain { .. } => {
                 "after_worker_ordinal_accumulation_gain"
@@ -3978,6 +4057,15 @@ pub enum ScoreBonusRule {
     SoleFivePeople,
     /// D029: one point per species with exactly one single-animal unfenced stable.
     UniqueSingleAnimalStables,
+    /// C033 緑化計画 (Greening Plan): at end-game scoring, 2/4/5/6+ empty
+    /// plowed fields (`Tile::Field` with no crop planted) score 1/2/3/5
+    /// bonus points. The count reuses the canonical empty-field definition
+    /// `bonus_scoring_ops::empty_field_indices` (the same one C099 庭園デザイナー
+    /// reads) and the tiered values come from
+    /// `end_scoring_c031_c033_ops::greening_plan_bonus_points`. Appended at
+    /// the enum tail so existing serde variants and saved-game bytes are
+    /// unchanged.
+    EmptyFieldsTiered,
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;
@@ -4157,6 +4245,10 @@ impl CardSet {
                         | CardEffect::OnPlayGainAnimal { amount, .. }
                         | CardEffect::AfterWorkerGainAnimal { amount, .. }
                         | CardEffect::AfterWorkerSpendPlowField { amount, .. }
+                        | CardEffect::AfterWorkerSpendAnimalExchange {
+                            give_amount: amount,
+                            ..
+                        }
                         | CardEffect::AfterWorkerGainPerAnimal { per: amount, .. }
                         | CardEffect::AfterWorkerPayToScheduleFood {
                             pay_amount: amount, ..
@@ -4326,6 +4418,16 @@ impl CardSet {
                         // supply goods, but reports the same fixed amount).
                         CardEffect::AfterSowGainIfSownAtLeast { amount, .. }
                         | CardEffect::AfterSowExtraCropOnPastureAdjacent { amount } => *amount,
+                        // A079: the bundle total bounds the sanity check;
+                        // C073: the larger of the two round-switch amounts.
+                        CardEffect::AfterSowGainIfVegetableSown { gains } => {
+                            gains.iter().map(|(_, amount)| *amount).sum()
+                        }
+                        CardEffect::AfterSowGainWithRoundAlternative {
+                            primary_amount,
+                            alternate_amount,
+                            ..
+                        } => (*primary_amount).max(*alternate_amount),
                         // B016 builds a stable instead of granting goods; the
                         // resource-amount sanity check has nothing to measure,
                         // so it reports the neutral unit like the other
@@ -4414,8 +4516,11 @@ impl CardSet {
                         } => (*gain_amount).max(*pay_amount),
                         // A140: the amount is read from the public
                         // accumulations at resolution time, not fixed here.
+                        // A137: one item moves from the paired space, so the
+                        // per-effect ceiling is the single unit.
                         // Chapter 1 round-start cards: no direct resource amount to validate
                         CardEffect::AfterWorkerGainOtherAccumulationFood { .. }
+                        | CardEffect::AfterWorkerOptionalTakeOtherAccumulation { .. }
                         | CardEffect::StartRoundPlowFieldIfHouse { .. }
                         | CardEffect::StartRoundCopyUnusedRoundSpace { .. }
                         | CardEffect::StartRoundPlayOccupationIfLessonsUnderused { .. }
@@ -4510,7 +4615,9 @@ impl CardSet {
                         CardEffect::HarvestFeedingOptionalExchange { options, .. } => options
                             .iter()
                             .map(|option| {
-                                option.receive_food + if option.receive_animal { 1 } else { 0 }
+                                option.receive_food
+                                    + option.receive_points.max(0) as u32
+                                    + if option.receive_animal { 1 } else { 0 }
                             })
                             .max()
                             .unwrap_or(1),
@@ -7261,6 +7368,17 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                     } else {
                         0
                     }
+                }
+                ScoreBonusRule::EmptyFieldsTiered => {
+                    // C033 緑化計画 (Greening Plan): 2/4/5/6+ empty plowed
+                    // fields score 1/2/3/5 bonus points. An empty field is a
+                    // plowed farm cell with no crop planted — exactly the
+                    // state the engine leaves after plowing and after each
+                    // harvest — read through the shared
+                    // `bonus_scoring_ops::empty_field_indices` helper.
+                    crate::end_scoring_c031_c033_ops::greening_plan_bonus_points(
+                        crate::bonus_scoring_ops::empty_field_indices(player).len() as u32,
+                    ) as i32
                 }
             },
             _ => 0,
