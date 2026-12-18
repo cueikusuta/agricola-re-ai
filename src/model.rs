@@ -6382,10 +6382,13 @@ impl Game {
             }
             (PendingKind::HarvestFeedingPlans, PendingResolution::HarvestFeedingPlans { .. })
             | (PendingKind::HarvestBreedingPlans, PendingResolution::HarvestBreedingPlans { .. })
-                if matches!(
-                    pending.continuation,
-                    crate::pending::Continuation::HarvestReplan(_)
-                ) =>
+            | (
+                PendingKind::HarvestBreedingPlans,
+                PendingResolution::HarvestBreedingPlansWithBasketCarrier { .. },
+            ) if matches!(
+                pending.continuation,
+                crate::pending::Continuation::HarvestReplan(_)
+            ) =>
             {
                 Ok(())
             }

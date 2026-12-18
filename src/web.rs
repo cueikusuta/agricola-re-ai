@@ -230,6 +230,28 @@ impl CubeCutterHarvest {
         }
     }
 
+    fn c105_checkpoint(&self) -> Option<&'static str> {
+        let pending = self.staged.pending()?;
+        if pending.player != 0 {
+            return None;
+        }
+        match &pending.kind {
+            PendingKind::HarvestFeedingPlans => Some("before_feeding_payment"),
+            PendingKind::HarvestBreedingPlans => {
+                let crate::pending::Continuation::HarvestReplan(state) = &pending.continuation
+                else {
+                    return None;
+                };
+                state
+                    .feeding
+                    .first()
+                    .filter(|plan| plan.c105_basket_purchase.is_none())
+                    .map(|_| "after_breeding")
+            }
+            _ => None,
+        }
+    }
+
     fn check_id(&self, input: &Value) -> Result<(), String> {
         if self.id.is_none() || input.get("decision_id").and_then(Value::as_u64) != self.id {
             return Err(
@@ -1228,6 +1250,7 @@ impl Session {
             Value::Null
         };
         let c105_checkpoint = match &self.pending {
+            Some(PendingHarvest::CubeCutter(stage)) => stage.c105_checkpoint(),
             Some(PendingHarvest::Feeding(_)) => Some("before_feeding_payment"),
             Some(PendingHarvest::Breeding(_, feeding))
                 if feeding
@@ -1943,9 +1966,26 @@ impl Session {
         Ok(json!({ "legal": legal }))
     }
 
+    /// The player can check the selected purchase against the exact staged
+    /// harvest without committing anything or revealing new game state.
+    pub fn preview_c105_harvest(&self, input: &Value) -> Result<Value, String> {
+        let early = input["feeding"]["c105_basket_purchase"] == "before_feeding_payment";
+        let late = input["c105_after_breeding"] == true;
+        if early == late {
+            return Err("見積もるかご運びの購入を1つ選んでください。".into());
+        }
+        let mut probe = self.clone();
+        probe.harvest_with_cpu(input, false)?;
+        Ok(json!({"affordable":true,"food_cost":2}))
+    }
+
     /// A human approves food/workshop choices first, then sees the exact
     /// post-feeding state before choosing animal births. CPU uses its default.
     pub fn harvest(&mut self, input: &Value) -> Result<(), String> {
+        self.harvest_with_cpu(input, true)
+    }
+
+    fn harvest_with_cpu(&mut self, input: &Value, advance_cpu: bool) -> Result<(), String> {
         let mut next = self.clone();
         let pending = next.pending.take().ok_or("harvest is not pending")?;
         let late_basket = match input.get("c105_after_breeding") {
@@ -1954,7 +1994,9 @@ impl Session {
                 .ok_or("C105 requires an explicit boolean choice")?,
             None => false,
         };
-        if late_basket && !matches!(&pending, PendingHarvest::Breeding(..)) {
+        let may_choose_late = matches!(&pending, PendingHarvest::Breeding(..))
+            || matches!(&pending, PendingHarvest::CubeCutter(stage) if stage.c105_checkpoint() == Some("after_breeding"));
+        if late_basket && !may_choose_late {
             return Err("C105の繁殖後購入は、繁殖の指定と一緒に選んでください。".into());
         }
         let cube_cutter = input.get("cube_cutter");
@@ -1978,8 +2020,10 @@ impl Session {
                             input.get("feeding").cloned().ok_or("feeding is required")?,
                         )
                         .map_err(|e| e.to_string())?;
-                        if plan.c105_basket_purchase.is_some() {
-                            return Err("サイコロ彫りと併用するかご運びは未対応です。".into());
+                        if plan.c105_basket_purchase
+                            == Some(crate::harvest::BasketCarrierPurchase::AfterBreeding)
+                        {
+                            return Err("かご運びの繁殖後購入は繁殖画面で選んでください。".into());
                         }
                         let mut plans = vec![FeedingPlan::default(); next.game.config.players];
                         plans[0] = plan;
@@ -2012,12 +2056,17 @@ impl Session {
                             .map(BreedingPlan::simple)
                             .collect();
                         plans[0] = choice;
-                        stage.staged.resolve_pending_and_resume(
-                            PendingResolution::HarvestBreedingPlans { plans },
-                        )?;
+                        let resolution = if late_basket {
+                            PendingResolution::HarvestBreedingPlansWithBasketCarrier { plans }
+                        } else {
+                            PendingResolution::HarvestBreedingPlans { plans }
+                        };
+                        stage.staged.resolve_pending_and_resume(resolution)?;
                         next.game = *stage.staged;
-                        finish_cpu_final_bonus(&mut next.game)?;
-                        next.advance_cpu()?;
+                        if advance_cpu {
+                            finish_cpu_final_bonus(&mut next.game)?;
+                            next.advance_cpu()?;
+                        }
                     }
                     _ => return Err("先にサイコロ彫りの支払いか辞退を指定してください。".into()),
                 }
@@ -2154,19 +2203,21 @@ impl Session {
                         }
                     }
                 };
-                finish_cpu_final_bonus(&mut next.game)?;
                 next.pending = None;
-                match transition {
-                    Transition::Completed => next.advance_cpu()?,
-                    Transition::Paused(_)
-                        if next.game.pending().is_some_and(|p| {
-                            crate::round_boundary::acquirer_offer(p).is_some()
-                        }) =>
-                    {
-                        next.advance_cpu()?
+                if advance_cpu {
+                    finish_cpu_final_bonus(&mut next.game)?;
+                    match transition {
+                        Transition::Completed => next.advance_cpu()?,
+                        Transition::Paused(_)
+                            if next.game.pending().is_some_and(|p| {
+                                crate::round_boundary::acquirer_offer(p).is_some()
+                            }) =>
+                        {
+                            next.advance_cpu()?
+                        }
+                        Transition::Paused(_) if !next.game.has_pending() => next.advance_cpu()?,
+                        Transition::Paused(_) => {}
                     }
-                    Transition::Paused(_) if !next.game.has_pending() => next.advance_cpu()?,
-                    Transition::Paused(_) => {}
                 }
             }
         }
@@ -2754,6 +2805,11 @@ fn handle(
     }
     let result: Result<Value, String> = (|| match (method, path) {
         ("GET", "/api/state") => Ok(web_view(session, store)),
+        ("POST", "/api/c105/preview") => {
+            let input =
+                serde_json::from_slice(&bytes).map_err(|_| "invalid C105 preview request")?;
+            session.preview_c105_harvest(&input)
+        }
         ("POST", "/api/preview") => {
             let input = serde_json::from_slice(&bytes).map_err(|_| "invalid preview request")?;
             session.preview_action(&input)

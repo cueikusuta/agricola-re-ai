@@ -604,6 +604,10 @@ pub enum PendingResolution {
     FinalHarvestBonus {
         count: u32,
     },
+    /// Confirm the birth destinations and the owner's once-per-harvest C105 purchase.
+    HarvestBreedingPlansWithBasketCarrier {
+        plans: Vec<crate::breeding::BreedingPlan>,
+    },
 }
 
 /// Optional single-field offers this Web editor can present. The formal engine
@@ -1120,9 +1124,11 @@ impl PendingDecision {
                 Ok(())
             }
             (PendingKind::HarvestFeedingPlans, PendingResolution::HarvestFeedingPlans { .. })
-            | (PendingKind::HarvestBreedingPlans, PendingResolution::HarvestBreedingPlans { .. }) => {
-                Ok(())
-            }
+            | (PendingKind::HarvestBreedingPlans, PendingResolution::HarvestBreedingPlans { .. })
+            | (
+                PendingKind::HarvestBreedingPlans,
+                PendingResolution::HarvestBreedingPlansWithBasketCarrier { .. },
+            ) => Ok(()),
             (
                 PendingKind::HarvestDecisionWindow(payload),
                 PendingResolution::HarvestDecisionWindow {

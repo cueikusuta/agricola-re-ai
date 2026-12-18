@@ -1567,6 +1567,25 @@ if(kind==="ConvertCrop"||kind==="DiscardGood")return {[kind]:{good:val("good"),q
 const location=val("sourceType"),source=location==="Pet"?"Pet":{[location]:num("sourceIndex")};
 return {[kind]:{animal:val("animal"),source,quantity:num("quantity")}};
 }
+function c105QuoteButton(){
+const button=document.createElement("button");button.type="button";button.textContent="かご運びの支払いを事前確認";
+const status=document.createElement("span");status.setAttribute("role","status");
+button.onclick=async()=>{
+ let snapshot;
+ try{snapshot=JSON.stringify(harvestPayload());}catch(e){status.textContent=e.message;return;}
+ if(!$("c105Early")?.checked&&!$("c105Late")?.checked){status.textContent="先に購入を選んでください。";return;}
+ button.disabled=true;
+ try{
+  const response=await fetch("/api/c105/preview",{method:"POST",headers:{"Content-Type":"application/json"},body:snapshot});
+  const result=await response.json();
+  if(!button.isConnected||!$("editor").open||snapshot!==JSON.stringify(harvestPayload()))return;
+  status.textContent=response.ok&&result.affordable?"現在の指定なら食料2で購入できます（未確定）。":(result.error||"購入を確認できません。");
+ }catch(e){if(button.isConnected)status.textContent=e.message;}finally{button.disabled=false;}
+};
+const fields=$("fields");
+fields.addEventListener("change",()=>{status.textContent="";});
+fields.append(button,status);
+}
 function feedingFields(){
 if(state.c105_checkpoint==="before_feeding_payment")add("かご運び：食料2で木・葦・小麦を1ずつ購入","c105Early","checkbox",false);
 const fh=state.feeding_hints;if(fh){const p=document.createElement("p");p.className="minor";p.textContent="必要食料: "+fh.owed_food+" / 所持食料: "+fh.stored_food+" / 変換: "+(fh.options.filter(o=>o.available>0&&o.food_each>0).map(o=>feeds[o.source]+"×"+o.available+"→食料"+o.food_each).join("、")||"なし");$("fields").append(p);}
@@ -1584,7 +1603,7 @@ for(const species of eligible){const destinations=[["Discard","返す"],["Pet","
 $("fields").dataset.eligible=eligible.join(",");add("繁殖前の家畜配置換えも指定する","arrange","checkbox",false);arrangeFields();
 }
 function countAnimal(p,species){return p.pastures.filter(x=>x.animal===species).reduce((a,x)=>a+x.quantity,0)+p.farm.filter(x=>x.stable_animal===species).length+(p.pet===species?1:0);}
-function openHarvest(){const phase=state.harvest.phase;openEditor(phase==="feeding"?"収穫：給餌・加工":"収穫：繁殖","今回の収穫に使う指定はログにも残り、再演時に同じ結果になります。",phase,null);if(phase==="feeding")feedingFields();else breedingFields();}
+function openHarvest(){const phase=state.harvest.phase;openEditor(phase==="feeding"?"収穫：給餌・加工":"収穫：繁殖","今回の収穫に使う指定はログにも残り、再演時に同じ結果になります。",phase,null);if(phase==="feeding")feedingFields();else breedingFields();if(state.c105_checkpoint)c105QuoteButton();}
 function harvestPayload(){
 const id=state.harvest?.decision_id;
 const stage=typeof id==="number"?{decision_id:id,cube_cutter:true}:{};
