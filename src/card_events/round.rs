@@ -353,15 +353,19 @@ pub(super) fn handle_start_round_buy_good_for_family_food(
     options: &[Good],
 ) -> Result<EffectResult, String> {
     let cost = u32::from(ctx.player.family);
+    let Some(good) = options.first().copied() else {
+        return Ok(EffectResult::Resolved);
+    };
     if ctx.player.supply.food < cost {
         return Ok(EffectResult::Resolved);
     }
-    let mut paid = ctx.player.supply.clone();
-    paid.pay(Good::Food, cost)?;
-    ctx.player.supply = paid;
-    if let Some(good) = options.first().copied() {
-        gain_good(ctx, good, 1)?;
-    }
+    let mut purchased = ctx.player.supply.clone();
+    purchased.pay(Good::Food, cost)?;
+    let Some(new_amount) = purchased.get(good).checked_add(1) else {
+        return Ok(EffectResult::Resolved);
+    };
+    purchased.set(good, new_amount);
+    ctx.player.supply = purchased;
     Ok(EffectResult::Resolved)
 }
 

@@ -286,7 +286,8 @@ CARDS = {
             effect("on_play", [gain("food", per(count("grain_field"), 1)),
                                gain("grain", per(count("vegetable_field"), 1))])
         ],
-        "notes": "Gain 1 food per grain field and 1 grain per vegetable field; pass left.",
+        "notes": "One food per growing grain field and one grain per growing vegetable field, including virtual fields explicitly identified as fields under Lookout Appendix p. 3. Empty fields, loose crops and non-food goods on fields do not qualify. The traveling arrow sends the card to the left neighbor after the gain.",
+        "implementation_status": "tested",
         "tests": [
             case("A007-normal", {"grain_fields": 2, "vegetable_fields": 1}, {"play": "A007"},
                  {"food_delta": 2, "grain_delta": 1}),
@@ -464,6 +465,7 @@ CARDS = {
                    optional=True, freq="every_use", dur="permanent", decision="owner"),
         ],
         "notes": "Each Bake Bread: may exchange exactly 1 grain for 2 food and 1 point.",
+        "implementation_status": "tested",
         "tests": [
             case("A030-normal", {"grain": 1}, {"use_card": True},
                  {"grain_delta": -1, "food_delta": 2, "points_delta": 1}),
@@ -753,20 +755,48 @@ CARDS = {
         ],
     },
     "B004": {
+        # Rule semantics verified via Unofficial Compendium v4.1 + Official Appendix.
         # Held as needs_resolution: accumulation-space headcount is not
-        # exposed in PublicState; decision deferred to Issue #347.
+        # exposed in PublicState / DispatchContext; decision deferred to Issue #347.
         "post": "left_neighbor_hand",
-        "effects": None,
+        "checked_on": "2026-12-13",
+        "checked_by": "AI primary source comparison (Unofficial Compendium v4.1 + Official Appendix)",
+        "extra_references": [
+            {
+                "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf",
+                "language": "en",
+                "checked_on": "2026-12-13",
+                "note": "Official Revised Edition Appendix PDF; defines accumulation spaces vs non-accumulation action spaces",
+            },
+            {
+                "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+                "language": "en",
+                "checked_on": "2026-12-13",
+                "note": "Unofficial Compendium v4.1; confirms 1 wood per own person currently on accumulation spaces on play and pass to left neighbor",
+            },
+        ],
+        "effects": [
+            effect(
+                "on_play",
+                [gain("wood", per(count("person_on_accumulation_space"), 1))],
+                optional=False,
+                snap="before_effect",
+            ),
+        ],
         "status": "needs_resolution",
         "unresolved": [
-            "person_on_accumulation_space の累積スペース別人数が PublicState に露出していない（Issue #347）"
+            "person_on_accumulation_space の累積スペース別人数が PublicState / DispatchContext に露出していない（Issue #347）"
         ],
-        "notes": "Gain 1 wood per own person standing on accumulation spaces. Held as needs_resolution: DispatchContext exposes used_spaces but not the number of people on accumulation spaces, so the effect cannot be computed from public state; held per docs/bga-card-effect-vocabulary.md rule 5 (no dummy no-op registration), decision deferred to Issue #347.",
+        "notes": "Rule semantics resolved (2026-12-13): on play, gain 1 wood per own person currently placed on accumulation spaces (non-accumulation spaces do not count), then pass Wood Pile to the left neighbor's hand. Held as needs_resolution: DispatchContext exposes used_spaces but not the count of own people standing on accumulation spaces (Issue #347).",
         "tests": [
             case("B004-normal", {"people_on_accumulation_spaces": 2}, {"play": "B004"},
-                 {"wood_delta": 2}),
+                 {"wood_delta": 2, "post_play": "left_neighbor_hand"}),
             case("B004-zero", {"people_on_accumulation_spaces": 0}, {"play": "B004"},
-                 {"wood_delta": 0}),
+                 {"wood_delta": 0, "post_play": "left_neighbor_hand"}),
+            case("B004-non-accumulation-ignored",
+                 {"people_on_accumulation_spaces": 1, "people_on_non_accumulation_spaces": 2},
+                 {"play": "B004"},
+                 {"wood_delta": 1, "post_play": "left_neighbor_hand"}),
         ],
     },
     "B005": {
@@ -778,6 +808,7 @@ CARDS = {
                    optional=False, snap="before_effect"),
         ],
         "notes": "0-4/5/6/7 occupations left in hand yield 1 stone/reed/clay/wood.",
+        "implementation_status": "tested",
         "tests": [
             case("B005-normal", {"hand_occupations": 3}, {"play": "B005"}, {"stone_delta": 1}),
             case("B005-boundary-4", {"hand_occupations": 4}, {"play": "B005"},
@@ -829,6 +860,7 @@ CARDS = {
                    optional=True, decision="owner"),
         ],
         "notes": "Gain 1 reed, or exchange 1 reed for 1 cattle; pass left.",
+        "implementation_status": "tested",
         "tests": [
             case("B009-normal", {"reed": 0}, {"play": "B009", "choose": "gain_reed"},
                  {"reed_delta": 1}),
@@ -844,7 +876,8 @@ CARDS = {
                    optional=True, freq="every_use", dur="permanent", order=1,
                    decision="owner"),
         ],
-        "notes": "Gain 1 food on play; each renovation may add a stable without paying wood. Full implementation (after_renovation free-stable step) is delegated to PR #452 (m10/hermes-ch-renovation-followup, AfterRenovationGain); PR #454 drops the OnPlayGain definition here (restack ch02 4-card composition).",
+        "notes": "Gain 1 food on play; each renovation may add a stable without paying wood. Both effects are implemented: the on-play food gain and optional free stable after renovation.",
+        "implementation_status": "implemented",
         "tests": [
             case("B016-normal", {"food": 0}, {"play": "B016"}, {"food_delta": 1}),
             case("B016-renovate", {"stables": 0}, {"renovate": 1, "build_stable": True},
@@ -924,6 +957,7 @@ CARDS = {
                    freq="every_use", dur="permanent", order=1),
         ],
         "notes": "Gain 1 food on play; each vegetable taken from a field in the field phase gives 1 extra food.",
+        "implementation_status": "implemented",
         "tests": [
             case("B058-normal", {"food": 0}, {"play": "B058"}, {"food_delta": 1}),
             case("B058-harvest", {"vegetables_from_fields": 2}, {"harvest_field_phase": 1},
@@ -955,6 +989,7 @@ CARDS = {
                    cond=[cond("harvests_equal_occupations")]),
         ],
         "notes": "If completed harvests equal occupations played: 1 food, 1 grain and 1 vegetable.",
+        "implementation_status": "tested",
         "tests": [
             case("B071-normal", {"completed_harvests": 2, "occupations_played": 2},
                  {"play": "B071"},
@@ -972,6 +1007,7 @@ CARDS = {
                    cond=[cond("room_count_in", values=[2, 3, 4, 5])]),
         ],
         "notes": "Exactly 2/3/4/5 rooms yield 1 vegetable/food/grain/vegetable.",
+        "implementation_status": "tested",
         "tests": [
             case("B073-normal", {"rooms": 3}, {"play": "B073"}, {"food_delta": 1}),
             case("B073-4", {"rooms": 4}, {"play": "B073"}, {"grain_delta": 1}),
@@ -1090,6 +1126,7 @@ CARDS = {
         ],
     },
     "A056": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("after_worker_space",
@@ -1156,17 +1193,25 @@ CARDS = {
                    [special("place_on_round_spaces", good="clay", amount=2, rounds=5)],
                    cond=[cond("house_is", house="wood", negate=True)],
                    freq="once_per_game", dur="permanent",
-                   notes="once, when the house is no longer wooden"),
+                   notes="Only when a wooden house becomes non-wooden; an upgrade from clay to stone does not qualify."),
+            effect("on_play",
+                   [special("place_on_round_spaces", good="clay", amount=2, rounds=5)],
+                   cond=[cond("house_is", house="wood", negate=True)],
+                   freq="once_per_game", dur="permanent", order=1,
+                   notes="Schedule immediately if the owner already lives in clay or stone."),
             effect("round_start", [gain("clay", 2)],
                    cond=[cond("round_space_has_placed_good", good="clay")],
-                   freq="every_round", dur="permanent", order=1),
+                   freq="every_round", dur="permanent", order=2),
         ],
         "notes": "Once the house is no longer wooden: place 2 clay on each of the next 5 round spaces and collect it at those round starts.",
-        "implementation_status": "in_progress",
+        "implementation_status": "tested",
         "tests": [
             case("A120-normal", {"house": "wood", "round": 5},
                  {"renovate_to": "clay"},
                  {"round_spaces_marked": 5, "placed_good": "clay", "placed_amount": 2}),
+            case("A120-play-after-renovation", {"house": "clay", "round": 11},
+                 {"play": "A120"},
+                 {"round_spaces": [12, 13, 14], "placed_good": "clay", "placed_amount": 2}),
             case("A120-round", {"placed_rounds": [6, 7]}, {"start_round": 6},
                  {"clay_delta": 2}),
             case("A120-not-triggered", {"house": "wood", "round": 5},
@@ -1215,6 +1260,7 @@ CARDS = {
                                        threshold=2, amount=1)]),
         ],
         "notes": "Gain 1 of each of food, grain, vegetable, reed and wood that the owner already has at least 2 of.",
+        "implementation_status": "tested",
         "tests": [
             case("B105-normal", {"food": 2, "grain": 1, "vegetable": 3, "reed": 2, "wood": 0},
                  {"play": "B105"},
@@ -1350,7 +1396,7 @@ CARDS = {
                    freq="once_per_game", dur="permanent"),
         ],
         "notes": "Playable only with fewer than 7 sheep; once at 7 sheep gain 3 points and 2 food.",
-        "implementation_status": "in_progress",
+        "implementation_status": "tested",
         "tests": [
             case("B154-normal", {"sheep": 6}, {"acquire_sheep": 1},
                  {"points_delta": 3, "food_delta": 2}),
@@ -1446,7 +1492,7 @@ CARDS = {
         "post": "played_area",
         "effects": [effect("on_play", [plow(1, adjacent=False)])],
         "notes": "Immediately plow 1 field; it needs no adjacency to another field.",
- "implementation_status": "tested",
+        "implementation_status": "tested",
         "tests": [
             case("C017-normal", {"fields": 3}, {"play": "C017"},
                  {"fields_delta": 1, "adjacency_required": False}),
@@ -1477,7 +1523,7 @@ CARDS = {
         "post": "played_area",
         "effects": [effect("on_play", [gain("cattle", 2)])],
         "notes": "Gain 2 cattle on play; the card prints -3 points.",
- "implementation_status": "implemented",
+        "implementation_status": "implemented",
         "tests": [
             case("C083-normal", {"cattle": 0}, {"play": "C083"}, {"cattle_delta": 2}),
             case("C083-capacity-full", {"cattle": 0, "free_cattle_capacity": 0},
@@ -1601,7 +1647,7 @@ CARDS = {
                    optional=True, freq="every_use", dur="permanent", decision="owner",
                    notes="From round 11 on, 1 vegetable may be taken instead of the grain."),
         ],
-        "notes": "After each unconstrained Sow action: 1 grain from the general supply; from round 11 on, 1 vegetable may be taken instead.",
+        "notes": "After each unconstrained Sow action: 1 grain from the general supply; from round 11 on, 1 vegetable may be taken instead. Implemented with the dedicated AfterSowGainWithRoundAlternative variant fired from the shared after-sow dispatcher (EventKind::AfterSow); the dispatcher cannot pause for the printed grain-or-vegetable choice, so the round switch resolves deterministically (primary grain before round 11, alternate vegetable from round 11 on) and restricted sows grant nothing (src/cards/band_c.rs tests c073_gains_grain_per_unconditional_sow_before_round_11 / c073_gains_vegetable_instead_from_round_11 / c073_not_triggered_by_restricted_sow).", "implementation_status": "tested",
         "tests": [
             case("C073-normal", {"round": 5, "grain": 0}, {"sow": 1},
                  {"grain_delta": 1}),
@@ -3566,7 +3612,7 @@ CARDS = {
                            optional=True, freq="every_use", dur="permanent", snap="live_state", decision="owner",
                            notes="At any time while no PendingDecision is open (V10 anytime free action): with at least 3 cultivated fields, discard every good on one of those cultivated fields and plow 1 field.")
                 ],
-                "notes": "Cost: 2 wood. Printed points: 0. Any-time free action: with 3+ cultivated fields, discard all goods on one field and plow 1 field. Verified via BGA Wiki (https://agricola.cloudfree.jp/?p=3071). The any-time window boundary and the engine implementation stay open (PR #681 review P1-3, Issue #714).",
+                "notes": "Cost: 2 wood. Printed points: 0. Implemented in src/cards/band_c.rs as CardEffect::Anytime (AnytimeActionKind::ClearFieldAndPlow, own-turn windows) and wired through the V10 free-action engine (legal_anytime_actions / apply_free): with 3+ planted fields, the owner discards the whole crop stack of one planted field and plows one adjacent empty farm space. Verified via BGA Wiki (https://agricola.cloudfree.jp/?p=3071). The any-time action during the harvest stays open (PR #681 review P1-3, Issue #714).",
                 "tests": [
                     case("C018-normal", {"card_played": True, "cultivated_fields": 3, "field_goods": [{"field": 0, "good": "grain", "amount": 2}], "empty_spaces": 1},
                          {"free_action": "card_effect", "card_id": "C018", "discard_field": 0, "plow": 1},
@@ -3578,11 +3624,9 @@ CARDS = {
                          notes="With fewer than 3 cultivated fields the effect is rejected."),
                 ],
                 "status": "needs_resolution",
-                "implementation_status": "not_started",
+                "implementation_status": "tested",
                 "unresolved": [
-                    "timing: an any-time free action during the harvest is not expressible with the current window model (PR #681 review P1-3, Issue #714)",
-                    "engine: execute_card_free_action is not atomic when the effect is called directly (PR #681 review P2-6)",
-                    "engine: the V10 anytime free-action window and the B5 V05/V10 turn-flow foundation are not merged into the engine; only the spec contract is recorded here (PR #681 review P1-2/P1-3, Issue #714)",
+                    "timing: an any-time free action during the harvest is not expressible with the current window model (PR #681 review P1-3, Issue #714); the card is wired only for the own-turn windows (OwnTurnBeforeWork / OwnTurnAfterWork)",
                 ],
             },
             "C020": {
@@ -3817,18 +3861,19 @@ CARDS = {
         ],
     },
     "A014": {
+        "implementation_status": "in_progress",
         "post": "played_area",
         "effects": [
-            effect("after_room_construction",
+            effect("passive",
                    [discount_cost(good="reed", amount=2, scope="room_building"),
                     discount_cost(good=table("house", {"wood": "wood", "clay": "clay",
                                                        "stone": "stone"}),
                                   amount=table("house", {"wood": 2, "clay": 3, "stone": 4}),
                                   scope="room_building")],
                    cond=[cond("rooms_built_at_once_at_least", n=2)],
-                   freq="every_use", dur="permanent"),
+                   freq="every_use", dur="permanent", snap="before_event"),
         ],
-        "notes": "Building at least 2 rooms at once: 2 reed and 2 wood/3 clay/4 stone cheaper.",
+        "notes": "Reduce the total payment before building at least two rooms together: two reed and, according to the house material, two wood, three clay, or four stone. Once per action, not a rebate.",
         "tests": [
             case("A014-normal", {"rooms_built": 2, "house": "wood"}, {"build_rooms": 2},
                  {"reed_discount": 2, "wood_discount": 2}),
@@ -4405,25 +4450,6 @@ CARDS = {
                  {"grain_delta": 0, "food_delta": 0}),
         ],
     },
-    "A064": {
-        "post": "played_area",
-        "status": "needs_resolution",
-        "unresolved": [
-            "play.cost: the wiki shows only alternative costs (1 wood + 4 clay / 2 stone); the base resource cost is not stated"
-        ],
-        "effects": [
-            effect("harvest_field_phase",
-                   [gain("food", per(count("harvested_grain_field"), 1))],
-                   freq="every_harvest", dur="permanent"),
-        ],
-        "notes": "Field phase: 1 food per grain field harvested.",
-        "tests": [
-            case("A064-normal", {"harvested_grain_fields": 2}, {"run_harvest": True},
-                 {"food_delta": 2}),
-            case("A064-zero", {"harvested_grain_fields": 0}, {"run_harvest": True},
-                 {"food_delta": 0}),
-        ],
-    },
     "A065": {
         "post": "played_area",
         "implementation_status": "in_progress",
@@ -4540,6 +4566,7 @@ CARDS = {
     },
     "A122": {
         "post": "played_area",
+        "implementation_status": "tested",
         "effects": [
             effect("after_worker_space", [gain("clay", 2), gain("wood", 1)],
                    cond=[cond("worker_space_used", space="grain_utilization")],
@@ -4622,16 +4649,24 @@ CARDS = {
     },
     "A124": {
         "post": "played_area",
+        "implementation_status": "tested",
         "effects": [
             effect("before_worker_space", [gain("stone", 1)],
                    cond=[cond("round_space_in", values=[5, 6, 7])],
                    freq="every_use", dur="permanent"),
         ],
-        "notes": "Before using an action space card on rounds 5-7: 1 stone.",
+        "notes": (
+            "Earn 1 stone before using a card revealed in slots 5-7, even in a later round. "
+            "Farmland is a fixed board space and never qualifies. The owner may pay for "
+            "the current action with this stone."
+        ),
         "tests": [
-            case("A124-normal", {"round": 5}, {"use_space": "farmland"}, {"stone_delta": 1}),
-            case("A124-not-triggered", {"round": 8}, {"use_space": "farmland"},
+            case("A124-normal", {"round": 5, "revealed_round": 5},
+                 {"use_space": "western_quarry"}, {"stone_bonus_delta": 1}),
+            case("A124-not-triggered", {"round": 5}, {"use_space": "farmland"},
                  {"stone_delta": 0}),
+            case("A124-previously-revealed", {"round": 8, "revealed_round": 5},
+                 {"use_space": "western_quarry"}, {"stone_bonus_delta": 1}),
         ],
     },
     "A126": {
@@ -4652,6 +4687,7 @@ CARDS = {
                    freq="every_use", dur="permanent"),
         ],
         "notes": "Before using an action space card on rounds 1/2/3/4: 1 wood/clay/reed/stone.",
+        "implementation_status": "tested",
         "tests": [
             case("A126-round1", {"round": 6}, {"use_round_space": 1}, {"wood_delta": 1}),
             case("A126-round4", {"round": 6}, {"use_round_space": 4}, {"stone_delta": 1}),
@@ -5570,6 +5606,7 @@ CARDS = {
                    optional=True, freq="every_use", dur="permanent", decision="owner"),
         ],
         "notes": "After a wood accumulation space: may pay 2 wood to plow 1 field; the wood stays there.",
+        "implementation_status": "implemented",
         "tests": [
             case("B017-normal", {"wood": 2}, {"use_space": "forest", "use_card": True},
                  {"wood_delta": -2, "fields_delta": 1, "space_wood_delta": 2}),
@@ -5912,6 +5949,7 @@ def one_of(*options):
 # not rebuilt here; their cost_expr is covered by the contract validator tests.
 COST_EXPR_ONLY = {
     "A060",
+    "A064",
     "B036",
     "B044",
     "B046",
@@ -5988,13 +6026,6 @@ update_cost_spec(
     ],
     notes="Playable only in rounds 1-5. Pay 1 grain in rounds 1-3 or 1 grain and 1 food in rounds 4-5. "
           "Immediately plow up to 2 fields.",
-)
-update_cost_spec(
-    "A064",
-    one_of(all_of(good_cost("wood", 1), good_cost("clay", 4)), good_cost("stone", 2)),
-    unresolved=[UNRESOLVED_ALT_COST],
-    notes="Cost: 1 wood + 4 clay / 2 stone (alternative, from the third-party wiki list). "
-    "Field phase: 1 food per grain field harvested.",
 )
 update_cost_spec(
     "C054",

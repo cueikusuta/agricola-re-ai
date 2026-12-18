@@ -401,6 +401,9 @@ pub(super) fn handle_on_play_gain_per_count(
             crate::cards::major_improvements_bottom_row(ctx.player) as u32
         }
         crate::cards::CountKind::SownFields => crate::cards::sown_field_count(ctx.player) as u32,
+        crate::cards::CountKind::GrowingCropFields(crop) => {
+            crate::cards::growing_crop_field_count(ctx.player, *crop)
+        }
     };
     let bonus = count
         .checked_mul(amount)
@@ -436,7 +439,11 @@ pub(super) fn handle_on_play_gain_animal(
         remaining -= 1;
     }
     if remaining > 0 {
-        let plan = auto_animal_plan(ctx.player, *animal, remaining);
+        let plan = if card_id == "E165" {
+            crate::engine::animal_plan_with_cooked_overflow(ctx.player, *animal, remaining)
+        } else {
+            auto_animal_plan(ctx.player, *animal, remaining)
+        };
         crate::engine::place_animals(ctx.player, &plan, remaining, &ctx.card_set.definitions)
             .map_err(|e| format!("on-play animal placement failed: {e}"))?;
     }
@@ -585,7 +592,12 @@ pub fn handle_moonshine(
             .card_set
             .definition(&chosen)
             .ok_or("unknown occupation")?;
-        match crate::cards::payer_before_card_cost(&ctx.card_set.definitions, card, ctx.player) {
+        match crate::cards::payer_before_card_cost(
+            &ctx.card_set.definitions,
+            card,
+            ctx.player,
+            ctx.card_accumulations.get(&actor),
+        ) {
             Err(crate::cards::BeforeCardCostError::OccupationForbidden)
                 if matches!(decision, MoonshineDecision::Auto) =>
             {
@@ -615,6 +627,12 @@ pub fn handle_moonshine(
             ctx.player,
             &chosen,
             Some(ctx.round),
+        )?;
+        crate::cards::apply_player_count_play_gains(
+            ctx.card_set,
+            ctx.player,
+            &chosen,
+            num_players,
         )?;
         if let Some(card) = ctx.card_set.definition(&chosen) {
             crate::cards::update_card_points_on_play(ctx.player, card.points)?;
