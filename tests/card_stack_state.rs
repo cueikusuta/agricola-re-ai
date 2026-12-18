@@ -47,6 +47,7 @@ fn card_stacks_field_exists_and_serializes() {
         card_stacks: CardStackRegistry::new(),
         space_extra_goods: std::collections::BTreeMap::new(),
         round_placement_history: Default::default(),
+        space_occupancy_ledger: Default::default(),
         turn_flow: Default::default(),
     };
 
