@@ -2427,7 +2427,12 @@ mod verified_band_a_tests {
 
         let mut cards = CardState {
             hands: vec![vec![], vec![]],
-            undealt: vec![],
+            undealt: set
+                .definitions
+                .iter()
+                .map(|def| def.id.clone())
+                .filter(|id| id != "A008")
+                .collect(),
             discarded: Default::default(),
         };
         let mut players = vec![Player::new(0, 5), Player::new(1, 5)];
