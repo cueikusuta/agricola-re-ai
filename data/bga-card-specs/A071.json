@@ -42,40 +42,7 @@
     "prerequisites": [],
     "printed_points": 0
   },
-  "effects": [
-    {
-      "trigger": "anytime",
-      "conditions": [
-        {
-          "predicate": "source_field_has_crop",
-          "params": {
-            "crop": "any",
-            "min_remaining": 2
-          }
-        },
-        {
-          "predicate": "dest_field_empty",
-          "params": {}
-        }
-      ],
-      "steps": [
-        {
-          "operation": "other",
-          "target": "owner",
-          "params": {
-            "amount": 1,
-            "kind": "move_field_crop"
-          }
-        }
-      ],
-      "optional": true,
-      "frequency": "once_per_turn",
-      "duration": "permanent",
-      "snapshot": "after_event",
-      "order": 0,
-      "decision_owner": "none"
-    }
-  ],
+  "effects": null,
   "post_play": {
     "destination": "played_area"
   },
