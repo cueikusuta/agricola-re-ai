@@ -687,8 +687,12 @@ impl CardRegistryBuilder {
                 // B054 肥料運搬車: the per-stable food gain fires when the
                 // owner's Sow action resolves.
                 crate::cards::CardEffect::AfterSowGainPerStable { .. } => EventKind::AfterSow,
+                // A079 園芸用くわ / C073 海藻肥料: both fire after the
+                // owner's unconditional Sow resolves.
+                crate::cards::CardEffect::AfterSowGainIfVegetableSown { .. }
+                | crate::cards::CardEffect::AfterSowGainWithRoundAlternative { .. }
                 // E071/E079: both halves fire when the owner's sow resolves.
-                crate::cards::CardEffect::AfterSowGainIfSownAtLeast { .. }
+                | crate::cards::CardEffect::AfterSowGainIfSownAtLeast { .. }
                 | crate::cards::CardEffect::AfterSowExtraCropOnPastureAdjacent { .. } => {
                     EventKind::AfterSow
                 }
@@ -1304,6 +1308,15 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterWorkerBonusPoints { amount, .. } => {
                             *amount
                         }
+                        // A079: bundle total; C073: larger round-switch amount.
+                        crate::cards::CardEffect::AfterSowGainIfVegetableSown { gains } => {
+                            gains.iter().map(|(_, amount)| *amount).sum()
+                        }
+                        crate::cards::CardEffect::AfterSowGainWithRoundAlternative {
+                            primary_amount,
+                            alternate_amount,
+                            ..
+                        } => (*primary_amount).max(*alternate_amount),
                         // A019/A044/A047/B020/B045/D043: the payoff is per placed
                         // payload; a field tile pays no good (neutral unit).
                         crate::cards::CardEffect::OnPlayPlaceAlternatingPayloads {
@@ -1360,7 +1373,16 @@ impl CardRegistryBuilder {
                                                 | crate::cards::CardEffect::HarvestFeedingOptionalExchange { options, .. } => {
                                                     options
                                                         .iter()
-                                                        .map(|option| option.receive_food + if option.receive_animal { 1 } else { 0 })
+                                                        .map(|option| {
+                                                            option.receive_food
+                                                                + option.receive_points.max(0)
+                                                                    as u32
+                                                                + if option.receive_animal {
+                                                                    1
+                                                                } else {
+                                                                    0
+                                                                }
+                                                        })
                                                         .max()
                                                         .unwrap_or(1)
                                                 }
@@ -1902,7 +1924,7 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
         crate::cards::verified_build_stable_cards(),
         // B-deck chapter 1: on-play simple cards (B002/B003/B005/B008/B009).
         crate::cards::verified_b_onplay_simple_cards(),
-        // A-deck after_worker_space simple gain cards (A015/A018/A021/A023/A024).
+        // A-deck after_worker_space cards (A015/A018/A021/A023/A024/A056).
         crate::cards::verified_after_worker_space_cards(),
         // Common animal-holding infrastructure (see card_animal_hold).
         crate::cards::verified_animal_holding_cards(),

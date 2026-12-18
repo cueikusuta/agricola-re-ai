@@ -1126,6 +1126,7 @@ CARDS = {
         ],
     },
     "A056": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("after_worker_space",
@@ -1646,7 +1647,7 @@ CARDS = {
                    optional=True, freq="every_use", dur="permanent", decision="owner",
                    notes="From round 11 on, 1 vegetable may be taken instead of the grain."),
         ],
-        "notes": "After each unconstrained Sow action: 1 grain from the general supply; from round 11 on, 1 vegetable may be taken instead.",
+        "notes": "After each unconstrained Sow action: 1 grain from the general supply; from round 11 on, 1 vegetable may be taken instead. Implemented with the dedicated AfterSowGainWithRoundAlternative variant fired from the shared after-sow dispatcher (EventKind::AfterSow); the dispatcher cannot pause for the printed grain-or-vegetable choice, so the round switch resolves deterministically (primary grain before round 11, alternate vegetable from round 11 on) and restricted sows grant nothing (src/cards/band_c.rs tests c073_gains_grain_per_unconditional_sow_before_round_11 / c073_gains_vegetable_instead_from_round_11 / c073_not_triggered_by_restricted_sow).", "implementation_status": "tested",
         "tests": [
             case("C073-normal", {"round": 5, "grain": 0}, {"sow": 1},
                  {"grain_delta": 1}),
@@ -3611,7 +3612,7 @@ CARDS = {
                            optional=True, freq="every_use", dur="permanent", snap="live_state", decision="owner",
                            notes="At any time while no PendingDecision is open (V10 anytime free action): with at least 3 cultivated fields, discard every good on one of those cultivated fields and plow 1 field.")
                 ],
-                "notes": "Cost: 2 wood. Printed points: 0. Any-time free action: with 3+ cultivated fields, discard all goods on one field and plow 1 field. Verified via BGA Wiki (https://agricola.cloudfree.jp/?p=3071). The any-time window boundary and the engine implementation stay open (PR #681 review P1-3, Issue #714).",
+                "notes": "Cost: 2 wood. Printed points: 0. Implemented in src/cards/band_c.rs as CardEffect::Anytime (AnytimeActionKind::ClearFieldAndPlow, own-turn windows) and wired through the V10 free-action engine (legal_anytime_actions / apply_free): with 3+ planted fields, the owner discards the whole crop stack of one planted field and plows one adjacent empty farm space. Verified via BGA Wiki (https://agricola.cloudfree.jp/?p=3071). The any-time action during the harvest stays open (PR #681 review P1-3, Issue #714).",
                 "tests": [
                     case("C018-normal", {"card_played": True, "cultivated_fields": 3, "field_goods": [{"field": 0, "good": "grain", "amount": 2}], "empty_spaces": 1},
                          {"free_action": "card_effect", "card_id": "C018", "discard_field": 0, "plow": 1},
@@ -3623,11 +3624,9 @@ CARDS = {
                          notes="With fewer than 3 cultivated fields the effect is rejected."),
                 ],
                 "status": "needs_resolution",
-                "implementation_status": "not_started",
+                "implementation_status": "tested",
                 "unresolved": [
-                    "timing: an any-time free action during the harvest is not expressible with the current window model (PR #681 review P1-3, Issue #714)",
-                    "engine: execute_card_free_action is not atomic when the effect is called directly (PR #681 review P2-6)",
-                    "engine: the V10 anytime free-action window and the B5 V05/V10 turn-flow foundation are not merged into the engine; only the spec contract is recorded here (PR #681 review P1-2/P1-3, Issue #714)",
+                    "timing: an any-time free action during the harvest is not expressible with the current window model (PR #681 review P1-3, Issue #714); the card is wired only for the own-turn windows (OwnTurnBeforeWork / OwnTurnAfterWork)",
                 ],
             },
             "C020": {
@@ -4449,25 +4448,6 @@ CARDS = {
                  {"grain_delta": -3, "food_delta": 3, "points_delta": 2}),
             case("A062-not-enough", {"grain": 0}, {"run_harvest": True, "exchange": 1},
                  {"grain_delta": 0, "food_delta": 0}),
-        ],
-    },
-    "A064": {
-        "post": "played_area",
-        "status": "needs_resolution",
-        "unresolved": [
-            "play.cost: the wiki shows only alternative costs (1 wood + 4 clay / 2 stone); the base resource cost is not stated"
-        ],
-        "effects": [
-            effect("harvest_field_phase",
-                   [gain("food", per(count("harvested_grain_field"), 1))],
-                   freq="every_harvest", dur="permanent"),
-        ],
-        "notes": "Field phase: 1 food per grain field harvested.",
-        "tests": [
-            case("A064-normal", {"harvested_grain_fields": 2}, {"run_harvest": True},
-                 {"food_delta": 2}),
-            case("A064-zero", {"harvested_grain_fields": 0}, {"run_harvest": True},
-                 {"food_delta": 0}),
         ],
     },
     "A065": {
@@ -5969,6 +5949,7 @@ def one_of(*options):
 # not rebuilt here; their cost_expr is covered by the contract validator tests.
 COST_EXPR_ONLY = {
     "A060",
+    "A064",
     "B036",
     "B044",
     "B046",
@@ -6045,13 +6026,6 @@ update_cost_spec(
     ],
     notes="Playable only in rounds 1-5. Pay 1 grain in rounds 1-3 or 1 grain and 1 food in rounds 4-5. "
           "Immediately plow up to 2 fields.",
-)
-update_cost_spec(
-    "A064",
-    one_of(all_of(good_cost("wood", 1), good_cost("clay", 4)), good_cost("stone", 2)),
-    unresolved=[UNRESOLVED_ALT_COST],
-    notes="Cost: 1 wood + 4 clay / 2 stone (alternative, from the third-party wiki list). "
-    "Field phase: 1 food per grain field harvested.",
 )
 update_cost_spec(
     "C054",
