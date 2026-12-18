@@ -937,7 +937,14 @@ if(choosingCubeCutter){
  $("actions").append(b);
 }
 if(decision){
- if(decision.type==="b094_followup"){
+ if(decision.type==="b096_minor_improvement"){
+  $("notice").textContent="木材を受け取り、小進歩を1枚出せます。費用は通常どおりです。";
+  for(const id of [...decision.cards,null]){
+   const b=document.createElement("button");b.type="button";b.textContent=id===null?"辞退する":cardLabel(id);
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,b096_card:id});
+   $("actions").append(b);
+  }
+ }else if(decision.type==="b094_followup"){
   $("notice").textContent="家畜警護：残っている人物を今すぐもう1人配置しますか？";
   for(const extra of [true,false]){
    const b=document.createElement("button");b.type="button";

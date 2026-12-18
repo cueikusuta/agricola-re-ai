@@ -534,6 +534,54 @@ type StockProtectorOrder<'a> = (&'a [(String, usize, String)], u64);
 
 // Canonical committed order decisions can be saved and restored without
 // a separate frontend staging record.
+fn b096_offer(game: &Game) -> Option<(u64, Vec<String>)> {
+    use crate::model::{RoundSpaceAction, RoundSpaceGrantedAction, RoundSpacePayload};
+    let pending = game.pending().filter(|pending| pending.player == 0)?;
+    let PendingKind::RoundSpace { round, entries } = &pending.kind else {
+        return None;
+    };
+    let [entry] = entries.as_slice() else {
+        return None;
+    };
+    if *round != game.public.round
+        || entry.card_id != "B096"
+        || !matches!(
+            entry.payload,
+            RoundSpacePayload::Good {
+                good: Good::Wood,
+                amount: 1
+            }
+        )
+        || !matches!(&entry.action, Some(RoundSpaceAction::ChooseAction { options })
+        if options.as_slice() == [RoundSpaceGrantedAction::MinorImprovement])
+    {
+        return None;
+    }
+    let choices = game.cards.hands[0]
+        .iter()
+        .filter(|id| {
+            if !game
+                .card_set
+                .definition(id)
+                .is_some_and(|card| card.kind == crate::cards::CardKind::MinorImprovement)
+            {
+                return false;
+            }
+            let mut probe = game.clone();
+            probe
+                .resolve_pending_and_resume(PendingResolution::RoundSpace {
+                    entry: 0,
+                    detail: Some(Detail::PlayMinor {
+                        card_id: (*id).clone(),
+                    }),
+                })
+                .is_ok()
+        })
+        .cloned()
+        .collect();
+    Some((pending.id, choices))
+}
+
 fn stock_protector_order<'a>(
     game: &Game,
     decision: &'a crate::pending::PendingDecision,
@@ -1092,6 +1140,10 @@ impl Session {
                 "food_cost": cost.map(|(_, c)| c).unwrap_or(0),
             })),
             _ => self.game.pending().map(|pending| match &pending.kind {
+                PendingKind::RoundSpace { .. } if b096_offer(&self.game).is_some() => {
+                    let (id, cards) = b096_offer(&self.game).unwrap();
+                    json!({"type":"b096_minor_improvement","decision_id":id,"cards":cards})
+                },
                 PendingKind::ChooseTriggerOrder { .. } if stock_protector_order(&self.game, pending).is_some() => {
                     let (triggers, id) = stock_protector_order(&self.game, pending).unwrap();
                     json!({"type":"b094_trigger_order","decision_id":id,"cards":triggers.iter().map(|(source, _, _)| source).collect::<Vec<_>>()})
@@ -2171,6 +2223,32 @@ impl Session {
     /// Resolve a supported card decision belonging to the human player.
     /// The engine remains the authority for legal choices and continuation.
     pub fn resolve_decision(&mut self, input: &Value) -> Result<(), String> {
+        if let Some((id, choices)) = b096_offer(&self.game) {
+            if input["decision_id"].as_u64() != Some(id) {
+                return Err("現在の小進歩選択ではありません。".into());
+            }
+            let detail = match input.get("b096_card") {
+                Some(Value::Null) => None,
+                Some(value) => {
+                    let id = value
+                        .as_str()
+                        .filter(|id| choices.iter().any(|choice| choice.as_str() == *id))
+                        .ok_or("選択できる小進歩を指定してください。")?;
+                    Some(Detail::PlayMinor {
+                        card_id: id.to_owned(),
+                    })
+                }
+                None => return Err("小進歩か辞退を指定してください。".into()),
+            };
+            let mut next = self.clone();
+            next.game
+                .resolve_pending_and_resume(PendingResolution::RoundSpace { entry: 0, detail })?;
+            if !next.game.has_pending() {
+                next.advance_cpu()?;
+            }
+            *self = next;
+            return Ok(());
+        }
         if let Some((_, id)) = self
             .game
             .pending()
