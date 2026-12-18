@@ -49,13 +49,13 @@ pub(super) fn handle_bake_bread_optional_exchange(
         },
         _ => return Ok(EffectResult::Resolved),
     };
-    Ok(EffectResult::Pending(PendingDecision::new(
+    Ok(EffectResult::Pending(Box::new(PendingDecision::new(
         0,
         ctx.card_owner,
         kind,
         String::new(),
         context,
-    )))
+    ))))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -115,6 +115,7 @@ pub(super) fn resolve_effect(
         CardEffect::Prerequisite { rule } => {
             handle_prerequisite(ctx, player, card_id, rule, trigger_data)?
         }
+        CardEffect::PlayCost { .. } => EffectResult::Resolved,
         CardEffect::OnPlayGain { good, amount } => handle_on_play_gain(ctx, player, good, *amount)?,
         CardEffect::OnPlayGainChoice { options } => {
             if let Some((good, amount)) = options.first() {
@@ -505,13 +506,13 @@ pub(super) fn resolve_effect(
                     source_card: card_id.to_owned(),
                     payload: payload.clone(),
                 };
-                EffectResult::Pending(PendingDecision::new(
+                EffectResult::Pending(Box::new(PendingDecision::new(
                     0,
                     ctx.card_owner,
                     kind,
                     String::new(),
                     payload,
-                ))
+                )))
             }
         }
         CardEffect::AfterWorkerOptionalBuyAnimalFromTable {
@@ -1843,7 +1844,7 @@ pub(super) fn resolve_effect(
                     String::new(),
                     serde_json::json!({ "card": card_id }),
                 );
-                EffectResult::Pending(decision)
+                EffectResult::Pending(Box::new(decision))
             } else {
                 EffectResult::Resolved
             }
@@ -2024,7 +2025,7 @@ pub(super) fn resolve_effect(
                 String::new(),
                 serde_json::json!({ "card": card_id, "auto_plan": plan }),
             );
-            return Ok(EffectResult::Pending(decision));
+            return Ok(EffectResult::Pending(Box::new(decision)));
         }
         // E140 荷馬車の運転手: food per building resource taken from a
         // building-resource accumulation space, one round only. Both the
