@@ -101,7 +101,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-23",
-    "implementation_status": "not_started",
-    "notes": "When you play this card, you immediately get 1 grain. At the end of each harvest, you can buy exactly 1 vegetable for 2 food."
+    "implementation_status": "tested",
+    "notes": "When you play this card, you immediately get 1 grain. At the end of each harvest, you can buy exactly 1 vegetable for 2 food. Implemented as CardEffect::OnPlayGain plus a new CardEffect::AfterHarvestOptionalExchange (src/cards/band_c.rs); the harvest tail has no player-decision channel, so the printed may resolves through the fixed engine policy used by C103/A076/E102 (the B009 family): the purchase happens exactly when the owner can pay the full 2 food, and an unaffordable purchase spends nothing. Owning tests: tests/c113_winter_caretaker.rs."
   }
 }
