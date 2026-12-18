@@ -629,9 +629,10 @@ fn e140_round_recorder_works_from_the_zone_layer() {
 
 #[test]
 fn e140_play_round_state_stays_out_of_the_state_hash() {
-    // The new per-card play-round ledger is bookkeeping for card triggers, not
-    // public board state: it must neither change `state_hash` nor the save
-    // bytes of a game that never uses it (the `card_field_tiles` pattern).
+    // The shared play-round ledger entry is bookkeeping for card triggers,
+    // not public board state: it must neither change `state_hash` nor the
+    // save bytes of a game that never uses it (the `card_field_tiles`
+    // pattern).
     let mut game = game_with_e140_in_hand();
     let before = game.state_hash();
     let before_json = game.save_json().expect("save");
@@ -643,13 +644,15 @@ fn e140_play_round_state_stays_out_of_the_state_hash() {
         before,
         "the play-round ledger must stay outside the v5 hash material"
     );
-    // The save does carry it, so a reload can still honour the one-round
-    // window (the ledger has to survive the round trip).
+    // The save does carry it. `Game::load_json` cross-checks the ledger
+    // against a replay of the logged actions, so a hand-inserted entry
+    // cannot round-trip by design; the real round trip (play → save →
+    // load → window still honoured) is asserted by
+    // e140_engine_save_load_and_replay_do_not_grant_twice.
     let json = game.save_json().expect("save with ledger");
-    let loaded = Game::load_json(&json).expect("load");
-    assert_eq!(
-        loaded.public.players[0].played_card_rounds.get("E140"),
-        Some(&7)
+    assert!(
+        json.contains("\"played_card_rounds\""),
+        "the ledger entry must be serialized"
     );
     // A game that never records an entry keeps byte-identical save JSON apart
     // from the log's integrity stamp.
