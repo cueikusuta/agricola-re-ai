@@ -6731,6 +6731,7 @@ impl Game {
                 let worth = cook_value(p, *animal).ok_or("no cooking improvement")?;
                 take_animals(p, *animal, source, *quantity)?;
                 p.supply.food += quantity * worth;
+                crate::d_round_and_cooking_ops::apply_slaughterhouse_bonus(p, *animal, *quantity);
                 if *animal == Animal::Sheep {
                     // D036 品種登録 (Breed Registry): converting sheep to food
                     // forfeits its bonus.
