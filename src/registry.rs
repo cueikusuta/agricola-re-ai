@@ -123,6 +123,11 @@ impl RegisteredCard {
         if self.external_id == "D027" {
             return true;
         }
+        // The old Bucksaw definition has its printed price but no effect.
+        // Keep it in the catalog, not in new games' card pool.
+        if self.external_id == "A037" && self.effects.is_empty() {
+            return true;
+        }
         self.effects.iter().any(|effect| {
             matches!(
                 effect,
@@ -861,6 +866,9 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterOccupationPlayOrderReward { .. } => {
                     EventKind::CardPlayed
                 }
+                crate::cards::CardEffect::OnPlayGainIfOnlyOwnerWithRooms { .. } => {
+                    EventKind::CardPlayed
+                }
                 crate::cards::CardEffect::OnPlayGainBySpace { .. }
                 | crate::cards::CardEffect::HarvestFinalBonusExchange { .. } => EventKind::CardPlayed,
                 crate::cards::CardEffect::HarvestStartBuyAnimalPerPasture { .. }
@@ -1010,6 +1018,7 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::HarvestFieldBonusExchange { .. }
                         | crate::cards::CardEffect::EndScoringGainVegetablesByCardSets
                         | crate::cards::CardEffect::HarvestFinalBonusExchange { .. } => 1,
+                        | crate::cards::CardEffect::OnPlayGainIfOnlyOwnerWithRooms { .. } => 1,
                         | crate::cards::CardEffect::AfterWorkerOptionalMultiExchange { .. }
                         | crate::cards::CardEffect::AfterWorkerOptionalPayForFoodPerPersonAndGood {
                             ..

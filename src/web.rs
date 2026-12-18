@@ -546,11 +546,11 @@ fn d091_entry(pending: &crate::pending::PendingDecision, current: u8) -> Option<
         .iter()
         .enumerate()
         .find_map(|(index, entry)| match entry.action {
-            Some(RoundSpaceAction::Plow { food_cost })
+            Some(RoundSpaceAction::Plow { food_cost: 1 })
                 if entry.card_id == "D091"
                     && matches!(entry.payload, RoundSpacePayload::FieldTile) =>
             {
-                Some((index, food_cost))
+                Some((index, 1))
             }
             _ => None,
         })
@@ -849,7 +849,7 @@ fn finish_web_followups(game: &mut Game, mut transition: Transition) -> Result<(
         if matches!(pending.kind, PendingKind::FinalHarvestBonus { .. }) {
             return finish_cpu_final_bonus(game);
         }
-        if crate::round_boundary::acquirer_offer(&pending).is_some() {
+        if crate::round_boundary::keep_live_web_round_boundary(&pending) {
             return Ok(());
         }
         if pending.player == 0 && plow_sites(&pending).is_some() {
@@ -1047,11 +1047,11 @@ impl Session {
         let space: &dyn SpacePolicy = if self.mcts { &mcts } else { &evaluation };
         for _ in 0..320 {
             if let Some(pending) = self.game.pending() {
-                if let Some((entry, _)) =
-                    d091_entry(pending, self.game.public.round).filter(|_| pending.player != 0)
+                if let Some(entry) = crate::round_boundary::live_web_round_space_entry(pending)
+                    .filter(|_| pending.player != 0)
                 {
-                    // The CPU declines only its optional plow. Other
-                    // reservations in that window remain independent.
+                    // Only the exact registered type can be declined; do not
+                    // consume an unrelated reservation by position zero.
                     self.game
                         .resolve_pending_and_resume(PendingResolution::RoundSpace {
                             entry,
@@ -2215,7 +2215,7 @@ impl Session {
                     Transition::Completed => next.advance_cpu()?,
                     Transition::Paused(_)
                         if next.game.pending().is_some_and(|p| {
-                            crate::round_boundary::acquirer_offer(p).is_some()
+                            crate::round_boundary::keep_live_web_round_boundary(p)
                         }) =>
                     {
                         next.advance_cpu()?
@@ -2310,9 +2310,7 @@ impl Session {
             let mut next = self.clone();
             next.game
                 .resolve_pending_and_resume(PendingResolution::RoundSpace { entry, detail })?;
-            if !next.game.has_pending() {
-                next.advance_cpu()?;
-            }
+            next.advance_cpu()?;
             *self = next;
             return Ok(());
         }
@@ -2335,9 +2333,7 @@ impl Session {
             let mut next = self.clone();
             next.game
                 .resolve_pending_and_resume(PendingResolution::RoundSpace { entry, detail })?;
-            if !next.game.has_pending() {
-                next.advance_cpu()?;
-            }
+            next.advance_cpu()?;
             *self = next;
             return Ok(());
         }
