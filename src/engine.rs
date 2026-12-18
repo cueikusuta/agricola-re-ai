@@ -2184,6 +2184,15 @@ impl Game {
                 }
             }
         }
+        for s in self.space_pool() {
+            if self.public.used.contains(&s)
+                && !(s.additional_for(players) && group_occupied(&self.public.used, players))
+                && self.occupancy_ignore_allowed(self.public.active_player, s)
+                && !list.contains(&s)
+            {
+                list.push(s);
+            }
+        }
         list.retain(|&s| {
             let occupied = self.public.space_occupants.get(&s).copied().unwrap_or(0);
             let is_accumulating = s.accumulation_for(players).is_some();
@@ -2196,11 +2205,13 @@ impl Game {
             let c129_allows = Some(s) == c129_target;
             // B151 小百姓: any used space except the Meeting Place.
             let little_peasant_allows = little_peasant_open && s != Space::MeetingPlace;
+            let occ_ignore_allows = self.occupancy_ignore_allowed(self.public.active_player, s);
             if (self.public.used.contains(&s)
                 && !bassinet_allows
                 && !sleeping_corner_allows
                 && !c129_allows
-                && !little_peasant_allows)
+                && !little_peasant_allows
+                && !occ_ignore_allows)
                 || s.additional_for(players) && group_occupied(&self.public.used, players)
             {
                 return false;
@@ -2515,6 +2526,66 @@ impl Game {
         self.public
             .round_placement_history
             .record_placement(player, space);
+        let allow_co_occupancy = self.public.space_occupancy_ledger.is_occupied(space);
+        let _ = self.public.space_occupancy_ledger.place_worker(
+            space,
+            player,
+            crate::worker_placement_ops::WorkerTokenKind::RegularFamily,
+            allow_co_occupancy,
+        );
+    }
+
+    pub(crate) fn occupancy_ignore_allowed(&self, player: usize, space: Space) -> bool {
+        use crate::cards::PassiveRule;
+        let ledger = &self.public.space_occupancy_ledger;
+        let occupants = ledger.occupants_of(space);
+        if occupants.is_empty() {
+            return false;
+        }
+        let others_only = occupants.iter().all(|tok| tok.player != player);
+        if self.player_has_passive(player, PassiveRule::IgnoreOccupationLessons)
+            && matches!(space, Space::Lessons | Space::ExtraLessons)
+            && others_only
+        {
+            return true;
+        }
+        if self.player_has_passive(player, PassiveRule::IgnoreOccupationNeighborRound13)
+            && self.public.revealed.get(12).copied().map(Space::from) == Some(space)
+            && self.config.players >= 3
+            && occupants.iter().all(|tok| {
+                tok.player != player
+                    && (tok.player == (player + 1) % self.config.players
+                        || tok.player == (player + self.config.players - 1) % self.config.players)
+            })
+        {
+            return true;
+        }
+        if self.player_has_passive(player, PassiveRule::IgnoreOccupationWishForChildren)
+            && crate::worker_placement_ops::e021_can_ignore_occupation(ledger, player, space)
+        {
+            return true;
+        }
+        if self.player_has_passive(
+            player,
+            PassiveRule::IgnoreOccupationDayLaborerNonAccumulatingR1To9,
+        ) && (1..=9).contains(&self.public.round)
+            && space.accumulation_for(self.config.players).is_none()
+            && ledger
+                .occupants_of(Space::DayLaborer)
+                .iter()
+                .any(|tok| tok.player == player)
+            && others_only
+        {
+            return true;
+        }
+        if self.player_has_passive(
+            player,
+            PassiveRule::IgnoreOccupationStoneAndBuildingResource,
+        ) && crate::worker_placement_ops::e150_can_ignore_occupation(ledger, player, space)
+        {
+            return true;
+        }
+        false
     }
 
     fn c129_can_share_urgent_wish(&self, player: usize) -> bool {
@@ -2546,6 +2617,9 @@ impl Game {
         // engine-level data and is enforced separately by every caller, so
         // it is not part of this gate.
         if space != Space::MeetingPlace && self.little_peasant_active(player) {
+            return true;
+        }
+        if self.occupancy_ignore_allowed(player, space) {
             return true;
         }
         let me = &self.public.players[player];

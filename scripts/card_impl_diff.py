@@ -399,7 +399,10 @@ def parse_kind(expression: str, bindings: dict[str, str]) -> str | None:
     return None
 
 
-def parse_cost(expression: str | None) -> list[dict[str, object]] | None:
+def parse_cost(
+    expression: str | None,
+    effects_expression: str | None = None,
+) -> list[dict[str, object]] | None:
     if expression is None:
         return None
     match = re.fullmatch(r"vec!\[(.*)\]", expression.strip(), re.S)
@@ -411,6 +414,18 @@ def parse_cost(expression: str | None) -> list[dict[str, object]] | None:
         if good is None:
             return None
         entries.append({"good": good.group(1).lower(), "amount": int(good.group(2))})
+    if effects_expression:
+        for animal_match in re.finditer(
+            r"CardEffect::OnPlayPayAnimal\s*\{\s*animal:\s*(?:crate::model::)?Animal::(\w+)\s*,\s*amount:\s*(\d+)\s*,?\s*\}",
+            effects_expression,
+            re.S,
+        ):
+            entries.append(
+                {
+                    "good": animal_match.group(1).lower(),
+                    "amount": int(animal_match.group(2)),
+                }
+            )
     return sorted(entries, key=lambda item: (str(item["good"]), int(item["amount"])))
 
 
@@ -777,7 +792,7 @@ class SourceIndex:
                         "line": line_of(code, offset),
                         "helper": helper,
                         "kind": kind,
-                        "cost": parse_cost(cost_expression),
+                        "cost": parse_cost(cost_expression, effects_expression),
                         "points": parse_points(points_expression),
                         **self.parse_effects(effects_expression),
                         "player_window": constraints["player_window"],
