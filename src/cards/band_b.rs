@@ -341,7 +341,7 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
         },
         // B007 賃金 (Wages): cost 0 (free); on play gain 2 food + 1 food per
-        // major improvement in the bottom row (Joinery / Pottery / Basketry),
+        // controlled major improvement from the bottom row, including both ovens,
         // then pass the card to the left neighbour's hand (spec
         // post_play.destination = left_neighbor_hand).
         CardDefinition {

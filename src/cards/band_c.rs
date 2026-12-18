@@ -1229,7 +1229,7 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             points: 1,
             effects: vec![
                 CardEffect::Prerequisite {
-                    rule: CardRequirement::MinimumCropFields {
+                    rule: CardRequirement::MinimumFieldsWithCrop {
                         crop: Crop::Grain,
                         number: 3,
                     },
