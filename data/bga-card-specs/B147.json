@@ -101,7 +101,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
-    "notes": "Wood cumulative space used: pay grain 1 to gain boar 1. Ban status weak (from ledger). bga_checked is third-party BGA wiki cross-check, not official Lookout verification."
+    "implementation_status": "tested",
+    "notes": "Wood cumulative space used: pay grain 1 to gain boar 1. Ban status weak (from ledger). bga_checked is third-party BGA wiki cross-check, not official Lookout verification. Implemented 2026-12-17 on the AfterWorkerOptionalPayGoodGainAnimal variant (one row per Forest/Copse/Grove, MinimumPlayers(3) from eligibility \"2\":\"no\"); the owner decision pauses the after-worker chain, the gained boar uses the derived auto placement plan, and the headless one-shot path declines the optional pay (B017/B060 precedent). Tests: b147_* in src/cards/band_b.rs."
   }
 }
