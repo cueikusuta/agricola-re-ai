@@ -118,7 +118,14 @@ pub struct Session {
     budget: usize,
     pending: Option<PendingHarvest>,
     draft: Option<DraftWeb>,
-    clock: crate::game_clock_ops::MatchClockState,
+    clock: crate::game_clock::GameClock,
+}
+
+fn now_millis() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or(std::time::Duration::ZERO)
+        .as_millis() as u64
 }
 
 /// A server-owned draft session. The authoritative state stays on the server;
@@ -913,14 +920,11 @@ impl HarvestDetailPolicy for ManualHarvest {
 }
 impl Session {
     pub fn new(config: Config) -> Result<Self, String> {
-        let start_epoch_ms = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or(std::time::Duration::ZERO)
-            .as_millis() as u64;
-        let clock = crate::game_clock_ops::MatchClockState::new(
+        let clock = crate::game_clock::GameClock::from_preset(
             config.players,
-            crate::game_clock_ops::ClockConfig::from_preset(crate::game_clock_ops::ClockPreset::Unlimited),
-            start_epoch_ms,
+            crate::game_clock::ClockPreset::Unlimited,
+            crate::game_clock::TimeoutPolicy::default(),
+            now_millis(),
         )?;
         let mut session = Self {
             game: Game::new(config),
@@ -1419,7 +1423,7 @@ impl Session {
                     .as_ref()
                     .and_then(|draft| draft_json(draft, 0).ok())
                     .unwrap_or(Value::Null),
-                "clock": self.clock.serialize_for_view(),
+                "clock": self.clock_view(),
             }
         );
         if let Some(id) = self
@@ -1750,6 +1754,30 @@ impl Session {
         None
     }
 
+    /// Compact clock snapshot for the browser view: live remaining time per
+    /// player plus mode/policy, without leaking the event log.
+    fn clock_view(&self) -> Value {
+        let now = now_millis();
+        let players: Vec<Value> = (0..self.clock.players.len())
+            .map(|i| {
+                let remaining = self.clock.remaining_ms_at(i, now).ok().flatten();
+                json!({
+                    "remaining_ms": remaining,
+                    "total_spent_ms": self.clock.players[i].total_spent_ms,
+                    "timeouts": self.clock.players[i].timeouts,
+                    "expired": self.clock.players[i].expired,
+                })
+            })
+            .collect();
+        json!({
+            "mode": self.clock.mode,
+            "timeout_policy": self.clock.timeout_policy,
+            "active_player": self.clock.active_player,
+            "paused": self.clock.paused,
+            "players": players,
+        })
+    }
+
     /// A self-contained save of the match, written by the browser.
     ///
     /// The payload embeds the engine's own save (`Game::save_json` shape) so a
@@ -1768,7 +1796,12 @@ impl Session {
         Ok(json!({
             "format": SAVE_FORMAT,
             "schema_version": SAVE_SCHEMA_VERSION,
-            "session": { "mcts": self.mcts, "budget": self.budget },
+            "session": {
+                "mcts": self.mcts,
+                "budget": self.budget,
+                "clock": serde_json::to_value(&self.clock)
+                    .map_err(|e| format!("clock serialize failed: {e}"))?,
+            },
             "game": game,
         }))
     }
@@ -1837,10 +1870,19 @@ impl Session {
         self.game = game;
         self.mcts = mcts;
         self.budget = budget as usize;
-        let clock: crate::game_clock_ops::MatchClockState = session
+        let mut clock = session
             .get("clock")
-            .and_then(|c| serde_json::from_value(c.clone()).ok())
-            .unwrap_or_default();
+            .and_then(|c| serde_json::from_value::<crate::game_clock::GameClock>(c.clone()).ok())
+            .unwrap_or_else(|| {
+                crate::game_clock::GameClock::from_preset(
+                    self.game.public.players.len(),
+                    crate::game_clock::ClockPreset::Unlimited,
+                    crate::game_clock::TimeoutPolicy::default(),
+                    now_millis(),
+                )
+                .expect("default clock is valid")
+            });
+        clock.rebase_after_restore(now_millis());
         self.clock = clock;
         // Recreate only a real, committed engine choice, never a Web preview.
         self.pending = None;
@@ -1857,15 +1899,15 @@ impl Session {
         if !(1..=256).contains(&budget) {
             return Err("MCTS simulations must be 1..=256".into());
         }
-        let clock_preset: crate::game_clock_ops::ClockPreset = match input.get("clock_preset").and_then(Value::as_str) {
-            Some("unlimited") => crate::game_clock_ops::ClockPreset::Unlimited,
-            Some("fast") => crate::game_clock_ops::ClockPreset::Fast,
-            Some("standard") => crate::game_clock_ops::ClockPreset::Standard,
-            Some("relaxed") => crate::game_clock_ops::ClockPreset::Relaxed,
-            Some("custom") => crate::game_clock_ops::ClockPreset::Custom,
-            None => crate::game_clock_ops::ClockPreset::Unlimited,
-            Some(other) => return Err(format!("unknown clock preset: {other}").into()),
-        };
+        let clock_preset: crate::game_clock::ClockPreset =
+            match input.get("clock_preset").and_then(Value::as_str) {
+                Some("unlimited") => crate::game_clock::ClockPreset::Unlimited,
+                Some("fast") => crate::game_clock::ClockPreset::Fast,
+                Some("standard") => crate::game_clock::ClockPreset::Standard,
+                Some("relaxed") => crate::game_clock::ClockPreset::Relaxed,
+                None => crate::game_clock::ClockPreset::Unlimited,
+                Some(other) => return Err(format!("unknown clock preset: {other}").into()),
+            };
         let config = Config {
             players: players as usize,
             seed: input.get("seed").and_then(Value::as_u64).unwrap_or(42),
@@ -1873,7 +1915,6 @@ impl Session {
                 .get("extra")
                 .and_then(Value::as_bool)
                 .unwrap_or(false),
-            clock_preset,
         };
         let card_set: CardSet = match input.get("preset").and_then(Value::as_str) {
             Some("implemented" | "verified") => {
@@ -1885,14 +1926,11 @@ impl Session {
                 None => CardSet::default(),
             },
         };
-        let start_epoch_ms = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or(std::time::Duration::ZERO)
-            .as_millis() as u64;
-        let clock = crate::game_clock_ops::MatchClockState::new(
+        let clock = crate::game_clock::GameClock::from_preset(
             players as usize,
-            crate::game_clock_ops::ClockConfig::from_preset(clock_preset),
-            start_epoch_ms,
+            clock_preset,
+            crate::game_clock::TimeoutPolicy::default(),
+            now_millis(),
         )?;
         let mut next = Self {
             game: Game::with_cards(config, card_set)?,
@@ -3133,7 +3171,6 @@ mod tests {
                     players: 2,
                     seed: 42,
                     additional_action_space_enabled: false,
-                    clock_preset: crate::game_clock_ops::ClockPreset::Unlimited,
                 },
                 crate::cards::card_set_for_game(2, true),
             )
@@ -3142,16 +3179,13 @@ mod tests {
             budget: 8,
             pending: None,
             draft: None,
-            clock: crate::game_clock_ops::MatchClockState::new(
+            clock: crate::game_clock::GameClock::from_preset(
                 2,
-                crate::game_clock_ops::ClockConfig::from_preset(
-                    crate::game_clock_ops::ClockPreset::Unlimited,
-                ),
-                std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .unwrap_or(std::time::Duration::ZERO)
-                    .as_millis() as u64,
-            ).unwrap(),
+                crate::game_clock::ClockPreset::Unlimited,
+                crate::game_clock::TimeoutPolicy::default(),
+                now_millis(),
+            )
+            .unwrap(),
         };
         session.game.public.start_player = 0;
         let owner = &mut session.game.public.players[0];
@@ -4140,16 +4174,13 @@ mod tests {
             budget: 8,
             pending: None,
             draft: None,
-            clock: crate::game_clock_ops::MatchClockState::new(
+            clock: crate::game_clock::GameClock::from_preset(
                 game.config.players,
-                crate::game_clock_ops::ClockConfig::from_preset(
-                    game.config.clock_preset,
-                ),
-                std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .unwrap_or(std::time::Duration::ZERO)
-                    .as_millis() as u64,
-            ).unwrap(),
+                crate::game_clock::ClockPreset::Unlimited,
+                crate::game_clock::TimeoutPolicy::default(),
+                now_millis(),
+            )
+            .unwrap(),
         }
     }
 
