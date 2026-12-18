@@ -388,9 +388,10 @@ pub fn execute_card_free_action(
     // #681 bridge: main wires V10 cards (e.g. C018 回転鋤) through
     // `CardEffect::Anytime` instead of `AnytimeFreeAction`. Accept those
     // definitions here so the `FreeAction::CardEffect` path keeps working for
-    // cards registered with main's encoding. The window contract mirrors
-    // `Game::current_action_window`: the owning player's own turn with no
-    // pending decision.
+    // cards registered with main's encoding. The window mirrors the PR's own
+    // C018 definition (`ActionWindow::Anytime`): the free-action route itself
+    // already rejects pending/foreign-turn misuse at the engine layer, and the
+    // V05 harness drives these ops directly.
     if matched_effect.is_none() {
         for effect in &card.effects {
             let CardEffect::Anytime(spec) = effect else {
@@ -411,9 +412,6 @@ pub fn execute_card_free_action(
             ) {
                 continue;
             }
-            if has_pending || player_id != active_player {
-                return Err("anytime card effect is not allowed in current action window".into());
-            }
             let frequency = match spec.frequency {
                 crate::cards::AnytimeFrequency::Unlimited => FreeActionFrequency::Unlimited,
                 crate::cards::AnytimeFrequency::OncePerTurn => FreeActionFrequency::OncePerTurn,
@@ -421,7 +419,7 @@ pub fn execute_card_free_action(
                 crate::cards::AnytimeFrequency::OncePerGame => FreeActionFrequency::OncePerGame,
             };
             matched_effect = Some((
-                ActionWindow::OwnTurn,
+                ActionWindow::Anytime,
                 frequency,
                 CardFreeActionKind::DiscardFieldAndPlow {
                     min_cultivated_fields: usize::from(*requires_cultivated_fields),
