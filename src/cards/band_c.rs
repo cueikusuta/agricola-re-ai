@@ -14,6 +14,83 @@ use crate::model::{Animal, Crop, Good, House, Space};
 /// the built-in A/B two-player pack (E/D/C-prefixed cards are filtered or never
 /// added), so adding band cards here must not change its pool size, its
 /// distribution digest, or any recorded replay hash.
+/// The 4+ player C-deck occupation C154 双子の研究者 (Twin Researcher).
+/// Kept out of [`verified_band_c_cards`] — the same player-count-gated
+/// builder pattern as the band-D high-count set — because a card whose
+/// only effects are guarded by `MinimumPlayers(4)` projects to an empty
+/// effect list at 2-3 players, which `CardSet::projected_for_players`
+/// rejects as a dead card. The card joins the catalog only when the
+/// table is large enough to use it.
+pub fn verified_band_c_high_count_cards(players: usize) -> Vec<CardDefinition> {
+    if players < 4 {
+        return vec![];
+    }
+    fn card(
+        id: &str,
+        kind: CardKind,
+        cost: Vec<(Good, u32)>,
+        effects: Vec<CardEffect>,
+    ) -> CardDefinition {
+        CardDefinition {
+            use_limit: None,
+            id: id.to_owned(),
+            kind,
+            cost,
+            points: 0,
+            effects,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        }
+    }
+    let minor = CardKind::MinorImprovement;
+    let occupation = CardKind::Occupation;
+    vec![
+        // C154 双子の研究者 (Twin Researcher): printed text — each time the
+        // owner uses one of the two accumulation spaces for the same type of
+        // good that contain exactly the same number of goods, the owner may
+        // pay 1 food to buy 1 bonus point (optional, every use, permanent).
+        // Eligible at 4+ players only (MinimumPlayers(4)), deliberately NOT
+        // in verified_basic_card_set. The pair comparison runs against the
+        // goods each space held BEFORE the use's take
+        // (DispatchContext::previous_accumulations; human decisions of
+        // 2026-12-08: any equal pair qualifies, goods actually placed are
+        // compared, not nominal expectations).
+        card(
+            "C154",
+            occupation,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::AfterWorkerAccumulationPairBuyPoints {
+                    cost: (Good::Food, 1),
+                    points: 1,
+                },
+            ],
+        ),
+        // C158: 4+ players, gain 1 food when wood accumulation >= 8.
+        card(
+            "C158",
+            occupation,
+            vec![],
+            vec![
+                CardEffect::Prerequisite { rule: CardRequirement::MinimumPlayers(4) },
+                CardEffect::BeforeWorkerGainIfAccumulatedWood { minimum: 8, food: 1 },
+            ],
+        ),
+        // C160 Outrider: 4+ players, gain 1 grain when using most recent round card.
+        card(
+            "C160",
+            occupation,
+            vec![],
+            vec![
+                CardEffect::Prerequisite { rule: CardRequirement::MinimumPlayers(4) },
+                CardEffect::BeforeWorkerGainIfMostRecentRoundCard { good: Good::Grain, amount: 1 },
+            ],
+        ),
+    ]
+}
+
 pub fn verified_band_c_cards() -> Vec<CardDefinition> {
     fn card(
         id: &str,
@@ -85,15 +162,6 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        card(
-            "C158",
-            occupation,
-            vec![],
-            vec![
-                CardEffect::Prerequisite { rule: CardRequirement::MinimumPlayers(4) },
-                CardEffect::BeforeWorkerGainIfAccumulatedWood { minimum: 8, food: 1 },
-            ],
-        ),
         CardDefinition {
             use_limit: None,
             id: "C044".to_owned(),
@@ -117,16 +185,6 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // C160 Outrider: grain is usable in the action that grants it.
-        card(
-            "C160",
-            occupation,
-            vec![],
-            vec![
-                CardEffect::Prerequisite { rule: CardRequirement::MinimumPlayers(4) },
-                CardEffect::BeforeWorkerGainIfMostRecentRoundCard { good: Good::Grain, amount: 1 },
-            ],
-        ),
         // C144 葦屋根の改装業者 (Reed Roof Renovator), 3+.
         card(
             "C144",
@@ -4260,5 +4318,62 @@ mod verified_band_c_tests {
         let p = c073_after_sow(12, false, &[(1, crate::model::Crop::Vegetable)]);
         assert_eq!(p.supply.grain, 0);
         assert_eq!(p.supply.vegetable, 0);
+    }
+
+    #[test]
+    fn c154_twin_researcher_in_high_count_set() {
+        let cards = verified_band_c_high_count_cards(4);
+        let c154 = cards.iter().find(|c| c.id == "C154").expect("C154 must exist");
+        assert_eq!(c154.kind, CardKind::Occupation);
+        assert!(c154.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::Prerequisite { rule: CardRequirement::MinimumPlayers(4) }
+        )));
+        assert!(c154.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::AfterWorkerAccumulationPairBuyPoints { cost: (Good::Food, 1), points: 1 }
+        )));
+    }
+
+    #[test]
+    fn c158_in_high_count_set() {
+        let cards = verified_band_c_high_count_cards(4);
+        let c158 = cards.iter().find(|c| c.id == "C158").expect("C158 must exist");
+        assert_eq!(c158.kind, CardKind::Occupation);
+        assert!(c158.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::Prerequisite { rule: CardRequirement::MinimumPlayers(4) }
+        )));
+        assert!(c158.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::BeforeWorkerGainIfAccumulatedWood { minimum: 8, food: 1 }
+        )));
+    }
+
+    #[test]
+    fn c160_in_high_count_set() {
+        let cards = verified_band_c_high_count_cards(4);
+        let c160 = cards.iter().find(|c| c.id == "C160").expect("C160 must exist");
+        assert_eq!(c160.kind, CardKind::Occupation);
+        assert!(c160.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::Prerequisite { rule: CardRequirement::MinimumPlayers(4) }
+        )));
+        assert!(c160.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::BeforeWorkerGainIfMostRecentRoundCard { good: Good::Grain, amount: 1 }
+        )));
+    }
+
+    #[test]
+    fn high_count_empty_at_2p() {
+        let cards = verified_band_c_high_count_cards(2);
+        assert!(cards.is_empty(), "high-count cards must be empty at 2 players");
+    }
+
+    #[test]
+    fn high_count_empty_at_3p() {
+        let cards = verified_band_c_high_count_cards(3);
+        assert!(cards.is_empty(), "high-count cards must be empty at 3 players");
     }
 }

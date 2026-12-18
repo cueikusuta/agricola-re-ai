@@ -954,6 +954,21 @@ impl PendingKind {
                     animal: *animal,
                     animal_plan: None,
                 }),
+            // C154 双子の研究者: the optional point purchase is DECLINED
+            // on the one-shot headless path (the printed deal is a "may";
+            // buying is never forced). The decline travels as a real
+            // `pending_resolution` event, so replay and the re-run hash
+            // stay exact. Interactive callers still see the offer and may
+            // confirm it.
+            Self::Custom { payload, .. }
+                if payload.get("type").and_then(|v| v.as_str())
+                    == Some("after_worker_optional")
+                    && payload.get("card").and_then(|v| v.as_str()) == Some("C154") =>
+            {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({ "confirmed": false }),
+                })
+            }
             // A095: the mandatory "Major or Minor Improvement" action grants
             // one improvement. The handler only ever offers candidates the
             // owner can actually pay for, so the ONE-SHOT headless path takes
