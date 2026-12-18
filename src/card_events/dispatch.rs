@@ -2781,6 +2781,11 @@ pub fn dispatch_round_end(
     delayed_well: &mut BTreeMap<u8, Vec<usize>>,
     round: u8,
     used_spaces: &std::collections::BTreeSet<Space>,
+    // The live public accumulation ledger as it stands at the Return Home
+    // phase. B139 森林科学者 reads it for its "no wood on the game board"
+    // condition; the caller must pass the real board — an empty map reads
+    // as an empty board.
+    accumulations: &mut std::collections::BTreeMap<Space, u32>,
     event_budget: &mut u32,
     card_uses: &mut BTreeMap<String, u32>,
     card_uses_game: &mut BTreeMap<String, u32>,
@@ -2797,6 +2802,7 @@ pub fn dispatch_round_end(
         delayed_well,
         round,
         used_spaces,
+        accumulations,
         event_budget,
         card_uses,
         card_uses_game,
@@ -2815,6 +2821,10 @@ pub fn dispatch_round_end_with_accumulations(
     delayed_well: &mut BTreeMap<u8, Vec<usize>>,
     round: u8,
     used_spaces: &std::collections::BTreeSet<Space>,
+    // The live public accumulation ledger at the Return Home phase, threaded
+    // read-only for board-accumulation conditions (B139 森林科学者). The
+    // dispatcher never mutates it.
+    accumulations: &mut std::collections::BTreeMap<Space, u32>,
     event_budget: &mut u32,
     card_uses: &mut BTreeMap<String, u32>,
     card_uses_game: &mut BTreeMap<String, u32>,
@@ -2847,7 +2857,7 @@ pub fn dispatch_round_end_with_accumulations(
             delayed_well,
             round,
             used_spaces,
-            accumulations: None,
+            accumulations: Some(accumulations),
             well_food_schedule: None,
             start_player: player,
             animal_accumulations: None,
