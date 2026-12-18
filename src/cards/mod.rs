@@ -8446,7 +8446,7 @@ pub fn new_mechanism_card_definitions(players: usize) -> Vec<CardDefinition> {
             effects,
         }
     }
-    let no_2p = |id: &str| !card_allowed_for_player_count(id, players);
+    let no_2p = |id: &str| players == 2 && matches!(id, "B149" | "C132");
     [
         ("A040", vec![CardEffect::PlaceClayOnUnusedFarmyard]),
         (
