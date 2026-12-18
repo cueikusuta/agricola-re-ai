@@ -47,6 +47,7 @@ fn card_stacks_field_exists_and_serializes() {
         card_stacks: CardStackRegistry::new(),
         space_extra_goods: std::collections::BTreeMap::new(),
         round_placement_history: Default::default(),
+        turn_flow: Default::default(),
     };
 
     // Test serde round-trip
