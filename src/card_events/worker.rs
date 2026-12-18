@@ -187,13 +187,10 @@ pub(super) fn handle_after_worker_gain_per_building_resource_taken(
     if !crate::cards::building_resource_accumulation_spaces().contains(&space) {
         return Ok(EffectResult::Resolved);
     }
-    // Only the round right after the play round. `card_play_rounds` is written
-    // by the play transaction, so a missing entry means the card is not (yet)
-    // in the played zone and the effect must stay dormant.
-    if !ctx
-        .player
-        .card_play_rounds
-        .get(card_id)
+    // Only the round right after the play round. `played_card_rounds` is
+    // written by the play transaction, so a missing entry means the card is
+    // not (yet) in the played zone and the effect must stay dormant.
+    if !crate::bonus_scoring_ops::card_play_round(ctx.player, card_id)
         .is_some_and(|played_round| played_round.checked_add(1) == Some(round))
     {
         return Ok(EffectResult::Resolved);

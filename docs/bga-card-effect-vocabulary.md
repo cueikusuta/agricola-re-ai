@@ -836,8 +836,8 @@ PR #681（B5 V05/V10 基盤 + 対象9枚）の差分から **Rust 実装を除�
 - 建築資材の累積スペース: `src/cards/mod.rs` の `building_resource_accumulation_spaces()` が唯一の定義で、森林（`Forest`、木3）・雑木林（`Copse`、木1）・木立（`Grove`、木2）・粘土坑（`ClayPit`、粘土1）・窪地（`Hollow`、粘土1。4人時は2）・葦原（`ReedBank`、葦1）・西部採石場（`WesternQuarry`、石1）・東部採石場（`EasternQuarry`、石1）の8スペース。資源市場（`ResourceMarket`）は建築資材を出すが、固定取引であり累積スペースではないため含めない。
 
 ### 状態の持ち方（プレイ翌ラウンドの判定）
-- `Player::card_play_rounds: BTreeMap<String, u8>`（カードID → プレイしたラウンド番号）を新設した。`card_fields` と同じく `#[serde(default, skip_serializing_if = "BTreeMap::is_empty")]` を付け、`PlayerHashMaterialV5` からは外してある。そのため E140 を使わないゲームのセーブJSONと `state_hash` は従来と1バイトも変わらない。
-- 書き込みはゾーン移動と同一処理で行う `card_zones::play_from_hand_in_round` が、エンジンのプレイ経路（手札からのプレイと、カード効果で職業を出す付与アクション経路）から呼ばれる。プレイのトランザクションと同じ処理単位なので、「場に E140 があるのにプレイしたラウンドが無い」状態はセーブにも現れない。
+- プレイしたラウンドは既存の `Player::played_card_rounds: BTreeMap<String, u8>`（Issue #345/D099 導入のプレイラウンド台帳、カードID → プレイしたラウンド番号）に書き込む。追加フィールドはなく、`#[serde(default, skip_serializing_if = "BTreeMap::is_empty")]` と `PlayerHashMaterialV5` から除外という既存契約をそのまま満たす。そのため E140 を使わないゲームのセーブJSONと `state_hash` は従来と1バイトも変わらない。
+- 書き込みは2経路。① ゾーン移動と同一処理で行う `card_zones::play_from_hand_in_round`（エンジンのプレイ経路：手札からのプレイと、カード効果で職業を出す付与アクション経路）、② 正準プレイAPIの `apply_on_play_effects_at_round` の E140 アーム。どちらも `record_card_play_round` を使うので同一ラウンドなら冪等。どちらも E140 の効果を持つカードだけを記録するため、他のカードのプレイは台帳に現れず、完全一致する `PublicState` 比較（`tests/e029_heirloom.rs` など）は従来どおり成立する。
 - 採取量は `PhaseTriggerData::previous_player`（アクション前の所有者スナップショット）との差で測る。B015 工作台と同じ計測方法で、`PublicState::accumulations` は使わない（エンジンはこの時点で既に累積を取り除いている）。木材・粘土・葦・石材の4種類だけを数える。
 - プレイしたラウンドの記録が無い場合は発動しない（初期化前の状態で推測しない）。
 

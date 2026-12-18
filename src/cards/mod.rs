@@ -1918,7 +1918,8 @@ pub enum CardEffect {
     /// owner played this card, each use of a building-resource accumulation
     /// space also grants `amount_per_resource` food for each building resource
     /// taken from that space by the use. The owner's play round is recorded in
-    /// [`Player::card_play_rounds`], so the window needs no extra state.
+    /// the shared [`Player::played_card_rounds`] ledger, so the window needs
+    /// no extra state.
     /// Appended at the enum tail so existing serde variants are unchanged.
     AfterWorkerGainPerBuildingResourceTaken {
         amount_per_resource: u32,
@@ -7118,13 +7119,19 @@ pub(crate) fn apply_on_play_effects_at_round(
                     }
                 }
             }
-            // E140 荷馬車の運転手 (Carter): nothing happens at play time. The
+            // E140 荷馬車の運転手 (Carter): no food moves at play time — the
             // window opens in the round AFTER the play and the food is paid by
             // the after-worker dispatcher
-            // (`card_events::worker::handle_after_worker_gain_per_building_resource_taken`),
-            // so the legacy on-play projection explicitly ignores the variant
-            // instead of letting it fall through the catch-all unnoticed.
-            CardEffect::AfterWorkerGainPerBuildingResourceTaken { .. } => {}
+            // (`card_events::worker::handle_after_worker_gain_per_building_resource_taken`).
+            // Remembering the play round in the shared ledger here (and at the
+            // zone-layer move) lets that handler recognise the window; a play
+            // without a known round stays unrecorded (dormant window) instead
+            // of failing the play.
+            CardEffect::AfterWorkerGainPerBuildingResourceTaken { .. } => {
+                if let Some(round) = round.filter(|round| (1..=14).contains(round)) {
+                    crate::bonus_scoring_ops::record_card_play_round(player, id, round);
+                }
+            }
             _ => {}
         }
     }

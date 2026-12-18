@@ -362,11 +362,15 @@ pub fn play_from_hand(
 }
 
 /// Same zone move, and also record the round the card was played in on
-/// [`Player::card_play_rounds`]. E140 荷馬車の運転手 (Carter) reads that entry
-/// to recognise its "next round" window, so every path that puts a card into
+/// [`Player::played_card_rounds`] when the card's effects open a window on
+/// the round after play (E140 荷馬車の運転手 / Carter reads that entry to
+/// recognise its "next round" window). Every path that puts such a card into
 /// the played area goes through here: the engine play arms and the pending
-/// granted-action resolvers. The plain [`play_from_hand`] stays for callers
-/// with no game context (zone-unit tests, drafts), where no round exists.
+/// granted-action resolvers. Cards without such an effect keep the ledger
+/// untouched, so exact `PublicState` comparisons (e.g.
+/// `tests/e029_heirloom.rs`) still see identical states. The plain
+/// [`play_from_hand`] stays for callers with no game context (zone-unit
+/// tests, drafts), where no round exists.
 pub fn play_from_hand_in_round(
     ctx: &mut CardMoveCtx<'_>,
     player: usize,
@@ -374,9 +378,18 @@ pub fn play_from_hand_in_round(
     round: u8,
 ) -> Result<(), CardZoneError> {
     play_from_hand(ctx, player, id)?;
-    ctx.players[player]
-        .card_play_rounds
-        .insert(id.to_owned(), round);
+    // Only cards whose effect windows open on the NEXT round need a ledger
+    // entry; the shared helper keeps the earliest round (idempotent writes).
+    if crate::cards::card_definition(id).is_some_and(|card| {
+        card.effects.iter().any(|effect| {
+            matches!(
+                effect,
+                crate::cards::CardEffect::AfterWorkerGainPerBuildingResourceTaken { .. }
+            )
+        })
+    }) {
+        crate::bonus_scoring_ops::record_card_play_round(&mut ctx.players[player], id, round);
+    }
     Ok(())
 }
 

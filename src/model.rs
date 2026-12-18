@@ -488,21 +488,6 @@ pub struct Player {
     /// `state_hash()` and existing save JSON remain byte-identical.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub card_fields: Vec<crate::card_field::CardField>,
-    /// E140 荷馬車の運転手 (Carter): the round number in which each
-    /// next-round-only card was played, keyed by card id. E140's printed text
-    /// ("Next round, each time you use a building resource accumulation
-    /// space ...") describes a window that covers exactly the round after the
-    /// play, so the trigger needs the play round to recognise it. Storing the
-    /// play round per card (instead of one boolean per card) keeps the data
-    /// meaningful for future cards with the same window shape.
-    /// `skip_serializing_if` keeps every pre-E140 save byte-identical, and the
-    /// field is deliberately OUTSIDE `PlayerHashMaterialV5`, so LOG_VERSION=5
-    /// `state_hash` values are unchanged for games without E140 (the
-    /// `card_fields` pattern). The write happens in the same
-    /// uninterruptible play transaction as the card's own zone move, so a save
-    /// can never observe a played E140 without its play round.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub card_play_rounds: BTreeMap<String, u8>,
     /// Number of feeding phases the player has completed (A148/B086 capacity).
     #[serde(default)]
     pub feeding_phases_completed: u32,
@@ -796,7 +781,6 @@ impl Player {
             round_space_deliveries: BTreeMap::new(),
             card_animal_holdings: Vec::new(),
             card_fields: Vec::new(),
-            card_play_rounds: BTreeMap::new(),
             feeding_phases_completed: 0,
             pasture_without_stable_bonus: 0,
             lawn_fertilizer_size_one: false,

@@ -41,7 +41,7 @@ fn player_with_card(id: usize, play_round: u8) -> Player {
     let mut player = Player::new(id, 0);
     player.played_cards.push("E140".to_string());
     player
-        .card_play_rounds
+        .played_card_rounds
         .insert("E140".to_string(), play_round);
     player
 }
@@ -399,7 +399,7 @@ fn e140_engine_play_records_the_play_round() {
         .iter()
         .any(|id| id == "E140"));
     assert_eq!(
-        game.public.players[0].card_play_rounds.get("E140"),
+        game.public.players[0].played_card_rounds.get("E140"),
         Some(&1),
         "the play round is recorded in the same transaction"
     );
@@ -472,7 +472,7 @@ fn e140_engine_save_load_and_replay_do_not_grant_twice() {
     let json = game.save_json().expect("save");
     let mut loaded = Game::load_json(&json).expect("load");
     assert_eq!(
-        loaded.public.players[0].card_play_rounds.get("E140"),
+        loaded.public.players[0].played_card_rounds.get("E140"),
         Some(&1),
         "the play round survives a save/load round trip"
     );
@@ -607,14 +607,14 @@ fn e140_round_recorder_works_from_the_zone_layer() {
     }
     assert!(cards.hands[0].is_empty());
     assert_eq!(players[0].played_cards, vec!["E140".to_string()]);
-    assert_eq!(players[0].card_play_rounds.get("E140"), Some(&6));
+    assert_eq!(players[0].played_card_rounds.get("E140"), Some(&6));
 
     // A card without the recorder (plain play_from_hand) keeps no entry, so
     // the E140 trigger stays dormant instead of guessing.
     use agricola_re_ai::card_zones::play_from_hand;
     cards.hands[0].push("E140".to_string());
     players[0].played_cards.clear();
-    players[0].card_play_rounds.clear();
+    players[0].played_card_rounds.clear();
     {
         let mut ctx = CardMoveCtx {
             cards: &mut cards,
@@ -623,7 +623,7 @@ fn e140_round_recorder_works_from_the_zone_layer() {
         };
         play_from_hand(&mut ctx, 0, "E140").expect("plain zone move");
     }
-    assert!(players[0].card_play_rounds.is_empty());
+    assert!(players[0].played_card_rounds.is_empty());
     let _ = set;
 }
 
@@ -636,7 +636,7 @@ fn e140_play_round_state_stays_out_of_the_state_hash() {
     let before = game.state_hash();
     let before_json = game.save_json().expect("save");
     game.public.players[0]
-        .card_play_rounds
+        .played_card_rounds
         .insert("E140".to_string(), 7);
     assert_eq!(
         game.state_hash(),
@@ -648,12 +648,12 @@ fn e140_play_round_state_stays_out_of_the_state_hash() {
     let json = game.save_json().expect("save with ledger");
     let loaded = Game::load_json(&json).expect("load");
     assert_eq!(
-        loaded.public.players[0].card_play_rounds.get("E140"),
+        loaded.public.players[0].played_card_rounds.get("E140"),
         Some(&7)
     );
     // A game that never records an entry keeps byte-identical save JSON apart
     // from the log's integrity stamp.
-    game.public.players[0].card_play_rounds.clear();
+    game.public.players[0].played_card_rounds.clear();
     assert_eq!(
         game.save_json().expect("re-save"),
         before_json,

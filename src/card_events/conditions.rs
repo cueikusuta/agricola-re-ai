@@ -1204,9 +1204,7 @@ pub(super) fn effect_condition_holds(
                 && trigger.space.is_some_and(|s| {
                     crate::cards::building_resource_accumulation_spaces().contains(&s)
                 })
-                && player
-                    .card_play_rounds
-                    .get(card_id)
+                && crate::bonus_scoring_ops::card_play_round(player, card_id)
                     .is_some_and(|played_round| played_round.checked_add(1) == Some(round))
         }
         #[cfg(test)]
