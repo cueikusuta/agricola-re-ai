@@ -271,6 +271,12 @@ pub fn apply_on_play_effects_legacy(
                         crate::field_sow_occ_ops::register_space_scoped_discount(player, rule);
                     }
                 }
+                crate::cards::PassiveRule::WoodExpert => {
+                    crate::field_sow_occ_ops::register_flexible_cost_substitution(
+                        player,
+                        crate::field_sow_occ_ops::FlexibleCostSubstitutionRule::d117_wood_expert(),
+                    );
+                }
                 crate::cards::PassiveRule::Millwright => {
                     for rule in
                         crate::field_sow_occ_ops::FlexibleCostSubstitutionRule::d088_millwright()
@@ -294,123 +300,6 @@ pub fn apply_on_play_effects_legacy(
     Ok(())
 }
 
-// Legacy after_worker (worker completion).
-pub fn after_worker_legacy(
-    set: &CardSet,
-    player: &mut Player,
-    space: crate::model::Space,
-) -> Result<(), String> {
-    for id in player.played_cards.clone() {
-        let card = set.definition(&id).ok_or("unknown played card")?;
-        for effect in &card.effects {
-            if let CardEffect::AfterWorkerGain {
-                space: trigger,
-                good,
-                amount,
-            } = effect
-            {
-                if *trigger == space {
-                    let next = player
-                        .supply
-                        .get(*good)
-                        .checked_add(*amount)
-                        .ok_or("resource overflow")?;
-                    player.supply.set(*good, next);
-                }
-            }
-        }
-    }
-    Ok(())
-}
-
-// Legacy after_worker_if_used.
-pub fn after_worker_if_used_legacy(
-    set: &CardSet,
-    player: &mut Player,
-    space: crate::model::Space,
-    used: &std::collections::BTreeSet<crate::model::Space>,
-) -> Result<(), String> {
-    for id in player.played_cards.clone() {
-        let card = set.definition(&id).ok_or("unknown played card")?;
-        for effect in &card.effects {
-            if let CardEffect::AfterWorkerGainIfUsed {
-                space: trigger,
-                required_space,
-                good,
-                amount,
-            } = effect
-            {
-                if *trigger == space && used.contains(required_space) {
-                    let next = player
-                        .supply
-                        .get(*good)
-                        .checked_add(*amount)
-                        .ok_or("resource overflow")?;
-                    player.supply.set(*good, next);
-                }
-            }
-        }
-    }
-    Ok(())
-}
-
-// Legacy start_round_rewards.
-pub fn start_round_rewards_legacy(set: &CardSet, player: &mut Player) -> Result<(), String> {
-    for id in player.played_cards.clone() {
-        let card = set.definition(&id).ok_or("unknown played card")?;
-        for effect in &card.effects {
-            if let CardEffect::StartRoundGain {
-                good,
-                amount,
-                house,
-                rooms,
-            } = effect
-            {
-                if house.is_none_or(|h| player.house == h)
-                    && rooms.is_none_or(|r| player.rooms() == usize::from(r))
-                {
-                    let next = player
-                        .supply
-                        .get(*good)
-                        .checked_add(*amount)
-                        .ok_or("resource overflow")?;
-                    player.supply.set(*good, next);
-                }
-            }
-        }
-    }
-    Ok(())
-}
-
-// Legacy after_clay_construction.
-pub fn after_clay_construction_legacy(
-    set: &CardSet,
-    previous: &Player,
-    current: &mut Player,
-) -> Result<(), String> {
-    let qualifies = (previous.house == crate::model::House::Clay
-        && current.rooms() > previous.rooms())
-        || (previous.house == crate::model::House::Clay
-            && current.house == crate::model::House::Stone);
-    if !qualifies {
-        return Ok(());
-    }
-    for id in current.played_cards.clone() {
-        let card = set.definition(&id).ok_or("unknown played card")?;
-        for effect in &card.effects {
-            if let CardEffect::AfterClayConstructionGain { good, amount } = effect {
-                let next = current
-                    .supply
-                    .get(*good)
-                    .checked_add(*amount)
-                    .ok_or("resource overflow")?;
-                current.supply.set(*good, next);
-            }
-        }
-    }
-    Ok(())
-}
-
 // Legacy harvest_field_rewards.
 pub fn harvest_field_rewards_legacy(set: &CardSet, player: &mut Player) -> Result<(), String> {
     for id in player.played_cards.clone() {
@@ -427,22 +316,7 @@ pub fn harvest_field_rewards_legacy(set: &CardSet, player: &mut Player) -> Resul
                         )
                         .ok_or("harvest animal bonus overflow")?,
                     crate::cards::HarvestFieldRule::MixedFields => {
-                        let has = |crop: Option<crate::model::Crop>| {
-                            player.farm.iter().any(|cell| {
-                                matches!(
-                                    cell.tile,
-                                    crate::model::Tile::Field {
-                                        crop: found,
-                                        ..
-                                    } if found == crop
-                                )
-                            })
-                        };
-                        u32::from(
-                            has(Some(crate::model::Crop::Grain))
-                                && has(Some(crate::model::Crop::Vegetable))
-                                && has(None),
-                        )
+                        u32::from(crate::cards::has_mixed_fields(player))
                     }
                     crate::cards::HarvestFieldRule::VegetablesHarvested => {
                         crate::cards::vegetable_yield(player)
@@ -492,22 +366,9 @@ pub fn harvest_field_rewards_legacy(set: &CardSet, player: &mut Player) -> Resul
                         })
                         .count()
                         as u32,
-                    // A112 大鎌使い: one step per growing grain field (mirrors the
-                    // dispatcher handler and cards::harvest_field_rewards).
-                    crate::cards::HarvestFieldRule::GrainFieldsGrowing => player
-                        .farm
-                        .iter()
-                        .filter(|cell| {
-                            matches!(
-                                cell.tile,
-                                crate::model::Tile::Field {
-                                    crop: Some(crate::model::Crop::Grain),
-                                    remaining: 1..,
-                                }
-                            )
-                        })
-                        .count()
-                        as u32,
+                    crate::cards::HarvestFieldRule::GrainFieldsGrowing => {
+                        crate::cards::grain_fields_growing(player)
+                    }
                     // A104 木材収穫者: the dispatcher handler reads the public
                     // accumulation map; this legacy copy (kept for drift
                     // comparisons in tests) has no accumulation context and
