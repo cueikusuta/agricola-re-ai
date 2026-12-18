@@ -26,6 +26,50 @@ use serde::{Deserialize, Serialize};
 use crate::model::{Game, Player, Supply};
 use crate::pending::{Continuation, PendingDecision, PendingKind, Transition};
 
+/// A reservation with a typed Web form. Do not generalize this to all
+/// round-space capabilities: an unsupported choice must not be published
+/// from an ordinary dealt card.
+pub(crate) fn live_web_round_space_entry(pending: &PendingDecision) -> Option<usize> {
+    use crate::model::{Good, RoundSpaceAction, RoundSpaceGrantedAction, RoundSpacePayload};
+    let PendingKind::RoundSpace { entries, .. } = &pending.kind else {
+        return None;
+    };
+    entries.iter().position(|entry| {
+        let Some(action) = &entry.action else {
+            return false;
+        };
+        match (entry.card_id.as_str(), &entry.payload, action) {
+            ("D091", RoundSpacePayload::FieldTile, RoundSpaceAction::Plow { food_cost: 1 }) => true,
+            ("E028", RoundSpacePayload::Marker, RoundSpaceAction::ChooseAction { options }) => {
+                options.as_slice() == [RoundSpaceGrantedAction::FreeOccupation]
+            }
+            (
+                "B096",
+                RoundSpacePayload::Good {
+                    good: Good::Wood,
+                    amount: 1,
+                },
+                RoundSpaceAction::ChooseAction { options },
+            ) => options.as_slice() == [RoundSpaceGrantedAction::MinorImprovement],
+            (
+                "B093",
+                RoundSpacePayload::Good {
+                    good: Good::Food,
+                    amount: 1,
+                },
+                RoundSpaceAction::ChooseAction { options },
+            ) => {
+                options.as_slice() == [RoundSpaceGrantedAction::Sow, RoundSpaceGrantedAction::Fence]
+            }
+            _ => false,
+        }
+    })
+}
+
+pub(crate) fn keep_live_web_round_boundary(pending: &PendingDecision) -> bool {
+    acquirer_offer(pending).is_some() || live_web_round_space_entry(pending).is_some()
+}
+
 /// Context type tag stored in `PendingDecision::context["type"]`.
 pub const ROUND_BOUNDARY_OFFER_CONTEXT_TYPE: &str = "round_boundary_offer";
 
