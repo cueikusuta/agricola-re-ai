@@ -622,6 +622,9 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterWorkerSpendPlowField { .. } => {
                     EventKind::WorkerPlaced
                 }
+                crate::cards::CardEffect::AfterWorkerSpendAnimalExchange { .. } => {
+                    EventKind::WorkerPlaced
+                }
                 crate::cards::CardEffect::AfterWorkerScheduleFood { .. } => EventKind::WorkerPlaced,
                 crate::cards::CardEffect::AfterWorkerOptionalBuySpecificAnimal { .. }
                 | crate::cards::CardEffect::AfterWorkerOptionalBuyAnimalFromTable { .. } => {
@@ -973,6 +976,10 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::OnPlayGain { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerGain { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerSpendPlowField { amount, .. }
+                        | crate::cards::CardEffect::AfterWorkerSpendAnimalExchange {
+                            give_amount: amount,
+                            ..
+                        }
                         | crate::cards::CardEffect::AfterWorkerGainPerAnimal {
                             per: amount, ..
                         }
@@ -1376,7 +1383,16 @@ impl CardRegistryBuilder {
                                                 | crate::cards::CardEffect::HarvestFeedingOptionalExchange { options, .. } => {
                                                     options
                                                         .iter()
-                                                        .map(|option| option.receive_food + if option.receive_animal { 1 } else { 0 })
+                                                        .map(|option| {
+                                                            option.receive_food
+                                                                + option.receive_points.max(0)
+                                                                    as u32
+                                                                + if option.receive_animal {
+                                                                    1
+                                                                } else {
+                                                                    0
+                                                                }
+                                                        })
                                                         .max()
                                                         .unwrap_or(1)
                                                 }
@@ -1916,7 +1932,7 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
         crate::cards::verified_build_stable_cards(),
         // B-deck chapter 1: on-play simple cards (B002/B003/B005/B008/B009).
         crate::cards::verified_b_onplay_simple_cards(),
-        // A-deck after_worker_space simple gain cards (A015/A018/A021/A023/A024).
+        // A-deck after_worker_space cards (A015/A018/A021/A023/A024/A056).
         crate::cards::verified_after_worker_space_cards(),
         // Common animal-holding infrastructure (see card_animal_hold).
         crate::cards::verified_animal_holding_cards(),
