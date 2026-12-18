@@ -1,9 +1,9 @@
-//! A108's optional return of wood belongs to the worker's owner, including
-//! on the last worker before the manual feeding/breeding screens.
+//! Owner choices after wood collection or the Cattle Market, including
+//! the last worker before the manual feeding and breeding screens.
 use super::{finish_web_followups, HarvestWork, PendingHarvest, Session};
 use crate::engine::Action;
 use crate::harvest::FeedingPlan;
-use crate::model::{Game, Good, PublicState, Space};
+use crate::model::{Animal, Game, Good, PublicState, Space};
 use crate::pending::{Continuation, PendingDecision, PendingKind, PendingResolution, Transition};
 use serde_json::{json, Value};
 
@@ -22,19 +22,37 @@ pub(super) struct MushroomSequence {
 
 enum Offer<'a> {
     Exchange,
-    PaidPlow(&'a [usize]),
+    PaidPlow {
+        source: &'a str,
+        cells: &'a [usize],
+        cost: u32,
+    },
+    CattlePlacement {
+        purchase: bool,
+    },
     Order(&'a [(String, usize, String)]),
 }
 
+fn wood(space: Space) -> bool {
+    matches!(space, Space::Forest | Space::Copse | Space::Grove)
+}
+
+fn owner_work(pending: &PendingDecision, space: Space) -> bool {
+    pending.player == 0
+        && matches!(&pending.continuation, Continuation::PostWork { player: 0, completion, .. }
+            if completion.action.space == space)
+}
+
 fn offer(pending: &PendingDecision, space: Space) -> Option<Offer<'_>> {
-    if !is_owner_wood_work(pending, space) {
+    if !owner_work(pending, space) {
         return None;
     }
     match &pending.kind {
         PendingKind::Custom {
             source_card,
             payload,
-        } if source_card == "A108"
+        } if wood(space)
+            && source_card == "A108"
             && payload["type"] == "after_worker_optional"
             && payload["action"] == "optional_exchange" =>
         {
@@ -44,11 +62,43 @@ fn offer(pending: &PendingDecision, space: Space) -> Option<Offer<'_>> {
             source_card,
             valid_sites,
             amount: 1,
-            cost: Some((Good::Food, 3)),
+            cost: Some((Good::Food, cost)),
+            trigger_space,
             ..
-        } if source_card == "A091" && !valid_sites.is_empty() => Some(Offer::PaidPlow(valid_sites)),
+        } if *trigger_space == space
+            && !valid_sites.is_empty()
+            && ((source_card == "A091" && *cost == 3 && wood(space))
+                || (source_card == "E019" && *cost == 2 && space == Space::CattleMarket)) =>
+        {
+            Some(Offer::PaidPlow {
+                source: source_card,
+                cells: valid_sites,
+                cost: *cost,
+            })
+        }
+        PendingKind::Custom {
+            source_card,
+            payload,
+        } if space == Space::CattleMarket
+            && source_card == "A147"
+            && payload["type"] == "optional_buy_animal"
+            && payload["mode"] == "same"
+            && payload["animal"] == "cattle"
+            && payload["food_cost"] == 1 =>
+        {
+            Some(Offer::CattlePlacement { purchase: true })
+        }
+        PendingKind::ChooseAnimalPlacement {
+            source_card,
+            animal: Animal::Cattle,
+            amount: 1,
+        } if space == Space::CattleMarket && source_card == "C147" => {
+            Some(Offer::CattlePlacement { purchase: false })
+        }
         PendingKind::ChooseTriggerOrder { triggers, .. }
-            if triggers.iter().any(|(source, _, _)| source == "A108") =>
+            if (wood(space) && triggers.iter().any(|(source, _, _)| source == "A108"))
+                || (space == Space::CattleMarket
+                    && triggers.iter().any(|(source, _, _)| source == "E019")) =>
         {
             Some(Offer::Order(triggers))
         }
@@ -56,17 +106,10 @@ fn offer(pending: &PendingDecision, space: Space) -> Option<Offer<'_>> {
     }
 }
 
-fn is_owner_wood_work(pending: &PendingDecision, space: Space) -> bool {
-    pending.player == 0
-        && matches!(space, Space::Forest | Space::Copse | Space::Grove)
-        && matches!(&pending.continuation, Continuation::PostWork { completion, .. }
-            if completion.action.space == space)
-}
-
 /// Preserve the prior browser defaults for other effects only in the exact
 /// wood action being staged for A108. A115's mandatory sow still takes place.
 fn companion_default(pending: &PendingDecision, space: Space) -> Option<PendingResolution> {
-    if !is_owner_wood_work(pending, space) {
+    if !wood(space) || !owner_work(pending, space) {
         return None;
     }
     match &pending.kind {
@@ -98,7 +141,7 @@ fn resume(
     preview_space: Option<Space>,
 ) -> Result<Transition, String> {
     if let Some(space) = preview_space {
-        game.preview_resume_mushroom_exchange(answer, space)
+        game.preview_resume_staged_card_work(answer, space)
     } else {
         game.resolve_pending_and_resume(answer)
     }
@@ -113,12 +156,12 @@ impl MushroomWork {
     ) -> Result<Transition, String> {
         for answer in &self.answers {
             let Transition::Paused(pending) = &step else {
-                return Err("キノコ探しの選択を再現できません。".into());
+                return Err("カードの選択を再現できません。".into());
             };
             if offer(pending, self.action.space).is_none()
                 && companion_default(pending, self.action.space).as_ref() != Some(answer)
             {
-                return Err("キノコ探しと同時の効果を再現できません。".into());
+                return Err("同時に発生したカードの効果を再現できません。".into());
             }
             step = resume(game, answer.clone(), preview.then_some(self.action.space))?;
         }
@@ -136,7 +179,7 @@ impl MushroomWork {
             self.answer_cards(&mut projected, first, true)?,
             Transition::Completed
         ) {
-            return Err("先にキノコ探しの選択を確定してください。".into());
+            return Err("先にカードの選択を確定してください。".into());
         }
         projected.dispatch_owner_work_phase_end()?;
         if let Some(plans) = feeding {
@@ -156,11 +199,17 @@ impl MushroomSequence {
         probe: &Transition,
     ) -> Result<Option<Self>, String> {
         let space = action.space;
-        let owns_mushroom = game.public.players[0]
+        let source = if wood(space) {
+            "A108"
+        } else if space == Space::CattleMarket {
+            "E019"
+        } else {
+            return Ok(None);
+        };
+        if !game.public.players[0]
             .played_cards
             .iter()
-            .any(|id| id == "A108");
-        if !owns_mushroom
+            .any(|id| id == source)
             || !matches!(probe, Transition::Paused(p)
                 if offer(p, space).is_some() || companion_default(p, space).is_some())
         {
@@ -193,6 +242,19 @@ impl MushroomSequence {
         Ok(None)
     }
 
+    fn cattle_placements(&self, purchase: bool) -> Vec<crate::engine::AnimalPlan> {
+        let mut plans = crate::card_events::fixed_animal_purchase_options(
+            &self.game.public.players[0],
+            Animal::Cattle,
+            u32::from(purchase),
+            &self.game.card_set,
+        );
+        if !purchase {
+            plans.push(crate::engine::AnimalPlan::discard_all(Animal::Cattle, 1));
+        }
+        plans
+    }
+
     fn offer(&self) -> Option<Offer<'_>> {
         offer(self.game.pending()?, self.work.action.space)
     }
@@ -203,14 +265,29 @@ impl MushroomSequence {
             Offer::Exchange => Some(json!({
                 "type":"a108_exchange", "source_card":"A108", "player":0, "decision_id":id,
             })),
-            Offer::PaidPlow(cells) => Some(json!({
-                "type":"a108_paired_plow", "source_card":"A091", "player":0,
-                "decision_id":id, "cells":cells, "food_cost":3,
+            Offer::PaidPlow {
+                source,
+                cells,
+                cost,
+            } => Some(json!({
+                "type":if source == "E019" {"ox_goad_paid_plow"} else {"a108_paired_plow"},
+                "source_card":source, "player":0, "decision_id":id, "cells":cells, "food_cost":cost,
             })),
-            Offer::Order(triggers) => Some(json!({
-                "type":"a108_trigger_order", "source_card":"A108", "player":0, "decision_id":id,
-                "cards":triggers.iter().map(|(card,_,_)|card).collect::<Vec<_>>(),
+            Offer::CattlePlacement { purchase } => Some(json!({
+                "type":"ox_goad_market_placement",
+                "source_card":if purchase {"A147"} else {"C147"},
+                "purchase":purchase, "player":0,
+                "decision_id":id, "cost":u32::from(purchase), "cancellable":true,
+                "options":self.cattle_placements(purchase),
             })),
+            Offer::Order(triggers) => {
+                let cattle = self.work.action.space == Space::CattleMarket;
+                Some(json!({
+                    "type":if cattle {"ox_goad_trigger_order"} else {"a108_trigger_order"},
+                    "source_card":if cattle {"E019"} else {"A108"}, "player":0, "decision_id":id,
+                    "cards":triggers.iter().map(|(card,_,_)|card).collect::<Vec<_>>(),
+                }))
+            }
         }
     }
 }
@@ -219,11 +296,11 @@ impl Session {
     pub(super) fn resolve_mushroom_sequence(&mut self, input: &Value) -> Result<(), String> {
         let mut next = self.clone();
         let Some(PendingHarvest::MushroomSequence(mut staged)) = next.pending.take() else {
-            return Err("現在のキノコ探しの選択ではありません。".into());
+            return Err("現在のカードの選択ではありません。".into());
         };
         let id = input["decision_id"].as_u64();
         if id.is_none() || id != staged.id || input.as_object().is_none_or(|o| o.len() != 2) {
-            return Err("現在のキノコ探しの選択ではありません。".into());
+            return Err("現在のカードの選択ではありません。".into());
         }
         if input["cancel"] == true {
             *self = next;
@@ -238,8 +315,13 @@ impl Session {
                     payload: json!({ "confirmed": confirmed }),
                 }
             }
-            Some(Offer::PaidPlow(cells)) => {
-                let site_indices = match input.get("a108_plow_cell") {
+            Some(Offer::PaidPlow { source, cells, .. }) => {
+                let key = if source == "E019" {
+                    "ox_goad_cell"
+                } else {
+                    "a108_plow_cell"
+                };
+                let site_indices = match input.get(key) {
                     Some(Value::Null) => Vec::new(),
                     Some(value) => {
                         let cell = value
@@ -255,12 +337,37 @@ impl Session {
                 };
                 PendingResolution::PlowFields { site_indices }
             }
+            Some(Offer::CattlePlacement { purchase }) => {
+                let value = input.get("option").ok_or("牛の配置先を選んでください。")?;
+                if value.is_null() && purchase {
+                    PendingResolution::Custom {
+                        payload: json!({"animal":"none"}),
+                    }
+                } else {
+                    let index = value
+                        .as_u64()
+                        .and_then(|i| usize::try_from(i).ok())
+                        .ok_or("牛の配置先を確認できません。")?;
+                    let plan = staged
+                        .cattle_placements(purchase)
+                        .into_iter()
+                        .nth(index)
+                        .ok_or("この場所に牛は置けません。")?;
+                    if purchase {
+                        PendingResolution::Custom {
+                            payload: json!({"animal":"cattle", "plan":plan}),
+                        }
+                    } else {
+                        PendingResolution::ChooseAnimalPlacement { plan }
+                    }
+                }
+            }
             Some(Offer::Order(_)) => {
                 let chosen_order = serde_json::from_value(input["order"].clone())
                     .map_err(|_| "すべてのカードの順番を選んでください。")?;
                 PendingResolution::ChooseTriggerOrder { chosen_order }
             }
-            None => return Err("キノコ探しと同時の選択に対応していません。".into()),
+            None => return Err("同時に発生したカードの選択に対応していません。".into()),
         };
         let preview_space = next
             .game

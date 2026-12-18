@@ -258,6 +258,29 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E019 牛突き棒 (Ox Goad): a single optional paid plow after using Cattle Market.
+        CardDefinition {
+            use_limit: None,
+            id: "E019".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: super::CardRequirement::MinimumOccupations(3),
+                },
+                CardEffect::PlowField {
+                    trigger: crate::cards::PlowFieldTrigger::AfterWorkerSpaces {
+                        spaces: vec![Space::CattleMarket],
+                    },
+                    amount: 1,
+                    optional: true,
+                    once_per_game: false,
+                    cost: Some((Good::Food, 2)),
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // E118 薪切り (Kindling Gatherer): 1 extra wood per food gain from an
         // action space; the BGA wiki lists 日雇い/漁/小劇場/資材市場 as the
         // trigger spaces (agricola.cloudfree.jp ?p=2635), same printed list

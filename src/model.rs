@@ -2414,7 +2414,7 @@ enum RoomEventSource<'a> {
     Live,
     Preview,
     GrainSequenceBeforeHarvest,
-    MushroomBeforeHarvest(Space),
+    StagedCardBeforeHarvest(Space),
     Replay {
         recorded: Option<&'a crate::room_renovation_events::RoomConstructionEvent>,
         expected_after: &'a str,
@@ -3950,19 +3950,22 @@ impl Game {
         self.resume_pending_with_room_event(resolution, RoomEventSource::GrainSequenceBeforeHarvest)
     }
 
-    /// Stop a disposable projection after A108's wood-space work, before the
+    /// Stop a disposable projection after staged wood or Cattle Market work, before the
     /// human submits feeding or breeding. The committed path uses live resume.
-    pub(crate) fn preview_resume_mushroom_exchange(
+    pub(crate) fn preview_resume_staged_card_work(
         &mut self,
         resolution: PendingResolution,
         space: Space,
     ) -> Result<Transition, String> {
-        if !matches!(space, Space::Forest | Space::Copse | Space::Grove) {
-            return Err("expected an A108 wood accumulation space".into());
+        if !matches!(
+            space,
+            Space::Forest | Space::Copse | Space::Grove | Space::CattleMarket
+        ) {
+            return Err("expected a wood accumulation space or the Cattle Market".into());
         }
         self.resume_pending_with_room_event(
             resolution,
-            RoomEventSource::MushroomBeforeHarvest(space),
+            RoomEventSource::StagedCardBeforeHarvest(space),
         )
     }
 
@@ -4253,7 +4256,7 @@ impl Game {
                         completion,
                         match room_source {
                             RoomEventSource::GrainSequenceBeforeHarvest => Some(Space::GrainSeeds),
-                            RoomEventSource::MushroomBeforeHarvest(space) => Some(space),
+                            RoomEventSource::StagedCardBeforeHarvest(space) => Some(space),
                             _ => None,
                         },
                         pending.is_stock_protector_offer()

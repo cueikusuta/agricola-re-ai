@@ -19,6 +19,7 @@ pub use on_play::handle_moonshine;
 use on_play::*;
 mod worker;
 pub use worker::apply_after_worker_optional_decision;
+pub(crate) use worker::fixed_animal_purchase_options;
 use worker::*;
 mod harvest;
 use harvest::*;

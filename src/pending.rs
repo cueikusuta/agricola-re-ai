@@ -743,6 +743,31 @@ impl PendingDecision {
                 payload: serde_json::json!({ "choice": "decline" }),
             });
         }
+        if matches!(&self.continuation, Continuation::PostWork { completion, .. }
+            if completion.action.space == Space::CattleMarket)
+        {
+            match &self.kind {
+                PendingKind::ChooseTriggerOrder { triggers, .. }
+                    if triggers.iter().any(|(card, _, _)| card == "E019") =>
+                {
+                    return Some(PendingResolution::ChooseTriggerOrder {
+                        chosen_order: (0..triggers.len()).collect(),
+                    });
+                }
+                // C147's grant is mandatory; its dispatcher supplies the
+                // canonical automatic placement for headless Cattle Market.
+                PendingKind::ChooseAnimalPlacement {
+                    source_card,
+                    animal: crate::model::Animal::Cattle,
+                    amount: 1,
+                } if source_card == "C147" => {
+                    let plan =
+                        serde_json::from_value(self.context.get("auto_plan")?.clone()).ok()?;
+                    return Some(PendingResolution::ChooseAnimalPlacement { plan });
+                }
+                _ => {}
+            }
+        }
         if self.is_b109_occupation_offer() {
             return Some(PendingResolution::Custom {
                 payload: serde_json::json!({ "confirmed": false }),
@@ -813,6 +838,30 @@ impl PendingKind {
             Self::BuildStable { .. } => Some(PendingResolution::BuildStable {
                 site_index: Some(0),
             }),
+            // E019 is a voluntary payment. Keep the stored headless answer
+            // a decline; the interactive owner can pay after choosing a field.
+            Self::PlowFields {
+                source_card,
+                trigger_space: Space::CattleMarket,
+                cost: Some((crate::model::Good::Food, 2)),
+                ..
+            } if source_card == "E019" => Some(PendingResolution::PlowFields {
+                site_indices: Vec::new(),
+            }),
+            // A147 can share the Cattle Market step with E019. Never spend
+            // food for an extra cow without the owner's decision.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "A147"
+                && payload["type"] == "optional_buy_animal"
+                && payload["mode"] == "same"
+                && payload["animal"] == "cattle" =>
+            {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({"animal":"none"}),
+                })
+            }
             // A018: take the first `amount` offered candidate POSITIONS, in offer
             // order. The resolution addresses the offered list by position
             // (the engine maps positions back to farm sites), so the default

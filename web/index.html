@@ -976,18 +976,19 @@ if(decision){
   const cancel=document.createElement("button");cancel.type="button";cancel.textContent="この手を取り消す";
   cancel.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cancel:true});
   $("actions").append(cancel);
- }else if(decision.type==="a108_paired_plow"){
-  $("notice").textContent=`焼畑農家：食料${decision.food_cost}を払って畑を耕しますか？`;
+ }else if(decision.type==="a108_paired_plow"||decision.type==="ox_goad_paid_plow"){
+  const ox=decision.type==="ox_goad_paid_plow";
+  $("notice").textContent=`${ox?"牛突き棒":"焼畑農家"}：食料${decision.food_cost}を払って畑を耕しますか？`;
   for(const cell of [...decision.cells,null]){
    const b=document.createElement("button");b.type="button";
    b.textContent=cell===null?"辞退する":`マス${cell}を耕す`;
-   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,a108_plow_cell:cell});
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,[ox?"ox_goad_cell":"a108_plow_cell"]:cell});
    $("actions").append(b);
   }
   const cancel=document.createElement("button");cancel.type="button";cancel.textContent="この手を取り消す";
   cancel.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cancel:true});
   $("actions").append(cancel);
- }else if(decision.type==="b094_trigger_order"||decision.type==="b166_trigger_order"||decision.type==="a108_trigger_order"||decision.type==="b166_c142_choice"){
+ }else if(decision.type==="b094_trigger_order"||decision.type==="b166_trigger_order"||decision.type==="a108_trigger_order"||decision.type==="ox_goad_trigger_order"||decision.type==="b166_c142_choice"){
   const order=decision.type.endsWith("_trigger_order");
   $("notice").textContent=order?"先に解決するカードを選んでください。":"てき屋：小麦と野菜を受け取ると、他の全員も小麦1を得ます。";
   if(order){
@@ -1019,18 +1020,23 @@ if(decision){
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,...choice.body});
    $("actions").append(b);
   }
- }else if(decision.type==="b166_cattle_purchase"){
-  $("notice").textContent=`牛飼いの女：食料${decision.cost}で牛1頭を買うか、辞退してください。`;
+ }else if(decision.type==="b166_cattle_purchase"||decision.type==="ox_goad_market_placement"){
+  const legacy=decision.type==="b166_cattle_purchase";
+  const purchase=legacy||decision.purchase;
+  const source=legacy?"牛飼いの女":cardLabel(decision.source_card);
+  $("notice").textContent=purchase?`${source}：食料${decision.cost}で牛1頭を買うか、辞退してください。`:`${source}：受け取った牛1頭の行き先を選んでください。`;
   for(const [index,option] of decision.options.entries()){
-   const b=document.createElement("button");b.type="button";b.id=`b166Purchase${index}`;
-   const destination=option.cook?"その場で調理":option.pet?"家に置く":option.to_cards.length?`${option.to_cards[0].card_id}に置く`:option.to_stables.length?`厩（マス${option.to_stables[0]}）に置く`:`牧場${option.to_pastures[0][0]}に置く`;
-   b.textContent=`牛1頭を買う：${destination}`;
+   const b=document.createElement("button");b.type="button";b.id=legacy?`b166Purchase${index}`:`oxGoadCow${index}`;
+   const destination=option.discard?"牛1頭を返す":option.cook?"その場で調理":option.pet?"家に置く":option.to_cards.length?`${option.to_cards[0].card_id}に置く`:option.to_stables.length?`厩（マス${option.to_stables[0]}）に置く`:`牧場${option.to_pastures[0][0]}に置く`;
+   b.textContent=purchase?`牛1頭を買う：${destination}`:destination;
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,option:index});
    $("actions").append(b);
   }
-  const decline=document.createElement("button");decline.type="button";decline.id="b166Decline";decline.textContent="辞退する";
-  decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,option:null});
-  $("actions").append(decline);
+  if(purchase){
+   const decline=document.createElement("button");decline.type="button";decline.id=legacy?"b166Decline":"oxGoadCowDecline";decline.textContent="辞退する";
+   decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,option:null});
+   $("actions").append(decline);
+  }
   if(decision.cancellable){
    const cancel=document.createElement("button");cancel.type="button";cancel.textContent="この手を取り消す";
    cancel.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cancel:true});
