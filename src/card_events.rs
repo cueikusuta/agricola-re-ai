@@ -45,8 +45,8 @@ pub use dispatch::{
     dispatch_play_with_accumulations, dispatch_play_with_accumulations_and_space,
     dispatch_round_end, dispatch_round_end_with_accumulations, dispatch_start_round,
     dispatch_start_round_with_accumulations, dispatch_work_phase_end,
-    dispatch_work_phase_end_with_accumulations, dispatch_work_phase_start,
-    dispatch_work_phase_start_with_accumulations, trigger_wares_salesman_for_building_resources,
+    dispatch_work_phase_end_with_accumulations, dispatch_work_phase_start_with_accumulations,
+    trigger_wares_salesman_for_building_resources,
 };
 pub(crate) use dispatch::{dispatch_other_player_renovation, dispatch_room_build_rewards};
 
@@ -195,6 +195,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // space — After phase, same as the sibling spend/exchange variants.
         CardEffect::AfterWorkerSpendAnimalExchange { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerScheduleFood { .. } => TriggerPhase::After,
+        CardEffect::HarvestBreedingOptionalBuy { .. } => TriggerPhase::After,
+        CardEffect::AfterWorkerOptionalBuyBuildingResource { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerOptionalFamilyGrowthForPenalty { .. } => TriggerPhase::After,
         CardEffect::OnAnyPlayerBuildingResourceConverterPlayed => TriggerPhase::After,
         CardEffect::AfterWorkerOptionalBuyAnimalFromTable { .. }
