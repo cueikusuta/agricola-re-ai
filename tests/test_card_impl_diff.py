@@ -118,6 +118,32 @@ class RealTreeTests(unittest.TestCase):
                 for card in self.report["cards"])
         )
 
+    def test_basic_preset_only_is_not_default_registration(self):
+        consistency = self.report["consistency"]
+        basic = set(consistency["two_player_ab_only"])
+        off = set(consistency["code_ids_not_in_default_registry"])
+        self.assertEqual(basic, set())
+        self.assertTrue({"A040", "B030", "B038", "B100"}.isdisjoint(off))
+        rows = self.report["cards"]
+        self.assertEqual(self.report["counts"]["default_registry_cards"], len(rows) - len(off))
+        self.assertEqual({r["card_id"] for r in rows if r["implemented"]} & off, basic)
+        self.assertTrue({"A036", "B149", "D009", "E033"} <= off - basic)
+        self.assertEqual(
+            off,
+            {row["card_id"] for row in self.report["cards"]
+             if "not-in-default-registry" in row["findings"]},
+        )
+        self.assertIn("旧A/B固定回帰用のみ: （なし）", render_markdown(self.report))
+
+    def test_animal_holding_constructor_does_not_drop_registered_cards(self):
+        rows = {row["card_id"]: row for row in self.report["cards"]}
+        for key in ("A148", "B012", "B086", "C011", "C012", "D086", "D148", "E011", "E086"):
+            with self.subTest(card=key):
+                self.assertIn(key, rows)
+                self.assertEqual(rows[key]["definitions"], 1)
+                self.assertIn("verified_animal_holding_cards", rows[key]["registered_pools"])
+                self.assertNotIn("not-in-default-registry", rows[key]["findings"])
+
     def test_high_risk_cards_are_located_not_merely_missing(self):
         # D159 has no definition in the code, so it has no row. The report still
         # has to say where it lives, or an absent card looks "clean".
@@ -175,8 +201,8 @@ class ReportHonestyTests(unittest.TestCase):
             sorted(hard),
             [
                 "A037", "B021", "B048", "B054", "B055", "B117", "B151",
-                "B160", "C075", "C117", "C120", "D020", "D043", "E031", "E038",
-                "E051", "E052", "E056",
+                "B160", "C075", "C117", "C120", "D020", "D043", "D082", "E031", "E038",
+                "E052", "E056",
             ],
         )
         self.assertEqual(
@@ -186,7 +212,7 @@ class ReportHonestyTests(unittest.TestCase):
         self.assertIn("kind-differs-from-spec", hard["C117"])
         # Counter cards (B021, B048, B055) and later bands have cost/points diffs from spec.
         self.assertIn("cost-differs-from-spec", hard["B021"])
-        self.assertIn("spec-cost-unrecorded", hard["B048"])
+        self.assertIn("points-differ-from-spec", hard["B048"])
         self.assertIn("points-differ-from-spec", hard["B048"])
         self.assertIn("cost-differs-from-spec", hard["B055"])
         self.assertIn("cost-differs-from-spec", hard["C075"])
@@ -194,7 +220,7 @@ class ReportHonestyTests(unittest.TestCase):
         self.assertIn("cost-differs-from-spec", hard["D020"])
         self.assertIn("cost-differs-from-spec", hard["E031"])
         self.assertIn("points-differ-from-spec", hard["E038"])
-        self.assertIn("cost-differs-from-spec", hard["E051"])
+        self.assertNotIn("E051", hard)  # Printed wood cost now matches the compiled card.
         self.assertIn("cost-differs-from-spec", hard["E052"])
         self.assertIn("points-differ-from-spec", hard["E052"])
         self.assertIn("cost-differs-from-spec", hard["E056"])
@@ -285,7 +311,11 @@ class ReportHonestyTests(unittest.TestCase):
         if not DEFAULT_MARKDOWN.exists():
             self.skipTest("diff report not generated yet")
         text = DEFAULT_MARKDOWN.read_text(encoding="utf-8")
-        self.assertIn(render_markdown(self.report).splitlines()[0], text)
+        generated = render_markdown(self.report)
+        self.assertIn(generated.splitlines()[0], text)
+        for line in generated.splitlines():
+            if "既定レジストリに登録されたID" in line or "通常2人A/Bのみ:" in line:
+                self.assertIn(line, text)
         self.assertIn("verified` へ昇格させない", text)
 
     def test_check_mode_passes_on_the_real_tree(self):
@@ -351,6 +381,25 @@ class SourceIndexTests(unittest.TestCase):
         self.assertEqual(cards[0]["cost"], [{"good": "food", "amount": 1}])
         self.assertEqual(cards[0]["variants"], ["OnPlayGain"])
         self.assertEqual(cards[0]["points"], 0)
+
+    def test_multiline_constructor_closures_are_local_to_their_function(self):
+        cards = self.parse("""
+        pub fn pool() -> Vec<CardDefinition> {
+            let local = |id: &str, kind: CardKind,
+                         cost: Vec<(Good, u32)>, points: i32| CardDefinition {
+                id: id.into(), kind, cost, points,
+                effects: vec![CardEffect::AnimalHolding { capacity: 1 }],
+            };
+            vec![local("C012", CardKind::MinorImprovement, vec![(Good::Clay, 1)], 2)]
+        }
+
+        fn unrelated() { local("C099", CardKind::Occupation, vec![], 9); }
+        """)
+        self.assertEqual([row["card_id"] for row in cards], ["C012"])
+        self.assertEqual(cards[0]["kind"], "minor_improvement")
+        self.assertEqual(cards[0]["cost"], [{"good": "clay", "amount": 1}])
+        self.assertEqual(cards[0]["points"], 2)
+        self.assertEqual(cards[0]["variants"], ["AnimalHolding"])
 
     def test_helper_constructor_is_expanded(self):
         code = """
@@ -566,6 +615,19 @@ class ComparisonTests(unittest.TestCase):
             }}}),
             [{"good": "reed", "amount": 2}, {"good": "wood", "amount": 1}],
         )
+
+    def test_dynamic_family_cost_is_not_compared_as_fixed(self):
+        from scripts.card_impl_diff import _CostNotComparable
+
+        with self.assertRaises(_CostNotComparable):
+            spec_cost({"play": {"cost": None, "cost_expr": {
+                "type": "all_of",
+                "items": [
+                    {"type": "item", "item": {"kind": "good", "good": good,
+                                             "amount": {"source": "family_count"}}}
+                    for good in ("clay", "food")
+                ],
+            }}})
 
     def test_an_alternative_cost_is_not_compared_as_a_sum(self):
         # `one_of` is a choice, not a total; reading it as a list would make

@@ -783,7 +783,7 @@ class AblationSharedConditionTests(unittest.TestCase):
         )
         self.assertEqual(report["cards"], "verified_basic_2p")
 
-    def test_cards_at_three_players_are_rejected(self):
+    def test_cards_at_three_players_are_supported(self):
         from scripts.eval_ablation import plan_arms
 
         spec = {
@@ -795,8 +795,7 @@ class AblationSharedConditionTests(unittest.TestCase):
             "cards": "verified",
             "arms": [{"label": "control", "candidate": "puct"}],
         }
-        with self.assertRaisesRegex(ValueError, "two players only"):
-            plan_arms(spec)
+        self.assertEqual(plan_arms(spec)["control"]["players"], 3)
 
     def test_an_unknown_card_condition_is_rejected(self):
         from scripts.eval_ablation import plan_arms

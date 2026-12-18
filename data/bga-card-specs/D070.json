@@ -20,13 +20,13 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2851",
         "language": "ja",
-        "checked_on": "2026-12-14",
+        "checked_on": "2026-12-15",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-12-14",
+        "checked_on": "2026-12-15",
         "note": "English list page row used to cross-check the card id and name"
       }
     ]
@@ -102,8 +102,8 @@
       "D070-insufficient-grain"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-12-14",
-    "implementation_status": "implemented",
+    "checked_on": "2026-12-15",
+    "implementation_status": "tested",
     "notes": "Cost: none. Prereq: 2 fields. Before each harvest field phase, may pay 1 grain from supply to place 1 vegetable on up to 2 fields with vegetables (at most 1 per field; 1 field or decline allowed)."
   }
 }

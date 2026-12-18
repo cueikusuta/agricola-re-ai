@@ -86,7 +86,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Exclusive choice (1 wood OR 1 clay, not both) each time you play/build a major or minor improvement (after paying its cost). Verified against Compendium v4.1."
+    "implementation_status": "tested",
+    "notes": "Exclusive choice (1 wood OR 1 clay, not both) each time you play/build a major or minor improvement (after paying its cost). Verified against Compendium v4.1. BGA player-count eligibility (agricola.cloudfree.jp/?p=2631) remains unknown (fail-closed)."
   }
 }

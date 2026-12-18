@@ -298,7 +298,11 @@ fn sow(p: &mut Player, plantings: &[crate::engine::Plant]) {
         p.supply.set(good, p.supply.get(good) - 1);
         p.farm[planting.cell].tile = Tile::Field {
             crop: Some(planting.crop),
-            remaining: if planting.crop == Crop::Grain { 3 } else { 2 },
+            remaining: crate::field_sow_occ_ops::sow_yield_per_field(
+                planting.crop,
+                0,
+                p.sow_yield_delta,
+            ),
         };
     }
 }
@@ -329,7 +333,7 @@ fn fence(
     p: &mut Player,
     groups: &[Vec<usize>],
     occupancy: Option<&[crate::engine::PastureOccupancy]>,
-) {
+) -> Option<()> {
     let affected = groups
         .iter()
         .flatten()
@@ -344,6 +348,9 @@ fn fence(
     }
     for group in groups {
         edges.extend(pasture_boundary(group));
+    }
+    if !p.fence_layout_fits(edges.len()) {
+        return None;
     }
     let added = edges.difference(&p.fences).count() as u32;
     let effective_wood = added.saturating_sub(p.free_fence_wood);
@@ -420,6 +427,7 @@ fn fence(
     p.pastures.retain(|old| !affected.contains(&old.id));
     p.pastures.extend(changed);
     p.fences = edges;
+    Some(())
 }
 
 /// Apply a card to the observer's own projected state. The hand and card
@@ -435,14 +443,23 @@ fn project_play_card(
         definitions: obs.card_definitions.clone(),
     };
     let mut hand = obs.hand.clone();
-    crate::cards::play(&set, &mut hand, player, id, kind, obs.public.round, fee).ok()?;
+    let context = crate::cards::CardPlayContext::with_worker_spaces(obs.public.round, None)
+        .with_card_counters(obs.public.card_accumulations.get(&obs.player_id));
+    crate::cards::play_in_context(&set, &mut hand, player, id, kind, context, fee).ok()?;
+    crate::cards::apply_player_count_play_gains(&set, player, id, obs.public.players.len()).ok()?;
     Some(())
 }
 
 /// Approximate only the immediate *public* effects of an action.
 /// No hidden deck, RNG, or future round information is sampled.
 fn project_action(obs: &Observation, action: &Action) -> Option<Player> {
-    let mut p = obs.public.players.get(obs.player_id)?.clone();
+    let mut p = crate::engine::placement_payer(
+        &obs.card_definitions,
+        obs.public.players.get(obs.player_id)?,
+        &obs.public,
+        Some(action.space),
+    )
+    .into_owned();
     match (&action.space, &action.detail) {
         (
             Space::Forest
@@ -458,7 +475,10 @@ fn project_action(obs: &Observation, action: &Action) -> Option<Player> {
             | Space::TravelingPlayers,
             Detail::None,
         ) => add_accumulation(obs, &mut p, action.space),
-        (Space::Lessons | Space::ExtraLessons, Detail::PlayOccupation { card_id }) => {
+        (
+            Space::Lessons | Space::ExtraLessons,
+            Detail::PlayOccupation { card_id } | Detail::PlayOccupationChoice { card_id, .. },
+        ) => {
             let count = p
                 .played_cards
                 .iter()
@@ -536,6 +556,11 @@ fn project_action(obs: &Observation, action: &Action) -> Option<Player> {
                 0,
             )?;
         }
+        (Space::Farmland, Detail::PlowTwo { cells }) => {
+            for &cell in cells {
+                crate::engine::plow_at(&mut p, cell, true).ok()?;
+            }
+        }
         (Space::Farmland, Detail::Plow { cell }) => {
             p.farm[*cell].tile = Tile::Field {
                 crop: None,
@@ -565,20 +590,41 @@ fn project_action(obs: &Observation, action: &Action) -> Option<Player> {
                 p.supply.wood = p.supply.wood.saturating_sub(2);
             }
         }
-        (Space::Fencing, Detail::Fence { pastures }) => fence(&mut p, pastures, None),
+        // An explicit payment must be priced exactly as submitted. On this
+        // observation-local clone, reuse the engine's edge discounts, payment
+        // checks and animal relocation instead of assuming an automatic split.
+        (Space::Fencing, Detail::WithCostSubstitution { detail, plan }) => {
+            let (pastures, occupancy) = match detail.as_ref() {
+                Detail::Fence { pastures } => (pastures, None),
+                Detail::FenceDetailed {
+                    pastures,
+                    occupancy,
+                } => (pastures, Some(occupancy.as_slice())),
+                _ => return None,
+            };
+            crate::engine::build_pastures_with_plan(&mut p, pastures, occupancy, Some(plan))
+                .ok()?;
+        }
+        (Space::Fencing, Detail::Fence { pastures }) => fence(&mut p, pastures, None)?,
         (
             Space::Fencing,
             Detail::FenceDetailed {
                 pastures,
                 occupancy,
             },
-        ) => fence(&mut p, pastures, Some(occupancy)),
+        ) => fence(&mut p, pastures, Some(occupancy))?,
         (Space::GrainUtilization, Detail::SowDetailed { plantings, baking }) => {
             sow(&mut p, plantings);
             for allocation in baking {
                 p.supply.grain = p.supply.grain.saturating_sub(allocation.grain);
                 p.supply.food += allocation.grain * baking_rate(allocation.improvement)?;
             }
+        }
+        (Space::Cultivation, Detail::CultivateTwo { cells, plantings }) => {
+            for &cell in cells {
+                crate::engine::plow_at(&mut p, cell, true).ok()?;
+            }
+            sow(&mut p, plantings);
         }
         (Space::Cultivation, Detail::Cultivate { plow, plantings }) => {
             if let Some(cell) = plow {
@@ -965,6 +1011,125 @@ mod projection_tests {
     }
 
     #[test]
+    fn occupation_bonus_projection_matches_game_and_keeps_the_play_restriction() {
+        use crate::cards::{card_set_for_game, CardKind};
+
+        let cards = card_set_for_game(2, true);
+        let mut hands = vec![vec![], vec![]];
+        let chosen = ["E098", "E101", "D100", "B062"];
+        hands[0].extend(chosen.map(String::from));
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut remaining = cards
+                .definitions
+                .iter()
+                .filter(|c| c.kind == kind && !chosen.contains(&c.id.as_str()));
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                hand.extend(
+                    remaining
+                        .by_ref()
+                        .take(match (seat, kind) {
+                            (0, CardKind::Occupation) => 4,
+                            (0, CardKind::MinorImprovement) => 6,
+                            _ => 7,
+                        })
+                        .map(|c| c.id.clone()),
+                );
+            }
+        }
+        let take = |g: &mut Game, space, detail| g.apply(Action { space, detail }).unwrap();
+        let game = (0..32)
+            .find_map(|seed| {
+                let game = Game::with_cards_and_hands_with_start_player(
+                    Config {
+                        seed,
+                        ..Config::default()
+                    },
+                    cards.clone(),
+                    hands.clone(),
+                    0,
+                )
+                .unwrap();
+                let mut probe = game.clone();
+                for space in [
+                    Space::Forest,
+                    Space::ReedBank,
+                    Space::ClayPit,
+                    Space::Fishing,
+                ] {
+                    take(&mut probe, space, Detail::None);
+                }
+                probe
+                    .public
+                    .revealed
+                    .contains(&RoundCard::MajorImprovement)
+                    .then_some(game)
+            })
+            .expect("a seed that reveals the improvement market by round 2");
+
+        for (round, card_id, improvements, expected) in [
+            (1, "E098", false, 0),
+            (3, "E098", true, 2),
+            (1, "E101", false, 5),
+            (5, "E101", false, 4),
+            (14, "E101", false, 0),
+        ] {
+            let mut real = game.clone();
+            if improvements {
+                take(&mut real, Space::Forest, Detail::None);
+                take(&mut real, Space::ReedBank, Detail::None);
+                take(
+                    &mut real,
+                    Space::MeetingPlace,
+                    Detail::PlayMinor {
+                        card_id: "B062".into(),
+                    },
+                );
+                take(&mut real, Space::GrainSeeds, Detail::None);
+                take(&mut real, Space::ClayPit, Detail::None);
+                take(&mut real, Space::Forest, Detail::None);
+                take(
+                    &mut real,
+                    Space::MajorImprovement,
+                    Detail::Buy {
+                        improvement: Improvement::Fireplace2,
+                        instant_bake: 0,
+                    },
+                );
+                take(&mut real, Space::Fishing, Detail::None);
+            }
+            while real.public.round < round {
+                let space = [
+                    Space::Fishing,
+                    Space::Forest,
+                    Space::ClayPit,
+                    Space::ReedBank,
+                ]
+                .into_iter()
+                .find(|space| real.legal_spaces().contains(space))
+                .unwrap();
+                take(&mut real, space, Detail::None);
+            }
+            assert_eq!(real.public.active_player, 0);
+            let work = |id: &str| Action {
+                space: Space::Lessons,
+                detail: Detail::PlayOccupation { card_id: id.into() },
+            };
+            let obs = real.observation(0).unwrap();
+            let projected = project_action(&obs, &work(card_id)).unwrap();
+            real.apply(work(card_id)).unwrap();
+            assert_eq!(projected.bonus_points, expected);
+            assert_eq!(real.public.players[0].bonus_points, expected);
+            assert_eq!(score(&projected).categories["bonus_points"], expected);
+            assert_eq!(obs.public.players[0].bonus_points, 0);
+            if card_id == "E101" {
+                let mut projected_next = obs.clone();
+                projected_next.public.players[0] = projected;
+                assert!(project_action(&projected_next, &work("D100")).is_none());
+            }
+        }
+    }
+
+    #[test]
     fn card_room_discount_matches_wooden_build_cost() {
         let obs = observed(|p| {
             p.supply.wood = 10;
@@ -989,6 +1154,81 @@ mod projection_tests {
         let after = project_action(&obs, &action).unwrap();
         assert_eq!(before - after.supply.wood, 1);
         assert_eq!(after.pastures.len(), 1);
+    }
+
+    #[test]
+    fn explicit_fence_projection_respects_the_selected_split_and_edge_discounts() {
+        // A016 substitutes clay per fence. The same edge may be free with
+        // C016/E016 or require an extra wood with B030. Price the plan on
+        // a fresh observation each time; never fall back when it overpays.
+        for (field, outside, palisade, free, due) in [
+            (false, false, false, 0, 6),
+            (false, false, false, 2, 4),
+            (true, false, false, 0, 5),
+            (false, true, false, 0, 3),
+            (false, false, true, 0, 9),
+        ] {
+            let obs = observed(|p| {
+                p.supply.wood = 20;
+                p.supply.clay = 10;
+                p.free_fence_wood = free;
+                p.free_outer_edge_fences = outside;
+                p.palisade_perimeter_fences = palisade;
+                p.free_field_fences_once = field;
+                p.farm[12].tile = Tile::Field {
+                    crop: None,
+                    remaining: 0,
+                };
+                p.cost_substitutions.push(CostSubstitutionRule {
+                    scope: CostSubstitutionScope::FenceBuilding,
+                    material_from: Good::Wood,
+                    material_to: Good::Clay,
+                    max_per_action: None,
+                });
+            });
+            let before = &obs.public.players[obs.player_id];
+            let original = before.clone();
+            for amount in [1, due, due + 1] {
+                let pastures = vec![vec![13, 14]];
+                let detail = if amount == 1 {
+                    Detail::Fence { pastures }
+                } else {
+                    Detail::FenceDetailed {
+                        pastures,
+                        occupancy: vec![PastureOccupancy {
+                            animal: None,
+                            quantity: 0,
+                        }],
+                    }
+                };
+                let action = Action {
+                    space: Space::Fencing,
+                    detail: Detail::WithCostSubstitution {
+                        detail: Box::new(detail),
+                        plan: CostSubstitutionPlan::new(vec![CostSubstitutionEntry {
+                            material_from: Good::Wood,
+                            material_to: Good::Clay,
+                            amount,
+                        }]),
+                    },
+                };
+                let next = project_action(&obs, &action);
+                assert_eq!(*before, original);
+                if amount > due {
+                    assert!(next.is_none());
+                    continue;
+                }
+                let next = next.unwrap();
+                assert_eq!(next.supply.wood, 20 - (due - amount));
+                assert_eq!(next.supply.clay, 10 - amount);
+                assert_eq!(next.fences.len(), 6);
+                assert!(!next.free_field_fences_once);
+                assert_eq!(
+                    next.perimeter_fence_wood_substitutions,
+                    if palisade { 3 } else { 0 }
+                );
+            }
+        }
     }
 
     #[test]
@@ -1219,6 +1459,22 @@ impl WeightedEvaluationPolicy {
         details: &dyn DetailPolicy,
         variant: EvaluationVariant,
     ) -> Option<Space> {
+        self.select_with_variant_before(obs, legal, rng, details, variant, None)
+    }
+
+    fn select_with_variant_before(
+        &self,
+        obs: &Observation,
+        legal: &[Space],
+        rng: &mut ChaCha8Rng,
+        details: &dyn DetailPolicy,
+        variant: EvaluationVariant,
+        deadline: Option<std::time::Instant>,
+    ) -> Option<Space> {
+        let expired = || deadline.is_some_and(|end| std::time::Instant::now() >= end);
+        if expired() {
+            return None;
+        }
         let mut best = f64::NEG_INFINITY;
         let mut candidates = Vec::new();
         // State-only terms do not depend on the candidate action, so they are
@@ -1234,11 +1490,17 @@ impl WeightedEvaluationPolicy {
             obs.public.players.get(obs.player_id)?,
         );
         for &space in legal {
+            if expired() {
+                break;
+            }
             let Some(state_delta) =
                 action_value_with_baseline(obs, space, details, before, card_bonus_before, variant)
             else {
                 continue;
             };
+            if expired() {
+                break;
+            }
             let value =
                 self.state_weight * state_delta + self.prior_weight * f64::from(weight(obs, space));
             if value > best + 1e-9 {
@@ -1287,6 +1549,23 @@ impl SpacePolicy for DetailAwareEvaluationPolicy<'_> {
     fn select(&self, obs: &Observation, legal: &[Space], rng: &mut ChaCha8Rng) -> Option<Space> {
         self.weights
             .select_with_details(obs, legal, rng, self.details)
+    }
+
+    fn select_with_deadline(
+        &self,
+        obs: &Observation,
+        legal: &[Space],
+        rng: &mut ChaCha8Rng,
+        deadline: Option<std::time::Instant>,
+    ) -> Option<Space> {
+        self.weights.select_with_variant_before(
+            obs,
+            legal,
+            rng,
+            self.details,
+            EvaluationVariant::Baseline,
+            deadline,
+        )
     }
 }
 
