@@ -2239,6 +2239,7 @@ impl Game {
                     let payer = round_space_payer(s);
                     can_sow(&payer)
                         || can_bake(&payer)
+                        || before_bake_bread_rate(&self.card_set, &payer).is_some()
                         || self.can_unlock_bake_before_work(self.public.active_player)
                 }
                 Space::MajorImprovement => {
@@ -6393,6 +6394,11 @@ impl Game {
                     }
                     let sowed = !plantings.is_empty();
                     sow(p, plantings)?;
+                    // After-sow trigger fires once the sow resolved (official timing:
+                    // after each Sow). An action that only baked never sowed and never fires it.
+                    // Built before baking: the snapshot reads farm state only, and ending
+                    // the outer `p` borrow here lets the bake block below re-borrow the
+                    // player fresh (same pattern as main's bake_bread call).
                     let payload = sowed.then(|| {
                         crate::sow_hooks::SowPayload::from_plantings(
                             p,
@@ -6402,12 +6408,22 @@ impl Game {
                             &[],
                         )
                     });
+                    // E063/E064: before_bake_bread exchange replaces the
+                    // normal bake bread conversion while the card is in play.
                     if *bake > 0 {
+                        // B067/D066 gains (main's before_bake_bread foundation).
                         self.apply_before_bake_gains_for(id)?;
+                        // E063/E064: before_bake_bread exchange replaces the
+                        // normal bake bread conversion while the card is in
+                        // play (the generic phase scan skips this effect).
+                        let p = &mut self.public.players[id];
+                        if let Some(rate) = before_bake_bread_rate(&self.card_set, p) {
+                            p.supply.pay(Good::Grain, *bake)?;
+                            p.supply.gain(Good::Food, *bake * rate);
+                        } else {
+                            bake_bread(p, *bake)?;
+                        }
                     }
-                    bake_bread(&mut self.public.players[id], *bake)?;
-                    // After-sow trigger fires once the sow resolved (official timing:
-                    // after each Sow). An action that only baked never sowed and never fires it.
                     if let Some(payload) = payload {
                         self.dispatch_after_sow_with_payload(id, payload)?;
                     }
@@ -6418,6 +6434,11 @@ impl Game {
                     }
                     let sowed = !plantings.is_empty();
                     sow(p, plantings)?;
+                    // After-sow trigger fires once the sow resolved (official timing:
+                    // after each Sow). An action that only baked never sowed and never fires it.
+                    // Built before baking: the snapshot reads farm state only, and ending
+                    // the outer `p` borrow here lets the bake block below re-borrow the
+                    // player fresh (same pattern as main's bake_allocated call).
                     let payload = sowed.then(|| {
                         crate::sow_hooks::SowPayload::from_plantings(
                             p,
@@ -6427,10 +6448,23 @@ impl Game {
                             &[],
                         )
                     });
+                    // E063/E064: before_bake_bread exchange replaces the
+                    // normal bake bread conversion while the card is in play.
                     if !baking.is_empty() {
+                        // B067/D066 gains (main's before_bake_bread foundation).
                         self.apply_before_bake_gains_for(id)?;
+                        // E063/E064: before_bake_bread exchange replaces the
+                        // normal bake bread conversion while the card is in
+                        // play (the generic phase scan skips this effect).
+                        let p = &mut self.public.players[id];
+                        let total_grain: u32 = baking.iter().map(|a| a.grain).sum();
+                        if let Some(rate) = before_bake_bread_rate(&self.card_set, p) {
+                            p.supply.pay(Good::Grain, total_grain)?;
+                            p.supply.gain(Good::Food, total_grain * rate);
+                        } else {
+                            bake_allocated(p, baking)?;
+                        }
                     }
-                    bake_allocated(&mut self.public.players[id], baking)?;
                     if let Some(payload) = payload {
                         self.dispatch_after_sow_with_payload(id, payload)?;
                     }
