@@ -763,7 +763,7 @@ fn finish_web_followups(game: &mut Game, mut transition: Transition) -> Result<(
         if matches!(pending.kind, PendingKind::FinalHarvestBonus { .. }) {
             return finish_cpu_final_bonus(game);
         }
-        if crate::round_boundary::acquirer_offer(&pending).is_some() {
+        if crate::round_boundary::keep_live_web_round_boundary(&pending) {
             return Ok(());
         }
         if pending.player == 0 && plow_sites(&pending).is_some() {
@@ -961,6 +961,18 @@ impl Session {
         let space: &dyn SpacePolicy = if self.mcts { &mcts } else { &evaluation };
         for _ in 0..320 {
             if let Some(pending) = self.game.pending() {
+                if let Some(entry) = crate::round_boundary::live_web_round_space_entry(pending)
+                    .filter(|_| pending.player != 0)
+                {
+                    // Only the exact registered type can be declined; do not
+                    // consume an unrelated reservation by position zero.
+                    self.game
+                        .resolve_pending_and_resume(PendingResolution::RoundSpace {
+                            entry,
+                            detail: None,
+                        })?;
+                    continue;
+                }
                 if pending.player != 0 && crate::round_boundary::acquirer_offer(pending).is_some() {
                     let choice = pending
                         .headless_default_resolution()
@@ -2110,7 +2122,7 @@ impl Session {
                     Transition::Completed => next.advance_cpu()?,
                     Transition::Paused(_)
                         if next.game.pending().is_some_and(|p| {
-                            crate::round_boundary::acquirer_offer(p).is_some()
+                            crate::round_boundary::keep_live_web_round_boundary(p)
                         }) =>
                     {
                         next.advance_cpu()?
