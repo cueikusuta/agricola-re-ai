@@ -1423,8 +1423,8 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // A046 蹄ナイフ (Claw Knife): minor improvement, cost 1 wood, prereq
-        // exactly 1 pasture, 0 points. Each time you use Sheep Market, place 1
+        // A046 蹄ナイフ (Claw Knife): minor improvement, cost 1 wood, no
+        // prerequisite, 0 points. Each time you use Sheep Market, place 1
         // food on each of the next 2 round spaces and collect it at the start
         // of those rounds. Source: agricola.cloudfree.jp ?p=3379.
         CardDefinition {
@@ -1434,9 +1434,6 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             cost: vec![(Good::Wood, 1)],
             points: 0,
             effects: vec![
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::ExactPastureCount(1),
-                },
                 CardEffect::AfterWorkerSpacePlaceOnRoundSpaces {
                     spaces: vec![Space::SheepMarket],
                     targets: crate::cards::RoundSpaceTargets::Offsets(vec![1, 2]),
@@ -1664,20 +1661,6 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                     allow_field_grain: true,
                 },
             ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
-        // A046 蹄ナイフ (Hoof Knife): cost 1 wood; after using Sheep Market,
-        // place 1 food on each of the next 2 round spaces.
-        CardDefinition {
-            use_limit: None,
-            id: "A046".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![(Good::Wood, 1)],
-            points: 0,
-            effects: vec![CardEffect::AfterWorkerScheduleFood {
-                space: Space::SheepMarket,
-                rounds: 2,
-            }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // A138 もり打ち (Harpooner): after using Fishing, may pay 1 wood to

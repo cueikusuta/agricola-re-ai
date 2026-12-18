@@ -623,8 +623,7 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::OnPlayCarriageTrip
                 | crate::cards::CardEffect::OnPlayRenovate { .. } => EventKind::CardPlayed,
                 crate::cards::CardEffect::AfterWorkerGainAnimal { .. }
-                | crate::cards::CardEffect::AfterRoomBuildPlaceOnRoundSpaces { .. }
-                | crate::cards::CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { .. } => {
+                | crate::cards::CardEffect::AfterRoomBuildPlaceOnRoundSpaces { .. } => {
                     EventKind::WorkerPlaced
                 }
                 crate::cards::CardEffect::AfterWorkerOptionalFamilyGrowthForPenalty { .. } => {
