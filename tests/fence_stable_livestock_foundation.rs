@@ -272,6 +272,7 @@ fn breeding_plan_e090_plows_validates_offspring_food_and_adjacency() {
         quantity: 2,
     });
     player.supply.food = 2;
+    player.played_cards.push("E090".into()); // 肥料収集家 played: enables e090 plows
 
     let base_plan = BreedingPlan::simple(&player);
     assert!(base_plan.offspring_at_least(2));
@@ -281,6 +282,15 @@ fn breeding_plan_e090_plows_validates_offspring_food_and_adjacency() {
         !json.contains("e090_plows"),
         "zero e090_plows must be omitted from BreedingPlan JSON"
     );
+
+    // Without E090 played, e090_plows fails closed even with valid offspring/food.
+    let mut no_e090 = base_plan.clone();
+    no_e090.e090_plows = 1;
+    let mut unplayed = player.clone();
+    unplayed.played_cards.clear();
+    assert!(no_e090.apply(&mut unplayed).is_err());
+    assert_eq!(unplayed.fields(), 0);
+    assert_eq!(unplayed.supply.food, 2);
 
     // Requesting > 3 plows fails closed.
     let mut over_max = base_plan.clone();

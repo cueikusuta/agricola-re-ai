@@ -142,6 +142,9 @@ impl BreedingPlan {
         if self.e090_plows > E090_MAX_PLOWS_PER_HARVEST {
             return Err("e090_plows exceeds per-harvest maximum".into());
         }
+        if self.e090_plows > 0 && !player.played_cards.iter().any(|id| id == "E090") {
+            return Err("e090_plows requires E090 (肥料収集家) to be played".into());
+        }
         if self.e090_plows > 0 && !self.offspring_at_least(2) {
             return Err("e090_plows requires at least 2 breeding offspring".into());
         }
