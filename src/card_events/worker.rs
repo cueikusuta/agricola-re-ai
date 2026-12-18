@@ -880,34 +880,6 @@ pub(super) fn handle_after_worker_gain_if_owns_animal(
     Ok(EffectResult::Resolved)
 }
 
-// E057 チーズフォンデュ (Cheese Fondue): each Bake Bread action that converts
-// at least 1 grain into bread grants `amount` of `good` while the owner keeps
-// at least one `animal` (printed: +1 food per sheep/cattle tier). One variant
-// instance per animal, so a qualifying animal never multiplies and both
-// animals stack to +2 food per bake action. The scan gates the site and the
-// animal count; the handler re-checks both so resumed contexts resolve
-// identically.
-pub(super) fn handle_after_bake_bread_gain_if_owns_animal(
-    ctx: &mut DispatchContext<'_>,
-    animal: &Animal,
-    good: &Good,
-    amount: u32,
-    trigger: &PhaseTriggerData,
-) -> Result<EffectResult, String> {
-    if trigger.site == EventKind::AfterBakeBread && trigger.baked {
-        let p = &mut ctx.player;
-        if p.animal_count(*animal) > 0 {
-            let next = p
-                .supply
-                .get(*good)
-                .checked_add(amount)
-                .ok_or("resource overflow")?;
-            p.supply.set(*good, next);
-        }
-    }
-    Ok(EffectResult::Resolved)
-}
-
 // A068 アスパラガスの贈り物 (Asparagus Gift): each time the owner builds a
 // number of fences equal to or greater than the current round, grant
 // `amount` of `good` (printed: 1 vegetable) to the card owner only.

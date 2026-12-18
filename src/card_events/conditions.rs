@@ -408,15 +408,6 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterBakeBreadOptionalExchange { .. } => {
             trigger.site == EventKind::AfterBakeBread && trigger.baked
         }
-        // E057 チーズフォンデュ: fires once per bake that converts at least 1
-        // grain, and only while the owner keeps the animal — a bake without
-        // sheep or cattle must not even enter the trigger-order choice. The
-        // handler re-checks both gates so resumed contexts resolve identically.
-        CardEffect::AfterBakeBreadGainIfOwnsAnimal { animal, .. } => {
-            trigger.site == EventKind::AfterBakeBread
-                && trigger.baked
-                && player.animal_count(*animal) > 0
-        }
         CardEffect::HarvestFieldGain { .. } => trigger.site == EventKind::Harvest,
         // A107 待ち構え / A163 熟練建築家: the ordinal tier and the matcher
         // live in the handler (the scan cannot see the ordinal), so the

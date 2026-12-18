@@ -432,33 +432,6 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // E057 チーズフォンデュ (Cheese Fondue): cost 1 clay, 1 printed point.
-        // Each Bake Bread action that converts at least 1 grain into bread:
-        // +1 food while the owner keeps at least 1 sheep and +1 food while the
-        // owner keeps at least 1 cattle — once per bake action, not per grain
-        // (data/bga-card-specs/E057.json; BGA bug #76854 rules that converting
-        // 0 grain is not a Bake Bread action, which the after_bake_bread site
-        // already guarantees).
-        CardDefinition {
-            use_limit: None,
-            id: "E057".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![(Good::Clay, 1)],
-            points: 1,
-            effects: vec![
-                CardEffect::AfterBakeBreadGainIfOwnsAnimal {
-                    animal: Animal::Sheep,
-                    good: Good::Food,
-                    amount: 1,
-                },
-                CardEffect::AfterBakeBreadGainIfOwnsAnimal {
-                    animal: Animal::Cattle,
-                    good: Good::Food,
-                    amount: 1,
-                },
-            ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
         // E059 刃付き櫛 (Comb and Cutter): cost 1 wood, 0 points. Each time the
         // owner uses the Day Laborer action space, gain 1 food per sheep
         // standing on the Sheep Market accumulation space, up to 4 (BGA wiki
