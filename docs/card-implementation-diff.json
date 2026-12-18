@@ -4,7 +4,7 @@
   "counts": {
     "code_cards": 496,
     "default_registry_cards": 484,
-    "code_definitions": 508,
+    "code_definitions": 504,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
@@ -24,7 +24,7 @@
       "kind-differs-from-preliminary-ledger": 1,
       "kind-differs-from-spec": 1,
       "not-in-default-registry": 12,
-      "player-count-variants": 5,
+      "player-count-variants": 3,
       "points-differ-from-spec": 4,
       "preliminary-says-unimplemented": 444,
       "spec-cost-not-comparable": 8
@@ -21450,7 +21450,6 @@
       "points_spec": 1,
       "hooks_code": [
         "on_play",
-        "prerequisite",
         "round_start"
       ],
       "effects_state": [
@@ -21476,19 +21475,17 @@
       "files": [
         "src/cards/band_d.rs"
       ],
-      "definitions": 2,
+      "definitions": 1,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
         "preliminary-says-unimplemented",
-        "player-count-variants",
         "effect-hook-differs-from-spec"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
           "preliminary-says-unimplemented",
-          "player-count-variants",
           "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
@@ -21812,7 +21809,7 @@
       "files": [
         "src/cards/band_d.rs"
       ],
-      "definitions": 2,
+      "definitions": 1,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
@@ -22400,7 +22397,6 @@
       "points_spec": 0,
       "hooks_code": [
         "on_play",
-        "prerequisite",
         "round_start"
       ],
       "effects_state": [
@@ -22426,19 +22422,17 @@
       "files": [
         "src/cards/band_d.rs"
       ],
-      "definitions": 2,
+      "definitions": 1,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
         "preliminary-says-unimplemented",
-        "player-count-variants",
         "effect-hook-differs-from-spec"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
           "preliminary-says-unimplemented",
-          "player-count-variants",
           "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
@@ -23622,7 +23616,7 @@
       "files": [
         "src/cards/band_d.rs"
       ],
-      "definitions": 2,
+      "definitions": 1,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
