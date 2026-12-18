@@ -1976,6 +1976,7 @@ pub(super) fn resolve_effect(
             crate::bonus_scoring_ops::record_card_play_round(ctx.player, card_id, ctx.round);
             EffectResult::Resolved
         }
+        CardEffect::OnPlayGainIfOnlyOwnerWithRooms { .. } => EffectResult::Resolved,
         CardEffect::HarvestStartBuyAnimalPerPasture { .. } => EffectResult::Resolved,
         CardEffect::AfterClaySpacePlaceClayToPlow
         | CardEffect::AfterReedBankExchangeReedForVegetable
