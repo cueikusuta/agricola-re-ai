@@ -67,7 +67,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | `cost-differs-from-spec` | **重い** | 9 |
 | `cost-modelled-as-requirement` | 情報提供 | 2 |
 | `duplicate-id-across-builders` | **重い** | 4 |
-| `effect-hook-differs-from-spec` | 情報提供 | 154 |
+| `effect-hook-differs-from-spec` | 情報提供 | 155 |
 | `effect-hook-not-modelled-in-parser` | パーサ限界 | 1 |
 | `effect-hook-unresolved-in-code` | **重い** | 1 |
 | `kind-differs-from-audit-ledger` | **重い** | 1 |
@@ -508,7 +508,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | D164 | ペット育成人 | Pet Grower | occupation/occupation/occupation | 0/0 | 0/0 | after_worker_space/after_worker_space | 未記録/4 | resolved | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented` |
 | D165 | 猪追い | Pig Stalker | occupation/occupation/occupation | 0/0 | 0/0 | after_worker_space/未記録 | 未記録/4 | resolved | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented` |
 | D166 | 厩の乳搾り | Stable Milker | occupation/occupation/occupation | 0/0 | 0/0 | other/未記録 | 未記録/4 | resolved | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented` |
-| D167 | 純血種の育成者 | Pure Breeder | occupation/occupation/occupation | 0/0 | 0/0 | on_play, other, prerequisite/未記録 | 4/4 | resolved | band_d.rs; pool=verified_band_d_three_plus_player_cards | `preliminary-says-unimplemented` |
+| D167 | 純血種の育成者 | Pure Breeder | occupation/occupation/occupation | 0/0 | 0/0 | on_play, other, prerequisite/on_play, round_end | 4/4 | resolved | band_d.rs; pool=verified_band_d_four_player_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | D168 | 家畜の世話人 | Stockman | occupation/occupation/occupation | 0/0 | 0/0 | other/未記録 | 未記録/4 | resolved | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented` |
 | E001 | 簡易納屋 | Pole Barns | minor_improvement/minor_improvement/minor_improvement | wood2/wood2 | 0/0 | on_play, prerequisite/on_play | 未記録/未記録 | resolved | presets.rs; pool=verified_build_stable_cards | `preliminary-says-unimplemented` |
 | E002 | 改築資材 | Renovation Materials | minor_improvement/minor_improvement/minor_improvement | clay3 reed1/clay3 reed1 | 0/0 | on_play, post_play, prerequisite/on_play | 未記録/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented` |

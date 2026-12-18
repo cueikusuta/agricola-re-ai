@@ -1308,7 +1308,7 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
 /// eligibility (4 players only) is encoded as `MinimumPlayers(4)`, the same
 /// pattern A153/B154 use.
 ///
-/// Kept out of [`verified_band_d_cards`] on purpose, like D141 below: that
+/// Kept out of [`verified_band_d_cards`] on purpose: that
 /// pool is projected as a whole at two players by existing consumers
 /// (`tests/d035_fodder_chamber.rs`, the band-D card scenarios), and D167's
 /// leading `MinimumPlayers(4)` run makes a raw two-player projection lose
@@ -1337,43 +1337,11 @@ pub fn verified_band_d_four_player_cards() -> Vec<CardDefinition> {
     }]
 }
 
-/// D141 種屋 (Seed Seller): 3+ player occupation, no cost, 0 points.
-/// On play, gain 1 grain. Each time you use the Grain Seeds action space
-/// (not Sow / Grain Utilization), gain 1 additional grain. Spec:
-/// data/bga-card-specs/D141.json; BGA wiki ?p=2780.
-///
-/// Kept out of [`verified_band_d_cards`] on purpose: that pool is
-/// projected as a whole at two players by existing consumers
-/// (`tests/d035_fodder_chamber.rs`, the band-D card scenarios), and
-/// D141's leading `MinimumPlayers(3)` run makes a raw two-player
-/// projection lose every effect, which `CardSet::projected_for_players`
-/// rejects by design (PR #368). The registry collects this pool
-/// separately, so D141 still enters the 3- and 4-player pools through
-/// the player-count eligibility derived from its guard.
+/// D141 種屋 (Seed Seller) lives in [`verified_band_d_cards`] with a
+/// leading `MinimumPlayers(3)` guard (main, #1745); it must not be
+/// duplicated here or the catalog parity test reports a duplicate.
 pub fn verified_band_d_three_plus_player_cards() -> Vec<CardDefinition> {
     vec![
-        CardDefinition {
-            use_limit: None,
-            id: "D141".into(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::MinimumPlayers(3),
-                },
-                CardEffect::OnPlayGain {
-                    good: Good::Grain,
-                    amount: 1,
-                },
-                CardEffect::AfterWorkerGain {
-                    space: Space::GrainSeeds,
-                    good: Good::Grain,
-                    amount: 1,
-                },
-            ],
-            post_play: super::PostPlayDestination::PlayedArea,
-        },
         // D152 パトロン (Patron): 4 players occupation.
         // Before paying an occupation cost, the owner may pay 1 food instead
         // of 1 wood/clay/reed/stone once per occupation. Implemented in
@@ -1519,30 +1487,10 @@ pub fn verified_band_d_three_plus_player_cards() -> Vec<CardDefinition> {
             ],
             post_play: super::PostPlayDestination::PlayedArea,
         },
-        // D167 純血種の育成者 (Pure Breeder): occupation (4p+), free, 0 VP.
-        // On play: +1 wood. At the end of each non-harvest round, breed 1 eligible
-        // animal type for free (not a breeding phase).
-        CardDefinition {
-            use_limit: None,
-            id: "D167".into(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::MinimumPlayers(4),
-                },
-                CardEffect::OnPlayGain {
-                    good: Good::Wood,
-                    amount: 1,
-                },
-                CardEffect::SpecialBreed {
-                    grain: 0,
-                    allow_field_grain: false,
-                },
-            ],
-            post_play: super::PostPlayDestination::PlayedArea,
-        },
+        // D167 純血種の育成者 (Pure Breeder) lives in
+        // `verified_band_d_four_player_cards()` (AfterWorkPhaseBreedOneAnimal);
+        // the legacy SpecialBreed copy that used to sit here was removed to
+        // avoid a duplicate catalog entry.
     ]
 }
 
