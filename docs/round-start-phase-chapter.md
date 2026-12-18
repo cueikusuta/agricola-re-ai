@@ -25,7 +25,7 @@ PR #505 の前例に従わない）。
   B070「収穫のある各ラウンドがはじまる前」は、どちらもこの dispatch 地点（補充後の
   スナップショット）で判定する。
 - **労働フェイズ開始**は別地点として新設した `EventKind::WorkPhaseStart` +
-  `dispatch_work_phase_start`。`start_round` が round-start dispatch の直後にもう一度
+  `dispatch_work_phase_start_with_accumulations`。`start_round` が round-start dispatch の直後にもう一度
   呼ぶ（準備フェイズが終わり、最初の労働者も置かれていない＝`used` は空）。
   保存形式は変えない（`EventKind` は列の末尾追加、`LOG_VERSION` 不変）。
 

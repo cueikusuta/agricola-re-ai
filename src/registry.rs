@@ -568,6 +568,11 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterHarvestGainPointsIfHouse { .. } => {
                     EventKind::AfterHarvestComplete
                 }
+                // C113 冬場の管理人: "at the end of each harvest" — the same
+                // harvest-tail site as the A145/C066 family.
+                crate::cards::CardEffect::AfterHarvestOptionalExchange { .. } => {
+                    EventKind::AfterHarvestComplete
+                }
                 crate::cards::CardEffect::HarvestFieldOptionalExchange { .. } => EventKind::Harvest,
                 crate::cards::CardEffect::AfterClayConstructionGain { .. }
                 | crate::cards::CardEffect::AfterRoomBuildGain { .. } => {
@@ -639,6 +644,12 @@ impl CardRegistryBuilder {
                     EventKind::WorkerPlaced
                 }
                 crate::cards::CardEffect::AfterWorkerScheduleFood { .. } => EventKind::WorkerPlaced,
+                crate::cards::CardEffect::HarvestBreedingOptionalBuy { .. } => {
+                    EventKind::CardPlayed
+                }
+                crate::cards::CardEffect::AfterWorkerOptionalBuyBuildingResource { .. } => {
+                    EventKind::WorkerPlaced
+                }
                 crate::cards::CardEffect::AfterWorkerOptionalBuySpecificAnimal { .. }
                 | crate::cards::CardEffect::AfterWorkerOptionalBuyAnimalFromTable { .. } => {
                     EventKind::WorkerPlaced
@@ -925,6 +936,7 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => {
                     EventKind::CardPlayed
                 }
+                crate::cards::CardEffect::BeforeHarvestDiscardFieldGrainForBoars { .. } => continue,
                 #[cfg(test)]
                 crate::cards::CardEffect::PendingProbe { .. } => continue,
             };
@@ -1002,6 +1014,12 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::AfterImprovementGainAnimalIfMajor { amount, .. }
                         | crate::cards::CardEffect::AfterBakeBreadGainIfAnimal { amount, .. } => *amount,
                         crate::cards::CardEffect::OnPlayGainChoice { .. } => 1,
+                        crate::cards::CardEffect::HarvestBreedingOptionalBuy {
+                            gain_amount, ..
+                        } => *gain_amount,
+                        crate::cards::CardEffect::AfterWorkerOptionalBuyBuildingResource {
+                            ..
+                        } => 1,
                         crate::cards::CardEffect::AfterWorkerOptionalBuySpecificAnimal { food_cost, .. } => *food_cost,
                         // B139 森林科学者: the per-round gain is the larger of
                         // the two printed tiers (rounds 1-4 vs round 5+).
@@ -1165,6 +1183,14 @@ impl CardRegistryBuilder {
                                                 | crate::cards::CardEffect::AfterHarvestGain { amount, .. }
                                                 | crate::cards::CardEffect::AfterHarvestGainIfAtLeast { amount, .. } => {
                                                     *amount
+                                                }
+                                                // C113 冬場の管理人: the purchased amount bounds the
+                                                // gain; the paid food is a cost, not a grant.
+                                                crate::cards::CardEffect::AfterHarvestOptionalExchange {
+                                                    gain_amount,
+                                                    ..
+                                                } => {
+                                                    *gain_amount
                                                 }
                         // A041 キッチンスライサー: 一回の改良で二種の資源を得る。
                         // 両方の量が上限を超えるほど大きいことはないので、大きい量が上限となる。
@@ -1615,6 +1641,9 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::GrowFamilyNoRoom
                         | crate::cards::CardEffect::MoveAllCardCounterToSupply { .. }
                         | crate::cards::CardEffect::ExchangeCardCounterForBoarOnCard { .. }
+                        | crate::cards::CardEffect::BeforeHarvestDiscardFieldGrainForBoars {
+                            ..
+                        }
                         | crate::cards::CardEffect::Anytime(_)
                         | crate::cards::CardEffect::HarvestStartBuyAnimalPerPasture { .. }
                         | crate::cards::CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
