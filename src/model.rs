@@ -2347,6 +2347,34 @@ pub fn default_event_budget() -> u32 {
     DEFAULT_EVENT_BUDGET
 }
 
+/// Rewrite legacy serialized `PassiveRule` payloads in-place.
+///
+/// `PassiveRule::SkimmerPlow` was removed in favor of
+/// `SowFieldGoodsReduction { per_field: 1 }`; saves written before that change
+/// still carry `"rule": "skimmer_plow"`. The card registry is embedded in the
+/// save JSON, so this walks the whole tree.
+fn migrate_legacy_passive_rules(value: &mut serde_json::Value) {
+    match value {
+        serde_json::Value::Object(map) => {
+            if map.get("rule").and_then(serde_json::Value::as_str) == Some("skimmer_plow") {
+                map.insert(
+                    "rule".to_string(),
+                    serde_json::json!({ "sow_field_goods_reduction": { "per_field": 1 } }),
+                );
+            }
+            for child in map.values_mut() {
+                migrate_legacy_passive_rules(child);
+            }
+        }
+        serde_json::Value::Array(items) => {
+            for child in items.iter_mut() {
+                migrate_legacy_passive_rules(child);
+            }
+        }
+        _ => {}
+    }
+}
+
 fn record_events_by_default() -> bool {
     true
 }
@@ -3107,6 +3135,14 @@ impl Game {
         // Two-step deserialization to handle old format (top-level well_food_schedule/card_uses)
         // and new format (inside public).
         let mut value: serde_json::Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
+
+        // Migrate legacy saves: E017's passive was `PassiveRule::SkimmerPlow`
+        // (unit variant `"skimmer_plow"`) until it was split into the generic
+        // sow-yield reduction in #2152. The unit variant no longer exists, so
+        // rewrite it to `SowFieldGoodsReduction { per_field: 1 }` before
+        // deserialization. Walks the whole tree because the card registry is
+        // embedded in the save.
+        migrate_legacy_passive_rules(&mut value);
 
         // Migrate old top-level fields to public if they exist
         if let Some(well_schedule) = value.get("well_food_schedule").cloned() {
