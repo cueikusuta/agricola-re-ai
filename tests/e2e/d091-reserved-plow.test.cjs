@@ -59,9 +59,9 @@ test("D091: choose paid plowing or decline at the live round boundary", async t 
     await t.test(key, async () => {
       const page = await browser.newPage({viewport: {width, height: 850}, locale: "ja-JP"});
       try {
-        const {save, space} = fixtures[key];
+        const {save_text: saveText, space} = fixtures[key];
         await page.goto(base);
-        const before = await load(page, JSON.stringify(save));
+        const before = await load(page, saveText);
         assert.equal(before.decision, null);
         const tile = page.locator('#actions button[data-space="' + space + '"]');
         for (let i = 0; i < 8 && !await tile.isVisible(); i++) {
