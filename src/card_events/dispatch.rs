@@ -253,57 +253,6 @@ pub fn dispatch_after_sow_with_payload(
     Ok(Transition::Completed)
 }
 
-// Dispatch the end-of-work-phase trigger (`EventKind::WorkPhaseEnd`) for
-// EVERY player once the round's worker quota is filled (the engine calls
-// this from `Game::next_worker_or_round`, BEFORE the harvest starts — the
-// printed trigger is the end of the work phase, which precedes the
-// harvest). Each player's own played cards are scanned for
-// `AfterWorkPhaseGainIfResourceGreaterThan` (B117) and
-// `EndOfWorkPhaseGainIfSpacesOccupied` (B160). Unconditional gains only:
-// this dispatcher cannot represent a pause and never creates one.
-#[allow(clippy::too_many_arguments)] // threads the same storages as the sibling dispatchers
-/// Dispatch the work-phase-start trigger (`EventKind::WorkPhaseStart`) for
-/// every player (A076 わら粘土). Called by `Game::start_round` right after
-/// the round-start dispatch: the preparation phase (round card reveal plus
-/// accumulation refill) is over, the work phase opens, and no worker has
-/// been placed yet. The dispatch budget is reset for this new event site -
-/// a phase boundary is not part of one action's effect chain.
-pub fn dispatch_work_phase_start(
-    card_set: &CardSet,
-    players: &mut [Player],
-    cards: &mut crate::cards::CardState,
-    improvement_market: &mut Vec<crate::model::Improvement>,
-    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
-    round: u8,
-    used_spaces: &std::collections::BTreeSet<Space>,
-    accumulations: &mut std::collections::BTreeMap<Space, u32>,
-    event_budget: &mut u32,
-    card_uses: &mut BTreeMap<String, u32>,
-    card_uses_game: &mut BTreeMap<String, u32>,
-    card_use_limits: &BTreeMap<String, u32>,
-    pending: &mut Option<PendingDecision>,
-    revealed_round_cards: &[crate::model::RoundCard],
-) -> Result<Transition, String> {
-    let mut card_accumulations = BTreeMap::new();
-    dispatch_work_phase_start_with_accumulations(
-        card_set,
-        players,
-        &mut card_accumulations,
-        cards,
-        improvement_market,
-        delayed_well,
-        round,
-        used_spaces,
-        accumulations,
-        event_budget,
-        card_uses,
-        card_uses_game,
-        card_use_limits,
-        pending,
-        revealed_round_cards,
-    )
-}
-
 #[allow(clippy::too_many_arguments)]
 pub fn dispatch_work_phase_start_with_accumulations(
     card_set: &CardSet,
@@ -390,6 +339,14 @@ pub fn dispatch_work_phase_start_with_accumulations(
     Ok(Transition::Completed)
 }
 
+// Dispatch the end-of-work-phase trigger (`EventKind::WorkPhaseEnd`) for
+// EVERY player once the round's worker quota is filled (the engine calls
+// this from `Game::next_worker_or_round`, BEFORE the harvest starts — the
+// printed trigger is the end of the work phase, which precedes the
+// harvest). Each player's own played cards are scanned for
+// `AfterWorkPhaseGainIfResourceGreaterThan` (B117) and
+// `EndOfWorkPhaseGainIfSpacesOccupied` (B160). Unconditional gains only:
+// this dispatcher cannot represent a pause and never creates one.
 #[allow(clippy::too_many_arguments)]
 pub fn dispatch_work_phase_end(
     card_set: &CardSet,
@@ -2837,6 +2794,11 @@ pub fn dispatch_round_end(
     delayed_well: &mut BTreeMap<u8, Vec<usize>>,
     round: u8,
     used_spaces: &std::collections::BTreeSet<Space>,
+    // The live public accumulation ledger as it stands at the Return Home
+    // phase. B139 森林科学者 reads it for its "no wood on the game board"
+    // condition; the caller must pass the real board — an empty map reads
+    // as an empty board.
+    accumulations: &mut std::collections::BTreeMap<Space, u32>,
     event_budget: &mut u32,
     card_uses: &mut BTreeMap<String, u32>,
     card_uses_game: &mut BTreeMap<String, u32>,
@@ -2853,6 +2815,7 @@ pub fn dispatch_round_end(
         delayed_well,
         round,
         used_spaces,
+        accumulations,
         event_budget,
         card_uses,
         card_uses_game,
@@ -2871,6 +2834,10 @@ pub fn dispatch_round_end_with_accumulations(
     delayed_well: &mut BTreeMap<u8, Vec<usize>>,
     round: u8,
     used_spaces: &std::collections::BTreeSet<Space>,
+    // The live public accumulation ledger at the Return Home phase, threaded
+    // read-only for board-accumulation conditions (B139 森林科学者). The
+    // dispatcher never mutates it.
+    accumulations: &mut std::collections::BTreeMap<Space, u32>,
     event_budget: &mut u32,
     card_uses: &mut BTreeMap<String, u32>,
     card_uses_game: &mut BTreeMap<String, u32>,
@@ -2903,7 +2870,7 @@ pub fn dispatch_round_end_with_accumulations(
             delayed_well,
             round,
             used_spaces,
-            accumulations: None,
+            accumulations: Some(accumulations),
             well_food_schedule: None,
             start_player: player,
             animal_accumulations: None,
