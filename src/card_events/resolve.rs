@@ -1038,6 +1038,9 @@ pub(super) fn resolve_effect(
             gain,
             amount,
         } => handle_after_harvest_gain_if_at_least(ctx, player, good, *threshold, gain, *amount)?,
+        CardEffect::AfterHarvestGainPointsIfHouse { house, points } => {
+            handle_after_harvest_gain_points_if_house(ctx, house, *points)?
+        }
         CardEffect::AfterHarvestChooseGainIfAtLeast {
             good,
             threshold,
@@ -1926,6 +1929,9 @@ pub(super) fn resolve_effect(
         }
         CardEffect::OnPlayGainIfOnlyOwnerWithRooms { .. } => EffectResult::Resolved,
         CardEffect::HarvestStartBuyAnimalPerPasture { .. } => EffectResult::Resolved,
+        // E138: queued by the engine's post-work AfterCardPlay scan; the
+        // generic resolve path must not queue a second decision.
+        CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => EffectResult::Resolved,
         CardEffect::AfterClaySpacePlaceClayToPlow
         | CardEffect::AfterReedBankExchangeReedForVegetable
         | CardEffect::BeforeFinalHarvestCollectAllBoardGoods

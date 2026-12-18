@@ -571,6 +571,7 @@ function cardEffectLabel(effect){
  if(t==="AfterRoomBuildPerRoomFoodPoints")return "レンガの部屋を新しく増築すると、1部屋につき食料"+v.food+"・ボーナス"+v.points+"点（改築は対象外）";
  if(t==="AfterWorkerOptionalBuySpecificAnimal")return "「小麦の種」を使った後：食料"+v.food_cost+"で牛1頭を買える";
  if(t==="AfterAnyWoodRoomBuildGain")return "誰かが木の部屋を1部屋以上増築するたび："+good(v.good)+v.amount+"個";
+ if(t==="AfterHarvestGainPointsIfHouse")return "各収穫の終わり："+(v.house==="stone"?"石の家":v.house==="clay"?"レンガの家":"木の家")+"ならボーナス"+v.points+"点";
  if(t==="AfterWorkerGain")return space(v.space)+"使用後："+good(v.good)+v.amount+"個";
  if(t==="AfterWorkerGainBundle")return v.spaces.map(space).join("・")+"使用後："+v.goods.map(([g,n])=>good(g)+n+"個").join("と");
  if(t==="AfterWorkerSpaceBuildRooms")return space(v.space)+"使用後：部屋建築（各部屋の葦−"+v.reed_discount_per_room+"）";

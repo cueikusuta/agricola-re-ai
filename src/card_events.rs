@@ -245,6 +245,9 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::HarvestFieldGainIfGrainHarvestedAtLeast { .. } => TriggerPhase::After,
         CardEffect::AfterHarvestGain { .. } => TriggerPhase::After,
         CardEffect::AfterHarvestGainIfAtLeast { .. } => TriggerPhase::After,
+        // E099 無関心な親: unconditional-grant bonus points at the harvest
+        // tail (AfterHarvestComplete) — After phase, same site as A145/C066.
+        CardEffect::AfterHarvestGainPointsIfHouse { .. } => TriggerPhase::After,
         // C066: conditional choice at the harvest tail — After phase
         CardEffect::AfterHarvestChooseGainIfAtLeast { .. } => TriggerPhase::After,
         // A118 optional exchange — Interrupt phase (requires player decision)
@@ -475,6 +478,10 @@ CardEffect::Anytime(_) => TriggerPhase::After,
         CardEffect::AfterOccupationPlayOptionalPayForFoodPerOccupation { .. } => {
             TriggerPhase::After
         }
+        // E138: the choice is queued by the engine's post-work AfterCardPlay
+        // scan (the play executor cannot pause, Issue #268); the phase only
+        // documents that it fires on the play turn itself.
+        CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => TriggerPhase::Before,
     }
 }
 
@@ -1936,6 +1943,54 @@ pub(crate) fn award_animal_acquisition_bonuses_with_definitions(
     Ok(())
 }
 
+/// Build the E138 `ChooseAnimalDouble` pending decision when playing
+/// `card_id` in `round` is on/before `max_round` and the owner already
+/// keeps at least one animal of some species. Counts use
+/// `Player::animal_count`, which includes pastured + unfenced-stable +
+/// pet + card-held animals (e.g. C148 holdings), matching the printed
+/// "animals you already have" wording. Returns `None` when the effect
+/// does not fire (round after `max_round`, or zero animals of every
+/// species), in which case no decision is queued and 0 animals are gained.
+pub(crate) fn build_choose_animal_double_decision(
+    player: &Player,
+    owner: usize,
+    card_id: &str,
+    round: u8,
+    max_round: u8,
+) -> Option<crate::pending::PendingDecision> {
+    if round > max_round {
+        return None;
+    }
+    let options: Vec<(crate::model::Animal, u32)> = [
+        crate::model::Animal::Sheep,
+        crate::model::Animal::Boar,
+        crate::model::Animal::Cattle,
+    ]
+    .iter()
+    .filter_map(|animal| {
+        let count = player.animal_count(*animal);
+        (count > 0).then_some((*animal, count))
+    })
+    .collect();
+    if options.is_empty() {
+        return None;
+    }
+    Some(crate::pending::PendingDecision {
+        id: 0,
+        player: owner,
+        kind: crate::pending::PendingKind::ChooseAnimalDouble {
+            source_card: card_id.to_owned(),
+            options,
+        },
+        state_hash_before: String::new(),
+        context: serde_json::json!({
+            "source_card": card_id,
+            "species_options": ["sheep", "boar", "cattle"],
+            "round_at_most": max_round,
+        }),
+        continuation: crate::pending::Continuation::None,
+    })
+}
 // E083 牧人の笛 (Shepherd's Whistle), breeding-phase-start half — the
 /// condition check.
 ///

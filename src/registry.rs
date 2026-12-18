@@ -565,6 +565,9 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterHarvestChooseGainIfAtLeast { .. } => {
                     EventKind::AfterHarvestComplete
                 }
+                crate::cards::CardEffect::AfterHarvestGainPointsIfHouse { .. } => {
+                    EventKind::AfterHarvestComplete
+                }
                 crate::cards::CardEffect::HarvestFieldOptionalExchange { .. } => EventKind::Harvest,
                 crate::cards::CardEffect::AfterClayConstructionGain { .. }
                 | crate::cards::CardEffect::AfterRoomBuildGain { .. } => {
@@ -901,6 +904,9 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
                     ..
                 } => EventKind::WorkerPlaced,
+                crate::cards::CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => {
+                    EventKind::CardPlayed
+                }
                 #[cfg(test)]
                 crate::cards::CardEffect::PendingProbe { .. } => continue,
             };
@@ -1142,6 +1148,12 @@ impl CardRegistryBuilder {
                             upgrade_amount,
                             ..
                         } => (*amount).max(*upgrade_amount),
+                        // E099: bonus points are not a supply resource; the
+                        // printed 1 point still participates in the sanity cap.
+                        crate::cards::CardEffect::AfterHarvestGainPointsIfHouse {
+                            points,
+                            ..
+                        } => *points,
                         crate::cards::CardEffect::HarvestFieldOptionalExchange {
                             gain_amount,
                             ..
@@ -1566,7 +1578,8 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::HarvestStartBuyAnimalPerPasture { .. }
                         | crate::cards::CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
                             ..
-                        } => 1,
+                        }
+                        | crate::cards::CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => 1,
                         // A095 釣り師 grants an action, not goods: the
                         // resource-amount sanity check reports the neutral
                         // unit like the sibling after-worker space effects.
