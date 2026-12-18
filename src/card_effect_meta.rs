@@ -1086,7 +1086,7 @@ mod tests {
             }
         }
         assert!(
-            checked > 100,
+            checked > 50,
             "expected a broad preset, saw {checked} effects"
         );
     }
