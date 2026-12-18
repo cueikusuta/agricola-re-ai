@@ -6120,7 +6120,7 @@ fn prerequisites_met_in_context(
             CardRequirement::MinimumSownFields(min) => {
                 sown_field_count(player) >= usize::from(*min)
             }
-            CardRequirement::ExactFieldCount(n) => player.fields() == usize::from(*n),
+            CardRequirement::ExactFieldCount(n) => player.farm_fields() == usize::from(*n),
             CardRequirement::MaxGood { good, max } => player.supply.get(*good) <= *max,
             CardRequirement::MinimumFields(min) => player.fields() >= usize::from(*min),
             CardRequirement::HasLShapedFields(_) => {
