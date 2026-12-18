@@ -118,6 +118,7 @@ pub struct Session {
     budget: usize,
     pending: Option<PendingHarvest>,
     draft: Option<DraftWeb>,
+    clock: crate::game_clock_ops::MatchClockState,
 }
 
 /// A server-owned draft session. The authoritative state stays on the server;
@@ -912,12 +913,22 @@ impl HarvestDetailPolicy for ManualHarvest {
 }
 impl Session {
     pub fn new(config: Config) -> Result<Self, String> {
+        let start_epoch_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or(std::time::Duration::ZERO)
+            .as_millis() as u64;
+        let clock = crate::game_clock_ops::MatchClockState::new(
+            config.players,
+            crate::game_clock_ops::ClockConfig::from_preset(crate::game_clock_ops::ClockPreset::Unlimited),
+            start_epoch_ms,
+        )?;
         let mut session = Self {
             game: Game::new(config),
             mcts: false,
             budget: 8,
             pending: None,
             draft: None,
+            clock,
         };
         session.advance_cpu()?;
         Ok(session)
@@ -1378,36 +1389,39 @@ impl Session {
                 .unwrap_or(Value::Null),
             _ => Value::Null,
         };
-        let mut view = json!({
-            "harvest": harvest,
-            "decision": decision,
-            "hand": &self.game.cards.hands[0],
-            "card_definitions": &self.game.card_set.definitions,
-            "card_enabled": self.game.card_set.enabled(),
-            "public": &self.game.public,
-            "legal": if human_turn { self.game.legal_spaces() } else { vec![] },
-            "available": if human_turn { self.game.available_spaces() } else { vec![] },
-            "detail_hints": detail_hints,
-            "free_action_hints": free_action_hints,
-            "fence_hints": fence_hints,
-            "farm_redevelopment_fence_hints": farm_redevelopment_fence_hints,
-            "feeding_hints": feeding_hints,
-            "breeding_hints": breeding_hints,
-            "standings": standings_with_cards(&self.game.public.players, &self.game.card_set),
-            "last_actions": self.game.log.events.iter().rev().take(5).map(|e| json!({
-                "player": e.player,
-                "kind": &e.kind,
-                "space": e.payload.get("Work").and_then(|w| w.get("action"))
-                    .and_then(|a| a.get("space")),
-            })).collect::<Vec<_>>(),
-            "mcts": self.mcts,
-            "seed": self.game.config.seed,
-            "draft": self
-                .draft
-                .as_ref()
-                .and_then(|draft| draft_json(draft, 0).ok())
-                .unwrap_or(Value::Null),
-        });
+        let mut view = json!(
+            {
+                "harvest": harvest,
+                "decision": decision,
+                "hand": &self.game.cards.hands[0],
+                "card_definitions": &self.game.card_set.definitions,
+                "card_enabled": self.game.card_set.enabled(),
+                "public": &self.game.public,
+                "legal": if human_turn { self.game.legal_spaces() } else { vec![] },
+                "available": if human_turn { self.game.available_spaces() } else { vec![] },
+                "detail_hints": detail_hints,
+                "free_action_hints": free_action_hints,
+                "fence_hints": fence_hints,
+                "farm_redevelopment_fence_hints": farm_redevelopment_fence_hints,
+                "feeding_hints": feeding_hints,
+                "breeding_hints": breeding_hints,
+                "standings": standings_with_cards(&self.game.public.players, &self.game.card_set),
+                "last_actions": self.game.log.events.iter().rev().take(5).map(|e| json!({
+                    "player": e.player,
+                    "kind": &e.kind,
+                    "space": e.payload.get("Work").and_then(|w| w.get("action"))
+                        .and_then(|a| a.get("space")),
+                })).collect::<Vec<_>>(),
+                "mcts": self.mcts,
+                "seed": self.game.config.seed,
+                "draft": self
+                    .draft
+                    .as_ref()
+                    .and_then(|draft| draft_json(draft, 0).ok())
+                    .unwrap_or(Value::Null),
+                "clock": self.clock.serialize_for_view(),
+            }
+        );
         if let Some(id) = self
             .pending
             .as_ref()
@@ -1823,6 +1837,11 @@ impl Session {
         self.game = game;
         self.mcts = mcts;
         self.budget = budget as usize;
+        let clock: crate::game_clock_ops::MatchClockState = session
+            .get("clock")
+            .and_then(|c| serde_json::from_value(c.clone()).ok())
+            .unwrap_or_default();
+        self.clock = clock;
         // Recreate only a real, committed engine choice, never a Web preview.
         self.pending = None;
         self.bind_stage_id();
@@ -1838,6 +1857,15 @@ impl Session {
         if !(1..=256).contains(&budget) {
             return Err("MCTS simulations must be 1..=256".into());
         }
+        let clock_preset: crate::game_clock_ops::ClockPreset = match input.get("clock_preset").and_then(Value::as_str) {
+            Some("unlimited") => crate::game_clock_ops::ClockPreset::Unlimited,
+            Some("fast") => crate::game_clock_ops::ClockPreset::Fast,
+            Some("standard") => crate::game_clock_ops::ClockPreset::Standard,
+            Some("relaxed") => crate::game_clock_ops::ClockPreset::Relaxed,
+            Some("custom") => crate::game_clock_ops::ClockPreset::Custom,
+            None => crate::game_clock_ops::ClockPreset::Unlimited,
+            Some(other) => return Err(format!("unknown clock preset: {other}").into()),
+        };
         let config = Config {
             players: players as usize,
             seed: input.get("seed").and_then(Value::as_u64).unwrap_or(42),
@@ -1845,6 +1873,7 @@ impl Session {
                 .get("extra")
                 .and_then(Value::as_bool)
                 .unwrap_or(false),
+            clock_preset,
         };
         let card_set: CardSet = match input.get("preset").and_then(Value::as_str) {
             Some("implemented" | "verified") => {
@@ -1856,6 +1885,15 @@ impl Session {
                 None => CardSet::default(),
             },
         };
+        let start_epoch_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or(std::time::Duration::ZERO)
+            .as_millis() as u64;
+        let clock = crate::game_clock_ops::MatchClockState::new(
+            players as usize,
+            crate::game_clock_ops::ClockConfig::from_preset(clock_preset),
+            start_epoch_ms,
+        )?;
         let mut next = Self {
             game: Game::with_cards(config, card_set)?,
             mcts: input.get("ai").and_then(Value::as_str) == Some("mcts"),
@@ -1864,6 +1902,7 @@ impl Session {
             // A fresh game resets the draft setup; the draft is a distinct
             // pre-game phase and must not leak into a new match.
             draft: None,
+            clock,
         };
         next.advance_cpu()?;
         *self = next;
@@ -3094,6 +3133,7 @@ mod tests {
                     players: 2,
                     seed: 42,
                     additional_action_space_enabled: false,
+                    clock_preset: crate::game_clock_ops::ClockPreset::Unlimited,
                 },
                 crate::cards::card_set_for_game(2, true),
             )
@@ -3102,6 +3142,16 @@ mod tests {
             budget: 8,
             pending: None,
             draft: None,
+            clock: crate::game_clock_ops::MatchClockState::new(
+                2,
+                crate::game_clock_ops::ClockConfig::from_preset(
+                    crate::game_clock_ops::ClockPreset::Unlimited,
+                ),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or(std::time::Duration::ZERO)
+                    .as_millis() as u64,
+            ).unwrap(),
         };
         session.game.public.start_player = 0;
         let owner = &mut session.game.public.players[0];
@@ -4090,6 +4140,16 @@ mod tests {
             budget: 8,
             pending: None,
             draft: None,
+            clock: crate::game_clock_ops::MatchClockState::new(
+                game.config.players,
+                crate::game_clock_ops::ClockConfig::from_preset(
+                    game.config.clock_preset,
+                ),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or(std::time::Duration::ZERO)
+                    .as_millis() as u64,
+            ).unwrap(),
         }
     }
 

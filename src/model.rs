@@ -42,6 +42,9 @@ pub struct Config {
     pub additional_action_space_enabled: bool,
     #[serde(default = "default_player_count")]
     pub players: usize,
+    /// Game clock preset (default: Unlimited).
+    #[serde(default, skip_serializing_if = "ClockPreset::is_default")]
+    pub clock_preset: crate::game_clock_ops::ClockPreset,
 }
 fn default_player_count() -> usize {
     2

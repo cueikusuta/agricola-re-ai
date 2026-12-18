@@ -32,6 +32,13 @@ pub struct ClockConfig {
     pub max_bank_ms: Option<u64>,
 }
 
+impl ClockPreset {
+    /// Returns true if this is the default preset (Unlimited).
+    pub fn is_default(&self) -> bool {
+        matches!(self, ClockPreset::Unlimited)
+    }
+}
+
 impl ClockConfig {
     pub fn from_preset(preset: ClockPreset) -> Self {
         match preset {
@@ -74,7 +81,7 @@ impl ClockConfig {
 }
 
 /// Per-player clock status.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub struct PlayerClock {
     pub remaining_ms: Option<u64>,
     pub timed_out: bool,
@@ -82,7 +89,7 @@ pub struct PlayerClock {
 }
 
 /// Serializable match-wide clock state supporting 2-4 players, pause/resume, and tamper checks.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub struct MatchClockState {
     pub config: ClockConfig,
     pub players: Vec<PlayerClock>,
@@ -92,6 +99,27 @@ pub struct MatchClockState {
 }
 
 impl MatchClockState {
+    /// Returns a view-friendly serialization for the web UI.
+    /// Does not include internal timestamps or pause state.
+    pub fn serialize_for_view(&self) -> serde_json::Value {
+        serde_json::json!({
+            "preset": self.config.preset,
+            "players": self.players.iter().map(|p| {
+                serde_json::json!({
+                    "remaining_ms": p.remaining_ms,
+                    "timed_out": p.timed_out,
+                    "turns_completed": p.turns_completed,
+                })
+            }).collect::<Vec<_>>(),
+            "active_seat": self.active_seat,
+        })
+    }
+
+    /// Returns a full serialization for save/restore.
+    pub fn serialize_for_save(&self) -> serde_json::Value {
+        serde_json::to_value(self.clone()).unwrap()
+    }
+
     pub fn new(
         player_count: usize,
         config: ClockConfig,
