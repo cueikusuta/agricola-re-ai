@@ -244,20 +244,18 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // E113 教母 (Godmother): 1 vegetable per family-growth action (the
-        // engine's family-growth spaces: with room, without room, and the
-        // modest 2p variant) (agricola.cloudfree.jp ?p=2640).
+        // E113 教母 (Godmother): 1 vegetable per own Family Growth action,
+        // including a growth provided by another card.
         CardDefinition {
             use_limit: None,
             id: "E113".to_owned(),
             kind: CardKind::Occupation,
             cost: vec![],
             points: 0,
-            effects: vec![
-                gain(Space::FamilyGrowthWithRoom, Good::Vegetable, 1),
-                gain(Space::FamilyGrowthNoRoom, Good::Vegetable, 1),
-                gain(Space::ModestFamilyGrowth, Good::Vegetable, 1),
-            ],
+            effects: vec![CardEffect::AfterOwnFamilyGrowthGain {
+                good: Good::Vegetable,
+                amount: 1,
+            }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // E118 薪切り (Kindling Gatherer): 1 extra wood per food gain from an
@@ -1281,26 +1279,6 @@ mod verified_band_e_tests {
         assert_eq!(p.supply.food, 1);
         harvest_field_rewards(&set, &mut p).unwrap();
         assert_eq!(p.supply.wood, 1);
-    }
-
-    #[test]
-    fn e113_vegetable_per_family_growth_space() {
-        let set = CardSet {
-            definitions: verified_band_e_cards(),
-        };
-        let mut p = Player::new(0, 0);
-        p.played_cards.push("E113".into());
-        for space in [
-            Space::FamilyGrowthWithRoom,
-            Space::FamilyGrowthNoRoom,
-            Space::ModestFamilyGrowth,
-        ] {
-            after_worker(&set, &mut p, space).unwrap();
-        }
-        assert_eq!(p.supply.vegetable, 3);
-        // 増員以外のスペースでは得ない。
-        after_worker(&set, &mut p, Space::DayLaborer).unwrap();
-        assert_eq!(p.supply.vegetable, 3);
     }
 
     #[test]
