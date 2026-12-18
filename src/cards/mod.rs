@@ -7098,7 +7098,7 @@ pub fn farmyard_all_used(player: &Player) -> bool {
 /// Calculated at read time from public played cards and the validated read-only
 /// [`crate::score::ScoringInput`]; it is never added to the immutable
 /// printed-points counter and therefore cannot be counted twice.
-pub fn end_game_bonus(set: &CardSet, input: crate::score::ScoringInput<'_>) -> i32 {
+pub fn end_game_bonus<'a>(set: &CardSet, input: impl crate::score::ScoringArg<'a>) -> i32 {
     end_game_bonus_for_definitions(&set.definitions, input)
 }
 
@@ -7108,10 +7108,11 @@ pub fn end_game_bonus(set: &CardSet, input: crate::score::ScoringInput<'_>) -> i
 /// rebuilding a `CardSet` there would clone every definition once per candidate
 /// action. This entry point keeps the lookup borrowed so search cost does not
 /// scale with the size of the card pool.
-pub fn end_game_bonus_for_definitions(
+pub fn end_game_bonus_for_definitions<'a>(
     definitions: &[CardDefinition],
-    input: crate::score::ScoringInput<'_>,
+    input: impl crate::score::ScoringArg<'a>,
 ) -> i32 {
+    let input = input.into_scoring_input();
     let player = input.player();
     let definition = |id: &String| definitions.iter().find(|card| &card.id == id);
     let base: i32 = player
@@ -7437,7 +7438,7 @@ pub fn end_game_bonus_for_definitions(
                             )
                         })
                         .count()
-                        .saturating_mul(player.hand_size as usize);
+                        .saturating_mul(input.hand_len());
                     crate::score::writing_chamber_bonus(
                         player,
                         printed_points,
@@ -7523,7 +7524,7 @@ pub fn end_game_bonus_for_definitions(
 /// Computes cross-player end-game bonuses for all players.
 /// D157 compares all seats, while E135 compares only card holders.
 pub fn compute_cross_player_end_game_bonuses(
-    players: &[&Player],
+    players: &[Player],
     definitions: &[CardDefinition],
 ) -> Vec<i32> {
     let mut bonuses = vec![0; players.len()];
@@ -7619,7 +7620,7 @@ fn best_single_pasture_capacity(player: &Player) -> u32 {
 /// the printed "the player with the most capacity in one fenced pasture".
 pub fn highest_capacity_cross_player_bonuses(
     definitions: &[CardDefinition],
-    players: &[&Player],
+    players: &[Player],
 ) -> Vec<i32> {
     let definition = |id: &String| definitions.iter().find(|card| &card.id == id);
     let holds_c136 = |player: &Player| {

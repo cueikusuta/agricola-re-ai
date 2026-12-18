@@ -1766,7 +1766,10 @@ mod verified_band_d_tests {
         let set = set();
         let mut p = Player::new(0, 0);
         p.played_cards.push("D100".into());
-        assert_eq!(end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)), 0);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            0
+        );
         // fields 5 (=4 pts), pastures 4 (=4 pts), fenced stable x4 (=4 pts),
         // grain 8 (=4 pts) -> 4 categories.
         for cell in p.farm.iter_mut().skip(1).take(5) {
@@ -1790,7 +1793,10 @@ mod verified_band_d_tests {
         for _ in 0..8 {
             p.supply.grain += 1;
         }
-        assert_eq!(end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)), 4);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            4
+        );
     }
 
     /// Test for D100 3-point boundary: categories at exactly 3 points should NOT
@@ -1899,16 +1905,28 @@ mod verified_band_d_tests {
         let mut p = Player::new(0, 0);
         p.played_cards.push("D032".into());
         // No snapshot recorded (cardless or pre-harvest) -> no bonus.
-        assert_eq!(end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)), 0);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            0
+        );
         // Boundary: 6 goods is below the printed threshold of 7.
         p.field_goods_before_final_harvest = Some(6);
-        assert_eq!(end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)), 0);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            0
+        );
         // Exactly 7 -> +2.
         p.field_goods_before_final_harvest = Some(7);
-        assert_eq!(end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)), 2);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            2
+        );
         // 8 also qualifies.
         p.field_goods_before_final_harvest = Some(8);
-        assert_eq!(end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)), 2);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            2
+        );
         // Snapshot is set at the end of the final harvest field phase.
         let mut game_snapshot = Player::new(0, 0);
         game_snapshot.played_cards.push("D032".into());
@@ -1928,7 +1946,10 @@ mod verified_band_d_tests {
             })
             .sum();
         game_snapshot.field_goods_before_final_harvest = Some(goods);
-        assert_eq!(end_game_bonus(&set, crate::score::ScoringInput::new(&game_snapshot, 0)), 2);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&game_snapshot, 0)),
+            2
+        );
     }
 
     #[test]
@@ -1977,7 +1998,10 @@ mod verified_band_d_tests {
                 post_play: crate::cards::PostPlayDestination::PlayedArea,
             }],
         };
-        assert_eq!(end_game_bonus(&d032_set, crate::score::ScoringInput::new(p, 0)), 2);
+        assert_eq!(
+            end_game_bonus(&d032_set, crate::score::ScoringInput::new(p, 0)),
+            2
+        );
     }
 
     #[test]
@@ -2016,13 +2040,19 @@ mod verified_band_d_tests {
             let owner = &game.public.players[0];
             assert_eq!(owner.field_goods_before_final_harvest, expected_snapshot);
             assert_eq!(owner.total_card_field_goods(), 1);
-            assert_eq!(end_game_bonus(&card_set, crate::score::ScoringInput::new(owner, 0)), expected_bonus);
+            assert_eq!(
+                end_game_bonus(&card_set, crate::score::ScoringInput::new(owner, 0)),
+                expected_bonus
+            );
             let other = &game.public.players[1];
             assert_eq!(
                 other.field_goods_before_final_harvest,
                 (round == 14).then_some(2)
             );
-            assert_eq!(end_game_bonus(&card_set, crate::score::ScoringInput::new(other, 0)), 0);
+            assert_eq!(
+                end_game_bonus(&card_set, crate::score::ScoringInput::new(other, 0)),
+                0
+            );
         }
     }
 
@@ -2046,20 +2076,35 @@ mod verified_band_d_tests {
         p.house = House::Stone;
         assert_eq!(p.family, 2);
         assert_eq!(p.rooms(), 2);
-        assert_eq!(end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)), 0);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            0
+        );
         // Wood house with extra rooms never qualifies.
         p.farm[1].tile = Tile::Room;
         p.house = House::Wood;
-        assert_eq!(end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)), 0);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            0
+        );
         // Stone house, rooms 3 > family 2 -> +4.
         p.house = House::Stone;
-        assert_eq!(end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)), 4);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            4
+        );
         // Larger family catches up: 3 stone rooms vs 3 family -> 0.
         p.family = 3;
-        assert_eq!(end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)), 0);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            0
+        );
         // Rooms ahead again -> +4.
         p.farm[2].tile = Tile::Room;
-        assert_eq!(end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)), 4);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            4
+        );
     }
 
     #[test]
@@ -2078,7 +2123,10 @@ mod verified_band_d_tests {
         p.played_cards.push("D030".into());
         // A top-row major does not advance any threshold.
         p.improvements.push(Improvement::Well);
-        assert_eq!(end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)), 0);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            0
+        );
         for (major, bonus) in [
             (Improvement::ClayOven, 0),
             (Improvement::StoneOven, 0),
@@ -2087,7 +2135,11 @@ mod verified_band_d_tests {
             (Improvement::Basketry, 8),
         ] {
             p.improvements.push(major);
-            assert_eq!(end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)), bonus, "after {major:?}");
+            assert_eq!(
+                end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+                bonus,
+                "after {major:?}"
+            );
         }
     }
 
@@ -2099,7 +2151,10 @@ mod verified_band_d_tests {
         // spec contract D030-less-than-three.
         p.improvements
             .extend([Improvement::Joinery, Improvement::Pottery]);
-        assert_eq!(end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)), 0);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            0
+        );
     }
 
     #[test]
@@ -2119,7 +2174,10 @@ mod verified_band_d_tests {
             Improvement::Hearth5,
             Improvement::Well,
         ]);
-        assert_eq!(end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)), 2);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            2
+        );
         // Two bottom-row majors mixed with others stays below the threshold.
         let mut q = Player::new(0, 0);
         q.played_cards.push("D030".into());
@@ -2129,7 +2187,10 @@ mod verified_band_d_tests {
             Improvement::Fireplace2,
             Improvement::Well,
         ]);
-        assert_eq!(end_game_bonus(&set, crate::score::ScoringInput::new(&q, 0)), 0);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&q, 0)),
+            0
+        );
     }
 
     #[test]
@@ -2195,14 +2256,20 @@ mod verified_band_d_tests {
         assert_eq!(p.card_points, 1);
         assert_eq!(p.supply.stone, 0, "cost stone 1 was paid");
         // No bottom-row major -> no bonus on top of the printed point.
-        assert_eq!(end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)), 0);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            0
+        );
         // Three bottom-row majors -> +2 on top of the printed point.
         p.improvements.extend([
             Improvement::Joinery,
             Improvement::Pottery,
             Improvement::Basketry,
         ]);
-        assert_eq!(end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)), 2);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            2
+        );
         assert_eq!(
             p.card_points, 1,
             "bonus never joins the card-points counter"
@@ -4122,20 +4189,35 @@ mod verified_band_d_tests {
         p.played_cards.push("D033".into());
         // Default rooms at 0 (0,0) and 5 (0,1): orthogonal unused neighbors are 1, 6, 10 (3 cells).
         p.house = crate::model::House::Wood;
-        assert_eq!(end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)), 0);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            0
+        );
         p.house = crate::model::House::Clay;
-        assert_eq!(end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)), 0);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            0
+        );
         p.house = crate::model::House::Stone;
-        assert_eq!(end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)), 6);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            6
+        );
 
         // Stables and fields are not unused spaces.
         p.farm[1].stable = true;
-        assert_eq!(end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)), 4);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            4
+        );
         p.farm[6].tile = Tile::Field {
             crop: None,
             remaining: 0,
         };
-        assert_eq!(end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)), 2);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            2
+        );
     }
 
     #[test]

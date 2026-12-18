@@ -113,6 +113,39 @@ pub fn score(p: &Player) -> Score {
         tiebreak_resources: p.supply.building_total(),
     }
 }
+
+/// C031 awards bonus points rather than removing the original penalties.
+/// Printed negative card points must not be cancelled by positive cards.
+pub(crate) fn writing_chamber_bonus(
+    p: &Player,
+    printed: impl Iterator<Item = i32>,
+    bonus_vegetables: bool,
+    hand_card_penalties: usize,
+) -> i32 {
+    let (printed_sum, printed_penalties) =
+        printed.fold((0_i64, 0_u64), |(sum, penalties), value| {
+            (
+                sum + i64::from(value),
+                penalties + u64::from(value.min(0).unsigned_abs()),
+            )
+        });
+    let other_card_penalties = (printed_sum - i64::from(p.card_points)).max(0) as u64;
+    let penalties = score(p)
+        .categories
+        .into_iter()
+        .filter(|(category, _)| {
+            category != "cards" && !(bonus_vegetables && category == "vegetables")
+        })
+        .map(|(_, points)| u64::from(points.min(0).unsigned_abs()))
+        .sum::<u64>()
+        + printed_penalties
+        + other_card_penalties
+        + hand_card_penalties as u64;
+    crate::end_scoring_c031_c033_ops::writing_chamber_bonus_points(
+        u32::try_from(penalties).unwrap_or(u32::MAX),
+    ) as i32
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Standings {
     pub scores: Vec<Score>,
@@ -340,23 +373,132 @@ pub fn scoring_input_for_observer(
     Ok(ScoringInput::new(player, hand_count))
 }
 
+/// Input accepted by scoring helpers: either a validated [`ScoringInput`] or a
+/// bare `&Player` (compatibility path with hand length zero).
+pub trait ScoringArg<'a> {
+    fn into_scoring_input(self) -> ScoringInput<'a>;
+}
+
+impl<'a> ScoringArg<'a> for ScoringInput<'a> {
+    fn into_scoring_input(self) -> ScoringInput<'a> {
+        self
+    }
+}
+
+impl<'a> ScoringArg<'a> for &'a Player {
+    fn into_scoring_input(self) -> ScoringInput<'a> {
+        ScoringInput::new(self, 0)
+    }
+}
+
+impl<'a, 'b> ScoringArg<'a> for &'b &'a Player {
+    fn into_scoring_input(self) -> ScoringInput<'a> {
+        ScoringInput::new(*self, 0)
+    }
+}
+
 /// Full public score when a declared implemented card set is in use.
 /// The ordinary cardless score remains byte-for-byte compatible with M1-M4.
-pub fn score_with_cards(input: ScoringInput<'_>, cards: &crate::cards::CardSet) -> Score {
-    let mut result = score(input.player());
+pub fn score_with_cards<'a>(input: impl ScoringArg<'a>, cards: &crate::cards::CardSet) -> Score {
+    let input = input.into_scoring_input();
+    let player = input.player();
+    let bonus_veg = crate::cards::end_scoring_bonus_vegetables(cards, player);
+    let mut result = if bonus_veg > 0 {
+        let mut adjusted = player.clone();
+        adjusted.supply.set(
+            crate::model::Good::Vegetable,
+            adjusted
+                .supply
+                .get(crate::model::Good::Vegetable)
+                .saturating_add(bonus_veg),
+        );
+        score(&adjusted)
+    } else {
+        score(player)
+    };
     let extra = crate::cards::end_game_bonus(cards, input);
     result.categories.insert("card_bonus".to_owned(), extra);
     result.total += extra;
     result
 }
 
-/// Compute standings with card bonuses using validated read-only scoring inputs.
-/// This includes per-player end-game bonuses and cross-player bonuses (e.g., C136, E135).
-pub fn standings_with_cards(
+fn adjusted_players_for_cards(players: &[Player], cards: &crate::cards::CardSet) -> Vec<Player> {
+    players
+        .iter()
+        .map(|p| {
+            let bonus_veg = crate::cards::end_scoring_bonus_vegetables(cards, p);
+            if bonus_veg > 0 {
+                let mut adjusted = p.clone();
+                adjusted.supply.set(
+                    crate::model::Good::Vegetable,
+                    adjusted
+                        .supply
+                        .get(crate::model::Good::Vegetable)
+                        .saturating_add(bonus_veg),
+                );
+                adjusted
+            } else {
+                p.clone()
+            }
+        })
+        .collect()
+}
+
+fn apply_cross_bonuses(scores: &mut [Score], bonuses: Vec<i32>) {
+    for (i, bonus) in bonuses.into_iter().enumerate() {
+        if bonus != 0 {
+            scores[i]
+                .categories
+                .insert("cross_player_card_bonus".to_owned(), bonus);
+            scores[i].total += bonus;
+        }
+    }
+}
+
+fn standings_rank(scores: &[Score]) -> Vec<usize> {
+    let mut rank = vec![1; scores.len()];
+    for i in 0..scores.len() {
+        rank[i] = 1 + scores
+            .iter()
+            .filter(|other| {
+                other.total > scores[i].total
+                    || (other.total == scores[i].total
+                        && other.tiebreak_resources > scores[i].tiebreak_resources)
+            })
+            .count();
+    }
+    rank
+}
+
+fn standings_for_players_ref(players: &[Player], cards: &crate::cards::CardSet) -> Standings {
+    let cross_player_bonuses =
+        crate::cards::highest_capacity_cross_player_bonuses(&cards.definitions, players);
+    let mut scores = players
+        .iter()
+        .zip(cross_player_bonuses)
+        .map(|(p, cross_player_bonus)| {
+            let mut result = score_with_cards(p, cards);
+            if cross_player_bonus != 0 {
+                if let Some(card_bonus) = result.categories.get_mut("card_bonus") {
+                    *card_bonus += cross_player_bonus;
+                }
+                result.total += cross_player_bonus;
+            }
+            result
+        })
+        .collect::<Vec<_>>();
+    let adjusted_players = adjusted_players_for_cards(players, cards);
+    let cross_bonuses =
+        crate::cards::compute_cross_player_end_game_bonuses(&adjusted_players, &cards.definitions);
+    apply_cross_bonuses(&mut scores, cross_bonuses);
+    let rank = standings_rank(&scores);
+    Standings { scores, rank }
+}
+
+fn standings_from_scoring_inputs(
     inputs: &[ScoringInput<'_>],
     cards: &crate::cards::CardSet,
 ) -> Result<Standings, ScoringInputError> {
-    // Validate seat alignment
     for (seat, input) in inputs.iter().enumerate() {
         if input.player().id != seat {
             return Err(ScoringInputError::SeatIdMismatch {
@@ -365,12 +507,9 @@ pub fn standings_with_cards(
             });
         }
     }
-
-    let players: Vec<&Player> = inputs.iter().map(|input| input.player()).collect();
+    let players: Vec<Player> = inputs.iter().map(|input| input.player().clone()).collect();
     let capacity_bonuses =
         crate::cards::highest_capacity_cross_player_bonuses(&cards.definitions, &players);
-
-    // First compute base scores for all players (including per-player end-game bonuses)
     let mut scores = inputs
         .iter()
         .zip(capacity_bonuses)
@@ -385,31 +524,73 @@ pub fn standings_with_cards(
             result
         })
         .collect::<Vec<_>>();
-
-    // Compute and apply cross-player end-game bonuses (e.g., E135 MostTotalVegetables)
+    let adjusted_players = adjusted_players_for_cards(&players, cards);
     let cross_bonuses =
-        crate::cards::compute_cross_player_end_game_bonuses(&players, &cards.definitions);
-    for (i, bonus) in cross_bonuses.into_iter().enumerate() {
-        if bonus != 0 {
-            scores[i]
-                .categories
-                .insert("cross_player_card_bonus".to_owned(), bonus);
-            scores[i].total += bonus;
-        }
-    }
-
-    let mut rank = vec![1; inputs.len()];
-    for i in 0..inputs.len() {
-        rank[i] = 1 + scores
-            .iter()
-            .filter(|other| {
-                other.total > scores[i].total
-                    || (other.total == scores[i].total
-                        && other.tiebreak_resources > scores[i].tiebreak_resources)
-            })
-            .count();
-    }
+        crate::cards::compute_cross_player_end_game_bonuses(&adjusted_players, &cards.definitions);
+    apply_cross_bonuses(&mut scores, cross_bonuses);
+    let rank = standings_rank(&scores);
     Ok(Standings { scores, rank })
+}
+
+/// Argument types accepted by [`standings_with_cards`]. Player slices keep the
+/// legacy infallible `Standings` result; scoring-input slices return a
+/// validated `Result`.
+pub trait StandingsWithCardsArg {
+    type Output;
+    fn compute_standings(self, cards: &crate::cards::CardSet) -> Self::Output;
+}
+
+impl<'a> StandingsWithCardsArg for &'a [Player] {
+    type Output = Standings;
+    fn compute_standings(self, cards: &crate::cards::CardSet) -> Standings {
+        standings_for_players_ref(self, cards)
+    }
+}
+
+impl<'a> StandingsWithCardsArg for &'a Vec<Player> {
+    type Output = Standings;
+    fn compute_standings(self, cards: &crate::cards::CardSet) -> Standings {
+        standings_for_players_ref(self.as_slice(), cards)
+    }
+}
+
+impl<'a, 'b> StandingsWithCardsArg for &'a [ScoringInput<'b>] {
+    type Output = Result<Standings, ScoringInputError>;
+    fn compute_standings(
+        self,
+        cards: &crate::cards::CardSet,
+    ) -> Result<Standings, ScoringInputError> {
+        standings_from_scoring_inputs(self, cards)
+    }
+}
+
+impl<'a, 'b> StandingsWithCardsArg for &'a Vec<ScoringInput<'b>> {
+    type Output = Result<Standings, ScoringInputError>;
+    fn compute_standings(
+        self,
+        cards: &crate::cards::CardSet,
+    ) -> Result<Standings, ScoringInputError> {
+        standings_from_scoring_inputs(self.as_slice(), cards)
+    }
+}
+
+impl<'a, 'b, const N: usize> StandingsWithCardsArg for &'a [ScoringInput<'b>; N] {
+    type Output = Result<Standings, ScoringInputError>;
+    fn compute_standings(
+        self,
+        cards: &crate::cards::CardSet,
+    ) -> Result<Standings, ScoringInputError> {
+        standings_from_scoring_inputs(self.as_slice(), cards)
+    }
+}
+
+/// Compute standings with card bonuses using validated read-only scoring inputs.
+/// This includes per-player end-game bonuses and cross-player bonuses (e.g., C136, E135).
+pub fn standings_with_cards<I: StandingsWithCardsArg>(
+    inputs: I,
+    cards: &crate::cards::CardSet,
+) -> I::Output {
+    inputs.compute_standings(cards)
 }
 
 /// Compute validated standings for a [`Game`] using its authoritative hand lengths.
