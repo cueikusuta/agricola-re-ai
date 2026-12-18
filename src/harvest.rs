@@ -267,6 +267,35 @@ pub struct HarvestReplanContinuation {
 }
 
 /// Find the playable one-exchange field rule on this specific source card.
+pub(crate) fn harvest_index_for_round(round: u8) -> Option<usize> {
+    match round {
+        4 => Some(0),
+        7 => Some(1),
+        9 => Some(2),
+        11 => Some(3),
+        13 => Some(4),
+        14 => Some(5),
+        _ => None,
+    }
+}
+
+pub(crate) fn breeding_optional_buy_rule(
+    set: &crate::cards::CardSet,
+    card_id: &str,
+) -> Option<([u32; 6], Good, u32)> {
+    set.definition(card_id)?
+        .effects
+        .iter()
+        .find_map(|effect| match effect {
+            CardEffect::HarvestBreedingOptionalBuy {
+                food_costs_by_harvest,
+                gain_good,
+                gain_amount,
+            } => Some((*food_costs_by_harvest, *gain_good, *gain_amount)),
+            _ => None,
+        })
+}
+
 pub(crate) fn field_bonus_exchange_rule<'a>(
     set: &'a crate::cards::CardSet,
     card_id: &str,
@@ -650,6 +679,37 @@ impl Game {
                         },
                         follow_up_choices: vec![],
                     });
+                }
+            }
+        }
+        if stage == HarvestSubStage::BreedingPhase {
+            if let Some(harvest_idx) = harvest_index_for_round(self.public.round) {
+                let round = self.public.round;
+                for player in &self.public.players {
+                    for card_id in &player.played_cards {
+                        let Some((costs, _, _)) =
+                            breeding_optional_buy_rule(&self.card_set, card_id)
+                        else {
+                            continue;
+                        };
+                        if player.supply.get(Good::Food) < costs[harvest_idx] {
+                            continue;
+                        }
+                        due.push(QueuedHarvestOffer {
+                            offer: HarvestDecisionOffer {
+                                offer_id: format!("{card_id}-r{round}-p{}-breeding-buy", player.id),
+                                card_id: card_id.clone(),
+                                player: player.id,
+                                stage,
+                                discard_down_to: vec![],
+                                follow_up: Some(HarvestFollowUpAction::Custom(
+                                    "breeding_buy".to_string(),
+                                )),
+                                optional: true,
+                            },
+                            follow_up_choices: vec![],
+                        });
+                    }
                 }
             }
         }
