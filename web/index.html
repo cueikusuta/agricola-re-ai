@@ -937,7 +937,46 @@ if(choosingCubeCutter){
  $("actions").append(b);
 }
 if(decision){
- if(decision.type==="b094_followup"){
+ if(decision.type==="b093_round_action"){
+  $("notice").textContent="食料1を受け取り、種まきか柵建設を行えます。";
+  for(const [index,label] of [...decision.choices,"食料だけ受け取る"].entries()){
+   const b=document.createElement("button");b.type="button";b.textContent=label;
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,b093_option:index===decision.choices.length?null:index});
+   $("actions").append(b);
+  }
+  const group=document.createElement("fieldset"), title=document.createElement("legend");
+  title.textContent="複数マスを選ぶ";group.append(title);
+  const mode=document.createElement("select");mode.setAttribute("aria-label","種まきまたは柵建設");
+  for(const [value,label] of [["sow","種まき"],["fence","柵で1つの牧場を作る"]]){
+   const item=document.createElement("option");item.value=value;item.textContent=label;mode.append(item);
+  }
+  group.append(mode);
+  const grid=document.createElement("div");group.append(grid);
+  const selected=[];
+  const renderCells=()=>{
+   grid.replaceChildren();selected.length=0;
+   for(let cell=0;cell<15;cell++){
+    const field=document.createElement("label");field.append("マス"+cell+" ");
+    const control=document.createElement(mode.value==="sow"?"select":"input");
+    control.setAttribute("aria-label","マス"+cell);
+    if(mode.value==="sow"){
+     for(const [value,label] of [["","空欄"],["grain","小麦"],["vegetable","野菜"]]){
+      const item=document.createElement("option");item.value=value;item.textContent=label;control.append(item);
+     }
+    }else{control.type="checkbox";}
+    field.append(control);grid.append(field);selected.push(control);
+   }
+  };
+  mode.onchange=renderCells;renderCells();
+  const submit=document.createElement("button");submit.type="button";submit.textContent="選んだマスを確定";
+  submit.onclick=()=>{
+   const detail=mode.value==="sow"?
+    {Sow:{plantings:selected.flatMap((input,cell)=>input.value?[{cell,crop:input.value,extra:false}]:[]),bake:0}}:
+    {Fence:{pastures:[selected.flatMap((input,cell)=>input.checked?[cell]:[])]}};
+   request("/api/decision",{decision_id:decision.decision_id,b093_detail:detail});
+  };
+  group.append(submit);$("actions").append(group);
+ }else if(decision.type==="b094_followup"){
   $("notice").textContent="家畜警護：残っている人物を今すぐもう1人配置しますか？";
   for(const extra of [true,false]){
    const b=document.createElement("button");b.type="button";
