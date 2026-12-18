@@ -14,6 +14,10 @@ mod resolve;
 use resolve::{resolve_effect, ResolutionRoute};
 mod conditions;
 use conditions::*;
+pub use conditions::{
+    fences_built_this_event, new_pasture_created, new_pastures, rooms_built_this_turn,
+    stables_built_this_turn,
+};
 mod on_play;
 pub use on_play::handle_moonshine;
 use on_play::*;
