@@ -395,7 +395,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // non-harvest rounds only.
         CardEffect::SpecialBreed { .. }
         | CardEffect::NonHarvestRoundEndChooseExchange { .. }
-        | CardEffect::NonHarvestRoundEndBakeBread => TriggerPhase::After,
+        | CardEffect::NonHarvestRoundEndBakeBread
+        | CardEffect::NonHarvestRoundEndFoodDebt => TriggerPhase::After,
         // B139 森林科学者 — After phase of the same round-end site
         // (`EventKind::RoundEnd`); unlike the C084 family it fires in EVERY
         // round's Return Home phase (harvest rounds included), and the
@@ -953,8 +954,19 @@ fn resolve_phase_scan(
     // permitted (non-post-work dispatcher, Interrupt phase, or resume): fall
     // back to play order so legacy behavior parity is preserved.
     if triggerable.len() >= 2 {
-        // Fallback: auto-resolve with play order (for dispatchers without post-work chain)
-        let chosen_order: Vec<usize> = (0..triggerable.len()).collect();
+        // Fallback for dispatchers without an interactive trigger-order chain.
+        let mut chosen_order: Vec<usize> = (0..triggerable.len()).collect();
+        if trigger_data.site == EventKind::RoundEnd && !ctx.pause_permitted {
+            // Preserve the relative order of all other effects. A food debt
+            // settles after returning-home gains and ordinary end-of-round gains.
+            chosen_order.sort_by_key(|&i| {
+                let candidate = &triggerable[i];
+                ctx.card_set
+                    .definition(&candidate.card_id)
+                    .and_then(|card| card.effects.get(candidate.effect_index))
+                    .is_some_and(|effect| matches!(effect, CardEffect::NonHarvestRoundEndFoodDebt))
+            });
+        }
 
         // Serialize the triggerable list once for the chosen-order executor.
         let triggerable_public: Vec<TriggerableEffect> = triggerable
@@ -1572,19 +1584,7 @@ fn handle_prerequisite(
                 >= usize::from(*number)
         }
         crate::cards::CardRequirement::MinimumFieldsWithCrop { crop, number } => {
-            p.farm
-                .iter()
-                .filter(|cell| {
-                    matches!(
-                        cell.tile,
-                        crate::model::Tile::Field {
-                            crop: Some(found),
-                            ..
-                        } if found == *crop
-                    )
-                })
-                .count()
-                >= usize::from(*number)
+            crate::cards::declared_crop_fields_growing(p, *crop) >= u32::from(*number)
         }
         crate::cards::CardRequirement::MinimumImprovements(min) => {
             crate::cards::improvement_count_in_front(ctx.card_set, p) >= u32::from(*min)
@@ -1601,7 +1601,7 @@ fn handle_prerequisite(
         // canonical play validator. This post-placement dispatch has only
         // the global used spaces, which cannot establish who is there.
         crate::cards::CardRequirement::WorkerOnSpace(_) => true,
-        crate::cards::CardRequirement::ExactFieldCount(n) => p.fields() == usize::from(*n),
+        crate::cards::CardRequirement::ExactFieldCount(n) => p.farm_fields() == usize::from(*n),
         crate::cards::CardRequirement::MaxGood { good, max } => p.supply.get(*good) <= *max,
         crate::cards::CardRequirement::MinimumFields(min) => p.fields() >= usize::from(*min),
         crate::cards::CardRequirement::MinimumUnusedFarmSpaces(min) => {
