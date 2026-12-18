@@ -180,6 +180,8 @@ pub enum Continuation {
         next_card_index: usize,
         completion: Box<WorkCompletion>,
     },
+    /// Resume a paused returning-home / round-end effect queue (Issues #633 & #685).
+    ReturningHome(Box<crate::returning_home::ReturningHomeContinuation>),
     /// Resume queued harvest-phase decision windows and finish the remaining
     /// harvest, round-end dispatch, and round transition (Issue #871).
     HarvestWindow(Box<crate::harvest_window_and_adjacency::HarvestWindowContinuation>),

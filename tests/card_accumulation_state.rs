@@ -45,6 +45,7 @@ fn card_accumulations_field_exists_and_serializes() {
         card_accumulations: std::collections::BTreeMap::new(),
         deferred_placements: vec![],
         extra_placements: 0,
+        returning_home: Default::default(),
         card_storage: std::collections::BTreeMap::new(),
         round_placement_history: Default::default(),
         card_stacks: CardStackRegistry::new(),
