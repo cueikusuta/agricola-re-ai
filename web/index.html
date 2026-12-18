@@ -1060,18 +1060,28 @@ function select(label,id,values,defaultValue){
 const wrap=document.createElement("label");wrap.textContent=label;const el=document.createElement("select");el.id=id;
 for(const [key,value] of values){const o=document.createElement("option");o.value=key;o.textContent=value;el.append(o);}if(defaultValue!==undefined)el.value=defaultValue;wrap.append(el);$("fields").append(wrap);return el;
 }
+const explicitMinorPayments={
+ C044:["葦1＋木2","葦1＋レンガ2"],
+ A064:["木1＋レンガ4","木1＋石2"]
+};
 function minorPaymentField(minor,buyKind=null){
- const cost=select("鶏小屋の支払い","coopPayment",[["","資材を選ぶ"],["0","葦1＋木2"],["1","葦1＋レンガ2"]],"");
- const refresh=()=>{const visible=minor.value==="C044"&&(!buyKind||buyKind.value==="minor");
-  cost.parentElement.style.display=visible?"":"none"; if(!visible) cost.value="";};
+ const cost=select("小改善の支払い","coopPayment",[["","資材を選ぶ"]],"");
+ const refresh=()=>{
+  const payments=explicitMinorPayments[minor.value];
+  const visible=Boolean(payments)&&(!buyKind||buyKind.value==="minor");
+  cost.parentElement.style.display=visible?"":"none";
+  const choices=[["","資材を選ぶ"],...(visible?payments.map((label,index)=>[String(index),label]):[])];
+  cost.replaceChildren(...choices.map(([value,label])=>new Option(label,value)));
+  cost.value="";
+ };
  minor.addEventListener("change",refresh); if(buyKind)buyKind.addEventListener("change",refresh); refresh();
 }
 function ordinaryMinorDetail(space){
  const id=val("minor");
  if(!id)return "None";
- if(id==="C044"){
+ if(explicitMinorPayments[id]){
   const choice=$("coopPayment")?.value;
-  if(!choice)throw Error("鶏小屋の支払いを選んでください。");
+  if(!choice)throw Error("小改善の支払いを選んでください。");
   return {PlayMinorChoice:{card_id:id,option:Number(choice)}};
  }
  return space==="family_growth_with_room"||space==="modest_family_growth"
