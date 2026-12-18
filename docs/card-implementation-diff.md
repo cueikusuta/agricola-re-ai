@@ -18,13 +18,13 @@ python3 scripts/card_impl_diff.py \
 |---|---:|
 | 台帳の行数 | 840 |
 | 一次台帳の行数 | 840 |
-| `src/cards/*.rs` が定義するカードID | 494 |
-| 同・定義の総数（人数別バリアントを含む） | 500 |
-| 既定レジストリに登録されたID | 482 |
+| `src/cards/*.rs` が定義するカードID | 495 |
+| 同・定義の総数（人数別バリアントを含む） | 501 |
+| 既定レジストリに登録されたID | 483 |
 | 一次台帳が「実装済み」と主張するID | 52 |
-| 差分が1件以上あるカード | 463 |
+| 差分が1件以上あるカード | 464 |
 | うち**重い差分**（下記3節） | 17 |
-| 情報提供の差分だけのカード | 445 |
+| 情報提供の差分だけのカード | 446 |
 | パーサ限界だけのカード（効果を判定していない） | 1 |
 
 定義数はコードにある `CardDefinition` を数える。**配布可能でも公式照合済みでもない。**
@@ -35,7 +35,7 @@ JSONの `implemented` は対局向けの既定レジストリへの接続を示�
 
 - コードにあり台帳に無いID: 0 件
 - 一次台帳が実装済みと主張してコードに無いID: 0 件
-- コードにあるが一次台帳が未実装と主張するID: 442 件
+- コードにあるが一次台帳が未実装と主張するID: 443 件
 - `build_default_registry()` に未接続のID: A036, B149, C016, C035, C117, C132, D009, D036, E016, E033, E036, E096
 - うち旧A/B固定回帰用のみ: （なし）
 
@@ -77,7 +77,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | `not-in-default-registry` | 情報提供 | 12 |
 | `player-count-variants` | 情報提供 | 1 |
 | `points-differ-from-spec` | **重い** | 4 |
-| `preliminary-says-unimplemented` | 情報提供 | 442 |
+| `preliminary-says-unimplemented` | 情報提供 | 443 |
 | `spec-cost-not-comparable` | 情報提供 | 8 |
 
 ### 3.1 重い差分の全件
@@ -209,6 +209,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | A120 | レンガ大工 | Clay Hut Builder | occupation/occupation/occupation | 0/0 | 0/0 | after_renovation, on_play, round_start/after_renovation, on_play, round_start | 未記録/2, 3, 4 | resolved | band_a.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented` |
 | A121 | レンガの刻印打ち | Clay Puncher | occupation/occupation/occupation | 0/0 | 0/0 | after_worker_space, on_play/after_worker_space, on_play | 未記録/2, 3, 4 | resolved | presets.rs; pool=verified_minor_worker_cards | `preliminary-says-unimplemented` |
 | A122 | 鍋パン作り | Pan Baker | occupation/occupation/occupation | 0/0 | 0/0 | after_worker_space/after_worker_space | 未記録/2, 3, 4 | resolved | presets.rs; pool=verified_worker_bonus_cards | `preliminary-says-unimplemented` |
+| A123 | 梁打ち | Frame Builder | occupation/occupation/occupation | 0/0 | 0/0 | passive/passive | 未記録/2, 3, 4 | resolved | band_a.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented` |
 | A124 | 石材研磨師 | Knapper | occupation/occupation/occupation | 0/0 | 0/0 | before_worker_space/before_worker_space | 未記録/2, 3, 4 | resolved | band_a.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented` |
 | A125 | 聖職者 | Priest | occupation/occupation/occupation | 0/0 | 0/0 | on_play/on_play | 未記録/2, 3, 4 | resolved | presets.rs; pool=verified_immediate_resource_cards | — |
 | A126 | 熟練職人 | Master Workman | occupation/occupation/occupation | 0/0 | 0/0 | before_worker_space/before_worker_space | 未記録/2, 3, 4 | resolved | band_a.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented` |
@@ -542,7 +543,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | E011 | ふれあい動物園 | Petting Zoo | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 0/0 | other/passive | 未記録/未記録 | resolved | animal_holding.rs; pool=verified_animal_holding_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | E012 | 家畜の寝床 | Animal Bedding | minor_improvement/minor_improvement/minor_improvement | 0/0 | 1/1 | passive, prerequisite/passive | 未記録/未記録 | resolved | animal_holding.rs; pool=verified_animal_holding_cards | `preliminary-says-unimplemented` |
 | E016 | 茨の垣根 | Briar Hedge | minor_improvement/minor_improvement/minor_improvement | 0/0 | 0/0 | passive/passive | 未記録/未記録 | resolved | mod.rs; 未登録=new_mechanism_card_definitions | `preliminary-says-unimplemented`, `not-in-default-registry` |
-| E017 | 地ならし鋤 | Skimmer Plow | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 0/0 | passive, prerequisite/after_worker_space, before_sow | 未記録/2, 3, 4 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
+| E017 | 地ならし鋤 | Skimmer Plow | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 0/0 | other, passive, prerequisite/after_worker_space, before_sow | 未記録/2, 3, 4 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | E018 | 種子図鑑 | Seed Almanac | minor_improvement/minor_improvement/minor_improvement | reed1/reed1 | 0/0 | other, prerequisite/after_improvement | 未記録/2, 3, 4 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | E021 | 羊皮の絨毯 | Sheep Rug | minor_improvement/minor_improvement/minor_improvement | 0/sheep1 | 1/1 | on_play, passive, prerequisite/passive | 未記録/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec`, `cost-differs-from-spec` |
 | E024 | 野心 | Ambition | minor_improvement/minor_improvement/minor_improvement | 0/0 | 0/0 | passive, prerequisite/passive | 未記録/未記録 | resolved | presets.rs; pool=verified_extra_simple_cards | `preliminary-says-unimplemented` |

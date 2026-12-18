@@ -5,11 +5,11 @@ pub(crate) use construction::{affordable_room_bundle, build_room_bundle};
 use construction::*;
 pub(crate) use construction::{
     build_free_stable, build_room_with_payment, build_room_with_reed_discount,
-    build_stable_with_clay, build_stable_with_wood, can_build_room_with_reed_discount,
-    can_pay_room_with_wood, can_renovate_with_cost, check_wood_sites, default_room_build_sites,
-    free_stable_site_candidates, renovate_with_cost, renovation_offer, renovation_quote,
-    renovation_target, room_build_candidates, room_quote, settle_renovation_decision,
-    stable_site_available, take_clay_from_cells, ConstructionQuote,
+    build_room_with_reed_discount_for_batch, build_stable_with_clay, build_stable_with_wood,
+    can_build_room_with_reed_discount, can_pay_room_with_wood, can_renovate_with_cost,
+    check_wood_sites, default_room_build_sites, free_stable_site_candidates, renovate_with_cost,
+    renovation_offer, renovation_quote, renovation_target, room_build_candidates, room_quote,
+    settle_renovation_decision, stable_site_available, take_clay_from_cells, ConstructionQuote,
 };
 mod fencing;
 use fencing::*;
@@ -6067,6 +6067,7 @@ impl Game {
                     if rooms.is_empty() && stables.is_empty() {
                         return Err("build at least one item".into());
                     }
+                    let reserved_wood = (stables.len() as u32).saturating_mul(2);
                     if rooms.len() >= 2 && p.played_cards.iter().any(|id| id == "A014") {
                         build_room_bundle(
                             p,
@@ -6078,7 +6079,7 @@ impl Game {
                             true,
                         )?;
                     } else {
-                        for &i in rooms {
+                        for (idx, &i) in rooms.iter().enumerate() {
                             if wood_sites.contains(&i) {
                                 build_room_paid_at_round(
                                     p,
@@ -6087,7 +6088,13 @@ impl Game {
                                     Some(self.public.round),
                                 )?;
                             } else {
-                                build_room_paid_at_round(p, i, None, Some(self.public.round))?;
+                                build_room_for_batch(
+                                    p,
+                                    i,
+                                    rooms.len() - idx,
+                                    reserved_wood,
+                                    Some(self.public.round),
+                                )?;
                             }
                         }
                     }
@@ -7368,19 +7375,12 @@ fn require_none(d: &Detail) -> Result<()> {
         Ok(())
     }
 }
-pub(crate) fn may_plow_two(p: &Player, defs: &[crate::cards::CardDefinition]) -> bool {
-    p.played_cards.iter().any(|id| id == "E017")
-        && defs.iter().any(|d| {
-            d.id == "E017"
-                && d.effects.iter().any(|e| {
-                    matches!(
-                        e,
-                        crate::cards::CardEffect::Passive {
-                            rule: crate::cards::PassiveRule::SkimmerPlow
-                        }
-                    )
-                })
-        })
+// E017's ordered double plow now rides the generic
+// `CardEffect::PlowField { trigger: AfterWorkerSpaces }` on the card
+// definition (PR #900 supersedes #1740's engine-specific path), so no
+// definition enables the `PlowTwo`/`CultivateTwo` details anymore.
+pub(crate) fn may_plow_two(_p: &Player, _defs: &[crate::cards::CardDefinition]) -> bool {
+    false
 }
 
 pub(crate) fn skimmer_plow_pairs(p: &Player) -> impl Iterator<Item = [usize; 2]> + '_ {
