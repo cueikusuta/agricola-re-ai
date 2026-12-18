@@ -1118,3 +1118,95 @@ fn pass_left_via_engine_nonzero_points_balance() {
     // Card partition invariant (state consistency, §14)
     game.validate().expect("game state must remain valid");
 }
+
+#[test]
+fn pass_left_both_encodings_preserve_scores_in_three_and_four_player_games() {
+    const CARD: &str = "TEST_PASS_LEFT";
+    for players in 3..=4 {
+        for owner in 0..players {
+            for printed_points in [-2, 2] {
+                // Also test a definition with both markers: no double transfer or deduction.
+                for (structured, legacy) in [(true, false), (false, true), (true, true)] {
+                    let mut traveler = minor_def(CARD);
+                    traveler.points = printed_points;
+                    traveler
+                        .effects
+                        .push(CardEffect::OnPlayGainPerRemainingRound {
+                            good: Good::Wood,
+                            amount: 0,
+                            bonus_points: 1,
+                        });
+                    if structured {
+                        traveler.post_play = PostPlayDestination::LeftNeighborHand;
+                    }
+                    if legacy {
+                        traveler.effects.push(CardEffect::PostPlayPassLeft);
+                    }
+                    let mut definitions = vec![traveler];
+                    let mut hands = vec![vec![]; players];
+                    for (seat, hand) in hands.iter_mut().enumerate() {
+                        if seat == owner {
+                            hand.push(CARD.to_owned());
+                        }
+                        for n in 0..(7 - usize::from(seat == owner)) {
+                            let id = format!("minor_{seat}_{n}");
+                            definitions.push(minor_def(&id));
+                            hand.push(id);
+                        }
+                        for n in 0..7 {
+                            let id = format!("occupation_{seat}_{n}");
+                            definitions.push(occ_def(&id));
+                            hand.push(id);
+                        }
+                    }
+                    let mut game = Game::with_cards_and_hands_with_start_player(
+                        Config {
+                            players,
+                            ..Config::default()
+                        },
+                        new_set(definitions),
+                        hands,
+                        owner,
+                    )
+                    .unwrap();
+                    assert_eq!(game.public.round, 1);
+                    assert_eq!(game.public.active_player, owner);
+                    game.apply(Action {
+                        space: Space::MeetingPlace,
+                        detail: Detail::PlayMinor {
+                            card_id: CARD.to_owned(),
+                        },
+                    })
+                    .unwrap();
+
+                    // Compare with ordinary next-seat arithmetic, not the transfer helper.
+                    let left = (owner + 1) % players;
+                    assert_eq!(game.public.active_player, left);
+                    for (seat, player) in game.public.players.iter().enumerate() {
+                        assert_eq!(
+                            game.cards.hands[seat]
+                                .iter()
+                                .filter(|id| id.as_str() == CARD)
+                                .count(),
+                            usize::from(seat == left)
+                        );
+                        assert!(!player.played_cards.iter().any(|card| card == CARD));
+                        let score = agricola_re_ai::score::score(player);
+                        assert_eq!(
+                            score.categories["cards"], 0,
+                            "printed points for seat {seat}"
+                        );
+                        assert_eq!(
+                            score.categories["bonus_points"],
+                            if seat == owner { 13 } else { 0 },
+                            "the earned on-play bonus belongs only to seat {owner}"
+                        );
+                    }
+                    game.validate().unwrap();
+                    let save = game.save_json().unwrap();
+                    assert_eq!(Game::load_json(&save).unwrap().save_json().unwrap(), save);
+                }
+            }
+        }
+    }
+}
