@@ -117,6 +117,9 @@ fn e029_own_person_enables_real_play_and_exactly_two_printed_points() {
             without_card.public.players[owner]
                 .played_cards
                 .push(HEIRLOOM.into());
+            without_card.public.players[owner]
+                .card_play_rounds
+                .insert(HEIRLOOM.into(), game.public.round);
             without_card.cards.hands[owner].retain(|id| id != HEIRLOOM);
             assert_eq!(without_card.cards.hands[owner].len(), 13);
             without_card.public.players[owner].hand_size = 13;
