@@ -161,6 +161,22 @@ fn playable_with_cart(
             .unwrap();
         }
     }
+    if after_bake_gain {
+        assert_eq!(game.public.round, 4);
+        for space in [
+            Space::DayLaborer,
+            Space::Fishing,
+            Space::ClayPit,
+            Space::ReedBank,
+        ] {
+            game.apply(Action {
+                space,
+                detail: Detail::None,
+            })
+            .unwrap();
+        }
+        assert_eq!(game.public.round, 5); // Existing Bake dispatcher only pays after a harvest round.
+    }
     if final_worker {
         assert_eq!(game.public.round, 4);
         assert_eq!(game.public.active_player, 0);
@@ -178,6 +194,15 @@ fn playable_with_cart(
         assert!(game.will_harvest_after_work());
     }
     game
+}
+
+fn finish_queued_cpu_harvest(session: &mut Session) {
+    assert_eq!(session.view()["harvest"]["phase"], "feeding");
+    session
+        .harvest(&json!({"feeding":agricola_re_ai::harvest::FeedingPlan::default()}))
+        .unwrap();
+    assert_eq!(session.view()["harvest"]["phase"], "breeding");
+    session.harvest(&json!({"breeding":{"births":[]}})).unwrap();
 }
 
 #[test]
@@ -261,12 +286,17 @@ fn d066_is_an_explicit_single_choice_on_b108_and_round_trips() {
             .resolve_decision(&json!({"decision_id":offer["decision_id"],
             "b108_baking":baking, "before_exchange":confirmed}))
             .unwrap();
+        let preview = branch.view()["harvest"]["preview"]["players"][0]["supply"].clone();
+        assert_eq!(preview["clay"], stock.clay - u32::from(confirmed));
+        assert_eq!(preview["food"], stock.food + 4 + 2 * u32::from(confirmed));
+        assert_eq!(preview["grain"], 0);
+        finish_queued_cpu_harvest(&mut branch);
         let final_save = branch.export_save().unwrap();
         let loaded = Game::load_json(&final_save["game"].to_string()).unwrap();
         let got = &loaded.public.players[0].supply;
         assert_eq!(got.clay, stock.clay - u32::from(confirmed));
         assert_eq!(got.grain, 0);
-        assert_eq!(got.food, stock.food + 4 + 2 * u32::from(confirmed));
+        assert_eq!(got.food, stock.food + 2 * u32::from(confirmed));
     }
 }
 
@@ -335,10 +365,18 @@ fn d066_alone_can_provide_the_first_grain_and_declining_spends_nothing() {
             json!({"decision_id":offer["decision_id"],"b108_baking":[]})
         };
         branch.resolve_decision(&payload).unwrap();
+        let preview = branch.view()["harvest"]["preview"]["players"][0]["supply"].clone();
+        assert_eq!(preview["clay"], stock.clay - u32::from(confirm));
+        assert_eq!(preview["food"], stock.food + 2 * u32::from(confirm));
+        assert_eq!(preview["grain"], 0);
+        finish_queued_cpu_harvest(&mut branch);
         let result = Game::load_json(&branch.export_save().unwrap()["game"].to_string()).unwrap();
         let got = &result.public.players[0].supply;
         assert_eq!(got.clay, stock.clay - u32::from(confirm));
-        assert_eq!(got.food, stock.food + 2 * u32::from(confirm));
+        assert_eq!(
+            got.food,
+            (stock.food + 2 * u32::from(confirm)).saturating_sub(4)
+        );
         assert_eq!(got.grain, 0);
     }
 }
