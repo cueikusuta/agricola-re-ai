@@ -6975,3 +6975,51 @@ fn harvest_vegetable_bonuses_count_only_slots_that_yield_in_this_phase() {
         assert_eq!(player.supply.vegetable, 8);
     }
 }
+
+#[test]
+fn harvested_grain_field_bonuses_share_declared_field_counts() {
+    use crate::card_field::{
+        register_card_field, resow_card_field_free, CardFieldCrop, CardFieldSpec,
+    };
+    let set = crate::cards::card_set_for_game(4, true);
+    let mut ctx = Ctx::new();
+    let p = &mut ctx.players[0];
+    p.played_cards.extend(["A112".into(), "A064".into()]);
+    p.supply.grain = 8;
+    p.farm[2].tile = Tile::Field {
+        crop: Some(Crop::Grain),
+        remaining: 1,
+    };
+
+    let mut field = CardFieldSpec::standard("one-declared-field");
+    field.plants_as_fields = 2;
+    register_card_field(p, field).unwrap();
+    for slot in [0, 1] {
+        resow_card_field_free(p, "one-declared-field", slot, CardFieldCrop::Grain).unwrap();
+    }
+    let before = p.supply.clone();
+    let mut legacy = p.clone();
+    let mut helper = p.clone();
+    dispatch_harvest_field(
+        &set,
+        0,
+        &mut ctx.cards,
+        &mut ctx.players,
+        &mut vec![],
+        &mut BTreeMap::new(),
+        4,
+        &BTreeSet::new(),
+        &BTreeMap::new(),
+        &mut ctx.budget,
+        &mut ctx.uses,
+        &ctx.limits,
+        &mut None,
+    )
+    .unwrap();
+    super::legacy::harvest_field_rewards_legacy(&set, &mut legacy).unwrap();
+    crate::cards::harvest_field_rewards(&set, &mut helper).unwrap();
+    for player in [&ctx.players[0], &legacy, &helper] {
+        assert_eq!(player.supply.grain, before.grain + 2);
+        assert_eq!(player.supply.food, before.food + 2);
+    }
+}
