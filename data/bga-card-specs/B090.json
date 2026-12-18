@@ -39,7 +39,7 @@
   },
   "effects": [
     {
-      "trigger": "on_use_cultivation",
+      "trigger": "on_use_farmland",
       "conditions": [],
       "steps": [
         {
@@ -51,12 +51,12 @@
           }
         }
       ],
-      "optional": false,
+      "optional": true,
       "frequency": "always",
       "duration": "permanent",
       "snapshot": "live_state",
       "order": 0,
-      "decision_owner": "none"
+      "decision_owner": "owner"
     }
   ],
   "post_play": {
@@ -71,7 +71,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "While the Grain Seeds action space is occupied, each time you use the Cultivation action space, you may plow 1 additional field."
+    "implementation_status": "tested",
+    "notes": "While the Grain Seeds action space is occupied, each time you use the Farmland action space, you may plow 1 additional field. Trigger space corrected from Cultivation to Farmland to match the ledger card_text and the BGA wiki page (?p=3167), which both name the Farmland space; the extra plow is optional."
   }
 }

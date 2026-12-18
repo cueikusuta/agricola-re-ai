@@ -174,6 +174,36 @@ pub(super) fn handle_start_round_gain_if_accumulation_at_least(
     Ok(EffectResult::Resolved)
 }
 
+/// B139 森林科学者 (Forest Scientist): at each round's Return Home phase
+/// (`EventKind::RoundEnd`, harvest rounds included) with no wood standing on
+/// the board's wood accumulation spaces (Forest / Copse / Grove), grant the
+/// printed tier: `food_rounds_1_4` food in rounds 1-4, `food_round_5_plus`
+/// food from round 5 on. The board-wood condition is judged by the condition
+/// scan from the accumulations map threaded read-only through
+/// `Game::dispatch_round_end` (the V03
+/// `board_accumulation_total(Good(Wood)) == 0` reading); this handler only
+/// grants, so a map-less dispatch never reaches it. Food comes from the
+/// general supply.
+pub(super) fn handle_round_end_gain_if_board_wood_empty(
+    ctx: &mut DispatchContext<'_>,
+    food_rounds_1_4: u32,
+    food_round_5_plus: u32,
+) -> Result<EffectResult, String> {
+    let amount = if ctx.round <= 4 {
+        food_rounds_1_4
+    } else {
+        food_round_5_plus
+    };
+    let p = &mut ctx.player;
+    let next = p
+        .supply
+        .get(Good::Food)
+        .checked_add(amount)
+        .ok_or("resource overflow")?;
+    p.supply.set(Good::Food, next);
+    Ok(EffectResult::Resolved)
+}
+
 /// B070 新規購入 (New Purchase): before each round that ends with a harvest
 /// starts, the owner may buy crops with food, at most 1 unit per kind
 /// (printed: 2 food -> 1 grain, 4 food -> 1 vegetable). The spec marks the
