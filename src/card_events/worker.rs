@@ -2218,6 +2218,86 @@ pub(super) fn handle_after_worker_accumulation_at_most_grant_improvement_action(
     Ok(EffectResult::Pending(decision))
 }
 
+// A115 森林官 (Chief Forester): after the owner uses one of `spaces` (printed:
+// a wood accumulation space — Forest / Copse / Grove), grant ONE additional
+// "Sow" action limited to exactly one field (spec `grant_action { sow,
+// fields: 1 }`, `optional: false`, frequency `every_use`).
+//
+// The granted action is a normal sow: it needs an empty plowed field and a
+// grain/vegetable in supply, so the handler enumerates every legal (field,
+// crop) planting the owner can pay for right now. With no legal candidate the
+// mandatory action has nothing to decide and resolves without pausing
+// (A023/A095 precedent), which also keeps the headless default well defined.
+// B068 マメ畑's vegetable-only fields accept only vegetable plantings, the
+// same gate the engine's own sow space applies. Frequency is `every_use`, so
+// no per-use counter is kept: every wood-space placement fires the effect
+// again.
+pub(super) fn handle_after_worker_space_sow_one_field(
+    ctx: &mut DispatchContext<'_>,
+    spaces: &[Space],
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.event_kind != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !spaces.contains(&space) {
+        return Ok(EffectResult::Resolved);
+    }
+    // Candidate plantings: empty plowed field tiles x affordable crops. The
+    // resolution re-runs `engine::sow` on the named cell, so a stale or
+    // tampered decision is refused instead of silently planting elsewhere.
+    let mut options: Vec<crate::engine::Plant> = Vec::new();
+    for cell in 0..ctx.player.farm.len() {
+        if !matches!(
+            ctx.player.farm[cell].tile,
+            crate::model::Tile::Field {
+                crop: None,
+                remaining: 0
+            }
+        ) {
+            continue;
+        }
+        // One option per affordable crop on this field, in `Crop` enum order
+        // (grain first) so the headless default is deterministic. Grain is
+        // refused on B068 vegetable-only fields, matching `engine::sow`.
+        if ctx.player.supply.grain > 0 && !ctx.player.vegetable_only_fields.contains(&cell) {
+            options.push(crate::engine::Plant {
+                cell,
+                crop: crate::model::Crop::Grain,
+                extra: false,
+            });
+        }
+        if ctx.player.supply.vegetable > 0 {
+            options.push(crate::engine::Plant {
+                cell,
+                crop: crate::model::Crop::Vegetable,
+                extra: false,
+            });
+        }
+    }
+    if options.is_empty() {
+        // Nothing legal to sow: the mandatory action has no candidate, so the
+        // effect resolves instead of forcing a decision nobody can satisfy.
+        return Ok(EffectResult::Resolved);
+    }
+    let kind = crate::pending::PendingKind::SowOneField {
+        source_card: "A115".to_string(),
+        options,
+        trigger_space: space,
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({ "card": "A115", "space": space }),
+    );
+    Ok(EffectResult::Pending(decision))
+}
+
 // A050 (others half): each time ANY player uses the specified space,
 // all players EXCEPT the card owner gain `amount` of `good`.
 pub(super) fn handle_after_any_worker_others_gain(

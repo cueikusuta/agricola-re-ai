@@ -245,6 +245,9 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::HarvestFieldGainIfGrainHarvestedAtLeast { .. } => TriggerPhase::After,
         CardEffect::AfterHarvestGain { .. } => TriggerPhase::After,
         CardEffect::AfterHarvestGainIfAtLeast { .. } => TriggerPhase::After,
+        // E099 無関心な親: unconditional-grant bonus points at the harvest
+        // tail (AfterHarvestComplete) — After phase, same site as A145/C066.
+        CardEffect::AfterHarvestGainPointsIfHouse { .. } => TriggerPhase::After,
         // C066: conditional choice at the harvest tail — After phase
         CardEffect::AfterHarvestChooseGainIfAtLeast { .. } => TriggerPhase::After,
         // A118 optional exchange — Interrupt phase (requires player decision)
@@ -269,7 +272,11 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterWorkerSpaceBakeBread { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerMatcherBakeBread { .. } => TriggerPhase::After,
         // A095 釣り師: the granted action follows the ordinary space action.
-        CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction { .. } => TriggerPhase::After,
+        CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction { .. } => {
+            TriggerPhase::After
+        }
+        // A115 森林官: the granted one-field sow follows the ordinary space action.
+        CardEffect::AfterWorkerSpaceSowOneField { .. } => TriggerPhase::After,
         CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => TriggerPhase::After,
         // Harvest start field check — After phase (fired by dispatch_harvest_field)
         CardEffect::HarvestStartGainIfFields { .. }
@@ -390,6 +397,11 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::SpecialBreed { .. }
         | CardEffect::NonHarvestRoundEndChooseExchange { .. }
         | CardEffect::NonHarvestRoundEndBakeBread => TriggerPhase::After,
+        // B139 森林科学者 — After phase of the same round-end site
+        // (`EventKind::RoundEnd`); unlike the C084 family it fires in EVERY
+        // round's Return Home phase (harvest rounds included), and the
+        // board-wood condition is judged in the condition scan.
+        CardEffect::RoundEndGainIfBoardWoodEmpty { .. } => TriggerPhase::After,
         // A041 キッチンスライサー: fireplace -> cooking-hearth upgrade —
         // After phase, on the same ClayConstruction site as the
         // D081/B016/A120 renovation follow-ups.
@@ -472,6 +484,10 @@ CardEffect::Anytime(_) => TriggerPhase::After,
         CardEffect::AfterOccupationPlayOptionalPayForFoodPerOccupation { .. } => {
             TriggerPhase::After
         }
+        // E138: the choice is queued by the engine's post-work AfterCardPlay
+        // scan (the play executor cannot pause, Issue #268); the phase only
+        // documents that it fires on the play turn itself.
+        CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => TriggerPhase::Before,
     }
 }
 
@@ -1553,19 +1569,7 @@ fn handle_prerequisite(
                 >= usize::from(*number)
         }
         crate::cards::CardRequirement::MinimumFieldsWithCrop { crop, number } => {
-            p.farm
-                .iter()
-                .filter(|cell| {
-                    matches!(
-                        cell.tile,
-                        crate::model::Tile::Field {
-                            crop: Some(found),
-                            ..
-                        } if found == *crop
-                    )
-                })
-                .count()
-                >= usize::from(*number)
+            crate::cards::declared_crop_fields_growing(p, *crop) >= u32::from(*number)
         }
         crate::cards::CardRequirement::MinimumImprovements(min) => {
             crate::cards::improvement_count_in_front(ctx.card_set, p) >= u32::from(*min)
@@ -1582,7 +1586,7 @@ fn handle_prerequisite(
         // canonical play validator. This post-placement dispatch has only
         // the global used spaces, which cannot establish who is there.
         crate::cards::CardRequirement::WorkerOnSpace(_) => true,
-        crate::cards::CardRequirement::ExactFieldCount(n) => p.fields() == usize::from(*n),
+        crate::cards::CardRequirement::ExactFieldCount(n) => p.farm_fields() == usize::from(*n),
         crate::cards::CardRequirement::MaxGood { good, max } => p.supply.get(*good) <= *max,
         crate::cards::CardRequirement::MinimumFields(min) => p.fields() >= usize::from(*min),
         crate::cards::CardRequirement::MinimumUnusedFarmSpaces(min) => {
@@ -1933,6 +1937,54 @@ pub(crate) fn award_animal_acquisition_bonuses_with_definitions(
     Ok(())
 }
 
+/// Build the E138 `ChooseAnimalDouble` pending decision when playing
+/// `card_id` in `round` is on/before `max_round` and the owner already
+/// keeps at least one animal of some species. Counts use
+/// `Player::animal_count`, which includes pastured + unfenced-stable +
+/// pet + card-held animals (e.g. C148 holdings), matching the printed
+/// "animals you already have" wording. Returns `None` when the effect
+/// does not fire (round after `max_round`, or zero animals of every
+/// species), in which case no decision is queued and 0 animals are gained.
+pub(crate) fn build_choose_animal_double_decision(
+    player: &Player,
+    owner: usize,
+    card_id: &str,
+    round: u8,
+    max_round: u8,
+) -> Option<crate::pending::PendingDecision> {
+    if round > max_round {
+        return None;
+    }
+    let options: Vec<(crate::model::Animal, u32)> = [
+        crate::model::Animal::Sheep,
+        crate::model::Animal::Boar,
+        crate::model::Animal::Cattle,
+    ]
+    .iter()
+    .filter_map(|animal| {
+        let count = player.animal_count(*animal);
+        (count > 0).then_some((*animal, count))
+    })
+    .collect();
+    if options.is_empty() {
+        return None;
+    }
+    Some(crate::pending::PendingDecision {
+        id: 0,
+        player: owner,
+        kind: crate::pending::PendingKind::ChooseAnimalDouble {
+            source_card: card_id.to_owned(),
+            options,
+        },
+        state_hash_before: String::new(),
+        context: serde_json::json!({
+            "source_card": card_id,
+            "species_options": ["sheep", "boar", "cattle"],
+            "round_at_most": max_round,
+        }),
+        continuation: crate::pending::Continuation::None,
+    })
+}
 // E083 牧人の笛 (Shepherd's Whistle), breeding-phase-start half — the
 /// condition check.
 ///

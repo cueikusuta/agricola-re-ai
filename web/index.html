@@ -571,6 +571,7 @@ function cardEffectLabel(effect){
  if(t==="AfterRoomBuildPerRoomFoodPoints")return "レンガの部屋を新しく増築すると、1部屋につき食料"+v.food+"・ボーナス"+v.points+"点（改築は対象外）";
  if(t==="AfterWorkerOptionalBuySpecificAnimal")return "「小麦の種」を使った後：食料"+v.food_cost+"で牛1頭を買える";
  if(t==="AfterAnyWoodRoomBuildGain")return "誰かが木の部屋を1部屋以上増築するたび："+good(v.good)+v.amount+"個";
+ if(t==="AfterHarvestGainPointsIfHouse")return "各収穫の終わり："+(v.house==="stone"?"石の家":v.house==="clay"?"レンガの家":"木の家")+"ならボーナス"+v.points+"点";
  if(t==="AfterWorkerGain")return space(v.space)+"使用後："+good(v.good)+v.amount+"個";
  if(t==="AfterWorkerGainBundle")return v.spaces.map(space).join("・")+"使用後："+v.goods.map(([g,n])=>good(g)+n+"個").join("と");
  if(t==="AfterWorkerSpaceBuildRooms")return space(v.space)+"使用後：部屋建築（各部屋の葦−"+v.reed_discount_per_room+"）";
@@ -940,7 +941,23 @@ if(choosingCubeCutter){
  $("actions").append(b);
 }
 if(decision){
- if(decision.type==="b094_followup"){
+ if(decision.type==="d091_plow"||decision.type==="d091_stable"){
+  if(decision.type==="d091_plow"){
+  $("notice").textContent=`鋤手：食料${decision.cost}で畑1つを耕せます。`;
+  for(const cell of [...decision.cells,null]){
+   const b=document.createElement("button");b.type="button";b.textContent=cell===null?"辞退する":`マス${cell}を耕す`;
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,d091_cell:cell});
+   $("actions").append(b);
+  }
+  }
+  for(const item of decision.stables||[]){
+   for(const cell of [...item.cells,null]){
+    const b=document.createElement("button");b.type="button";b.textContent=cardLabel(item.card_id)+"："+ (cell===null?"厩を辞退":"マス"+cell+"に厩");
+    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,d091_stable_entry:item.entry,d091_stable_cell:cell});
+    $("actions").append(b);
+   }
+  }
+ }else if(decision.type==="b094_followup"){
   $("notice").textContent="家畜警護：残っている人物を今すぐもう1人配置しますか？";
   for(const extra of [true,false]){
    const b=document.createElement("button");b.type="button";
@@ -948,7 +965,29 @@ if(decision){
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,b094_continue:extra});
    $("actions").append(b);
   }
- }else if(decision.type==="b094_trigger_order"||decision.type==="b166_trigger_order"||decision.type==="b166_c142_choice"){
+ }else if(decision.type==="a108_exchange"){
+  $("notice").textContent="キノコ探し：この場所に木材1を戻し、食料2を受け取りますか？";
+  for(const take of [true,false]){
+   const b=document.createElement("button");b.type="button";
+   b.textContent=take?"木材1を食料2に交換する":"辞退する";
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,a108_exchange:take});
+   $("actions").append(b);
+  }
+  const cancel=document.createElement("button");cancel.type="button";cancel.textContent="この手を取り消す";
+  cancel.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cancel:true});
+  $("actions").append(cancel);
+ }else if(decision.type==="a108_paired_plow"){
+  $("notice").textContent=`焼畑農家：食料${decision.food_cost}を払って畑を耕しますか？`;
+  for(const cell of [...decision.cells,null]){
+   const b=document.createElement("button");b.type="button";
+   b.textContent=cell===null?"辞退する":`マス${cell}を耕す`;
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,a108_plow_cell:cell});
+   $("actions").append(b);
+  }
+  const cancel=document.createElement("button");cancel.type="button";cancel.textContent="この手を取り消す";
+  cancel.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cancel:true});
+  $("actions").append(cancel);
+ }else if(decision.type==="b094_trigger_order"||decision.type==="b166_trigger_order"||decision.type==="a108_trigger_order"||decision.type==="b166_c142_choice"){
   const order=decision.type.endsWith("_trigger_order");
   $("notice").textContent=order?"先に解決するカードを選んでください。":"てき屋：小麦と野菜を受け取ると、他の全員も小麦1を得ます。";
   if(order){

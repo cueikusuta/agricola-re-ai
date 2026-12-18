@@ -4329,6 +4329,7 @@ CARDS = {
     },
     "A051": {
         "post": "played_area",
+        "implementation_status": "tested",
         "effects": [
             effect("after_worker_space", [gain("food", 2)],
                    cond=[cond("worker_space_used", space="fishing")],
@@ -5502,6 +5503,7 @@ CARDS = {
                    freq="once_per_game", dur="permanent", order=1),
         ],
         "notes": "Gain 1 wild boar on play (base ledger goods column: 猪); at the end of round 12 breed for free if there is room.",
+        "implementation_status": "tested",
         "tests": [
             case("A165-normal", {"boar": 0, "food": 0, "empty_pasture": True},
                  {"play": "A165"}, {"boar_delta": 1, "food_delta": 0}),
