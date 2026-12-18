@@ -17,8 +17,8 @@
 
 use agricola_re_ai::card_events::dispatch_play;
 use agricola_re_ai::cards::{
-    apply_on_play_effects, can_play, card_set_for_game, verified_b_onplay_simple_cards_extended, verified_band_b_cards,
-    CardDefinition, CardEffect, CardKind, CardRequirement, CardSet,
+    apply_on_play_effects, can_play, card_set_for_game, verified_b_onplay_simple_cards_extended,
+    verified_band_b_cards, CardDefinition, CardEffect, CardKind, CardRequirement, CardSet,
 };
 use agricola_re_ai::model::{Good, Player};
 use agricola_re_ai::registry::{build_default_registry, CardPool};
@@ -225,7 +225,8 @@ fn chapter_compatibility_collection_uses_complete_registered_definitions() {
         let registered = registry.get(registry.card_id(entry.id).unwrap()).unwrap();
         assert_eq!(
             registered.effects, canonical.effects,
-            "{} registry effect drift", entry.id
+            "{} registry effect drift",
+            entry.id
         );
         assert!(
             canonical.effects.len() > 1,
