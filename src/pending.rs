@@ -746,26 +746,12 @@ impl PendingDecision {
         if matches!(&self.continuation, Continuation::PostWork { completion, .. }
             if completion.action.space == Space::CattleMarket)
         {
-            match &self.kind {
-                PendingKind::ChooseTriggerOrder { triggers, .. }
-                    if triggers.iter().any(|(card, _, _)| card == "E019") =>
-                {
+            if let PendingKind::ChooseTriggerOrder { triggers, .. } = &self.kind {
+                if triggers.iter().any(|(card, _, _)| card == "E019") {
                     return Some(PendingResolution::ChooseTriggerOrder {
                         chosen_order: (0..triggers.len()).collect(),
                     });
                 }
-                // C147's grant is mandatory; its dispatcher supplies the
-                // canonical automatic placement for headless Cattle Market.
-                PendingKind::ChooseAnimalPlacement {
-                    source_card,
-                    animal: crate::model::Animal::Cattle,
-                    amount: 1,
-                } if source_card == "C147" => {
-                    let plan =
-                        serde_json::from_value(self.context.get("auto_plan")?.clone()).ok()?;
-                    return Some(PendingResolution::ChooseAnimalPlacement { plan });
-                }
-                _ => {}
             }
         }
         if self.is_b109_occupation_offer() {

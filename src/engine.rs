@@ -962,7 +962,6 @@ impl PostWorkStamp {
             .context
             .get(crate::card_events::BYPASSED_TRIGGER_ORDER)
             == Some(&serde_json::Value::Bool(true))
-            && pending.headless_default_resolution().is_some()
         {
             Self::Default
         } else {
@@ -3139,7 +3138,8 @@ impl Game {
                         let Transition::Paused(ref second) = transition else {
                             return Ok(transition);
                         };
-                        let Some(next_default) = second.headless_default_resolution() else {
+                        let Some(next_default) = self.headless_worker_answer(second, action.space)
+                        else {
                             return Err(
                                 "action paused on a pending decision; apply cannot represent an                                  interrupt — use apply_with_plans and Game::resolve_pending_and_resume"
                                     .into(),
@@ -3189,7 +3189,7 @@ impl Game {
                 // re-run hash stay exact. Every other decision keeps the
                 // precise Err below: `next` is NOT committed, so the game is
                 // byte-for-byte unchanged.
-                let Some(default) = pending.headless_default_resolution() else {
+                let Some(default) = next.headless_worker_answer(&pending, action.space) else {
                     return Err(
                         "action paused on a pending decision; apply cannot represent an \
                          interrupt — use apply_with_plans and Game::resolve_pending_and_resume"
@@ -3219,7 +3219,8 @@ impl Game {
                     let Transition::Paused(ref second) = transition else {
                         return Ok(transition);
                     };
-                    let Some(next_default) = second.headless_default_resolution() else {
+                    let Some(next_default) = self.headless_worker_answer(second, action.space)
+                    else {
                         return Err(
                             "action paused on a pending decision; apply cannot represent an \
                              interrupt — use apply_with_plans and Game::resolve_pending_and_resume"
@@ -3379,6 +3380,27 @@ impl Game {
         }
         *self = next;
         Ok(transition)
+    }
+
+    fn headless_worker_answer(
+        &self,
+        pending: &crate::pending::PendingDecision,
+        space: Space,
+    ) -> Option<crate::pending::PendingResolution> {
+        if space == Space::CattleMarket
+            && matches!(&pending.kind,
+                crate::pending::PendingKind::ChooseAnimalPlacement {
+                    source_card, animal: Animal::Cattle, amount: 1,
+                } if source_card == "C147")
+        {
+            // The headless ordered scan does not carry the effect's temporary
+            // context through the pause. Derive the mandatory cow's ordinary
+            // placement from the same post-market board that raised the offer.
+            let player = self.public.players.get(pending.player)?;
+            let plan = crate::card_events::auto_animal_plan(player, Animal::Cattle, 1);
+            return Some(crate::pending::PendingResolution::ChooseAnimalPlacement { plan });
+        }
+        pending.headless_default_resolution()
     }
 
     /// Returns true if `player` owns a `before_bake_bread` card (B067 手押し台車,

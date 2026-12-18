@@ -399,7 +399,16 @@ fn e019_and_mandatory_c147_both_resolve_after_the_same_market_use() {
             assert_eq!(owner.animal_count(Animal::Cattle), 2);
         }
         let mut cpu = board.clone();
-        cpu.apply(market(&board)).unwrap();
+        cpu.apply(market(&board)).unwrap_or_else(|e| {
+            panic!(
+                "C147 at R{} (harvest={before_harvest}): {e}",
+                board.public.round
+            )
+        });
+        assert_eq!(
+            Game::load_json(&cpu.save_json().unwrap()).unwrap().public,
+            cpu.public
+        );
         if !before_harvest {
             assert_eq!(cpu.public.players[0].supply.food, food);
         }
@@ -459,4 +468,79 @@ fn generate_ox_goad_browser_saves() {
         saves.to_string(),
     )
     .unwrap();
+}
+
+/// Diagnose the observed M7 eval/random stopping case on the newly dealt pool.
+/// Keep the real policy, configuration, and both seat orders. On failure show
+/// the action, both played-card lists, and the pending selection, not just the
+/// generic one-shot error.
+#[test]
+fn e019_seeded_cpu_fence_followups_complete() {
+    use agricola_re_ai::benchmark::SeatPolicies;
+    use agricola_re_ai::evaluation::{DetailAwareEvaluationPolicy, WeightedEvaluationPolicy};
+    use agricola_re_ai::model::Observation;
+    use agricola_re_ai::policy::{play_to_end, CardChoiceDetails, DetailPolicy, RandomPolicy};
+    use std::cell::RefCell;
+
+    #[derive(Default)]
+    struct ObservedDetails(RefCell<Option<Action>>);
+    impl DetailPolicy for ObservedDetails {
+        fn produce(&self, observation: &Observation, space: Space) -> Option<Action> {
+            let action = CardChoiceDetails.produce(observation, space);
+            self.0.replace(action.clone());
+            action
+        }
+    }
+
+    let details = CardChoiceDetails;
+    let evaluation = DetailAwareEvaluationPolicy {
+        weights: WeightedEvaluationPolicy {
+            prior_weight: 0.5,
+            state_weight: 2.0,
+        },
+        details: &details,
+    };
+    let deck = card_set_for_game(2, true);
+    for seed in 901..=910 {
+        for swapped in [false, true] {
+            let mut game = Game::with_cards(
+                Config {
+                    players: 2,
+                    seed,
+                    additional_action_space_enabled: true,
+                },
+                deck.clone(),
+            )
+            .unwrap();
+            let policies = if swapped {
+                SeatPolicies {
+                    seats: [&RandomPolicy, &evaluation],
+                }
+            } else {
+                SeatPolicies {
+                    seats: [&evaluation, &RandomPolicy],
+                }
+            };
+            let watcher = ObservedDetails::default();
+            if let Err(error) = play_to_end(&mut game, &policies, &watcher) {
+                let action = watcher.0.into_inner();
+                let pending = game.pending().cloned().or_else(|| {
+                    let mut copy = game.clone();
+                    copy.apply_with_decisions(action.clone()?).ok()?;
+                    copy.pending().cloned()
+                });
+                panic!(
+                    "M7 eval/random seed {seed}, swapped={swapped}, R{} seat {}                      cards={:?}, action={action:?}, pending={:?}: {error}",
+                    game.public.round,
+                    game.public.active_player,
+                    game.public
+                        .players
+                        .iter()
+                        .map(|p| p.played_cards.as_slice())
+                        .collect::<Vec<_>>(),
+                    pending.as_ref().map(|p| (&p.kind, &p.context))
+                );
+            }
+        }
+    }
 }
