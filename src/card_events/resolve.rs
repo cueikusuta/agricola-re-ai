@@ -394,6 +394,16 @@ pub(super) fn resolve_effect(
                 trigger_data,
             )?
         }
+        CardEffect::AfterWorkerOptionalTakeOtherAccumulation {
+            sheep_market,
+            reed_bank,
+        } => handle_after_worker_optional_take_other_accumulation(
+            ctx,
+            card_id,
+            sheep_market,
+            reed_bank,
+            trigger_data,
+        )?,
         CardEffect::AfterWorkerOptionalBundleGain {
             space,
             owner_goods,

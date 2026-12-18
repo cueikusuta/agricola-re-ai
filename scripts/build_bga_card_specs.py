@@ -4854,7 +4854,11 @@ CARDS = {
                    cond=[cond("worker_space_used", spaces=["sheep_market", "reed_bank"])],
                    optional=True, freq="every_use", dur="permanent", decision="owner"),
         ],
-        "notes": "Sheep Market or Reed Bank use: may take 1 good from the respective other accumulation space.",
+        "implementation_status": "tested",
+        "notes": ("Sheep Market or Reed Bank use: may take 1 good from the respective other "
+                  "accumulation space. Implemented as CardEffect::AfterWorkerOptionalTakeOtherAccumulation "
+                  "(optional owner confirmation); tests in src/cards/band_a.rs "
+                  "(a137_riverside_shepherd_tests)."),
         "tests": [
             case("A137-sheep", {"reed_bank_reed": 2}, {"use_space": "sheep_market", "take": True},
                  {"reed_delta": 1}),
