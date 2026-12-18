@@ -1568,19 +1568,7 @@ fn handle_prerequisite(
                 >= usize::from(*number)
         }
         crate::cards::CardRequirement::MinimumFieldsWithCrop { crop, number } => {
-            p.farm
-                .iter()
-                .filter(|cell| {
-                    matches!(
-                        cell.tile,
-                        crate::model::Tile::Field {
-                            crop: Some(found),
-                            ..
-                        } if found == *crop
-                    )
-                })
-                .count()
-                >= usize::from(*number)
+            crate::cards::declared_crop_fields_growing(p, *crop) >= u32::from(*number)
         }
         crate::cards::CardRequirement::MinimumImprovements(min) => {
             crate::cards::improvement_count_in_front(ctx.card_set, p) >= u32::from(*min)

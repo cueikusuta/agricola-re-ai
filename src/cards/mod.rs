@@ -3896,9 +3896,8 @@ pub enum CardRequirement {
         animal: Animal,
         number: u32,
     },
-    /// B045 Strawberry Patch: at least `number` fields must contain a planted
-    /// crop of exactly `crop`. Unlike `MinimumCropFields`, C006 stone markers
-    /// do not count as a vegetable/grain crop for this printed prerequisite.
+    /// At least `number` physical or declared card fields currently contain
+    /// `crop` (B045, C014). C006 stones count as sown, but not as crops.
     /// Appended to preserve the serialized names of existing variants.
     MinimumFieldsWithCrop {
         crop: Crop,
@@ -6094,14 +6093,7 @@ fn prerequisites_met_in_context(
                     >= usize::from(*number)
             }
             CardRequirement::MinimumFieldsWithCrop { crop, number } => {
-                player
-                    .farm
-                    .iter()
-                    .filter(|cell| {
-                        matches!(cell.tile, Tile::Field { crop: Some(found), .. } if found == *crop)
-                    })
-                    .count()
-                    >= usize::from(*number)
+                declared_crop_fields_growing(player, *crop) >= u32::from(*number)
             }
             CardRequirement::AnimalCountLess { animal, number } => {
                 player.animal_count(*animal) < *number
@@ -7928,18 +7920,17 @@ pub fn vegetable_yield(player: &Player) -> u32 {
 /// Grain fields that yield this phase, for A112 and A064. A declared
 /// card field is a field; supply grain and non-grain plantings are not.
 pub(crate) fn grain_fields_growing(player: &Player) -> u32 {
-    use crate::card_field::CardFieldCrop;
+    declared_crop_fields_growing(player, Crop::Grain)
+}
+
+/// Count fields actually growing the given crop, bounded by each card's
+/// declared field count even when it provides extra sowing slots.
+pub(crate) fn declared_crop_fields_growing(player: &Player, crop: Crop) -> u32 {
     let farm_fields = player
         .farm
         .iter()
         .filter(|cell| {
-            matches!(
-                cell.tile,
-                Tile::Field {
-                    crop: Some(Crop::Grain),
-                    remaining: 1..,
-                }
-            )
+            matches!(cell.tile, Tile::Field { crop: Some(grown), remaining: 1.. } if grown == crop)
         })
         .count();
     let card_fields: usize = player
@@ -7950,7 +7941,7 @@ pub(crate) fn grain_fields_growing(player: &Player) -> u32 {
                 .slots
                 .iter()
                 .flatten()
-                .filter(|planting| planting.crop == CardFieldCrop::Grain && planting.remaining > 0)
+                .filter(|planting| planting.crop.as_crop() == Some(crop) && planting.remaining > 0)
                 .count()
                 .min(field.counts_as_fields())
         })
