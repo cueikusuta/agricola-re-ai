@@ -1127,6 +1127,7 @@ CARDS = {
                    optional=True, order=1, decision="owner"),
         ],
         "notes": "Gain 3 clay; immediately after, may renovate without paying building resources.",
+        "implementation_status": "implemented",
         "tests": [
             case("A013-normal", {"clay": 0}, {"play": "A013", "renovate": True},
                  {"clay_delta": 3, "house": "clay", "building_resources_spent": 0}),

@@ -6434,6 +6434,7 @@ impl Game {
                         };
                         crate::card_zones::play_from_hand(&mut ctx, pending.player, card_id)
                             .map_err(|e| e.to_string())?;
+                        self.load_played_card_stacks(pending.player, card_id);
                         // Thread the REAL `public.card_accumulations`: the base
                         // `dispatch_play` builds a throwaway map, so an on-play
                         // card counter (`OnPlayPlaceOnCard`) would be written to
