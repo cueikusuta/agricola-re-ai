@@ -4318,7 +4318,14 @@ impl Game {
         // blanket "any used space is resumable" bypass, which would let a
         // stale save resume onto another player's used space.
         let space = completion.action.space;
-        let available = self.available_spaces();
+        let available = if resume.step == crate::pending::ChainStep::AfterMoonshine {
+            // A drawn occupation can already have placed its own pending
+            // decision. Recheck the original space without hiding it just
+            // because that child choice is waiting.
+            self.available_spaces_for_resume()
+        } else {
+            self.available_spaces()
+        };
         if resume.space_applied {
             if !self.public.used.contains(&space) {
                 return Err(format!(
