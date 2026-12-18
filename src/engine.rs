@@ -4987,7 +4987,14 @@ impl Game {
                 if !plantings.is_empty() =>
             {
                 sow(&mut self.public.players[player], plantings)?;
-                self.dispatch_after_sow(player)?;
+                let payload = crate::sow_hooks::SowPayload::from_plantings(
+                    &self.public.players[player],
+                    None,
+                    false,
+                    plantings,
+                    &[],
+                );
+                self.dispatch_after_sow_with_payload(player, payload)?;
                 Ok(())
             }
             (
@@ -4995,7 +5002,14 @@ impl Game {
                 Detail::SowDetailed { plantings, baking },
             ) if !plantings.is_empty() && baking.is_empty() => {
                 sow(&mut self.public.players[player], plantings)?;
-                self.dispatch_after_sow(player)?;
+                let payload = crate::sow_hooks::SowPayload::from_plantings(
+                    &self.public.players[player],
+                    None,
+                    false,
+                    plantings,
+                    &[],
+                );
+                self.dispatch_after_sow_with_payload(player, payload)?;
                 Ok(())
             }
             _ => Err("invalid detail for granted action".into()),
@@ -5021,7 +5035,7 @@ impl Game {
                 // the turn-flow state so V05 skip tracking stays consistent.
                 crate::cards::CardEffect::SkipNextHarvest => {
                     self.public.turn_flow.mark_skip_next_harvest(player);
-                },
+                }
                 crate::cards::CardEffect::ConsecutivePlacement { count, constraint } => {
                     let remaining_after_current = self.public.work_quota[player]
                         .saturating_sub(self.public.workers_placed[player].saturating_add(1));
@@ -5844,12 +5858,9 @@ impl Game {
                                     give_amount,
                                     receive_good,
                                     receive_amount,
-                                } => Some((
-                                    *give_good,
-                                    *give_amount,
-                                    *receive_good,
-                                    *receive_amount,
-                                )),
+                                } => {
+                                    Some((*give_good, *give_amount, *receive_good, *receive_amount))
+                                }
                                 _ => None,
                             });
                         if let Some(ref options) = choice_options {
@@ -5866,7 +5877,7 @@ impl Game {
                             if *option > self.public.players[id].occupied_stables() {
                                 return Err("not enough stables on farm to return".into());
                             }
-                        } else if let Some((gg, ga, rg, ra)) = opt_exchange {
+                        } else if opt_exchange.is_some() {
                             if *option > 1 {
                                 return Err(
                                     "on-play optional exchange choice must be 0 or 1".into()
@@ -6189,7 +6200,7 @@ impl Game {
                         }
                     }
                 }
-                        self.apply_on_play_turn_flow_effects(id, card_id)?;
+                self.apply_on_play_turn_flow_effects(id, card_id)?;
             }
             Space::DayLaborer => {
                 if let Detail::DayLaborerGain(good) = detail {
@@ -6406,8 +6417,8 @@ impl Game {
                         false, // is_improvement_action
                         Some(space),
                     )?;
-                      self.apply_on_play_turn_flow_effects(id, card_id)?;
-                      self.apply_post_play_engine_effects(id, card_id)?;
+                    self.apply_on_play_turn_flow_effects(id, card_id)?;
+                    self.apply_post_play_engine_effects(id, card_id)?;
                 } else if let Detail::SubstituteBakeBread { baking } = detail {
                     if !self.card_set.enabled()
                         || !crate::turn_flow::player_can_replace_action(
@@ -6618,8 +6629,8 @@ impl Game {
                         true, // is_improvement_action
                         Some(space),
                     )?;
-                      self.apply_on_play_turn_flow_effects(id, card_id)?;
-                      self.apply_post_play_engine_effects(id, card_id)?;
+                    self.apply_on_play_turn_flow_effects(id, card_id)?;
+                    self.apply_post_play_engine_effects(id, card_id)?;
                 }
                 Detail::PlayMinorChoice { card_id, option } if self.card_set.enabled() => {
                     if crate::turn_flow::is_action_forbidden_for_player(
@@ -6655,12 +6666,7 @@ impl Game {
                                 give_amount,
                                 receive_good,
                                 receive_amount,
-                            } => Some((
-                                *give_good,
-                                *give_amount,
-                                *receive_good,
-                                *receive_amount,
-                            )),
+                            } => Some((*give_good, *give_amount, *receive_good, *receive_amount)),
                             _ => None,
                         });
                     if let Some(ref options) = choice_options {
@@ -6677,11 +6683,9 @@ impl Game {
                         if *option > self.public.players[id].occupied_stables() {
                             return Err("not enough stables on farm to return".into());
                         }
-                    } else if let Some((gg, ga, rg, ra)) = opt_exchange {
+                    } else if opt_exchange.is_some() {
                         if *option > 1 {
-                            return Err(
-                                "on-play optional exchange choice must be 0 or 1".into()
-                            );
+                            return Err("on-play optional exchange choice must be 0 or 1".into());
                         }
                     } else if crate::cards::has_minor_choice(card) {
                         // Pay the explicit alternative after the normal pre-cost

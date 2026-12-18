@@ -412,9 +412,7 @@ pub fn execute_card_free_action(
                 continue;
             }
             if has_pending || player_id != active_player {
-                return Err(
-                    "anytime card effect is not allowed in current action window".into(),
-                );
+                return Err("anytime card effect is not allowed in current action window".into());
             }
             let frequency = match spec.frequency {
                 crate::cards::AnytimeFrequency::Unlimited => FreeActionFrequency::Unlimited,
