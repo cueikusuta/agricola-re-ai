@@ -384,6 +384,14 @@ pub enum PendingKind {
     HarvestFeedingPlans,
     /// Confirm birth destinations for the actual post-feeding board.
     HarvestBreedingPlans,
+    /// E138 家畜の専門家 (Livestock Expert): choose 1 livestock species and
+    /// immediately gain animals of that species equal to its pre-effect
+    /// count. Appended at the enum tail so existing saves keep their
+    /// variant bytes.
+    ChooseAnimalDouble {
+        source_card: String,
+        options: Vec<(crate::model::Animal, u32)>,
+    },
     /// D095: the purchase is required when an option exists.
     SiteManagerPurchase {
         options: Vec<SiteManagerOption>,
@@ -414,6 +422,25 @@ pub enum PendingKind {
         trigger_space: crate::model::Space,
         /// Whether an empty answer (decline) is accepted.
         declinable: bool,
+    },
+    /// A115 森林官 (Chief Forester): the granted "Sow" action for exactly one
+    /// field. `options` lists every legal (field, crop) planting the owner
+    /// can pay for at offer time, each named by its farm cell; the resolver
+    /// re-runs the canonical `engine::sow` on the named cell, so a stale or
+    /// tampered decision is refused instead of silently planting elsewhere.
+    /// The printed action is mandatory (spec `optional: false`) and an action
+    /// with no legal candidate resolves without pausing (A023/A095
+    /// precedent), so there is no decline channel. Appended at the enum tail
+    /// so pre-A115 saves keep loading.
+    SowOneField {
+        /// Source card ID (always `"A115"`).
+        source_card: String,
+        /// Offered plantings in offer order. The resolution addresses this
+        /// list by position, so a stale decision can never plant something
+        /// the offer did not contain.
+        options: Vec<crate::engine::Plant>,
+        /// The wood accumulation space that triggered the effect.
+        trigger_space: crate::model::Space,
     },
 }
 
@@ -533,6 +560,12 @@ pub enum PendingResolution {
     MajorOrMinorImprovementAction {
         option: Option<usize>,
     },
+    /// A115: chosen planting position in the offered `options` list. The
+    /// granted one-field sow is mandatory and the handler only offers payable
+    /// candidates, so there is no decline position.
+    SowOneField {
+        option: usize,
+    },
     /// A024: confirmed to take the bake bread action.
     BakeBread {
         confirmed: bool,
@@ -568,6 +601,14 @@ pub enum PendingResolution {
     },
     AfterBakeBreadOptionalExchange {
         confirmed: bool,
+    },
+    /// Resolution for `PendingKind::ChooseAnimalDouble` (E138): the chosen
+    /// species and an optional explicit `AnimalPlan` (defaults to the
+    /// derived auto plan when `None`).
+    ChooseAnimalDouble {
+        animal: crate::model::Animal,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        animal_plan: Option<crate::engine::AnimalPlan>,
     },
     /// Resolution for `PendingKind::HarvestDecisionWindow` (Issue #871).
     HarvestDecisionWindow {
@@ -762,9 +803,10 @@ impl PendingKind {
     /// and the re-run hash stay exact.
     ///
     /// Returns `None` for decisions that genuinely need a player choice
-    /// (gain selection, payment selection, trigger order, animal
-    /// placement): those keep the precise "cannot represent an interrupt"
-    /// error on the one-shot path.
+    /// (payment selection, trigger order, animal placement): those keep the
+    /// precise "cannot represent an interrupt" error on the one-shot path.
+    /// Choose-gain decisions have a default since PR #1892: their options are
+    /// the printed free gains, so the first one is always a legal answer.
     pub fn default_resolution(&self) -> Option<PendingResolution> {
         match self {
             // A015: the handler only lists legal stable sites; take the first.
@@ -809,6 +851,12 @@ impl PendingKind {
             // The headless policy can decline these known optional payments
             // without choosing a resource or spending anything. Other cards sharing these
             // payload shapes keep their interactive interrupt contract.
+            // A108 キノコ探し (Mushroom Collector) rides the same optional
+            // after-worker exchange shape (B063/C126 vocabulary); the
+            // one-shot headless path declines the printed "may" exchange so
+            // simulations never spend wood without a decision (B017
+            // precedent). Interactive callers confirm the exchange and the
+            // A108 resolution arm returns the wood to the used space.
             // A056 かご joins the decline list like B017/B060: it is an
             // optional wood-accumulation-space exchange, so headless one-shot
             // `apply` / AI simulations must never stall on it (the interactive
@@ -830,7 +878,7 @@ impl PendingKind {
                     payload.get("type").and_then(serde_json::Value::as_str)
                 ),
                 (
-                    "B017" | "B060" | "B063" | "A056",
+                    "B017" | "B060" | "B063" | "A108" | "A056",
                     Some("after_worker_optional")
                 ) | ("D092", Some("optional_family_growth_penalty"))
                     | ("A093", Some("optional_family_growth_after_room"))
@@ -888,6 +936,24 @@ impl PendingKind {
                     sites: Vec::new(),
                 })
             }
+            // E138: on the one-shot headless path, pick the offered species
+            // yielding the highest immediate value (cattle > boar > sheep per
+            // head), breaking ties in canonical species order.
+            Self::ChooseAnimalDouble { options, .. } => options
+                .iter()
+                .enumerate()
+                .max_by_key(|(idx, (animal, count))| {
+                    let per_head = match animal {
+                        crate::model::Animal::Sheep => 4u64,
+                        crate::model::Animal::Boar => 5u64,
+                        crate::model::Animal::Cattle => 6u64,
+                    };
+                    (u64::from(*count) * per_head, std::cmp::Reverse(*idx))
+                })
+                .map(|(_, (animal, _))| PendingResolution::ChooseAnimalDouble {
+                    animal: *animal,
+                    animal_plan: None,
+                }),
             // C154 双子の研究者: the optional point purchase is DECLINED
             // on the one-shot headless path (the printed deal is a "may";
             // buying is never forced). The decline travels as a real
@@ -913,6 +979,12 @@ impl PendingKind {
             Self::MajorOrMinorImprovementAction { .. } => {
                 Some(PendingResolution::MajorOrMinorImprovementAction { option: Some(0) })
             }
+            // A115: the mandatory one-field sow has no decline channel and
+            // the handler only ever offers payable plantings, so the ONE-SHOT
+            // headless path takes the first candidate in offer order (the
+            // A095/A023 precedent). An empty list never reaches this method
+            // (the handler resolves it without pausing).
+            Self::SowOneField { .. } => Some(PendingResolution::SowOneField { option: 0 }),
             _ => None,
         }
     }
@@ -1075,6 +1147,20 @@ impl PendingDecision {
                     None => Err("this improvement action must be taken, not declined".into()),
                     Some(i) if *i < options.len() => Ok(()),
                     Some(_) => Err("invalid major-or-minor improvement index".into()),
+                }
+            }
+            (
+                PendingKind::SowOneField { options, .. },
+                PendingResolution::SowOneField { option },
+            ) => {
+                // A115: the chosen planting must be one the decision offered.
+                // The engine maps the position back to the named farm cell and
+                // re-validates the empty-field and payment checks through the
+                // canonical sow at resolution time.
+                if *option < options.len() {
+                    Ok(())
+                } else {
+                    Err("invalid sow option index".into())
                 }
             }
             (
@@ -1251,6 +1337,23 @@ impl PendingDecision {
                         return Err("a bonus-point exchange does not take farm sites".into());
                     }
                     Some(_) => {}
+                }
+                Ok(())
+            }
+            (
+                PendingKind::ChooseAnimalDouble { options, .. },
+                PendingResolution::ChooseAnimalDouble {
+                    animal,
+                    animal_plan,
+                },
+            ) => {
+                if !options.iter().any(|(a, _)| a == animal) {
+                    return Err("chosen animal not in available options".into());
+                }
+                if let Some(plan) = animal_plan {
+                    if plan.animal != *animal {
+                        return Err("choose_animal_double animal_plan species mismatch".into());
+                    }
                 }
                 Ok(())
             }
@@ -2379,15 +2482,22 @@ mod tests {
         use crate::engine::Action;
         use crate::model::Space;
 
+        // The probe must queue a decision with NO headless default so the
+        // one-shot refusal contract below stays exercised. `ChooseGain`
+        // itself now takes the first printed free gain on the one-shot path
+        // (the E122/E105/B156 mandatory-choice precedent, needed by the m7
+        // seeded benchmark), so a non-empty offer would be auto-resolved
+        // with `Ok` instead of refused. An empty offer list keeps returning
+        // `None` via the `!options.is_empty()` guard in
+        // `PendingKind::default_resolution`, which is exactly the
+        // "genuinely needs a player choice" shape this regression guards.
         let probe = CardDefinition {
             use_limit: None,
             id: "PROBE".into(),
             kind: CardKind::Occupation,
             cost: vec![],
             points: 0,
-            effects: vec![CardEffect::PendingProbe {
-                options: vec![(Good::Food, 2)],
-            }],
+            effects: vec![CardEffect::PendingProbe { options: vec![] }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         };
         let set = CardSet {

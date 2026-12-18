@@ -1,6 +1,9 @@
 {
-  "stop_reason": "state_mismatch",
-  "mismatch_kind": "other",
-  "target_card": "",
-  "summary": "A080石ばさみは現行main(origin/main=9f8281196, fetch済みと同一)で既に実装・配線・テスト済みであり、カード前提(未実装)が古い。台帳data/bga-card-base-ledger.csvのA080行はimplementation_status=implemented、仕様data/bga-card-specs/A080.jsonはreview.status=bga_checked + implementation_status=implemented。実体はsrc/cards/presets.rs:363-372(verified_minor_worker_cards, 木1/0点, CardEffect::AfterWorkerGain{WesternQuarry,E:Stone,1})で標準語彙。本番カードプールへ配線済み(src/cards/mod.rs:8089,8739, src/cards/band_d.rs:2154, src/registry.rs:1816)、本番dispatcherも対応(src/card_events.rs:179 TriggerPhase::After)。テスト3件: tests/card_scenarios/band_a.rs:478(フルエンジン: 東西採石場で累積+カード石1=計2, 粘土pit不発), tests/card_scenarios/preset_gain_and_scoring_cards.rs:299(dispatcher: 両採石場+1石)と:309(否定: 粘土pit・非所有者)、加えてpresets.rs:459(ResourceMarket不発)。実装・テストとも完了条件を既に満たすため着手不要。変更0・コミット0・PR不要。"
+  "stop_reason": "ops_issue",
+  "recommended_action": "archive_self",
+  "canonical_card": "",
+  "duplicate_prs": [
+    { "repo": "cueikusuta/agricola-re-ai", "number": 1885 }
+  ],
+  "summary": "PR #1885 のユニークな意図は「B122 鉱物学者は main に実装済みであり、本PRは superseded」という記録のみで、コード差分は .atelier-decision.json / .lb-stop.json のみ。現在の origin/main (2164ffca7ab7a65c23f45754cf59ee6ea843e6bd) に B122 は完全実装済み: src/cards/band_b.rs に B122 CardDefinition (id行191、clay_pit/hollow→stone 1・western/eastern_quarry→clay 1)、同ファイル内 b122_* ユニットテスト (1664/1682/1700行付近)、tests/ch01_band_cards.rs に dispatch_after_worker_b122_* 3件 + registry テスト (403/441/480/809行付近) あり。data/bga-card-specs/B122.json は review.status=bga_checked・unresolved_fields=[]・implementation_status=tested、data/bga-card-base-ledger.csv のB122行も tested。PR #322 (merge commit 5fba360607a87c6fb367a43e7a599a17cea74c7d, MERGED 2026-11-16) が origin/main の祖先であることを git merge-base --is-ancestor で確認済み。open PR で B122 を実装する他のものは無し (#1885 自身と対象外の #478 のみ)。したがって再実装は重複であり、ブランチ atelier/rebuild-pr-1885 は origin/main へ fast-forward しただけで差分ゼロ。ローカルでの Cargo/rustc/test は実行していない。PR #1885 はマージせずクローズ/アーカイブが正しい処置。Issue #1872 は main の既存実装で完了扱いにできる。"
 }
