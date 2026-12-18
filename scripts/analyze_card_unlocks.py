@@ -68,6 +68,7 @@ SUPPORTED_TRIGGERS: frozenset[str] = frozenset(
         "after_fence_build",
         "harvest_start",
         "when_buying",
+        "before_bake_bread",
         "after_animal_accommodation",
         "before_sow",
     }
@@ -128,6 +129,7 @@ SUPPORTED_PREDICATES: frozenset[str] = frozenset(
         "goods_on_upcoming_round_spaces",
         "space_occupied",
         "other_player_uses",
+        "other_player_only",
         "min_players",
         "max_players",
         "all_accumulated_animals_accommodated",
