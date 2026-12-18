@@ -40,6 +40,51 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             vec![(Good::Wood, 2)],
             vec![CardEffect::EndGameBonus { rule: ScoreBonusRule::OffsetNegativePoints }],
         ),
+        // C033 緑化計画 (Greening Plan): at end-game scoring, 2/4/5/6+ empty
+        // plowed fields score 1/2/3/5 bonus points. The tiered table and the
+        // 3-food cost live in `end_scoring_c031_c033_ops`; the empty-field
+        // count is the shared `bonus_scoring_ops::empty_field_indices`.
+        card(
+            "C033",
+            minor,
+            vec![(Good::Food, 3)],
+            vec![CardEffect::EndGameBonus {
+                rule: ScoreBonusRule::EmptyFieldsTiered,
+            }],
+        ),
+        // C034 ナピアグラス培養機 (Elephantgrass Plant): minor improvement
+        // costing 2 clay + 1 stone, 0 printed points, prerequisite 2
+        // occupations (docs/rule-decisions.md, PR #654 primary sources).
+        // Immediately after each harvest the owner may exchange exactly
+        // 1 reed for 1 bonus point. The optional
+        // `HarvestFeedingOptionalExchange` marker records the printed
+        // exchange (and feeds the policy valuation), while the engine
+        // resolves it plan-driven right after the harvest completes
+        // (FeedingPlan::c034_reed_exchange in src/harvest.rs), so the
+        // dispatcher phase scan stays dormant. Spec:
+        // data/bga-card-specs/C034.json.
+        CardDefinition {
+            use_limit: None,
+            id: "C034".to_owned(),
+            kind: minor,
+            cost: vec![(Good::Clay, 2), (Good::Stone, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::HarvestFeedingOptionalExchange {
+                    options: vec![FeedingExchangeOption {
+                        give: vec![(Good::Reed, 1)],
+                        take_field_grain: false,
+                        receive_food: 0,
+                        receive_points: 1,
+                        receive_animal: false,
+                    }],
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         card(
             "C158",
             occupation,
@@ -2630,6 +2675,75 @@ mod verified_band_c_tests {
         assert_eq!(end_game_bonus(&set, &p), 0);
     }
 
+    /// C033 緑化計画 (Greening Plan) end-game scoring: 2/4/5/6+ empty
+    /// plowed fields score 1/2/3/5 bonus points; 0-1 empty fields score
+    /// nothing and the tier never accumulates past 5.
+    #[test]
+    fn c033_end_game_scores_tiered_empty_fields() {
+        let set = set();
+        let bonus_with_empty = |empty: usize| {
+            let mut p = Player::new(0, 0);
+            p.played_cards.push("C033".into());
+            for cell in p.farm.iter_mut().take(empty) {
+                cell.tile = field(None, 0);
+            }
+            end_game_bonus(&set, &p)
+        };
+        assert_eq!(bonus_with_empty(0), 0);
+        assert_eq!(bonus_with_empty(1), 0, "1 empty field: no bonus");
+        assert_eq!(bonus_with_empty(2), 1, "2 empty fields: 1 point");
+        assert_eq!(bonus_with_empty(3), 1, "3 empty fields: still 1 point");
+        assert_eq!(bonus_with_empty(4), 2, "4 empty fields: 2 points");
+        assert_eq!(bonus_with_empty(5), 3, "5 empty fields: 3 points");
+        assert_eq!(bonus_with_empty(6), 5, "6 empty fields: 5 points");
+        assert_eq!(bonus_with_empty(9), 5, "extra empty fields add nothing");
+    }
+
+    /// Planted fields are not empty for C033, and the card scores nothing
+    /// while it is not in the played area.
+    #[test]
+    fn c033_planted_fields_and_unowned_card_do_not_score() {
+        let set = set();
+        let mut planted = Player::new(0, 0);
+        planted.played_cards.push("C033".into());
+        for cell in planted.farm.iter_mut().take(6) {
+            cell.tile = field(Some(Crop::Grain), 1);
+        }
+        assert_eq!(
+            end_game_bonus(&set, &planted),
+            0,
+            "fields with a growing crop are not empty"
+        );
+
+        let mut unowned = Player::new(0, 0);
+        for cell in unowned.farm.iter_mut().take(6) {
+            cell.tile = field(None, 0);
+        }
+        assert_eq!(
+            end_game_bonus(&set, &unowned),
+            0,
+            "C033 must be in the played area to score"
+        );
+    }
+
+    /// C033 is a 3-food minor improvement with 0 printed points whose only
+    /// effect is the tiered empty-field end-game bonus.
+    #[test]
+    fn c033_definition_matches_printed_cost_and_effect() {
+        let set = set();
+        let card = set.definition("C033").expect("C033 missing from band_c");
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![(Good::Food, 3)]);
+        assert_eq!(card.points, 0);
+        assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
+        assert!(card.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::EndGameBonus {
+                rule: ScoreBonusRule::EmptyFieldsTiered
+            }
+        )));
+    }
+
     #[test]
     fn c161_definition_has_no_cost_zero_points_and_four_player_guard() {
         let set = set();
@@ -3630,6 +3744,76 @@ mod verified_band_c_tests {
                     && options[0].give == vec![(Good::Vegetable, 1)]
                     && options[0].receive_food == 5
         )));
+    }
+
+    /// C034 ナピアグラス培養機 (Elephantgrass Plant): shape per
+    /// data/bga-card-specs/C034.json — minor improvement, 2 clay + 1 stone,
+    /// 0 printed points, prerequisite 2 occupations, one optional
+    /// reed-1 -> 1 bonus point exchange after each harvest.
+    #[test]
+    fn c034_definition_matches_the_printed_cost_points_and_prerequisite() {
+        let set = set();
+        let def = set.definition("C034").expect("C034 missing from band_c");
+        assert_eq!(def.kind, CardKind::MinorImprovement);
+        assert_eq!(def.cost, vec![(Good::Clay, 2), (Good::Stone, 1)]);
+        assert_eq!(def.points, 0);
+        assert!(def.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumOccupations(2)
+            }
+        )));
+        assert!(def.effects.iter().any(|e| matches!(e,
+            CardEffect::HarvestFeedingOptionalExchange { options }
+                if options.len() == 1
+                    && options[0].give == vec![(Good::Reed, 1)]
+                    && !options[0].take_field_grain
+                    && options[0].receive_food == 0
+                    && options[0].receive_points == 1
+                    && !options[0].receive_animal
+        )));
+    }
+
+    /// Spec case C034-legal-play: playable with two played occupations and
+    /// the full cost, and unplayable without either.
+    #[test]
+    fn c034_requires_two_occupations_and_the_full_cost() {
+        let mut set = set();
+        set.definitions.extend([
+            CardDefinition {
+                use_limit: None,
+                id: "occ1".into(),
+                kind: CardKind::Occupation,
+                cost: vec![],
+                points: 0,
+                effects: vec![],
+                post_play: crate::cards::PostPlayDestination::PlayedArea,
+            },
+            CardDefinition {
+                use_limit: None,
+                id: "occ2".into(),
+                kind: CardKind::Occupation,
+                cost: vec![],
+                points: 0,
+                effects: vec![],
+                post_play: crate::cards::PostPlayDestination::PlayedArea,
+            },
+        ]);
+        let card = set.definition("C034").unwrap();
+        let mut p = Player::new(0, 0);
+        p.supply.clay = 2;
+        p.supply.stone = 1;
+        // No occupation played yet.
+        assert!(!can_play(&set, card, &p, 1, 0));
+        // One occupation is still short of the printed two.
+        p.played_cards.push("occ1".into());
+        assert!(!can_play(&set, card, &p, 1, 0));
+        // Two occupations and the full cost.
+        p.played_cards.push("occ2".into());
+        assert!(can_play(&set, card, &p, 1, 0));
+        // Missing the stone half of the cost.
+        p.supply.stone = 0;
+        assert!(!can_play(&set, card, &p, 1, 0));
     }
 
     #[test]
