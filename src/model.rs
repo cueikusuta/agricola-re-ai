@@ -7427,8 +7427,7 @@ mod synthetic_accumulation_key_tests {
     /// by its base card.
     #[test]
     fn fired_latch_key_validates_against_its_played_base_card() {
-        let registry = crate::registry::build_default_registry().expect("default registry");
-        let set = crate::registry::card_set_from_registry(&registry);
+        let set = crate::cards::card_set_for_game(2, true);
         let mut game = Game::with_cards(Config::default(), set).expect("card game setup");
 
         // B021 enters player 0's played area the way a real play would: out
