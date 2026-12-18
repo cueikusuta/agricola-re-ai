@@ -27419,16 +27419,20 @@
       "points_code": 0,
       "points_spec": 0,
       "hooks_code": [
-        "after_worker_space"
+        "after_family_growth"
       ],
       "effects_state": [
         "resolved"
       ],
       "hooks_spec": [
-        "after_worker_space"
+        "after_family_growth"
       ],
       "players_code": null,
-      "players_spec": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
       "requirements": [],
       "registered_pools": [
         "verified_band_e_cards"
