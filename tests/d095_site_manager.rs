@@ -8,6 +8,10 @@ use agricola_re_ai::pending::{PendingKind, PendingResolution, SiteManagerOption,
 use agricola_re_ai::Config;
 
 fn start() -> Game {
+    start_with_seed(7)
+}
+
+fn start_with_seed(seed: u64) -> Game {
     let mut cards = verified_basic_card_set(2).unwrap();
     cards.definitions.push(
         agricola_re_ai::cards::card_set_for_game(2, true)
@@ -34,8 +38,7 @@ fn start() -> Game {
     };
     let o = ids(CardKind::Occupation);
     let m = ids(CardKind::MinorImprovement);
-    // B003 uses ID-sorted draws. Deal the owner only D095 and six later
-    // genuine occupations, while the opponent keeps the ordinary A/B hand.
+    // Deal D095 and six other genuine occupations to the owner.
     let pool = agricola_re_ai::cards::card_set_for_game(2, true);
     let own = ["E110", "E111", "E113", "E107", "E117", "E118"];
     for id in own {
@@ -47,7 +50,7 @@ fn start() -> Game {
     Game::with_cards_and_hands_with_start_player(
         Config {
             players: 2,
-            seed: 7,
+            seed,
             additional_action_space_enabled: false,
         },
         cards,
@@ -307,7 +310,11 @@ fn visiting_major_market_later_cannot_reuse_site_managers_food_payment() {
 
 #[test]
 fn playing_site_manager_through_moonshine_still_grants_the_purchase() {
-    let mut game = regular();
+    // In this legal deal seed 2 draws D095 on the owner's second placement.
+    let mut game = start_with_seed(2);
+    for space in [Space::ReedBank, Space::ClayPit, Space::Fishing] {
+        take(&mut game, space);
+    }
     let tr = game
         .apply_with_decisions(Action {
             space: Space::MeetingPlace,
@@ -316,9 +323,30 @@ fn playing_site_manager_through_moonshine_still_grants_the_purchase() {
             },
         })
         .unwrap();
+    let Transition::Paused(offer) = tr else {
+        panic!("Moonshine waits for the owner");
+    };
+    let PendingKind::Custom {
+        source_card,
+        payload,
+    } = &offer.kind
+    else {
+        panic!("expected the private drawn occupation");
+    };
+    assert_eq!(source_card, "B003");
+    assert_eq!(payload["draw"]["card_id"], "D095");
+    let saved_offer = game.save_json().unwrap();
+    game = Game::load_json(&saved_offer).unwrap();
+    let tr = game
+        .resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({"pay":true}),
+        })
+        .unwrap();
     assert!(
         matches!(tr, Transition::Paused(p) if matches!(p.kind, PendingKind::SiteManagerPurchase { .. }))
     );
+    let saved_purchase = game.save_json().unwrap();
+    game = Game::load_json(&saved_purchase).unwrap();
     resolve(&mut game, 0, vec![]).unwrap();
     assert!(game.public.players[0]
         .played_cards

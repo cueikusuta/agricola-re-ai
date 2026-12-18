@@ -294,6 +294,21 @@ impl MoonshineOffer {
                 false,
                 Some(space),
             )?;
+            // Site Manager's rule lives in the post-work path, not the
+            // generic on-play dispatcher. Offer the same typed purchase
+            // after Moonshine's owner has chosen to play the occupation.
+            if self.card_id == "D095" && nested.is_none() {
+                let options = next.site_manager_options(self.actor)?;
+                if !options.is_empty() {
+                    nested = Some(PendingDecision::new(
+                        0,
+                        self.actor,
+                        PendingKind::SiteManagerPurchase { options },
+                        String::new(),
+                        serde_json::Value::Null,
+                    ));
+                }
+            }
         } else if let Some(left) =
             crate::post_play_destination::left_neighbor_seat(self.actor, count)
         {
