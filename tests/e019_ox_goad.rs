@@ -27,9 +27,10 @@ fn as_action((space, detail): (Space, Detail)) -> Action {
     Action { space, detail }
 }
 
-fn actual_hands(deck: &CardSet, third: &str) -> Vec<Vec<String>> {
+fn actual_hands(deck: &CardSet, third: &str, players: usize) -> Vec<Vec<String>> {
     let reserved = ["A085", "A122", third, "E019"];
-    let mut hands = vec![reserved.iter().map(|s| (*s).into()).collect(), vec![]];
+    let mut hands = vec![vec![]; players];
+    hands[0] = reserved.iter().map(|s| (*s).into()).collect();
     for (kind, held) in [(CardKind::Occupation, 3), (CardKind::MinorImprovement, 1)] {
         let mut pool = deck
             .definitions
@@ -47,14 +48,20 @@ fn actual_hands(deck: &CardSet, third: &str) -> Vec<Vec<String>> {
 }
 
 fn board_before_market(third: &str, before_harvest: bool) -> Game {
-    let deck = card_set_for_game(2, true);
-    let hands = actual_hands(&deck, third);
+    // Both Cattle Market companions are printed for 3+ players.
+    let players = if matches!(third, "A147" | "C147") {
+        3
+    } else {
+        2
+    };
+    let deck = card_set_for_game(players, true);
+    let hands = actual_hands(&deck, third, players);
     let round = if before_harvest { 11 } else { 10 };
     let mut board = (0..64)
         .find_map(|seed| {
             let board = Game::with_cards_and_hands_with_start_player(
                 Config {
-                    players: 2,
+                    players,
                     seed,
                     ..Config::default()
                 },
@@ -77,7 +84,14 @@ fn board_before_market(third: &str, before_harvest: bool) -> Game {
         let this_round = board.public.round;
         if this_round == round
             && seat == 0
-            && (!before_harvest || board.public.workers_placed.iter().sum::<u8>() == 3)
+            && (!before_harvest
+                || board
+                    .public
+                    .workers_placed
+                    .iter()
+                    .map(|n| usize::from(*n))
+                    .sum::<usize>()
+                    == 2 * players - 1)
         {
             break;
         }
@@ -110,6 +124,9 @@ fn board_before_market(third: &str, before_harvest: bool) -> Game {
                     Space::Fishing,
                     Space::GrainSeeds,
                     Space::ClayPit,
+                    Space::Hollow,
+                    Space::Grove,
+                    Space::TravelingPlayers,
                 ]
             } else {
                 [
@@ -117,6 +134,9 @@ fn board_before_market(third: &str, before_harvest: bool) -> Game {
                     Space::ReedBank,
                     Space::GrainSeeds,
                     Space::Forest,
+                    Space::Hollow,
+                    Space::Grove,
+                    Space::TravelingPlayers,
                 ]
             };
             (
@@ -242,6 +262,25 @@ fn e019_ordinary_owner_pays_only_on_accept_and_headless_never_pays() {
     );
 }
 
+fn finish_manual_harvest(web: &mut Session, food: u32, cattle_breeding: bool) {
+    let feeding = web.view();
+    assert_eq!(feeding["harvest"]["phase"], "feeding");
+    assert_eq!(
+        feeding["harvest"]["preview"]["players"][0]["supply"]["food"],
+        food
+    );
+    web.harvest(&json!({"feeding":FeedingPlan::default()}))
+        .unwrap();
+    assert_eq!(web.view()["harvest"]["phase"], "breeding");
+    let births = if cattle_breeding {
+        json!([{"species":"cattle","destination":"Discard"}])
+    } else {
+        json!([])
+    };
+    web.harvest(&json!({"breeding":{"births":births,"before_birth":null}}))
+        .unwrap();
+}
+
 #[test]
 fn e019_keeps_a147_optional_and_preserves_both_orders_at_the_r11_harvest() {
     let board = board_before_market("A147", true);
@@ -287,22 +326,7 @@ fn e019_keeps_a147_optional_and_preserves_both_orders_at_the_r11_harvest() {
                     .unwrap();
                 }
             }
-            let feeding = web.view();
-            assert_eq!(feeding["harvest"]["phase"], "feeding");
-            assert_eq!(
-                feeding["harvest"]["preview"]["players"][0]["supply"]["food"],
-                food - 2 - u32::from(buy)
-            );
-            web.harvest(&json!({"feeding":FeedingPlan::default()}))
-                .unwrap();
-            assert_eq!(web.view()["harvest"]["phase"], "breeding");
-            let births = if buy {
-                json!([{"species":"cattle","destination":"Discard"}])
-            } else {
-                json!([])
-            };
-            web.harvest(&json!({"breeding":{"births":births,"before_birth":null}}))
-                .unwrap();
+            finish_manual_harvest(&mut web, food - 2 - u32::from(buy), buy);
             let board = replay(&web);
             assert_eq!(board.public.round, 12);
             assert_eq!(board.public.players[0].farm_fields(), 1);
@@ -321,55 +345,68 @@ fn e019_keeps_a147_optional_and_preserves_both_orders_at_the_r11_harvest() {
 
 #[test]
 fn e019_and_mandatory_c147_both_resolve_after_the_same_market_use() {
-    let board = board_before_market("C147", false);
-    for ox_first in [false, true] {
-        let mut web = session_for(&board);
-        web.play(&json!(market(&board))).unwrap();
-        let shown = web.view();
-        let offer = &shown["decision"];
-        assert_eq!(offer["type"], "ox_goad_trigger_order");
-        let cards = offer["cards"].as_array().unwrap();
-        let ox = cards.iter().position(|id| id == "E019").unwrap();
-        let cow = cards.iter().position(|id| id == "C147").unwrap();
-        let order = if ox_first { [ox, cow] } else { [cow, ox] };
-        web.resolve_decision(&json!({"decision_id":offer["decision_id"],"order":order}))
-            .unwrap();
-        for ox in [ox_first, !ox_first] {
-            if ox {
-                plow(&mut web, true);
-            } else {
-                let view = web.view();
-                let option = &view["decision"];
-                assert_eq!(option["type"], "ox_goad_market_placement");
-                assert_eq!(option["purchase"], false);
-                let index = option["options"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .position(|p| p["to_stables"] == json!([10]))
+    for before_harvest in [false, true] {
+        let board = board_before_market("C147", before_harvest);
+        let food = board.public.players[0].supply.food;
+        for ox_first in [false, true] {
+            let mut web = session_for(&board);
+            web.play(&json!(market(&board))).unwrap();
+            let shown = web.view();
+            let offer = &shown["decision"];
+            assert_eq!(offer["type"], "ox_goad_trigger_order");
+            let cards = offer["cards"].as_array().unwrap();
+            let ox = cards.iter().position(|id| id == "E019").unwrap();
+            let cow = cards.iter().position(|id| id == "C147").unwrap();
+            let order = if ox_first { [ox, cow] } else { [cow, ox] };
+            web.resolve_decision(&json!({"decision_id":offer["decision_id"],"order":order}))
+                .unwrap();
+            for ox in [ox_first, !ox_first] {
+                if ox {
+                    plow(&mut web, true);
+                } else {
+                    let view = web.view();
+                    let option = &view["decision"];
+                    assert_eq!(option["type"], "ox_goad_market_placement");
+                    assert_eq!(option["purchase"], false);
+                    let index = option["options"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .position(|p| p["to_stables"] == json!([10]))
+                        .unwrap();
+                    assert!(web
+                        .resolve_decision(
+                            &json!({"decision_id":option["decision_id"],"option":null})
+                        )
+                        .is_err());
+                    assert_eq!(web.view(), view);
+                    web.resolve_decision(
+                        &json!({"decision_id":option["decision_id"],"option":index}),
+                    )
                     .unwrap();
-                assert!(web
-                    .resolve_decision(&json!({"decision_id":option["decision_id"],"option":null}))
-                    .is_err());
-                assert_eq!(web.view(), view);
-                web.resolve_decision(&json!({"decision_id":option["decision_id"],"option":index}))
-                    .unwrap();
+                }
             }
+            if before_harvest {
+                finish_manual_harvest(&mut web, food - 2, true);
+            }
+            let result = replay(&web);
+            assert_eq!(result.public.round, if before_harvest { 12 } else { 10 });
+            let owner = &result.public.players[0];
+            if !before_harvest {
+                assert_eq!(owner.supply.food, food - 2);
+            }
+            assert_eq!(owner.farm_fields(), 1);
+            assert_eq!(owner.animal_count(Animal::Cattle), 2);
         }
-        let result = replay(&web);
-        let owner = &result.public.players[0];
-        assert_eq!(owner.supply.food, board.public.players[0].supply.food - 2);
-        assert_eq!(owner.farm_fields(), 1);
-        assert_eq!(owner.animal_count(Animal::Cattle), 2);
+        let mut cpu = board.clone();
+        cpu.apply(market(&board)).unwrap();
+        if !before_harvest {
+            assert_eq!(cpu.public.players[0].supply.food, food);
+        }
+        assert_eq!(cpu.public.round, if before_harvest { 12 } else { 10 });
+        assert_eq!(cpu.public.players[0].farm_fields(), 0);
+        assert_eq!(cpu.public.players[0].animal_count(Animal::Cattle), 2);
     }
-    let mut cpu = board.clone();
-    cpu.apply(market(&board)).unwrap();
-    assert_eq!(
-        cpu.public.players[0].supply.food,
-        board.public.players[0].supply.food
-    );
-    assert_eq!(cpu.public.players[0].farm_fields(), 0);
-    assert_eq!(cpu.public.players[0].animal_count(Animal::Cattle), 2);
 }
 
 #[test]
