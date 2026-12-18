@@ -1054,6 +1054,16 @@ if(decision){
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,count});
    $("actions").append(b);
   }
+ }else if(decision.type==="game_provider"){
+  $("notice").textContent="獲物調達人：別々の畑から小麦を1・3・4つ捨て、猪を1・2・3頭得ます。";
+  const b=document.createElement("button");b.type="button";b.id="gameProviderDecision";b.textContent="獲物調達人：畑を選ぶ";b.onclick=openGameProvider;$("actions").append(b);
+  const skip=document.createElement("button");skip.type="button";skip.textContent="獲物調達人を辞退する";skip.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,game_provider:null});$("actions").append(skip);
+ }else if(decision.type==="game_provider_rotation"){
+  $("notice").textContent="輪作畑：最後の小麦を取り除いたので、手持ちの野菜1つをまくか辞退できます。";
+  for(const sow of [true,false]){
+   const b=document.createElement("button");b.type="button";b.textContent=sow?"輪作畑に野菜をまく":"輪作畑を辞退する";
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,game_provider_rotation:sow});$("actions").append(b);
+  }
  }else if(decision.type==="cube_cutter"){
   $("notice").textContent="サイコロ彫り：木材1と食料1でボーナス1点を得るか、辞退してください。";
   for(const confirmed of [true,false]){
@@ -1301,6 +1311,64 @@ function openPaidPlow(){
  openEditor(plowOfferName(decision)+"：畑1枚を耕す",free?"無料で追加するマスを選ぶか、辞退してください。閉じるだけでは確定しません。":"農場のマスを選んで食料1を支払うか、辞退してください。閉じるだけでは確定しません。","paid_plow",null);
  const choices=decision.valid_sites.map(n=>[String(n),"マス "+n+(free?" を耕す（無料）":" を耕す（食料1）")]);
  select("耕す場所","paidPlowCell",[["","マスを選ぶ"],...choices,["decline","辞退する（支払いなし）"]],"").focus();
+}
+function openGameProvider(){
+ const decision=state?.decision;
+ if(decision?.type!=="game_provider"||decision.player!==0)return;
+ openEditor("獲物調達人：収穫前に猪を得る","小麦のある畑を1・3・4枚選んでください。同じ畑からは1つまで。","game_provider",null);
+ for(const [index,target] of decision.fields.entries()){
+  const label=target.kind==="farm"?"農場マス "+target.field:target.field.id+" の畑 "+(target.field.slot+1);
+  add(label,"gameProviderField"+index,"checkbox",false);
+ }
+ select("猪の受け取り方","gameProviderMode",[["auto","自動配置（余りは調理または返却）"],["manual","配置・調理・返却を自分で指定"]],"auto");
+ const section=document.createElement("div");
+ $("gameProviderMode").parentElement.after(section);
+ const control=(label,id,type,limit=3)=>{
+  const row=document.createElement("label"), input=document.createElement("input");
+  input.id=id;input.type=type;
+  if(type==="number"){input.min="0";input.max=String(limit);input.value="0";}
+  row.append(label,input);section.append(row);
+ };
+ for(const [index,p] of decision.housing.pastures.entries())control("牧場 "+p.id,"gameProviderPasture"+index,"number",p.capacity);
+ for(const [index,cell] of decision.housing.stables.entries())control("空き厩（マス "+cell+"）","gameProviderStable"+index,"checkbox");
+ for(const [index,c] of decision.housing.cards.entries())control(cardLabel(c.id),"gameProviderCard"+index,"number");
+ const updateCardCapacity=()=>{
+  const spent=new Set(decision.fields.filter((f,i)=>f.kind==="farm"&&checked("gameProviderField"+i)).map(f=>f.field));
+  for(const [i,c] of decision.housing.cards.entries()){
+   const field=$("gameProviderCard"+i),limit=Math.min(c.limit,Math.max(0,c.capacity+c.released_fields.filter(n=>spent.has(n)).length));
+   field.max=String(limit);field.disabled=limit===0;
+   if(Number(field.value)>limit)field.value=String(limit);
+  }
+ };
+ for(const i of decision.fields.keys())$("gameProviderField"+i).addEventListener("change",updateCardCapacity);
+ updateCardCapacity();
+ if(decision.housing.pet)control("家のペットに1頭","gameProviderPet","checkbox");
+ if(decision.can_cook)control("調理する頭数","gameProviderCook","number");
+ control("返却する頭数","gameProviderDiscard","number");
+ const update=()=>{section.hidden=val("gameProviderMode")!=="manual";};
+ $("gameProviderMode").addEventListener("change",update);update();
+}
+function gameProviderPayload(){
+ const decision=state?.decision;
+ if(decision?.type!=="game_provider")throw Error("獲物調達人の選択がありません。");
+ const picked=decision.fields.filter((_,index)=>checked("gameProviderField"+index));
+ if(![1,3,4].includes(picked.length))throw Error("畑を1・3・4枚から選んでください。");
+ const reply={decision_id:decision.decision_id,game_provider:picked};
+ if(val("gameProviderMode")!=="manual")return reply;
+ const amount=(id)=>{
+  const count=num(id);
+  if(!Number.isInteger(count)||count<0||count>Number($(id).max))throw Error("頭数が範囲外です。");
+  return count;
+ };
+ reply.boars={animal:"boar",
+  to_pastures:decision.housing.pastures.map((p,i)=>[p.id,amount("gameProviderPasture"+i)]).filter(([,n])=>n>0),
+  to_stables:decision.housing.stables.filter((_,i)=>checked("gameProviderStable"+i)),
+  to_cards:decision.housing.cards.map((c,i)=>({card_id:c.id,quantity:amount("gameProviderCard"+i)})).filter(c=>c.quantity>0),
+  pet:decision.housing.pet&&checked("gameProviderPet"),cook:decision.can_cook?amount("gameProviderCook"):0,discard:amount("gameProviderDiscard")};
+ const plan=reply.boars;
+ if(plan.to_pastures.reduce((sum,[,n])=>sum+n,0)+plan.to_stables.length+plan.to_cards.reduce((sum,c)=>sum+c.quantity,0)+
+    Number(plan.pet)+plan.cook+plan.discard!==({1:1,3:2,4:3})[picked.length])throw Error("獲得する猪をすべて割り当ててください。");
+ return reply;
 }
 function openFurrows(){
  const decision=state?.decision;
@@ -1695,6 +1763,7 @@ function editorPayload(){
     if(!["paid_plow","additional_plow"].includes(decision?.type)||!value||(cell!==null&&!decision.valid_sites.includes(cell)))throw Error("畑を選ぶか、辞退してください。");
     return {paid_plow:true,decision_id:decision.decision_id,cell};
   }
+  if(mode==="game_provider")return gameProviderPayload();
   if(mode==="furrows_sow"){
     const decision=state?.decision,value=val("furrowsPlant");
     const planting=value==="decline"?null:decision?.options[Number(value)];
@@ -1785,7 +1854,7 @@ $("turnActions").textContent=p.finished?"":decision?"追加アクションの選
 $("turnView").textContent="表示中: "+(viewPlayer+1)+"P"+(viewPlayer===0?"（あなた）":"（公開情報のみ）");
 }
 $("detailForm").onsubmit=async e=>{e.preventDefault();try{const payload=editorPayload();
-const path=mode==="work"?"/api/play":mode==="free"?"/api/free":["build_rooms","furrows_sow","dwelling_plan_renovation","hollow_warden_fireplace","site_manager_purchase","paid_plow"].includes(mode)?"/api/decision":"/api/harvest";if(await request(path,payload))$("editor").close();}catch(err){$("editorHint").textContent=err.message;}};
+const path=mode==="work"?"/api/play":mode==="free"?"/api/free":["game_provider","build_rooms","furrows_sow","dwelling_plan_renovation","hollow_warden_fireplace","site_manager_purchase","paid_plow"].includes(mode)?"/api/decision":"/api/harvest";if(await request(path,payload))$("editor").close();}catch(err){$("editorHint").textContent=err.message;}};
 $("cancel").onclick=()=>$("editor").close();
 $("free").onclick=openFree;
 $("new").onclick=async()=>{viewPlayer=0;let card_set;const cards=val("cards");

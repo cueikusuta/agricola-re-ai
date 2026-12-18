@@ -2594,6 +2594,8 @@ impl Game {
             .filter_map(|card| card.use_limit.map(|limit| (card.id.clone(), limit)))
             .collect();
         result.start_round()?;
+        #[cfg(test)]
+        crate::game_provider_harvest::replay_fixture::seed_explicit_replay_fixture(&mut result)?;
         result.log.initial_state_hash = result.state_hash();
         result.log.initial_public_state = Some(result.public.clone());
         Ok(result)
@@ -3239,7 +3241,11 @@ impl Game {
             effects().any(|effect| matches!(effect, CardEffect::HarvestFieldBonusExchange { .. }));
         let final_bonus_enabled =
             effects().any(|effect| matches!(effect, CardEffect::HarvestFinalBonusExchange { .. }));
-        if (field_bonus_enabled || final_bonus_enabled) && result.pending != replayed.pending {
+        if (field_bonus_enabled
+            || final_bonus_enabled
+            || result.card_set.definition("B165").is_some())
+            && result.pending != replayed.pending
+        {
             return Err("saved field decision differs from logged action replay".into());
         }
         let fence_exchange_enabled =
@@ -4169,11 +4175,23 @@ impl Game {
                 }
             }
             crate::pending::Continuation::HarvestWindow(cont) => {
-                let result = if matches!(
+                let result = if let Some(child) = self.pending.as_ref().filter(|child| {
+                    matches!(child.kind, PendingKind::GameProviderCropRotation { .. })
+                }) {
+                    Ok(Transition::Paused(Box::new(child.clone())))
+                } else if matches!(
                     resolution,
                     PendingResolution::HarvestBonusAndRefreshPlans { .. }
                 ) {
                     self.begin_harvest_replan(pending.player, *cont)
+                } else if matches!(
+                    &resolution,
+                    PendingResolution::GameProvider {
+                        refresh_plans: true,
+                        ..
+                    }
+                ) {
+                    self.resume_game_provider_for_web(pending.player, *cont)
                 } else {
                     self.resume_harvest_window(*cont)
                 };
@@ -6570,6 +6588,92 @@ impl Game {
                 ) =>
             {
                 self.apply_harvest_bonus_offer(pending, payload, *choice)
+            }
+            (
+                PendingKind::GameProvider { fields },
+                PendingResolution::GameProvider { choice, .. },
+            ) => {
+                use crate::harvest_window_and_adjacency::HarvestSubStage;
+                let players = self.public.players.len();
+                let owner = &mut self.public.players[pending.player];
+                if !matches!(&pending.continuation, crate::pending::Continuation::HarvestWindow(window)
+                    if window.round == self.public.round && window.paused_stage == HarvestSubStage::FieldPhase)
+                    || !crate::game_provider_harvest::eligible(owner, &self.card_set, players)
+                    || crate::game_provider_harvest::choices(owner) != *fields
+                {
+                    return Err("Game Provider requires its active pre-harvest offer".into());
+                }
+                if let Some(choice) = choice {
+                    let events = crate::game_provider_harvest::exchange(
+                        owner,
+                        &choice.payment,
+                        Some(&choice.boars),
+                        &self.card_set,
+                    )?;
+                    if let Some(event) = crate::game_provider_harvest::crop_rotation_event(
+                        owner,
+                        &self.card_set,
+                        events,
+                    ) {
+                        let crate::pending::Continuation::HarvestWindow(cont) =
+                            &pending.continuation
+                        else {
+                            unreachable!()
+                        };
+                        let mut cont = cont.clone();
+                        if matches!(
+                            resolution,
+                            PendingResolution::GameProvider {
+                                refresh_plans: true,
+                                ..
+                            }
+                        ) {
+                            cont.replan_owner = Some(pending.player);
+                        }
+                        let id = self.next_decision_id.max(cont.next_decision_id);
+                        self.next_decision_id = id.checked_add(1).ok_or("decision ID overflow")?;
+                        cont.next_decision_id = self.next_decision_id;
+                        let mut child = PendingDecision::new(
+                            id,
+                            pending.player,
+                            PendingKind::GameProviderCropRotation { event },
+                            self.state_hash(),
+                            serde_json::Value::Null,
+                        );
+                        child.continuation = crate::pending::Continuation::HarvestWindow(cont);
+                        self.pending = Some(child);
+                    }
+                }
+                Ok(())
+            }
+            (
+                PendingKind::GameProviderCropRotation { event },
+                PendingResolution::GameProviderCropRotation { sow_vegetable },
+            ) => {
+                let owner = &mut self.public.players[pending.player];
+                if !matches!(&pending.continuation, crate::pending::Continuation::HarvestWindow(cont)
+                    if cont.round == self.public.round && cont.paused_stage == crate::harvest_window_and_adjacency::HarvestSubStage::FieldPhase)
+                    || crate::game_provider_harvest::crop_rotation_event(
+                        owner,
+                        &self.card_set,
+                        vec![event.clone()],
+                    )
+                    .is_none()
+                {
+                    return Err(
+                        "crop rotation requires the last grain removed by Game Provider".into(),
+                    );
+                }
+                if *sow_vegetable {
+                    crate::card_field::sow_card_field(
+                        owner,
+                        "E070",
+                        event.slot_index,
+                        crate::card_field::CardFieldCrop::Vegetable,
+                        false,
+                    )?;
+                }
+                Ok(())
             }
             (
                 PendingKind::FinalHarvestBonus { card_id, maximum },

@@ -91,6 +91,7 @@ pub enum HarvestFollowUpAction {
     /// A single resource-for-point exchange from the owner's played card.
     BonusPointExchange,
     FinalBonusPointExchange,
+    GameProvider,
 }
 
 /// An individual harvest-phase decision offer queued for a player.
@@ -252,6 +253,8 @@ pub struct HarvestWindowContinuation {
     pub c063_field_cell: Vec<Option<usize>>,
     #[serde(default)]
     pub next_decision_id: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replan_owner: Option<usize>,
 }
 
 /// Sorts queued harvest offers deterministically by clockwise seat distance from
@@ -287,6 +290,19 @@ pub fn build_harvest_window_pending_decision(
     decision_id: u64,
 ) -> PendingDecision {
     let player = &game.public.players[queued.offer.player];
+    if queued.offer.follow_up == Some(HarvestFollowUpAction::GameProvider) {
+        let mut pending = PendingDecision::new(
+            decision_id,
+            queued.offer.player,
+            PendingKind::GameProvider {
+                fields: crate::game_provider_harvest::choices(player),
+            },
+            game.state_hash(),
+            serde_json::Value::Null,
+        );
+        pending.continuation = Continuation::HarvestWindow(Box::new(cont));
+        return pending;
+    }
     if queued.offer.follow_up == Some(HarvestFollowUpAction::FinalBonusPointExchange) {
         let maximum =
             crate::harvest::final_bonus_exchange_rule(&game.card_set, &queued.offer.card_id)

@@ -95,6 +95,7 @@ VARIANT_FAMILIES = (
     ("AfterAnyWorker", "after_worker_space"),
     ("StartRound", "round_start"),
     ("NonHarvestRoundEndFoodDebt", "round_end"),
+    ("BeforeHarvestGameProvider", "before_harvest"),
     ("HarvestField", "harvest_field_phase"),
     ("HarvestFeeding", "harvest_feeding"),
     ("HarvestStart", "harvest_start"),
@@ -1407,8 +1408,23 @@ def compare_cards(
 
 
 def build_report(sources: dict[str, str] | None = None, *, sample_size: int) -> dict:
+    production_sources = sources is None
     sources = sources if sources is not None else collect_sources()
     definitions, registry = index_cards(sources)
+    if production_sources:
+        # B165's typed decision is created by the engine-owned harvest window,
+        # rather than a CardEffect. Read the actual queue entry instead of
+        # inferring a hook from the card ID or its ledger status.
+        harvest = (ROOT / "src" / "harvest.rs").read_text(encoding="utf-8")
+        game_provider_hooks = re.findall(
+            r'card_id:\s*"([A-E]\d{3})"\.into\(\),\s*player:\s*player\.id,'
+            r'\s*stage,\s*discard_down_to:\s*vec!\[\],'
+            r'\s*follow_up:\s*Some\(HarvestFollowUpAction::GameProvider\)',
+            harvest,
+        )
+        for definition in definitions:
+            if definition["in_default_registry"] and definition["card_id"] in game_provider_hooks:
+                definition["variants"].append("BeforeHarvestGameProvider")
     fixtures = {
         "preliminary": rows_by_id(PRELIMINARY),
         "audit": rows_by_id(AUDIT),

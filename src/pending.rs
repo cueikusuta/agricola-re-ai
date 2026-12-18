@@ -442,6 +442,12 @@ pub enum PendingKind {
         /// The wood accumulation space that triggered the effect.
         trigger_space: crate::model::Space,
     },
+    GameProvider {
+        fields: Vec<crate::game_provider_harvest::GrainField>,
+    },
+    GameProviderCropRotation {
+        event: crate::card_field::CardFieldRemovalEvent,
+    },
 }
 
 /// A single gain option.
@@ -644,6 +650,14 @@ pub enum PendingResolution {
     },
     FinalHarvestBonus {
         count: u32,
+    },
+    GameProvider {
+        choice: Option<crate::game_provider_harvest::Choice>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        refresh_plans: bool,
+    },
+    GameProviderCropRotation {
+        sow_vegetable: bool,
     },
 }
 
@@ -926,6 +940,15 @@ impl PendingKind {
             }),
             // No player input: decline rather than choose a crop or field.
             Self::FurrowsSow { .. } => Some(PendingResolution::FurrowsSow { planting: None }),
+            Self::GameProviderCropRotation { .. } => {
+                Some(PendingResolution::GameProviderCropRotation {
+                    sow_vegetable: false,
+                })
+            }
+            Self::GameProvider { .. } => Some(PendingResolution::GameProvider {
+                choice: None,
+                refresh_plans: false,
+            }),
             Self::FinalHarvestBonus { .. } => {
                 Some(PendingResolution::FinalHarvestBonus { count: 0 })
             }
@@ -1204,6 +1227,22 @@ impl PendingDecision {
                         return Err("duplicate room site in A149 action".into());
                     }
                     seen.push(site);
+                }
+                Ok(())
+            }
+            (
+                PendingKind::GameProviderCropRotation { .. },
+                PendingResolution::GameProviderCropRotation { .. },
+            ) => Ok(()),
+            (
+                PendingKind::GameProvider { fields },
+                PendingResolution::GameProvider { choice, .. },
+            ) => {
+                if choice.as_ref().is_some_and(|choice| {
+                    !matches!(choice.payment.len(), 1 | 3 | 4)
+                        || choice.payment.iter().any(|field| !fields.contains(field))
+                }) {
+                    return Err("Game Provider requires 1, 3 or 4 offered fields".into());
                 }
                 Ok(())
             }

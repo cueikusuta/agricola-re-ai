@@ -51,6 +51,17 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
         },
         CardDefinition {
             use_limit: None,
+            id: "B165".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(4),
+            }],
+            post_play: PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
             id: "B166".into(),
             kind: CardKind::Occupation,
             cost: vec![],

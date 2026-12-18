@@ -585,6 +585,7 @@ impl Game {
         feeding: &[FeedingPlan],
         breeding: &[BreedingPlan],
         c063_field_cell: &[Option<usize>],
+        replan_owner: Option<usize>,
     ) -> Result<bool> {
         let mut due = Vec::new();
         let mut rest = Vec::new();
@@ -606,6 +607,7 @@ impl Game {
                 action,
                 HarvestFollowUpAction::BonusPointExchange
                     | HarvestFollowUpAction::FinalBonusPointExchange
+                    | HarvestFollowUpAction::GameProvider
             )
         };
         if due.iter().any(|offer| {
@@ -615,6 +617,29 @@ impl Game {
             return Err("bonus-point offers must come from played cards".into());
         }
         let round = self.public.round;
+        if stage == HarvestSubStage::FieldPhase {
+            for player in &self.public.players {
+                if crate::game_provider_harvest::eligible(
+                    player,
+                    &self.card_set,
+                    self.public.players.len(),
+                ) && !crate::game_provider_harvest::choices(player).is_empty()
+                {
+                    due.push(QueuedHarvestOffer {
+                        offer: HarvestDecisionOffer {
+                            offer_id: format!("B165:{round}:{}", player.id),
+                            card_id: "B165".into(),
+                            player: player.id,
+                            stage,
+                            discard_down_to: vec![],
+                            follow_up: Some(HarvestFollowUpAction::GameProvider),
+                            optional: true,
+                        },
+                        follow_up_choices: vec![],
+                    });
+                }
+            }
+        }
         if stage == HarvestSubStage::FieldPhaseAfterFields
             || (stage == HarvestSubStage::EndOfHarvest && round == 14)
         {
@@ -664,7 +689,13 @@ impl Game {
         let first = due.remove(0);
         let decision_id = if stage == HarvestSubStage::FieldPhaseAfterFields
             || std::iter::once(&first).chain(&due).any(|queued| {
-                queued.offer.follow_up == Some(HarvestFollowUpAction::FinalBonusPointExchange)
+                matches!(
+                    queued.offer.follow_up,
+                    Some(
+                        HarvestFollowUpAction::FinalBonusPointExchange
+                            | HarvestFollowUpAction::GameProvider
+                    )
+                )
             }) {
             let next = self.next_decision_id.max(1);
             self.next_decision_id = next.saturating_add(1);
@@ -681,6 +712,7 @@ impl Game {
             breeding: breeding.to_vec(),
             c063_field_cell: c063_field_cell.to_vec(),
             next_decision_id: decision_id.saturating_add(1),
+            replan_owner,
         };
         let decision = crate::harvest_window_and_adjacency::build_harvest_window_pending_decision(
             self,
@@ -700,6 +732,25 @@ impl Game {
         existing_c063: Option<Vec<Option<usize>>>,
         skip_window_at_start: bool,
     ) -> Result<()> {
+        self.run_harvest_from_stage_with_replan(
+            start_stage,
+            feeding,
+            breeding,
+            existing_c063,
+            skip_window_at_start,
+            None,
+        )
+    }
+
+    fn run_harvest_from_stage_with_replan(
+        &mut self,
+        start_stage: crate::harvest_window_and_adjacency::HarvestSubStage,
+        feeding: &[FeedingPlan],
+        breeding: &[BreedingPlan],
+        existing_c063: Option<Vec<Option<usize>>>,
+        skip_window_at_start: bool,
+        replan_owner: Option<usize>,
+    ) -> Result<()> {
         use crate::harvest_window_and_adjacency::HarvestSubStage;
 
         let mut c063_field_cell =
@@ -712,6 +763,7 @@ impl Game {
                     feeding,
                     breeding,
                     &c063_field_cell,
+                    replan_owner,
                 )?
             {
                 return Ok(());
@@ -857,6 +909,7 @@ impl Game {
                 feeding,
                 breeding,
                 &c063_field_cell,
+                replan_owner,
             )?
         {
             return Ok(());
@@ -869,8 +922,21 @@ impl Game {
                     feeding,
                     breeding,
                     &c063_field_cell,
+                    replan_owner,
                 )?
             {
+                return Ok(());
+            }
+            if let Some(owner) = replan_owner {
+                self.pause_harvest_replan(
+                    owner,
+                    crate::pending::PendingKind::HarvestFeedingPlans,
+                    HarvestReplanContinuation {
+                        round: self.public.round,
+                        feeding: feeding.to_vec(),
+                        c063_field_cell,
+                    },
+                )?;
                 return Ok(());
             }
             // Feeding-phase exchanges: automatic gains (D012) and the owner-chosen
@@ -888,6 +954,7 @@ impl Game {
                     feeding,
                     breeding,
                     &c063_field_cell,
+                    replan_owner,
                 )?
             {
                 return Ok(());
@@ -937,6 +1004,7 @@ impl Game {
                     feeding,
                     breeding,
                     &c063_field_cell,
+                    replan_owner,
                 )?
             {
                 return Ok(());
@@ -995,6 +1063,7 @@ impl Game {
                 feeding,
                 breeding,
                 &c063_field_cell,
+                replan_owner,
             )?
         {
             return Ok(());
@@ -1111,6 +1180,19 @@ impl Game {
         }
     }
 
+    pub(crate) fn resume_game_provider_for_web(
+        &mut self,
+        owner: usize,
+        mut cont: crate::harvest_window_and_adjacency::HarvestWindowContinuation,
+    ) -> Result<crate::pending::Transition> {
+        use crate::harvest_window_and_adjacency::HarvestSubStage;
+        if cont.paused_stage != HarvestSubStage::FieldPhase || cont.round != self.public.round {
+            return Err("Game Provider requires a pre-field offer before replanning".into());
+        }
+        cont.replan_owner = Some(owner);
+        self.resume_harvest_window(cont)
+    }
+
     pub(crate) fn resume_harvest_window(
         &mut self,
         mut cont: crate::harvest_window_and_adjacency::HarvestWindowContinuation,
@@ -1119,11 +1201,12 @@ impl Game {
             let next_offer = cont.remaining_offers.remove(0);
             let decision_id = cont.next_decision_id.max(1);
             cont.next_decision_id = decision_id.saturating_add(1);
-            if cont.paused_stage
-                == crate::harvest_window_and_adjacency::HarvestSubStage::FieldPhaseAfterFields
-                || next_offer.offer.follow_up == Some(
+            if cont.replan_owner.is_some()
+                || cont.paused_stage == crate::harvest_window_and_adjacency::HarvestSubStage::FieldPhaseAfterFields
+                || matches!(next_offer.offer.follow_up, Some(
                     crate::harvest_window_and_adjacency::HarvestFollowUpAction::FinalBonusPointExchange
-                )
+                    | crate::harvest_window_and_adjacency::HarvestFollowUpAction::GameProvider
+                ))
             {
                 self.next_decision_id = cont.next_decision_id;
             }
@@ -1137,12 +1220,13 @@ impl Game {
             self.pending = Some(decision.clone());
             return Ok(crate::pending::Transition::Paused(Box::new(decision)));
         }
-        self.run_harvest_from_stage(
+        self.run_harvest_from_stage_with_replan(
             cont.paused_stage,
             &cont.feeding,
             &cont.breeding,
             Some(cont.c063_field_cell),
             true,
+            cont.replan_owner,
         )?;
         self.finish_harvest_resume()
     }
