@@ -471,6 +471,7 @@ CardEffect::Anytime(_) => TriggerPhase::After,
         CardEffect::StableFertilizerExtraHarvest => TriggerPhase::Interrupt,
         CardEffect::SowYieldDelta { .. } => TriggerPhase::Before,
         CardEffect::HarvestFinalBonusExchange { .. } => TriggerPhase::Before,
+        CardEffect::OnPlayGainIfOnlyOwnerWithRooms { .. } => TriggerPhase::Before,
         CardEffect::AfterWorkerOptionalMultiExchange { .. }
         | CardEffect::AfterWorkerOptionalPayForFoodPerPersonAndGood { .. } => TriggerPhase::After,
         CardEffect::AfterOccupationPlayOptionalPayForFoodPerOccupation { .. } => {

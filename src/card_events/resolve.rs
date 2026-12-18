@@ -1924,6 +1924,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterWoodSpacePlaceStoneToFence
         | CardEffect::RoundStartPlaceFoodOnTravelingPlayersPlayMinor
         | CardEffect::AfterFoodPairMoveFoodForCattle => EffectResult::Resolved,
+        CardEffect::OnPlayGainIfOnlyOwnerWithRooms { .. } => EffectResult::Resolved,
         CardEffect::HarvestStartBuyAnimalPerPasture { .. } => EffectResult::Resolved,
         CardEffect::AfterClaySpacePlaceClayToPlow
         | CardEffect::AfterReedBankExchangeReedForVegetable
