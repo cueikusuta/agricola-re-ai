@@ -1,9 +1,9 @@
 {
   "stop_reason": "ops_issue",
-  "recommended_action": "archive_self",
+  "recommended_action": "close_duplicate_prs",
   "canonical_card": "",
   "duplicate_prs": [
-    { "repo": "cueikusuta/agricola-re-ai", "number": 1885 }
+    { "repo": "cueikusuta/agricola-re-ai", "number": 1960 }
   ],
-  "summary": "PR #1885 のユニークな意図は「B122 鉱物学者は main に実装済みであり、本PRは superseded」という記録のみで、コード差分は .atelier-decision.json / .lb-stop.json のみ。現在の origin/main (2164ffca7ab7a65c23f45754cf59ee6ea843e6bd) に B122 は完全実装済み: src/cards/band_b.rs に B122 CardDefinition (id行191、clay_pit/hollow→stone 1・western/eastern_quarry→clay 1)、同ファイル内 b122_* ユニットテスト (1664/1682/1700行付近)、tests/ch01_band_cards.rs に dispatch_after_worker_b122_* 3件 + registry テスト (403/441/480/809行付近) あり。data/bga-card-specs/B122.json は review.status=bga_checked・unresolved_fields=[]・implementation_status=tested、data/bga-card-base-ledger.csv のB122行も tested。PR #322 (merge commit 5fba360607a87c6fb367a43e7a599a17cea74c7d, MERGED 2026-11-16) が origin/main の祖先であることを git merge-base --is-ancestor で確認済み。open PR で B122 を実装する他のものは無し (#1885 自身と対象外の #478 のみ)。したがって再実装は重複であり、ブランチ atelier/rebuild-pr-1885 は origin/main へ fast-forward しただけで差分ゼロ。ローカルでの Cargo/rustc/test は実行していない。PR #1885 はマージせずクローズ/アーカイブが正しい処置。Issue #1872 は main の既存実装で完了扱いにできる。"
+  "summary": "A122 鍋パン作りは origin/main に実装済み。PR #1959 (merge commit 6af4c35fe9223abd8676217b3bf828cdcf0ed4a0, MERGED 2026-12-17T22:47:37Z) が main に統合済みで、git merge-base --is-ancestor で祖先関係を確認。src/cards/presets.rs に A122 CardDefinition と grain-utilization clay/wood 挙動、data/bga-card-specs/A122.json (implementation_status=tested 相当)、A122 テストが origin/main に存在する (git grep A122 origin/main)。PR #1960 の差分は .atelier-decision.md (+1) のみで A122 実装を含まない。Issue #1958 は #1957 の重複。レビュー指摘どおりこのPRはマージせずクローズ/アーカイブが正しい処置。ローカルでの Cargo/rustc/test は実行していない。"
 }
