@@ -7269,7 +7269,7 @@ pub(crate) fn may_plow_two(p: &Player, defs: &[crate::cards::CardDefinition]) ->
                     matches!(
                         e,
                         crate::cards::CardEffect::Passive {
-                            rule: crate::cards::PassiveRule::SkimmerPlow
+                            rule: crate::cards::PassiveRule::SowFieldGoodsReduction { .. }
                         }
                     )
                 })
