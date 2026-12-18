@@ -2372,6 +2372,21 @@ pub enum CardEffect {
         rooms: u8,
         gains: Vec<(Good, u32)>,
     },
+    /// B139 森林科学者 (Forest Scientist): at each round's Return Home phase
+    /// (`EventKind::RoundEnd`, harvest rounds included), when no wood stands
+    /// on the game board's wood accumulation spaces (Forest / Copse / Grove),
+    /// the owner gains `food_rounds_1_4` food in rounds 1-4 and
+    /// `food_round_5_plus` food from round 5 on (printed card: 1 food, then
+    /// 2 food). The board reading follows the V03 foundation
+    /// `board_accumulation_total(public, AccumGoodFilter::Good(Wood))`;
+    /// wood scheduled on future round spaces and card-based wood
+    /// accumulation spaces stay in the spec's unresolved scope. Appended at
+    /// the enum tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical.
+    RoundEndGainIfBoardWoodEmpty {
+        food_rounds_1_4: u32,
+        food_round_5_plus: u32,
+    },
 }
 
 /// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
@@ -3070,6 +3085,7 @@ impl CardEffect {
             CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. } => {
                 "end_of_work_phase_gain_if_spaces_occupied"
             }
+            CardEffect::RoundEndGainIfBoardWoodEmpty { .. } => "round_end_gain_if_board_wood_empty",
             // Round-space placement chapter (A019/A044/A047/B020/B045/D043)
             CardEffect::OnPlayPlaceOnRoundSpaces { .. } => "on_play_place_on_round_spaces",
             CardEffect::OnPlayScheduleNonWoodHouse { .. } => "on_play_schedule_non_wood_house",
@@ -4452,6 +4468,12 @@ impl CardSet {
                         | CardEffect::AfterWorkPhaseGainIfResourceGreaterThan { amount, .. }
                         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { amount, .. }
                         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { amount, .. } => *amount,
+                        // B139 森林科学者: the per-round gain is the larger of
+                        // the two printed tiers (rounds 1-4 vs round 5+).
+                        CardEffect::RoundEndGainIfBoardWoodEmpty {
+                            food_rounds_1_4,
+                            food_round_5_plus,
+                        } => (*food_rounds_1_4).max(*food_round_5_plus),
                         // E071/E079: fixed printed amounts (1) on the
                         // after-sow variants (E071 places crop tokens, not
                         // supply goods, but reports the same fixed amount).
