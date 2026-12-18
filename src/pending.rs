@@ -415,6 +415,25 @@ pub enum PendingKind {
         /// Whether an empty answer (decline) is accepted.
         declinable: bool,
     },
+    /// A115 森林官 (Chief Forester): the granted "Sow" action for exactly one
+    /// field. `options` lists every legal (field, crop) planting the owner
+    /// can pay for at offer time, each named by its farm cell; the resolver
+    /// re-runs the canonical `engine::sow` on the named cell, so a stale or
+    /// tampered decision is refused instead of silently planting elsewhere.
+    /// The printed action is mandatory (spec `optional: false`) and an action
+    /// with no legal candidate resolves without pausing (A023/A095
+    /// precedent), so there is no decline channel. Appended at the enum tail
+    /// so pre-A115 saves keep loading.
+    SowOneField {
+        /// Source card ID (always `"A115"`).
+        source_card: String,
+        /// Offered plantings in offer order. The resolution addresses this
+        /// list by position, so a stale decision can never plant something
+        /// the offer did not contain.
+        options: Vec<crate::engine::Plant>,
+        /// The wood accumulation space that triggered the effect.
+        trigger_space: crate::model::Space,
+    },
 }
 
 /// A single gain option.
@@ -532,6 +551,12 @@ pub enum PendingResolution {
     /// `None` to decline (legal only for a declinable decision).
     MajorOrMinorImprovementAction {
         option: Option<usize>,
+    },
+    /// A115: chosen planting position in the offered `options` list. The
+    /// granted one-field sow is mandatory and the handler only offers payable
+    /// candidates, so there is no decline position.
+    SowOneField {
+        option: usize,
     },
     /// A024: confirmed to take the bake bread action.
     BakeBread {
@@ -905,6 +930,12 @@ impl PendingKind {
             Self::MajorOrMinorImprovementAction { .. } => {
                 Some(PendingResolution::MajorOrMinorImprovementAction { option: Some(0) })
             }
+            // A115: the mandatory one-field sow has no decline channel and
+            // the handler only ever offers payable plantings, so the ONE-SHOT
+            // headless path takes the first candidate in offer order (the
+            // A095/A023 precedent). An empty list never reaches this method
+            // (the handler resolves it without pausing).
+            Self::SowOneField { .. } => Some(PendingResolution::SowOneField { option: 0 }),
             _ => None,
         }
     }
@@ -1067,6 +1098,20 @@ impl PendingDecision {
                     None => Err("this improvement action must be taken, not declined".into()),
                     Some(i) if *i < options.len() => Ok(()),
                     Some(_) => Err("invalid major-or-minor improvement index".into()),
+                }
+            }
+            (
+                PendingKind::SowOneField { options, .. },
+                PendingResolution::SowOneField { option },
+            ) => {
+                // A115: the chosen planting must be one the decision offered.
+                // The engine maps the position back to the named farm cell and
+                // re-validates the empty-field and payment checks through the
+                // canonical sow at resolution time.
+                if *option < options.len() {
+                    Ok(())
+                } else {
+                    Err("invalid sow option index".into())
                 }
             }
             (
@@ -2371,15 +2416,22 @@ mod tests {
         use crate::engine::Action;
         use crate::model::Space;
 
+        // The probe must queue a decision with NO headless default so the
+        // one-shot refusal contract below stays exercised. `ChooseGain`
+        // itself now takes the first printed free gain on the one-shot path
+        // (the E122/E105/B156 mandatory-choice precedent, needed by the m7
+        // seeded benchmark), so a non-empty offer would be auto-resolved
+        // with `Ok` instead of refused. An empty offer list keeps returning
+        // `None` via the `!options.is_empty()` guard in
+        // `PendingKind::default_resolution`, which is exactly the
+        // "genuinely needs a player choice" shape this regression guards.
         let probe = CardDefinition {
             use_limit: None,
             id: "PROBE".into(),
             kind: CardKind::Occupation,
             cost: vec![],
             points: 0,
-            effects: vec![CardEffect::PendingProbe {
-                options: vec![(Good::Food, 2)],
-            }],
+            effects: vec![CardEffect::PendingProbe { options: vec![] }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         };
         let set = CardSet {
