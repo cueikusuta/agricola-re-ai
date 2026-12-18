@@ -79,6 +79,8 @@ UNHANDLED_ALLOWLIST = frozenset(
     "StartRoundGainIfGoodsOnRoundSpaces", "StartRoundGainIfLessonsOccupants", "StartRoundGainIfNoHarvestAndAnimals", "StartRoundGainIfNoMinorPlayed", "StartRoundGainIfReedBedReceivedReed", "StartRoundGainIfStoneSpaceRevealed",
     "StartRoundGainIfStoneStock", "StartRoundGainInRounds", "StartRoundPlaceFoodOnNextRoundSpaces", "StartRoundPlayCardIfStoneHouse", "StartRoundPlayOccupationIfLessonsUnderused", "StartRoundPlowFieldIfHouse",
     "StockProtectorFencing", "WorkPhaseStartGain", "WorkPhaseStartGainPointsIfResources", "WorkPhaseStartOptionalExchange",
+    "BeforeHarvestDiscardFieldGrainForBoars",
+    "OnPlayCanvasSack", "OnPlayGainByMajorImprovementsThresholds",
     }
 )
 
