@@ -3381,7 +3381,7 @@ impl Game {
                     return Ok(current);
                 };
                 if matches!(resolution, WorkResolution::LiveWebRoundBoundary)
-                    && crate::round_boundary::acquirer_offer(pending).is_some()
+                    && crate::round_boundary::keep_live_web_round_boundary(pending)
                 {
                     return Ok(current);
                 }
