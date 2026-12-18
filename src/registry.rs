@@ -123,6 +123,11 @@ impl RegisteredCard {
         if self.external_id == "D027" {
             return true;
         }
+        // The old Bucksaw definition has its printed price but no effect.
+        // Keep it in the catalog, not in new games' card pool.
+        if self.external_id == "A037" && self.effects.is_empty() {
+            return true;
+        }
         self.effects.iter().any(|effect| {
             matches!(
                 effect,
