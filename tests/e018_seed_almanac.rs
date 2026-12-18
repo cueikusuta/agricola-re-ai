@@ -458,7 +458,7 @@ fn pay_or_decline_after_immediate_and_deferred_minors() {
         let t = g
             .apply_with_decisions(minor(id))
             .unwrap_or_else(|e| panic!("{id}: {e}"));
-        if matches!(id, "D002" | "D003") {
+        if matches!(id, "D002" | "D003" | "B003") {
             let Transition::Paused(p) = t else {
                 panic!("expected prior pause {id}")
             };
@@ -468,6 +468,16 @@ fn pay_or_decline_after_immediate_and_deferred_minors() {
                     PendingKind::FurrowsSow { options } => PendingResolution::FurrowsSow {
                         planting: if yes { Some(options[0].clone()) } else { None },
                     },
+                    PendingKind::Custom { source_card, payload } if source_card == "B003" => {
+                        assert_eq!(payload["type"], "b003_moonshine");
+                        assert!(payload["draw"]["card_id"].as_str().is_some());
+                        if yes && payload["draw"]["pay_available"] != true {
+                            continue;
+                        }
+                        PendingResolution::Custom {
+                            payload: serde_json::json!({"pay":yes}),
+                        }
+                    }
                     _ => panic!("unexpected {p:?}"),
                 };
                 let mut a = Game::load_json(&g.save_json().unwrap()).unwrap();
@@ -801,4 +811,33 @@ fn a020_and_e018_before_the_first_harvest_replay_without_double_plowing() {
         );
         replay(&h);
     }
+}
+
+#[test]
+fn moonshine_web_answer_exposes_the_existing_e018_paid_plow() {
+    use agricola_re_ai::web::Session;
+    use serde_json::json;
+    let base = setup(false);
+    let mut session = Session::new(base.config.clone()).unwrap();
+    let mut wrapper = session.export_save().unwrap();
+    wrapper["game"] = serde_json::from_str(&base.save_json().unwrap()).unwrap();
+    session.import_save(&wrapper).unwrap();
+    session
+        .play(&json!({"space":"meeting_place","detail":{"PlayMinor":{"card_id":"B003"}}}))
+        .unwrap();
+    let draw = session.view()["decision"].clone();
+    assert_eq!(draw["type"], "b003_moonshine");
+    session
+        .resolve_decision(&json!({"decision_id":draw["decision_id"],"moonshine_pay":false}))
+        .unwrap();
+    let offer = session.view()["decision"].clone();
+    assert_eq!(offer["type"], "paid_plow");
+    assert_eq!(offer["source_card"], "E018");
+    assert!(!offer["valid_sites"].as_array().unwrap().is_empty());
+    session
+        .resolve_decision(&json!({"decision_id":offer["decision_id"],"paid_plow":true,"cell":null}))
+        .unwrap();
+    let saved = session.export_save().unwrap();
+    let replay = Game::load_json(&saved["game"].to_string()).unwrap();
+    assert!(replay.cards.hands[1].iter().any(|id| id == "B003"));
 }

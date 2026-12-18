@@ -2266,7 +2266,9 @@ impl Session {
                 }
                 let mut next = self.clone();
                 next.game.resolve_pending_and_resume(resolution)?;
-                if !next.game.has_pending() {
+                if next.game.has_pending() {
+                    next.bind_stage_id();
+                } else {
                     next.advance_cpu()?;
                 }
                 *self = next;
