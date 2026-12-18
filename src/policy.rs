@@ -526,12 +526,17 @@ fn choice_index(
 
 impl DetailPolicy for SimpleDetails {
     fn produce(&self, obs: &Observation, space: Space) -> Option<Action> {
-        let payer = crate::engine::placement_payer(
-            &obs.card_definitions,
-            &obs.public.players[obs.player_id],
-            &obs.public,
-            Some(space),
-        );
+        let player = &obs.public.players[obs.player_id];
+        let payer = if space == Space::Fencing {
+            crate::engine::checked_placement_payer(
+                &obs.card_definitions,
+                player,
+                &obs.public,
+                Some(space),
+            )?
+        } else {
+            crate::engine::placement_payer(&obs.card_definitions, player, &obs.public, Some(space))
+        };
         let p = payer.as_ref();
         let play_context = crate::cards::CardPlayContext::for_seat(&obs.public, obs.player_id);
         let card_set = crate::cards::CardSet {
@@ -643,8 +648,6 @@ impl DetailPolicy for SimpleDetails {
                 }
             }
             Space::Fencing => {
-                let payer = crate::engine::fencing_payer(&obs.card_definitions, p)?;
-                let p = payer.as_ref();
                 if let Some(group) = small_pasture(p) {
                     Detail::Fence {
                         pastures: vec![group],
@@ -1873,6 +1876,13 @@ fn card_priority(
                                 | CardEffect::SowYieldDelta { .. }
                                 | CardEffect::HarvestFieldBonusExchange { .. }
                                 | CardEffect::HarvestFinalBonusExchange { .. } => 0,
+                                CardEffect::OnPlayGainIfOnlyOwnerWithRooms { gains, .. } => {
+                                    gains
+                                        .iter()
+                                        .map(|(g, a)| card_good_value(*g) * i64::from(*a))
+                                        .sum::<i64>()
+                                        / 2
+                                }
                                 // E139: the policy chooses round 14, so the
                                 // food amount is the remaining-round count.
                                 CardEffect::OnPlayPlaceFoodOnChosenFutureRound => {
