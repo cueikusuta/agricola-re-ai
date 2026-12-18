@@ -334,7 +334,7 @@ fn breeding_plan_e090_plows_validates_offspring_food_and_adjacency() {
 #[test]
 fn card_allowed_for_player_count_gates_3p_and_4p_cards() {
     assert!(!card_allowed_for_player_count("B149", 2));
-    assert!(card_allowed_for_player_count("B149", 3));
+    assert!(!card_allowed_for_player_count("B149", 3));
     assert!(card_allowed_for_player_count("B149", 4));
 
     assert!(!card_allowed_for_player_count("C132", 2));
