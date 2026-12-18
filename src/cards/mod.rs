@@ -2418,6 +2418,24 @@ pub enum CardEffect {
         food_rounds_1_4: u32,
         food_round_5_plus: u32,
     },
+    /// C113 冬場の管理人 (Winter Caretaker): at the end of each harvest, the
+    /// owner may pay exactly `cost_amount` of `cost` (printed: 2 food) to buy
+    /// `gain_amount` of `gain` (printed: 1 vegetable), once per harvest. The
+    /// harvest-tail dispatch (`EventKind::AfterHarvestComplete`) cannot carry
+    /// a player decision (`pause_permitted: false`; a pending decision created
+    /// there has no resolution window — PR #385 review finding (c)), so — like
+    /// C103 青果商 / A076 わら粘土 / E102 獲得者 (the B009 むち
+    /// fixed-engine-policy family) — the engine applies the printed purchase
+    /// exactly when the owner can pay the full cost, and an unaffordable
+    /// purchase spends nothing (never a partial payment). Appended at the
+    /// enum tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical.
+    AfterHarvestOptionalExchange {
+        cost: Good,
+        cost_amount: u32,
+        gain: Good,
+        gain_amount: u32,
+    },
     /// A054 Credit: settle one food at the end of a non-harvest round.
     /// With no food in stock, take one begging marker instead.
     NonHarvestRoundEndFoodDebt,
@@ -2903,6 +2921,7 @@ impl CardEffect {
             }
             CardEffect::AfterHarvestGain { .. } => "after_harvest_gain",
             CardEffect::AfterHarvestGainIfAtLeast { .. } => "after_harvest_gain_if_at_least",
+            CardEffect::AfterHarvestOptionalExchange { .. } => "after_harvest_optional_exchange",
             CardEffect::AfterHarvestChooseGainIfAtLeast { .. } => {
                 "after_harvest_choose_gain_if_at_least"
             }
@@ -4871,6 +4890,11 @@ impl CardSet {
                         | CardEffect::ExchangeCardCounterForBoarOnCard { .. }
                         | CardEffect::EndScoringGainVegetablesByCardSets => 1,
                         CardEffect::Anytime(_) => 1,
+                        // C113 冬場の管理人: the purchased amount bounds the
+                        // gain; the paid food is a cost, not a grant.
+                        CardEffect::AfterHarvestOptionalExchange { gain_amount, .. } => {
+                            *gain_amount
+                        }
                     };
                     amount == 0 || amount > 30
                 })
