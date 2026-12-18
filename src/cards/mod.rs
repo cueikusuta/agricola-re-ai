@@ -3510,6 +3510,8 @@ pub enum PassiveRule {
     HuntingTrophy,
     /// D088 石臼職人: substitute up to 2 building resources with 1 grain each on construction/fencing/renovation.
     Millwright,
+    /// D117: pay one food to replace up to two wood on an improvement.
+    WoodExpert,
     /// D121 左官: clay renovation costs 1 clay + 1 reed, clay room costs 3 clay + 2 reed.
     ClayPlasterer,
     /// D154 煙突掃除人: stone renovation -2 stone, +1 VP per other player in stone house.
@@ -6774,6 +6776,12 @@ pub(crate) fn apply_on_play_effects_at_round(
                     {
                         crate::field_sow_occ_ops::register_space_scoped_discount(player, rule);
                     }
+                }
+                PassiveRule::WoodExpert => {
+                    crate::field_sow_occ_ops::register_flexible_cost_substitution(
+                        player,
+                        crate::field_sow_occ_ops::FlexibleCostSubstitutionRule::d117_wood_expert(),
+                    );
                 }
                 PassiveRule::Millwright => {
                     for rule in

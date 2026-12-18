@@ -1768,6 +1768,12 @@ fn handle_passive(
                 crate::field_sow_occ_ops::register_space_scoped_discount(p, rule);
             }
         }
+        crate::cards::PassiveRule::WoodExpert => {
+            crate::field_sow_occ_ops::register_flexible_cost_substitution(
+                p,
+                crate::field_sow_occ_ops::FlexibleCostSubstitutionRule::d117_wood_expert(),
+            );
+        }
         crate::cards::PassiveRule::Millwright => {
             for rule in crate::field_sow_occ_ops::FlexibleCostSubstitutionRule::d088_millwright() {
                 crate::field_sow_occ_ops::register_flexible_cost_substitution(p, rule);
