@@ -1227,6 +1227,23 @@ impl Session {
         } else {
             Value::Null
         };
+        let c105_checkpoint = match &self.pending {
+            Some(PendingHarvest::Feeding(_)) => Some("before_feeding_payment"),
+            Some(PendingHarvest::Breeding(_, feeding))
+                if feeding
+                    .first()
+                    .is_some_and(|plan| plan.c105_basket_purchase.is_none()) =>
+            {
+                Some("after_breeding")
+            }
+            _ => None,
+        }
+        .filter(|_| {
+            self.game.public.players[0]
+                .played_cards
+                .iter()
+                .any(|card| card == "C105")
+        });
         let feeding_hints = match &self.pending {
             Some(PendingHarvest::CubeCutter(stage)) if stage.phase() == Some("feeding") => {
                 serde_json::to_value(crate::hints::feeding_hints(&stage.staged.public.players[0]))
@@ -1273,6 +1290,7 @@ impl Session {
             "fence_hints": fence_hints,
             "farm_redevelopment_fence_hints": farm_redevelopment_fence_hints,
             "feeding_hints": feeding_hints,
+            "c105_checkpoint": c105_checkpoint,
             "breeding_hints": breeding_hints,
             "standings": standings_with_cards(&self.game.public.players, &self.game.card_set),
             "last_actions": self.game.log.events.iter().rev().take(5).map(|e| json!({
@@ -1930,6 +1948,15 @@ impl Session {
     pub fn harvest(&mut self, input: &Value) -> Result<(), String> {
         let mut next = self.clone();
         let pending = next.pending.take().ok_or("harvest is not pending")?;
+        let late_basket = match input.get("c105_after_breeding") {
+            Some(value) => value
+                .as_bool()
+                .ok_or("C105 requires an explicit boolean choice")?,
+            None => false,
+        };
+        if late_basket && !matches!(&pending, PendingHarvest::Breeding(..)) {
+            return Err("C105の繁殖後購入は、繁殖の指定と一緒に選んでください。".into());
+        }
         let cube_cutter = input.get("cube_cutter");
         let matching_kind = if matches!(&pending, PendingHarvest::CubeCutter(_)) {
             cube_cutter.and_then(Value::as_bool) == Some(true)
@@ -1951,6 +1978,9 @@ impl Session {
                             input.get("feeding").cloned().ok_or("feeding is required")?,
                         )
                         .map_err(|e| e.to_string())?;
+                        if plan.c105_basket_purchase.is_some() {
+                            return Err("サイコロ彫りと併用するかご運びは未対応です。".into());
+                        }
                         let mut plans = vec![FeedingPlan::default(); next.game.config.players];
                         plans[0] = plan;
                         stage.staged.resolve_pending_and_resume(
@@ -2010,12 +2040,32 @@ impl Session {
                 )
                 .map_err(|e| e.to_string())?;
                 plan.validate()?;
+                if plan.c105_basket_purchase
+                    == Some(crate::harvest::BasketCarrierPurchase::AfterBreeding)
+                {
+                    return Err("かご運びの繁殖後購入は繁殖画面で選んでください。".into());
+                }
                 let mut plans = vec![FeedingPlan::default(); next.game.config.players];
                 plans[0] = plan;
                 action.preview(&next.game, Some(&plans))?;
                 next.pending = Some(PendingHarvest::Breeding(action, plans));
             }
-            PendingHarvest::Breeding(action, feeding) => {
+            PendingHarvest::Breeding(action, mut feeding) => {
+                if late_basket {
+                    let plan = feeding.first_mut().ok_or("feeding is required")?;
+                    if plan.c105_basket_purchase.is_some() {
+                        return Err("かご運びは収穫に1回だけです。".into());
+                    }
+                    if !next.game.public.players[0]
+                        .played_cards
+                        .iter()
+                        .any(|card| card == "C105")
+                    {
+                        return Err("かご運びの所有者だけが購入できます。".into());
+                    }
+                    plan.c105_basket_purchase =
+                        Some(crate::harvest::BasketCarrierPurchase::AfterBreeding);
+                }
                 let choice: BreedingPlan = serde_json::from_value(
                     input
                         .get("breeding")

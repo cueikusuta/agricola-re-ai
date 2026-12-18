@@ -35,6 +35,15 @@ impl FeedSource {
     ];
 }
 
+/// One candidate purchase checkpoint; a single value cannot request
+/// purchases at both checkpoints of the same harvest.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BasketCarrierPurchase {
+    BeforeFeedingPayment,
+    AfterBreeding,
+}
+
 /// A decision artifact from the policy: which resources to use first and
 /// whether to defer eating livestock breeding pairs until other resources
 /// have been considered. The rule engine validates and executes the plan.
@@ -121,6 +130,8 @@ pub struct FeedingPlan {
     /// end-of-harvest choice. Default false.
     #[serde(default)]
     pub c034_reed_exchange: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub c105_basket_purchase: Option<BasketCarrierPurchase>,
     /// D070 わら肥料 (Straw Manure): before the harvest field phase begins,
     /// optionally pay 1 grain from supply to choose up to 2 distinct fields
     /// currently planted with vegetables and place 1 vegetable on each
@@ -155,6 +166,7 @@ impl Default for FeedingPlan {
             c109_cook: false,
             d108_exchange: false,
             c034_reed_exchange: false,
+            c105_basket_purchase: None,
             d070_fields: vec![],
             d071_replants: vec![],
             d072_extra_harvest_fields: vec![],
@@ -554,6 +566,11 @@ impl Game {
             if player.c108_next_harvest_skip.armed {
                 continue;
             }
+            resolve_basket_carrier_purchase(
+                player,
+                plan,
+                BasketCarrierPurchase::BeforeFeedingPayment,
+            )?;
             feed(player, plan)?;
         }
         Ok(())
@@ -940,6 +957,17 @@ impl Game {
                 )?
             {
                 return Ok(());
+            }
+            // The late C105 request may spend gains from breeding but not
+            // goods earned by an after-harvest reward.
+            for (player, plan) in self.public.players.iter_mut().zip(feeding) {
+                if !player.c108_next_harvest_skip.armed {
+                    resolve_basket_carrier_purchase(
+                        player,
+                        plan,
+                        BasketCarrierPurchase::AfterBreeding,
+                    )?;
+                }
             }
             // Field phase -> feeding -> breeding are done: fire the "end of each
             // harvest" cards (A145 reed, C066 rye bonus). New tail dispatch added
@@ -1546,6 +1574,23 @@ fn execute_harvest_feeding_exchanges(
             player.supply.stone -= 1;
             player.supply.food = player.supply.food.checked_add(3).ok_or("food overflow")?;
         }
+    }
+    Ok(())
+}
+
+fn resolve_basket_carrier_purchase(
+    player: &mut Player,
+    plan: &FeedingPlan,
+    checkpoint: BasketCarrierPurchase,
+) -> Result<()> {
+    if plan.c105_basket_purchase == Some(checkpoint) {
+        if !player.played_cards.iter().any(|card| card == "C105") {
+            return Err("C105 purchase requires the owner's played card".into());
+        }
+        crate::c_cooking_and_bundle_ops::apply_basket_carrier_harvest_purchase(
+            &mut player.supply,
+            false,
+        )?;
     }
     Ok(())
 }
@@ -2529,5 +2574,41 @@ mod d071_replant_plan_tests {
             ..Default::default()
         };
         assert!(plan.validate().is_err());
+    }
+}
+
+#[cfg(test)]
+mod c105_purchase_checkpoint_tests {
+    use super::*;
+
+    #[test]
+    fn production_harvest_uses_exactly_the_selected_purchase_checkpoint() {
+        for checkpoint in [
+            BasketCarrierPurchase::BeforeFeedingPayment,
+            BasketCarrierPurchase::AfterBreeding,
+        ] {
+            let mut game = Game::new(crate::model::Config::default());
+            game.public.round = 4;
+            game.public.players[0].played_cards.push("C105".into());
+            game.public.players[0].supply.food = 8;
+            let selected = FeedingPlan {
+                c105_basket_purchase: Some(checkpoint),
+                ..FeedingPlan::default()
+            };
+            let feeding = [selected, FeedingPlan::default()];
+            let breeding = game
+                .public
+                .players
+                .iter()
+                .map(BreedingPlan::simple)
+                .collect::<Vec<_>>();
+            game.harvest(&feeding, &breeding).unwrap();
+            let owner = &game.public.players[0].supply;
+            assert_eq!(
+                (owner.food, owner.wood, owner.reed, owner.grain),
+                (2, 1, 1, 1)
+            );
+            assert_eq!(game.public.players[1].supply.wood, 0);
+        }
     }
 }

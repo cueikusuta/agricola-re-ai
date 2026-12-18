@@ -71,10 +71,13 @@ pub fn apply_basket_carrier_harvest_purchase(
     if already_used_this_harvest {
         return Err("Basket Carrier can only be used once per harvest".to_string());
     }
-    supply.pay(Good::Food, 2)?;
-    supply.gain(Good::Wood, 1);
-    supply.gain(Good::Reed, 1);
-    supply.gain(Good::Grain, 1);
+    let mut after = supply.clone();
+    after.pay(Good::Food, 2)?;
+    for good in [Good::Wood, Good::Reed, Good::Grain] {
+        let amount = after.get(good).checked_add(1).ok_or("resource overflow")?;
+        after.set(good, amount);
+    }
+    *supply = after;
     Ok(())
 }
 
@@ -95,4 +98,43 @@ pub fn baker_can_bake(window: BakerTriggerWindow, has_baking_improvement: bool) 
         window,
         BakerTriggerWindow::OnPlay | BakerTriggerWindow::FeedingPhaseStart
     ) && has_baking_improvement
+}
+
+#[cfg(test)]
+mod basket_carrier_atomic_tests {
+    use super::*;
+
+    #[test]
+    fn basket_carrier_rejects_overflow_without_paying_or_partially_delivering() {
+        for good in [Good::Wood, Good::Reed, Good::Grain] {
+            let mut supply = Supply::default();
+            supply.set(Good::Food, 2);
+            supply.set(good, u32::MAX);
+            let before = supply.clone();
+            assert!(apply_basket_carrier_harvest_purchase(&mut supply, false).is_err());
+            assert_eq!(supply, before);
+        }
+    }
+}
+
+/// Tracks whether this owner has already taken the C105 purchase in the current
+/// harvest. The caller supplies the actual harvest round and remains responsible
+/// for checking the timing window. Declining doesn't use the purchase.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct BasketCarrierHarvestUse {
+    used_round: Option<u8>,
+}
+
+impl BasketCarrierHarvestUse {
+    pub fn can_offer(self, supply: &Supply, round: u8) -> bool {
+        let mut probe = supply.clone();
+        self.used_round != Some(round)
+            && apply_basket_carrier_harvest_purchase(&mut probe, false).is_ok()
+    }
+
+    pub fn purchase(&mut self, supply: &mut Supply, round: u8) -> Result<(), String> {
+        apply_basket_carrier_harvest_purchase(supply, self.used_round == Some(round))?;
+        self.used_round = Some(round);
+        Ok(())
+    }
 }
