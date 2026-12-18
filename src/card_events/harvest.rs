@@ -126,20 +126,7 @@ pub(super) fn handle_harvest_field_gain(
         } => (p.animal_count(Animal::Sheep) / *sheep_per)
             .checked_add(p.animal_count(Animal::Cattle) / *cattle_per)
             .ok_or("harvest animal bonus overflow")?,
-        crate::cards::HarvestFieldRule::MixedFields => {
-            let has = |crop: Option<Crop>| {
-                p.farm.iter().any(|cell| {
-                    matches!(
-                        cell.tile,
-                        crate::model::Tile::Field {
-                            crop: found,
-                            ..
-                        } if found == crop
-                    )
-                })
-            };
-            u32::from(has(Some(Crop::Grain)) && has(Some(Crop::Vegetable)) && has(None))
-        }
+        crate::cards::HarvestFieldRule::MixedFields => u32::from(crate::cards::has_mixed_fields(p)),
         crate::cards::HarvestFieldRule::VegetablesHarvested => crate::cards::vegetable_yield(p),
         crate::cards::HarvestFieldRule::HasWheatField => u32::from(p.has_growing_wheat_field()),
         crate::cards::HarvestFieldRule::FieldCountThresholds {
