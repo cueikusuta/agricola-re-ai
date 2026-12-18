@@ -1199,8 +1199,9 @@ pub(super) fn handle_after_worker_pay_to_schedule_food(
     Ok(EffectResult::Resolved)
 }
 
-// C126 and B063 both use this exchange. Keep the actual source in the
-// decision so the headless C126 rule cannot affect B063 on Lessons.
+// C126, B063 and A108 all use this exchange. Keep the actual source in the
+// decision so the headless C126 rule cannot affect B063 on Lessons and the
+// A108 resolution can return the paid wood onto its own space.
 // B063 味見: after using the trigger space (Lessons), the owner MAY exchange
 // `give_amount` of `give` (1 grain) for `receive_amount` of `receive`
 // (4 food).
@@ -1345,6 +1346,8 @@ pub(super) fn handle_after_worker_optional_pay_for_food_per_person_and_good(
 //   BOTH the source of truth (`delayed_well`) and its public mirror
 //   (PR #265 Finding A), capped at round 14.
 // - B063/C126: exchange the goods.
+// - A108: exchange the goods AND return the paid wood onto the used
+//   accumulation space (spec `return_to: accumulation_space`).
 //
 // Shared by the engine's resolution arm (`Game::apply_pending_resolution`)
 // and the synthetic dispatch harness, so both paths apply identical behavior.
@@ -1475,6 +1478,42 @@ pub fn apply_after_worker_optional_decision(
             let plan = auto_animal_plan(player, animal, animal_amount);
             crate::engine::place_animals(player, &plan, animal_amount, &[])
                 .map_err(|e| format!("animal placement failed: {e}"))?;
+            Ok(())
+        }
+        // A108 キノコ探し (Mushroom Collector): the optional wood-for-food
+        // exchange differs from B063/C126 in where the paid wood goes — the
+        // exchanged wood is placed back onto the USED action space (spec
+        // `return_to: accumulation_space`, data/bga-card-specs/A108.json),
+        // exactly like B017's `space_return_amount` handling above. The
+        // exchange fires only after a wood accumulation space use, so the
+        // space is always a native wood pile and the returned wood merges
+        // into `public.accumulations` for the next visitor.
+        ("A108", "optional_exchange") => {
+            let receive_good: Good = payload
+                .get("receive_good")
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .ok_or("after-worker optional decision missing receive_good")?;
+            let receive_amount = payload
+                .get("receive_amount")
+                .and_then(|v| v.as_u64())
+                .ok_or("after-worker optional decision missing receive_amount")?
+                as u32;
+            let space: Space = payload
+                .get("space")
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .ok_or("after-worker optional decision missing space")?;
+            player.supply.pay(cost_good, cost_amount)?;
+            let next = player
+                .supply
+                .get(receive_good)
+                .checked_add(receive_amount)
+                .ok_or("resource overflow")?;
+            player.supply.set(receive_good, next);
+            // The paid wood stays on the used accumulation space; a dispatch
+            // path without the public map fails closed instead of silently
+            // dropping the printed return (same contract as B017).
+            let accums = accumulations.ok_or("A108 accumulation return requires the public map")?;
+            *accums.entry(space).or_insert(0) += cost_amount;
             Ok(())
         }
         // A056 かご (Basket): the exchange differs from B063/C126 only in the
