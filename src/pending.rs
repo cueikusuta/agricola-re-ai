@@ -935,8 +935,9 @@ impl PendingKind {
             // no-op (model.rs `buy_building_resource`). Without this default
             // the m7 seeded benchmark aborts a ClayPit/Forest/Copse/Grove/
             // Hollow work action with "action paused on a pending decision".
-            Self::Custom { payload, .. } if payload.get("type").and_then(|v| v.as_str())
-                == Some("buy_building_resource") =>
+            Self::Custom { payload, .. }
+                if payload.get("type").and_then(|v| v.as_str())
+                    == Some("buy_building_resource") =>
             {
                 Some(PendingResolution::Custom {
                     payload: serde_json::json!({ "good": "none" }),
