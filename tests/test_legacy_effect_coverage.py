@@ -82,6 +82,7 @@ UNHANDLED_ALLOWLIST = frozenset(
     "BeforeHarvestDiscardFieldGrainForBoars",
     "HarvestStartBasketCarrierPurchase",
     "PlayCost",
+    "OnPlayGainByMajorImprovementsThresholds",
     }
 )
 
