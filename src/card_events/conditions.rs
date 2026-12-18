@@ -505,6 +505,13 @@ pub(super) fn effect_condition_holds(
             trigger.site == EventKind::AfterHarvestComplete
                 && crate::model::HARVEST_ROUNDS.contains(&round)
         }
+        // C113 冬場の管理人: "at the end of each harvest" — fires only from
+        // the harvest-tail dispatch during actual harvest rounds, exactly
+        // like the A145/C066 family above.
+        CardEffect::AfterHarvestOptionalExchange { .. } => {
+            trigger.site == EventKind::AfterHarvestComplete
+                && crate::model::HARVEST_ROUNDS.contains(&round)
+        }
         // The A118 exchange is executed plan-driven by the engine's field
         // phase (FeedingPlan::a118_wood_buys, capped at 2). The dispatcher
         // scan stays dormant: a harvest-created PendingDecision has no
@@ -643,6 +650,11 @@ pub(super) fn effect_condition_holds(
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
         CardEffect::AfterWorkerOptionalExchange { space, .. } => {
+            trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
+        }
+        // B147 緑衣の狩人: the owner's own use of one wood accumulation space
+        // (the definition carries one effect per Forest / Copse / Grove row).
+        CardEffect::AfterWorkerOptionalPayGoodGainAnimal { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
         // A015 大工の手斧: after Forest/Copse/Grove with 7+ wood in supply

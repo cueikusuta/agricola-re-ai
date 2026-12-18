@@ -552,6 +552,23 @@ pub(super) fn resolve_effect(
             *receive_amount,
             trigger_data,
         )?,
+        // B147 緑衣の狩人
+        CardEffect::AfterWorkerOptionalPayGoodGainAnimal {
+            space,
+            pay_good,
+            pay_amount,
+            animal,
+            amount,
+        } => handle_after_worker_optional_pay_good_gain_animal(
+            ctx,
+            card_id,
+            space,
+            pay_good,
+            *pay_amount,
+            animal,
+            *amount,
+            trigger_data,
+        )?,
         CardEffect::AfterWorkerOptionalMultiExchange {
             space,
             give,
@@ -1065,6 +1082,12 @@ pub(super) fn resolve_effect(
             *upgrade_amount,
             trigger_data,
         )?,
+        CardEffect::AfterHarvestOptionalExchange {
+            cost,
+            cost_amount,
+            gain,
+            gain_amount,
+        } => handle_after_harvest_optional_exchange(ctx, cost, *cost_amount, gain, *gain_amount)?,
         CardEffect::HarvestFieldOptionalExchange {
             cost,
             cost_amount,
