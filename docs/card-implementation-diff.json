@@ -2,36 +2,36 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 477,
-    "default_registry_cards": 465,
-    "code_definitions": 483,
+    "code_cards": 488,
+    "default_registry_cards": 476,
+    "code_definitions": 494,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 446,
-    "cards_with_hard_findings": 18,
-    "cards_with_informational_findings_only": 427,
+    "cards_with_findings": 457,
+    "cards_with_hard_findings": 19,
+    "cards_with_informational_findings_only": 437,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 9,
       "cost-modelled-as-requirement": 2,
       "duplicate-id-across-builders": 4,
-      "effect-hook-differs-from-spec": 157,
+      "effect-hook-differs-from-spec": 162,
       "effect-hook-not-modelled-in-parser": 1,
-      "effect-hook-unresolved-in-code": 1,
+      "effect-hook-unresolved-in-code": 2,
       "kind-differs-from-audit-ledger": 1,
       "kind-differs-from-preliminary-ledger": 1,
       "kind-differs-from-spec": 1,
       "not-in-default-registry": 12,
       "player-count-variants": 1,
       "points-differ-from-spec": 5,
-      "preliminary-says-unimplemented": 425,
+      "preliminary-says-unimplemented": 436,
       "spec-cost-not-comparable": 7
     },
     "hard_finding_counts": {
       "cost-differs-from-spec": 9,
       "duplicate-id-across-builders": 4,
-      "effect-hook-unresolved-in-code": 1,
+      "effect-hook-unresolved-in-code": 2,
       "kind-differs-from-audit-ledger": 1,
       "kind-differs-from-preliminary-ledger": 1,
       "kind-differs-from-spec": 1,
@@ -79,6 +79,7 @@
       "A050",
       "A051",
       "A052",
+      "A054",
       "A055",
       "A056",
       "A057",
@@ -112,10 +113,12 @@
       "A105",
       "A106",
       "A107",
+      "A108",
       "A109",
       "A111",
       "A112",
       "A114",
+      "A115",
       "A117",
       "A118",
       "A120",
@@ -149,6 +152,7 @@
       "A161",
       "A163",
       "A164",
+      "A165",
       "A166",
       "A167",
       "A168",
@@ -219,9 +223,11 @@
       "B133",
       "B134",
       "B135",
+      "B139",
       "B143",
       "B144",
       "B145",
+      "B147",
       "B148",
       "B149",
       "B151",
@@ -233,6 +239,7 @@
       "B160",
       "B161",
       "B162",
+      "B163",
       "B164",
       "B166",
       "C001",
@@ -350,6 +357,7 @@
       "D049",
       "D054",
       "D055",
+      "D056",
       "D057",
       "D061",
       "D062",
@@ -369,6 +377,7 @@
       "D086",
       "D088",
       "D089",
+      "D091",
       "D092",
       "D095",
       "D098",
@@ -444,6 +453,7 @@
       "E089",
       "E096",
       "E098",
+      "E099",
       "E100",
       "E101",
       "E102",
@@ -459,6 +469,7 @@
       "E122",
       "E135",
       "E137",
+      "E138",
       "E139",
       "E144",
       "E145",
@@ -3069,6 +3080,63 @@
       }
     },
     {
+      "card_id": "A054",
+      "name_ja": "信用貸し",
+      "name_en": "Credit",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "on_play",
+        "prerequisite",
+        "round_end"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "on_play",
+        "round_end"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [
+        "MaximumOccupations"
+      ],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_a_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_a.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "A055",
       "name_ja": "物置",
       "name_en": "Junk Room",
@@ -5394,6 +5462,58 @@
       }
     },
     {
+      "card_id": "A108",
+      "name_ja": "キノコ探し",
+      "name_en": "Mushroom Collector",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "after_worker_space"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_worker_space"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_a_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_a.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "A109",
       "name_ja": "小商人",
       "name_en": "Small Trader",
@@ -5612,6 +5732,58 @@
       "card_id": "A114",
       "name_ja": "季節労働者",
       "name_en": "Seasonal Worker",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "after_worker_space"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_worker_space"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_a_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_a.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "A115",
+      "name_ja": "森林官",
+      "name_en": "Chief Forester",
       "kind_code": "occupation",
       "kind_ledger": "occupation",
       "kind_spec": "occupation",
@@ -7726,6 +7898,64 @@
         "hard": [],
         "informational": [
           "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "A165",
+      "name_ja": "猪飼い",
+      "name_en": "Pig Breeder",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "on_play",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "on_play",
+        "round_end"
+      ],
+      "players_code": [
+        4
+      ],
+      "players_spec": [
+        4
+      ],
+      "requirements": [
+        "MinimumPlayers"
+      ],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_a_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_a.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
       }
@@ -11426,7 +11656,7 @@
         "resolved"
       ],
       "hooks_spec": [
-        "on_use_day_laborer"
+        "after_worker_space"
       ],
       "players_code": null,
       "players_spec": [
@@ -12928,6 +13158,65 @@
       }
     },
     {
+      "card_id": "B139",
+      "name_ja": "森林科学者",
+      "name_en": "Forest Scientist",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "round_end"
+      ],
+      "players_code": [
+        3,
+        4
+      ],
+      "players_spec": [
+        3,
+        4
+      ],
+      "requirements": [
+        "MinimumPlayers"
+      ],
+      "registered_pools": [
+        "verified_band_b_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_b_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_b.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "B142",
       "name_ja": "八百屋",
       "name_en": "Greengrocer",
@@ -13149,6 +13438,63 @@
         "informational": [
           "preliminary-says-unimplemented",
           "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "B147",
+      "name_ja": "緑衣の狩人",
+      "name_en": "Huntsman",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "after_worker_space",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_worker_space"
+      ],
+      "players_code": [
+        3,
+        4
+      ],
+      "players_spec": [
+        3,
+        4
+      ],
+      "requirements": [
+        "MinimumPlayers"
+      ],
+      "registered_pools": [
+        "verified_band_b_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_b_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_b.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
         ],
         "parser_gap": []
       }
@@ -13726,6 +14072,58 @@
       ],
       "hooks_spec": [
         "store_from_cumulative_space"
+      ],
+      "players_code": null,
+      "players_spec": [
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_b_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_b_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_b.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "B163",
+      "name_ja": "牧師",
+      "name_en": "Pastor",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "on_play"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "passive"
       ],
       "players_code": null,
       "players_spec": [
@@ -14642,7 +15040,7 @@
         4
       ],
       "requirements": [
-        "MinimumCropFields"
+        "MinimumFieldsWithCrop"
       ],
       "registered_pools": [
         "verified_band_c_cards"
@@ -21175,6 +21573,69 @@
       }
     },
     {
+      "card_id": "D056",
+      "name_ja": "屠畜場",
+      "name_en": "Fatstock Stretcher",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [],
+      "effects_state": [
+        "empty"
+      ],
+      "hooks_spec": [
+        "after_cooking_conversion"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_d_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_d_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_d.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-unresolved-in-code"
+      ],
+      "finding_class": {
+        "hard": [
+          "effect-hook-unresolved-in-code"
+        ],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "D057",
       "name_ja": "卸売市場",
       "name_en": "Wholesale Market",
@@ -22222,6 +22683,61 @@
       ],
       "hooks_spec": [
         "after_fence_build"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_d_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_d_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_d.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "D091",
+      "name_ja": "鋤手",
+      "name_en": "Plowman",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "on_play"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "on_play",
+        "round_start"
       ],
       "players_code": null,
       "players_spec": [
@@ -23972,7 +24488,10 @@
       "effects_state": [
         "resolved"
       ],
-      "hooks_spec": null,
+      "hooks_spec": [
+        "on_play",
+        "round_end"
+      ],
       "players_code": [
         4
       ],
@@ -23996,12 +24515,14 @@
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
-        "preliminary-says-unimplemented"
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
-          "preliminary-says-unimplemented"
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
       }
@@ -26847,6 +27368,54 @@
       }
     },
     {
+      "card_id": "E099",
+      "name_ja": "無関心な親",
+      "name_en": "Uncaring Parents",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "after_harvest"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_harvest"
+      ],
+      "players_code": null,
+      "players_spec": null,
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_e_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_e_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_e.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "E100",
       "name_ja": "博物館の館長",
       "name_en": "Museum Caretaker",
@@ -27163,16 +27732,20 @@
       "points_code": 0,
       "points_spec": 0,
       "hooks_code": [
-        "after_worker_space"
+        "after_family_growth"
       ],
       "effects_state": [
         "resolved"
       ],
       "hooks_spec": [
-        "after_worker_space"
+        "after_family_growth"
       ],
       "players_code": null,
-      "players_spec": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
       "requirements": [],
       "registered_pools": [
         "verified_band_e_cards"
@@ -27566,6 +28139,54 @@
       ],
       "hooks_spec": [
         "after_worker_space"
+      ],
+      "players_code": null,
+      "players_spec": null,
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_e_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_e_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_e.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "E138",
+      "name_ja": "家畜の専門家",
+      "name_en": "Livestock Expert",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "on_play"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "on_play"
       ],
       "players_code": null,
       "players_spec": null,

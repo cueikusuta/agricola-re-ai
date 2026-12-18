@@ -30,8 +30,8 @@
 //!   player's first farmyard plow to be adjacent to a non-existent cell
 //!   (`Player::farm_fields()` vs `Player::fields()`).
 //! - [`Player::fields()`] includes `counts_as_fields` from every virtual card
-//!   field for end-game field scoring and card prerequisites, while
-//!   [`Player::total_crop()`] includes grain/vegetables currently planted on
+//!   field for card field-count checks, but end-game field-tile points use
+//!   only `Player::farm_fields()`. Separately, [`Player::total_crop()`] includes grain/vegetables currently planted on
 //!   virtual card fields (wood and stone on card fields never inflate crop scores).
 
 use crate::model::{Crop, Good, Player};
@@ -122,7 +122,7 @@ impl SowHarvestLike {
 pub struct CardFieldSpec {
     /// Card ID providing this virtual field (e.g. `"C070"`, `"D075"`, `"E080"`).
     pub card_id: String,
-    /// How many fields this card counts as for scoring & field-count checks (default 1; `D075` = 2).
+    /// How many fields this card declares for card field-count checks (default 1; `D075` = 2).
     #[serde(default = "default_one")]
     pub counts_as_fields: u8,
     /// How many independent sowable slots this card provides (default 1; `D075` = 2, `E080` = 3).

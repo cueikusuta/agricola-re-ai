@@ -272,6 +272,12 @@ pub fn apply_on_play_effects_legacy(
                         crate::field_sow_occ_ops::register_space_scoped_discount(player, rule);
                     }
                 }
+                crate::cards::PassiveRule::WoodExpert => {
+                    crate::field_sow_occ_ops::register_flexible_cost_substitution(
+                        player,
+                        crate::field_sow_occ_ops::FlexibleCostSubstitutionRule::d117_wood_expert(),
+                    );
+                }
                 crate::cards::PassiveRule::Millwright => {
                     for rule in
                         crate::field_sow_occ_ops::FlexibleCostSubstitutionRule::d088_millwright()
@@ -428,22 +434,7 @@ pub fn harvest_field_rewards_legacy(set: &CardSet, player: &mut Player) -> Resul
                         )
                         .ok_or("harvest animal bonus overflow")?,
                     crate::cards::HarvestFieldRule::MixedFields => {
-                        let has = |crop: Option<crate::model::Crop>| {
-                            player.farm.iter().any(|cell| {
-                                matches!(
-                                    cell.tile,
-                                    crate::model::Tile::Field {
-                                        crop: found,
-                                        ..
-                                    } if found == crop
-                                )
-                            })
-                        };
-                        u32::from(
-                            has(Some(crate::model::Crop::Grain))
-                                && has(Some(crate::model::Crop::Vegetable))
-                                && has(None),
-                        )
+                        u32::from(crate::cards::has_mixed_fields(player))
                     }
                     crate::cards::HarvestFieldRule::VegetablesHarvested => {
                         crate::cards::vegetable_yield(player)
@@ -493,22 +484,9 @@ pub fn harvest_field_rewards_legacy(set: &CardSet, player: &mut Player) -> Resul
                         })
                         .count()
                         as u32,
-                    // A112 大鎌使い: one step per growing grain field (mirrors the
-                    // dispatcher handler and cards::harvest_field_rewards).
-                    crate::cards::HarvestFieldRule::GrainFieldsGrowing => player
-                        .farm
-                        .iter()
-                        .filter(|cell| {
-                            matches!(
-                                cell.tile,
-                                crate::model::Tile::Field {
-                                    crop: Some(crate::model::Crop::Grain),
-                                    remaining: 1..,
-                                }
-                            )
-                        })
-                        .count()
-                        as u32,
+                    crate::cards::HarvestFieldRule::GrainFieldsGrowing => {
+                        crate::cards::grain_fields_growing(player)
+                    }
                     // A104 木材収穫者: the dispatcher handler reads the public
                     // accumulation map; this legacy copy (kept for drift
                     // comparisons in tests) has no accumulation context and
