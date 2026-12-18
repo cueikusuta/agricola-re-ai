@@ -2889,7 +2889,12 @@ impl Game {
         use crate::hints::{FenceHints, FenceProposal};
         let owner = &self.public.players[self.public.active_player];
         let payer = if space == Space::Fencing {
-            fencing_payer(&self.card_set.definitions, owner)
+            checked_placement_payer(
+                &self.card_set.definitions,
+                owner,
+                &self.public,
+                Some(Space::Fencing),
+            )
         } else {
             Some(std::borrow::Cow::Borrowed(owner))
         };
