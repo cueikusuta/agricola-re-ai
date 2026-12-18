@@ -34,12 +34,13 @@ fn at_least_bonus(n: u32, threshold: &[u32]) -> i32 {
 }
 pub fn score(p: &Player) -> Score {
     let mut c = BTreeMap::new();
+    let field_tiles = p.farm_fields();
     c.insert(
         "fields".into(),
-        if p.fields() <= 1 {
+        if field_tiles <= 1 {
             -1
         } else {
-            (p.fields() as i32 - 1).min(4)
+            (field_tiles as i32 - 1).min(4)
         },
     );
     c.insert(

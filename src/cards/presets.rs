@@ -443,6 +443,24 @@ mod verified_minor_worker_tests {
         assert_eq!(p.supply.grain, 1);
     }
     #[test]
+    fn a067_cost_rejects_empty_supply_and_prints_zero_points() {
+        let set = CardSet {
+            definitions: verified_minor_worker_cards(2),
+        };
+        let card = set.definition("A067").unwrap();
+        let mut player = Player::new(0, 0);
+        assert!(
+            !can_play(&set, card, &player, 1, 0),
+            "the printed cost is 1 wood: an empty supply cannot pay it"
+        );
+        player.supply.wood = 1;
+        assert!(
+            can_play(&set, card, &player, 1, 0),
+            "1 wood meets the printed cost"
+        );
+        assert_eq!(card.points, 0, "the printed card carries no points");
+    }
+    #[test]
     fn a078_fishing_provides_two_types_of_bonus() {
         let p = owner("A078", 2, &[Space::Fishing, Space::ReedBank]);
         assert_eq!(p.supply.food, 1);

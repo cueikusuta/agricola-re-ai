@@ -20,14 +20,20 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=3370",
         "language": "ja",
-        "checked_on": "2026-12-09",
+        "checked_on": "2026-12-18",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-12-09",
+        "checked_on": "2026-12-18",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/wp-content/uploads/A055.jpg",
+        "language": "ja",
+        "checked_on": "2026-12-18",
+        "note": "Japanese printed card face, hosted by the BGA card wiki."
       },
       {
         "url": "https://www.reedstonefood.com/agricola/compendium",
@@ -98,9 +104,9 @@
       "A055-other-improvement",
       "A055-not-triggered"
     ],
-    "checked_by": "AgricolaDB transcription + BGA Wiki + Unofficial Compendium v4.1 cross-check",
-    "checked_on": "2026-12-09",
+    "checked_by": "Japanese card face, AgricolaDB transcription, BGA Wiki and Unofficial Compendium v4.1 cross-check",
+    "checked_on": "2026-12-18",
     "implementation_status": "tested",
-    "notes": "Cost 1 wood and 1 clay (both required, not a choice), no prerequisite, 0 points, and eligibility 2/3/4 yes are supported by AgricolaDB's transcription of the official Japanese card text, the BGA Wiki and Compendium v4.1 (Cost 1W 1C). The printed-card original was not inspected directly. Effect is 1 food after each own improvement built, including this card. Official verification (verified) remains a separate axis (Issue #91)."
+    "notes": "The Japanese card face shows two required resources (1 wood and 1 clay, not an alternative). There is no prerequisite or printed point value. The effect is 1 food after each own major or minor improvement, including this card. Standard 2-4 player definitions are unchanged. Issue #91 tracks source review; no verification ledger entry is changed here."
   }
 }
