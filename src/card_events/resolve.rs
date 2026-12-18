@@ -1399,6 +1399,24 @@ pub(super) fn resolve_effect(
         CardEffect::AfterSowGainPerStable { good, amount } => {
             handle_after_sow_gain_per_stable(ctx, good, *amount)?
         }
+        // A079 園芸用くわ / C073 海藻肥料 (after_sow, `sow_unconditional`)
+        CardEffect::AfterSowGainIfVegetableSown { gains } => {
+            handle_after_sow_gain_if_vegetable_sown(ctx, gains)?
+        }
+        CardEffect::AfterSowGainWithRoundAlternative {
+            primary_good,
+            primary_amount,
+            alternate_good,
+            alternate_amount,
+            alternate_from_round,
+        } => handle_after_sow_gain_with_round_alternative(
+            ctx,
+            primary_good,
+            *primary_amount,
+            alternate_good,
+            *alternate_amount,
+            *alternate_from_round,
+        )?,
         // E071/E079: the after-sow handlers read the rich `SowPayload`
         // recorded on the player by the after-sow dispatcher.
         CardEffect::AfterSowGainIfSownAtLeast {
