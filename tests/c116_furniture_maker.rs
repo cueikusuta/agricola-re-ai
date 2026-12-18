@@ -31,7 +31,10 @@ fn c116_counts_a_later_lessons_fee_but_not_its_own_or_another_seats() {
     let mut occupations = set.definitions.iter().filter(|card| {
         card.kind == CardKind::Occupation && !["C116", "D100", "E107"].contains(&card.id.as_str())
     });
-    let mut minors = set.definitions.iter().filter(|card| card.kind == CardKind::MinorImprovement);
+    let mut minors = set
+        .definitions
+        .iter()
+        .filter(|card| card.kind == CardKind::MinorImprovement);
     for (seat, hand) in hands.iter_mut().enumerate() {
         hand.extend(
             occupations
