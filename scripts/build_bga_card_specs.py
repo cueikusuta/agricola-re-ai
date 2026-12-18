@@ -534,10 +534,16 @@ CARDS = {
             "status": "bga_checked",
             "implementation_status": "tested",
             "unresolved": [],
-            "checked_by": "AgricolaDB transcription + BGA Wiki + Unofficial Compendium v4.1 cross-check",
-            "checked_on": "2026-12-09",
-            "notes": "Cost 1 wood and 1 clay (both required, not a choice), no prerequisite, 0 points, and eligibility 2/3/4 yes are supported by AgricolaDB's transcription of the official Japanese card text, the BGA Wiki and Compendium v4.1 (Cost 1W 1C). The printed-card original was not inspected directly. Effect is 1 food after each own improvement built, including this card. Official verification (verified) remains a separate axis (Issue #91).",
+            "checked_by": "Japanese card face, AgricolaDB transcription, BGA Wiki and Unofficial Compendium v4.1 cross-check",
+            "checked_on": "2026-12-18",
+            "notes": "The Japanese card face shows two required resources (1 wood and 1 clay, not an alternative). There is no prerequisite or printed point value. The effect is 1 food after each own major or minor improvement, including this card. Standard 2-4 player definitions are unchanged. Issue #91 tracks source review; no verification ledger entry is changed here.",
             "extra_references": [
+                {
+                    "url": "https://agricola.cloudfree.jp/wp-content/uploads/A055.jpg",
+                    "language": "ja",
+                    "checked_on": "2026-12-18",
+                    "note": "Japanese printed card face, hosted by the BGA card wiki.",
+                },
                 {
                     "url": "https://www.reedstonefood.com/agricola/compendium",
                     "language": "en",
@@ -1170,6 +1176,7 @@ CARDS = {
         ],
     },
     "A108": {
+        "implementation_status": "tested",
         "post": "played_area",
         "effects": [
             effect("after_worker_space",
@@ -1241,16 +1248,21 @@ CARDS = {
         "post": "left_neighbor_hand",
         "effects": [
             effect("on_play", [special("fence_pasture", spaces=1, wood_cost=0,
-                                       must_be_adjacent=True)]),
+                                       must_be_adjacent_if_existing=True)]),
         ],
-        "notes": "Immediately fence a 1-space pasture for free; it must touch an existing pasture; pass left.",
+        "notes": "Immediately fence a 1-space pasture without paying wood. If you already have a pasture, the new one must touch an existing pasture. Pass the card left.",
         "implementation_status": "implemented",
         "tests": [
-            case("B002-normal", {"pastures": 1, "wood": 0}, {"play": "B002"},
+            case("B002-normal", {"pastures": 1, "wood": 0},
+                 {"play": "B002", "space": "meeting_place"},
                  {"pastures_delta": 1, "wood_delta": 0,
-                  "post_play": "left_neighbor_hand"}),
-            case("B002-no-pasture", {"pastures": 0, "wood": 0}, {"play": "B002"},
-                 {"pastures_delta": 1, "wood_delta": 0}),
+                  "adjacent_to_existing": True, "post_play": "left_neighbor_hand"},
+                 scope="integration"),
+            case("B002-no-pasture", {"pastures": 0, "wood": 0},
+                 {"play": "B002", "space": "meeting_place"},
+                 {"pastures_delta": 1, "wood_delta": 0,
+                  "post_play": "left_neighbor_hand"},
+                 scope="integration"),
         ],
     },
     "B105": {
@@ -3437,17 +3449,17 @@ CARDS = {
     "B008": {
         "post": "left_neighbor_hand",
         "effects": [
-            effect("on_play",
-                   [exchange(give=[{"good": "grain", "amount": 1}],
-                             receive=[{"good": "vegetable", "amount": 1}])]),
+            effect("on_play", [gain("vegetable", 1)]),
         ],
-        "notes": "Exchange 1 grain for 1 vegetable; pass left.",
+        "notes": "Pay the printed 1 grain when playing B008, then gain 1 vegetable immediately and pass the card left without another payment. Lookout Games, Agricola Revised Edition rulebook, p. 11, illustrates B008.",
         "implementation_status": "implemented",
         "tests": [
-            case("B008-normal", {"grain": 1}, {"play": "B008"},
-                 {"grain_delta": -1, "vegetable_delta": 1}),
-            case("B008-not-triggered", {"grain": 0}, {"play": "B008"},
-                 {"grain_delta": 0, "vegetable_delta": 0}),
+            case("B008-normal", {"grain": 1}, {"play": "B008", "space": "meeting_place"},
+                 {"grain_delta": -1, "vegetable_delta": 1, "pass_to_left": True},
+                 scope="integration"),
+            case("B008-not-triggered", {"grain": 0}, {"play": "B008", "space": "meeting_place"},
+                 {"grain_delta": 0, "vegetable_delta": 0, "legal": False,
+                  "card_remains_in_hand": True}, scope="legal_play"),
         ],
     },
     "C010": {
@@ -4325,6 +4337,7 @@ CARDS = {
     },
     "A051": {
         "post": "played_area",
+        "implementation_status": "tested",
         "effects": [
             effect("after_worker_space", [gain("food", 2)],
                    cond=[cond("worker_space_used", space="fishing")],
@@ -5498,6 +5511,7 @@ CARDS = {
                    freq="once_per_game", dur="permanent", order=1),
         ],
         "notes": "Gain 1 wild boar on play (base ledger goods column: 猪); at the end of round 12 breed for free if there is room.",
+        "implementation_status": "tested",
         "tests": [
             case("A165-normal", {"boar": 0, "food": 0, "empty_pasture": True},
                  {"play": "A165"}, {"boar_delta": 1, "food_delta": 0}),
