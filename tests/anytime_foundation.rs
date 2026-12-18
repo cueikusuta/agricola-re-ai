@@ -149,7 +149,7 @@ fn b080_all_three_exchange_rates_work_and_are_repeatable() {
         effect_index: 0,
         payload: AnytimePayload::RateMix(vec![(0, 1)]),
     };
-    game.apply_free(0, action_2_to_1)
+    game.apply_free(0, action_2_to_1.clone())
         .expect("2 clay -> 1 stone must succeed");
     assert_eq!(game.public.players[0].supply.clay, 0);
     assert_eq!(game.public.players[0].supply.stone, 6);
@@ -433,7 +433,7 @@ fn anytime_frequency_once_per_round_once_per_game_points_and_reserve() {
         .extend(["TEST_ROUND".to_owned(), "TEST_GAME".to_owned()]);
     game.public.players[0].supply.grain = 3;
     game.public.players[0].supply.wood = 3;
-    let initial_food = game.public.players[0].supply.food;
+    let _initial_food = game.public.players[0].supply.food;
 
     // Note: AnytimeExchange effects are not handled by legal_anytime_actions (V10 API).
     // This test validates CardSet/CardRegistry only; end-to-end execution would

@@ -25,67 +25,6 @@ pub(crate) fn cook_value(p: &Player, animal: Animal) -> Option<u32> {
     }
 }
 
-pub(super) fn count_animals_on_farm(p: &Player, animal: Animal) -> u32 {
-    let in_pastures: u32 = p
-        .pastures
-        .iter()
-        .filter(|past| past.animal == Some(animal))
-        .map(|past| past.quantity)
-        .sum();
-    let in_stables: u32 = p
-        .farm
-        .iter()
-        .filter(|cell| cell.stable_animal == Some(animal))
-        .map(|cell| 1 + cell.stable_extra)
-        .sum();
-    let in_pet = u32::from(p.pet == Some(animal));
-    let on_cards: u32 = p
-        .card_animal_holdings
-        .iter()
-        .map(|h| h.animals.iter().filter(|&&a| a == animal).count() as u32)
-        .sum();
-    in_pastures + in_stables + in_pet + on_cards
-}
-
-pub(super) fn take_one_animal_from_farm(p: &mut Player, animal: Animal) -> Result<()> {
-    if let Some(pasture) = p
-        .pastures
-        .iter_mut()
-        .find(|past| past.animal == Some(animal) && past.quantity > 0)
-    {
-        pasture.quantity -= 1;
-        if pasture.quantity == 0 {
-            pasture.animal = None;
-        }
-        return Ok(());
-    }
-    if let Some(cell) = p
-        .farm
-        .iter_mut()
-        .find(|cell| cell.stable_animal == Some(animal))
-    {
-        if cell.stable_extra > 0 {
-            cell.stable_extra -= 1;
-        } else {
-            cell.stable_animal = None;
-        }
-        return Ok(());
-    }
-    if p.pet == Some(animal) {
-        p.pet = None;
-        return Ok(());
-    }
-    if let Some(card_id) = p
-        .card_animal_holdings
-        .iter()
-        .find(|h| h.animals.contains(&animal))
-        .map(|h| h.card_id.clone())
-    {
-        return crate::card_animal_hold::remove_one(p, &card_id, animal);
-    }
-    Err("insufficient animal on farm".into())
-}
-
 pub(super) fn take_animals(
     p: &mut Player,
     animal: Animal,
