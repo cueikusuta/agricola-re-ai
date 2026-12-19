@@ -132,7 +132,7 @@ fn a141_grain_seeds_free_grants_nothing() {
     let mut rotation = vec![
         Space::Fishing,
         Space::Farmland,
-        Space::Copse,
+        Space::ResourceMarket,
         Space::Grove,
         Space::Hollow,
         Space::DayLaborer,
