@@ -2635,9 +2635,7 @@ mod verified_band_e_tests {
             Some(&3)
         );
         assert_eq!(
-            standings.scores[1]
-                .categories
-                .get("cross_player_card_bonus"),
+            standings.scores[1].categories.get("card_bonus"),
             Some(&3)
         );
         assert_eq!(
@@ -2660,11 +2658,14 @@ mod verified_band_e_tests {
         p1.played_cards.push("E135".into());
 
         let standings = crate::score::standings_with_cards(&[p1, p2, p3], &set);
-        for score in standings.scores {
-            assert_eq!(
-                score.categories.get("cross_player_card_bonus"),
-                Some(&3)
-            );
+        assert_eq!(
+            standings.scores[0]
+                .categories
+                .get("cross_player_card_bonus"),
+            Some(&3)
+        );
+        for score in standings.scores.iter().skip(1) {
+            assert_eq!(score.categories.get("card_bonus"), Some(&3));
         }
     }
 
@@ -2724,12 +2725,7 @@ mod verified_band_e_tests {
                 .get("cross_player_card_bonus"),
             None
         );
-        assert_eq!(
-            standings.scores[2]
-                .categories
-                .get("cross_player_card_bonus"),
-            Some(&3)
-        );
+        assert_eq!(standings.scores[2].categories.get("card_bonus"), Some(&3));
     }
 
     #[test]
@@ -2757,12 +2753,7 @@ mod verified_band_e_tests {
                 .get("cross_player_card_bonus"),
             None
         );
-        assert_eq!(
-            standings.scores[1]
-                .categories
-                .get("cross_player_card_bonus"),
-            Some(&3)
-        );
+        assert_eq!(standings.scores[1].categories.get("card_bonus"), Some(&3));
     }
 
     #[test]
