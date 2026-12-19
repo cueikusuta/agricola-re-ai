@@ -2971,8 +2971,9 @@ mod simple_occupation_tests {
         // 19 -> 21, minors 32 -> 34).
         // PR #671 (t_5d2f85c5): A040/B030/B038 (minors +3) + B100 (occupation +1):
         // 55 -> 59 total (occupations 21 -> 22, minors 34 -> 37).
-        assert_eq!(total, 59);
-        assert_eq!(occ, 22);
+        // #2161: remove 3+ C141 from this 2p preset.
+        assert_eq!(total, 58);
+        assert_eq!(occ, 21);
         assert_eq!(minor, 37);
         assert!(verified_basic_card_set(3).is_err());
     }

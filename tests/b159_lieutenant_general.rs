@@ -604,7 +604,7 @@ fn only_the_four_player_experimental_pool_contains_b159() {
             .unwrap()
             .definitions
             .len(),
-        59
+        58
     );
 }
 

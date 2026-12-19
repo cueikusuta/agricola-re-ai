@@ -69,7 +69,7 @@ fn board(players: usize, starters: &[&str]) -> Game {
 #[test]
 fn cube_cutter_is_experimental_at_every_supported_player_count() {
     let standard = verified_basic_card_set(2).unwrap();
-    assert_eq!(standard.definitions.len(), 59);
+    assert_eq!(standard.definitions.len(), 58);
     assert!(standard.definition(C098).is_none());
     for players in 2..=4 {
         let experimental = card_set_for_game(players, true);
