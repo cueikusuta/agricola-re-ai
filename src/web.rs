@@ -167,6 +167,7 @@ enum PendingHarvest {
     HeathKeeper {
         game: Box<Game>,
         action: Action,
+        order: Option<PendingResolution>,
         offer_id: Option<u64>,
     },
     MushroomSequence(MushroomSequence),
@@ -196,6 +197,7 @@ enum HarvestWork {
     Ordinary(Action),
     HeathKeeper {
         action: Action,
+        order: Option<PendingResolution>,
         answer: Box<PendingResolution>,
     },
     Mushroom(MushroomWork),
@@ -486,23 +488,23 @@ impl HarvestWork {
     fn preview(&self, game: &Game, feeding: Option<&[FeedingPlan]>) -> Result<PublicState, String> {
         match self {
             Self::Ordinary(action) => game.preview_harvest(action, feeding),
-            Self::HeathKeeper { action, answer } => {
+            Self::HeathKeeper {
+                action,
+                order,
+                answer,
+            } => {
                 let mut projected = game.search_clone();
                 projected.apply_with_decisions(action.clone())?;
+                if let Some(order) = order {
+                    projected.resolve_pending_and_resume(order.clone())?;
+                }
                 if !matches!(
                     projected.preview_resume_heath_keeper((**answer).clone())?,
                     Transition::Completed
                 ) {
                     return Err("収穫前に羊の選択を確定してください。".into());
                 }
-                projected.dispatch_owner_work_phase_end()?;
-                if let Some(plans) = feeding {
-                    projected.harvest_fields_with_plan(plans)?;
-                    projected.feed_after_fields(plans)?;
-                } else {
-                    projected.harvest_fields()?;
-                }
-                Ok(projected.public)
+                projected.project_harvest_after_final_work(feeding)
             }
             Self::Mushroom(work) => work.preview(game, feeding),
             Self::PaidPlow {
@@ -551,14 +553,7 @@ impl HarvestWork {
                 if !matches!(step, Transition::Completed) {
                     return Err("先にカードの選択を確定してください。".into());
                 }
-                projected.dispatch_owner_work_phase_end()?;
-                if let Some(plans) = feeding {
-                    projected.harvest_fields_with_plan(plans)?;
-                    projected.feed_after_fields(plans)?;
-                } else {
-                    projected.harvest_fields()?;
-                }
-                Ok(projected.public)
+                projected.project_harvest_after_final_work(feeding)
             }
             Self::Construction { action, choice, .. } => {
                 game.preview_harvest_with_construction(action, feeding, choice)
@@ -1067,7 +1062,26 @@ impl Session {
         }).collect()
     }
 
+    fn heath_keeper_order(game: &Game) -> Option<&[(String, usize, String)]> {
+        let pending = game.pending()?;
+        let PendingKind::ChooseTriggerOrder { triggers, .. } = &pending.kind else {
+            return None;
+        };
+        let crate::pending::Continuation::PostWork { completion, .. } = &pending.continuation
+        else {
+            return None;
+        };
+        (pending.player == 0
+            && completion.action.space == Space::PigMarket
+            && game.heath_keeper_owner() == Some(0))
+        .then_some(triggers)
+    }
+
     fn heath_keeper_view(game: &Game, id: u64) -> Value {
+        if let Some(triggers) = Self::heath_keeper_order(game) {
+            return json!({"type":"c164_trigger_order","decision_id":id,
+                "cards":triggers.iter().map(|(id, _, _)| id).collect::<Vec<_>>()});
+        }
         let owner = &game.public.players[0];
         json!({"type":"c164_receipt","decision_id":id,
             "pastures":owner.pastures,"farm":owner.farm,"pet":owner.pet,
@@ -1082,12 +1096,14 @@ impl Session {
                 let mut game = Box::new(self.game.clone());
                 let step = game.apply_with_decisions(action.clone())?;
                 if !matches!(step, Transition::Paused(p) if p.player == 0 && p.is_heath_keeper_offer())
+                    && Self::heath_keeper_order(&game).is_none()
                 {
                     return Err("先に豚市場の別効果を確定してください。".into());
                 }
                 self.pending = Some(PendingHarvest::HeathKeeper {
                     game,
                     action,
+                    order: None,
                     offer_id: None,
                 });
                 self.bind_stage_id();
@@ -1389,6 +1405,8 @@ impl Session {
                 PendingKind::RoundSpace { .. } if !d091_stable_offers(&self.game).is_empty() => {
                     json!({"type":"d091_stable","decision_id":pending.id,"stables":d091_stable_offers(&self.game)})
                 },
+                PendingKind::ChooseTriggerOrder { .. } if Self::heath_keeper_order(&self.game).is_some() =>
+                    Self::heath_keeper_view(&self.game, pending.id),
                 PendingKind::ChooseTriggerOrder { .. } if stock_protector_order(&self.game, pending).is_some() => {
                     let (triggers, id) = stock_protector_order(&self.game, pending).unwrap();
                     json!({"type":"b094_trigger_order","decision_id":id,"cards":triggers.iter().map(|(source, _, _)| source).collect::<Vec<_>>()})
@@ -2566,6 +2584,49 @@ impl Session {
     /// Resolve a supported card decision belonging to the human player.
     /// The engine remains the authority for legal choices and continuation.
     pub fn resolve_decision(&mut self, input: &Value) -> Result<(), String> {
+        if let Some(value) = input.get("c164_order") {
+            let mut next = self.clone();
+            let (game, id) = match next.pending.as_mut() {
+                Some(PendingHarvest::HeathKeeper {
+                    game,
+                    offer_id: Some(id),
+                    ..
+                }) => (game.as_mut(), *id),
+                None => {
+                    let id = next
+                        .game
+                        .pending()
+                        .ok_or("豚市場の効果順を選べる状態ではありません。")?
+                        .id;
+                    (&mut next.game, id)
+                }
+                _ => return Err("豚市場の効果順を選べる状態ではありません。".into()),
+            };
+            if input.as_object().is_none_or(|fields| fields.len() != 2)
+                || input["decision_id"].as_u64() != Some(id)
+                || Self::heath_keeper_order(game).is_none()
+            {
+                return Err("現在の豚市場の効果順ではありません。".into());
+            }
+            let chosen_order = serde_json::from_value(value.clone()).map_err(|e| e.to_string())?;
+            let resolution = PendingResolution::ChooseTriggerOrder { chosen_order };
+            let step = game.resolve_pending_and_resume(resolution.clone())?;
+            if !matches!(step, Transition::Paused(p) if p.player == 0 && p.is_heath_keeper_offer())
+            {
+                return Err("先に豚市場の別効果を確定してください。".into());
+            }
+            if let Some(PendingHarvest::HeathKeeper {
+                order, offer_id, ..
+            }) = next.pending.as_mut()
+            {
+                *order = Some(resolution);
+                *offer_id = None;
+                next.bind_stage_id();
+            }
+            *self = next;
+            return Ok(());
+        }
+
         if let Some(option) = input
             .get("c164_receipt")
             .or_else(|| input.get("c164_arrangement"))
@@ -2574,16 +2635,17 @@ impl Session {
                 Some(PendingHarvest::HeathKeeper {
                     game,
                     action,
+                    order,
                     offer_id: Some(id),
-                }) => Some((game.as_ref(), action, *id)),
+                }) => Some((game.as_ref(), action, order, *id)),
                 _ => None,
             };
-            let game = staging.map_or(&self.game, |(game, _, _)| game);
+            let game = staging.map_or(&self.game, |(game, _, _, _)| game);
             let pending = game
                 .pending()
                 .filter(|p| p.player == 0 && p.is_heath_keeper_offer())
                 .ok_or("現在の羊の受取選択ではありません。")?;
-            let id = staging.map_or(pending.id, |(_, _, id)| id);
+            let id = staging.map_or(pending.id, |(_, _, _, id)| id);
             if input.as_object().is_none_or(|fields| fields.len() != 2)
                 || input["decision_id"].as_u64() != Some(id)
             {
@@ -2603,9 +2665,10 @@ impl Session {
             };
             let answer = PendingResolution::Custom { payload: answer };
             let mut next = self.clone();
-            if let Some((_, action, _)) = staging {
+            if let Some((_, action, order, _)) = staging {
                 next.queue_harvest(HarvestWork::HeathKeeper {
                     action: action.clone(),
+                    order: order.clone(),
                     answer: Box::new(answer),
                 })?;
                 next.bind_stage_id();

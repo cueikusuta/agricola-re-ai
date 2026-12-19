@@ -536,3 +536,202 @@ fn c164_web_last_worker_can_move_the_boar_then_feed_and_save() {
         Some(Animal::Boar)
     );
 }
+
+#[test]
+fn c164_after_real_a066_d055_choice() {
+    use agricola_re_ai::pending::{PendingKind, PendingResolution, Transition};
+    use serde_json::json;
+    let mut game = game_with(&["C164", "A066", "D055"], 4);
+    take(&mut game, Space::Forest, Detail::None);
+    while game.public.active_player != 0 {
+        let space = filler(&game);
+        take(&mut game, space, Detail::None);
+    }
+    take(
+        &mut game,
+        Space::Lessons,
+        Detail::PlayOccupation {
+            card_id: "C164".into(),
+        },
+    );
+    let (mut first, mut second, mut shifted) = (false, false, false);
+    let mut ordinary = None;
+    while game.public.round != 9 || !game.will_harvest_after_work() {
+        assert!(game.public.round <= 9);
+        let round = game.public.round;
+        let seat = game.public.active_player;
+        let legal = game.legal_spaces();
+        let p = &game.public.players[0];
+        if first
+            && second
+            && ordinary.is_none()
+            && seat == 0
+            && !game.will_harvest_after_work()
+            && legal.contains(&Space::PigMarket)
+        {
+            ordinary = Some(game.clone());
+        }
+        if seat == 0 && !first && p.supply.clay == 0 && legal.contains(&Space::ClayPit) {
+            take(&mut game, Space::ClayPit, Detail::None);
+        } else if seat == 0
+            && !first
+            && p.supply.clay >= 1
+            && p.supply.wood >= 1
+            && legal.contains(&Space::MeetingPlace)
+        {
+            take(
+                &mut game,
+                Space::MeetingPlace,
+                Detail::PlayMinor {
+                    card_id: "D055".into(),
+                },
+            );
+            first = true;
+        } else if seat == 0
+            && first
+            && !second
+            && p.supply.wood >= 1
+            && legal.contains(&Space::MeetingPlace)
+        {
+            take(
+                &mut game,
+                Space::MeetingPlace,
+                Detail::PlayMinor {
+                    card_id: "A066".into(),
+                },
+            );
+            second = true;
+        } else if seat == 1 && round == 8 && !shifted && legal.contains(&Space::MeetingPlace) {
+            take(&mut game, Space::MeetingPlace, Detail::None);
+            shifted = true;
+        } else {
+            let space = filler(&game);
+            take(&mut game, space, Detail::None);
+        }
+    }
+    assert!(first && second && shifted);
+    assert_eq!(game.public.active_player, 0);
+    let bases = [(ordinary.expect("nonharvest market"), false), (game, true)];
+    if let Ok(path) = std::env::var("C164_ORDER_BROWSER_FIXTURE") {
+        let scenes = bases
+            .iter()
+            .map(|(base, harvest)| {
+                let web = web_from_game(base);
+                json!({
+                    "save_text":web.export_save().unwrap().to_string(),
+                    "pigs":base.public.animal_accumulations[&Space::PigMarket],
+                    "grain":base.public.players[0].supply.grain,
+                    "food":base.public.players[0].supply.food,
+                    "harvest":harvest,
+                })
+            })
+            .collect::<Vec<_>>();
+        std::fs::write(path, json!(scenes).to_string()).unwrap();
+    }
+    for (base, harvest) in bases {
+        let count = base.public.animal_accumulations[&Space::PigMarket];
+        assert!(count > 0);
+        let mut pigs = AnimalPlan::discard_all(Animal::Boar, count - 1);
+        pigs.pet = true;
+        let action = Action {
+            space: Space::PigMarket,
+            detail: Detail::Animals(pigs),
+        };
+        let grain = base.public.players[0].supply.grain;
+        let food = base.public.players[0].supply.food;
+        for order in [vec![0, 1], vec![1, 0]] {
+            let mut play = base.clone();
+            let Transition::Paused(first) = play.apply_with_decisions(action.clone()).unwrap()
+            else {
+                panic!("ordered card choice was not offered");
+            };
+            let PendingKind::ChooseTriggerOrder { triggers, .. } = &first.kind else {
+                panic!("{:?}", first.kind);
+            };
+            let ids = triggers.iter().map(|t| t.0.as_str()).collect::<Vec<_>>();
+            assert_eq!(ids, vec!["D055", "A066"]);
+            let Transition::Paused(receipt) = play
+                .resolve_pending_and_resume(PendingResolution::ChooseTriggerOrder {
+                    chosen_order: order.clone(),
+                })
+                .unwrap()
+            else {
+                panic!("C164 not offered after the chosen order");
+            };
+            assert_eq!(receipt.player, 0);
+            assert!(
+                matches!(receipt.kind,PendingKind::Custom{source_card,..} if source_card=="C164")
+            );
+            assert_eq!(play.public.players[0].supply.grain, grain + 1);
+            assert_eq!(play.public.players[0].supply.food, food + 1);
+            let mid = play.save_json().unwrap();
+            assert_eq!(Game::load_json(&mid).unwrap().save_json().unwrap(), mid);
+            play.resolve_pending_and_resume(PendingResolution::Custom {
+                payload: json!({"placement":AnimalPlan::discard_all(Animal::Sheep,1)}),
+            })
+            .unwrap();
+            assert_eq!(play.public.players[0].sheep_gained_excluding_breeding, 1);
+            let done = play.save_json().unwrap();
+            assert_eq!(Game::load_json(&done).unwrap().save_json().unwrap(), done);
+
+            let mut web = web_from_game(&base);
+            web.play(&json!({"space":action.space,"detail":action.detail}))
+                .unwrap();
+            let first = web.view()["decision"].clone();
+            assert_eq!(first["type"], "c164_trigger_order");
+            assert_eq!(first["cards"], json!(["D055", "A066"]));
+            assert!(web
+                .resolve_decision(&json!({
+                    "decision_id":first["decision_id"],"c164_order":[0,0],
+                }))
+                .is_err());
+            assert_eq!(web.view()["decision"], first);
+            web.resolve_decision(&json!({
+                "decision_id":first["decision_id"],"c164_order":order,
+            }))
+            .unwrap();
+            let receipt = web.view()["decision"].clone();
+            assert_eq!(receipt["type"], "c164_receipt");
+            assert_ne!(receipt["decision_id"], first["decision_id"]);
+            let option = receipt["options"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .position(|label| label == "新しい羊を放す")
+                .unwrap();
+            assert!(web
+                .resolve_decision(&json!({
+                    "decision_id":first["decision_id"],"c164_receipt":option,
+                }))
+                .is_err());
+            web.resolve_decision(&json!({
+                "decision_id":receipt["decision_id"],"c164_receipt":option,
+            }))
+            .unwrap();
+            if harvest {
+                let fed = web.view();
+                assert_eq!(fed["harvest"]["phase"], "feeding");
+                assert_eq!(
+                    fed["harvest"]["preview"]["players"][0]["supply"]["grain"],
+                    grain + 1
+                );
+                assert_eq!(
+                    fed["harvest"]["preview"]["players"][0]["supply"]["food"],
+                    food + 1
+                );
+                web.harvest(&json!({"feeding":agricola_re_ai::harvest::FeedingPlan::default()}))
+                    .unwrap();
+                web.harvest(&json!({"breeding":{"births":[]}})).unwrap();
+            }
+            let restored = saved_web_game(&web);
+            assert_eq!(
+                restored.public.players[0].sheep_gained_excluding_breeding,
+                1
+            );
+            assert_eq!(restored.public.players[0].pet, Some(Animal::Boar));
+            if harvest {
+                assert_eq!(restored.public.round, 10);
+            }
+        }
+    }
+}

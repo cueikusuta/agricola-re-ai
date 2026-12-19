@@ -585,6 +585,9 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             TriggerPhase::After,
             "end_scoring_gain_vegetables_by_card_sets",
         ),
+        CardEffect::ReturningHomeGainIf { .. } => {
+            EffectMeta::new(TriggerPhase::After, "returning_home_gain_if")
+        }
         CardEffect::ExchangeCardCounterForBoarOnCard { .. } => EffectMeta::new(
             TriggerPhase::After,
             "exchange_card_counter_for_boar_on_card",

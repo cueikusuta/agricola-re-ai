@@ -988,7 +988,7 @@ if(decision){
   const cancel=document.createElement("button");cancel.type="button";cancel.textContent="この手を取り消す";
   cancel.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cancel:true});
   $("actions").append(cancel);
- }else if(decision.type==="b094_trigger_order"||decision.type==="b166_trigger_order"||decision.type==="a108_trigger_order"||decision.type==="b166_c142_choice"){
+ }else if(decision.type==="c164_trigger_order"||decision.type==="b094_trigger_order"||decision.type==="b166_trigger_order"||decision.type==="a108_trigger_order"||decision.type==="b166_c142_choice"){
   const order=decision.type.endsWith("_trigger_order");
   $("notice").textContent=order?"先に解決するカードを選んでください。":"てき屋：小麦と野菜を受け取ると、他の全員も小麦1を得ます。";
   if(order){
@@ -1004,7 +1004,8 @@ if(decision){
      const b=document.createElement("button");b.type="button";b.textContent=labels[i]+"から";
      b.onclick=()=>{
       chosen.push(i);
-      if(remaining.length===2) request("/api/decision",{decision_id:decision.decision_id,order:[...chosen,remaining.find(j=>j!==i)]});
+      if(remaining.length===2) request("/api/decision",{decision_id:decision.decision_id,
+       [decision.type==="c164_trigger_order"?"c164_order":"order"]:[...chosen,remaining.find(j=>j!==i)]});
       else selectNext();
      };
      list.append(b);
@@ -1014,7 +1015,7 @@ if(decision){
   }
   const choices=order?[]:
    [{text:"受け取る",body:{confirmed:true}},{text:"辞退する",body:{confirmed:false}}];
-  if(decision.type!=="b094_trigger_order") choices.push({text:"この手を取り消す",body:{cancel:true}});
+  if(!["b094_trigger_order","c164_trigger_order"].includes(decision.type)) choices.push({text:"この手を取り消す",body:{cancel:true}});
   for(const choice of choices){
    const b=document.createElement("button");b.type="button";b.textContent=choice.text;
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,...choice.body});

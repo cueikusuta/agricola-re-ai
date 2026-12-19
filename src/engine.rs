@@ -2063,7 +2063,7 @@ impl Game {
                 payload: serde_json::json!({"type":"c164_receipt"}),
             },
             String::new(),
-            serde_json::json!({"placement":placement}),
+            serde_json::json!({"placement":placement,"phase":"After","card_index":0,"effect_index":0}),
         )))
     }
 
@@ -2714,6 +2714,24 @@ impl Game {
         }
     }
 
+    /// The common boundary for committed work and feeding/breeding projections.
+    /// WorkPhaseEnd stays before returning home; the existing round-end
+    /// dispatcher remains after the harvest.
+    pub(crate) fn prepare_pre_harvest(&mut self) -> Result<()> {
+        use crate::returning_home::ReturningHomeStage;
+        if self.card_set.enabled()
+            && !self
+                .public
+                .returning_home
+                .is_stage_completed(ReturningHomeStage::ReturningHomeStart)
+        {
+            self.dispatch_work_phase_end()?;
+        }
+        self.run_pre_harvest_returning_home_stages()?;
+        let _ = crate::worker_relocation::return_card_hosted_workers(&mut self.public);
+        Ok(())
+    }
+
     /// Execute the ordered pre-harvest returning-home stages (`ReturningHomeStart` ->
     /// `WorkerReturning` + real worker-return boundary -> `DuringReturningHome` ->
     /// `AfterReturningHome`). Idempotent per round via `completed_stages`.
@@ -2722,8 +2740,8 @@ impl Game {
     /// current call sites (commit path, previews, harvest resume) cannot yet
     /// route a `Continuation::ReturningHome` pause back into the remaining
     /// pipeline, so failing loudly is safer than marking stages complete or
-    /// skipping the harvest. Unreachable today (no card wires effects yet);
-    /// when card wiring lands, resume chaining must be implemented here.
+    /// skipping the harvest. Only mandatory gains are collected here today;
+    /// optional cards need resume chaining before they can be collected.
     pub fn run_pre_harvest_returning_home_stages(&mut self) -> Result<()> {
         use crate::returning_home::{execute_returning_home_queue, ReturningHomeStage};
         let stages = [
@@ -2736,7 +2754,8 @@ impl Game {
             if self.public.returning_home.is_stage_completed(stage) {
                 continue;
             }
-            let transition = execute_returning_home_queue(self, stage, Vec::new())?;
+            let effects = crate::returning_home::scheduled_gains(self, stage);
+            let transition = execute_returning_home_queue(self, stage, effects)?;
             if let Transition::Paused(_) = transition {
                 return Err(format!(
                     "returning-home stage {stage:?} paused for a decision; paused returning-home decisions are not yet wired into this path"
@@ -3566,8 +3585,7 @@ impl Game {
                 value
             } else {
                 let mut preview = next.clone();
-                preview.dispatch_owner_work_phase_end()?;
-                preview.run_pre_harvest_returning_home_stages()?;
+                preview.prepare_pre_harvest()?;
                 preview.harvest_fields()?;
                 (0..preview.public.players.len())
                     .map(|id| policy.plan_feeding(&preview.observation(id).expect("valid player")))
@@ -3585,8 +3603,7 @@ impl Game {
         };
         let breeding_plans = if will_harvest {
             let mut preview = next.clone();
-            preview.dispatch_owner_work_phase_end()?;
-            preview.run_pre_harvest_returning_home_stages()?;
+            preview.prepare_pre_harvest()?;
             let feeding = harvest_plans.as_deref().expect("feeding plans");
             preview.apply_before_harvest_plans(feeding)?;
             preview.harvest_fields_with_plan(feeding)?;
@@ -4060,8 +4077,7 @@ impl Game {
                 value
             } else {
                 let mut preview = next.clone();
-                preview.dispatch_owner_work_phase_end()?;
-                preview.run_pre_harvest_returning_home_stages()?;
+                preview.prepare_pre_harvest()?;
                 preview.harvest_fields()?;
                 (0..preview.public.players.len())
                     .map(|id| policy.plan_feeding(&preview.observation(id).expect("valid player")))
@@ -4080,8 +4096,7 @@ impl Game {
         let breeding_plans = if will_harvest {
             let mut preview = next.clone();
             let feeding = harvest_plans.as_deref().expect("feeding plans");
-            preview.dispatch_owner_work_phase_end()?;
-            preview.run_pre_harvest_returning_home_stages()?;
+            preview.prepare_pre_harvest()?;
             preview.apply_before_harvest_plans(feeding)?;
             preview.harvest_fields_with_plan(feeding)?;
             preview.feed_after_fields(feeding)?;
@@ -4347,16 +4362,25 @@ impl Game {
         // A025 Bassinet: same shared logic as in apply_with_plans_impl.
         next.consume_bassinet_share(id, action.space);
         next.commit_worker_placement(id, action.space);
-        next.dispatch_owner_work_phase_end()?;
-        next.run_pre_harvest_returning_home_stages()?;
+        next.record_work_phase_commit(id, action.space, &self.public.players[id]);
+        next.project_harvest_after_final_work(feeding)
+    }
+
+    /// Project fields and optional feeding after the final work action on a
+    /// disposable game. Staged final-worker decisions use the same boundary.
+    pub(crate) fn project_harvest_after_final_work(
+        mut self,
+        feeding: Option<&[FeedingPlan]>,
+    ) -> Result<PublicState> {
+        self.prepare_pre_harvest()?;
         if let Some(plans) = feeding {
-            next.apply_before_harvest_plans(plans)?;
-            next.harvest_fields_with_plan(plans)?;
-            next.feed_after_fields(plans)?;
+            self.apply_before_harvest_plans(plans)?;
+            self.harvest_fields_with_plan(plans)?;
+            self.feed_after_fields(plans)?;
         } else {
-            next.harvest_fields()?;
+            self.harvest_fields()?;
         }
-        Ok(next.public)
+        Ok(self.public)
     }
 
     /// Read-only legality probe for free actions. Reuse the *same* transactional
@@ -5511,16 +5535,7 @@ impl Game {
             self.card_uses_turn.clear();
             return Ok(());
         }
-        // B117 情報屋 / B160 飲み屋の亭主: the work phase ends here — every
-        // player placed their quota — and the printed trigger resolves
-        // BEFORE the harvest starts. `public.used` still holds this round's
-        // occupied spaces for B160's all-spaces-occupied condition.
-        if self.card_set.enabled() {
-            self.dispatch_work_phase_end()?;
-        }
-        self.run_pre_harvest_returning_home_stages()?;
-        // Return card-hosted workers (Issue #593: D103 Canal Boatman)
-        let _ = crate::worker_relocation::return_card_hosted_workers(&mut self.public);
+        self.prepare_pre_harvest()?;
         if HARVEST_ROUNDS.contains(&self.public.round) {
             self.harvest(
                 feeding.ok_or("missing feeding decisions")?,

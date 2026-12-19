@@ -85,7 +85,15 @@ impl HarvestWork {
         match self {
             Self::Ordinary(_) => Ok(step),
             Self::Mushroom(work) => work.answer_cards(game, step, false),
-            Self::HeathKeeper { answer, .. } => {
+            Self::HeathKeeper { answer, order, .. } => {
+                let step = if let Some(order) = order {
+                    if super::Session::heath_keeper_order(game).is_none() {
+                        return Err("豚市場の効果順を再現できません。".into());
+                    }
+                    game.resolve_pending_and_resume(order.clone())?
+                } else {
+                    step
+                };
                 if !matches!(step, Transition::Paused(p) if p.player == 0 && p.is_heath_keeper_offer())
                 {
                     return Err("羊の受取選択を再現できません。".into());
