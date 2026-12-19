@@ -67,7 +67,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | `cost-differs-from-spec` | **重い** | 9 |
 | `cost-modelled-as-requirement` | 情報提供 | 2 |
 | `duplicate-id-across-builders` | **重い** | 4 |
-| `effect-hook-differs-from-spec` | 情報提供 | 177 |
+| `effect-hook-differs-from-spec` | 情報提供 | 178 |
 | `effect-hook-not-modelled-in-parser` | パーサ限界 | 1 |
 | `effect-hook-unresolved-in-code` | **重い** | 1 |
 | `effect-wired-outside-definition` | 情報提供 | 1 |
@@ -476,6 +476,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | D041 | 馬力船 | Horse-Drawn Boat | minor_improvement/minor_improvement/minor_improvement | wood2/wood2 | 0/0 | on_play, prerequisite, round_start/on_play | 未記録/2, 3, 4 | resolved | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | D042 | 教育手当 | Education Bonus | minor_improvement/minor_improvement/minor_improvement | food1/food1 | 0/0 | after_occupation, prerequisite/未記録 | 未記録/2, 3, 4 | resolved | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented` |
 | D043 | ウサギ小屋 | Hutch | minor_improvement/minor_improvement/minor_improvement | reed1 wood1/reed1 wood1 | 1/1 | on_play, round_start/on_play | 未記録/2, 3, 4 | resolved | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
+| D046 | ペレット圧縮機 | Pellet Press | minor_improvement/minor_improvement/minor_improvement | clay2/clay2 | 0/0 | other, prerequisite, round_start/passive, round_start | 未記録/2, 3, 4 | resolved | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | D047 | 教会墓地 | Churchyard | minor_improvement/minor_improvement/minor_improvement | reed1 stone1/reed1 stone1 | 1/1 | on_play, prerequisite, round_start/on_play | 未記録/2, 3, 4 | resolved | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | D049 | 本棚 | Bookshelf | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 1/1 | passive, prerequisite/before_play_occupation | 未記録/2, 3, 4 | resolved | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | D054 | マスの池 | Trout Pool | minor_improvement/minor_improvement/minor_improvement | clay2/clay2 | 1/1 | round_start/round_start | 未記録/2, 3, 4 | resolved | presets.rs; pool=verified_round_and_harvest_cards | `preliminary-says-unimplemented` |
@@ -551,7 +552,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | E011 | ふれあい動物園 | Petting Zoo | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 0/0 | other/passive | 未記録/未記録 | resolved | animal_holding.rs; pool=verified_animal_holding_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | E012 | 家畜の寝床 | Animal Bedding | minor_improvement/minor_improvement/minor_improvement | 0/0 | 1/1 | passive, prerequisite/passive | 未記録/未記録 | resolved | animal_holding.rs; pool=verified_animal_holding_cards | `preliminary-says-unimplemented` |
 | E016 | 茨の垣根 | Briar Hedge | minor_improvement/minor_improvement/minor_improvement | 0/0 | 0/0 | passive/passive | 未記録/未記録 | resolved | mod.rs; 未登録=new_mechanism_card_definitions | `preliminary-says-unimplemented`, `not-in-default-registry` |
-| E017 | 地ならし鋤 | Skimmer Plow | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 0/0 | other, passive, prerequisite/after_worker_space, before_sow | 未記録/2, 3, 4 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
+| E017 | 地ならし鋤 | Skimmer Plow | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 0/0 | passive, prerequisite/after_worker_space, before_sow | 未記録/2, 3, 4 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | E018 | 種子図鑑 | Seed Almanac | minor_improvement/minor_improvement/minor_improvement | reed1/reed1 | 0/0 | other, prerequisite/after_improvement | 未記録/2, 3, 4 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | E019 | 牛突き棒 | Ox Goad | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 1/1 | other, prerequisite/after_worker_space | 未記録/2, 3, 4 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | E021 | 羊皮の絨毯 | Sheep Rug | minor_improvement/minor_improvement/minor_improvement | 0/sheep1 | 1/1 | on_play, passive, prerequisite/passive | 未記録/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec`, `cost-differs-from-spec` |
