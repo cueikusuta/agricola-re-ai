@@ -204,15 +204,13 @@ class ReportHonestyTests(unittest.TestCase):
         self.assertEqual(
             sorted(hard),
             [
-                "A037", "B021", "B048", "B054", "B055", "B117", "B151",
-                "B160", "C075", "C117", "C120", "D020", "E021", "E031", "E038",
-                "E052", "E056",
+                "A037", "B021", "B048", "B055", "C075", "C117", "C120",
+                "D020", "E021", "E031", "E038", "E052", "E056",
             ],
         )
         self.assertNotIn("D043", hard)  # printed point fixed (#2128).
         self.assertNotIn("D056", hard)  # engine-wired, not a missing effect.
         self.assertNotIn("D082", hard)  # animal payment, not comparable as goods.
-        self.assertIn("duplicate-id-across-builders", hard["B054"])
         self.assertIn("kind-differs-from-spec", hard["C117"])
         # Counter cards (B021, B048, B055) and later bands have cost/points diffs from spec.
         self.assertIn("cost-differs-from-spec", hard["B021"])

@@ -165,13 +165,21 @@ fn automatic_resolutions_keep_their_own_verified_observations_and_events() {
     use agricola_re_ai::episode_data::{from_jsonl, to_jsonl};
     use agricola_re_ai::policy::{CardChoiceDetails, GreedyPolicy};
 
-    // A fixed fixture avoids tying this test to the size of the live deal pool.
-    let mut cards = verified_basic_card_set(2).unwrap();
-    for id in ["B060", "A015", "C078"] {
-        if cards.definition(id).is_none() {
-            cards.definitions.push(card_definition(id).unwrap());
-        }
-    }
+    // With seed 20 these 28 cards deal B060 to seat 0 (auto-decline)
+    // and A015 to seat 1 (auto-place a stable). Neither seat's hand should
+    // depend on additions or removals from the production preset.
+    let cards = CardSet {
+        definitions: [
+            "A110", "A116", "B098", "B114", "B126", "A085", "A119", "A098", "B102", "A121", "A118",
+            "A087", "A088", "B118", "A015", "C066", "B013", "A032", "D061", "C013", "A005", "A080",
+            "C078", "B057", "D081", "B060", "B064", "A049",
+        ]
+        .into_iter()
+        .map(|id| {
+            card_definition(id).unwrap_or_else(|| panic!("missing episode fixture card {id}"))
+        })
+        .collect(),
+    };
     let record = record_episode(
         config(20, 2),
         cards,
