@@ -441,6 +441,7 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::OnPlayGainIfRemainingRounds { .. }
                 | crate::cards::CardEffect::OnPlayFirstOccupationImprovementBonus
                 | crate::cards::CardEffect::OnPlayUnstartedStageBonus
+                | crate::cards::CardEffect::OnPlayPayAnimal { .. }
                 | crate::cards::CardEffect::OnPlayGainPerCompletedRoundDiv { .. }
                 | crate::cards::CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { .. }
                 | crate::cards::CardEffect::OnPlayGainPerOtherOccupationIfFirstOwn { .. }
@@ -822,6 +823,7 @@ impl CardRegistryBuilder {
                 } => EventKind::WorkerPlaced,
                 crate::cards::CardEffect::Passive { .. }
                 | crate::cards::CardEffect::Prerequisite { .. }
+                | crate::cards::CardEffect::PlayCost { .. }
                 | crate::cards::CardEffect::AdditionalPlayCostInRounds { .. } | crate::cards::CardEffect::PlayCostPerFamilyMember { .. }
                 | crate::cards::CardEffect::EndGameBonus { .. }
                 | crate::cards::CardEffect::HarvestFeedingGain { .. }
@@ -885,6 +887,9 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::AfterTurnMultipleStablesGainAnimal { .. }
                 | crate::cards::CardEffect::AfterStableOrdinalGain { .. } => {
                     EventKind::WorkerPlaced
+                }
+                crate::cards::CardEffect::OnPlayGainByMajorImprovementsThresholds { .. } => {
+                    EventKind::CardPlayed
                 }
                 crate::cards::CardEffect::OnPlayGainPerRemainingRound { .. } => {
                     EventKind::CardPlayed
@@ -1060,6 +1065,7 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::OnPlayGainAmountEqualRound { .. } => 1,
                         crate::cards::CardEffect::EndGameBonus { .. }
                         | crate::cards::CardEffect::Prerequisite { .. }
+                        | crate::cards::CardEffect::PlayCost { .. }
                         | crate::cards::CardEffect::AdditionalPlayCostInRounds { .. } | crate::cards::CardEffect::PlayCostPerFamilyMember { .. }
                         | crate::cards::CardEffect::OnPlayPlowUpTo { .. }
                         | crate::cards::CardEffect::Passive { .. }
@@ -1070,6 +1076,7 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
                         | crate::cards::CardEffect::OnPlayFirstOccupationImprovementBonus
                         | crate::cards::CardEffect::OnPlayUnstartedStageBonus
+                        | crate::cards::CardEffect::OnPlayPayAnimal { .. }
                         | crate::cards::CardEffect::OnPlayGainPerCompletedRoundDiv { .. }
                         | crate::cards::CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { .. }
                         | crate::cards::CardEffect::OnPlayGainPerOtherOccupationIfFirstOwn { .. }
@@ -1601,6 +1608,10 @@ impl CardRegistryBuilder {
                             ..
                         } => (*food_amount).saturating_add((*points).max(0) as u32),
                         crate::cards::CardEffect::AfterStableOrdinalGain { .. } => 1,
+                        crate::cards::CardEffect::OnPlayGainByMajorImprovementsThresholds {
+                            tiers,
+                            ..
+                        } => tiers.iter().map(|(_, a)| *a).max().unwrap_or(0),
                         crate::cards::CardEffect::HarvestFieldOptionalAddCrop { rule } => u32::from(rule.amount_per_field) * u32::from(rule.max_fields),
                         crate::cards::CardEffect::OtherPlayerReactionCard { .. } => 1,
                         crate::cards::CardEffect::SkipNextHarvest

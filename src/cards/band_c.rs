@@ -147,6 +147,44 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
+        // C040 ズタ袋 (Canvas Sack): 1 VP, prereq 0 occupations; the printed
+        // one_of cost (1 wheat OR 1 reed, "choose one when playing" — spec
+        // `cost_expr`, data/bga-card-specs/C040.json) rides OnPlayPayAlternativeCost
+        // (the A064/C044 shape) and the paired reward rides OnPlayChoiceGain under
+        // the same PlayMinorChoice option index: 0 = pay 1 grain -> +1 vegetable,
+        // 1 = pay 1 reed -> +4 wood. Plain PlayMinor is rejected by the engine's
+        // choice filter, so the payment is always explicit action data, and
+        // play legality rejects the card when neither option is affordable.
+        CardDefinition {
+            use_limit: None,
+            id: "C040".to_owned(),
+            kind: minor,
+            cost: vec![],
+            points: 1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MaximumOccupations(0),
+                },
+                CardEffect::OnPlayPayAlternativeCost {
+                    options: vec![vec![(Good::Grain, 1)], vec![(Good::Reed, 1)]],
+                },
+                CardEffect::OnPlayChoiceGain {
+                    options: vec![
+                        ChoiceGainOption {
+                            good: Good::Vegetable,
+                            amount: 1,
+                            per_animal: None,
+                        },
+                        ChoiceGainOption {
+                            good: Good::Wood,
+                            amount: 4,
+                            per_animal: None,
+                        },
+                    ],
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // C145 森林評論家 (Forest Reviewer), 3+: reed on the first use
         // of the second of the Grove/Forest accumulation spaces.
         card(
@@ -1540,6 +1578,64 @@ mod verified_band_c_tests {
         q.farm[2].tile = field(None, 0);
         harvest_field_rewards(&set, &mut q).unwrap();
         assert_eq!(q.supply.food, 0);
+    }
+
+    /// The definition must mirror the printed body recorded in
+    /// `data/bga-card-specs/C106.json` (no cost, on play gain 3 food, each
+    /// harvest field phase gain 1 food per vegetable taken from the fields,
+    /// 0 points). The spec JSON plus the ledger card text are the source of
+    /// truth for this comparison.
+    #[test]
+    fn c106_spec_json_matches_printed_body() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let path = root.join("data").join("bga-card-specs").join("C106.json");
+        let text = std::fs::read_to_string(&path).expect("read data/bga-card-specs/C106.json");
+        let spec: serde_json::Value = serde_json::from_str(&text).expect("C106 spec is valid JSON");
+        assert_eq!(spec["card_id"], "C106");
+        assert_eq!(spec["play"]["cost"].as_array().map(Vec::len), Some(0));
+        assert_eq!(
+            spec["play"]["prerequisites"].as_array().map(Vec::len),
+            Some(0)
+        );
+        assert_eq!(spec["play"]["printed_points"], 0);
+        assert_eq!(spec["post_play"]["destination"], "played_area");
+        let effects = spec["effects"].as_array().expect("spec carries effects");
+        assert_eq!(effects.len(), 2, "on-play gain plus harvest field gain");
+        assert_eq!(effects[0]["trigger"], "on_play");
+        assert_eq!(effects[0]["steps"][0]["operation"], "gain_resource");
+        assert_eq!(effects[0]["steps"][0]["params"]["good"], "food");
+        assert_eq!(effects[0]["steps"][0]["params"]["amount"], 3);
+        assert_eq!(effects[1]["trigger"], "harvest_field_phase");
+        assert_eq!(effects[1]["conditions"][0]["predicate"], "harvested_from");
+        assert_eq!(effects[1]["conditions"][0]["params"]["source"], "field");
+        assert_eq!(effects[1]["steps"][0]["operation"], "gain_resource");
+        assert_eq!(effects[1]["steps"][0]["params"]["good"], "food");
+        assert_eq!(effects[1]["steps"][0]["params"]["amount"], 1);
+
+        let set = set();
+        let card = set.definition("C106").expect("C106 is in the band C pool");
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        assert_eq!(
+            card.post_play,
+            crate::cards::PostPlayDestination::PlayedArea
+        );
+        assert_eq!(
+            card.effects,
+            vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Food,
+                    amount: 3,
+                },
+                CardEffect::HarvestFieldGain {
+                    rule: HarvestFieldRule::VegetablesHarvested,
+                    good: Good::Food,
+                    amount: 1,
+                },
+            ],
+            "definition mirrors the printed body in C106.json"
+        );
     }
 
     #[test]
@@ -3745,6 +3841,142 @@ mod verified_band_c_tests {
     }
 
     #[test]
+    fn c040_canvas_sack_requires_zero_played_occupations() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game};
+
+        let mut set = verified_basic_card_set(2).unwrap();
+        set.definitions.extend(
+            verified_band_c_cards()
+                .into_iter()
+                .filter(|c| c.id == "C040" || c.id == "C109"),
+        );
+        let mut minors: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::MinorImprovement && c.id != "C040")
+            .map(|c| c.id.clone())
+            .collect();
+        let mut occs: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation && c.id != "C109")
+            .map(|c| c.id.clone())
+            .collect();
+        minors.sort();
+        occs.sort();
+        let mut p0_hand = vec!["C040".to_owned(), "C109".to_owned()];
+        p0_hand.extend(minors.iter().take(6).cloned());
+        p0_hand.extend(occs.iter().take(6).cloned());
+        let mut p1_hand = minors.iter().skip(6).take(7).cloned().collect::<Vec<_>>();
+        p1_hand.extend(occs.iter().skip(6).take(7).cloned());
+
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 0,
+                additional_action_space_enabled: false,
+            },
+            set,
+            vec![p0_hand, p1_hand],
+            0,
+        )
+        .unwrap();
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "C109".into(),
+            },
+        })
+        .expect("playing C109 succeeds");
+        game.apply(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .expect("player 1 turn succeeds");
+        let err = game
+            .apply(Action {
+                space: Space::MeetingPlace,
+                detail: Detail::PlayMinorChoice {
+                    card_id: "C040".into(),
+                    option: 0,
+                },
+            })
+            .expect_err("C040 must refuse play once an occupation is played");
+        assert!(
+            err.contains("prerequisites are unmet"),
+            "unexpected error: {err}"
+        );
+    }
+
+    #[test]
+    fn c040_canvas_sack_requires_explicit_affordable_payment() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game};
+
+        let mut set = verified_basic_card_set(2).unwrap();
+        let def = verified_band_c_cards()
+            .into_iter()
+            .find(|c| c.id == "C040")
+            .unwrap();
+        set.definitions.push(def);
+        set.definitions.sort_by_key(|card| card.id != "C040");
+        let mut hands = vec![Vec::new(); 2];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut cards = set.definitions.iter().filter(|c| c.kind == kind);
+            for hand in &mut hands {
+                hand.extend(cards.by_ref().take(7).map(|c| c.id.clone()));
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 0,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .unwrap();
+        // Plain PlayMinor is refused: the one_of payment must ride
+        // PlayMinorChoice so the choice is explicit action data.
+        let err = game
+            .apply(Action {
+                space: Space::MeetingPlace,
+                detail: Detail::PlayMinor {
+                    card_id: "C040".into(),
+                },
+            })
+            .expect_err("plain PlayMinor must be rejected for a choice card");
+        assert!(err.contains("requires a choice"), "unexpected error: {err}");
+        // With neither 1 grain nor 1 reed in stock, play legality rejects
+        // before any state changes (the empty `cost` vec alone must not make
+        // the card free — review finding on PR #1691).
+        let err = game
+            .apply(Action {
+                space: Space::MeetingPlace,
+                detail: Detail::PlayMinorChoice {
+                    card_id: "C040".into(),
+                    option: 0,
+                },
+            })
+            .expect_err("C040 must not be playable without grain or reed");
+        assert!(
+            err.contains("cannot pay alternative card cost"),
+            "unexpected error: {err}"
+        );
+        let c040_in_played = game.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == "C040");
+        assert!(
+            !c040_in_played,
+            "a rejected play must not move C040 into the played area"
+        );
+    }
+
+    #[test]
     fn c109_schnapps_distiller_definition_and_feeding_exchange() {
         let set = set();
         let def = set.definition("C109").expect("C109 missing from band_c");
@@ -4051,6 +4283,68 @@ mod verified_band_c_tests {
         space.replenish(4);
         assert_eq!(space.accumulated_food, 0);
         assert!(space.use_space(4, &mut supply).is_err());
+    }
+
+    #[test]
+    fn c040_canvas_sack_on_play_grain_and_reed_paths() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game};
+
+        for (pay_reed, expected_wood, expected_veg) in [(false, 0u32, 1u32), (true, 4u32, 0u32)] {
+            let mut set = verified_basic_card_set(2).unwrap();
+            let def = verified_band_c_cards()
+                .into_iter()
+                .find(|c| c.id == "C040")
+                .unwrap();
+            set.definitions.push(def);
+            set.definitions.sort_by_key(|card| card.id != "C040");
+            let mut hands = vec![Vec::new(); 2];
+            for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+                let mut cards = set.definitions.iter().filter(|c| c.kind == kind);
+                for hand in &mut hands {
+                    hand.extend(cards.by_ref().take(7).map(|c| c.id.clone()));
+                }
+            }
+            let mut game = Game::with_cards_and_hands_with_start_player(
+                Config {
+                    players: 2,
+                    seed: 0,
+                    additional_action_space_enabled: false,
+                },
+                set,
+                hands,
+                0,
+            )
+            .unwrap();
+            if pay_reed {
+                game.public.players[0].supply.reed = 1;
+            } else {
+                game.public.players[0].supply.grain = 1;
+            }
+            // PlayMinorChoice carries the payment decision: option 0 pays the
+            // 1 grain -> 1 vegetable path, option 1 pays 1 reed -> 4 wood.
+            game.apply(Action {
+                space: Space::MeetingPlace,
+                detail: Detail::PlayMinorChoice {
+                    card_id: "C040".into(),
+                    option: if pay_reed { 1 } else { 0 },
+                },
+            })
+            .unwrap();
+            assert_eq!(game.public.players[0].supply.wood, expected_wood);
+            assert_eq!(game.public.players[0].supply.vegetable, expected_veg);
+            if pay_reed {
+                assert_eq!(
+                    game.public.players[0].supply.reed, 0,
+                    "the chosen reed payment must be deducted"
+                );
+            } else {
+                assert_eq!(
+                    game.public.players[0].supply.grain, 0,
+                    "the chosen grain payment must be deducted"
+                );
+            }
+        }
     }
 
     #[test]

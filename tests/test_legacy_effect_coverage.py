@@ -80,6 +80,8 @@ UNHANDLED_ALLOWLIST = frozenset(
     "StartRoundGainIfStoneStock", "StartRoundGainInRounds", "StartRoundPlaceFoodOnNextRoundSpaces", "StartRoundPlayCardIfStoneHouse", "StartRoundPlayOccupationIfLessonsUnderused", "StartRoundPlowFieldIfHouse",
     "StockProtectorFencing", "WorkPhaseStartGain", "WorkPhaseStartGainPointsIfResources", "WorkPhaseStartOptionalExchange",
     "BeforeHarvestDiscardFieldGrainForBoars",
+    "PlayCost",
+    "OnPlayGainByMajorImprovementsThresholds",
     }
 )
 

@@ -1299,6 +1299,7 @@ impl Game {
                 decision.clone(),
             )));
         }
+        self.run_post_harvest_round_end_stage()?;
         if self.card_set.enabled() {
             self.dispatch_round_end()?;
         }

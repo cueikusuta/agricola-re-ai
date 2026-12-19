@@ -369,6 +369,8 @@ pub struct Player {
     #[serde(default)]
     pub stone_cost_discount: u32,
     #[serde(default)]
+    pub stone_room_cost_discount: u32,
+    #[serde(default)]
     pub extra_housing: u8,
     #[serde(default)]
     pub bassinet_first_occupied_used: bool,
@@ -515,6 +517,11 @@ pub struct Player {
     /// byte-identical when no substitution card is active.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cost_substitutions: Vec<CostSubstitutionRule>,
+    /// Round number in which each card in `played_cards` was played (Issues #633 & #685,
+    /// e.g. C155 `played_this_round`). Excluded from `PlayerHashMaterialV5` so
+    /// `LOG_VERSION=5` `state_hash` values stay byte-identical.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub card_play_rounds: BTreeMap<String, u8>,
     /// D-1 (`docs/vocab-design/housing-and-renovation-exceptions.md`): active when a
     /// played card carries `PassiveRule::ForbidRenovation` (e.g. A010 Wooden Shed,
     /// B033 Mantlepiece). Blocks all house renovations via `renovation_target` without
@@ -766,6 +773,7 @@ impl Player {
             room_material_cost: None,
             major_stone_discount_by_rooms: false,
             stone_cost_discount: 0,
+            stone_room_cost_discount: 0,
             extra_housing: 0,
             bassinet_first_occupied_used: false,
             has_sleeping_corner: false,
@@ -801,6 +809,7 @@ impl Player {
             extra_sow_crop_per_field: 0,
             sheep_breeding_requirement: None,
             cost_substitutions: Vec::new(),
+            card_play_rounds: BTreeMap::new(),
             renovation_forbidden: false,
             card_housing_latches: BTreeSet::new(),
             stables_removed_from_stock: 0,
@@ -2093,6 +2102,14 @@ pub struct PublicState {
     /// JSON so pre-card_accumulations saves stay byte-identical (PR #327 pattern).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub card_accumulations: BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
+    /// Returning-home phase & round-end tracking ledger (Issues #633 & #685).
+    /// Excluded from `PublicStateHashMaterialV5` so `LOG_VERSION=5` `state_hash`
+    /// stays byte-identical while saves and `Observation` carry full fidelity.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::returning_home::ReturningHomeRoundLedger::is_empty"
+    )]
+    pub returning_home: crate::returning_home::ReturningHomeRoundLedger,
     /// V07 typed card-local storage (unordered bag, irretrievable bank, ordered
     /// LIFO stack, unique set, heterogeneous pairs, non-resource tokens, and
     /// one-shot empty-trigger latch; `docs/vocab-design/card-storage-and-stacks.md`
@@ -2110,6 +2127,14 @@ pub struct PublicState {
         skip_serializing_if = "crate::worker_relocation::RoundPlacementHistory::is_empty"
     )]
     pub round_placement_history: crate::worker_relocation::RoundPlacementHistory,
+    /// Multi-occupant action-space ledger (Issue #592). Cleared at each round
+    /// boundary; excluded from `PublicStateHashMaterialV5` so `LOG_VERSION=5`
+    /// `state_hash` values remain invariant when empty.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::worker_placement_ops::SpaceOccupancyLedger::is_empty"
+    )]
+    pub space_occupancy_ledger: crate::worker_placement_ops::SpaceOccupancyLedger,
     /// Per-card token stacks/multisets on played cards. Cards that place
     /// ordered stacks (LIFO) or token multisets on themselves store them here.
     /// Keyed by (player, card_id). `serde(default)` keeps pre-aggregation saves loading.
@@ -2641,10 +2666,12 @@ impl Game {
             card_uses: BTreeMap::new(),
             card_uses_game: BTreeMap::new(),
             card_accumulations: BTreeMap::new(),
+            returning_home: Default::default(),
             card_storage: BTreeMap::new(),
             round_placement_history: crate::worker_relocation::RoundPlacementHistory::default(),
             card_stacks: CardStackRegistry::new(),
             space_extra_goods: BTreeMap::new(),
+            space_occupancy_ledger: crate::worker_placement_ops::SpaceOccupancyLedger::new(),
         };
         let log = GameLog {
             log_version: LOG_VERSION,
@@ -3482,6 +3509,7 @@ impl Game {
         self.public.revealed.push(card);
         self.public.used.clear();
         self.public.used_by_player.clear();
+        self.public.returning_home.reset_for_new_round();
         // Reset per-round Bassinet (A025) flag for all players.
         for p in &mut self.public.players {
             p.bassinet_first_occupied_used = false;
@@ -3493,6 +3521,7 @@ impl Game {
         self.public.space_occupant_owner.clear();
         self.public.c129_urgent_wish_first_worker = None;
         self.public.round_placement_history.clear();
+        self.public.space_occupancy_ledger.clear();
         // Reset the chronological first-non-accumulating-space record for
         // A025 (next work phase starts from scratch).
         self.public.first_non_accum_space_used = None;
@@ -3859,8 +3888,11 @@ impl Game {
         // placement. Legacy states without the map keep the strict count
         // above untouched.
         for (&space, &n) in &p.space_occupants {
-            if n == 0 || usize::from(n) > 2 {
-                return Err(format!("space_occupants[{space:?}]={n} outside 1..=2"));
+            if n == 0 || usize::from(n) > self.config.players {
+                return Err(format!(
+                    "space_occupants[{space:?}]={n} outside 1..={}",
+                    self.config.players
+                ));
             }
         }
         let all_cards = p
@@ -4363,6 +4395,15 @@ impl Game {
                     }
                 }
             }
+            crate::pending::Continuation::ReturningHome(cont) => {
+                match crate::returning_home::resume_returning_home_continuation(self, *cont) {
+                    Err(err) => {
+                        *self = state_snapshot;
+                        return Err(err);
+                    }
+                    Ok(t) => t,
+                }
+            }
         };
         // The resolution event spans the whole resume, so it is logged last:
         // before == the paused hash the event chain already reached, after ==
@@ -4433,6 +4474,11 @@ impl Game {
             // consumption or the space occupancy tracking.
             next.consume_bassinet_share(player, completion.action.space);
             next.commit_worker_placement(player, completion.action.space);
+            next.record_work_phase_commit(
+                player,
+                completion.action.space,
+                &completion.previous_player,
+            );
         }
         let will_harvest = next.public.workers_placed == next.public.work_quota
             && HARVEST_ROUNDS.contains(&next.public.round);
@@ -5387,7 +5433,8 @@ impl Game {
             | crate::pending::Continuation::RoundSpace
             | crate::pending::Continuation::RoundBoundary(_)
             | crate::pending::Continuation::HarvestWindow(_)
-            | crate::pending::Continuation::HarvestReplan(_) => None,
+            | crate::pending::Continuation::HarvestReplan(_)
+            | crate::pending::Continuation::ReturningHome(_) => None,
         };
         // Build dispatch context for the card owner
         let mut ctx = crate::card_events::DispatchContext {
@@ -5760,6 +5807,13 @@ impl Game {
                     return Ok(());
                 }
 
+                if pending.context.get("type").and_then(|v| v.as_str())
+                    == Some(crate::returning_home::RETURNING_HOME_DECISION_TYPE)
+                {
+                    return crate::returning_home::apply_returning_home_resolution(
+                        self, pending, payload,
+                    );
+                }
                 // C142 てき屋 (Market Crier): atomic owner yes/no on the
                 // grain+vegetable bundle; other players' grain rides on the
                 // same decision. Declined => nothing at all. The state-hash
@@ -7195,8 +7249,11 @@ pub fn validate_search_public(
     // Same shared-entry occupancy bounds as `Game::validate`: 1..=2 people
     // per recorded space (original occupant + at most one sharer).
     for (&space, &n) in &public.space_occupants {
-        if n == 0 || usize::from(n) > 2 {
-            return Err(format!("space_occupants[{space:?}]={n} outside 1..=2"));
+        if n == 0 || usize::from(n) > public.players.len() {
+            return Err(format!(
+                "space_occupants[{space:?}]={n} outside 1..={}",
+                public.players.len()
+            ));
         }
     }
 
