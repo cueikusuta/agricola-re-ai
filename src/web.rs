@@ -1075,6 +1075,17 @@ impl Session {
                 || self.game.public.finished
                 || self.game.public.active_player == 0
             {
+                if self.decision_pending() {
+                    match self.game.pending() {
+                        Some(p) => eprintln!(
+                            "DIAG-A108 advance_cpu stop: pending player={} kind={:?}",
+                            p.player, p.kind
+                        ),
+                        None => {
+                            eprintln!("DIAG-A108 advance_cpu stop: session-side pending")
+                        }
+                    }
+                }
                 return Ok(());
             }
             let clock = spec.resolve();
@@ -1120,6 +1131,13 @@ impl Session {
         for space in self.game.available_spaces() {
             if let Some(action) = fallback_detail(&obs, space) {
                 if attempted.as_ref() != Some(&action) && self.try_cpu_candidate(&action) {
+                    eprintln!(
+                        "DIAG-A108 cpu fallback applied: round={} player={} space={:?} detail={:?}",
+                        self.game.public.round,
+                        self.game.public.active_player,
+                        action.space,
+                        action.detail
+                    );
                     return Ok(true);
                 }
             }
@@ -1970,11 +1988,7 @@ impl Session {
                 if source_card == "A149" && pending.player == 0 {
                     let price = crate::engine::room_quote(
                         player,
-                        *reed_discount_per_room,
-                        &projection.card_set,
-                    );
-                    let own_c098 = self.has_cube_cutter_rule()
-                        && self.game.will_harvest_after_work()
+                       work()
                         && player.played_cards.iter().any(|id| id == "C098");
                     let own_a014 = player.played_cards.iter().any(|id| id == "A014");
                     (price.is_some() || own_c098 || own_a014).then(|| ConstructionOffer::Rooms {
@@ -2326,6 +2340,10 @@ impl Session {
         let mut next = self.clone();
         let Some(PendingHarvest::CubeCutter(mut stage)) = next.pending.take() else {
             return Err("現在のサイコロ彫りの選択ではありません。".into());
+        };
+        stage.check_id(input)?;
+        match (input.get("cancel"), input.get("confirmed")) {
+            (S            return Err("現在のサイコロ彫りの選択ではありません。".into());
         };
         stage.check_id(input)?;
         match (input.get("cancel"), input.get("confirmed")) {
@@ -3546,10 +3564,7 @@ mod tests {
         .unwrap();
         let before = session.game.public.players[0].supply.food;
         session
-            .free(&json!({"action": {"DiscardGood": {"good": "food", "quantity": 1}}}))
-            .unwrap();
-        assert_eq!(session.game.public.players[0].supply.food, before - 1);
-        let replay = Game::replay(session.game.config.clone(), &session.game.log.events).unwrap();
+            .free(&jsonfig.clone(), &session.game.log.events).unwrap();
         assert_eq!(replay.state_hash(), session.game.state_hash());
     }
 
@@ -3957,6 +3972,12 @@ mod tests {
             .is_err());
         for ai in ["random", "card_value", "synergy"] {
             session
+  ction_minor":"right",
+                "occupation_phase_first":true,"draft_ai":"not_a_baseline"
+            }))
+            .is_err());
+        for ai in ["random", "card_value", "synergy"] {
+            session
                 .start_draft(&json!({
                     "mode":"draft_7_7","players":2,"seed":11,
                     "direction_occupation":"right","direction_minor":"right",
@@ -4047,13 +4068,7 @@ mod tests {
                 kind: crate::cards::CardKind::Occupation,
                 cost: vec![],
                 points: 0,
-                effects: vec![],
-                post_play: crate::cards::PostPlayDestination::PlayedArea,
-            });
-        }
-        for index in 0..28 {
-            definitions.push(crate::cards::CardDefinition {
-                use_limit: None,
+                        use_limit: None,
                 id: format!("WEB_A149_MINOR_{index}"),
                 kind: crate::cards::CardKind::MinorImprovement,
                 cost: vec![],
@@ -4371,6 +4386,13 @@ mod tests {
         let mut reloaded = seeded_session(9);
         reloaded.import_save(&save).unwrap();
         assert_eq!(reloaded.game.state_hash(), session.game.state_hash());
+    }
+
+    #[test]
+    fn a_corrupted_save_is_rejected_without_touching_the_session() {
+        let mut session = seeded_session(46);
+        play_turns(&mut session, 8);
+        let hash = ses.game.state_hash());
     }
 
     #[test]
