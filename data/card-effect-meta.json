@@ -1317,6 +1317,11 @@
       "tag": "replant_last_crop_after_harvest"
     },
     {
+      "variant": "ReturningHomeGainIf",
+      "phase": "after",
+      "tag": "returning_home_gain_if"
+    },
+    {
       "variant": "RoundEndGainIfBoardWoodEmpty",
       "phase": "after",
       "tag": "round_end_gain_if_board_wood_empty"

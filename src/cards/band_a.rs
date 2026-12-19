@@ -1893,6 +1893,30 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A141 Turnip Farmer: both listed spaces must be occupied when
+        // the workers are about to return home. No requirement that the
+        // owner used either space.
+        CardDefinition {
+            use_limit: None,
+            id: "A141".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::ReturningHomeGainIf {
+                    condition: crate::returning_home::ReturningHomeGainCondition::BothSpacesOccupied {
+                        first: Space::DayLaborer,
+                        second: Space::GrainSeeds,
+                    },
+                    good: Good::Vegetable,
+                    amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

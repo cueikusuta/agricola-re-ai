@@ -10,6 +10,7 @@
 //! Individual card definitions are deliberately excluded from this module; this
 //! module establishes the engine-level contracts and capability primitives.
 
+use crate::cards::CardEffect;
 use crate::model::{Crop, Game, Good, Player, PublicState, Space, Tile, HARVEST_ROUNDS};
 use crate::pending::{Continuation, PendingDecision, PendingKind, Transition};
 use serde::{Deserialize, Serialize};
@@ -602,6 +603,12 @@ pub enum ReturningHomeOp {
         #[serde(default)]
         points: i32,
     },
+    /// Mandatory grant if an owner's condition holds at resolution time.
+    GainIf {
+        condition: ReturningHomeGainCondition,
+        good: Good,
+        amount: u32,
+    },
     /// Optional payment pausing with a `PendingDecision` (Accept / Decline).
     OptionalPayment {
         cost: BTreeMap<Good, u32>,
@@ -637,6 +644,82 @@ pub enum ReturningHomeOp {
         cost: BTreeMap<Good, u32>,
         effect: WorkerlessSpaceEffect,
     },
+}
+
+/// Mandatory conditions whose timing is part of their printed rule.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum ReturningHomeGainCondition {
+    OwnerSupplyExceeds { good: Good, than: Good },
+    BothSpacesOccupied { first: Space, second: Space },
+}
+
+impl ReturningHomeGainCondition {
+    fn stage(self) -> ReturningHomeStage {
+        match self {
+            Self::OwnerSupplyExceeds { .. } => ReturningHomeStage::DuringReturningHome,
+            Self::BothSpacesOccupied { .. } => ReturningHomeStage::ReturningHomeStart,
+        }
+    }
+
+    fn holds(self, ctx: &ReturningHomeContext<'_>, owner: usize) -> bool {
+        match self {
+            Self::OwnerSupplyExceeds { good, than } => ctx.supply_exceeds(owner, good, than),
+            Self::BothSpacesOccupied { first, second } => [first, second].iter().all(|space| {
+                ctx.public
+                    .space_occupants
+                    .get(space)
+                    .is_some_and(|&count| count > 0)
+            }),
+        }
+    }
+}
+
+/// Collect only played owners' effects. Evaluate each condition at execution,
+/// not collection, so it observes any earlier resolution in the same stage.
+pub(crate) fn scheduled_gains(game: &Game, stage: ReturningHomeStage) -> Vec<ScheduledHomeEffect> {
+    if !game.card_set.enabled()
+        || !matches!(
+            stage,
+            ReturningHomeStage::ReturningHomeStart | ReturningHomeStage::DuringReturningHome
+        )
+    {
+        return Vec::new();
+    }
+    let mut effects = Vec::new();
+    for (owner, player) in game.public.players.iter().enumerate() {
+        for card_id in &player.played_cards {
+            let Some(card) = game.card_set.definition(card_id) else {
+                continue;
+            };
+            for (order, effect) in card.effects.iter().enumerate() {
+                let CardEffect::ReturningHomeGainIf {
+                    condition,
+                    good,
+                    amount,
+                } = effect
+                else {
+                    continue;
+                };
+                if condition.stage() == stage {
+                    effects.push(ScheduledHomeEffect {
+                        stage,
+                        owner,
+                        card_id: card_id.clone(),
+                        effect_order: order as u16,
+                        max_per_round: None,
+                        worker_index: None,
+                        op: ReturningHomeOp::GainIf {
+                            condition: *condition,
+                            good: *good,
+                            amount: *amount,
+                        },
+                    });
+                }
+            }
+        }
+    }
+    effects
 }
 
 /// One scheduled returning-home or round-end effect entry in the deterministic queue.
@@ -942,6 +1025,22 @@ fn execute_sorted_queue(
                 let p = &mut game.public.players[effect.owner];
                 grant_goods(p, goods);
                 p.bonus_points += *points;
+                game.public
+                    .returning_home
+                    .increment_stage_use(&effect.card_id, effect.stage);
+                already_applied_count += 1;
+            }
+            ReturningHomeOp::GainIf {
+                condition,
+                good,
+                amount,
+            } => {
+                let ctx = ReturningHomeContext::from_game(game, stage, effect.worker_index);
+                if condition.stage() != stage || !condition.holds(&ctx, effect.owner) {
+                    continue;
+                }
+                let supply = &mut game.public.players[effect.owner].supply;
+                supply.gain(*good, *amount);
                 game.public
                     .returning_home
                     .increment_stage_use(&effect.card_id, effect.stage);
