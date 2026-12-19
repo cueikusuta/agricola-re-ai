@@ -2553,6 +2553,19 @@ pub enum CardEffect {
     AllPlayerEndGameBonus {
         rule: AllPlayerScoreBonusRule,
     },
+    /// A027 窯置き場 (Oven Site): on play, immediately build one of `options`
+    /// (Clay Oven / Stone Oven) taken from the improvement market at the
+    /// card-fixed `cost` (1 clay + 1 stone for either oven) instead of the
+    /// market price. The granted build resolves inside the play's Before
+    /// chain with the deterministic policy "first option that stands in the
+    /// market and whose fixed cost the supply can pay" (no-op otherwise),
+    /// because the play executor cannot represent a play-time pause
+    /// (Issue #268 R2-P0-2). Appended at the enum tail so existing serde
+    /// variants and saved-game bytes stay unchanged.
+    OnPlayBuildMajorImprovement {
+        options: Vec<Improvement>,
+        cost: Vec<(Good, u32)>,
+    },
 }
 /// Atomic play-cost item in [`PlayCostExpr`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -3307,6 +3320,7 @@ impl CardEffect {
             CardEffect::OnPlayFurrows => "on_play_furrows",
             CardEffect::OnPlayCarriageTrip => "on_play_carriage_trip",
             CardEffect::OnPlayRenovate { .. } => "on_play_renovate",
+            CardEffect::OnPlayBuildMajorImprovement { .. } => "on_play_build_major_improvement",
             CardEffect::AfterWorkerGainIfOwnsAnimal { .. } => "after_worker_gain_if_owns_animal",
             CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => {
                 "after_any_worker_gain_by_count_if_not_actor"
@@ -4315,6 +4329,12 @@ pub enum CardRequirement {
     HouseIsNot(House),
     /// Only when strictly more rounds remain than farm spaces are unused.
     RemainingRoundsExceedUnusedFarmSpaces,
+    /// A027 窯置き場 (Oven Site): prerequisite 「かまどと調理場両方」 — the
+    /// owner must own BOTH a Fireplace (かまど: `Fireplace2`/`Fireplace3`)
+    /// AND a Cooking Hearth (調理場: `Hearth4`/`Hearth5`). Appended at the
+    /// enum tail so existing variants' serialized representation is
+    /// unaffected.
+    HasFireplaceAndCookingHearth,
 }
 
 /// How a card-triggered `operation: renovate` pays for the renovation.
@@ -4822,6 +4842,11 @@ impl CardSet {
                         | CardEffect::OnPlayFurrows
                         | CardEffect::OnPlayCarriageTrip
                         | CardEffect::OnPlayRenovate { .. } => 1,
+                        // A027: the fixed substitute-cost bundle bounds the
+                        // sanity check (twin of the registry's ceiling match).
+                        CardEffect::OnPlayBuildMajorImprovement { cost, .. } => {
+                            cost.iter().map(|(_, amount)| *amount).max().unwrap_or(1)
+                        }
                         CardEffect::OnPlayGainEachWithAtLeast { amount, .. } => *amount,
                         // A006 納屋: every matching pair grants one unit, so
                         // the per-effect ceiling is 1 (same convention as the
@@ -6875,6 +6900,14 @@ fn prerequisites_met_in_context(
                 .all(|cell| !matches!(cell.tile, Tile::Empty) || cell.stable),
             CardRequirement::HasCookingImprovement => {
                 crate::vocab_ext_ops::has_cooking_improvement(player)
+            }
+            // A027 窯置き場 「かまどと調理場両方」: BOTH halves must hold.
+            CardRequirement::HasFireplaceAndCookingHearth => {
+                let owns_fireplace = player.improvements.contains(&Improvement::Fireplace2)
+                    || player.improvements.contains(&Improvement::Fireplace3);
+                let owns_hearth = player.improvements.contains(&Improvement::Hearth4)
+                    || player.improvements.contains(&Improvement::Hearth5);
+                owns_fireplace && owns_hearth
             }
             CardRequirement::ExactCropFields { crop, number } => {
                 player

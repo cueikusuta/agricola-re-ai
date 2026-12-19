@@ -150,6 +150,10 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // A001/C002/E001: free (or card-priced) stable builds are
         // instantaneous at play time — Before phase.
         CardEffect::OnPlayBuildStable { .. } => TriggerPhase::Before,
+        // A027 窯置き場: the granted fixed-cost oven build resolves inside
+        // the play's Before chain, after the card's resource gains (the
+        // effects resolve in spec order: wood first, then the build).
+        CardEffect::OnPlayBuildMajorImprovement { .. } => TriggerPhase::Before,
         // The Fireplace purchase waits for the post-play continuation.
         CardEffect::OnPlayBuildFireplace
         | CardEffect::OnPlaySiteManagerPurchase
@@ -1725,6 +1729,22 @@ fn handle_prerequisite(
                 == usize::from(*number)
         }
         crate::cards::CardRequirement::HouseIsNot(house) => p.house != *house,
+        // A027 窯置き場 「かまどと調理場両方」: BOTH halves must hold.
+        crate::cards::CardRequirement::HasFireplaceAndCookingHearth => {
+            let owns_fireplace = p.improvements.iter().any(|imp| {
+                matches!(
+                    imp,
+                    crate::model::Improvement::Fireplace2 | crate::model::Improvement::Fireplace3
+                )
+            });
+            let owns_hearth = p.improvements.iter().any(|imp| {
+                matches!(
+                    imp,
+                    crate::model::Improvement::Hearth4 | crate::model::Improvement::Hearth5
+                )
+            });
+            owns_fireplace && owns_hearth
+        }
         crate::cards::CardRequirement::RemainingRoundsExceedUnusedFarmSpaces => {
             crate::cd_special_and_renovate_ops::can_play_sculpture(
                 ctx.round,

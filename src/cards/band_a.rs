@@ -1863,6 +1863,36 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A027 窯置き場 (Oven Site): free minor improvement, 0 printed points,
+        // requires 「かまどと調理場両方」 (Fireplace AND Cooking Hearth). On play,
+        // gain 2 wood, then immediately build a Clay Oven or a Stone Oven out
+        // of the improvement market at the fixed substitute cost of 1 clay + 1
+        // stone for either oven (ledger card_text: 「このときの建設コストはどちらを
+        // 建設してもレンガ1と石材1だけ」; spec play: [on_play], effect orders 0
+        // then 1). The granted build resolves in the play's Before chain via
+        // `CardEffect::OnPlayBuildMajorImprovement` with the deterministic
+        // first-payable-option policy (data/bga-card-specs/A027.json).
+        CardDefinition {
+            use_limit: None,
+            id: "A027".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::HasFireplaceAndCookingHearth,
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Wood,
+                    amount: 2,
+                },
+                CardEffect::OnPlayBuildMajorImprovement {
+                    options: vec![Improvement::ClayOven, Improvement::StoneOven],
+                    cost: vec![(Good::Clay, 1), (Good::Stone, 1)],
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
