@@ -2541,6 +2541,35 @@ enum RoomEventSource<'a> {
     },
 }
 
+/// Base card id behind a synthetic `card_accumulations` ledger key.
+///
+/// The counter cards share the per-card resource ledger with one-shot
+/// bookkeeping entries that have no `Good` variant of their own
+/// (`docs/vocab-design/card-storage-and-stacks.md` F8): the empty-trigger
+/// latch (`{card}_empty_fired`), the threshold-trigger stamp
+/// (`{card}_threshold_{n}_fired`) and C148 泥だらけの入居者's on-card boar
+/// slot (`{card}_boar_on_card`). Real card ids never contain an underscore,
+/// so the suffix match is unambiguous, and validation must judge those keys
+/// by their base card — they are written for cards that ARE in play (the
+/// m7 seeded benchmark surfaced the mismatch when B021 干し草小屋's pot
+/// emptied during GrainUtilization).
+pub fn synthetic_accumulation_base_card(card_id: &str) -> &str {
+    if let Some(base) = card_id.strip_suffix("_boar_on_card") {
+        return base;
+    }
+    if let Some(base) = card_id.strip_suffix("_empty_fired") {
+        return base;
+    }
+    if let Some(rest) = card_id.strip_suffix("_fired") {
+        if let Some((base, threshold)) = rest.rsplit_once("_threshold_") {
+            if !threshold.is_empty() && threshold.bytes().all(|b| b.is_ascii_digit()) {
+                return base;
+            }
+        }
+    }
+    card_id
+}
+
 impl Game {
     pub fn new(config: Config) -> Self {
         Self::with_cards(config, CardSet::default()).expect("default cardless setup")
@@ -3904,7 +3933,10 @@ impl Game {
         if all_cards != RoundCard::ALL.into_iter().collect() {
             return Err("round deck contains duplicate or missing cards".into());
         }
-        // Validate card_accumulations: player index must be valid, card must be played by that player.
+        // Validate card_accumulations: player index must be valid, card must
+        // be played by that player. Synthetic counter-bookkeeping keys
+        // (`{card}_empty_fired`, `{card}_threshold_{n}_fired`,
+        // `{card}_boar_on_card`) belong to their base card.
         for (player_idx, card_map) in &p.card_accumulations {
             if *player_idx >= p.players.len() {
                 return Err(format!(
@@ -3913,7 +3945,8 @@ impl Game {
             }
             let player = &p.players[*player_idx];
             for (card_id, resource_map) in card_map {
-                if !player.played_cards.contains(card_id) {
+                let base_card = synthetic_accumulation_base_card(card_id);
+                if !player.played_cards.iter().any(|played| played == base_card) {
                     return Err(format!(
                         "card_accumulations: player {player_idx} has accumulation on unplayed card {card_id}"
                     ));
@@ -7644,5 +7677,91 @@ mod fence_reserve_replay_tests {
         assert!(fence_reserves_match(&paid, &paid));
         assert!(!fence_reserves_match(&empty, &paid));
         assert!(!fence_reserves_match(&wrong_seat, &paid));
+    }
+}
+
+#[cfg(test)]
+mod synthetic_accumulation_key_tests {
+    use super::*;
+
+    #[test]
+    fn counter_latch_keys_resolve_to_their_base_card() {
+        assert_eq!(
+            synthetic_accumulation_base_card("B021_empty_fired"),
+            "B021",
+            "the empty-trigger latch belongs to its card"
+        );
+        assert_eq!(
+            synthetic_accumulation_base_card("D158_threshold_3_fired"),
+            "D158",
+            "the threshold stamp belongs to its card"
+        );
+        assert_eq!(
+            synthetic_accumulation_base_card("C148_boar_on_card"),
+            "C148",
+            "the on-card boar slot belongs to its card"
+        );
+        assert_eq!(
+            synthetic_accumulation_base_card("B021"),
+            "B021",
+            "a real card id passes through unchanged"
+        );
+        assert_eq!(
+            synthetic_accumulation_base_card("C148_threshold_x_fired"),
+            "C148_threshold_x_fired",
+            "a non-numeric threshold is not a synthetic key"
+        );
+    }
+
+    /// The m7 seeded benchmark failure: B021 干し草小屋's pot emptied during
+    /// GrainUtilization, the dispatcher stamped the one-time latch under the
+    /// synthetic key `B021_empty_fired`, and `Game::validate` rejected the
+    /// state as "accumulation on unplayed card". The latch is ledger
+    /// bookkeeping for a card that IS in play, so validation must judge it
+    /// by its base card.
+    #[test]
+    fn fired_latch_key_validates_against_its_played_base_card() {
+        let set = crate::cards::card_set_for_game(2, true);
+        let mut game = Game::with_cards(Config::default(), set).expect("card game setup");
+
+        // B021 enters player 0's played area the way a real play would: out
+        // of wherever the deal put it, into played_cards (printed points 0,
+        // so card_points stays valid).
+        for hand in game.cards.hands.iter_mut() {
+            hand.retain(|id| id != "B021");
+        }
+        game.cards.undealt.retain(|id| id != "B021");
+        game.public.players[0].played_cards.push("B021".to_string());
+
+        assert!(
+            game.validate().is_ok(),
+            "the played-B021 state must validate before the latch"
+        );
+
+        // The latch the empty trigger writes, exactly as the dispatcher does.
+        game.public
+            .card_accumulations
+            .entry(0)
+            .or_default()
+            .entry("B021_empty_fired".to_string())
+            .or_default()
+            .insert(Good::Food, 1);
+        assert!(
+            game.validate().is_ok(),
+            "the fired latch of a played card must not fail validation"
+        );
+
+        // An unplayed base card is still an error.
+        game.public
+            .card_accumulations
+            .get_mut(&0)
+            .expect("ledger entry")
+            .entry("B999_empty_fired".to_string())
+            .or_default()
+            .insert(Good::Food, 1);
+        assert!(
+            game.validate().is_err(),
+            "an accumulation on a genuinely unplayed card must stay rejected"
+        );
     }
 }

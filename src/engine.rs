@@ -7066,6 +7066,20 @@ impl Game {
                 let worth = cook_value(p, *animal).ok_or("no cooking improvement")?;
                 take_animals(p, *animal, source, *quantity)?;
                 p.supply.food += quantity * worth;
+                // C053 三つ足やかん (Gypsy's Crock): 「鍋進歩を使って品物2つを
+                // 同時に食料に変えるたび、追加で食料1を得る。」 One free-action
+                // cook of several animals is one simultaneous conversion batch
+                // on the cooking improvement.
+                if *quantity >= crate::c053_gypsys_crock_ops::GOODS_PER_BATCH
+                    && crate::c053_gypsys_crock_ops::player_has_gypsys_crock(p)
+                {
+                    let bonus = crate::c053_gypsys_crock_ops::gypsys_crock_bonus_food(*quantity);
+                    p.supply.food = p
+                        .supply
+                        .food
+                        .checked_add(bonus)
+                        .ok_or("food count overflow")?;
+                }
                 if *animal == Animal::Sheep {
                     // D036 品種登録 (Breed Registry): converting sheep to food
                     // forfeits its bonus.

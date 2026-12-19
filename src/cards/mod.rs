@@ -388,22 +388,6 @@ pub enum CardEffect {
         space: Space,
         rounds: u32,
     },
-    /// C124 石材輸入業者 (Stone Importer): in the breeding phase of each harvest
-    /// (1st..=6th harvest = rounds 4, 7, 9, 11, 13, 14), optionally pay the
-    /// harvest-specific food cost once to gain `gain_amount` of `gain_good`.
-    HarvestBreedingOptionalBuy {
-        food_costs_by_harvest: [u32; 6],
-        gain_good: Good,
-        gain_amount: u32,
-    },
-    /// D125 森林交易人 (Forest Trader): after using any listed accumulation
-    /// space, optionally buy 1 building resource (wood/clay/reed for
-    /// `wood_clay_reed_food_cost` food, or stone for `stone_food_cost` food).
-    AfterWorkerOptionalBuyBuildingResource {
-        spaces: Vec<Space>,
-        wood_clay_reed_food_cost: u32,
-        stone_food_cost: u32,
-    },
     /// D092 児童相談員 (Child Ombudsman): from `min_round` onward, after any
     /// own worker action, if the owner has an empty room and fewer than 5
     /// family members, may grow family at the cost of `bonus_point_delta`
@@ -1286,6 +1270,22 @@ pub enum CardEffect {
     AfterWorkerGainIfSameGoodAccumulationUsed {
         good: Good,
         amount: u32,
+    },
+    /// C124 石材輸入業者 (Stone Importer): in the breeding phase of each harvest
+    /// (1st..=6th harvest = rounds 4, 7, 9, 11, 13, 14), optionally pay the
+    /// harvest-specific food cost once to gain `gain_amount` of `gain_good`.
+    HarvestBreedingOptionalBuy {
+        food_costs_by_harvest: [u32; 6],
+        gain_good: Good,
+        gain_amount: u32,
+    },
+    /// D125 森林交易人 (Forest Trader): after using any listed accumulation
+    /// space, optionally buy 1 building resource (wood/clay/reed for
+    /// `wood_clay_reed_food_cost` food, or stone for `stone_food_cost` food).
+    AfterWorkerOptionalBuyBuildingResource {
+        spaces: Vec<Space>,
+        wood_clay_reed_food_cost: u32,
+        stone_food_cost: u32,
     },
     /// C052 猟師の帽子 (Huntsman's Hat): after using an action space in `spaces`,
     /// gain `amount` of `good` for each newly gained `animal` compared to `previous_player`.
@@ -2472,6 +2472,24 @@ pub enum CardEffect {
     RoundEndGainIfBoardWoodEmpty {
         food_rounds_1_4: u32,
         food_round_5_plus: u32,
+    },
+    /// C053 三つ足やかん (Gypsy's Crock): each time the owner converts
+    /// `goods` goods into food AT THE SAME TIME with a cooking improvement
+    /// (`Improvement::is_cooking()`, the same bowl-icon family the C052
+    /// prerequisite `HasCookingImprovement` reads), gain `amount` food per
+    /// full `goods`-item group of that simultaneous batch (printed: 2 goods
+    /// -> 1 food). Fired directly from the engine's cooking-conversion sites
+    /// (harvest feeding, baking on a cooking improvement, market-time animal
+    /// cooking, and the CookAnimal free action); the dispatcher scan stays
+    /// dormant (`AfterBakeBreadGainIfAnimal` pattern) and the rule lives in
+    /// `crate::c053_gypsys_crock_ops`. Appended at the enum tail so existing
+    /// serde variants, saved-game bytes and `CardSet::content_hash` stay
+    /// byte-identical.
+    AfterCookingConversionBatchGain {
+        /// Goods that must be converted simultaneously per batch (品物2つ).
+        goods: u32,
+        /// Food granted per qualifying batch (食料1).
+        amount: u32,
     },
     /// C113 冬場の管理人 (Winter Caretaker): at the end of each harvest, the
     /// owner may pay exactly `cost_amount` of `cost` (printed: 2 food) to buy
@@ -4280,6 +4298,9 @@ impl CardSet {
                         | CardEffect::AfterWorkerGain { amount, .. }
                         | CardEffect::AfterImprovementGainAnimalIfMajor { amount, .. }
                         | CardEffect::AfterBakeBreadGainIfAnimal { amount, .. }
+                        // C053 三つ足やかん: one printed batch is 2 goods -> 1
+                        // food, so the effect ceiling is the printed food.
+                        | CardEffect::AfterCookingConversionBatchGain { amount, .. }
                         | CardEffect::OnPlayGainAnimal { amount, .. }
                         | CardEffect::AfterWorkerGainAnimal { amount, .. }
                         | CardEffect::AfterWorkerSpendPlowField { amount, .. }

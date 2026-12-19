@@ -87,6 +87,11 @@
       "tag": "after_clay_space_place_clay_to_plow"
     },
     {
+      "variant": "AfterCookingConversionBatchGain",
+      "phase": "after",
+      "tag": "after_cooking_conversion_batch_gain"
+    },
+    {
       "variant": "AfterFenceBuildExchange",
       "phase": "after",
       "tag": "after_fence_build_exchange"

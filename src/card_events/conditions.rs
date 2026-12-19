@@ -1071,7 +1071,10 @@ pub(super) fn effect_condition_holds(
         // The purchase boundary has more accurate acquisition data than
         // the worker scan (a Fireplace exchange does not change the count).
         CardEffect::AfterImprovementGainAnimalIfMajor { .. }
-        | CardEffect::AfterBakeBreadGainIfAnimal { .. } => false,
+        // C053 三つ足やかん: paid at the cooking-conversion sites, not by
+        // the generic trigger scan.
+        | CardEffect::AfterBakeBreadGainIfAnimal { .. }
+        | CardEffect::AfterCookingConversionBatchGain { .. } => false,
         CardEffect::AfterMajorImprovementPlaceOnCard { .. } => {
             trigger.site == EventKind::ClayConstruction && trigger.improvement.is_some()
         }
