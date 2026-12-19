@@ -103,7 +103,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::BeforeBakeBreadOptionalExchange { .. }
         | CardEffect::AfterBakeBreadOptionalExchange { .. } => TriggerPhase::Interrupt,
         // Prerequisite blocks play — Replace phase (can prevent the play)
-        CardEffect::Prerequisite { .. } => TriggerPhase::Replace,
+        CardEffect::Prerequisite { .. } | CardEffect::PlayCost { .. } => TriggerPhase::Replace,
         CardEffect::AdditionalPlayCostInRounds { .. } | CardEffect::PlayCostPerFamilyMember { .. } | CardEffect::OnPlayPlowUpTo { .. } => TriggerPhase::Before,
         // On-play gains are instantaneous at play time — Before phase
         CardEffect::OnPlayGain { .. } => TriggerPhase::Before,
@@ -365,6 +365,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // D062, D084) are executed plan-free/plan-driven by the engine's
         // harvest step (harvest.rs), not via the phase scan.
         CardEffect::HarvestFeedingGain { .. }
+        | CardEffect::HarvestFeedingGainIfHouse { .. }
         | CardEffect::HarvestFeedingOptionalExchange { .. } => TriggerPhase::After,
         // Dormant: E083 牧人の笛 is executed directly by the engine's harvest
         // step (breeding_phase_start_grants / apply_breeding_phase_start_grants
@@ -474,6 +475,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::OnPlayGainPerRemainingRound { .. } => TriggerPhase::Before,
         CardEffect::OtherPlayerReactionCard { .. } => TriggerPhase::After,
         CardEffect::OtherPlayerInterruptCard { .. } => TriggerPhase::After,
+        CardEffect::OnPlayGainByMajorImprovementsThresholds { .. } => TriggerPhase::Before,
         CardEffect::AfterOccupationPlayOrderReward { .. } => TriggerPhase::After, // fired by the dedicated after-play scan
         CardEffect::Anytime(_) => TriggerPhase::After,
         CardEffect::OnPlayGainBySpace { .. } => TriggerPhase::Before,
@@ -598,7 +600,7 @@ pub enum EffectResult {
     // Effect resolved normally.
     Resolved,
     // Effect produced a pending decision; execution paused.
-    Pending(PendingDecision),
+    Pending(Box<PendingDecision>),
     // Effect was replaced/cancelled (Replace phase only).
     Replaced,
 }
@@ -1214,8 +1216,8 @@ fn resolve_phase_scan(
                 } else {
                     pending.context = resume_pos;
                 }
-                *ctx.pending = Some(pending.clone());
-                return Ok(Transition::Paused(Box::new(pending)));
+                *ctx.pending = Some(pending.as_ref().clone());
+                return Ok(Transition::Paused(pending));
             }
             effect_index += 1;
         }
@@ -1523,7 +1525,7 @@ pub(crate) fn execute_ordered_effects<'a>(
             } else {
                 pending.context = resume_pos;
             }
-            return Ok(Some((position + 1, pending)));
+            return Ok(Some((position + 1, *pending)));
         }
     }
 
@@ -1572,7 +1574,7 @@ fn handle_pending_probe(
         String::new(),
         serde_json::json!({ "card": card_id }),
     );
-    Ok(EffectResult::Pending(decision))
+    Ok(EffectResult::Pending(Box::new(decision)))
 }
 
 fn handle_prerequisite(
@@ -2944,7 +2946,7 @@ fn handle_after_renovation_build_stable(
         String::new(), // stamped by the engine
         serde_json::json!({ "card": source_card }),
     );
-    Ok(EffectResult::Pending(decision))
+    Ok(EffectResult::Pending(Box::new(decision)))
 }
 
 // E111 世捨て人: shared gain logic for its round-start and harvest-start

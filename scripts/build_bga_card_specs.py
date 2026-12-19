@@ -955,6 +955,7 @@ CARDS = {
                    freq="always", dur="permanent", snap="live_state", order=1),
         ],
         "notes": "Gain 1 point per complete round left; may no longer renovate.",
+        "implementation_status": "tested",
         "tests": [
             case("B033-normal", {"remaining_rounds": 4}, {"play": "B033"},
                  {"points_delta": 4}),
@@ -6129,6 +6130,7 @@ update_cost_spec(
     notes="Cost: 2 wood + 2 clay (alternative, from the third-party wiki list). "
     "Feeding phase: 1 food in a clay house, 2 in a stone house.",
 )
+CARDS["E048"]["implementation_status"] = "tested"
 
 
 # C056's committed spec was re-reviewed in Batch C3-1 (2026-12-14); its review
