@@ -1047,6 +1047,7 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::HardCluster2Card { .. } => {
             EffectMeta::new(TriggerPhase::After, "hard_cluster2_card")
         }
+        CardEffect::SpendResource { .. } => EffectMeta::new(TriggerPhase::After, "spend_resource"),
         CardEffect::AfterCookingConversionBatchGain { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_cooking_conversion_batch_gain")
         }

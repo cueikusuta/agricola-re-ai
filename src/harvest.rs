@@ -6,7 +6,7 @@ use crate::cards::{CardDefinition, CardEffect};
 use crate::engine::Result;
 use crate::model::*;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -149,6 +149,11 @@ pub struct FeedingPlan {
     /// all indices distinct and `< FARM_CELLS`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub b165_grain_fields: Vec<usize>,
+    /// Generic plan-driven choices for `CardEffect::SpendResource` cards at
+    /// harvest triggers (`HarvestStart`, `HarvestFieldPhase`, `HarvestFeeding`):
+    /// maps `card_id -> chosen option index`. Omitted entries decline.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub spend_choices: BTreeMap<String, usize>,
 }
 impl Default for FeedingPlan {
     fn default() -> Self {
@@ -174,6 +179,7 @@ impl Default for FeedingPlan {
             d071_replants: vec![],
             d072_extra_harvest_fields: vec![],
             b165_grain_fields: vec![],
+            spend_choices: BTreeMap::new(),
         }
     }
 }
@@ -645,6 +651,16 @@ impl Game {
             c063_field_cell,
             &self.card_set.definitions,
         )?;
+        // Reusable harvest-feeding `SpendResource` cards, executed before
+        // feeding so converted food can feed the family.
+        if self.card_set.enabled() {
+            execute_harvest_spend_resources(
+                &mut self.public.players,
+                feeding,
+                &self.card_set,
+                crate::cards::SpendResourceTrigger::HarvestFeeding,
+            )?;
+        }
         self.pay_feeding_costs(feeding)
     }
 
@@ -881,6 +897,17 @@ impl Game {
                     )?;
                 }
             }
+            // Reusable harvest-start `SpendResource` cards run immediately
+            // before the harvest begins, after the FieldPhase window pause
+            // above so a resumed harvest cannot apply them twice.
+            if self.card_set.enabled() {
+                execute_harvest_spend_resources(
+                    &mut self.public.players,
+                    feeding,
+                    &self.card_set,
+                    crate::cards::SpendResourceTrigger::HarvestStart,
+                )?;
+            }
             // A166 草干し (Haydryer): immediately before each harvest (`harvest_start`),
             // the owner may buy 1 cattle for `max(0, 4 - pastures.len())` food.
             if self.card_set.enabled() {
@@ -1023,6 +1050,16 @@ impl Game {
                 }
             }
             self.harvest_fields_with_plan(feeding)?;
+            // Reusable harvest-field-phase `SpendResource` cards run after the
+            // fields yield and before the A118 exchanges.
+            if self.card_set.enabled() {
+                execute_harvest_spend_resources(
+                    &mut self.public.players,
+                    feeding,
+                    &self.card_set,
+                    crate::cards::SpendResourceTrigger::HarvestFieldPhase,
+                )?;
+            }
             // A118 樹木庭師: plan-driven optional exchanges, run after the field
             // dispatcher granted the printed fixed wood. The plan count is
             // validated (<= 2) and bounded by the food actually available.
@@ -1806,6 +1843,59 @@ fn execute_harvest_feeding_exchanges(
         if plan.d108_exchange && owns("D108", &player.played_cards) && player.supply.stone >= 1 {
             player.supply.stone -= 1;
             player.supply.food = player.supply.food.checked_add(3).ok_or("food overflow")?;
+        }
+    }
+    Ok(())
+}
+
+/// Plan-driven generic harvest SpendResource execution (`FeedingPlan::spend_choices`).
+/// For every card with a `CardEffect::SpendResource` whose `trigger` matches
+/// `expected`, the recorded `spend_choices[card_id]` option index is validated,
+/// affordability-checked, and applied atomically. Missing or invalid indexes
+/// decline (best-effort like the sibling plan-driven harvest exchanges), and a
+/// card whose option became unaffordable between plan construction and
+/// execution declines instead of failing the harvest.
+fn execute_harvest_spend_resources(
+    players: &mut [Player],
+    plans: &[FeedingPlan],
+    card_set: &crate::cards::CardSet,
+    expected: crate::cards::SpendResourceTrigger,
+) -> Result<()> {
+    if plans.is_empty() {
+        return Ok(());
+    }
+    for definition in &card_set.definitions {
+        for effect in &definition.effects {
+            let CardEffect::SpendResource {
+                trigger, options, ..
+            } = effect
+            else {
+                continue;
+            };
+            if *trigger != expected {
+                continue;
+            }
+            for (player_index, plan) in plans.iter().enumerate() {
+                if !players[player_index].played_cards.contains(&definition.id) {
+                    continue;
+                }
+                let Some(&choice) = plan.spend_choices.get(definition.id.as_str()) else {
+                    continue;
+                };
+                let Some(option) = options.get(choice) else {
+                    // Invalid index: decline (never abort the harvest).
+                    continue;
+                };
+                let resolved = option.resolve(&players[player_index], None);
+                if !resolved.is_affordable(&players[player_index]) {
+                    continue;
+                }
+                crate::card_events::apply_resolved_spend_option(
+                    &mut players[player_index],
+                    &resolved,
+                    card_set,
+                )?;
+            }
         }
     }
     Ok(())
