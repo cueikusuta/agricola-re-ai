@@ -268,7 +268,8 @@ fn play(config: &Config, policy: VerifiedPolicy) -> Result<Game, String> {
     let mut game = Game::new(config.clone());
     // A single policy for every seat, so the mode itself is what is measured.
     let details: &dyn DetailPolicy = &SimpleDetails;
-    play_to_end(&mut game, policy.space_policy(), details)?
+    play_to_end(&mut game, policy.space_policy(), details)?;
+    Ok(game)
 }
 
 fn completed_check(game: &Game) -> Result<(), String> {
@@ -342,10 +343,7 @@ fn discard_privacy_check(game: &Game) -> Result<(), String> {
     for (viewer, observation) in observations.iter().enumerate() {
         // Verify player_id matches viewer
         if observation.player_id != viewer {
-            return Err(format!(
-                "observation {} reports another viewer id",
-                viewer
-            ));
+            return Err(format!("observation {} reports another viewer id", viewer));
         }
 
         // Verify own_discarded contains only viewer's actual discards (in order)
@@ -406,7 +404,7 @@ fn discard_privacy_check(game: &Game) -> Result<(), String> {
 }
 
 /// Helper to check if an observation leaks another player's discarded card.
-fn observer_has_discarded_card(obs: &Observation, card: &String, viewer: usize) -> bool {
+fn observer_has_discarded_card(obs: &Observation, card: &String, _viewer: usize) -> bool {
     // own_discarded should only contain the viewer's own discards
     obs.own_discarded.contains(card)
 }
@@ -631,8 +629,14 @@ mod tests {
 
         // Verify discard_counts matches actual counts
         let actual_counts = game.cards.discard_counts();
-        assert_eq!(observations[0].discard_counts, actual_counts, "discard_counts should be public");
-        assert_eq!(observations[1].discard_counts, actual_counts, "discard_counts should be public");
+        assert_eq!(
+            observations[0].discard_counts, actual_counts,
+            "discard_counts should be public"
+        );
+        assert_eq!(
+            observations[1].discard_counts, actual_counts,
+            "discard_counts should be public"
+        );
 
         // Verify the counts are correct (2 for seat 0, 3 for seat 1)
         assert_eq!(actual_counts, vec![2, 3], "discard counts should be [2, 3]");
@@ -675,7 +679,10 @@ mod tests {
             report.failed_check_names()
         );
         assert!(
-            report.checks.iter().any(|c| c.name == "hand_discard_observation_privacy"),
+            report
+                .checks
+                .iter()
+                .any(|c| c.name == "hand_discard_observation_privacy"),
             "Should have hand_discard_observation_privacy check in report"
         );
     }
