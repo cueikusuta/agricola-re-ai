@@ -163,6 +163,7 @@ PARSER_GAP_FINDINGS = {"effect-hook-not-modelled-in-parser"}
 # citation must point at the code that actually runs, and a card whose wiring
 # is later removed belongs back in the hard findings.
 ENGINE_WIRED_EFFECTS = {
+    "A053": "Mandatory material-receipt reward in returning_home::scheduled_claypipe_effects.",
     "D056": (
         "d_round_and_cooking_ops::apply_slaughterhouse_bonus fires from the "
         "kitchen, oven and hearth cook actions (src/d_round_and_cooking_ops.rs; "

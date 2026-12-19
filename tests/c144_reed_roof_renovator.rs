@@ -10,13 +10,15 @@ fn start(players: usize, owner: usize) -> Game {
     let set = card_set_for_game(players, true);
     let mut hands = vec![vec![]; players];
     hands[owner].push(CARD.into());
+    hands[owner].push("A053".into());
     hands[0].extend(["D002".into(), "B016".into(), "B003".into()]);
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
         let mut deck: Vec<_> = set
             .definitions
             .iter()
             .filter(|card| {
-                card.kind == kind && ![CARD, "D002", "B016", "B003"].contains(&card.id.as_str())
+                card.kind == kind
+                    && ![CARD, "A053", "D002", "B016", "B003"].contains(&card.id.as_str())
             })
             .collect();
         // Make C144 the deterministic first ID for B003 when seat zero owns it.
@@ -28,11 +30,7 @@ fn start(players: usize, owner: usize) -> Game {
             let fixed = match kind {
                 CardKind::Occupation => usize::from(seat == owner),
                 CardKind::MinorImprovement => {
-                    if seat == 0 {
-                        3
-                    } else {
-                        0
-                    }
+                    3 * usize::from(seat == 0) + usize::from(seat == owner)
                 }
             };
             hand.extend(deck.by_ref().take(7 - fixed).map(|c| c.id.clone()));
@@ -180,6 +178,13 @@ fn other_seat_gets_one_on_normal_and_d002_resolution_not_on_decline_or_resume() 
                 fill(&mut start);
             }
             let previous = start.public.players[owner].supply.reed;
+            let reed_gained = |g: &Game| {
+                g.public.players[owner]
+                    .supply
+                    .work_material_receipts
+                    .unwrap()[2]
+            };
+            let previous_gains = reed_gained(&start);
             for source in [normal(), minor("D002")] {
                 let mut g = start.clone();
                 let Transition::Paused(pending) = g.apply_with_decisions(source.clone()).unwrap()
@@ -196,6 +201,7 @@ fn other_seat_gets_one_on_normal_and_d002_resolution_not_on_decline_or_resume() 
                         .unwrap();
                     assert_eq!(decline.public.players[0].house, House::Wood);
                     assert_eq!(decline.public.players[owner].supply.reed, previous);
+                    assert_eq!(reed_gained(&decline), previous_gains);
                     check_replay(&decline);
                     g = check_replay(&g);
                     let result = g
@@ -214,6 +220,7 @@ fn other_seat_gets_one_on_normal_and_d002_resolution_not_on_decline_or_resume() 
                     previous + 1
                 };
                 assert_eq!(g.public.players[owner].supply.reed, expected);
+                assert_eq!(reed_gained(&g), previous_gains + u32::from(owner != 0));
                 let mut restored = check_replay(&g);
                 restored
                     .resolve_pending_and_resume(PendingResolution::AfterRenovationBuildStable {

@@ -1468,6 +1468,16 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A053 Claypipe: the mandatory grant is scheduled at ReturningHomeStart.
+        CardDefinition {
+            use_limit: None,
+            id: "A053".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Clay, 1)],
+            points: 0,
+            effects: vec![],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
         // A054 Credit: the recurring debt is not a cost of playing the card.
         CardDefinition {
             use_limit: None,

@@ -98,6 +98,9 @@ pub struct ReturningHomeRoundLedger {
     /// Per-player positive resource gains accumulated during the current work phase.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub work_phase_gains: Vec<BTreeMap<Good, u32>>,
+    /// Preserve the work-start receipts while explicit preparation choices resolve.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub preparation_receipts_baseline: Vec<Option<[u32; 4]>>,
     /// True once the real worker-return step has executed for the current round.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub workers_returned: bool,
@@ -118,6 +121,7 @@ impl ReturningHomeRoundLedger {
     pub fn is_empty(&self) -> bool {
         self.placements.is_empty()
             && self.work_phase_gains.iter().all(BTreeMap::is_empty)
+            && self.preparation_receipts_baseline.is_empty()
             && !self.workers_returned
             && self.completed_stages.is_empty()
             && self.stage_uses.is_empty()
@@ -128,6 +132,7 @@ impl ReturningHomeRoundLedger {
     pub fn reset_for_new_round(&mut self) {
         self.placements.clear();
         self.work_phase_gains.clear();
+        self.preparation_receipts_baseline.clear();
         self.workers_returned = false;
         self.completed_stages.clear();
         self.stage_uses.clear();
@@ -894,6 +899,42 @@ fn apply_workerless_space_use(
     // Crucially: workerless space usage does NOT add to `used`, `space_occupants`,
     // or `workers_placed`.
     Ok(())
+}
+
+pub(crate) fn scheduled_claypipe_effects(
+    game: &Game,
+    stage: ReturningHomeStage,
+) -> Vec<ScheduledHomeEffect> {
+    if stage != ReturningHomeStage::ReturningHomeStart || !game.card_set.enabled() {
+        return Vec::new();
+    }
+    game.public
+        .players
+        .iter()
+        .enumerate()
+        .filter(|(_, player)| {
+            player.played_cards.iter().any(|id| id == "A053")
+                && player
+                    .supply
+                    .work_material_receipts
+                    .as_ref()
+                    .is_some_and(|receipts| {
+                        receipts.iter().copied().fold(0, u32::saturating_add) >= 7
+                    })
+        })
+        .map(|(owner, _)| ScheduledHomeEffect {
+            stage,
+            owner,
+            card_id: "A053".into(),
+            effect_order: 0,
+            max_per_round: Some(1),
+            worker_index: None,
+            op: ReturningHomeOp::Gain {
+                goods: BTreeMap::from([(Good::Food, 2)]),
+                points: 0,
+            },
+        })
+        .collect()
 }
 
 /// Execute a batch of returning-home / round-end effects for `stage` in canonical

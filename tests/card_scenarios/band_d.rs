@@ -434,7 +434,13 @@ fn d070_real_play_preview_save_and_replay_agree() {
     assert_eq!(s.game.public.round, 12);
     assert_eq!(s.good(0, Good::Grain), grain - 1);
     assert_eq!(s.good(0, Good::Vegetable), 2);
-    assert_eq!(preview.players[0].supply, s.player(0).supply);
+    let mut preview_supply = preview.players[0].supply.clone();
+    assert_eq!(preview_supply.work_material_receipts, None);
+    assert_eq!(s.player(0).supply.work_material_receipts, Some([0; 4]));
+    // The preview stops after harvest; the live game has opened round 12.
+    // Keep the full supply comparison after checking both phase-specific states.
+    preview_supply.work_material_receipts = Some([0; 4]);
+    assert_eq!(preview_supply, s.player(0).supply);
     assert_eq!(preview.players[0].farm, s.player(0).farm);
     for cell in [2, 3] {
         assert_eq!(
