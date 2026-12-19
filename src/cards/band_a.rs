@@ -2360,14 +2360,20 @@ mod verified_band_a_tests {
         assert_eq!(card.kind, CardKind::MinorImprovement);
         assert_eq!(card.cost, vec![(Good::Wood, 1)]);
         assert_eq!(card.points, 0);
-        assert_eq!(card.post_play, crate::cards::PostPlayDestination::LeftNeighborHand);
+        assert_eq!(
+            card.post_play,
+            crate::cards::PostPlayDestination::LeftNeighborHand
+        );
         assert_eq!(card.effects.len(), 1);
         let sample_size = match card.effects[0] {
             CardEffect::OnPlayPickAndPlayOccupation { sample_size } => sample_size,
             ref other => panic!("unexpected A003 effect: {other:?}"),
         };
         assert_eq!(sample_size, 3);
-        assert_eq!(card.effects[0].public_tag(), "on_play_pick_and_play_occupation");
+        assert_eq!(
+            card.effects[0].public_tag(),
+            "on_play_pick_and_play_occupation"
+        );
     }
 
     fn a003_dummy_occ(id: &str, effects: Vec<CardEffect>) -> CardDefinition {
