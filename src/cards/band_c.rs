@@ -1500,12 +1500,8 @@ mod verified_band_c_tests {
         player.farm[1].tile = field(Some(Crop::Grain), 1);
         player.farm[2].tile = field(Some(Crop::Vegetable), 1);
 
-        let pasture_cells = [
-            vec![3, 4, 8, 9],
-            vec![6, 7, 11, 12],
-            vec![10, 13, 14],
-        ];
-        for (pasture_id, cells) in pasture_cells.iter().enumerate() {
+        let pasture_cells = [vec![3, 4, 8, 9], vec![6, 7, 11, 12], vec![10, 13, 14]];
+        for (pasture_id, cells) in (0_u8..).zip(&pasture_cells) {
             for &cell in cells {
                 player.farm[cell].tile = Tile::Pasture { id: pasture_id };
             }
@@ -1609,13 +1605,13 @@ mod verified_band_c_tests {
         assert!(card.effects.contains(&CardEffect::Prerequisite {
             rule: CardRequirement::MinimumPlayers(3),
         }));
-        assert!(card.effects.contains(
-            &CardEffect::OnPlayUnstartedRoundsWoodAndFence {
+        assert!(card
+            .effects
+            .contains(&CardEffect::OnPlayUnstartedRoundsWoodAndFence {
                 good: Good::Wood,
                 thresholds: vec![(1, 1), (3, 2), (6, 3), (9, 4)],
                 fence_spaces: 0,
-            }
-        ));
+            }));
         assert!(card.effects.contains(&CardEffect::EndGameBonus {
             rule: ScoreBonusRule::NoNegativePoints,
         }));
@@ -1704,14 +1700,8 @@ mod verified_band_c_tests {
         );
 
         let standings = crate::score::standings_with_cards(&players, &set);
-        assert_eq!(
-            standings.scores[0].categories["cross_player_card_bonus"],
-            3
-        );
-        assert_eq!(
-            standings.scores[1].categories["cross_player_card_bonus"],
-            3
-        );
+        assert_eq!(standings.scores[0].categories["cross_player_card_bonus"], 3);
+        assert_eq!(standings.scores[1].categories["cross_player_card_bonus"], 3);
         for score in &standings.scores[2..] {
             assert!(!score.categories.contains_key("cross_player_card_bonus"));
         }
@@ -1720,7 +1710,11 @@ mod verified_band_c_tests {
     #[test]
     fn c135_checks_b133_scoring_gain_before_negative_categories() {
         let mut set = set();
-        set.definitions.extend(verified_band_b_cards());
+        set.definitions.extend(
+            verified_b_afterworker_simple_cards()
+                .into_iter()
+                .filter(|card| card.id == "B133"),
+        );
 
         let mut village_peasant = zero_negative_player(0);
         village_peasant.farm[2].tile = field(None, 0);
@@ -1737,10 +1731,7 @@ mod verified_band_c_tests {
             crate::score::standings_with_cards(&[village_peasant, constable, third], &set);
 
         assert_eq!(standings.scores[0].categories["vegetables"], 1);
-        assert_eq!(
-            standings.scores[0].categories["cross_player_card_bonus"],
-            3
-        );
+        assert_eq!(standings.scores[0].categories["cross_player_card_bonus"], 3);
     }
 
     #[test]
