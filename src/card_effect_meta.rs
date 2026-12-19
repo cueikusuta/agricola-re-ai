@@ -582,6 +582,9 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             TriggerPhase::After,
             "end_scoring_gain_vegetables_by_card_sets",
         ),
+        CardEffect::ReturningHomeGainIf { .. } => {
+            EffectMeta::new(TriggerPhase::After, "returning_home_gain_if")
+        }
         CardEffect::ExchangeCardCounterForBoarOnCard { .. } => EffectMeta::new(
             TriggerPhase::After,
             "exchange_card_counter_for_boar_on_card",
@@ -1047,6 +1050,7 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::HardCluster2Card { .. } => {
             EffectMeta::new(TriggerPhase::After, "hard_cluster2_card")
         }
+        CardEffect::SpendResource { .. } => EffectMeta::new(TriggerPhase::After, "spend_resource"),
         CardEffect::WorkPhaseStartOptionalExchange { .. } => {
             EffectMeta::new(TriggerPhase::After, "work_phase_start_optional_exchange")
         }
