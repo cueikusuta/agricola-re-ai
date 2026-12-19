@@ -2699,7 +2699,10 @@ mod verified_band_b_tests {
         .expect("accepting the optional exchange succeeds");
         assert_eq!(game.public.players[0].supply.get(Good::Food), 3);
         assert_eq!(game.public.players[0].supply.get(Good::Stone), rooms);
-        assert!(game.public.players[0].played_cards.iter().any(|id| id == "B123"));
+        assert!(game.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == "B123"));
     }
 
     #[test]
@@ -2727,7 +2730,10 @@ mod verified_band_b_tests {
                 },
             })
             .is_err());
-        assert!(!plain.public.players[0].played_cards.iter().any(|id| id == "B123"));
+        assert!(!plain.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == "B123"));
     }
 
     #[test]
@@ -2745,7 +2751,10 @@ mod verified_band_b_tests {
             .is_err());
         assert_eq!(game.public.players[0].supply.get(Good::Food), 0);
         assert_eq!(game.public.players[0].supply.get(Good::Stone), 0);
-        assert!(!game.public.players[0].played_cards.iter().any(|id| id == "B123"));
+        assert!(!game.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == "B123"));
     }
 }
 

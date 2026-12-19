@@ -8768,9 +8768,7 @@ pub fn apply_choice_gain(
             CountKind::ClayRooms => clay_room_count(&next) as u32,
             CountKind::Improvements => improvement_count_in_front(set, &next),
             CountKind::FamilyMembers => next.family as u32,
-            CountKind::MajorImprovementsBottomRow => {
-                major_improvements_bottom_row(&next) as u32
-            }
+            CountKind::MajorImprovementsBottomRow => major_improvements_bottom_row(&next) as u32,
             CountKind::SownFields => sown_field_count(&next) as u32,
             CountKind::GrowingCropFields(crop) => growing_crop_field_count(&next, crop),
             CountKind::Rooms => next.rooms() as u32,

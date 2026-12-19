@@ -5388,12 +5388,14 @@ impl Game {
                             return Ok(());
                         }
                         let double_spec: Option<(u8, Vec<Good>)> =
-                            card.effects.iter().find_map(|effect| match effect {
-                                crate::cards::CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost {
-                                    max_round,
-                                    goods,
-                                } => Some((*max_round, goods.clone())),
-                                _ => None,
+                            card.effects.iter().find_map(|effect| {
+                                match effect {
+                                    crate::cards::CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost {
+                                        max_round,
+                                        goods,
+                                    } => Some((*max_round, goods.clone())),
+                                    _ => None,
+                                }
                             });
                         let (max_round, goods) =
                             double_spec.ok_or("card does not offer an occupation choice")?;
@@ -6220,10 +6222,8 @@ impl Game {
                             }
                             _ => None,
                         });
-                    let double_spec: Option<(u8, Vec<Good>)> = card
-                        .effects
-                        .iter()
-                        .find_map(|e| match e {
+                    let double_spec: Option<(u8, Vec<Good>)> =
+                        card.effects.iter().find_map(|e| match e {
                             crate::cards::CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost {
                                 max_round,
                                 goods,
@@ -6322,15 +6322,15 @@ impl Game {
                                 &options,
                                 opt,
                             )?;
-                        } else if let Some((max_round, goods)) =
-                            card.effects.iter().find_map(|e| {
-                                match e {
+                        } else if let Some((max_round, goods)) = card
+                            .effects
+                            .iter()
+                            .find_map(|e| match e {
                                 crate::cards::CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost {
                                     max_round,
                                     goods,
                                 } => Some((*max_round, goods)),
                                 _ => None,
-                            }
                             })
                         {
                             if self.public.round <= max_round {
