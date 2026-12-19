@@ -135,8 +135,10 @@ impl Direction {
     }
 }
 
-/// Explicit house-rule parameters. There is no `Default` on purpose: the
-/// tournament convention is still an open decision, so a caller must state it.
+/// House-rule parameters for a draft. [`Default`] yields the project-adopted
+/// conventions decided in Issue #155 (2026-12-18), so a caller no longer has to
+/// state a convention to start a draft; [`DraftRuleset::explicit`] remains for
+/// deliberately customized rules.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DraftRuleset {
     /// Free-form identifier shown to players, e.g. `custom-explicit`.
@@ -199,6 +201,16 @@ impl DraftRuleset {
             CardKind::Occupation => self.direction_occupation,
             CardKind::MinorImprovement => self.direction_minor,
         }
+    }
+}
+
+impl Default for DraftRuleset {
+    /// The conventions decided in Issue #155 (2026-12-18): both kinds pass
+    /// clockwise, occupations precede minors in sequential modes, and the
+    /// canonical `draft-10-7-clockwise` ruleset id. Customized conventions
+    /// must still be stated through [`DraftRuleset::explicit`].
+    fn default() -> Self {
+        Self::project_default()
     }
 }
 
@@ -1476,6 +1488,14 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn default_ruleset_equals_project_default_without_explicit_input() {
+        // Issue #104 remainder / Issue #155 (2026-12-18): a caller that states
+        // no convention gets the decided defaults instead of a start refusal.
+        assert_eq!(DraftRuleset::default(), DraftRuleset::project_default());
+        assert_eq!(DraftRuleset::default().id, DRAFT_10_7_CLOCKWISE_RULESET_ID);
     }
 
     #[test]
