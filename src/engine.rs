@@ -7303,6 +7303,11 @@ impl Game {
                 }
                 self.public.improvement_market.remove(market_pos);
                 self.public.players[id].improvements.push(imp);
+                schedule_after_major_improvement(
+                    &mut self.public.players[id],
+                    &self.card_set.definitions,
+                    self.public.round,
+                );
                 grant_animals_after_major_improvement(
                     &mut self.public.players[id],
                     &self.card_set.definitions,
@@ -8080,7 +8085,9 @@ fn buy_improvement_on_space(
     } else {
         bake_bread(p, instant_bake)?;
     }
-    grant_animals_after_major_improvement(p, card_defs)
+    grant_animals_after_major_improvement(p, card_defs)?;
+    schedule_after_major_improvement(p, card_defs, round);
+    Ok(())
 }
 
 pub(crate) fn animal_plan_with_cooked_overflow(
@@ -8094,6 +8101,36 @@ pub(crate) fn animal_plan_with_cooked_overflow(
         plan.cook = std::mem::take(&mut plan.discard);
     }
     plan
+}
+
+/// Schedule deliveries for each major improvement actually built, including
+/// exchanges and builds outside the worker action's post-work scan.
+pub(crate) fn schedule_after_major_improvement(
+    player: &mut Player,
+    definitions: &[crate::cards::CardDefinition],
+    round: u8,
+) {
+    for id in player.played_cards.clone() {
+        let Some(card) = definitions.iter().find(|card| card.id == id) else {
+            continue;
+        };
+        for effect in &card.effects {
+            if let crate::cards::CardEffect::AfterMajorImprovementPlaceOnRoundSpaces {
+                good,
+                amount,
+                rounds,
+            } = *effect
+            {
+                for offset in 1..=rounds {
+                    player.schedule_round_space_delivery(
+                        round.saturating_add(offset),
+                        &id,
+                        crate::model::RoundSpacePayload::Good { good, amount },
+                    );
+                }
+            }
+        }
+    }
 }
 
 pub(crate) fn grant_animals_after_major_improvement(
