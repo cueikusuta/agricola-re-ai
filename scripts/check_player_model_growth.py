@@ -35,7 +35,13 @@ ROOT = Path(__file__).resolve().parents[1]
 MODEL = ROOT / "src" / "model.rs"
 ALLOWLIST = ROOT / "data" / "player-model-allowlist.json"
 
-FIELD = re.compile(r"(?m)^    pub ([A-Za-z_][A-Za-z0-9_]*):")
+# rustfmt indents named struct fields by four spaces. The visibility of
+# a Rust field does not control whether it is part of the serialized state.
+FIELD = re.compile(
+    r"(?m)^    (?:pub(?:\([^()\r\n]+\))?[ \t]+)?"
+    r"(?:r#)?([A-Za-z_][A-Za-z0-9_]*)[ \t]*:"
+)
+NON_CODE = re.compile(r'/\*[\s\S]*?\*/|//[^\r\n]*|"(?:\\.|[^"\\])*"')
 CARD_SHAPED = re.compile(r"^(has_|card_|.*_cards?$|.*_used$)")
 
 DEFAULT_STRUCT = "Player"
@@ -47,10 +53,15 @@ def extract_player_fields(source: str, struct: str = DEFAULT_STRUCT) -> list[str
     Raises ``ValueError`` when the struct is missing or its braces do not
     balance; a silent empty list would make the gate pass vacuously.
     """
-    marker = f"pub struct {struct} {{"
-    start = source.find(marker)
-    if start < 0:
+    # Preserve newlines/indentation so comments and attribute strings do not
+    # masquerade as field declarations or delimit the struct.
+    source = NON_CODE.sub(
+        lambda match: re.sub(r"[^\r\n]", " ", match.group()), source
+    )
+    marker = re.search(rf"(?m)^pub struct {re.escape(struct)}[ \t]*\{{", source)
+    if marker is None:
         raise ValueError(f"pub struct {struct} not found")
+    start = marker.end() - 1
     depth = 0
     end = start
     for index in range(start, len(source)):

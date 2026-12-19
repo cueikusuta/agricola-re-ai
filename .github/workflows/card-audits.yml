@@ -1,0 +1,29 @@
+name: Player field audit
+
+on:
+  pull_request:
+    paths:
+      - 'src/model.rs'
+      - 'src/cards/**'
+      - 'scripts/**'
+      - 'data/player-model-allowlist.json'
+      - 'tests/test_player_model_growth.py'
+      - '.github/workflows/card-audits.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: player-field-audit-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  player-field-audit:
+    name: Player fields must match the allowlist
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - run: python3 scripts/check_player_model_growth.py --strict
+      - run: python3 -m unittest discover -s tests -p test_player_model_growth.py -v
