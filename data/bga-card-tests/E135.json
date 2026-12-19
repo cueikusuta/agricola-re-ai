@@ -7,16 +7,16 @@
       "scope": "effect_only",
       "setup": {
         "card_played": true,
-        "pre_rounds": 9,
+        "remaining_rounds": 9,
         "wood": 0
       },
       "action": {
-        "game_start": {}
+        "play": "E135"
       },
       "expected": {
-        "wood_delta": 10
+        "wood_delta": 4
       },
-      "notes": "If 9 pre-rounds, gain 1+2+3+4=10 wood (cumulative interpretation)"
+      "notes": "At 9+ unstarted rounds, use the highest tier only: 4 wood, not 1+2+3+4."
     },
     {
       "id": "E135-scoring",
@@ -32,7 +32,42 @@
       "expected": {
         "points_delta": 3
       },
-      "notes": "Most vegetables = 3 bonus points"
+      "notes": "The global leader receives 3 points; the comparison and recipients include all seats."
+    },
+    {
+      "id": "E135-scoring-non-holder-leader",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "owner_vegetables": 3,
+        "opponent_vegetables": 5,
+        "opponent_holds_e135": false
+      },
+      "action": {
+        "end_scoring": {}
+      },
+      "expected": {
+        "owner_points_delta": 0,
+        "opponent_points_delta": 3
+      },
+      "notes": "A non-holder who is the global leader still receives the bonus."
+    },
+    {
+      "id": "E135-supply-counted-once",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "owner_vegetables_in_supply": 4,
+        "opponent_vegetables_on_fields": 6
+      },
+      "action": {
+        "end_scoring": {}
+      },
+      "expected": {
+        "owner_points_delta": 0,
+        "opponent_points_delta": 3
+      },
+      "notes": "Total vegetables includes supply and planted crops; supply is not counted twice."
     }
   ]
 }
