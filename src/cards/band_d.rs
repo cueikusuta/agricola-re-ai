@@ -5705,6 +5705,15 @@ mod verified_band_d_tests {
         }
     }
 
+    /// Advance the fixture through real round boundaries: `apply_free`
+    /// validates `revealed.len() == round`, so a direct `public.round`
+    /// write would be rejected with "round/revealed count mismatch".
+    fn d046_advance_to_round(game: &mut Game, target: u8) {
+        while game.public.round < target {
+            game.start_round().expect("round start must succeed");
+        }
+    }
+
     /// 印刷本文: pay 1 reed once per round to place 1 food on each of the
     /// next 4 round spaces through the real V10 engine path.
     #[test]
@@ -5713,7 +5722,7 @@ mod verified_band_d_tests {
         let p = game.public.active_player;
         give_played_d046(&mut game, p);
         // Mid-game round: rounds 8..=11 remain ahead of round 14's clamp.
-        game.public.round = 7;
+        d046_advance_to_round(&mut game, 7);
         game.public.players[p].supply.reed = 1;
         let round = game.public.round;
 
@@ -5760,7 +5769,7 @@ mod verified_band_d_tests {
         give_played_d046(&mut game, p);
         // Mid-game round so the reed and owner gates are the only blockers;
         // the round-14 target gate is exercised at the end of the test.
-        game.public.round = 7;
+        d046_advance_to_round(&mut game, 7);
 
         // No reed -> not offered; a hand-crafted use is rejected and rolls back.
         game.public.players[p].supply.reed = 0;
@@ -5783,7 +5792,7 @@ mod verified_band_d_tests {
         );
 
         // Round 14: no future round space remains, so no offer.
-        game.public.round = 14;
+        d046_advance_to_round(&mut game, 14);
         assert!(
             !game.legal_anytime_actions(p).contains(&d046_anytime_move()),
             "no target rounds remain in round 14"
@@ -5799,7 +5808,7 @@ mod verified_band_d_tests {
         give_played_d046(&mut game, p);
         // Mid-game round: the first use schedules rounds 8..=11 so the round
         // start of round 8 must deliver exactly one food.
-        game.public.round = 7;
+        d046_advance_to_round(&mut game, 7);
         game.public.players[p].supply.reed = 2;
         let food_before = game.public.players[p].supply.food;
 
