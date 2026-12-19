@@ -22,8 +22,8 @@ mod on_play;
 pub use on_play::handle_moonshine;
 use on_play::*;
 mod worker;
-pub use worker::apply_after_worker_optional_decision;
 use worker::*;
+pub use worker::{apply_after_worker_optional_decision, apply_resolved_spend_option};
 mod harvest;
 use harvest::*;
 mod round;
@@ -1410,6 +1410,7 @@ fn handle_passive(
         | crate::cards::PassiveRule::IgnoreOccupationDayLaborerNonAccumulatingR1To9
         | crate::cards::PassiveRule::IgnoreOccupationStoneAndBuildingResource
         | crate::cards::PassiveRule::ConstructionReedForWood
+        | crate::cards::PassiveRule::OrderedPlowPair
         | crate::cards::PassiveRule::CarpentersHammer
         | crate::cards::PassiveRule::SpecialFoodFirstAccumulationLivestock => {}
         crate::cards::PassiveRule::HardworkingManPersonalSpace => {}
