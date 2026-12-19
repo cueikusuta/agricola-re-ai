@@ -39,10 +39,6 @@ def main():
     except ValueError as error:
         parser.error(str(error))
     result = unittest.TextTestRunner(verbosity=2 if args.verbose else 1).run(suite)
-    if not result.wasSuccessful():
-        for test, detail in result.failures + result.errors:
-            tail = str(detail).strip().splitlines()[-1] if str(detail).strip() else ""
-            print(f"::error title=python-test-failed::{test.id()} :: {tail[:500]}")
     return 0 if result.wasSuccessful() else 1
 
 
