@@ -1162,6 +1162,11 @@
       "tag": "on_play_pay_animal"
     },
     {
+      "variant": "OnPlayPickAndPlayOccupation",
+      "phase": "before",
+      "tag": "on_play_pick_and_play_occupation"
+    },
+    {
       "variant": "OnPlayPlaceAlternatingPayloads",
       "phase": "before",
       "tag": "on_play_place_alternating_payloads"

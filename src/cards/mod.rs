@@ -2622,6 +2622,21 @@ pub enum CardEffect {
     /// no-op — the play itself never fails. Appended at the enum tail so
     /// existing serde variants and saved-game bytes stay unchanged.
     OnPlayBuildFences,
+    /// A003 ペーパーナイフ (Paper Knife): pick up to `sample_size` occupations
+    /// from the owner's hand and play one without paying its cost (printed:
+    /// 「手札の職業から3枚選び、そこから1枚を無作為に選ぶ。その職業をすぐに
+    /// 職業コストを払わずに出せる」; spec `pick_random_from_hand` with
+    /// `pool: occupation`, `sample_size: 3`, `then: play_free`). The sample
+    /// itself is random with `decision_owner: random`, so the play dispatcher
+    /// resolves it deterministically (ID-sorted sample, first card played —
+    /// the same policy as B003's draw in `handle_moonshine`). Hand-dependent:
+    /// resolved by the play dispatcher's handler (`card_events`), not by the
+    /// hand-less `apply_on_play_effects` projection path. Appended at the enum
+    /// tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay unchanged.
+    OnPlayPickAndPlayOccupation {
+        sample_size: u32,
+    },
 }
 
 fn is_zero_i32(v: &i32) -> bool {
@@ -4602,6 +4617,9 @@ impl CardSet {
                         }
                         CardEffect::OnPlayBuildPasture { .. } => 1,
                         CardEffect::OnPlayDrawPlayOrPassOccupation { food_cost } => *food_cost,
+                        // A003: the sample size bounds the validation amount
+                        // (no resource is paid for the sampled occupation).
+                        CardEffect::OnPlayPickAndPlayOccupation { sample_size } => *sample_size,
                         CardEffect::OnPlayGainByHandOccupationCount { .. } => 1,
                         CardEffect::OnPlayExchangeGain {
                             give_amount,
@@ -7155,11 +7173,12 @@ pub(crate) fn apply_on_play_effects_at_round(
                     safe_gain(player, *gain_good, *gain_amount)?;
                 }
             }
-            // B003 (OnPlayDrawPlayOrPassOccupation) and B005
-            // (OnPlayGainByHandOccupationCount) read the owner's HAND, which
+            // B003 (OnPlayDrawPlayOrPassOccupation), B005
+            // (OnPlayGainByHandOccupationCount) and A003
+            // (OnPlayPickAndPlayOccupation) read the owner's HAND, which
             // this hand-less projection path cannot see. They are resolved by
             // the play dispatcher's handlers (card_events.rs) and intentionally
-            // no-op here, exactly like the A-deck's hand-dependent A003.
+            // no-op here.
             CardEffect::AnimalHolding {
                 kind,
                 capacity,
@@ -9165,7 +9184,7 @@ pub fn improvement_count_in_front(set: &CardSet, player: &Player) -> u32 {
 }
 
 /// Apply only player-count-dependent play gains on the static play paths
-/// (policy projection and B003). Normal play resolves these through dispatch.
+/// (policy projection, B003 and A003). Normal play resolves these through dispatch.
 pub(crate) fn apply_player_count_play_gains(
     set: &CardSet,
     player: &mut Player,

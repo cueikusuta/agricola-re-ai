@@ -746,6 +746,64 @@ pub fn handle_moonshine(
     Ok(EffectResult::Resolved)
 }
 
+// A003 ペーパーナイフ (Paper Knife): sample up to `sample_size` occupations
+// from the owner's hand and play one without paying its cost (ledger
+// `card_text`: 「手札の職業から3枚選び、そこから1枚を無作為に選ぶ。その職業を
+// すぐに職業コストを払わずに出せる」; spec `pick_random_from_hand`,
+// `pool: occupation`, `sample_size: 3`, `then: play_free`,
+// `decision_owner: random`). The printed sample-and-pick is random, so for
+// deterministic replay this uses the same ID-sorted selection policy as
+// B003 (`handle_moonshine` above): sort the hand occupations, take the
+// first `sample_size` as the sampled set, and play its first card. Occupations
+// in the sample that are not played stay in the owner's hand, and no food or
+// occupation cost is charged for the played card. With no occupation in
+// hand the effect resolves as a no-op (the minor improvement itself still
+// passes left through the post-play destination).
+//
+// Hand-dependent: this handler needs `ctx.cards.hands`, so the hand-less
+// `cards::play` projection path intentionally never fires it.
+pub(super) fn handle_on_play_pick_and_play_occupation(
+    ctx: &mut DispatchContext<'_>,
+    sample_size: u32,
+    num_players: usize,
+) -> Result<EffectResult, String> {
+    if sample_size == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    let actor = ctx.actor;
+    let mut occupations: Vec<String> = ctx.cards.hands[actor]
+        .iter()
+        .filter(|id| {
+            ctx.card_set
+                .definition(id)
+                .is_some_and(|c| c.kind == crate::cards::CardKind::Occupation)
+        })
+        .cloned()
+        .collect();
+    if occupations.is_empty() {
+        return Ok(EffectResult::Resolved);
+    }
+    occupations.sort();
+    occupations.truncate(sample_size as usize);
+    let chosen = occupations.remove(0);
+    // Zone move: hand -> played, then apply the played card's own on-play
+    // effects and points (same free-play step as B003's pay branch, minus
+    // the food payment: A003 plays the occupation without paying its cost).
+    crate::card_zones::hand_to_played(&mut ctx.cards.hands[actor], ctx.player, &chosen)
+        .map_err(|e| e.to_string())?;
+    crate::cards::apply_on_play_effects_at_round(
+        ctx.card_set,
+        ctx.player,
+        &chosen,
+        Some(ctx.round),
+    )?;
+    crate::cards::apply_player_count_play_gains(ctx.card_set, ctx.player, &chosen, num_players)?;
+    if let Some(card) = ctx.card_set.definition(&chosen) {
+        crate::cards::update_card_points_on_play(ctx.player, card.points)?;
+    }
+    Ok(EffectResult::Resolved)
+}
+
 pub(super) fn handle_on_play_gain_each_with_at_least(
     ctx: &mut DispatchContext<'_>,
     _player: usize,

@@ -722,6 +722,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::OnPlayDrawPlayOrPassOccupation { .. } => {
             EffectMeta::new(TriggerPhase::Before, "on_play_draw_play_or_pass_occupation")
         }
+        CardEffect::OnPlayPickAndPlayOccupation { .. } => EffectMeta::new(
+            TriggerPhase::Before,
+            "on_play_pick_and_play_occupation",
+        ),
         CardEffect::OnPlayExchange { .. } => {
             EffectMeta::new(TriggerPhase::Before, "on_play_exchange")
         }
