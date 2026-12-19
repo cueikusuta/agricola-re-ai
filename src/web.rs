@@ -1134,7 +1134,8 @@ impl Session {
             resolve_decision_with_clock(&obs, &legal, &policies, &policies, &mut rng, Some(clock))
         {
             if self.try_cpu_candidate(&action) {
-                self.clock.commit_turn(player, now)?;
+                let commit_now = now_millis();
+                self.clock.commit_turn(player, commit_now)?;
                 return Ok(outcome.used_fallback());
             }
             attempted = Some(action);
@@ -1146,7 +1147,8 @@ impl Session {
         for space in self.game.available_spaces() {
             if let Some(action) = fallback_detail(&obs, space) {
                 if attempted.as_ref() != Some(&action) && self.try_cpu_candidate(&action) {
-                    self.clock.commit_turn(player, now)?;
+                    let commit_now = now_millis();
+                    self.clock.commit_turn(player, commit_now)?;
                     return Ok(true);
                 }
             }
@@ -1154,7 +1156,8 @@ impl Session {
         // Do not return private information about the CPU's rejected actions.
         // Clean up the match clock: no turn was committed, so pause to avoid
         // leaving the clock in an invalid started-but-uncommitted state.
-        self.clock.pause(now)?;
+        let pause_now = now_millis();
+        self.clock.pause(pause_now)?;
         Err("CPU could not produce a legal action".into())
     }
 
@@ -2151,7 +2154,8 @@ impl Session {
         let now = now_millis();
         next.clock.start_turn(0, now)?;
         next.stage_human_work(input)?;
-        next.clock.commit_turn(0, now)?;
+        let commit_now = now_millis();
+        next.clock.commit_turn(0, commit_now)?;
         // Declining to finish this whole turn leaves the engine ID unchanged.
         // An earlier D003 answer is no longer valid on the next presentation.
         if let Some(PendingHarvest::Furrows { decision_id, .. }) = &mut next.pending {
