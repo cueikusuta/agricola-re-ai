@@ -1317,6 +1317,11 @@
       "tag": "round_end_gain_if_board_wood_empty"
     },
     {
+      "variant": "ScheduleNextHarvestGrowth",
+      "phase": "before",
+      "tag": "schedule_next_harvest_growth"
+    },
+    {
       "variant": "SkipNextHarvest",
       "phase": "before",
       "tag": "skip_next_harvest"

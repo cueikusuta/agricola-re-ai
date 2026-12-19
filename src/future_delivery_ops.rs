@@ -61,8 +61,8 @@ pub struct LivestockDeliveryOutcome {
     pub food_gained: u32,
 }
 
-/// Per-card, per-round usage counter for optional-payment future-round
-/// delivery windows (e.g. C064 once-per-round payment).
+/// Saved future delivery windows: per-round payment usage and one-shot
+/// actions due at a future boundary.
 ///
 /// Uses string card IDs and integer round keys so `serde_json` serialization
 /// is deterministic and omits the field completely when empty.
@@ -70,11 +70,31 @@ pub struct LivestockDeliveryOutcome {
 pub struct FutureDeliveryWindowState {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub uses_by_card_and_round: BTreeMap<String, BTreeMap<u8, u32>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    harvest_start_growth: Option<crate::harvest_breeding_and_extra_actions::NextHarvestOneShot>,
 }
 
 impl FutureDeliveryWindowState {
     pub fn is_empty(&self) -> bool {
-        self.uses_by_card_and_round.values().all(BTreeMap::is_empty)
+        self.harvest_start_growth.is_none()
+            && self.uses_by_card_and_round.values().all(BTreeMap::is_empty)
+    }
+
+    pub fn pending_harvest_growth(
+        &self,
+    ) -> Option<crate::harvest_breeding_and_extra_actions::NextHarvestOneShot> {
+        self.harvest_start_growth
+    }
+
+    pub(crate) fn schedule_harvest_start_growth(&mut self, round: u8) {
+        self.harvest_start_growth =
+            Some(crate::harvest_breeding_and_extra_actions::NextHarvestOneShot::new(round));
+    }
+
+    pub(crate) fn take_harvest_start_growth(&mut self, round: u8) -> bool {
+        self.harvest_start_growth
+            .as_mut()
+            .is_some_and(|growth| growth.try_trigger(round))
     }
 
     pub fn uses_in_round(&self, card_id: &str, round: u8) -> u32 {

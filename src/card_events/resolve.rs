@@ -2036,6 +2036,12 @@ pub(super) fn resolve_effect(
         | CardEffect::HarvestFieldBonusExchange { .. }
         | CardEffect::AfterOccupationPlayOptionalPayForFoodPerOccupation { .. }
         | CardEffect::EndScoringGainVegetablesByCardSets => EffectResult::Resolved,
+        CardEffect::ScheduleNextHarvestGrowth => {
+            ctx.player
+                .future_delivery_windows
+                .schedule_harvest_start_growth(round_now);
+            EffectResult::Resolved
+        }
         CardEffect::SkipNextHarvest => {
             ctx.player.c108_next_harvest_skip.arm();
             EffectResult::Resolved

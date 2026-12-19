@@ -1994,6 +1994,8 @@ pub enum CardEffect {
     /// C108 居候 (Layabout): on play, arm a one-shot skip of the player's next
     /// harvest (field, feeding, and breeding phases).
     SkipNextHarvest,
+    /// C024: schedule one room-requiring family growth at the next harvest start.
+    ScheduleNextHarvestGrowth,
     /// D071 植え替え (Replanting): after harvest field phase, on a field with 1
     /// crop remaining, discard that 1 crop and sow a crop from supply.
     /// Executed plan-driven via `FeedingPlan::d071_replants`.
@@ -4789,6 +4791,7 @@ impl CardSet {
                         }
                         CardEffect::OtherPlayerReactionCard { .. } => 1,
                         CardEffect::SkipNextHarvest
+                        | CardEffect::ScheduleNextHarvestGrowth
                         | CardEffect::ReplantLastCropAfterHarvest
                         | CardEffect::StableFertilizerExtraHarvest => 1,
                         CardEffect::SowYieldDelta { delta } => delta.unsigned_abs(),

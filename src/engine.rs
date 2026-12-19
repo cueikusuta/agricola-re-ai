@@ -2663,6 +2663,29 @@ impl Game {
         }
         self.run_pre_harvest_returning_home_stages()?;
         let _ = crate::worker_relocation::return_card_hosted_workers(&mut self.public);
+        self.resolve_next_harvest_growth()
+    }
+
+    fn resolve_next_harvest_growth(&mut self) -> Result<()> {
+        let round = self.public.round;
+        if !HARVEST_ROUNDS.contains(&round) {
+            return Ok(());
+        }
+        for seat in 0..self.public.players.len() {
+            let player = &mut self.public.players[seat];
+            let due = player
+                .future_delivery_windows
+                .take_harvest_start_growth(round);
+            if !due
+                || player.c108_next_harvest_skip.armed
+                || !crate::persistent_effects::can_grow_family_with_room(player, round)
+            {
+                continue;
+            }
+            let before = player.family;
+            grow(player, true, round)?;
+            crate::card_events::settle_family_growth(self, seat, before)?;
+        }
         Ok(())
     }
 
