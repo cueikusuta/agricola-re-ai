@@ -882,8 +882,8 @@ fn b128_declined_grant_leaves_the_house_unchanged() {
 /// window; a plain worker placement elsewhere completes without a decision.
 #[test]
 fn b128_grants_nothing_outside_the_major_improvement_space() {
-    let mut game = b128_ready_game();
     for space in [Space::Fishing, Space::DayLaborer, Space::ClayPit] {
+        let mut game = b128_ready_game();
         game.public.active_player = 0;
         let transition = game
             .apply_with_decisions(Action {
@@ -896,8 +896,8 @@ fn b128_grants_nothing_outside_the_major_improvement_space() {
             "{space:?} must not open B128's window, got {transition:?}"
         );
         assert!(game.pending().is_none(), "{space:?} leaves no decision");
+        game.validate().expect("state stays valid");
     }
-    game.validate().expect("state stays valid");
 }
 
 /// 「大きい進歩」を使うたびに — every use grants a fresh one-shot window: the
