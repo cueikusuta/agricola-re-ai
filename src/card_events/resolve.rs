@@ -1608,6 +1608,18 @@ pub(super) fn resolve_effect(
             food_rounds_1_4,
             food_round_5_plus,
         } => handle_round_end_gain_if_board_wood_empty(ctx, *food_rounds_1_4, *food_round_5_plus)?,
+        // D052 麺棒 (Rolling Pin): the condition scan already gated the round-end
+        // site and the clay > wood check, so the handler only grants 1 food.
+        CardEffect::RoundEndGainIfClayGreaterThanWood => {
+            let p = &mut ctx.player;
+            let next = p
+                .supply
+                .get(Good::Food)
+                .checked_add(1)
+                .ok_or("resource overflow")?;
+            p.supply.set(Good::Food, next);
+            EffectResult::Resolved
+        }
         CardEffect::AfterFireplaceUpgradeGain { wood, vegetable } => {
             handle_after_fireplace_upgrade_gain(ctx, *wood, *vegetable, trigger_data)?
         }

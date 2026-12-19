@@ -978,6 +978,12 @@ pub(super) fn effect_condition_holds(
                             .all(|(_, &qty)| qty == 0)
                     })
         }
+        // D052 麺棒 (Rolling Pin): at each round's Return Home phase,
+        /// if the owner's clay exceeds wood, gain 1 food.
+        CardEffect::RoundEndGainIfClayGreaterThanWood => {
+            trigger.site == EventKind::RoundEnd
+                && player.supply.clay > player.supply.wood
+        }
         // B160 飲み屋の亭主: end of each work phase, every listed space
         // occupied (present in the round's used set).
         CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. } => false,

@@ -2440,6 +2440,11 @@ pub enum CardEffect {
         food_rounds_1_4: u32,
         food_round_5_plus: u32,
     },
+    /// D052 麺棒 (Rolling Pin): at each round's Return Home phase
+    /// (`EventKind::RoundEnd`, harvest rounds included), if the owner's
+    /// clay supply exceeds their wood supply, gain 1 food.
+    /// Spec: data/bga-card-specs/D052.json.
+    RoundEndGainIfClayGreaterThanWood,
     /// C113 冬場の管理人 (Winter Caretaker): at the end of each harvest, the
     /// owner may pay exactly `cost_amount` of `cost` (printed: 2 food) to buy
     /// `gain_amount` of `gain` (printed: 1 vegetable), once per harvest. The
@@ -3215,6 +3220,9 @@ impl CardEffect {
                 "end_of_work_phase_gain_if_spaces_occupied"
             }
             CardEffect::RoundEndGainIfBoardWoodEmpty { .. } => "round_end_gain_if_board_wood_empty",
+            CardEffect::RoundEndGainIfClayGreaterThanWood => {
+                "round_end_gain_if_clay_greater_than_wood"
+            }
             // Round-space placement chapter (A019/A044/A047/B020/B045/D043)
             CardEffect::OnPlayPlaceOnRoundSpaces { .. } => "on_play_place_on_round_spaces",
             CardEffect::OnPlayScheduleNonWoodHouse { .. } => "on_play_schedule_non_wood_house",
@@ -4631,6 +4639,8 @@ impl CardSet {
                             food_rounds_1_4,
                             food_round_5_plus,
                         } => (*food_rounds_1_4).max(*food_round_5_plus),
+                        // D052 麺棒: fixed printed amount (1 food).
+                        CardEffect::RoundEndGainIfClayGreaterThanWood => 1,
                         // E071/E079: fixed printed amounts (1) on the
                         // after-sow variants (E071 places crop tokens, not
                         // supply goods, but reports the same fixed amount).

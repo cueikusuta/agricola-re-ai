@@ -414,6 +414,10 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // round's Return Home phase (harvest rounds included), and the
         // board-wood condition is judged in the condition scan.
         CardEffect::RoundEndGainIfBoardWoodEmpty { .. } => TriggerPhase::After,
+        // D052 麺棒 — After phase of the round-end site (`EventKind::RoundEnd`);
+        // fires in every round's Return Home phase (harvest rounds included)
+        // when the owner's clay exceeds wood.
+        CardEffect::RoundEndGainIfClayGreaterThanWood => TriggerPhase::After,
         // A041 キッチンスライサー: fireplace -> cooking-hearth upgrade —
         // After phase, on the same ClayConstruction site as the
         // D081/B016/A120 renovation follow-ups.

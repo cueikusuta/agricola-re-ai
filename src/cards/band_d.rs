@@ -396,6 +396,16 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 amount: 1,
             }],
         ),
+        // D052 麺棒 (Rolling Pin): MinorImprovement, cost 1 Wood, 0 VP, no prerequisite.
+        // At each Return Home phase (EventKind::RoundEnd, harvest rounds included),
+        // if the owner's clay exceeds wood, gain 1 food.
+        // Spec: data/bga-card-specs/D052.json.
+        card(
+            "D052",
+            CardKind::MinorImprovement,
+            vec![(Good::Wood, 1)],
+            vec![CardEffect::RoundEndGainIfClayGreaterThanWood],
+        ),
         // D032 木のくまで (Wood Rake): cost 1 wood; at scoring, +2 points if at least
         // 7 goods stood in fields before the final harvest.
         card(
