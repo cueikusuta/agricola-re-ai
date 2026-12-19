@@ -348,6 +348,35 @@ pub(crate) fn field_bonus_exchange_rule<'a>(
         })
 }
 
+pub(crate) fn asset_value_purchase_offer(
+    pending: &crate::pending::PendingDecision,
+) -> Option<&[crate::harvest_window_and_adjacency::HarvestFollowUpAction]> {
+    use crate::harvest_window_and_adjacency::{HarvestFollowUpAction, HarvestSubStage};
+    let crate::pending::PendingKind::HarvestDecisionWindow(payload) = &pending.kind else {
+        return None;
+    };
+    (payload.offer.card_id == "B082"
+        && payload.offer.stage == HarvestSubStage::EndOfHarvest
+        && !payload.follow_up_choices.is_empty()
+        && payload
+            .follow_up_choices
+            .iter()
+            .all(|action| matches!(action, HarvestFollowUpAction::PurchaseBuildingResource(_))))
+    .then_some(payload.follow_up_choices.as_slice())
+}
+
+pub(crate) fn asset_value_purchase_owned(
+    set: &crate::cards::CardSet,
+    player: &crate::model::Player,
+) -> bool {
+    !player.c108_next_harvest_skip.armed
+        && player.played_cards.iter().any(|id| id == "B082")
+        && set.definition("B082").is_some_and(|card| {
+            card.effects
+                .contains(&CardEffect::PostHarvestBuildingResourcePurchase)
+        })
+}
+
 pub(crate) fn final_bonus_exchange_rule<'a>(
     set: &'a crate::cards::CardSet,
     card_id: &str,
@@ -766,6 +795,10 @@ impl Game {
                         continue;
                     };
                     if crate::bonus_scoring_ops::max_affordable_harvest_exchanges(player, rule) == 0
+                        && !(stage == HarvestSubStage::EndOfHarvest
+                            && asset_value_purchase_owned(&self.card_set, player)
+                            && crate::harvest_and_trigger_ops::AssetValuePurchase::Clay
+                                .is_affordable(&player.supply))
                     {
                         continue;
                     }
@@ -815,6 +848,42 @@ impl Game {
                 }
             }
         }
+        let asset_purchase = |action: &HarvestFollowUpAction| {
+            matches!(action, HarvestFollowUpAction::PurchaseBuildingResource(_))
+        };
+        if due.iter().any(|queued| {
+            queued.offer.follow_up.as_ref().is_some_and(asset_purchase)
+                || queued.follow_up_choices.iter().any(asset_purchase)
+        }) {
+            return Err("building resource purchases must come from played cards".into());
+        }
+        if stage == HarvestSubStage::EndOfHarvest {
+            use crate::harvest_and_trigger_ops::AssetValuePurchase;
+            for player in &self.public.players {
+                if !asset_value_purchase_owned(&self.card_set, player) {
+                    continue;
+                }
+                let follow_up_choices: Vec<_> = AssetValuePurchase::ALL
+                    .into_iter()
+                    .filter(|choice| choice.is_affordable(&player.supply))
+                    .map(HarvestFollowUpAction::PurchaseBuildingResource)
+                    .collect();
+                if !follow_up_choices.is_empty() {
+                    due.push(QueuedHarvestOffer {
+                        offer: HarvestDecisionOffer {
+                            offer_id: format!("B082:{round}:{}", player.id),
+                            card_id: "B082".to_owned(),
+                            player: player.id,
+                            stage,
+                            discard_down_to: vec![],
+                            follow_up: None,
+                            optional: true,
+                        },
+                        follow_up_choices,
+                    });
+                }
+            }
+        }
         if due.is_empty() {
             return Ok(false);
         }
@@ -827,6 +896,7 @@ impl Game {
         let decision_id = if stage == HarvestSubStage::FieldPhaseAfterFields
             || std::iter::once(&first).chain(&due).any(|queued| {
                 queued.offer.follow_up == Some(HarvestFollowUpAction::FinalBonusPointExchange)
+                    || queued.follow_up_choices.iter().any(asset_purchase)
             }) {
             let next = self.next_decision_id.max(1);
             self.next_decision_id = next.saturating_add(1);
@@ -1346,15 +1416,32 @@ impl Game {
         &mut self,
         mut cont: crate::harvest_window_and_adjacency::HarvestWindowContinuation,
     ) -> std::result::Result<crate::pending::Transition, String> {
-        if !cont.remaining_offers.is_empty() {
+        use crate::harvest_window_and_adjacency::HarvestFollowUpAction;
+        while !cont.remaining_offers.is_empty() {
             let next_offer = cont.remaining_offers.remove(0);
+            if next_offer.offer.follow_up == Some(HarvestFollowUpAction::FinalBonusPointExchange)
+                && final_bonus_exchange_rule(&self.card_set, &next_offer.offer.card_id).is_some_and(
+                    |rule| {
+                        crate::bonus_scoring_ops::max_affordable_harvest_exchanges(
+                            &self.public.players[next_offer.offer.player],
+                            rule,
+                        ) == 0
+                    },
+                )
+            {
+                // B082 precedes D099 for the same seat. Only show D099 if the
+                // actual B082 answer left the owner enough clay.
+                continue;
+            }
             let decision_id = cont.next_decision_id.max(1);
             cont.next_decision_id = decision_id.saturating_add(1);
             if cont.paused_stage
                 == crate::harvest_window_and_adjacency::HarvestSubStage::FieldPhaseAfterFields
-                || next_offer.offer.follow_up == Some(
-                    crate::harvest_window_and_adjacency::HarvestFollowUpAction::FinalBonusPointExchange
-                )
+                || next_offer.offer.follow_up
+                    == Some(HarvestFollowUpAction::FinalBonusPointExchange)
+                || next_offer.follow_up_choices.iter().any(|choice| {
+                    matches!(choice, HarvestFollowUpAction::PurchaseBuildingResource(_))
+                })
             {
                 self.next_decision_id = cont.next_decision_id;
             }

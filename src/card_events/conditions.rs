@@ -1253,6 +1253,7 @@ pub(super) fn effect_condition_holds(
             trigger.site == EventKind::CardPlayed
         }
         CardEffect::ReplantLastCropAfterHarvest | CardEffect::StableFertilizerExtraHarvest => false,
+        CardEffect::PostHarvestBuildingResourcePurchase => false,
         CardEffect::HarvestFinalBonusExchange { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::AfterWorkerOptionalMultiExchange { space, .. }
         | CardEffect::AfterWorkerOptionalPayForFoodPerPersonAndGood { space, .. } => {

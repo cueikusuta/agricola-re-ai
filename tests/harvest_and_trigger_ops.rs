@@ -84,3 +84,38 @@ fn b111_simpleton_triggers_only_for_newly_built_clay_rooms() {
     );
     assert_eq!(supply.get(Good::Food), 4);
 }
+
+#[test]
+fn failed_asset_value_payment_allows_retry_or_decline() {
+    use agricola_re_ai::harvest_and_trigger_ops::{
+        PostHarvestPurchaseChoice, PostHarvestPurchaseTrigger,
+    };
+    use agricola_re_ai::model::Good;
+
+    for retry in [
+        PostHarvestPurchaseChoice::Buy(AssetValuePurchase::Wood),
+        PostHarvestPurchaseChoice::Decline,
+    ] {
+        let mut supply = Supply::default();
+        supply.set(Good::Food, 1);
+        let mut trigger = PostHarvestPurchaseTrigger::new();
+        assert!(trigger
+            .offer(
+                &mut supply,
+                PostHarvestPurchaseChoice::Buy(AssetValuePurchase::Stone)
+            )
+            .is_err());
+        assert_eq!(supply.get(Good::Food), 1);
+        assert_eq!(supply.get(Good::Stone), 0);
+        assert!(!trigger.is_offered());
+        let purchased = retry == PostHarvestPurchaseChoice::Buy(AssetValuePurchase::Wood);
+        assert_eq!(
+            trigger.offer(&mut supply, retry).unwrap(),
+            purchased.then_some(Good::Wood)
+        );
+        assert!(trigger.is_offered());
+        assert_eq!(supply.get(Good::Wood), u32::from(purchased));
+        assert_eq!(supply.get(Good::Food), u32::from(!purchased));
+        assert!(trigger.offer(&mut supply, retry).is_err());
+    }
+}

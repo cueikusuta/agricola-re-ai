@@ -630,6 +630,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::HarvestFieldOptionalExchange { .. } => {
             EffectMeta::new(TriggerPhase::Interrupt, "harvest_field_optional_exchange")
         }
+        CardEffect::PostHarvestBuildingResourcePurchase => EffectMeta::new(
+            TriggerPhase::Interrupt,
+            "post_harvest_building_resource_purchase",
+        ),
         CardEffect::HarvestFinalBonusExchange { .. } => {
             EffectMeta::new(TriggerPhase::Before, "harvest_final_bonus_exchange")
         }

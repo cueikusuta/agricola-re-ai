@@ -807,13 +807,19 @@ fn finish_cpu_final_bonus(game: &mut Game) -> Result<(), String> {
         let Some(pending) = game.pending() else {
             break;
         };
-        let PendingKind::FinalHarvestBonus { maximum, .. } = pending.kind else {
-            break;
-        };
         if pending.player == 0 {
             break;
         }
-        game.resolve_pending_and_resume(PendingResolution::FinalHarvestBonus { count: maximum })?;
+        let resolution = match &pending.kind {
+            PendingKind::FinalHarvestBonus { maximum, .. } => {
+                PendingResolution::FinalHarvestBonus { count: *maximum }
+            }
+            _ if crate::harvest::asset_value_purchase_offer(pending).is_some() => pending
+                .headless_default_resolution()
+                .ok_or("missing B082 decline")?,
+            _ => break,
+        };
+        game.resolve_pending_and_resume(resolution)?;
     }
     Ok(())
 }
@@ -828,7 +834,9 @@ fn finish_ordinary_harvest_before_final_bonus(
         let Transition::Paused(ref pending) = transition else {
             return Ok(transition);
         };
-        if matches!(pending.kind, PendingKind::FinalHarvestBonus { .. }) {
+        if matches!(pending.kind, PendingKind::FinalHarvestBonus { .. })
+            || crate::harvest::asset_value_purchase_offer(pending).is_some()
+        {
             return Ok(transition);
         }
         let default = pending
@@ -845,7 +853,9 @@ fn finish_web_followups(game: &mut Game, mut transition: Transition) -> Result<(
         let Transition::Paused(pending) = transition else {
             return Ok(());
         };
-        if matches!(pending.kind, PendingKind::FinalHarvestBonus { .. }) {
+        if matches!(pending.kind, PendingKind::FinalHarvestBonus { .. })
+            || crate::harvest::asset_value_purchase_offer(&pending).is_some()
+        {
             return finish_cpu_final_bonus(game);
         }
         if crate::round_boundary::keep_live_web_round_boundary(&pending) {
@@ -1235,6 +1245,18 @@ impl Session {
                     if crate::on_play_real_actions::is_furrows_pending(&self.game, pending, 0) =>
                 {
                     web_furrows_decision(pending.id, options)
+                }
+                PendingKind::HarvestDecisionWindow(_)
+                    if pending.player == 0 && crate::harvest::asset_value_purchase_offer(pending).is_some() =>
+                {
+                    let options = crate::harvest::asset_value_purchase_offer(pending)
+                        .unwrap_or_default().iter().filter_map(|action| match action {
+                            HarvestFollowUpAction::PurchaseBuildingResource(purchase) =>
+                                Some(json!({"purchase":purchase,"food_cost":purchase.food_cost()})),
+                            _ => None,
+                        }).collect::<Vec<_>>();
+                    json!({"type":"asset_value_purchase","player":0,"source_card":"B082",
+                        "decision_id":pending.id,"options":options})
                 }
                 PendingKind::FinalHarvestBonus { card_id, maximum }
                     if pending.player == 0 && card_id == "D099" =>
@@ -2554,6 +2576,44 @@ impl Session {
             return Err("no card decision can be resolved right now".into());
         }
         let pending = self.game.pending().ok_or("no card decision is pending")?;
+        if let Some(choices) = crate::harvest::asset_value_purchase_offer(pending) {
+            let purchase = input
+                .get("b082_purchase")
+                .ok_or("購入品または辞退を指定してください。")?;
+            if pending.player != 0
+                || input["decision_id"].as_u64() != Some(pending.id)
+                || input.as_object().is_none_or(|fields| fields.len() != 2)
+            {
+                return Err("現在の資産価値の選択ではありません。".into());
+            }
+            let selected = if purchase.is_null() {
+                None
+            } else {
+                let purchase =
+                    serde_json::from_value(purchase.clone()).map_err(|_| "購入品が不正です。")?;
+                let follow_up = HarvestFollowUpAction::PurchaseBuildingResource(purchase);
+                if !choices.contains(&follow_up) {
+                    return Err("その資材は購入できません。".into());
+                }
+                Some(follow_up)
+            };
+            let choice = if selected.is_some() {
+                HarvestDecisionChoice::Accept
+            } else {
+                HarvestDecisionChoice::Decline
+            };
+            let mut next = self.clone();
+            next.game
+                .resolve_pending_and_resume(PendingResolution::HarvestDecisionWindow {
+                    choice,
+                    chosen_follow_up: selected,
+                    sites: vec![],
+                })?;
+            finish_cpu_final_bonus(&mut next.game)?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
         if matches!(&pending.kind, PendingKind::FinalHarvestBonus { card_id, .. } if card_id == "D099")
         {
             if pending.player != 0

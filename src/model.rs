@@ -3361,7 +3361,11 @@ impl Game {
             effects().any(|effect| matches!(effect, CardEffect::HarvestFieldBonusExchange { .. }));
         let final_bonus_enabled =
             effects().any(|effect| matches!(effect, CardEffect::HarvestFinalBonusExchange { .. }));
-        if (field_bonus_enabled || final_bonus_enabled) && result.pending != replayed.pending {
+        let asset_value_enabled = effects()
+            .any(|effect| matches!(effect, CardEffect::PostHarvestBuildingResourcePurchase));
+        if (field_bonus_enabled || final_bonus_enabled || asset_value_enabled)
+            && result.pending != replayed.pending
+        {
             return Err("saved field decision differs from logged action replay".into());
         }
         let fence_exchange_enabled =
@@ -6865,6 +6869,45 @@ impl Game {
                     ) =>
             {
                 self.apply_harvest_breeding_buy_offer(pending, payload, *choice)
+            }
+            (
+                PendingKind::HarvestDecisionWindow(payload),
+                PendingResolution::HarvestDecisionWindow {
+                    choice,
+                    chosen_follow_up,
+                    sites,
+                },
+            ) if payload.offer.card_id == "B082" => {
+                use crate::harvest_window_and_adjacency::{
+                    HarvestDecisionChoice, HarvestFollowUpAction, HarvestSubStage,
+                };
+                let player = &mut self.public.players[pending.player];
+                if !sites.is_empty()
+                    || payload.offer.stage != HarvestSubStage::EndOfHarvest
+                    || !matches!(&pending.continuation,
+                        crate::pending::Continuation::HarvestWindow(window)
+                        if window.round == self.public.round && window.paused_stage == HarvestSubStage::EndOfHarvest)
+                    || !crate::harvest::asset_value_purchase_owned(&self.card_set, player)
+                {
+                    return Err("purchase requires the owner's post-harvest B082 offer".into());
+                }
+                match (choice, chosen_follow_up) {
+                    (HarvestDecisionChoice::Decline, None) => Ok(()),
+                    (
+                        HarvestDecisionChoice::Accept,
+                        Some(HarvestFollowUpAction::PurchaseBuildingResource(purchase)),
+                    ) if payload
+                        .follow_up_choices
+                        .contains(&HarvestFollowUpAction::PurchaseBuildingResource(*purchase)) =>
+                    {
+                        crate::harvest_and_trigger_ops::apply_asset_value_purchase(
+                            &mut player.supply,
+                            *purchase,
+                        )
+                        .map(|_| ())
+                    }
+                    _ => Err("choose exactly one offered building resource or decline".into()),
+                }
             }
             (
                 PendingKind::HarvestDecisionWindow(payload),

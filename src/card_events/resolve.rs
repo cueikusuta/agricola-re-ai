@@ -2047,6 +2047,7 @@ pub(super) fn resolve_effect(
         CardEffect::ReplantLastCropAfterHarvest | CardEffect::StableFertilizerExtraHarvest => {
             EffectResult::Resolved
         }
+        CardEffect::PostHarvestBuildingResourcePurchase => EffectResult::Resolved,
         CardEffect::HarvestFinalBonusExchange { .. } => {
             if !(1..=14).contains(&ctx.round) {
                 return Err("final bonus exchange requires a real play round".into());

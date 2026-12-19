@@ -2022,7 +2022,8 @@ fn card_priority(
                                 | CardEffect::ReplantLastCropAfterHarvest
                                 | CardEffect::StableFertilizerExtraHarvest
                                 | CardEffect::SowYieldDelta { .. }
-                                | CardEffect::HarvestFinalBonusExchange { .. } => 0,
+                                | CardEffect::HarvestFinalBonusExchange { .. }
+                                | CardEffect::PostHarvestBuildingResourcePurchase => 0,
                                 CardEffect::OnPlayGainIfOnlyOwnerWithRooms { gains, .. } => {
                                     gains
                                         .iter()
