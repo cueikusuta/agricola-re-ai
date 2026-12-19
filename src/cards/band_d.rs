@@ -1046,6 +1046,55 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // D147 罠づくり (Trap Builder): occupation, no cost, no printed
+        // prerequisite, 0 printed points, 3-4 players only. Each time the
+        // owner uses the Day Laborer action space, place food 1, food 1,
+        // boar 1 on the next 3 round spaces in that order and gain each good
+        // when its round starts. Repeat uses stack on the same future rounds;
+        // placements past round 14 are dropped. Sources: BGA wiki
+        // agricola.cloudfree.jp ?p=2774, Unofficial Compendium v4.1 (both
+        // recorded in data/bga-card-specs/D147.json); the ledger `card_text`
+        // transcription reads 「アクションスペース「日雇い労働者」を使用するたび、以降の3ラウンドの
+        // スペースに食料1、食料1、猪1を順に置く。これらのラウンドのはじめに、その品物を
+        // 得る。」 (AGENTS §6 ledger exception). The paired payload list keeps
+        // the printed order per round, the E042 水路 pattern. Spec eligibility
+        // is 2:no (ledger eligible_2=no), so — like D141/D145 — the trailing
+        // player-count prerequisite restricts the whole card instead of
+        // hiding any gain. Round-start collection routes boar through
+        // auto_animal_plan/place_animals (pastures, stables, pet slot, then
+        // official discard), the B041 Hauberg / C166 牛使い path.
+        CardDefinition {
+            use_limit: None,
+            id: "D147".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::AfterWorkerSpacePlaceOnRoundSpaces {
+                    spaces: vec![Space::DayLaborer],
+                    targets: crate::cards::RoundSpaceTargets::Offsets(vec![1, 2, 3]),
+                    payloads: vec![
+                        crate::model::RoundSpacePayload::Good {
+                            good: Good::Food,
+                            amount: 1,
+                        },
+                        crate::model::RoundSpacePayload::Good {
+                            good: Good::Food,
+                            amount: 1,
+                        },
+                        crate::model::RoundSpacePayload::Animal {
+                            animal: Animal::Boar,
+                            amount: 1,
+                        },
+                    ],
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // D017 ドリル鍬 (Drill Harrow): minor improvement, cost 1 wood, 0 VP, no prerequisite.
         // Each time before you take an unconditional "Sow" action, you can pay 3 food
         // to plow 1 field.
