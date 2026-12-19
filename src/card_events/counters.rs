@@ -616,6 +616,11 @@ pub(super) fn handle_major_improvement_free_from_card(
         food_amount,
     );
     ctx.player.improvements.push(item);
+    crate::engine::schedule_after_major_improvement(
+        ctx.player,
+        &ctx.card_set.definitions,
+        ctx.round,
+    );
     crate::engine::grant_animals_after_major_improvement(ctx.player, &ctx.card_set.definitions)?;
     Ok(EffectResult::Resolved)
 }

@@ -20,13 +20,13 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2833",
         "language": "ja",
-        "checked_on": "2026-11-20",
-        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+        "checked_on": "2026-12-19",
+        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect. Fetched directly 2026-12-19; effect text matches the ledger card_text verbatim"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-20",
+        "checked_on": "2026-12-19",
         "note": "English list page row used to cross-check the card id and name"
       }
     ]
@@ -93,7 +93,6 @@
     "status": "needs_resolution",
     "unresolved_fields": [
       "V04 substitution choice: the owner must explicitly choose 0–2 building resources in total per eligible action (including mixed payments), with one grain per resource; the same selected plan must be validated and applied to payment (#711). The existing substitute_cost representation and engine do not fully implement this choice; see docs/vocab-design/cost-discounts-and-substitutions.md.",
-      "source verification: PR #1205 reports Unofficial Compendium v4.1 p. 37 and BGA bug #131400 for this card; neither the printed card nor those external pages could be independently accessed in this session. Confirm the precise action-scope cap against a primary card source before marking bga_checked.",
       "test coverage: existing contracts do not cover declining a substitution, mixed payments, and exceeding the shared cap; executable coverage is needed with the payment-plan implementation."
     ],
     "test_case_ids": [
@@ -104,8 +103,8 @@
       "D088-substitute-renovation-2-grain-max"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-20",
+    "checked_on": "2026-12-19",
     "implementation_status": "not_started",
-    "notes": "Gain 1 grain on play; for fence, stable or room building or renovation, optionally replace up to 2 building resources per action with one grain each. The passive permission is mandatory but each payment substitution is optional (docs/vocab-design/cost-discounts-and-substitutions.md). Issue #1315 splits this work from PR #1205; test contracts remain unchanged and are not evidence of executable coverage."
+    "notes": "Rebuilt from the closed PR #1205 mapping (Issue #1316, split from Issue #1238). Effect text confirmed against the ledger card_text and BGA wiki page (https://agricola.cloudfree.jp/?p=2833, fetched 2026-12-19): gain 1 grain on play; for each fence, stable, room building or renovation action, optionally substitute up to 2 building resources in total, one grain per resource. 2/3/4-player eligibility per ledger and BGA page. The passive permission is unconditional but each substitution is optional (docs/vocab-design/cost-discounts-and-substitutions.md). Status stays needs_resolution pending the V04 explicit player-choice substitution plan and engine support (#711); test contracts remain unchanged and are not evidence of executable coverage."
   }
 }

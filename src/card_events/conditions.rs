@@ -1098,9 +1098,8 @@ pub(super) fn effect_condition_holds(
                 && trigger.space == Some(Space::FarmExpansion)
                 && room_count_in_detail(trigger.sow_detail.as_ref()) > 0
         }
-        CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { .. } => {
-            trigger.site == EventKind::ClayConstruction && trigger.improvement.is_some()
-        }
+        // Major builds are handled at their acquisition boundary, not this scan.
+        CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { .. } => false,
         CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { spaces, .. } => {
             trigger.event_kind == EventKind::WorkerPlaced
                 && trigger.space.is_some_and(|s| spaces.contains(&s))
