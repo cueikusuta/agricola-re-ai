@@ -40,4 +40,4 @@ PR #811 のファイル一覧は `gh api repos/cueikusuta/agricola-re-ai/pulls/8
 ## 検証
 
 - `python3 scripts/validate_bga_card_specs.py` — 成功、`errors: []`。
-- Rust 検証は指示に従いローカル導入・実行せず、PR の `Rust CI` / `CI required` を確認する。
+- Rust を含む検証は指示に従いローカル導入・実行せず、PR HEAD `84d2c7b7146f069b83bc985a3961d838f80b3b4d` の GitHub Actions `Rust CI` は **success**、`CI required` は **success**（[run](https://github.com/cueikusuta/agricola-re-ai/actions/runs/50546988159)）。ドキュメントのみの変更のため `cargo test`・性能確認・`rustfmt`・`clippy` は path filter により skipped。
