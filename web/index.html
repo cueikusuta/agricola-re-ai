@@ -1255,11 +1255,14 @@ function renovationFields(quotes){
  show();
 }
 function constructionDetail(space,detail){
- const target=$("renovationTarget")?.value;
- if(target){
+ const targets=$("renovationTarget");
+ if(targets?.value){
   const value=val("renovationTender");
   if(!value)throw Error("改築の支払いを選んでください。");
-  return {WithConstructionPayment:{detail,payment:{RenovationTo:{target,with_wood:value==="wood"}}}};
+  if(targets.options.length===1){
+   return value==="wood"?{WithConstructionPayment:{detail,payment:"Renovation"}}:detail;
+  }
+  return {WithConstructionPayment:{detail,payment:{RenovationTo:{target:targets.value,with_wood:value==="wood"}}}};
  }
  const q=state.detail_hints?.[space]?.payment;
  if(!q)return detail;
