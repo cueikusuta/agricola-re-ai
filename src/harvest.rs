@@ -555,88 +555,100 @@ impl Game {
                     Some(goods + player.total_card_field_goods());
             }
         }
-        for p in 0..self.public.players.len() {
-            if self.public.players[p].c108_next_harvest_skip.armed {
-                continue;
+        for seat in 0..self.public.players.len() {
+            if !self.public.players[seat].c108_next_harvest_skip.armed {
+                self.harvest_regular_field_phase_for_player(seat)?;
             }
-            // Route the harvest trigger through the dispatcher so the event
-            // budget and per-card use limits apply.
-            if carded {
-                crate::card_events::dispatch_harvest_field_with_accumulations(
-                    &self.card_set,
-                    p,
-                    &mut self.cards,
-                    &mut self.public.players,
-                    &mut self.public.card_accumulations,
-                    &mut self.public.improvement_market,
-                    &mut self.delayed_well,
-                    self.public.round,
-                    &self.public.used,
-                    // Current public accumulations, read-only: A104 木材収穫者
-                    // counts the wood accumulation spaces at the field phase.
-                    // The map is not consumed or mutated here.
-                    &self.public.accumulations,
-                    &mut self.event_budget,
-                    &mut self.public.card_uses,
-                    &self.card_use_limits,
-                    &mut self.pending,
-                )?;
-            }
-            let seat = p;
-            let p = &mut self.public.players[p];
-            for cell in &mut p.farm {
-                if let Tile::Field {
-                    crop: Some(kind),
-                    remaining,
-                } = &mut cell.tile
-                {
-                    if *remaining > 0 {
-                        let good = if *kind == Crop::Grain {
-                            Good::Grain
-                        } else {
-                            Good::Vegetable
+        }
+        Ok(())
+    }
+
+    fn harvest_regular_field_phase_for_player(&mut self, p: usize) -> Result<()> {
+        let carded = self.card_set.enabled();
+        // Route the harvest trigger through the dispatcher so the event
+        // budget and per-card use limits apply.
+        if carded {
+            crate::card_events::dispatch_harvest_field_with_accumulations(
+                &self.card_set,
+                p,
+                &mut self.cards,
+                &mut self.public.players,
+                &mut self.public.card_accumulations,
+                &mut self.public.improvement_market,
+                &mut self.delayed_well,
+                self.public.round,
+                &self.public.used,
+                // Current public accumulations, read-only: A104 木材収穫者
+                // counts the wood accumulation spaces at the field phase.
+                // The map is not consumed or mutated here.
+                &self.public.accumulations,
+                &mut self.event_budget,
+                &mut self.public.card_uses,
+                &self.card_use_limits,
+                &mut self.pending,
+            )?;
+        }
+        self.yield_field_contents_for_player(p)
+    }
+
+    /// Apply one seat's actual field yields, not the general Harvest event.
+    /// A grant of only the field phase does not start a regular harvest.
+    pub(crate) fn yield_field_contents_for_player(&mut self, seat: usize) -> Result<()> {
+        let p = self
+            .public
+            .players
+            .get_mut(seat)
+            .ok_or("field phase player is out of range")?;
+        for cell in &mut p.farm {
+            if let Tile::Field {
+                crop: Some(kind),
+                remaining,
+            } = &mut cell.tile
+            {
+                if *remaining > 0 {
+                    let good = if *kind == Crop::Grain {
+                        Good::Grain
+                    } else {
+                        Good::Vegetable
+                    };
+                    p.supply.gain(good, 1);
+                    // D126 畑の耕作者 (Field Cultivator): each time the
+                    // owner harvests from a field tile, take the top good
+                    // stacked on this card (LIFO: the last good pushed is
+                    // taken first). A fully consumed stack is removed from
+                    // the registry — an empty entry has no legitimate
+                    // history and the state validator rejects it — so the
+                    // take simply grants nothing once the stack runs out.
+                    if p.played_cards.iter().any(|c| c == "D126") && self.card_set.enabled() {
+                        let key_taken = get_stack_mut(&mut self.public.card_stacks, seat, "D126")
+                            .and_then(|stack| stack.pop().ok());
+                        if let Some(CardStackToken::Good(good)) = key_taken {
+                            p.supply.gain(good, 1);
+                        }
+                        let exhausted = get_stack_mut(&mut self.public.card_stacks, seat, "D126")
+                            .is_some_and(|stack| stack.is_empty());
+                        if exhausted {
+                            remove_stack(&mut self.public.card_stacks, seat, "D126");
+                        }
+                    }
+                    *remaining -= 1;
+                    if *remaining == 0 {
+                        cell.tile = Tile::Field {
+                            crop: None,
+                            remaining: 0,
                         };
-                        p.supply.gain(good, 1);
-                        // D126 畑の耕作者 (Field Cultivator): each time the
-                        // owner harvests from a field tile, take the top good
-                        // stacked on this card (LIFO: the last good pushed is
-                        // taken first). A fully consumed stack is removed from
-                        // the registry — an empty entry has no legitimate
-                        // history and the state validator rejects it — so the
-                        // take simply grants nothing once the stack runs out.
-                        if p.played_cards.iter().any(|c| c == "D126") && self.card_set.enabled() {
-                            let key_taken =
-                                get_stack_mut(&mut self.public.card_stacks, seat, "D126")
-                                    .and_then(|stack| stack.pop().ok());
-                            if let Some(CardStackToken::Good(good)) = key_taken {
-                                p.supply.gain(good, 1);
-                            }
-                            let exhausted =
-                                get_stack_mut(&mut self.public.card_stacks, seat, "D126")
-                                    .is_some_and(|stack| stack.is_empty());
-                            if exhausted {
-                                remove_stack(&mut self.public.card_stacks, seat, "D126");
-                            }
-                        }
-                        *remaining -= 1;
-                        if *remaining == 0 {
-                            cell.tile = Tile::Field {
-                                crop: None,
-                                remaining: 0,
-                            };
-                        }
                     }
                 }
             }
-            // C006 石取り作業 / Stone Clearing (BGA spec
-            // `harvest_at: "next_field_phase"`): stones placed on fields are
-            // collected by the owner at the field phase and the per-field
-            // counter is reset. Single source of truth shared with the legacy
-            // `cards::harvest_field_rewards` via
-            // [`crate::cards::harvest_field_stones`].
-            crate::cards::harvest_field_stones(&self.card_set, p)?;
-            let _card_field_events = crate::card_field::harvest_card_fields(p);
         }
+        // C006 石取り作業 / Stone Clearing (BGA spec
+        // `harvest_at: "next_field_phase"`): stones placed on fields are
+        // collected by the owner at the field phase and the per-field
+        // counter is reset. Single source of truth shared with the legacy
+        // `cards::harvest_field_rewards` via
+        // [`crate::cards::harvest_field_stones`].
+        crate::cards::harvest_field_stones(&self.card_set, p)?;
+        let _card_field_events = crate::card_field::harvest_card_fields(p);
         Ok(())
     }
     /// Apply the canonical feeding phase after the field is settled.
@@ -2832,5 +2844,91 @@ mod d071_replant_plan_tests {
             ..Default::default()
         };
         assert!(plan.validate().is_err());
+    }
+}
+
+#[cfg(test)]
+mod immediate_field_phase_tests {
+    use super::*;
+    use crate::card_field::{CardField, CardFieldCrop, CardFieldPlanting, CardFieldSpec};
+    use crate::model::{Animal, Config};
+
+    #[test]
+    fn one_field_phase_harvests_only_owner_physical_and_virtual_fields_without_full_harvest() {
+        let mut game = Game::new(Config {
+            players: 2,
+            ..Config::default()
+        });
+        // Even in round 14 a granted field phase is not the final harvest.
+        game.public.round = 14;
+        game.event_budget = 7;
+        game.public.players[0].farm[2].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 2,
+        };
+        game.public.players[1].farm[2].tile = Tile::Field {
+            crop: Some(Crop::Vegetable),
+            remaining: 2,
+        };
+        let owner = &mut game.public.players[0];
+        let mut field = CardField::new(CardFieldSpec::standard("FIELD-PHASE-FIXTURE")).unwrap();
+        field.slots[0] = Some(CardFieldPlanting {
+            crop: CardFieldCrop::Vegetable,
+            remaining: 1,
+        });
+        owner.card_fields.push(field);
+        owner.pet = Some(Animal::Sheep);
+        let food = owner.supply.food;
+        let other = game.public.players[1].clone();
+        assert!(game.yield_field_contents_for_player(2).is_err());
+        assert_eq!(game.public.players[1], other);
+        game.yield_field_contents_for_player(0).unwrap();
+        let owner = &game.public.players[0];
+        assert_eq!(owner.supply.grain, 1);
+        assert_eq!(owner.supply.vegetable, 1);
+        assert_eq!(owner.supply.food, food);
+        assert_eq!(
+            owner.farm[2].tile,
+            Tile::Field {
+                crop: Some(Crop::Grain),
+                remaining: 1
+            }
+        );
+        assert_eq!(owner.card_fields[0].slots, vec![None]);
+        assert_eq!(owner.animal_count(Animal::Sheep), 1);
+        assert_eq!(owner.field_goods_before_final_harvest, None);
+        assert_eq!(game.public.players[1], other);
+        assert_eq!(game.event_budget, 7);
+        assert_eq!(game.public.round, 14);
+    }
+    #[test]
+    fn independent_field_yields_do_not_dispatch_a104s_regular_harvest_bonus() {
+        use crate::cards::card_set_for_game;
+        use crate::model::Space;
+
+        let mut game = Game::with_cards(
+            Config {
+                players: 2,
+                ..Config::default()
+            },
+            card_set_for_game(2, true),
+        )
+        .unwrap();
+        assert!(game.card_set.definition("A104").is_some());
+        game.public.players[0].played_cards.push("A104".into());
+        game.public.accumulations.clear();
+        game.public.accumulations.insert(Space::Forest, 2);
+        game.public.players[0].farm[2].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 1,
+        };
+        let before = game.public.players[0].supply.wood;
+        let mut scheduled = game.clone();
+        scheduled.harvest_regular_field_phase_for_player(0).unwrap();
+        game.yield_field_contents_for_player(0).unwrap();
+        assert_eq!(scheduled.public.players[0].supply.grain, 1);
+        assert_eq!(game.public.players[0].supply.grain, 1);
+        assert_eq!(scheduled.public.players[0].supply.wood, before + 1);
+        assert_eq!(game.public.players[0].supply.wood, before);
     }
 }
