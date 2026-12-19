@@ -1952,6 +1952,9 @@ impl Session {
         };
         let mut next = self.clone();
         next.restore_save(save)?;
+        // The clock must match whose turn it is at the moment of restore, also
+        // for a save without a clock (a fresh clock is idle until settled).
+        next.settle_match_clock()?;
         *self = next;
         Ok(())
     }
