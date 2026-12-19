@@ -883,7 +883,8 @@ impl CardRegistryBuilder {
                         EventKind::WorkerPlaced
                     }
                 },
-                crate::cards::CardEffect::AfterImprovementGain { .. }
+                crate::cards::CardEffect::SpaceTriggerBatchCard { .. }
+                | crate::cards::CardEffect::AfterImprovementGain { .. }
                 | crate::cards::CardEffect::AfterImprovementChooseGain { .. } => {
                     EventKind::ClayConstruction
                 }
@@ -1649,6 +1650,7 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::SowYieldDelta { delta } => delta.unsigned_abs(),
                         crate::cards::CardEffect::OtherPlayerInterruptCard { .. } => 1,
                         crate::cards::CardEffect::HardCluster2Card { .. } => 1,
+                        crate::cards::CardEffect::SpaceTriggerBatchCard { .. } => 1,
                         crate::cards::CardEffect::OnPlayGainPerRemainingRound {
                             amount,
                             bonus_points,

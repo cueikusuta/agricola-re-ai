@@ -1047,6 +1047,9 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::HardCluster2Card { .. } => {
             EffectMeta::new(TriggerPhase::After, "hard_cluster2_card")
         }
+        CardEffect::SpaceTriggerBatchCard { .. } => {
+            EffectMeta::new(TriggerPhase::After, "space_trigger_batch_card")
+        }
         CardEffect::WorkPhaseStartOptionalExchange { .. } => {
             EffectMeta::new(TriggerPhase::After, "work_phase_start_optional_exchange")
         }

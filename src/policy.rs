@@ -1946,6 +1946,7 @@ fn card_priority(
                                     card_good_value(*good) * i64::from(max_amt) / 2
                                 }
                                 CardEffect::HardCluster2Card { .. } => 12,
+                                CardEffect::SpaceTriggerBatchCard { .. } => 12,
                                 CardEffect::OnPlayGainPerRemainingRound {
                                     good,
                                     amount,

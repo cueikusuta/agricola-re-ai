@@ -1322,6 +1322,11 @@
       "tag": "sow_yield_delta"
     },
     {
+      "variant": "SpaceTriggerBatchCard",
+      "phase": "after",
+      "tag": "space_trigger_batch_card"
+    },
+    {
       "variant": "SpecialBreed",
       "phase": "after",
       "tag": "special_breed"

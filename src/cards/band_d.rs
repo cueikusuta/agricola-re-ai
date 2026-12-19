@@ -1596,6 +1596,28 @@ pub fn verified_band_d_three_plus_player_cards() -> Vec<CardDefinition> {
             ],
             post_play: super::PostPlayDestination::PlayedArea,
         },
+        CardDefinition {
+            use_limit: None,
+            id: "D016".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1), (Good::Food, 1)],
+            points: 0,
+            effects: vec![CardEffect::SpaceTriggerBatchCard {
+                kind: crate::space_trigger_t2_ops::SpaceTriggerBatchCardKind::D016WoodlandBarn,
+            }],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "D112".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::SpaceTriggerBatchCard {
+                kind: crate::space_trigger_t2_ops::SpaceTriggerBatchCardKind::D112RuralTeacher,
+            }],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

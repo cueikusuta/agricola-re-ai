@@ -2558,6 +2558,11 @@ pub enum CardEffect {
     HardCluster2Card {
         kind: crate::hard_cluster_2_ops::HardCluster2CardKind,
     },
+    /// Tier-2 action-space trigger cards (additional/replacement actions on space use)
+    /// (Kanban `t_11deb5dd` / Issue #580 / `space_trigger_t2_ops`).
+    SpaceTriggerBatchCard {
+        kind: crate::space_trigger_t2_ops::SpaceTriggerBatchCardKind,
+    },
     /// A027 窯置き場 (Oven Site): on play, immediately build one of `options`
     /// (Clay Oven / Stone Oven) taken from the improvement market at the
     /// card-fixed `cost` (1 clay + 1 stone for either oven) instead of the
@@ -4160,6 +4165,7 @@ impl CardSet {
                         | CardEffect::OpenAirFarmer
                         | CardEffect::OnPlayGainByMajorImprovementsThresholds { .. }
                         | CardEffect::HardCluster2Card { .. }
+                        | CardEffect::SpaceTriggerBatchCard { .. }
                         | CardEffect::AfterWorkerScheduleFood { .. }
                         | CardEffect::HarvestBreedingOptionalBuy { .. }
                         | CardEffect::AfterWorkerOptionalBuyBuildingResource { .. }
