@@ -365,6 +365,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // D062, D084) are executed plan-free/plan-driven by the engine's
         // harvest step (harvest.rs), not via the phase scan.
         CardEffect::HarvestFeedingGain { .. }
+        | CardEffect::HarvestFeedingGainIfHouse { .. }
         | CardEffect::HarvestFeedingOptionalExchange { .. } => TriggerPhase::After,
         // Dormant: E083 牧人の笛 is executed directly by the engine's harvest
         // step (breeding_phase_start_grants / apply_breeding_phase_start_grants
