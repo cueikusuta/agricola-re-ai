@@ -1,6 +1,6 @@
 use agricola_re_ai::cards::{card_set_for_game, CardKind};
 use agricola_re_ai::engine::{Action, AnimalPlan, Detail};
-use agricola_re_ai::model::{Animal, Config, Game, Space};
+use agricola_re_ai::model::{Animal, Config, Game, Space, Tile};
 
 fn game_with(owner_cards: &[&str], players: usize) -> Game {
     let mut deck = card_set_for_game(players, true);
@@ -965,8 +965,9 @@ fn c164_web_answers_actual_a017_between_chosen_order_and_receipt() {
                     assert!(web.resolve_decision(&invalid).is_err());
                     assert_eq!(web.view()["decision"], plow);
                 }
+                let cell = plow["valid_sites"][0].as_u64().unwrap() as usize;
                 let answer = if accept_plow {
-                    plow["valid_sites"][0].clone()
+                    json!(cell)
                 } else {
                     serde_json::Value::Null
                 };
@@ -1001,6 +1002,10 @@ fn c164_web_answers_actual_a017_between_chosen_order_and_receipt() {
                 }
                 let game = saved_web_game(&web);
                 assert_eq!(game.public.players[0].fields(), usize::from(accept_plow));
+                assert_eq!(
+                    matches!(game.public.players[0].farm[cell].tile, Tile::Field { .. }),
+                    accept_plow
+                );
                 assert_eq!(game.public.players[0].sheep_gained_excluding_breeding, 1);
                 if harvest {
                     assert_eq!(game.public.round, 10);

@@ -2709,12 +2709,12 @@ impl Session {
             let site_indices = if value.is_null() {
                 vec![]
             } else {
-                let site = value
+                let site_index = value
                     .as_u64()
                     .and_then(|n| usize::try_from(n).ok())
-                    .filter(|cell| cells.contains(cell))
+                    .and_then(|cell| cells.iter().position(|&offered| offered == cell))
                     .ok_or("畑のマスを指定してください。")?;
-                vec![site]
+                vec![site_index]
             };
             let resolution = PendingResolution::PlowFields { site_indices };
             let step = game.resolve_pending_and_resume(resolution.clone())?;
