@@ -2460,6 +2460,37 @@ pub fn default_event_budget() -> u32 {
     DEFAULT_EVENT_BUDGET
 }
 
+/// Rewrite legacy serialized `PassiveRule` payloads in place.
+///
+/// `PassiveRule::SkimmerPlow` was replaced by the generic
+/// `SowFieldGoodsReduction { per_field: 1 }` (#2152), and saves written before
+/// that change still embed `"rule": "skimmer_plow"` in the card registry. The
+/// registry is serialized inside the save, so walk the whole tree and rewrite
+/// the removed unit variant before deserialization. `skimmer_plow` never
+/// existed in any other serialized rule namespace (`CardRequirement`,
+/// `EndGameBonus`, ...), so the exact string match cannot misfire.
+fn migrate_legacy_passive_rules(value: &mut serde_json::Value) {
+    match value {
+        serde_json::Value::Object(map) => {
+            if map.get("rule").and_then(serde_json::Value::as_str) == Some("skimmer_plow") {
+                map.insert(
+                    "rule".to_owned(),
+                    serde_json::json!({ "sow_field_goods_reduction": { "per_field": 1 } }),
+                );
+            }
+            for child in map.values_mut() {
+                migrate_legacy_passive_rules(child);
+            }
+        }
+        serde_json::Value::Array(items) => {
+            for child in items.iter_mut() {
+                migrate_legacy_passive_rules(child);
+            }
+        }
+        _ => {}
+    }
+}
+
 fn record_events_by_default() -> bool {
     true
 }
@@ -3222,6 +3253,12 @@ impl Game {
         // Two-step deserialization to handle old format (top-level well_food_schedule/card_uses)
         // and new format (inside public).
         let mut value: serde_json::Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
+
+        // Legacy saves (pre-#2152) embed the removed `PassiveRule::SkimmerPlow`
+        // unit variant in the card registry, which no longer deserializes.
+        // Rewrite it to `SowFieldGoodsReduction { per_field: 1 }` first; the
+        // registry lives inside the save, so walk the whole tree.
+        migrate_legacy_passive_rules(&mut value);
 
         // Migrate old top-level fields to public if they exist
         if let Some(well_schedule) = value.get("well_food_schedule").cloned() {
@@ -7649,5 +7686,61 @@ mod fence_reserve_replay_tests {
         assert!(fence_reserves_match(&paid, &paid));
         assert!(!fence_reserves_match(&empty, &paid));
         assert!(!fence_reserves_match(&wrong_seat, &paid));
+    }
+}
+
+#[cfg(test)]
+mod legacy_passive_rule_migration_tests {
+    use super::migrate_legacy_passive_rules;
+
+    #[test]
+    fn rewrites_removed_skimmer_plow_unit_variant_everywhere() {
+        let mut value = serde_json::json!({
+            "game": {
+                "card_set": {
+                    "definitions": [
+                        {
+                            "id": "E017",
+                            "effects": [
+                                {"Prerequisite": {"rule": {"minimum_occupations": 2}}},
+                                {"Passive": {"rule": "skimmer_plow"}},
+                                {"Passive": {"rule": "unfenced_stables"}}
+                            ]
+                        }
+                    ]
+                }
+            },
+            "nested": [{"Passive": {"rule": "skimmer_plow"}}]
+        });
+        migrate_legacy_passive_rules(&mut value);
+
+        let registry = &value["game"]["card_set"]["definitions"][0]["effects"];
+        assert_eq!(
+            registry[1]["Passive"]["rule"],
+            serde_json::json!({"sow_field_goods_reduction": {"per_field": 1}})
+        );
+        // Real unit variants and non-passive payloads stay untouched.
+        assert_eq!(registry[2]["Passive"]["rule"], "unfenced_stables");
+        assert_eq!(
+            registry[0]["Prerequisite"]["rule"],
+            serde_json::json!({"minimum_occupations": 2})
+        );
+        assert_eq!(
+            value["nested"][0]["Passive"]["rule"],
+            serde_json::json!({"sow_field_goods_reduction": {"per_field": 1}})
+        );
+    }
+
+    #[test]
+    fn leaves_saves_without_the_legacy_variant_unchanged() {
+        let mut value = serde_json::json!({
+            "effects": [
+                {"Passive": {"rule": {"sow_field_goods_reduction": {"per_field": 1}}}},
+                {"Passive": {"rule": "skimmer_plow_typo"}}
+            ]
+        });
+        let before = value.clone();
+        migrate_legacy_passive_rules(&mut value);
+        assert_eq!(value, before);
     }
 }
