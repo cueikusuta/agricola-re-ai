@@ -766,10 +766,10 @@ pub(super) fn handle_on_play_gain_by_hand_occupation_count(
     Ok(EffectResult::Resolved)
 }
 
-// B008 露店 (Market Stall): on play, exchange `give_amount` of `give` for
-// `receive_amount` of `receive`. No payment resource: no exchange, and the
-// play itself still succeeds (the effect-only spec contract expects exactly
-// that no-op shape).
+// C143 石買い付け人 (Stone Buyer): on play, exchange `give_amount` of `give`
+// for `receive_amount` of `receive`. No payment resource: no exchange, and
+// the play itself still succeeds. (B008 露店 used to be modelled this way;
+// since #2055 it pays its printed grain cost and gains 1 vegetable instead.)
 pub(super) fn handle_on_play_exchange_gain(
     ctx: &mut DispatchContext<'_>,
     _player: usize,
