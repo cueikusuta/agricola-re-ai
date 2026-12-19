@@ -3,7 +3,7 @@ use super::{
     AccumulationMatcher, CardDefinition, CardEffect, CardKind, CardRequirement, ChoiceGainOption,
     CountKind, FeedingExchangeOption, HarvestFieldRule, PassiveRule, ScoreBonusRule,
 };
-use crate::model::{Animal, Crop, Good, House, Space};
+use crate::model::{Animal, Crop, Good, House, Improvement, Space};
 
 /// C-deck band 070-120 cards whose printed effects are fully expressible with
 /// the current typed effect vocabulary, sourced from the BGA Agricola card
@@ -1143,6 +1143,23 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                     }],
                 },
             ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C095 カゴ編み (Basket Weaver): occupation, no cost, 0 points.
+        // On play, build the Basketmaker's Workshop from the public market for
+        // the card's fixed 1 stone + 1 reed cost (not its normal 2+2 cost).
+        // If the improvement is unavailable or the complete cost cannot be
+        // paid, the play succeeds and this granted build is a no-op.
+        CardDefinition {
+            use_limit: None,
+            id: "C095".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayBuildMajorImprovement {
+                options: vec![Improvement::Basketry],
+                cost: vec![(Good::Stone, 1), (Good::Reed, 1)],
+            }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // C143 石買い付け人 (Stone Buyer): 3-4p occupation, no cost, 0 points.
