@@ -1938,8 +1938,12 @@ pub(super) fn resolve_effect(
                     })
             {
                 for offset in 1..=*rounds {
+                    let target_round = ctx.round + offset;
+                    if target_round > 14 {
+                        break;
+                    }
                     ctx.player.schedule_round_space_delivery(
-                        ctx.round + offset,
+                        target_round,
                         card_id,
                         crate::model::RoundSpacePayload::Good {
                             good: Good::Food,
