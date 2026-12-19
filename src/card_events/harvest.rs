@@ -194,6 +194,16 @@ pub(super) fn handle_harvest_field_gain(
                 _ => 3,
             }
         }
+        // B039 機織り機 (Loom): 1/4/7+ sheep -> 1/2/3 food, single
+        // highest tier (the printed card pays once per field phase).
+        crate::cards::HarvestFieldRule::SheepThresholds => {
+            match p.animal_count(crate::model::Animal::Sheep) {
+                0 => 0,
+                1..=3 => 1,
+                4..=6 => 2,
+                _ => 3,
+            }
+        }
     };
     let gain = multiplier
         .checked_mul(amount)
