@@ -24,7 +24,10 @@ python3 scripts/check_player_model_growth.py --strict   # CI（追加・削除�
 python3 scripts/check_player_model_growth.py --update   # 許可リスト更新（理由を PR に書く）
 ```
 
-CI: `.github/workflows/card-audits.yml`（`src/model.rs` / `src/cards/**` / `scripts/**` の変更時）。
+CI: `.github/workflows/card-audits.yml`。モデル・カード・スクリプト、
+許可リスト、回帰テスト、またはワークフローを変更したPRで厳格チェックを実行する。
+公開・限定公開・非公開のフィールドを同じように数える。
+86は設計決定時点の件数で、照合先は履歴付きの現行許可リストである。
 
 ## 対象外
 
