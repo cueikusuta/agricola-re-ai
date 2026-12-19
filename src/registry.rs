@@ -619,7 +619,10 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::OnPlayGainAnimal { .. } => EventKind::CardPlayed,
                 crate::cards::CardEffect::OnPlayPlowField { .. } => EventKind::CardPlayed,
                 // A001/C002/E001: free stable builds fire at play time.
-                crate::cards::CardEffect::OnPlayBuildStable { .. } => EventKind::CardPlayed,
+                crate::cards::CardEffect::OnPlayBuildStable { .. }
+                | crate::cards::CardEffect::OnPlayBuildMajorImprovement { .. } => {
+                    EventKind::CardPlayed
+                }
                 crate::cards::CardEffect::OnPlayReturnStablesForGood { .. } => {
                     EventKind::CardPlayed
                 }
@@ -1399,7 +1402,8 @@ impl CardRegistryBuilder {
                             counts,
                             ..
                         } => counts.len().max(1) as u32,
-                        crate::cards::CardEffect::OnPlayBuildFireplace
+                        crate::cards::CardEffect::OnPlayBuildMajorImprovement { .. }
+                        | crate::cards::CardEffect::OnPlayBuildFireplace
                         | crate::cards::CardEffect::OnPlaySiteManagerPurchase
                         | crate::cards::CardEffect::OnPlayFurrows
                         | crate::cards::CardEffect::OnPlayCarriageTrip

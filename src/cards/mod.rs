@@ -2553,6 +2553,15 @@ pub enum CardEffect {
     AllPlayerEndGameBonus {
         rule: AllPlayerScoreBonusRule,
     },
+    /// C095 カゴ編み (Basket Weaver): on play, build one listed Major
+    /// Improvement from the public market for the card-specified fixed cost.
+    /// The market item and full cost are checked before any mutation; if the
+    /// item is unavailable or unaffordable, the play succeeds without a build.
+    /// Appended to preserve existing serialized CardEffect variant indices.
+    OnPlayBuildMajorImprovement {
+        options: Vec<Improvement>,
+        cost: Vec<(Good, u32)>,
+    },
 }
 /// Atomic play-cost item in [`PlayCostExpr`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -3302,6 +3311,9 @@ impl CardEffect {
             CardEffect::AfterWorkerOptionalBundleGain { .. } => "after_worker_optional_bundle_gain",
             CardEffect::OnPlayPlowField { .. } => "on_play_plow_field",
             CardEffect::OnPlayBuildStable { .. } => "on_play_build_stable",
+            CardEffect::OnPlayBuildMajorImprovement { .. } => {
+                "on_play_build_major_improvement"
+            }
             CardEffect::OnPlayBuildFireplace => "on_play_build_fireplace",
             CardEffect::OnPlaySiteManagerPurchase => "on_play_site_manager_purchase",
             CardEffect::OnPlayFurrows => "on_play_furrows",
@@ -4817,7 +4829,8 @@ impl CardSet {
                         CardEffect::AfterOccupationBuildStableAtCounts { counts, .. } => {
                             counts.len().max(1) as u32
                         }
-                        CardEffect::OnPlayBuildFireplace
+                        CardEffect::OnPlayBuildMajorImprovement { .. }
+                        | CardEffect::OnPlayBuildFireplace
                         | CardEffect::OnPlaySiteManagerPurchase
                         | CardEffect::OnPlayFurrows
                         | CardEffect::OnPlayCarriageTrip

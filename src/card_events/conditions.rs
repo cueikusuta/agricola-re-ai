@@ -653,6 +653,9 @@ pub(super) fn effect_condition_holds(
         // legal site when the farm cannot take the stable, so the scan always
         // reports the effect triggerable.
         CardEffect::OnPlayBuildStable { .. } => true,
+        CardEffect::OnPlayBuildMajorImprovement { .. } => {
+            trigger.site == EventKind::CardPlayed
+        }
         CardEffect::OnPlayReturnStablesForGood { .. } => true,
         // Only the committed worker-play path has an improvement decision
         // continuation; the direct play dispatcher must not buy here.

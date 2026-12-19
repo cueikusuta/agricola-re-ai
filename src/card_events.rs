@@ -149,7 +149,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::OnPlayPlowField { .. } => TriggerPhase::Before,
         // A001/C002/E001: free (or card-priced) stable builds are
         // instantaneous at play time — Before phase.
-        CardEffect::OnPlayBuildStable { .. } => TriggerPhase::Before,
+        CardEffect::OnPlayBuildStable { .. }
+        | CardEffect::OnPlayBuildMajorImprovement { .. } => TriggerPhase::Before,
         // The Fireplace purchase waits for the post-play continuation.
         CardEffect::OnPlayBuildFireplace
         | CardEffect::OnPlaySiteManagerPurchase

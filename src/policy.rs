@@ -889,8 +889,9 @@ fn card_priority(
                                 | CardEffect::OnPlayGainIfPlayerCount { .. }
                                 // The single-player projection cannot update the opponents.
                                 | CardEffect::OnPlayGainEachOtherPlayer { .. }
-                                // This projection has no improvement market;
-                                // do not pretend the paid Fireplace is a gain.
+                                // This projection has no public improvement
+                                // market; do not invent a paid build's value.
+                                | CardEffect::OnPlayBuildMajorImprovement { .. }
                                 | CardEffect::OnPlayBuildFireplace
                                 | CardEffect::OnPlaySiteManagerPurchase
                                 // The headless default declines without choosing a crop.
