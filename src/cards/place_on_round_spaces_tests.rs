@@ -1,5 +1,8 @@
 //! End-to-end tests for the `place_on_round_spaces` foundation and the 14
-//! solo-unlock cards (A046, C047, C166, D047, D057, D078, D120, E041–E046, E104).
+//! solo-unlock cards (A046, C047, C166, D047, D057, D078, D120, E041–E046,
+//! E104), plus B043 料理店 (Chophouse) from the band B pool — the first
+//! after-worker-space user of the foundation with two spaces carrying
+//! different spans (Grain Seeds → next 3 rounds, Vegetable Seeds → next 2).
 use super::*;
 use crate::card_events::{dispatch_after_worker, dispatch_play, dispatch_start_round};
 use crate::model::{
@@ -13,6 +16,16 @@ fn combined_set() -> CardSet {
     definitions.extend(verified_band_c_cards());
     definitions.extend(verified_band_d_cards());
     definitions.extend(verified_band_e_cards());
+    CardSet { definitions }
+}
+
+/// `combined_set` plus the band B pool for B043 料理店 (Chophouse). The deck
+/// letters are disjoint, so extending cannot duplicate an id; keeping the
+/// extension local leaves the shared `combined_set` harness untouched for
+/// the existing A/C/D/E tests.
+fn b043_set() -> CardSet {
+    let mut definitions = combined_set();
+    definitions.extend(verified_band_b_cards());
     CardSet { definitions }
 }
 
@@ -222,6 +235,153 @@ fn a046_claw_knife_requires_exact_one_pasture_and_schedules_on_sheep_market() {
     // Late use in round 14 schedules nothing past round 14
     worker_after(&set, &mut p, Space::SheepMarket, 14);
     assert!(p.round_space_deliveries.is_empty());
+}
+
+// ---------------------------------------------------------------------------
+// B043 料理店 (Chophouse): Grain Seeds marks the next 3 round spaces with
+// 1 food each, Vegetable Seeds the next 2; every marked food is collected at
+// the start of its round. Contract: data/bga-card-tests/B043.json
+// (B043-normal / B043-not-triggered) + data/bga-card-specs/B043.json.
+// ---------------------------------------------------------------------------
+
+/// Definition parity with the printed card (spec `identity`/`play`/`effects`):
+/// minor improvement, 1 printed point, no prerequisites, the printed OR cost
+/// "2 木/2 レンガ" as the A004-style alternative-cost choice, and the two
+/// after-worker-space placements (3 rounds / 2 rounds) plus round-start
+/// collection.
+#[test]
+fn b043_chophouse_definition_matches_printed_card() {
+    let set = b043_set();
+    let card = set.definition("B043").expect("B043 in the extended pool");
+    assert_eq!(card.kind, CardKind::MinorImprovement);
+    assert_eq!(card.points, 1, "printed_points is 1");
+    assert_eq!(
+        card.cost,
+        vec![],
+        "the OR cost rides OnPlayPayAlternativeCost, not the base cost list"
+    );
+    assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
+    assert!(
+        !card
+            .effects
+            .iter()
+            .any(|e| matches!(e, CardEffect::Prerequisite { .. })),
+        "B043 prints no prerequisites"
+    );
+    assert_eq!(
+        card.effects,
+        vec![
+            CardEffect::OnPlayPayAlternativeCost {
+                options: vec![vec![(Good::Wood, 2)], vec![(Good::Clay, 2)]],
+            },
+            CardEffect::AfterWorkerSpacePlaceOnRoundSpaces {
+                spaces: vec![Space::GrainSeeds],
+                targets: RoundSpaceTargets::Offsets(vec![1, 2, 3]),
+                payloads: vec![RoundSpacePayload::Good {
+                    good: Good::Food,
+                    amount: 1,
+                }],
+            },
+            CardEffect::AfterWorkerSpacePlaceOnRoundSpaces {
+                spaces: vec![Space::VegetableSeeds],
+                targets: RoundSpaceTargets::Offsets(vec![1, 2]),
+                payloads: vec![RoundSpacePayload::Good {
+                    good: Good::Food,
+                    amount: 1,
+                }],
+            },
+            CardEffect::StartRoundCollectOwnRoundSpace,
+        ]
+    );
+}
+
+/// `B043-normal` (grain_seeds → food marked on the next 3 rounds, paid at
+/// each round start) and `B043-not-triggered` (an unrelated space marks
+/// nothing), including the round-14 cap.
+#[test]
+fn b043_grain_seeds_marks_next_three_round_spaces_and_collects() {
+    let set = b043_set();
+    let mut p = Player::new(0, 0);
+    p.supply.wood = 2; // covers the printed 2-wood branch of the OR cost
+    play_card_in_round(&set, &mut p, "B043", 6).unwrap();
+
+    // B043-not-triggered: Farmland is not a seed space, nothing is marked.
+    worker_after(&set, &mut p, Space::Farmland, 6);
+    assert!(p.round_space_deliveries.is_empty());
+
+    // B043-normal: Grain Seeds in round 6 marks rounds 7, 8 and 9 with 1 food.
+    worker_after(&set, &mut p, Space::GrainSeeds, 6);
+    for round in [7_u8, 8, 9] {
+        assert_eq!(
+            p.round_space_deliveries.get(&round).map(Vec::len),
+            Some(1),
+            "round {round} must carry exactly one 1-food marking"
+        );
+    }
+    assert_eq!(p.round_space_deliveries.get(&10), None, "only 3 rounds");
+
+    // Each marking is collected at the start of its own round.
+    collect_round(&set, &mut p, 7);
+    assert_eq!(p.supply.food, 1);
+    collect_round(&set, &mut p, 8);
+    assert_eq!(p.supply.food, 2);
+    collect_round(&set, &mut p, 9);
+    assert_eq!(p.supply.food, 3);
+    assert!(p.round_space_deliveries.is_empty());
+
+    // Round-14 cap: a round-13 use can only mark the remaining round 14.
+    worker_after(&set, &mut p, Space::GrainSeeds, 13);
+    assert_eq!(p.round_space_deliveries.len(), 1);
+    assert_eq!(p.round_space_deliveries.get(&14).map(Vec::len), Some(1));
+}
+
+/// Vegetable Seeds marks only the next 2 round spaces (the spec's second
+/// effect row), independent of the Grain Seeds span.
+#[test]
+fn b043_vegetable_seeds_marks_next_two_round_spaces() {
+    let set = b043_set();
+    let mut p = Player::new(0, 0);
+    p.supply.clay = 2; // covers the printed 2-clay branch of the OR cost
+    play_card_in_round(&set, &mut p, "B043", 5).unwrap();
+
+    worker_after(&set, &mut p, Space::VegetableSeeds, 5);
+    let mut marked: Vec<u8> = p.round_space_deliveries.keys().copied().collect();
+    marked.sort_unstable();
+    assert_eq!(marked, vec![6, 7], "Vegetable Seeds marks exactly the next 2 round spaces");
+
+    collect_round(&set, &mut p, 6);
+    collect_round(&set, &mut p, 7);
+    assert_eq!(p.supply.food, 2);
+    assert!(p.round_space_deliveries.is_empty());
+}
+
+/// The printed cost "2 木/2 レンガ" is an OR choice: the card is playable
+/// with either whole branch, never with a mix, and the engine's explicit
+/// choice pays exactly the selected branch.
+#[test]
+fn b043_alternative_cost_is_2_wood_or_2_clay() {
+    let set = b043_set();
+    let card = set.definition("B043").expect("B043 in the extended pool");
+    let mut p = Player::new(0, 0);
+    assert!(!can_play(&set, card, &p, 1, 0), "no resources at all");
+    p.supply.wood = 1;
+    p.supply.clay = 1;
+    assert!(!can_play(&set, card, &p, 1, 0), "1 wood + 1 clay covers neither branch");
+    p.supply.wood = 2;
+    p.supply.clay = 0;
+    assert!(can_play(&set, card, &p, 1, 0), "2 wood pays option 0");
+    p.supply.wood = 0;
+    p.supply.clay = 2;
+    assert!(can_play(&set, card, &p, 1, 0), "2 clay pays option 1");
+
+    // The engine's choice validates and pays one whole branch.
+    p.supply.wood = 2;
+    p.supply.clay = 2;
+    validate_minor_choice(card, &p, 0).expect("option 0 = 2 wood");
+    validate_minor_choice(card, &p, 1).expect("option 1 = 2 clay");
+    apply_minor_choice(&set.definitions, card, &mut p, 1).expect("pay 2 clay");
+    assert_eq!(p.supply.clay, 0);
+    assert_eq!(p.supply.wood, 2, "the clay branch never touches the wood");
 }
 
 #[test]
