@@ -2,21 +2,21 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 500,
-    "default_registry_cards": 488,
-    "code_definitions": 506,
+    "code_cards": 501,
+    "default_registry_cards": 489,
+    "code_definitions": 507,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 469,
+    "cards_with_findings": 470,
     "cards_with_hard_findings": 17,
-    "cards_with_informational_findings_only": 451,
+    "cards_with_informational_findings_only": 452,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 9,
       "cost-modelled-as-requirement": 2,
       "duplicate-id-across-builders": 4,
-      "effect-hook-differs-from-spec": 167,
+      "effect-hook-differs-from-spec": 168,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 1,
       "effect-wired-outside-definition": 1,
@@ -26,7 +26,7 @@
       "not-in-default-registry": 12,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 448,
+      "preliminary-says-unimplemented": 449,
       "spec-cost-not-comparable": 9
     },
     "hard_finding_counts": {
@@ -432,6 +432,7 @@
       "E016",
       "E017",
       "E018",
+      "E019",
       "E021",
       "E024",
       "E029",
@@ -25742,6 +25743,73 @@
       ],
       "hooks_spec": [
         "after_improvement"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [
+        "MinimumOccupations"
+      ],
+      "registered_pools": [
+        "verified_band_e_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_e_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_e.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "E019",
+      "name_ja": "牛突き棒",
+      "name_en": "Ox Goad",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 1,
+      "points_spec": 1,
+      "hooks_code": [
+        "other",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_worker_space"
       ],
       "players_code": null,
       "players_spec": [
