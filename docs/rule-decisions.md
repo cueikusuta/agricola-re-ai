@@ -28,6 +28,7 @@
 
 - **畑**：農場の畑タイルと、カード自体が畑であると明記されたものを含む。単に畑と同じように使えるだけのカードは、畑の枚数には含めない。畑の枚数を指定するカード条件は `Player::fields()` を参照する。[公式付録 p.3](https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf#page=3)
 - **畑タイル**：農場ボードに置いたタイルだけを指す。耕作時の隣接と終了時の「畑」点にはカード畑を含めない。[C017印刷面](https://agricola.cloudfree.jp/wp-content/uploads/C017.jpg)が指定する「ちょうど畑タイル3」も同じ。得点とこの条件は `Player::farm_fields()` で数える。[公式付録 p.5](https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf#page=5)、[同 p.11](https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf#page=11)
+- **C017の飛び地**：畑タイルがちょうど3枚あるとき、C017で耕す1枚に限って既存の畑タイルへの隣接は不要。通常の耕作の隣接条件はそのままに、プレイ済みのC017で生じる畑の2区画は対局中と保存読込で合法。部屋や牧場の条件は変えない。[C017印刷面](https://agricola.cloudfree.jp/wp-content/uploads/C017.jpg)
 - **小麦畑・野菜畑**：その作物が畑に現に残っている場合だけ該当する。手持ちの種や空の畑は対象外。A112/A064の収穫報酬はこの区分で、カードが宣言した畑数を超えて数えない。終了時の作物点には、畑に残っている所有作物も含める。[公式付録 p.5](https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf#page=5)、[同 p.11](https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf#page=11)
 - **E070の輪作**：最後の作物を取り除いた時の本人の任意選択で、収穫だけに限らない。印刷文は反対種の作物をまけるだけで、作物や種を得るとは書いていない。通常の播種として手持ちの反対種1を使うと読む。[E070印刷面](https://agricola.cloudfree.jp/wp-content/uploads/E070.jpg)、[公式ルールブック p.9](https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf#page=9)
 
