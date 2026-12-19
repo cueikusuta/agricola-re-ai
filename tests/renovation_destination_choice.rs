@@ -212,21 +212,25 @@ fn c013_explicit_targets_preserve_the_target_specific_card_costs_and_prohibition
     let mut base = c013_fixture(space, RoundCard::HouseRedevelopment);
     let actor = base.public.active_player;
     let p = &mut base.public.players[actor];
-    // D121: clay renovation costs one clay. D081: no reed.
+    // D121 specifies exactly one clay and one reed. Keep that fixed
+    // price rather than applying the normal D081 formula to this route.
     p.played_cards.push("D121".into());
-    p.renovation_reed_discount = 1;
     p.supply.clay = 1;
-    p.supply.reed = 0;
+    p.supply.reed = 1;
     let mut clay = base.clone();
     clay.apply(renovation(space, Some(RenovationTarget::Clay)))
         .unwrap();
     assert_eq!(clay.public.players[actor].supply.clay, 0);
+    assert_eq!(clay.public.players[actor].supply.reed, 0);
 
     let mut stone = base.clone();
-    // D154 adds its separate two-stone discount to C013's.
+    // The ordinary stone route applies D081 to reed and stacks D154's
+    // separate two-stone discount with C013's.
     let p = &mut stone.public.players[actor];
+    p.renovation_reed_discount = 1;
     p.played_cards.push("D154".into());
     p.supply.stone = 1;
+    p.supply.reed = 0;
     stone
         .apply(renovation(space, Some(RenovationTarget::Stone)))
         .unwrap();
