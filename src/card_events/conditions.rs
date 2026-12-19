@@ -1076,8 +1076,9 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { .. } => {
             trigger.site == EventKind::ClayConstruction && trigger.improvement.is_some()
         }
-        CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { space, .. } => {
-            trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
+        CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { spaces, .. } => {
+            trigger.event_kind == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| spaces.contains(&s))
         }
         CardEffect::BeforeCookingImprovementMoveFromCard { .. } => {
             trigger.site == EventKind::ClayConstruction
@@ -1247,6 +1248,7 @@ pub(super) fn effect_condition_holds(
         CardEffect::OnPlayGainIfOnlyOwnerWithRooms { .. } => false,
         CardEffect::OtherPlayerReactionCard { .. } => false,
         CardEffect::OtherPlayerInterruptCard { .. } => false,
+        CardEffect::OnPlayGainPerRemainingRound { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::OnPlayGainByMajorImprovementsThresholds { .. } => {
             trigger.site == EventKind::CardPlayed
         }
@@ -1290,6 +1292,7 @@ pub(super) fn effect_condition_holds(
             | crate::cards::SpendResourceTrigger::HarvestFieldPhase
             | crate::cards::SpendResourceTrigger::HarvestFeeding => false,
         },
+        CardEffect::HarvestStartBasketCarrierPurchase { .. } => false,
         // E140 荷馬車の運転手: only the owner's own placement counts, and only
         // on a building-resource accumulation space, during the round after
         // the round the card was played. The round window and the space set

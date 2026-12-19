@@ -963,12 +963,6 @@ pub(super) fn resolve_effect(
             good,
             amount,
             rounds,
-        }
-        | CardEffect::AfterWorkerSpacePlaceOnRoundSpaces {
-            good,
-            amount,
-            rounds,
-            ..
         } => {
             let current = ctx.round;
             for offset in 1..=*rounds {
@@ -983,6 +977,18 @@ pub(super) fn resolve_effect(
             }
             EffectResult::Resolved
         }
+        CardEffect::AfterWorkerSpacePlaceOnRoundSpaces {
+            spaces,
+            targets,
+            payloads,
+        } => handle_after_worker_space_place_on_round_spaces(
+            ctx,
+            card_id,
+            spaces,
+            targets,
+            payloads,
+            trigger_data,
+        )?,
         CardEffect::AfterRenovationInRounds {
             rounds,
             house,
@@ -2022,6 +2028,7 @@ pub(super) fn resolve_effect(
         }
         CardEffect::OnPlayGainIfOnlyOwnerWithRooms { .. } => EffectResult::Resolved,
         CardEffect::HarvestStartBuyAnimalPerPasture { .. } => EffectResult::Resolved,
+        CardEffect::HarvestStartBasketCarrierPurchase { .. } => EffectResult::Resolved,
         // E138: queued by the engine's post-work AfterCardPlay scan; the
         // generic resolve path must not queue a second decision.
         CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => EffectResult::Resolved,
