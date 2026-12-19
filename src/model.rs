@@ -7362,34 +7362,11 @@ pub fn validate_player_state(
             }
         }
     }
-    // All rooms and all fields must form one orthogonally connected
-    // group; a disconnected serialized farm is not a legal state.
-    for category in [0u8, 1u8] {
-        let tiles = player
-            .farm
-            .iter()
-            .enumerate()
-            .filter_map(|(cell_index, cell)| match (category, cell.tile) {
-                (0, Tile::Room) | (1, Tile::Field { .. }) => Some(cell_index),
-                _ => None,
-            })
-            .collect::<BTreeSet<_>>();
-        if !tiles.is_empty() {
-            let mut explored = BTreeSet::new();
-            let mut stack = vec![*tiles.iter().next().expect("nonempty tiles")];
-            while let Some(index) = stack.pop() {
-                if explored.insert(index) {
-                    stack.extend(
-                        neighbors(index)
-                            .into_iter()
-                            .filter(|neighbor| tiles.contains(neighbor)),
-                    );
-                }
-            }
-            if explored != tiles {
-                return Err("rooms or fields are not connected".into());
-            }
-        }
+    if crate::farm_geometry::room_components(player).len() > 1 {
+        return Err("rooms are not connected".into());
+    }
+    if !crate::farm_geometry::field_connectivity_is_legal(player) {
+        return Err("fields are not connected and have no allowed exception".into());
     }
     if player.fences != required_fences {
         return Err("pasture boundaries and placed fences disagree".into());

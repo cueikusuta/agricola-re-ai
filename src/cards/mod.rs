@@ -3393,6 +3393,9 @@ pub enum PassiveRule {
     SowFieldGoodsReduction {
         per_field: u32,
     },
+    /// In place of Farmland or Cultivation's one field, the owner may
+    /// choose two in order before any sowing. No deferred field is granted.
+    OrderedPlowPair,
     /// Mandatory credit for an improvement purchase, only while played.
     BeforeImprovementCostGain {
         good: Good,
@@ -7021,7 +7024,7 @@ pub(crate) fn apply_on_play_effects_at_round(
                 PassiveRule::SowFieldGoodsReduction { per_field } => {
                     player.sow_yield_delta -= *per_field as i32
                 }
-                PassiveRule::BuildStableAlternateCost { .. } => {}
+                PassiveRule::BuildStableAlternateCost { .. } | PassiveRule::OrderedPlowPair => {}
                 PassiveRule::SheepBreedingRequirement(n) => {
                     player.sheep_breeding_requirement = Some(*n)
                 }
