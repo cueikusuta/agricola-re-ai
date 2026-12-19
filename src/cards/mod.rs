@@ -4262,7 +4262,7 @@ pub enum ScoreBonusRule {
     /// row of the supply board holds 3/4/5 or more major improvements
     /// (2 or fewer -> no bonus). The count reuses the canonical bottom-row
     /// judgment shared with `CountKind::MajorImprovementsBottomRow`
-    /// (joinery/pottery/basketry); it never counts the total number of
+    /// (ClayOven, StoneOven, Joinery, Pottery, Basketry); it never counts the total number of
     /// major improvements. Appended at the enum tail so existing serde
     /// variants and saved-game bytes are unchanged.
     MajorImprovementsBottomRowThresholds,
