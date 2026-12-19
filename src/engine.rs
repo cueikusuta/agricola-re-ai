@@ -8005,12 +8005,15 @@ fn require_none(d: &Detail) -> Result<()> {
         Ok(())
     }
 }
-// E017's ordered double plow now rides the generic
-// `CardEffect::PlowField { trigger: AfterWorkerSpaces }` on the card
-// definition (PR #900 supersedes #1740's engine-specific path), so no
-// definition enables the `PlowTwo`/`CultivateTwo` details anymore.
-pub(crate) fn may_plow_two(_p: &Player, _defs: &[crate::cards::CardDefinition]) -> bool {
-    false
+pub(crate) fn may_plow_two(p: &Player, defs: &[crate::cards::CardDefinition]) -> bool {
+    use crate::cards::{CardEffect, PassiveRule};
+    p.played_cards.iter().any(|id| {
+        defs.iter().find(|def| &def.id == id).is_some_and(|def| {
+            def.effects.contains(&CardEffect::Passive {
+                rule: PassiveRule::OrderedPlowPair,
+            })
+        })
+    })
 }
 
 pub(crate) fn skimmer_plow_pairs(p: &Player) -> impl Iterator<Item = [usize; 2]> + '_ {
