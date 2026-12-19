@@ -4228,17 +4228,14 @@ mod verified_band_e_tests {
     #[test]
     fn e144_wares_salesman_triggers_on_major_build_via_buy_with_mode() {
         let mut game = e144_major_build_game();
-        game.apply(
-            0,
-            crate::engine::Action {
-                space: Space::MajorImprovement,
-                detail: crate::engine::Detail::BuyWithMode {
-                    improvement: crate::model::Improvement::Joinery,
-                    instant_baking: vec![],
-                    mode: crate::engine::PurchaseMode::Pay,
-                },
+        game.apply(crate::engine::Action {
+            space: Space::MajorImprovement,
+            detail: crate::engine::Detail::BuyWithMode {
+                improvement: crate::model::Improvement::Joinery,
+                instant_baking: vec![],
+                mode: crate::engine::PurchaseMode::Pay,
             },
-        )
+        })
         .expect("BuyWithMode work should resolve without a pause");
         let players = &game.public.players;
         assert_eq!(players[1].supply.wood, 2);
@@ -4251,16 +4248,13 @@ mod verified_band_e_tests {
     #[test]
     fn e144_wares_salesman_triggers_on_major_build_via_buy_detailed() {
         let mut game = e144_major_build_game();
-        game.apply(
-            0,
-            crate::engine::Action {
-                space: Space::MajorImprovement,
-                detail: crate::engine::Detail::BuyDetailed {
-                    improvement: crate::model::Improvement::Joinery,
-                    instant_baking: vec![],
-                },
+        game.apply(crate::engine::Action {
+            space: Space::MajorImprovement,
+            detail: crate::engine::Detail::BuyDetailed {
+                improvement: crate::model::Improvement::Joinery,
+                instant_baking: vec![],
             },
-        )
+        })
         .expect("BuyDetailed work should resolve without a pause");
         let players = &game.public.players;
         assert_eq!(players[1].supply.wood, 2);
@@ -4274,16 +4268,13 @@ mod verified_band_e_tests {
     #[test]
     fn e144_wares_salesman_ignores_non_converter_major_build() {
         let mut game = e144_major_build_game();
-        game.apply(
-            0,
-            crate::engine::Action {
-                space: Space::MajorImprovement,
-                detail: crate::engine::Detail::Buy {
-                    improvement: crate::model::Improvement::Well,
-                    instant_bake: 0,
-                },
+        game.apply(crate::engine::Action {
+            space: Space::MajorImprovement,
+            detail: crate::engine::Detail::Buy {
+                improvement: crate::model::Improvement::Well,
+                instant_bake: 0,
             },
-        )
+        })
         .expect("non-converter build should resolve");
         let p1 = &game.public.players[1];
         assert_eq!(p1.supply.wood, 0);
