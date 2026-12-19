@@ -103,6 +103,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "not_started",
-    "notes": "With 1/2/3/4 stables, place 1 food on each of the next 2/3/4/5 round spaces. prerequisite 出典: 厩1（BGA wiki ?p=2710 条件欄，2026-12-19 再確認）。実装（PR #2188）と一致するよう prerequisites を同期。"
+    "notes": "With 1/2/3/4 stables, place 1 food on each of the next 2/3/4/5 round spaces."
   }
 }

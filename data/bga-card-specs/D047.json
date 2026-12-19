@@ -90,6 +90,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "not_started",
-    "notes": "Place 2 food on each remaining round space. prerequisite 出典: あなたの前のカード*10枚（*職業と進歩。BGA wiki ?p=2874 条件欄，2026-12-19 再確認）。実装（PR #2188）と一致するよう prerequisites を同期。"
+    "notes": "Place 2 food on each remaining round space."
   }
 }

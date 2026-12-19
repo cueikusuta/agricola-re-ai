@@ -92,6 +92,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "not_started",
-    "notes": "Alternate 1 food and 1 clay on each remaining even round space, starting with food. prerequisite 出典: あなたの前にカードが5枚ある（BGA wiki ?p=2712 条件欄，2026-12-19 再確認。職業と進歩の合計として実装）。実装（PR #2188）と一致するよう prerequisites を同期。"
+    "notes": "Alternate 1 food and 1 clay on each remaining even round space, starting with food."
   }
 }

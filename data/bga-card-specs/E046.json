@@ -82,6 +82,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "not_started",
-    "notes": "Place 1 food on each of the next 2 round spaces. prerequisite 出典: ちょうど職業2（BGA wiki ?p=2707 条件欄，2026-12-19 再確認）。実装（PR #2188）と一致するよう prerequisites を同期。"
+    "notes": "Place 1 food on each of the next 2 round spaces."
   }
 }

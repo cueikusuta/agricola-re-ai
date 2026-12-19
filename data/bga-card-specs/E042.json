@@ -97,6 +97,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "not_started",
-    "notes": "Place 1 cattle, 1 grain and 1 cattle on the next 3 round spaces in that order. prerequisite 出典: 大きい進歩の井戸（BGA wiki ?p=2711 条件欄，2026-12-19 再確認）。実装（PR #2188）と一致するよう prerequisites を同期。"
+    "notes": "Place 1 cattle, 1 grain and 1 cattle on the next 3 round spaces in that order."
   }
 }
