@@ -4,12 +4,13 @@ pub(crate) use construction::{affordable_room_bundle, build_room_bundle};
 
 use construction::*;
 pub(crate) use construction::{
-    build_free_stable, build_room_with_payment, build_room_with_reed_discount,
-    build_room_with_reed_discount_for_batch, build_stable_with_clay, build_stable_with_wood,
-    can_build_room_with_reed_discount, can_pay_room_with_wood, can_renovate_with_cost,
-    check_wood_sites, default_room_build_sites, free_stable_site_candidates, renovate_with_cost,
-    renovation_offer, renovation_quote, renovation_target, room_build_candidates, room_quote,
-    settle_renovation_decision, stable_site_available, take_clay_from_cells, ConstructionQuote,
+    action_renovation_payment, build_free_stable, build_room_with_payment,
+    build_room_with_reed_discount, build_room_with_reed_discount_for_batch, build_stable_with_clay,
+    build_stable_with_wood, can_build_room_with_reed_discount, can_pay_room_with_wood,
+    can_renovate_with_cost, check_wood_sites, default_room_build_sites,
+    free_stable_site_candidates, renovate_for_action, renovate_with_cost, renovation_offer,
+    renovation_quote, room_build_candidates, room_quote, settle_renovation_decision,
+    stable_site_available, take_clay_from_cells, work_renovation_quotes, ConstructionQuote,
 };
 mod fencing;
 use fencing::*;
@@ -262,6 +263,28 @@ pub enum ConstructionPayment {
         wood_sites: Vec<usize>,
     },
     Renovation,
+    RenovationTo {
+        target: RenovationTarget,
+        #[serde(default)]
+        with_wood: bool,
+    },
+}
+
+/// Materials that may result from renovating: a wooden destination is invalid.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RenovationTarget {
+    Clay,
+    Stone,
+}
+
+impl RenovationTarget {
+    fn house(self) -> crate::model::House {
+        match self {
+            Self::Clay => crate::model::House::Clay,
+            Self::Stone => crate::model::House::Stone,
+        }
+    }
 }
 impl Detail {
     /// Preserve the explicit placement order for both work and reservations.
@@ -328,6 +351,8 @@ pub struct DetailHints {
     pub occupations: Vec<String>,
     pub minors: Vec<String>,
     pub improvements: Vec<Improvement>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub renovation_targets: Vec<RenovationTarget>,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum AnimalLocation {
@@ -2372,6 +2397,7 @@ impl Game {
                         Some(s),
                     );
                     can_renovate(&payer)
+                        || action_renovation_payment(&payer, None, Some(&self.card_set)).is_some()
                 }
                 _ => true,
             }
@@ -2751,6 +2777,24 @@ impl Game {
         }
     }
 
+    /// The common boundary for committed work and feeding/breeding projections.
+    /// WorkPhaseEnd stays before returning home; the existing round-end
+    /// dispatcher remains after the harvest.
+    pub(crate) fn prepare_pre_harvest(&mut self) -> Result<()> {
+        use crate::returning_home::ReturningHomeStage;
+        if self.card_set.enabled()
+            && !self
+                .public
+                .returning_home
+                .is_stage_completed(ReturningHomeStage::ReturningHomeStart)
+        {
+            self.dispatch_work_phase_end()?;
+        }
+        self.run_pre_harvest_returning_home_stages()?;
+        let _ = crate::worker_relocation::return_card_hosted_workers(&mut self.public);
+        Ok(())
+    }
+
     /// Execute the ordered pre-harvest returning-home stages (`ReturningHomeStart` ->
     /// `WorkerReturning` + real worker-return boundary -> `DuringReturningHome` ->
     /// `AfterReturningHome`). Idempotent per round via `completed_stages`.
@@ -2759,8 +2803,8 @@ impl Game {
     /// current call sites (commit path, previews, harvest resume) cannot yet
     /// route a `Continuation::ReturningHome` pause back into the remaining
     /// pipeline, so failing loudly is safer than marking stages complete or
-    /// skipping the harvest. Unreachable today (no card wires effects yet);
-    /// when card wiring lands, resume chaining must be implemented here.
+    /// skipping the harvest. Only mandatory gains are collected here today;
+    /// optional cards need resume chaining before they can be collected.
     pub fn run_pre_harvest_returning_home_stages(&mut self) -> Result<()> {
         use crate::returning_home::{execute_returning_home_queue, ReturningHomeStage};
         let stages = [
@@ -2773,7 +2817,8 @@ impl Game {
             if self.public.returning_home.is_stage_completed(stage) {
                 continue;
             }
-            let transition = execute_returning_home_queue(self, stage, Vec::new())?;
+            let effects = crate::returning_home::scheduled_gains(self, stage);
+            let transition = execute_returning_home_queue(self, stage, effects)?;
             if let Transition::Paused(_) = transition {
                 return Err(format!(
                     "returning-home stage {stage:?} paused for a decision; paused returning-home decisions are not yet wired into this path"
@@ -3203,9 +3248,30 @@ impl Game {
             Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth => {
                 hints.minors = playable(CardKind::MinorImprovement, 0);
             }
+            Space::HouseRedevelopment | Space::FarmRedevelopment => {
+                hints.renovation_targets = self
+                    .worker_renovation_quotes(space)
+                    .into_iter()
+                    .map(|quote| quote.target)
+                    .collect();
+            }
             _ => {}
         }
         hints
+    }
+
+    pub(crate) fn worker_renovation_quotes(&self, space: Space) -> Vec<RenovationTargetQuote> {
+        if !matches!(space, Space::HouseRedevelopment | Space::FarmRedevelopment) {
+            return vec![];
+        }
+        let player = &self.public.players[self.public.active_player];
+        let payer = placement_payer(
+            &self.card_set.definitions,
+            player,
+            &self.public,
+            Some(space),
+        );
+        work_renovation_quotes(&payer, &self.card_set)
     }
 
     /// Bounded, read-only fencing suggestions for the active player. It does
@@ -3603,8 +3669,7 @@ impl Game {
                 value
             } else {
                 let mut preview = next.clone();
-                preview.dispatch_owner_work_phase_end()?;
-                preview.run_pre_harvest_returning_home_stages()?;
+                preview.prepare_pre_harvest()?;
                 preview.harvest_fields()?;
                 (0..preview.public.players.len())
                     .map(|id| policy.plan_feeding(&preview.observation(id).expect("valid player")))
@@ -3622,8 +3687,7 @@ impl Game {
         };
         let breeding_plans = if will_harvest {
             let mut preview = next.clone();
-            preview.dispatch_owner_work_phase_end()?;
-            preview.run_pre_harvest_returning_home_stages()?;
+            preview.prepare_pre_harvest()?;
             let feeding = harvest_plans.as_deref().expect("feeding plans");
             preview.apply_before_harvest_plans(feeding)?;
             preview.harvest_fields_with_plan(feeding)?;
@@ -4100,8 +4164,7 @@ impl Game {
                 value
             } else {
                 let mut preview = next.clone();
-                preview.dispatch_owner_work_phase_end()?;
-                preview.run_pre_harvest_returning_home_stages()?;
+                preview.prepare_pre_harvest()?;
                 preview.harvest_fields()?;
                 (0..preview.public.players.len())
                     .map(|id| policy.plan_feeding(&preview.observation(id).expect("valid player")))
@@ -4120,8 +4183,7 @@ impl Game {
         let breeding_plans = if will_harvest {
             let mut preview = next.clone();
             let feeding = harvest_plans.as_deref().expect("feeding plans");
-            preview.dispatch_owner_work_phase_end()?;
-            preview.run_pre_harvest_returning_home_stages()?;
+            preview.prepare_pre_harvest()?;
             preview.apply_before_harvest_plans(feeding)?;
             preview.harvest_fields_with_plan(feeding)?;
             preview.feed_after_fields(feeding)?;
@@ -4387,16 +4449,25 @@ impl Game {
         // A025 Bassinet: same shared logic as in apply_with_plans_impl.
         next.consume_bassinet_share(id, action.space);
         next.commit_worker_placement(id, action.space);
-        next.dispatch_owner_work_phase_end()?;
-        next.run_pre_harvest_returning_home_stages()?;
+        next.record_work_phase_commit(id, action.space, &self.public.players[id]);
+        next.project_harvest_after_final_work(feeding)
+    }
+
+    /// Project fields and optional feeding after the final work action on a
+    /// disposable game. Staged final-worker decisions use the same boundary.
+    pub(crate) fn project_harvest_after_final_work(
+        mut self,
+        feeding: Option<&[FeedingPlan]>,
+    ) -> Result<PublicState> {
+        self.prepare_pre_harvest()?;
         if let Some(plans) = feeding {
-            next.apply_before_harvest_plans(plans)?;
-            next.harvest_fields_with_plan(plans)?;
-            next.feed_after_fields(plans)?;
+            self.apply_before_harvest_plans(plans)?;
+            self.harvest_fields_with_plan(plans)?;
+            self.feed_after_fields(plans)?;
         } else {
-            next.harvest_fields()?;
+            self.harvest_fields()?;
         }
-        Ok(next.public)
+        Ok(self.public)
     }
 
     /// Read-only legality probe for free actions. Reuse the *same* transactional
@@ -5688,16 +5759,7 @@ impl Game {
             self.card_uses_turn.clear();
             return Ok(());
         }
-        // B117 情報屋 / B160 飲み屋の亭主: the work phase ends here — every
-        // player placed their quota — and the printed trigger resolves
-        // BEFORE the harvest starts. `public.used` still holds this round's
-        // occupied spaces for B160's all-spaces-occupied condition.
-        if self.card_set.enabled() {
-            self.dispatch_work_phase_end()?;
-        }
-        self.run_pre_harvest_returning_home_stages()?;
-        // Return card-hosted workers (Issue #593: D103 Canal Boatman)
-        let _ = crate::worker_relocation::return_card_hosted_workers(&mut self.public);
+        self.prepare_pre_harvest()?;
         if HARVEST_ROUNDS.contains(&self.public.round) {
             self.harvest(
                 feeding.ok_or("missing feeding decisions")?,
@@ -5834,7 +5896,7 @@ impl Game {
     ) -> Result<()> {
         // Keep the old 1:1 payment wrapper independent: on redevelopment it
         // pays only for the improvement/fences after the renovation.
-        let (detail, wood_sites, wood_renovation) = match detail {
+        let (detail, wood_sites, wood_renovation, renovation_target) = match detail {
             Detail::WithConstructionPayment { detail, payment } => {
                 match (space, detail.as_ref(), payment) {
                     (
@@ -5843,17 +5905,22 @@ impl Game {
                         ConstructionPayment::Rooms { wood_sites },
                     ) => {
                         check_wood_sites(rooms, wood_sites)?;
-                        (detail.as_ref(), wood_sites.as_slice(), false)
+                        (detail.as_ref(), wood_sites.as_slice(), false, None)
                     }
                     (
                         Space::HouseRedevelopment | Space::FarmRedevelopment,
                         Detail::Renovate { .. } | Detail::RenovateDetailed { .. },
                         ConstructionPayment::Renovation,
-                    ) => (detail.as_ref(), &[][..], true),
+                    ) => (detail.as_ref(), &[][..], true, None),
+                    (
+                        Space::HouseRedevelopment | Space::FarmRedevelopment,
+                        Detail::Renovate { .. } | Detail::RenovateDetailed { .. },
+                        ConstructionPayment::RenovationTo { target, with_wood },
+                    ) => (detail.as_ref(), &[][..], *with_wood, Some(*target)),
                     _ => return Err("construction payment is not valid for this action".into()),
                 }
             }
-            _ => (detail, &[][..], false),
+            _ => (detail, &[][..], false, None),
         };
         if matches!(detail, Detail::DayLaborerGain(_)) && space != Space::DayLaborer {
             return Err("worker gain requires Day Laborer".into());
@@ -7185,7 +7252,7 @@ impl Game {
                     if !pastures.is_empty() {
                         return Err("no fences on house redevelopment".into());
                     }
-                    renovate_for_action(p, &self.card_set, wood_renovation)?;
+                    renovate_for_action(p, &self.card_set, wood_renovation, renovation_target)?;
                     if let Some(i) = bonus_improvement {
                         if *instant_bake > 0 {
                             self.apply_before_bake_gains_for(id)?;
@@ -7222,7 +7289,7 @@ impl Game {
                     if !pastures.is_empty() || occupancy.is_some() {
                         return Err("fencing is not allowed on house redevelopment".into());
                     }
-                    renovate_for_action(p, &self.card_set, wood_renovation)?;
+                    renovate_for_action(p, &self.card_set, wood_renovation, renovation_target)?;
                     if let Some(improvement) = bonus_improvement {
                         if !instant_baking.is_empty() {
                             self.apply_before_bake_gains_for(id)?;
@@ -7262,7 +7329,7 @@ impl Game {
                     if bonus_improvement.is_some() || *instant_bake > 0 {
                         return Err("no improvement on farm redevelopment".into());
                     }
-                    renovate_for_action(p, &self.card_set, wood_renovation)?;
+                    renovate_for_action(p, &self.card_set, wood_renovation, renovation_target)?;
                     if !pastures.is_empty() {
                         build_pastures_with_plan_on_space(
                             p,
@@ -7287,7 +7354,7 @@ impl Game {
                     {
                         return Err("only fencing follows farm redevelopment".into());
                     }
-                    renovate_for_action(p, &self.card_set, wood_renovation)?;
+                    renovate_for_action(p, &self.card_set, wood_renovation, renovation_target)?;
                     if !pastures.is_empty() {
                         build_pastures_with_plan_on_space(
                             p,

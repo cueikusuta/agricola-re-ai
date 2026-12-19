@@ -244,6 +244,9 @@ pub(super) fn resolve_effect(
         CardEffect::OnPlayBuildPasture { spaces } => {
             handle_on_play_build_pasture(ctx, player, *spaces)?
         }
+        // E094 預言者: the granted normal-cost fence action; no legal or
+        // affordable site resolves as a clean no-op.
+        CardEffect::OnPlayBuildFences => handle_on_play_build_fences(ctx)?,
         // E136 畜産労働者: highest unstarted-rounds tier grants wood
         // and free pasture fences.
         CardEffect::OnPlayUnstartedRoundsWoodAndFence {
@@ -1559,7 +1562,8 @@ pub(super) fn resolve_effect(
             gain,
             amount,
         } => handle_after_work_phase_gain_if_resource_greater_than(ctx, good, than, gain, *amount)?,
-        CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. } => EffectResult::Resolved,
+        CardEffect::ReturningHomeGainIf { .. }
+        | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. } => EffectResult::Resolved,
         CardEffect::EndOfWorkPhaseGainIfSpacesOccupied {
             spaces,
             good,
@@ -1773,6 +1777,11 @@ pub(super) fn resolve_effect(
         CardEffect::GrowFamilyNoRoom
         | CardEffect::MoveAllCardCounterToSupply { .. }
         | CardEffect::ExchangeCardCounterForBoarOnCard { .. } => EffectResult::Resolved,
+        CardEffect::SpendResource {
+            trigger: spec,
+            options,
+            optional,
+        } => handle_spend_resource(ctx, card_id, spec, options, *optional, trigger_data)?,
         CardEffect::AfterMajorImprovementPlaceOnCard { good, amount } => {
             handle_after_major_improvement_place_on_card(
                 ctx,
@@ -1940,6 +1949,33 @@ pub(super) fn resolve_effect(
         }
         CardEffect::AfterFenceNewPastureGain { good, amount } => {
             grant_goods_and_points(ctx.player, &[(*good, *amount)], 0)?;
+            EffectResult::Resolved
+        }
+        CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { amount, rounds } => {
+            if trigger_data.site == EventKind::WorkerPlaced
+                && trigger_data
+                    .previous_player
+                    .as_ref()
+                    .is_some_and(|previous| {
+                        previous.played_cards.iter().any(|id| id == card_id)
+                            && ctx.player.occupied_stables() > previous.occupied_stables()
+                    })
+            {
+                for offset in 1..=*rounds {
+                    let target_round = ctx.round + offset;
+                    if target_round > 14 {
+                        break;
+                    }
+                    ctx.player.schedule_round_space_delivery(
+                        target_round,
+                        card_id,
+                        crate::model::RoundSpacePayload::Good {
+                            good: Good::Food,
+                            amount: *amount,
+                        },
+                    );
+                }
+            }
             EffectResult::Resolved
         }
         CardEffect::AfterStableBuiltGainFood {

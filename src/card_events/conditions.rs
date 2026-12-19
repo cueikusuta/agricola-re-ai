@@ -683,6 +683,10 @@ pub(super) fn effect_condition_holds(
         // and resource conditions are checked inside the handlers so the scan
         // always reports them triggerable.
         CardEffect::OnPlayBuildPasture { .. } => true,
+        // E094 預言者: the granted fence action reads the farmyard and the
+        // fence budget inside the handler, so the scan always reports the
+        // effect triggerable; an unaffordable site resolves as a no-op.
+        CardEffect::OnPlayBuildFences => true,
         // E136 畜産労働者: on CardPlayed; the tier check (unstarted rounds vs
         // thresholds) happens in the handler, so the scan always reports the
         // effect triggerable.
@@ -1007,7 +1011,9 @@ pub(super) fn effect_condition_holds(
         }
         // B160 飲み屋の亭主: end of each work phase, every listed space
         // occupied (present in the round's used set).
-        CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. } => false,
+        // Returning-home gains are resolved by their own pre-harvest queue.
+        CardEffect::ReturningHomeGainIf { .. }
+        | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. } => false,
         CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { spaces, .. } => {
             trigger.site == EventKind::WorkPhaseEnd
                 && spaces.iter().all(|space| used_spaces.contains(space))
@@ -1219,6 +1225,13 @@ pub(super) fn effect_condition_holds(
                         && player.stables_committed() > prev.stables_committed()
                 })
         }
+        CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.previous_player.as_ref().is_some_and(|prev| {
+                    prev.played_cards.iter().any(|id| id == card_id)
+                        && player.occupied_stables() > prev.occupied_stables()
+                })
+        }
         CardEffect::AfterTurnMultipleStablesGainAnimal {
             min_stables,
             amount,
@@ -1304,6 +1317,19 @@ pub(super) fn effect_condition_holds(
         // CardStackLoad (D126): created by the engine's play executor, so the
         // generic phase scan must never report it as triggerable.
         CardEffect::CardStackLoad { .. } => false,
+        CardEffect::SpendResource { trigger: spec, .. } => match spec {
+            crate::cards::SpendResourceTrigger::AfterWorkerSpaces { spaces, .. } => {
+                trigger.site == EventKind::WorkerPlaced
+                    && trigger.space.is_some_and(|s| spaces.contains(&s))
+            }
+            crate::cards::SpendResourceTrigger::AfterBakeBread => {
+                trigger.site == EventKind::AfterBakeBread && trigger.baked
+            }
+            // Harvest triggers are executed plan-driven in src/harvest.rs.
+            crate::cards::SpendResourceTrigger::HarvestStart
+            | crate::cards::SpendResourceTrigger::HarvestFieldPhase
+            | crate::cards::SpendResourceTrigger::HarvestFeeding => false,
+        },
         CardEffect::HarvestStartBasketCarrierPurchase { .. } => false,
         // E140 荷馬車の運転手: only the owner's own placement counts, and only
         // on a building-resource accumulation space, during the round after

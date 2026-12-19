@@ -28,6 +28,8 @@ mod counter_cards;
 #[cfg(test)]
 mod place_on_round_spaces_tests;
 mod presets;
+#[cfg(test)]
+mod spend_resource_tests;
 mod v05_v10_turn_flow;
 
 pub use after_worker_space::*;
@@ -1207,6 +1209,12 @@ pub enum CardEffect {
     },
     EndOfWorkPhaseGainIfSpacesOccupied {
         spaces: Vec<Space>,
+        good: Good,
+        amount: u32,
+    },
+    /// Mandatory gain during the pre-harvest returning-home stages.
+    ReturningHomeGainIf {
+        condition: crate::returning_home::ReturningHomeGainCondition,
         good: Good,
         amount: u32,
     },
@@ -2522,6 +2530,24 @@ pub enum CardEffect {
         good: Good,
         tiers: Vec<(u32, u32)>,
     },
+    /// Reusable `operation: spend_resource` foundation: at `trigger`, the owner
+    /// may (when `optional == true`) choose one affordable option from `options`
+    /// to spend its `costs` and receive its `gain_goods`, `gain_animal`, and/or
+    /// `gain_points`.
+    ///
+    /// - Work-phase triggers (`AfterWorkerSpaces`, `AfterBakeBread`) pause with
+    ///   [`crate::pending::PendingKind::SpendResource`] when at least one option
+    ///   is affordable.
+    /// - Harvest triggers (`HarvestStart`, `HarvestFieldPhase`, `HarvestFeeding`)
+    ///   are executed plan-driven via `FeedingPlan::spend_choices`.
+    ///
+    /// Appended at the enum tail so existing serde variants and content hashes
+    /// remain byte-identical.
+    SpendResource {
+        trigger: SpendResourceTrigger,
+        options: Vec<SpendResourceOption>,
+        optional: bool,
+    },
     /// E048 町役場 (Town Hall): during each harvest feeding phase, if the
     /// owner lives in a clay house, gain `clay_amount` of `good`; if in a
     /// stone house, gain `stone_amount` of `good`. Wood houses grant nothing
@@ -2573,6 +2599,31 @@ pub enum CardEffect {
         options: Vec<Improvement>,
         cost: Vec<(Good, u32)>,
     },
+    /// A043 堆肥 (Farmyard Manure): whenever the owner builds at least one
+    /// stable during their own turn, place `amount` food on each of the next
+    /// `rounds` round spaces. Multiple stables in one action are one trigger.
+    /// Paired with `StartRoundCollectOwnRoundSpace`.
+    AfterStableBuildPlaceFoodOnRoundSpaces {
+        amount: u32,
+        rounds: u8,
+    },
+    /// E094 預言者 (Prophet): after the mandatory renovation half, the owner
+    /// may immediately take one Build Fences action at the normal cost
+    /// (printed: 「その後、『柵の建設』アクションを行うことができる」, spec
+    /// `optional: true`, `decision_owner: owner`). The cell is a player
+    /// decision the play executor cannot pause for (Issue #268 R2-P0-2), so
+    /// it is picked deterministically: the first legal single-cell region
+    /// in farm order that the standing fence budget can pay for
+    /// (`engine::single_cell_pasture`, the default detail policy's
+    /// candidate, which already checks the empty cell, the future-site
+    /// lock, pasture adjacency, the 15-segment cap and
+    /// `fence_material_budget`). The build runs on a trial clone through
+    /// the ordinary `build_pastures_with_plan` path and commits only on
+    /// success, so engine legality, the wood/discount payment rules and
+    /// every failure mode (unaffordable, no new segment) degrade to a
+    /// no-op — the play itself never fails. Appended at the enum tail so
+    /// existing serde variants and saved-game bytes stay unchanged.
+    OnPlayBuildFences,
     /// V10 anytime / windowed free action dispatched via `FreeAction::CardEffect`.
     AnytimeFreeAction {
         window: crate::turn_flow::ActionWindow,
@@ -2613,6 +2664,128 @@ pub enum CardEffect {
         receive_amount: u32,
     },
 }
+
+fn is_zero_i32(v: &i32) -> bool {
+    *v == 0
+}
+
+fn is_false(v: &bool) -> bool {
+    !*v
+}
+
+/// How a spend-resource cost or reward quantity is evaluated at trigger time.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ResourceAmount {
+    /// Fixed constant quantity (e.g. 1 wood, 2 food).
+    Fixed(u32),
+    /// `per_person * player.family` (e.g. A138: 1 food per person).
+    PerPerson(u32),
+    /// `base.saturating_sub(player.pastures.len() as u32)` (e.g. A166: max(0, 4 - pastures)).
+    BaseMinusPastures(u32),
+}
+
+impl ResourceAmount {
+    pub fn evaluate(&self, player: &Player) -> u32 {
+        match self {
+            Self::Fixed(n) => *n,
+            Self::PerPerson(per) => per.saturating_mul(u32::from(player.family)),
+            Self::BaseMinusPastures(base) => base.saturating_sub(player.pastures.len() as u32),
+        }
+    }
+
+    pub fn max_static_hint(&self) -> u32 {
+        match self {
+            Self::Fixed(n) | Self::PerPerson(n) | Self::BaseMinusPastures(n) => *n,
+        }
+    }
+}
+
+/// Trigger site for [`CardEffect::SpendResource`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum SpendResourceTrigger {
+    /// After the owner places a worker on any of `spaces`.
+    /// When `match_market_animal` is true (A147), the option's `gain_animal`
+    /// species is overridden at trigger time to match the used animal market.
+    AfterWorkerSpaces {
+        spaces: Vec<Space>,
+        #[serde(default, skip_serializing_if = "is_false")]
+        match_market_animal: bool,
+    },
+    /// After the owner takes a Bake Bread action (e.g. A030).
+    AfterBakeBread,
+    /// Immediately before each harvest, before the field phase (e.g. A166).
+    HarvestStart,
+    /// During each harvest's field phase (e.g. C098).
+    HarvestFieldPhase,
+    /// During each harvest's feeding phase, before feeding (e.g. D108).
+    HarvestFeeding,
+}
+
+/// One declarative spend-resource option on [`CardEffect::SpendResource`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SpendResourceOption {
+    pub costs: Vec<(Good, ResourceAmount)>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gain_goods: Vec<(Good, ResourceAmount)>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gain_animal: Option<(Animal, u32)>,
+    #[serde(default, skip_serializing_if = "is_zero_i32")]
+    pub gain_points: i32,
+}
+
+/// Concrete evaluated spend-resource option carried inside
+/// [`crate::pending::PendingKind::SpendResource`] and applied atomically.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ResolvedSpendOption {
+    pub costs: Vec<(Good, u32)>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gain_goods: Vec<(Good, u32)>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gain_animal: Option<(Animal, u32)>,
+    #[serde(default, skip_serializing_if = "is_zero_i32")]
+    pub gain_points: i32,
+}
+
+impl SpendResourceOption {
+    pub fn resolve(&self, player: &Player, market_animal: Option<Animal>) -> ResolvedSpendOption {
+        let costs = self
+            .costs
+            .iter()
+            .map(|(g, amt)| (*g, amt.evaluate(player)))
+            .filter(|(_, amt)| *amt > 0)
+            .collect();
+        let gain_goods = self
+            .gain_goods
+            .iter()
+            .map(|(g, amt)| (*g, amt.evaluate(player)))
+            .filter(|(_, amt)| *amt > 0)
+            .collect();
+        let gain_animal = self
+            .gain_animal
+            .map(|(default_animal, count)| (market_animal.unwrap_or(default_animal), count));
+        ResolvedSpendOption {
+            costs,
+            gain_goods,
+            gain_animal,
+            gain_points: self.gain_points,
+        }
+    }
+}
+
+impl ResolvedSpendOption {
+    pub fn is_affordable(&self, player: &Player) -> bool {
+        let mut needed: std::collections::BTreeMap<Good, u32> = std::collections::BTreeMap::new();
+        for &(good, amount) in &self.costs {
+            *needed.entry(good).or_insert(0) += amount;
+        }
+        needed
+            .into_iter()
+            .all(|(good, amount)| player.supply.get(good) >= amount)
+    }
+}
+
 /// Atomic play-cost item in [`PlayCostExpr`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -4204,6 +4377,7 @@ impl CardSet {
                         | CardEffect::OpenAirFarmer
                         | CardEffect::OnPlayGainByMajorImprovementsThresholds { .. }
                         | CardEffect::HardCluster2Card { .. }
+                        | CardEffect::OnPlayBuildFences
                         | CardEffect::AfterWorkerScheduleFood { .. }
                         | CardEffect::HarvestBreedingOptionalBuy { .. }
                         | CardEffect::AfterWorkerOptionalBuyBuildingResource { .. }
@@ -4364,7 +4538,8 @@ impl CardSet {
                         CardEffect::AfterSowGainPerStable { amount, .. }
                         | CardEffect::AfterWorkPhaseGainIfResourceGreaterThan { amount, .. }
                         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { amount, .. }
-                        | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { amount, .. } => *amount,
+                        | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { amount, .. }
+                        | CardEffect::ReturningHomeGainIf { amount, .. } => *amount,
                         // B139 森林科学者: the per-round gain is the larger of
                         // the two printed tiers (rounds 1-4 vs round 5+).
                         CardEffect::RoundEndGainIfBoardWoodEmpty {
@@ -4391,6 +4566,7 @@ impl CardSet {
                         // so it reports the neutral unit like the other
                         // non-resource effects.
                         CardEffect::AfterRenovationBuildStable { .. } => 1,
+                        CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { amount, .. } => *amount,
                         CardEffect::BeforeBakeGainPerAccumulationWorker { amount, .. } => *amount,
                         CardEffect::BeforeBakeOptionalExchange { gain_amount, .. } => *gain_amount,
                         CardEffect::AfterHarvestChooseGainIfAtLeast {
@@ -4741,6 +4917,21 @@ impl CardSet {
                         // granting them; the token count bounds the sanity
                         // check the same way a grant amount would.
                         CardEffect::CardStackLoad { tokens } => tokens.len().max(1) as u32,
+                        CardEffect::SpendResource { options, .. } => options
+                            .iter()
+                            .map(|opt| {
+                                let g = opt
+                                    .gain_goods
+                                    .iter()
+                                    .map(|(_, amt)| amt.max_static_hint())
+                                    .max()
+                                    .unwrap_or(0);
+                                let a = opt.gain_animal.map(|(_, n)| n).unwrap_or(0);
+                                let p = u32::try_from(opt.gain_points.max(0)).unwrap_or(0);
+                                g.max(a).max(p).max(1)
+                            })
+                            .max()
+                            .unwrap_or(1),
                     };
                     amount == 0 || amount > 30
                 })
@@ -6659,6 +6850,31 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
     apply_on_play_effects_at_round(set, player, id, None)
 }
 
+/// E094 預言者 (Prophet): the granted Build Fences action at the normal
+/// cost (printed: 「その後、『柵の建設』アクションを行うことができる」). The cell
+/// is a player decision the play executor cannot pause for (Issue #268
+/// R2-P0-2), so it is picked deterministically: the first legal single-cell
+/// region in farm order that the standing fence budget can pay for
+/// (`engine::single_cell_pasture` — the default detail policy's candidate,
+/// which already checks the empty cell, the future-site lock, pasture
+/// adjacency, the 15-segment cap and `fence_material_budget`). The build
+/// runs through the ordinary `build_pastures_with_plan` path on a trial
+/// clone and commits only on success, so engine legality and the
+/// wood/discount payment rules are unchanged and every failure mode
+/// (unaffordable site, no new segment) degrades to a no-op — the play
+/// itself always succeeds. Shared by the dispatcher handler
+/// (`card_events::on_play::handle_on_play_build_fences`) and this play
+/// projection.
+pub(crate) fn grant_on_play_build_fences(player: &mut Player) {
+    let Some(cell) = crate::engine::single_cell_pasture(player) else {
+        return;
+    };
+    let mut trial = player.clone();
+    if crate::engine::build_pastures_with_plan(&mut trial, &[vec![cell]], None, None).is_ok() {
+        *player = trial;
+    }
+}
+
 pub(crate) fn apply_on_play_effects_at_round(
     set: &CardSet,
     player: &mut Player,
@@ -6777,6 +6993,10 @@ pub(crate) fn apply_on_play_effects_at_round(
                     crate::engine::renovate_with_cost(player, *cost, *target_house)?;
                 }
             }
+            // E094 預言者 (Prophet): the granted normal-cost fence action —
+            // deterministic first legal cell, trial-clone commit, no-op
+            // otherwise (shared with the dispatcher handler).
+            CardEffect::OnPlayBuildFences => grant_on_play_build_fences(player),
             CardEffect::OnPlayGainEachWithAtLeast {
                 goods,
                 threshold,
@@ -8957,10 +9177,12 @@ pub fn verified_basic_card_set(players: usize) -> Result<CardSet, String> {
     // keep it out of the built-in two-player pool. PR #385 review finding (e).
     // A157 ボヘミアン is printed for 4 players only (spec eligibility "2"/"3":
     // "no", "4": "yes"), so it gets the same treatment.
+    // C141 羊の世話人 is likewise printed for 3+ (#2161). The shared
+    // registry already excludes it at 2p using the canonical ledger.
     definitions.extend(
         verified_round_and_harvest_cards()
             .into_iter()
-            .filter(|c| c.id != "A145" && c.id != "A157"),
+            .filter(|c| !matches!(c.id.as_str(), "A145" | "A157" | "C141")),
     );
     definitions.extend(verified_passive_cards());
     definitions.extend(verified_simple_occupations(players));
@@ -9761,9 +9983,10 @@ mod p1_2_repro_tests {
         // #782: A042/A077の効果を印刷どおりに修正。59枚のIDと順序は不変。
         // PR #560: A005 は実行時の共通 pass-left 経路で処理する。基本プリセットの
         // 定義直列化は互換のため変更しない（content_hash 不変、59枚のIDと順序も不変）。
+        // #2161 removes the 3+ C141 from this preset only (59 -> 58).
         assert_eq!(
             preset.content_hash(),
-            "58491e865725a8362f89cb5dbc9dd5b71f2a9e9579a2d4e26b0c72e7f4619e83",
+            "1d4473224954066808d6a845ce90bd2dc689789e60221959c7209cfbcfc7ecd5",
             "2-player preset content hash"
         );
 

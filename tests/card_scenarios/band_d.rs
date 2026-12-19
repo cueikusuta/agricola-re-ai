@@ -21,7 +21,7 @@ fn band_d_minor_scenario(id: &str) -> Scenario {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn d005_normal_sown_fields_and_pass_left() {
+fn d005_pays_one_food_and_gains_clay_per_cultivated_field() {
     let mut s = Scenario::new(2);
     s.set_good(0, Good::Food, 1)
         .set_good(0, Good::Clay, 0)
@@ -32,22 +32,145 @@ fn d005_normal_sown_fields_and_pass_left() {
 
     s.play_minor("D005").expect("D005 should play");
     assert_eq!(s.good(0, Good::Clay), 2);
-    // Note: D005's Rust definition currently uses PostPlayDestination::PlayedArea.
+    assert_eq!(s.good(0, Good::Food), 0);
+    // This issue leaves the separately tracked pass-left behavior unchanged.
     assert!(s.player(0).played_cards.iter().any(|id| id == "D005"));
 }
 
 #[test]
-fn d005_zero_sown_fields() {
+fn d005_rejects_play_with_only_empty_or_opponent_fields() {
     let mut s = Scenario::new(2);
     s.set_good(0, Good::Food, 1)
         .set_good(0, Good::Clay, 0)
         .set_field(0, 2, None)
+        .set_field(1, 2, Some((Crop::Grain, 2)))
         .give_hand_card(0, "D005");
 
-    s.play_minor("D005").expect("D005 should play");
+    assert!(s.play_minor("D005").is_err());
+    assert_eq!(s.good(0, Good::Food), 1);
     assert_eq!(s.good(0, Good::Clay), 0);
-    // Note: D005's Rust definition currently uses PostPlayDestination::PlayedArea.
-    assert!(s.player(0).played_cards.iter().any(|id| id == "D005"));
+    assert!(s.hand(0).iter().any(|id| id == "D005"));
+    assert!(!s.player(0).played_cards.iter().any(|id| id == "D005"));
+}
+
+#[test]
+fn d005_is_not_offered_until_the_owner_sows_a_field_and_replays_normally() {
+    let set = card_set_for_game(2, true);
+    let mut hands = vec![vec!["D005".to_owned()], Vec::new()];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut definitions = set
+            .definitions
+            .iter()
+            .filter(|d| d.kind == kind && d.id != "D005");
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let count = if seat == 0 && kind == CardKind::MinorImprovement {
+                6
+            } else {
+                7
+            };
+            hand.extend(definitions.by_ref().take(count).map(|d| d.id.clone()));
+        }
+    }
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        Config {
+            seed: 42,
+            players: 2,
+            additional_action_space_enabled: false,
+        },
+        set,
+        hands,
+        0,
+    )
+    .unwrap();
+    let play = Action {
+        space: Space::MeetingPlace,
+        detail: Detail::PlayMinor {
+            card_id: "D005".into(),
+        },
+    };
+    let before = game.save_json().unwrap();
+    assert!(game.public.players[0].supply.food >= 1);
+    assert!(!game
+        .detail_hints(Space::MeetingPlace)
+        .minors
+        .iter()
+        .any(|id| id == "D005"));
+    assert!(game.apply(play.clone()).is_err());
+    assert_eq!(game.save_json().unwrap(), before);
+
+    let mut field = None;
+    let mut sown = false;
+    for _ in 0..32 {
+        let available = game.available_spaces();
+        let owner = game.public.active_player == 0;
+        if owner && sown && available.contains(&Space::MeetingPlace) {
+            assert!(game
+                .detail_hints(Space::MeetingPlace)
+                .minors
+                .iter()
+                .any(|id| id == "D005"));
+            let prior = game.public.players[0].supply.clone();
+            game.apply(play).unwrap();
+            let p = &game.public.players[0];
+            assert_eq!(p.supply.clay, prior.clay + 1);
+            assert_eq!(p.supply.food, prior.food - 1);
+            let saved = game.save_json().unwrap();
+            assert_eq!(Game::load_json(&saved).unwrap().save_json().unwrap(), saved);
+            return;
+        }
+        let basic = |space| Action {
+            space,
+            detail: Detail::None,
+        };
+        let action = if owner && field.is_none() && available.contains(&Space::Farmland) {
+            let cell = game.detail_hints(Space::Farmland).plow_cells[0];
+            field = Some(cell);
+            Action {
+                space: Space::Farmland,
+                detail: Detail::Plow { cell },
+            }
+        } else if owner
+            && field.is_some()
+            && game.public.players[0].supply.grain == 0
+            && !sown
+            && available.contains(&Space::GrainSeeds)
+        {
+            basic(Space::GrainSeeds)
+        } else if let Some(cell) = field.filter(|_| {
+            owner
+                && !sown
+                && game.public.players[0].supply.grain > 0
+                && available.contains(&Space::GrainUtilization)
+        }) {
+            sown = true;
+            Action {
+                space: Space::GrainUtilization,
+                detail: Detail::Sow {
+                    plantings: vec![Plant {
+                        cell,
+                        crop: Crop::Grain,
+                        extra: false,
+                    }],
+                    bake: 0,
+                },
+            }
+        } else {
+            basic(
+                [
+                    Space::DayLaborer,
+                    Space::Fishing,
+                    Space::Forest,
+                    Space::ReedBank,
+                    Space::ClayPit,
+                ]
+                .into_iter()
+                .find(|space| available.contains(space))
+                .unwrap(),
+            )
+        };
+        game.apply(action).unwrap();
+    }
+    panic!("did not reach the first payable D005 with a cultivated field");
 }
 
 // ---------------------------------------------------------------------------

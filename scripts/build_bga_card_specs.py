@@ -234,6 +234,7 @@ PREREQ = {
         "C050": [cond("stable_count", n=3), cond("pasture_count", n=3)],
         "C052": [cond("has_improvement", kind="cooking_improvement")],
         "C058": [cond("occupation_count", n=1)],
+    "D005": [cond("cultivated_fields_at_least", n=1)],
     "D070": [cond("field_count", n=2)],
     "A013": [cond("house_is", house="wood"), cond("room_count", n=2)],
     "A027": [cond("has_improvement", kind="fireplace"),
@@ -255,6 +256,7 @@ PREREQ = {
     "D038": [cond("occupation_count", n=2)],
     "D040": [cond("field_count", n=2), cond("occupation_count", n=1)],
     "D041": [cond("occupation_count", n=3)],
+    "D052": [cond("occupation_count", n=1)],
     "E001": [cond("fences_built_at_least", n=15)],
     "E004": [cond("grain_field_count", n=1)],
     "E016": [cond("all_animal_types")],
@@ -2150,11 +2152,12 @@ CARDS = {
     "D005": {
         "post": "left_neighbor_hand",
         "effects": [effect("on_play", [gain("clay", per(count("sown_field"), 1))])],
-        "notes": "Gain 1 clay per planted field; pass left.",
+        "notes": "Requires at least 1 cultivated field; gain 1 clay per cultivated field. The printed card passes left; the existing implementation's separate destination gap is unchanged.",
         "implementation_status": "tested",
         "tests": [
             case("D005-normal", {"sown_fields": 2}, {"play": "D005"}, {"clay_delta": 2}),
-            case("D005-zero", {"sown_fields": 0}, {"play": "D005"}, {"clay_delta": 0}),
+            case("D005-prerequisite", {"sown_fields": 0}, {"play": "D005"},
+                 {"play_rejected": True, "clay_delta": 0, "food_delta": 0}),
         ],
     },
     "D006": {
@@ -2511,13 +2514,27 @@ CARDS = {
     },
     "D052": {
         "post": "played_area",
+        "implementation_status": "tested",
+        "extra_references": [
+            {
+                "url": "https://agricola.cloudfree.jp/wp-content/uploads/D052.jpg",
+                "language": "ja",
+                "checked_on": "2026-12-19",
+                "note": "Printed card image: verifies the occupation prerequisite and returning-home timing.",
+            },
+        ],
         "effects": [
-            effect("round_end", [gain("food", 1)],
+            effect("returning_home_phase", [gain("food", 1)],
                    cond=[cond("resource_greater_than", good="clay", than="wood")],
                    freq="every_round", dur="permanent"),
         ],
-        "notes": "Returning-home phase: 1 food if clay in supply exceeds wood.",
+        "notes": "Printed D052: 1 wood and 1 occupation; each returning-home phase before harvest, gain 1 food if clay in supply exceeds wood.",
         "tests": [
+            case("D052-prerequisite", {"occupations": 0, "wood": 1}, {"play": "D052"},
+                 {"can_play": False, "error": "prerequisite_not_met"}, scope="legal_play"),
+            case("D052-feed-same-harvest", {"round": 4, "clay": 3, "wood": 2, "food": 3},
+                 {"final_worker": True, "run_harvest": True},
+                 {"preview_food": 4, "food_after_feeding": 0, "begging_cards": 0}),
             case("D052-normal", {"clay": 3, "wood": 2}, {"run_round": True},
                  {"food_delta": 1}),
             case("D052-not-triggered", {"clay": 2, "wood": 2}, {"run_round": True},
@@ -4259,7 +4276,8 @@ CARDS = {
                    [special("place_on_round_spaces", good="food", amount=1, rounds=3)],
                    freq="every_use", dur="permanent"),
         ],
-        "notes": "Each turn building at least 1 stable places 1 food on each of the next 3 round spaces.",
+        "notes": "Whenever the owner builds at least 1 stable during their own turn, place 1 food on each of the next 3 round spaces; collect each food at the start of its round. Several stables built in one action trigger only once.",
+        "implementation_status": "implemented",
         "tests": [
             case("A043-normal", {"stables_built": 1}, {"end_turn": True},
                  {"rounds_with_food": 3}),
@@ -5137,8 +5155,17 @@ CARDS = {
     },
     "A141": {
         "post": "played_area",
+        "implementation_status": "tested",
+        "extra_references": [
+            {
+                "url": "https://agricola.cloudfree.jp/wp-content/uploads/A141.jpg",
+                "language": "ja",
+                "checked_on": "2026-12-19",
+                "note": "Printed eligibility and the start of returning home with both spaces occupied.",
+            },
+        ],
         "effects": [
-            effect("round_end", [gain("vegetable", 1)],
+            effect("returning_home_phase", [gain("vegetable", 1)],
                    cond=[cond("space_occupied", space="day_laborer"),
                          cond("space_occupied", space="grain_seeds")],
                    freq="every_round", dur="permanent"),
@@ -5149,6 +5176,11 @@ CARDS = {
                  {"run_round": True}, {"vegetable_delta": 1}),
             case("A141-not-triggered", {"day_laborer_occupied": True, "grain_seeds_occupied": False},
                  {"run_round": True}, {"vegetable_delta": 0}),
+            case("A141-neither-occupied", {"day_laborer_occupied": False, "grain_seeds_occupied": False},
+                 {"run_round": True}, {"vegetable_delta": 0}),
+            case("A141-feed", {"round": 4, "day_laborer_occupied": True, "grain_seeds_occupied": True},
+                 {"run_harvest": True, "feed_vegetables_first": True},
+                 {"preview_vegetables_delta": 1, "vegetable_used_to_feed": 1}),
         ],
     },
     "A144": {

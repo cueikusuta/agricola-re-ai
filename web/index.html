@@ -1102,6 +1102,7 @@ const wrap=document.createElement("label");wrap.textContent=label;const el=docum
 for(const [key,value] of values){const o=document.createElement("option");o.value=key;o.textContent=value;el.append(o);}if(defaultValue!==undefined)el.value=defaultValue;wrap.append(el);$("fields").append(wrap);return el;
 }
 const explicitMinorPayments={
+ B043:["木2","レンガ2"],
  C044:["葦1＋木2","葦1＋レンガ2"],
  A064:["木1＋レンガ4","木1＋石2"]
 };
@@ -1226,7 +1227,43 @@ function roomTenders(){
    container.append(el.parentElement);
  }
 }
+function renovationFields(quotes){
+ const preferred=quotes.some(q=>q.target==="stone")?"stone":quotes[0].target;
+ const target=select("改築先","renovationTarget",quotes.map(q=>[q.target,q.target==="clay"?"レンガの家":"石の家"]),preferred);
+ target.parentElement.hidden=quotes.length===1;
+ const tender=select("改築費用","renovationTender",[]);
+ const label=q=>[[goods[q.material],q.amount],["葦",q.reed],["木",q.wood]]
+  .filter(([,amount])=>amount>0).map(([good,amount])=>good+amount).join("＋")||"無料";
+ const show=()=>{
+  const quote=quotes.find(q=>q.target===target.value);
+  tender.replaceChildren();
+  if(!quote?.ordinary&&quote?.wood){
+   const prompt=document.createElement("option");
+   prompt.value="";
+   prompt.textContent="支払いを選ぶ";
+   tender.append(prompt);
+  }
+  for(const [method,text,cost] of [["reed","通常",quote?.ordinary],["wood","木で代用",quote?.wood]]){
+   if(!cost)continue;
+   const choice=document.createElement("option");
+   choice.value=method;
+   choice.textContent=text+"："+label(cost);
+   tender.append(choice);
+  }
+ };
+ target.addEventListener("change",show);
+ show();
+}
 function constructionDetail(space,detail){
+ const targets=$("renovationTarget");
+ if(targets?.value){
+  const value=val("renovationTender");
+  if(!value)throw Error("改築の支払いを選んでください。");
+  if(targets.options.length===1){
+   return value==="wood"?{WithConstructionPayment:{detail,payment:"Renovation"}}:detail;
+  }
+  return {WithConstructionPayment:{detail,payment:{RenovationTo:{target:targets.value,with_wood:value==="wood"}}}};
+ }
  const q=state.detail_hints?.[space]?.payment;
  if(!q)return detail;
  if(space==="farm_expansion"){
@@ -1449,7 +1486,9 @@ if(hints.sow_fields&&hints.sow_fields.length)parts.push("種をまける畑: "+h
 if(["sheep_market","pig_market","cattle_market","animal_market"].includes(space)){const acc=(state.public.animal_accumulations||{})[space]||0;parts.push("市場の累積家畜: "+acc+"頭（配置・調理・返却の合計で指定）");}
 if(parts.length){const p=document.createElement("p");p.className="minor";p.id="detailHint";p.textContent=parts.join(" / ");$("fields").append(p);}}
 function openWork(space){const hints=(state.detail_hints&&state.detail_hints[space])||{};openEditor(names[space]||space,"各選択は任意ではなく、エンジンにそのまま渡されます。","work",space);appendHint(space,hints);workFields(space,hints);
- if(hints.payment){
+ if(hints.renovation_payments?.length){
+   renovationFields(hints.renovation_payments);
+ }else if(hints.payment){
    if(space==="farm_expansion"){
     const host=document.createElement("div");host.id="roomPayments";$("fields").append(host);
     $("rooms").placeholder="例：1,6（選んだ部屋ごとに支払いを指定）";

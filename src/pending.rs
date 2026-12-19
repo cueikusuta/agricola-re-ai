@@ -456,6 +456,14 @@ pub enum PendingKind {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         gain_per_stable: Option<(Good, u32)>,
     },
+    /// Reusable `operation: spend_resource` decision: the owner may choose one
+    /// of the pre-evaluated affordable `options` (by index) or decline (`None`
+    /// when `optional == true`). Appended at the enum tail so pre-SpendResource
+    /// saves keep loading.
+    SpendResource {
+        source_card: String,
+        options: Vec<crate::cards::ResolvedSpendOption>,
+    },
     /// V05 GrantActionAfterSpace (e.g. E115 Seed Servant): an additional
     /// optional/mandatory action granted after using a matching action space.
     GrantedAction {
@@ -670,6 +678,11 @@ pub enum PendingResolution {
     /// Optional return of built farm stables back to supply (D-4 / §5.5).
     ReturnStables {
         site_indices: Vec<usize>,
+    },
+    /// Resolution for [`PendingKind::SpendResource`]: `Some(i)` executes
+    /// `options[i]`; `None` declines when `optional == true`.
+    SpendResource {
+        option_index: Option<usize>,
     },
     /// Resolution for `PendingKind::GrantedAction`: `None` declines the
     /// optional granted action, `Some(detail)` executes it.
@@ -1046,6 +1059,22 @@ impl PendingKind {
             // A095/A023 precedent). An empty list never reaches this method
             // (the handler resolves it without pausing).
             Self::SowOneField { .. } => Some(PendingResolution::SowOneField { option: 0 }),
+            // Optional spend_resource defaults to decline on the one-shot
+            // headless path so MCTS/headless simulations never spend resources
+            // unexpectedly or stall; mandatory spend takes option 0.
+            Self::SpendResource {
+                options, optional, ..
+            } => {
+                if *optional {
+                    Some(PendingResolution::SpendResource { option_index: None })
+                } else if !options.is_empty() {
+                    Some(PendingResolution::SpendResource {
+                        option_index: Some(0),
+                    })
+                } else {
+                    None
+                }
+            }
             // V05 GrantActionAfterSpace: one-shot `Game::apply()` declines the
             // optional granted action so headless runs never stall.
             Self::GrantedAction { optional: true, .. } => {
@@ -1455,6 +1484,17 @@ impl PendingDecision {
                 PendingKind::AfterBakeBreadOptionalExchange { .. },
                 PendingResolution::AfterBakeBreadOptionalExchange { .. },
             ) => Ok(()),
+            (
+                PendingKind::SpendResource {
+                    options, optional, ..
+                },
+                PendingResolution::SpendResource { option_index },
+            ) => match option_index {
+                None if *optional => Ok(()),
+                None => Err("cannot decline mandatory spend_resource decision".into()),
+                Some(i) if *i < options.len() => Ok(()),
+                Some(_) => Err("invalid spend_resource option index".into()),
+            },
             (
                 PendingKind::GrantedAction { optional, .. },
                 PendingResolution::GrantedAction { detail },
