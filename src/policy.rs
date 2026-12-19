@@ -290,13 +290,44 @@ fn improvement_choice(obs: &Observation) -> Option<Improvement> {
 /// per-animal option against the owner's current state and compare it with
 /// the plain amount. Deterministic: the lower index wins ties.
 fn choice_gain_value(
+    set: &crate::cards::CardSet,
     player: &crate::model::Player,
     option: &crate::cards::ChoiceGainOption,
-) -> u32 {
-    match option.per_animal {
-        Some(animal) => option.amount.saturating_mul(player.animal_count(animal)),
-        None => option.amount,
+) -> i64 {
+    if option.cost.iter().any(|(good, amount)| player.supply.get(*good) < *amount) {
+        return i64::MIN;
     }
+    let count = match option.per_animal {
+        Some(animal) => Some(player.animal_count(animal)),
+        None => option.per_count.map(|kind| match kind {
+            crate::cards::CountKind::Occupations => {
+                crate::cards::occupation_count(set, player) as u32
+            }
+            crate::cards::CountKind::ClayRooms => crate::cards::clay_room_count(player) as u32,
+            crate::cards::CountKind::Improvements => {
+                crate::cards::improvement_count_in_front(set, player)
+            }
+            crate::cards::CountKind::FamilyMembers => player.family as u32,
+            crate::cards::CountKind::MajorImprovementsBottomRow => {
+                crate::cards::major_improvements_bottom_row(player) as u32
+            }
+            crate::cards::CountKind::SownFields => {
+                crate::cards::sown_field_count(player) as u32
+            }
+            crate::cards::CountKind::GrowingCropFields(crop) => {
+                crate::cards::growing_crop_field_count(player, crop)
+            }
+            crate::cards::CountKind::Rooms => player.rooms() as u32,
+        }),
+    };
+    let amount = count.map_or(option.amount, |count| option.amount.saturating_mul(count));
+    let gain = card_good_value(option.good) * i64::from(amount);
+    let cost: i64 = option
+        .cost
+        .iter()
+        .map(|(good, amount)| card_good_value(*good) * i64::from(*amount))
+        .sum();
+    gain - cost
 }
 
 /// Index of the best on-play choice option for the owner.
@@ -370,7 +401,7 @@ fn card_play_detail(
         projected.supply = supply.clone();
         for effect in &card.effects {
             let option = match effect {
-                CardEffect::OnPlayChoiceGain { options } => choice_index(&projected, options),
+                CardEffect::OnPlayChoiceGain { options } => choice_index(&card_set, &projected, options),
                 CardEffect::OnPlayReturnStablesForGood { max_stables, .. } => projected
                     .farm
                     .iter()
@@ -487,6 +518,17 @@ fn card_play_detail(
         (true, Some(rounds)) => Detail::PlayOccupationWithRoundSpaces { card_id, rounds },
         (false, Some(rounds)) => Detail::PlayMinorWithRoundSpaces { card_id, rounds },
         (true, None) => {
+            if let Some(options) = card.effects.iter().find_map(|effect| match effect {
+                CardEffect::OnPlayChoiceGain { options } => Some(options.as_slice()),
+                _ => None,
+            }) {
+                let mut projected = player.clone();
+                projected.supply = supply.clone();
+                return Some(Detail::PlayOccupationChoice {
+                    card_id,
+                    option: choice_index(&card_set, &projected, options),
+                });
+            }
             if let Some((max_round, goods)) = card.effects.iter().find_map(|e| match e {
                 CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { max_round, goods } => {
                     Some((*max_round, goods))
@@ -509,13 +551,14 @@ fn card_play_detail(
 }
 
 fn choice_index(
+    set: &crate::cards::CardSet,
     player: &crate::model::Player,
     options: &[crate::cards::ChoiceGainOption],
 ) -> usize {
     let mut best = 0usize;
-    let mut best_value = u32::MIN;
+    let mut best_value = i64::MIN;
     for (i, option) in options.iter().enumerate() {
-        let value = choice_gain_value(player, option);
+        let value = choice_gain_value(set, player, option);
         if i == 0 || value > best_value {
             best = i;
             best_value = value;
@@ -1197,6 +1240,7 @@ fn card_priority(
                         crate::cards::CountKind::MajorImprovementsBottomRow => 1,
                         crate::cards::CountKind::SownFields => 2, // ~2 sown fields
                         crate::cards::CountKind::GrowingCropFields(_) => 1,
+                        crate::cards::CountKind::Rooms => 2, // initial house / modest room count
                     };
                     card_good_value(*good) * i64::from(*amount) * avg_count
                 }

@@ -442,6 +442,7 @@ pub(super) fn handle_on_play_gain_per_count(
         crate::cards::CountKind::GrowingCropFields(crop) => {
             crate::cards::growing_crop_field_count(ctx.player, *crop)
         }
+        crate::cards::CountKind::Rooms => ctx.player.rooms() as u32,
     };
     let bonus = count
         .checked_mul(amount)
