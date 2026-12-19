@@ -1193,7 +1193,16 @@ case "farm_redevelopment":fencePaymentField(state.farm_redevelopment_fence_hints
 case "sheep_market":case "pig_market":case "cattle_market":case "animal_market":
 if(space==="animal_market")select("家畜の種類","species",Object.entries(animals));else add("家畜の種類（固定）","species","text",space==="sheep_market"?"sheep":space==="pig_market"?"boar":"cattle").disabled=true;
 add("牧場への割り当て（例：0:2,1:3）","animalPastures");add("厩のマス（例：4,5）","animalStables");add("家に1匹置く","pet","checkbox",false);add("調理して食料にする数","cook","number",0);add("返す数","discard","number",0);break;
-case "lessons":case "extra_lessons":select("使う職業","occupation",choiceFrom(hints.occupations&&hints.occupations.length?hints.occupations:state.hand.filter(id=>state.card_definitions.some(c=>c.id===id&&c.kind==="occupation")),false));break;
+case "lessons":case "extra_lessons":{
+ select("使う職業","occupation",choiceFrom(hints.occupations&&hints.occupations.length?hints.occupations:state.hand.filter(id=>state.card_definitions.some(c=>c.id===id&&c.kind==="occupation")),false));
+ if(hints.b113_crop_options?.length){
+  const choices=[["0","購入しない"],["1","食料1で小麦1"],["2","食料3で野菜1"]];
+  select("苗床の管理人","b113Crop",choices.filter(([id])=>hints.b113_crop_options.includes(Number(id))),"0");
+  const refresh=()=>{ const field=$("b113Crop");field.disabled=val("occupation")!=="B113";const label=field.closest("label");if(label)label.hidden=field.disabled; };
+  $("occupation").addEventListener("change",refresh);refresh();
+ }
+ break;
+}
 case "meeting_place":case "family_growth_with_room":case "modest_family_growth":minorPaymentField(select("使う小改善","minor",choiceFrom(hints.minors&&hints.minors.length?hints.minors:state.hand.filter(id=>state.card_definitions.some(c=>c.id===id&&c.kind==="minor_improvement")),true)));break;
 default:throw Error("未対応アクション: "+space);
 }}
@@ -1318,7 +1327,11 @@ case "house_redevelopment":return {"RenovateDetailed":{bonus_improvement:val("bu
 case "farm_redevelopment":{const p=pastures("pastures"),o=parseOccupancy();return {"RenovateDetailed":{bonus_improvement:null,instant_baking:[],purchase_mode:"Auto",pastures:p,occupancy:o.length?o:null}};}
 case "sheep_market":case "pig_market":case "cattle_market":case "animal_market":
 return {"Animals":{animal:val("species"),to_pastures:pairs("animalPastures").map(([id,n])=>[Number(id),Number(n)]),to_stables:cells("animalStables"),pet:checked("pet"),cook:num("cook"),discard:num("discard")}};
-case "lessons":case "extra_lessons":return {"PlayOccupation":{card_id:val("occupation")}};
+case "lessons":case "extra_lessons":{
+ const card_id=val("occupation");
+ if(card_id==="B113"&&$("b113Crop"))return {"PlayOccupationChoice":{card_id,option:Number(val("b113Crop"))}};
+ return {"PlayOccupation":{card_id}};
+}
 case "meeting_place":case "family_growth_with_room":case "modest_family_growth":return ordinaryMinorDetail(space);
 default:return "None";
 }}

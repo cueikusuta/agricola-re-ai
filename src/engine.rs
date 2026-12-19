@@ -344,6 +344,8 @@ pub struct DetailHints {
     pub stable_cells: Vec<usize>,
     pub sow_fields: Vec<usize>,
     pub occupations: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub b113_crop_options: Vec<usize>,
     pub minors: Vec<String>,
     pub improvements: Vec<Improvement>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -2291,7 +2293,8 @@ impl Game {
                         1
                     };
                     own_cards.iter().any(|c| {
-                        c.kind == crate::cards::CardKind::Occupation
+                        c.id != "B113"
+                            && c.kind == crate::cards::CardKind::Occupation
                             && crate::cards::can_play_in_context(
                                 &self.card_set,
                                 c,
@@ -3153,6 +3156,23 @@ impl Game {
                     .collect();
             }
             _ => {}
+        }
+        if space == Space::ExtraLessons {
+            hints.occupations.retain(|id| id != "B113");
+        }
+        if space == Space::Lessons && hints.occupations.iter().any(|id| id == "B113") {
+            hints.b113_crop_options = (0..=2)
+                .filter(|&option| {
+                    self.validate_action(&Action {
+                        space,
+                        detail: Detail::PlayOccupationChoice {
+                            card_id: "B113".into(),
+                            option,
+                        },
+                    })
+                    .is_ok()
+                })
+                .collect();
         }
         hints
     }
@@ -5599,6 +5619,32 @@ impl Game {
         self.execute_work_with_substitution(id, space, detail, None)
     }
 
+    // Resolve the choice after normal tuition and canonical hand movement.
+    // A bad purchase rolls back the complete worker action.
+    fn resolve_b113_occupation_crop(&mut self, id: usize, option: usize) -> Result<()> {
+        use crate::threshold_and_cache_ops::{
+            apply_b113_seedbed_caretaker_on_play, SeedbedCaretakerChoice,
+        };
+        let (choice, crop) = match option {
+            0 => (SeedbedCaretakerChoice::Skip, None),
+            1 => (SeedbedCaretakerChoice::BuyGrainFor1Food, Some(Good::Grain)),
+            2 => (SeedbedCaretakerChoice::BuyVegetableFor3Food, Some(Good::Vegetable)),
+            _ => return Err("B113 crop choice out of range".into()),
+        };
+        let player = &mut self.public.players[id];
+        let mut projected = player.clone();
+        if crop.is_some_and(|good| projected.supply.get(good) == u32::MAX) {
+            return Err("B113 crop overflow".into());
+        }
+        apply_b113_seedbed_caretaker_on_play(choice, &mut projected.supply)?;
+        crate::card_field::register_card_field(
+            &mut projected,
+            crate::card_field::CardFieldSpec::standard("B113"),
+        )?;
+        *player = projected;
+        Ok(())
+    }
+
     fn pay_for_card_play(
         &mut self,
         player: usize,
@@ -6152,6 +6198,9 @@ impl Game {
                     Detail::PlayOccupationChoice { card_id, option } => (card_id, Some(*option)),
                     _ => return Err("occupation selection required".into()),
                 };
+                if card_id == "B113" && space != Space::Lessons {
+                    return Err("B113 is only being verified in regular Lessons".into());
+                }
                 if let Some(card) = self.card_set.definition(card_id) {
                     let double_spec: Option<(u8, Vec<Good>)> =
                         card.effects.iter().find_map(|e| match e {
@@ -6171,6 +6220,10 @@ impl Game {
                                 "card requires a choice: use PlayOccupationChoice with the chosen option"
                                     .into(),
                             );
+                        }
+                    } else if card_id == "B113" {
+                        if chosen_option.is_some_and(|option| option > 2) {
+                            return Err("B113 crop choice out of range".into());
                         }
                     } else if chosen_option.is_some() {
                         return Err("card does not offer an occupation choice".into());
@@ -6207,6 +6260,9 @@ impl Game {
                 };
                 play_from_hand_in_round(&mut ctx, id, card_id, self.public.round)?;
                 self.load_played_card_stacks(id, card_id);
+                if card_id == "B113" {
+                    self.resolve_b113_occupation_crop(id, chosen_option.unwrap_or(0))?;
+                }
                 // Dispatch Replace/Before phases for the new card only
                 // Lessons/ExtraLessons + PlayOccupation is an occupation action → NOT improvement action path
                 dispatch_play_with_accumulations_and_space(
