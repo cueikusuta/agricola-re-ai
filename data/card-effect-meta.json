@@ -1312,6 +1312,11 @@
       "tag": "returning_home_gain_if"
     },
     {
+      "variant": "ReturningHomePointsPerNewbornIfWorkerReturns",
+      "phase": "after",
+      "tag": "returning_home_points_per_newborn_if_worker_returns"
+    },
+    {
       "variant": "RoundEndGainIfBoardWoodEmpty",
       "phase": "after",
       "tag": "round_end_gain_if_board_wood_empty"

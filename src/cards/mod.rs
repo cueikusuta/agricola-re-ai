@@ -1216,6 +1216,11 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// Award points for all of the owner's newborns if their worker returns from the specified space.
+    ReturningHomePointsPerNewbornIfWorkerReturns {
+        space: Space,
+        points_per_newborn: u32,
+    },
     /// A019 手押し鋤 / A044 池の小屋 / A047 格子垣 / B020 鎖状農具 / B045 イチゴ花壇 / D043 ウサギ小屋
     /// (spec `place_on_round_spaces`): on play, place `payloads` on upcoming
     /// round spaces and record them on the owner
@@ -4472,6 +4477,7 @@ impl CardSet {
                         | CardEffect::AfterWorkPhaseGainIfResourceGreaterThan { amount, .. }
                         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { amount, .. }
                         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { amount, .. }
+                        | CardEffect::ReturningHomePointsPerNewbornIfWorkerReturns { points_per_newborn: amount, .. }
                         | CardEffect::ReturningHomeGainIf { amount, .. } => *amount,
                         // B139 森林科学者: the per-round gain is the larger of
                         // the two printed tiers (rounds 1-4 vs round 5+).
