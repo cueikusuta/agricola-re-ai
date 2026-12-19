@@ -868,10 +868,7 @@ fn b128_declined_grant_leaves_the_house_unchanged() {
     let Transition::Paused(pending) = transition else {
         panic!("B128 must pause: {transition:?}")
     };
-    assert!(matches!(
-        pending.kind,
-        PendingKind::RenovationPayment { .. }
-    ));
+    assert!(matches!(pending.kind, PendingKind::Renovate { .. }));
     let outcome = game
         .resolve_pending_and_resume(PendingResolution::Renovate { confirmed: false })
         .expect("declining resolves");
