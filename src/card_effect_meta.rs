@@ -680,6 +680,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             TriggerPhase::Before,
             "on_play_barter_building_resources_for_animals",
         ),
+        // E094 預言者: the granted fence action resolves inside the play's
+        // Before chain, after the card's mandatory renovation half.
+        CardEffect::OnPlayBuildFences => {
+            EffectMeta::new(TriggerPhase::Before, "on_play_build_fences")
+        }
         CardEffect::OnPlayBuildFireplace => {
             EffectMeta::new(TriggerPhase::After, "on_play_build_fireplace")
         }

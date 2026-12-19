@@ -917,6 +917,11 @@
       "tag": "on_play_barter_building_resources_for_animals"
     },
     {
+      "variant": "OnPlayBuildFences",
+      "phase": "before",
+      "tag": "on_play_build_fences"
+    },
+    {
       "variant": "OnPlayBuildFireplace",
       "phase": "after",
       "tag": "on_play_build_fireplace"

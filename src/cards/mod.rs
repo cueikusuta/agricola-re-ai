@@ -2616,6 +2616,23 @@ pub enum CardEffect {
         amount: u32,
         rounds: u8,
     },
+    /// E094 預言者 (Prophet): after the mandatory renovation half, the owner
+    /// may immediately take one Build Fences action at the normal cost
+    /// (printed: 「その後、『柵の建設』アクションを行うことができる」, spec
+    /// `optional: true`, `decision_owner: owner`). The cell is a player
+    /// decision the play executor cannot pause for (Issue #268 R2-P0-2), so
+    /// it is picked deterministically: the first legal single-cell region
+    /// in farm order that the standing fence budget can pay for
+    /// (`engine::single_cell_pasture`, the default detail policy's
+    /// candidate, which already checks the empty cell, the future-site
+    /// lock, pasture adjacency, the 15-segment cap and
+    /// `fence_material_budget`). The build runs on a trial clone through
+    /// the ordinary `build_pastures_with_plan` path and commits only on
+    /// success, so engine legality, the wood/discount payment rules and
+    /// every failure mode (unaffordable, no new segment) degrade to a
+    /// no-op — the play itself never fails. Appended at the enum tail so
+    /// existing serde variants and saved-game bytes stay unchanged.
+    OnPlayBuildFences,
 }
 
 fn is_zero_i32(v: &i32) -> bool {
@@ -4330,6 +4347,7 @@ impl CardSet {
                         | CardEffect::OpenAirFarmer
                         | CardEffect::OnPlayGainByMajorImprovementsThresholds { .. }
                         | CardEffect::HardCluster2Card { .. }
+                        | CardEffect::OnPlayBuildFences
                         | CardEffect::AfterWorkerScheduleFood { .. }
                         | CardEffect::HarvestBreedingOptionalBuy { .. }
                         | CardEffect::AfterWorkerOptionalBuyBuildingResource { .. }
@@ -6800,6 +6818,31 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
     apply_on_play_effects_at_round(set, player, id, None)
 }
 
+/// E094 預言者 (Prophet): the granted Build Fences action at the normal
+/// cost (printed: 「その後、『柵の建設』アクションを行うことができる」). The cell
+/// is a player decision the play executor cannot pause for (Issue #268
+/// R2-P0-2), so it is picked deterministically: the first legal single-cell
+/// region in farm order that the standing fence budget can pay for
+/// (`engine::single_cell_pasture` — the default detail policy's candidate,
+/// which already checks the empty cell, the future-site lock, pasture
+/// adjacency, the 15-segment cap and `fence_material_budget`). The build
+/// runs through the ordinary `build_pastures_with_plan` path on a trial
+/// clone and commits only on success, so engine legality and the
+/// wood/discount payment rules are unchanged and every failure mode
+/// (unaffordable site, no new segment) degrades to a no-op — the play
+/// itself always succeeds. Shared by the dispatcher handler
+/// (`card_events::on_play::handle_on_play_build_fences`) and this play
+/// projection.
+pub(crate) fn grant_on_play_build_fences(player: &mut Player) {
+    let Some(cell) = crate::engine::single_cell_pasture(player) else {
+        return;
+    };
+    let mut trial = player.clone();
+    if crate::engine::build_pastures_with_plan(&mut trial, &[vec![cell]], None, None).is_ok() {
+        *player = trial;
+    }
+}
+
 pub(crate) fn apply_on_play_effects_at_round(
     set: &CardSet,
     player: &mut Player,
@@ -6918,6 +6961,10 @@ pub(crate) fn apply_on_play_effects_at_round(
                     crate::engine::renovate_with_cost(player, *cost, *target_house)?;
                 }
             }
+            // E094 預言者 (Prophet): the granted normal-cost fence action —
+            // deterministic first legal cell, trial-clone commit, no-op
+            // otherwise (shared with the dispatcher handler).
+            CardEffect::OnPlayBuildFences => grant_on_play_build_fences(player),
             CardEffect::OnPlayGainEachWithAtLeast {
                 goods,
                 threshold,

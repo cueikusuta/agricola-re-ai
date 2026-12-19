@@ -533,6 +533,19 @@ pub(super) fn handle_on_play_renovate(
     Ok(EffectResult::Resolved)
 }
 
+// E094 預言者 (Prophet): the granted Build Fences action at the normal
+// cost (printed: 「その後、『柵の建設』アクションを行うことができる」). The
+// deterministic first-cell policy and the trial-clone commit live in
+// `cards::grant_on_play_build_fences` (shared with the play projection);
+// no legal or affordable site resolves as a no-op so the play itself
+// always succeeds.
+pub(super) fn handle_on_play_build_fences(
+    ctx: &mut DispatchContext<'_>,
+) -> Result<EffectResult, String> {
+    crate::cards::grant_on_play_build_fences(ctx.player);
+    Ok(EffectResult::Resolved)
+}
+
 pub(super) fn handle_on_play_build_stable(
     ctx: &mut DispatchContext<'_>,
     _player: usize,
