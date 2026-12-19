@@ -2791,6 +2791,8 @@ pub enum AllPlayerScoreBonusRule {
     /// bonus points (E136 = 2). An all-zero tie awards `points` to all
     /// players, matching the sibling E135/D135/D136 "most" rules.
     MostPastures(i32),
+    /// Each player tied for the most physical rooms receives these points.
+    MostRooms(i32),
 }
 
 /// The action spaces that both accumulate a building resource and hand out
@@ -7578,7 +7580,8 @@ pub fn end_game_bonus(set: &CardSet, player: &Player) -> i32 {
 /// resource-amount sanity check).
 fn all_player_end_game_bonus_points(rule: AllPlayerScoreBonusRule) -> i32 {
     match rule {
-        AllPlayerScoreBonusRule::MostPastures(points) => points,
+        AllPlayerScoreBonusRule::MostPastures(points)
+        | AllPlayerScoreBonusRule::MostRooms(points) => points,
     }
 }
 
@@ -7639,6 +7642,9 @@ pub fn all_player_end_game_bonuses_for_definitions(
                 let delta: Vec<i32> = match *rule {
                     AllPlayerScoreBonusRule::MostPastures(points) => {
                         award_most_metric(players, points, false, |p| p.pastures.len() as u32)
+                    }
+                    AllPlayerScoreBonusRule::MostRooms(points) => {
+                        award_most_metric(players, points, false, |p| p.rooms() as u32)
                     }
                 };
                 for (slot, add) in totals.iter_mut().zip(delta) {
