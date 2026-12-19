@@ -358,3 +358,51 @@ fn normal_random_deal_still_works_and_keeps_no_initial_hands() {
     let loaded = Game::load_json(&game.save_json().unwrap()).unwrap();
     assert_eq!(loaded.state_hash(), game.state_hash());
 }
+
+/// Issue #155 (2026-12-18): the decided defaults run a whole 10-7 simultaneous
+/// draft without any explicit convention input. Every late seat is filled by
+/// the engine's seeded-random legal picks, the draft still completes, and the
+/// result seeds a real 4-player game.
+#[test]
+fn default_ruleset_10_7_completes_on_timeout_picks_and_seeds_a_game() {
+    let (mut setup, set) = fixture_setup(DraftMode::Draft10_7Simultaneous, 4, 2026);
+    setup.ruleset = DraftRuleset::default();
+    setup.ruleset.decision_time_limit_ms = Some(1_000);
+    let run = || {
+        let mut state = setup.start().unwrap();
+        let mut guard = 0;
+        while !state.is_complete() {
+            guard += 1;
+            assert!(guard < 128, "draft did not terminate");
+            let token = state.current_token();
+            for seat in 0..state.player_count {
+                state.commit_timeout_pick(seat, token).unwrap();
+            }
+        }
+        state
+    };
+
+    let state = run();
+    assert!(state.is_complete());
+    // (2) All 4 seats x 7 rounds were committed by the engine's timeout picks.
+    assert_eq!(state.timeouts().count(), 28);
+    let hands = hands_from_completed_draft(&state, &set).unwrap();
+    assert_eq!(hands.len(), 4);
+    for hand in &hands {
+        assert_eq!(hand.len(), 14, "each seat keeps 7 + 7 cards");
+    }
+    let game = start_game_from_draft(&state, set.clone(), game_config(4, 9)).unwrap();
+    game.validate().unwrap();
+    for (seat, hand) in hands.iter().enumerate() {
+        assert_hand_matches_set(&game, seat, hand);
+    }
+    assert_eq!(game.public.start_player, state.start_player);
+
+    // (2) The seeded-random timeout picks are reproducible for a fixed seed.
+    let replayed = run();
+    assert_eq!(
+        replayed.state_hash(),
+        state.state_hash(),
+        "timeout picks must be reproducible for a fixed seed"
+    );
+}
