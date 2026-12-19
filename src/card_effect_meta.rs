@@ -312,6 +312,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterStableBuiltGainFood { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_stable_built_gain_food")
         }
+        CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "after_stable_build_place_food_on_round_spaces",
+        ),
         CardEffect::AfterStableOrdinalGain { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_stable_ordinal_gain")
         }

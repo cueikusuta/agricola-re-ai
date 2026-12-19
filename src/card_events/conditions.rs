@@ -1213,6 +1213,13 @@ pub(super) fn effect_condition_holds(
                         && player.stables_committed() > prev.stables_committed()
                 })
         }
+        CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.previous_player.as_ref().is_some_and(|prev| {
+                    prev.played_cards.iter().any(|id| id == card_id)
+                        && player.occupied_stables() > prev.occupied_stables()
+                })
+        }
         CardEffect::AfterTurnMultipleStablesGainAnimal {
             min_stables,
             amount,

@@ -2597,6 +2597,14 @@ pub enum CardEffect {
         options: Vec<Improvement>,
         cost: Vec<(Good, u32)>,
     },
+    /// A043 堆肥 (Farmyard Manure): whenever the owner builds at least one
+    /// stable during their own turn, place `amount` food on each of the next
+    /// `rounds` round spaces. Multiple stables in one action are one trigger.
+    /// Paired with `StartRoundCollectOwnRoundSpace`.
+    AfterStableBuildPlaceFoodOnRoundSpaces {
+        amount: u32,
+        rounds: u8,
+    },
     /// E094 預言者 (Prophet): after the mandatory renovation half, the owner
     /// may immediately take one Build Fences action at the normal cost
     /// (printed: 「その後、『柵の建設』アクションを行うことができる」, spec
@@ -4517,6 +4525,7 @@ impl CardSet {
                         // so it reports the neutral unit like the other
                         // non-resource effects.
                         CardEffect::AfterRenovationBuildStable { .. } => 1,
+                        CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { amount, .. } => *amount,
                         CardEffect::BeforeBakeGainPerAccumulationWorker { amount, .. } => *amount,
                         CardEffect::BeforeBakeOptionalExchange { gain_amount, .. } => *gain_amount,
                         CardEffect::AfterHarvestChooseGainIfAtLeast {

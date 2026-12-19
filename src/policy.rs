@@ -791,11 +791,22 @@ impl DetailPolicy for SimpleDetails {
                     card_play_detail(obs, space, card_id, false, 0)?
                 }
             }
-            Space::HouseRedevelopment | Space::FarmRedevelopment => Detail::Renovate {
-                bonus_improvement: None,
-                instant_bake: 0,
-                pastures: vec![],
-            },
+            Space::HouseRedevelopment | Space::FarmRedevelopment => {
+                let ordinary = Detail::Renovate {
+                    bonus_improvement: None,
+                    instant_bake: 0,
+                    pastures: vec![],
+                };
+                if crate::engine::action_renovation_payment(p, None, None).is_some() {
+                    ordinary
+                } else {
+                    crate::engine::action_renovation_payment(p, None, Some(&card_set))?;
+                    Detail::WithConstructionPayment {
+                        detail: Box::new(ordinary),
+                        payment: crate::engine::ConstructionPayment::Renovation,
+                    }
+                }
+            }
             Space::SheepMarket | Space::PigMarket | Space::CattleMarket => {
                 let species = match space {
                     Space::SheepMarket => Animal::Sheep,
@@ -1956,6 +1967,20 @@ fn card_priority(
                                 }
                                 CardEffect::AfterStableBuiltGainFood { amount, .. } => {
                                     card_good_value(Good::Food) * i64::from(*amount) * 2
+                                }
+                                // A043 堆肥: food placed on future round
+                                // spaces, gated on building a stable on the
+                                // owner's own turn; value the covered rounds
+                                // at the same conditional discount as the
+                                // other stable-build effects.
+                                CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces {
+                                    amount,
+                                    rounds,
+                                } => {
+                                    card_good_value(Good::Food)
+                                        * i64::from(*amount)
+                                        * i64::from(*rounds)
+                                        / 2
                                 }
                                 CardEffect::AfterTurnMultipleStablesGainAnimal {
                                     animal,
