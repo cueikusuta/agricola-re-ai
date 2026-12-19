@@ -1929,10 +1929,13 @@ pub(super) fn resolve_effect(
         }
         CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { amount, rounds } => {
             if trigger_data.site == EventKind::WorkerPlaced
-                && trigger_data.previous_player.as_ref().is_some_and(|previous| {
-                    previous.played_cards.iter().any(|id| id == card_id)
-                        && ctx.player.occupied_stables() > previous.occupied_stables()
-                })
+                && trigger_data
+                    .previous_player
+                    .as_ref()
+                    .is_some_and(|previous| {
+                        previous.played_cards.iter().any(|id| id == card_id)
+                            && ctx.player.occupied_stables() > previous.occupied_stables()
+                    })
             {
                 for offset in 1..=*rounds {
                     ctx.player.schedule_round_space_delivery(
