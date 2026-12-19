@@ -370,7 +370,7 @@ fn b151_and_b160_player_count_guard_boundary() {
             .card_id(id)
             .unwrap_or_else(|| panic!("{id} must have a CardId"));
         for (players, expected) in [(2usize, false), (3, false), (4, true)] {
-            let pool = CardPool::new(&registry, players, true);
+            let pool = CardPool::new(&registry, players);
             assert_eq!(
                 pool.contains(card_id),
                 expected,

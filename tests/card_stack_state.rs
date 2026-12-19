@@ -32,6 +32,7 @@ fn card_stacks_field_exists_and_serializes() {
         space_occupants: std::collections::BTreeMap::new(),
         first_non_accum_space_used: None,
         space_occupant_owner: std::collections::BTreeMap::new(),
+        c129_urgent_wish_first_worker: None,
         players: vec![],
         improvement_market: vec![],
         work_quota: vec![2, 2],
@@ -44,8 +45,10 @@ fn card_stacks_field_exists_and_serializes() {
         card_accumulations: std::collections::BTreeMap::new(),
         card_storage: std::collections::BTreeMap::new(),
         card_stacks: CardStackRegistry::new(),
+        returning_home: Default::default(),
         space_extra_goods: std::collections::BTreeMap::new(),
         round_placement_history: Default::default(),
+        space_occupancy_ledger: Default::default(),
     };
 
     // Test serde round-trip

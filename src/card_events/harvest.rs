@@ -126,63 +126,13 @@ pub(super) fn handle_harvest_field_gain(
         } => (p.animal_count(Animal::Sheep) / *sheep_per)
             .checked_add(p.animal_count(Animal::Cattle) / *cattle_per)
             .ok_or("harvest animal bonus overflow")?,
-        crate::cards::HarvestFieldRule::MixedFields => {
-            let has = |crop: Option<Crop>| {
-                p.farm.iter().any(|cell| {
-                    matches!(
-                        cell.tile,
-                        crate::model::Tile::Field {
-                            crop: found,
-                            ..
-                        } if found == crop
-                    )
-                })
-            };
-            u32::from(has(Some(Crop::Grain)) && has(Some(Crop::Vegetable)) && has(None))
-        }
-        crate::cards::HarvestFieldRule::VegetablesHarvested => {
-            // Same definition as cards::vegetable_yield: the dispatcher runs
-            // before crops are removed, so growing vegetable fields equal the
-            // vegetables this field phase will yield (one per field).
-            p.farm
-                .iter()
-                .filter(|cell| {
-                    matches!(
-                        cell.tile,
-                        crate::model::Tile::Field {
-                            crop: Some(Crop::Vegetable),
-                            remaining: 1..,
-                        }
-                    )
-                })
-                .count() as u32
-        }
-        crate::cards::HarvestFieldRule::HasWheatField => u32::from(p.farm.iter().any(|cell| {
-            matches!(
-                cell.tile,
-                crate::model::Tile::Field {
-                    crop: Some(Crop::Grain),
-                    ..
-                }
-            )
-        })),
+        crate::cards::HarvestFieldRule::MixedFields => u32::from(crate::cards::has_mixed_fields(p)),
+        crate::cards::HarvestFieldRule::VegetablesHarvested => crate::cards::vegetable_yield(p),
+        crate::cards::HarvestFieldRule::HasWheatField => u32::from(p.has_growing_wheat_field()),
         crate::cards::HarvestFieldRule::FieldCountThresholds {
             thresholds,
             amounts,
-        } => {
-            let fields = p
-                .farm
-                .iter()
-                .filter(|cell| matches!(cell.tile, crate::model::Tile::Field { .. }))
-                .count() as u32;
-            let mut best = 0;
-            for (threshold, gained) in thresholds.iter().zip(amounts.iter()) {
-                if fields >= *threshold {
-                    best = *gained;
-                }
-            }
-            best
-        }
+        } => crate::cards::harvest_field_count_reward(p, thresholds, amounts),
         crate::cards::HarvestFieldRule::LastGrainTaken
         | crate::cards::HarvestFieldRule::LastVegetableTaken => {
             let crop = if rule == &crate::cards::HarvestFieldRule::LastGrainTaken {
@@ -190,18 +140,7 @@ pub(super) fn handle_harvest_field_gain(
             } else {
                 Crop::Vegetable
             };
-            p.farm
-                .iter()
-                .filter(|cell| {
-                    matches!(
-                        cell.tile,
-                        crate::model::Tile::Field {
-                            crop: Some(found),
-                            remaining: 1,
-                        } if found == crop
-                    )
-                })
-                .count() as u32
+            p.fields_with_last_crop(crop)
         }
         crate::cards::HarvestFieldRule::Fixed => 1,
         // D063 段地 (Lynchet): one step per harvested field tile orthogonally
@@ -229,25 +168,7 @@ pub(super) fn handle_harvest_field_gain(
                 is_harvested_field && adjacent_to_house
             })
             .count() as u32,
-        // A112 大鎌使い: one step per growing grain field, the same
-        // pre-harvest quantity as `cards::grain_fields_growing` (used by the
-        // non-dispatcher `cards::harvest_field_rewards`). The dispatcher runs
-        // before crops are removed, and each growing grain field yields
-        // exactly one grain this field phase, so grain in the supply and
-        // empty fields are not counted.
-        crate::cards::HarvestFieldRule::GrainFieldsGrowing => p
-            .farm
-            .iter()
-            .filter(|cell| {
-                matches!(
-                    cell.tile,
-                    crate::model::Tile::Field {
-                        crop: Some(Crop::Grain),
-                        remaining: 1..,
-                    }
-                )
-            })
-            .count() as u32,
+        crate::cards::HarvestFieldRule::GrainFieldsGrowing => crate::cards::grain_fields_growing(p),
         // A104 木材収穫者: the counts come from the PUBLIC accumulation map
         // threaded read-only into the harvest dispatcher; nothing is
         // consumed or mutated. A missing map (a dispatch path without
@@ -358,6 +279,31 @@ pub(super) fn handle_after_harvest_gain_if_at_least(
     Ok(EffectResult::Resolved)
 }
 
+// E099 無関心な親 (Uncaring Parents): bonus-point gain at the end of each
+// harvest while the owner lives in a house of the printed material (stone).
+// The generic condition scan already verified the site
+// (EventKind::AfterHarvestComplete), the harvest round and the house
+// material; the handler re-checks the house and only grants the points to
+// `Player::bonus_points`. Printed `card_points` is deliberately untouched —
+// it must always equal the sum of printed points of played cards (same
+// pattern as `handle_work_phase_start_gain_points_if_resources` for E100).
+pub(super) fn handle_after_harvest_gain_points_if_house(
+    ctx: &mut DispatchContext<'_>,
+    house: &House,
+    points: u32,
+) -> Result<EffectResult, String> {
+    if ctx.player.house == *house {
+        let add = i32::try_from(points).map_err(|_| "bonus point overflow".to_owned())?;
+        let p = &mut ctx.player;
+        let next = p
+            .bonus_points
+            .checked_add(add)
+            .ok_or("bonus point overflow")?;
+        p.bonus_points = next;
+    }
+    Ok(EffectResult::Resolved)
+}
+
 // C066 永遠のライ麦畑 (Eternal Rye Cultivation): conditional WITH-choice gain
 // at the end of each harvest. Below `upgrade_threshold` the primary grant is
 // unconditional; at or above it the owner chooses 「代わりに」 — take
@@ -402,6 +348,40 @@ pub(super) fn handle_after_harvest_choose_gain_if_at_least(
     Ok(EffectResult::Resolved)
 }
 
+// C113 冬場の管理人 (Winter Caretaker): optional purchase at the end of
+// each harvest — pay exactly `cost_amount` of `cost` (printed: 2 food) to
+// buy `gain_amount` of `gain` (printed: 1 vegetable), once per harvest.
+// The harvest tail has no player-decision channel (`pause_permitted:
+// false`; a pending decision created there has no resolution window — PR
+// #385 review finding (c)), so the fixed engine policy applies (B009 むち /
+// C103 青果商 family): the purchase happens exactly when the owner can pay
+// the full cost; an unaffordable purchase spends nothing (never a partial
+// payment). The exchange is atomic: the payment is applied on a supply
+// copy and committed only when it holds.
+pub(super) fn handle_after_harvest_optional_exchange(
+    ctx: &mut DispatchContext<'_>,
+    cost: &Good,
+    cost_amount: u32,
+    gain: &Good,
+    gain_amount: u32,
+) -> Result<EffectResult, String> {
+    if ctx.player.supply.get(*cost) < cost_amount {
+        return Ok(EffectResult::Resolved);
+    }
+    let mut paid = ctx.player.supply.clone();
+    paid.pay(*cost, cost_amount)?;
+    let p = &mut ctx.player;
+    let next = paid
+        .get(*gain)
+        .checked_add(gain_amount)
+        .ok_or("resource overflow")?;
+    // Commit the payment only now that the gain side has been validated.
+    let mut committed = paid;
+    committed.set(*gain, next);
+    p.supply = committed;
+    Ok(EffectResult::Resolved)
+}
+
 // A118 樹木庭師 (Treegardener): optional exchange during harvest field
 // phase. If the owner has at least `cost_amount` of `cost`, they may pay
 // it to gain `gain_amount` of `gain`. This creates a PendingDecision
@@ -434,7 +414,7 @@ pub(super) fn handle_harvest_field_optional_exchange(
                 "gain_amount": gain_amount,
             }),
         );
-        Ok(EffectResult::Pending(decision))
+        Ok(EffectResult::Pending(Box::new(decision)))
     } else {
         Ok(EffectResult::Resolved)
     }

@@ -1,0 +1,1480 @@
+{
+  "schema_version": 1,
+  "card_effects": [
+    {
+      "variant": "AdditionalPlayCostInRounds",
+      "phase": "before",
+      "tag": "additional_play_cost_in_rounds"
+    },
+    {
+      "variant": "AfterAnimalAcquisitionBonusPoints",
+      "phase": "after",
+      "tag": "after_animal_acquisition_bonus_points"
+    },
+    {
+      "variant": "AfterAnimalMarketOptionalBuySameAnimal",
+      "phase": "after",
+      "tag": "after_animal_market_optional_buy_same_animal"
+    },
+    {
+      "variant": "AfterAnyImprovementPlaceOnCard",
+      "phase": "after",
+      "tag": "after_any_improvement_place_on_card"
+    },
+    {
+      "variant": "AfterAnyWoodRoomBuildGain",
+      "phase": "after",
+      "tag": "after_any_wood_room_build_gain"
+    },
+    {
+      "variant": "AfterAnyWorkerGain",
+      "phase": "after",
+      "tag": "after_any_worker_gain"
+    },
+    {
+      "variant": "AfterAnyWorkerGainByCountIfNotActor",
+      "phase": "after",
+      "tag": "after_any_worker_gain_by_count_if_not_actor"
+    },
+    {
+      "variant": "AfterAnyWorkerOthersGain",
+      "phase": "after",
+      "tag": "after_any_worker_others_gain"
+    },
+    {
+      "variant": "AfterAnyWorkerPigMarketGain",
+      "phase": "after",
+      "tag": "after_any_worker_pig_market_gain"
+    },
+    {
+      "variant": "AfterAnyWorkerPlaceOnCard",
+      "phase": "after",
+      "tag": "after_any_worker_place_on_card"
+    },
+    {
+      "variant": "AfterAnyWorkerWoodlandPairGain",
+      "phase": "after",
+      "tag": "after_any_worker_woodland_pair_gain"
+    },
+    {
+      "variant": "AfterBakeBreadGainIfAnimal",
+      "phase": "after",
+      "tag": "after_bake_bread_gain_if_animal"
+    },
+    {
+      "variant": "AfterBakeBreadOptionalExchange",
+      "phase": "interrupt",
+      "tag": "after_bake_bread_optional_exchange"
+    },
+    {
+      "variant": "AfterBuildRoomOptionalFamilyGrowth",
+      "phase": "after",
+      "tag": "after_build_room_optional_family_growth"
+    },
+    {
+      "variant": "AfterCardPlayGainFromCard",
+      "phase": "after",
+      "tag": "after_card_play_gain_from_card"
+    },
+    {
+      "variant": "AfterClayConstructionGain",
+      "phase": "after",
+      "tag": "after_clay_construction_gain"
+    },
+    {
+      "variant": "AfterClaySpacePlaceClayToPlow",
+      "phase": "after",
+      "tag": "after_clay_space_place_clay_to_plow"
+    },
+    {
+      "variant": "AfterFenceBuildExchange",
+      "phase": "after",
+      "tag": "after_fence_build_exchange"
+    },
+    {
+      "variant": "AfterFenceBuildStable",
+      "phase": "after",
+      "tag": "after_fence_build_stable"
+    },
+    {
+      "variant": "AfterFenceNewPastureGain",
+      "phase": "after",
+      "tag": "after_fence_new_pasture_gain"
+    },
+    {
+      "variant": "AfterFencePlaceSheepOnLargePasture",
+      "phase": "after",
+      "tag": "after_fence_place_sheep_on_large_pasture"
+    },
+    {
+      "variant": "AfterFireplaceUpgradeGain",
+      "phase": "after",
+      "tag": "after_fireplace_upgrade_gain"
+    },
+    {
+      "variant": "AfterGrainUtilizationPlaceFoodForBonusPoint",
+      "phase": "after",
+      "tag": "after_grain_utilization_place_food_for_bonus_point"
+    },
+    {
+      "variant": "AfterHarvestBakeGain",
+      "phase": "after",
+      "tag": "after_harvest_bake_gain"
+    },
+    {
+      "variant": "AfterHarvestChooseGainIfAtLeast",
+      "phase": "after",
+      "tag": "after_harvest_choose_gain_if_at_least"
+    },
+    {
+      "variant": "AfterHarvestGain",
+      "phase": "after",
+      "tag": "after_harvest_gain"
+    },
+    {
+      "variant": "AfterHarvestGainIfAtLeast",
+      "phase": "after",
+      "tag": "after_harvest_gain_if_at_least"
+    },
+    {
+      "variant": "AfterHarvestGainPointsIfHouse",
+      "phase": "after",
+      "tag": "after_harvest_gain_points_if_house"
+    },
+    {
+      "variant": "AfterHarvestOptionalExchange",
+      "phase": "after",
+      "tag": "after_harvest_optional_exchange"
+    },
+    {
+      "variant": "AfterHarvestPlaceOnCard",
+      "phase": "after",
+      "tag": "after_harvest_place_on_card"
+    },
+    {
+      "variant": "AfterImprovementChooseGain",
+      "phase": "interrupt",
+      "tag": "after_improvement_choose_gain"
+    },
+    {
+      "variant": "AfterImprovementGain",
+      "phase": "after",
+      "tag": "after_improvement_gain"
+    },
+    {
+      "variant": "AfterImprovementGainAnimalIfMajor",
+      "phase": "after",
+      "tag": "after_improvement_gain_animal_if_major"
+    },
+    {
+      "variant": "AfterImprovementPlayedGain",
+      "phase": "after",
+      "tag": "after_improvement_played_gain"
+    },
+    {
+      "variant": "AfterMajorImprovementPlaceOnCard",
+      "phase": "after",
+      "tag": "after_major_improvement_place_on_card"
+    },
+    {
+      "variant": "AfterMajorImprovementPlaceOnRoundSpaces",
+      "phase": "after",
+      "tag": "after_major_improvement_place_on_round_spaces"
+    },
+    {
+      "variant": "AfterOccupationBuildStableAtCounts",
+      "phase": "after",
+      "tag": "after_occupation_build_stable_at_counts"
+    },
+    {
+      "variant": "AfterOccupationGain",
+      "phase": "after",
+      "tag": "after_occupation_gain"
+    },
+    {
+      "variant": "AfterOccupationGainPerFoodCost",
+      "phase": "after",
+      "tag": "after_occupation_gain_per_food_cost"
+    },
+    {
+      "variant": "AfterOccupationPlayOptionalPayForFoodPerOccupation",
+      "phase": "after",
+      "tag": "after_occupation_play_optional_pay_for_food_per_occupation"
+    },
+    {
+      "variant": "AfterOccupationPlayOrderReward",
+      "phase": "after",
+      "tag": "after_occupation_play_order_reward"
+    },
+    {
+      "variant": "AfterOtherPlayerFifthPersonGain",
+      "phase": "after",
+      "tag": "after_other_player_fifth_person_gain"
+    },
+    {
+      "variant": "AfterOtherPlayerRenovationGain",
+      "phase": "after",
+      "tag": "after_other_player_renovation_gain"
+    },
+    {
+      "variant": "AfterOtherPlayerWorkerGain",
+      "phase": "after",
+      "tag": "after_other_player_worker_gain"
+    },
+    {
+      "variant": "AfterOwnFamilyGrowthGain",
+      "phase": "after",
+      "tag": "after_own_family_growth_gain"
+    },
+    {
+      "variant": "AfterPlacementGainIfImprovementsEqualOccupations",
+      "phase": "after",
+      "tag": "after_placement_gain_if_improvements_equal_occupations"
+    },
+    {
+      "variant": "AfterReedBankExchangeReedForVegetable",
+      "phase": "after",
+      "tag": "after_reed_bank_exchange_reed_for_vegetable"
+    },
+    {
+      "variant": "AfterRenovationBuildStable",
+      "phase": "after",
+      "tag": "after_renovation_build_stable"
+    },
+    {
+      "variant": "AfterRenovationGain",
+      "phase": "after",
+      "tag": "after_renovation_gain"
+    },
+    {
+      "variant": "AfterRenovationGainFoodAndPointsIfRoundInRange",
+      "phase": "after",
+      "tag": "after_renovation_gain_food_and_points_if_round_in_range"
+    },
+    {
+      "variant": "AfterRenovationInRounds",
+      "phase": "after",
+      "tag": "after_renovation_in_rounds"
+    },
+    {
+      "variant": "AfterRenovationPlaceOnRoundSpaces",
+      "phase": "after",
+      "tag": "after_renovation_place_on_round_spaces"
+    },
+    {
+      "variant": "AfterRenovationPlaceOnRoundSpacesRepeating",
+      "phase": "after",
+      "tag": "after_renovation_place_on_round_spaces_repeating"
+    },
+    {
+      "variant": "AfterRenovationRestockCard",
+      "phase": "after",
+      "tag": "after_renovation_restock_card"
+    },
+    {
+      "variant": "AfterRoomBuildGain",
+      "phase": "after",
+      "tag": "after_room_build_gain"
+    },
+    {
+      "variant": "AfterRoomBuildPerRoomFoodPoints",
+      "phase": "after",
+      "tag": "after_room_build_per_room_food_points"
+    },
+    {
+      "variant": "AfterRoomBuildPlaceOnCard",
+      "phase": "after",
+      "tag": "after_room_build_place_on_card"
+    },
+    {
+      "variant": "AfterRoomBuildPlaceOnRoundSpaces",
+      "phase": "after",
+      "tag": "after_room_build_place_on_round_spaces"
+    },
+    {
+      "variant": "AfterSowExtraCropOnPastureAdjacent",
+      "phase": "after",
+      "tag": "after_sow_extra_crop_on_pasture_adjacent"
+    },
+    {
+      "variant": "AfterSowGain",
+      "phase": "after",
+      "tag": "after_sow_gain"
+    },
+    {
+      "variant": "AfterSowGainIfSownAtLeast",
+      "phase": "after",
+      "tag": "after_sow_gain_if_sown_at_least"
+    },
+    {
+      "variant": "AfterSowGainIfVegetableSown",
+      "phase": "after",
+      "tag": "after_sow_gain_if_vegetable_sown"
+    },
+    {
+      "variant": "AfterSowGainPerDistinctCrop",
+      "phase": "after",
+      "tag": "after_sow_gain_per_distinct_crop"
+    },
+    {
+      "variant": "AfterSowGainPerDistinctCropIncludingGrants",
+      "phase": "after",
+      "tag": "after_sow_gain_per_distinct_crop_including_grants"
+    },
+    {
+      "variant": "AfterSowGainPerStable",
+      "phase": "after",
+      "tag": "after_sow_gain_per_stable"
+    },
+    {
+      "variant": "AfterSowGainWithRoundAlternative",
+      "phase": "after",
+      "tag": "after_sow_gain_with_round_alternative"
+    },
+    {
+      "variant": "AfterStableBuiltGainFood",
+      "phase": "after",
+      "tag": "after_stable_built_gain_food"
+    },
+    {
+      "variant": "AfterStableOrdinalGain",
+      "phase": "after",
+      "tag": "after_stable_ordinal_gain"
+    },
+    {
+      "variant": "AfterTurnMultipleStablesGainAnimal",
+      "phase": "after",
+      "tag": "after_turn_multiple_stables_gain_animal"
+    },
+    {
+      "variant": "AfterWorkPhaseGainIfResourceGreaterThan",
+      "phase": "after",
+      "tag": "after_work_phase_gain_if_resource_greater_than"
+    },
+    {
+      "variant": "AfterWorkerAccumulationAtMostGrantImprovementAction",
+      "phase": "after",
+      "tag": "after_worker_accumulation_at_most_grant_improvement_action"
+    },
+    {
+      "variant": "AfterWorkerAccumulationCountGain",
+      "phase": "after",
+      "tag": "after_worker_accumulation_count_gain"
+    },
+    {
+      "variant": "AfterWorkerAnimalMarketAdjacentGain",
+      "phase": "after",
+      "tag": "after_worker_animal_market_adjacent_gain"
+    },
+    {
+      "variant": "AfterWorkerBonusPoints",
+      "phase": "after",
+      "tag": "after_worker_bonus_points"
+    },
+    {
+      "variant": "AfterWorkerBuildRoomAndStableGainAnimalByHouse",
+      "phase": "after",
+      "tag": "after_worker_build_room_and_stable_gain_animal_by_house"
+    },
+    {
+      "variant": "AfterWorkerChoiceGain",
+      "phase": "after",
+      "tag": "after_worker_choice_gain"
+    },
+    {
+      "variant": "AfterWorkerGain",
+      "phase": "after",
+      "tag": "after_worker_gain"
+    },
+    {
+      "variant": "AfterWorkerGainAnimal",
+      "phase": "after",
+      "tag": "after_worker_gain_animal"
+    },
+    {
+      "variant": "AfterWorkerGainAnimalIfHomeEmpty",
+      "phase": "after",
+      "tag": "after_worker_gain_animal_if_home_empty"
+    },
+    {
+      "variant": "AfterWorkerGainBundle",
+      "phase": "after",
+      "tag": "after_worker_gain_bundle"
+    },
+    {
+      "variant": "AfterWorkerGainByOtherAccumulation",
+      "phase": "after",
+      "tag": "after_worker_gain_by_other_accumulation"
+    },
+    {
+      "variant": "AfterWorkerGainFromCard",
+      "phase": "after",
+      "tag": "after_worker_gain_from_card"
+    },
+    {
+      "variant": "AfterWorkerGainIfAnimalAccumulationAtLeast",
+      "phase": "after",
+      "tag": "after_worker_gain_if_animal_accumulation_at_least"
+    },
+    {
+      "variant": "AfterWorkerGainIfFencesAtLeastRound",
+      "phase": "after",
+      "tag": "after_worker_gain_if_fences_at_least_round"
+    },
+    {
+      "variant": "AfterWorkerGainIfOwnsAnimal",
+      "phase": "after",
+      "tag": "after_worker_gain_if_owns_animal"
+    },
+    {
+      "variant": "AfterWorkerGainIfPreHarvestRevealedCard",
+      "phase": "after",
+      "tag": "after_worker_gain_if_pre_harvest_revealed_card"
+    },
+    {
+      "variant": "AfterWorkerGainIfRevealedInRounds",
+      "phase": "after",
+      "tag": "after_worker_gain_if_revealed_in_rounds"
+    },
+    {
+      "variant": "AfterWorkerGainIfSameGoodAccumulationUsed",
+      "phase": "after",
+      "tag": "after_worker_gain_if_same_good_accumulation_used"
+    },
+    {
+      "variant": "AfterWorkerGainIfStockAtMost",
+      "phase": "after",
+      "tag": "after_worker_gain_if_stock_at_most"
+    },
+    {
+      "variant": "AfterWorkerGainIfUsed",
+      "phase": "after",
+      "tag": "after_worker_gain_if_used"
+    },
+    {
+      "variant": "AfterWorkerGainInRounds",
+      "phase": "after",
+      "tag": "after_worker_gain_in_rounds"
+    },
+    {
+      "variant": "AfterWorkerGainOtherAccumulationFood",
+      "phase": "after",
+      "tag": "after_worker_gain_other_accumulation_food"
+    },
+    {
+      "variant": "AfterWorkerGainPerAnimal",
+      "phase": "after",
+      "tag": "after_worker_gain_per_animal"
+    },
+    {
+      "variant": "AfterWorkerGainPerBakingImprovement",
+      "phase": "after",
+      "tag": "after_worker_gain_per_baking_improvement"
+    },
+    {
+      "variant": "AfterWorkerGainPerBuildingResourceTaken",
+      "phase": "after",
+      "tag": "after_worker_gain_per_building_resource_taken"
+    },
+    {
+      "variant": "AfterWorkerGainPerMarketAnimal",
+      "phase": "after",
+      "tag": "after_worker_gain_per_market_animal"
+    },
+    {
+      "variant": "AfterWorkerGainPerNewAnimal",
+      "phase": "after",
+      "tag": "after_worker_gain_per_new_animal"
+    },
+    {
+      "variant": "AfterWorkerOptionalBundleGain",
+      "phase": "after",
+      "tag": "after_worker_optional_bundle_gain"
+    },
+    {
+      "variant": "AfterWorkerOptionalBuyAnimalFromTable",
+      "phase": "after",
+      "tag": "after_worker_optional_buy_animal_from_table"
+    },
+    {
+      "variant": "AfterWorkerOptionalBuyBuildingResource",
+      "phase": "after",
+      "tag": "after_worker_optional_buy_building_resource"
+    },
+    {
+      "variant": "AfterWorkerOptionalBuySpecificAnimal",
+      "phase": "after",
+      "tag": "after_worker_optional_buy_specific_animal"
+    },
+    {
+      "variant": "AfterWorkerOptionalExchange",
+      "phase": "after",
+      "tag": "after_worker_optional_exchange"
+    },
+    {
+      "variant": "AfterWorkerOptionalFamilyGrowthForPenalty",
+      "phase": "after",
+      "tag": "after_worker_optional_family_growth_for_penalty"
+    },
+    {
+      "variant": "AfterWorkerOptionalMultiExchange",
+      "phase": "after",
+      "tag": "after_worker_optional_multi_exchange"
+    },
+    {
+      "variant": "AfterWorkerOptionalPayForFoodPerPersonAndGood",
+      "phase": "after",
+      "tag": "after_worker_optional_pay_for_food_per_person_and_good"
+    },
+    {
+      "variant": "AfterWorkerOptionalPayGoodGainAnimal",
+      "phase": "after",
+      "tag": "after_worker_optional_pay_good_gain_animal"
+    },
+    {
+      "variant": "AfterWorkerOptionalTakeOtherAccumulation",
+      "phase": "after",
+      "tag": "after_worker_optional_take_other_accumulation"
+    },
+    {
+      "variant": "AfterWorkerOrdinalAccumulationGain",
+      "phase": "after",
+      "tag": "after_worker_ordinal_accumulation_gain"
+    },
+    {
+      "variant": "AfterWorkerPayToScheduleFood",
+      "phase": "after",
+      "tag": "after_worker_pay_to_schedule_food"
+    },
+    {
+      "variant": "AfterWorkerPlaceOnCard",
+      "phase": "after",
+      "tag": "after_worker_place_on_card"
+    },
+    {
+      "variant": "AfterWorkerPlowExtraFromCard",
+      "phase": "after",
+      "tag": "after_worker_plow_extra_from_card"
+    },
+    {
+      "variant": "AfterWorkerRoundGatedGain",
+      "phase": "after",
+      "tag": "after_worker_round_gated_gain"
+    },
+    {
+      "variant": "AfterWorkerScheduleFood",
+      "phase": "after",
+      "tag": "after_worker_schedule_food"
+    },
+    {
+      "variant": "AfterWorkerSpaceBakeBread",
+      "phase": "after",
+      "tag": "after_worker_space_bake_bread"
+    },
+    {
+      "variant": "AfterWorkerSpaceBuildRooms",
+      "phase": "after",
+      "tag": "after_worker_space_build_rooms"
+    },
+    {
+      "variant": "AfterWorkerSpaceBuildStable",
+      "phase": "after",
+      "tag": "after_worker_space_build_stable"
+    },
+    {
+      "variant": "AfterWorkerSpaceFamilyGrowth",
+      "phase": "after",
+      "tag": "after_worker_space_family_growth"
+    },
+    {
+      "variant": "AfterWorkerSpaceIfOtherSpaceAccumulationGain",
+      "phase": "after",
+      "tag": "after_worker_space_if_other_space_accumulation_gain"
+    },
+    {
+      "variant": "AfterWorkerSpaceImprovementAction",
+      "phase": "after",
+      "tag": "after_worker_space_improvement_action"
+    },
+    {
+      "variant": "AfterWorkerSpacePlaceOnRoundSpaces",
+      "phase": "after",
+      "tag": "after_worker_space_place_on_round_spaces"
+    },
+    {
+      "variant": "AfterWorkerSpacePlowFields",
+      "phase": "after",
+      "tag": "after_worker_space_plow_fields"
+    },
+    {
+      "variant": "AfterWorkerSpaceSowOneField",
+      "phase": "after",
+      "tag": "after_worker_space_sow_one_field"
+    },
+    {
+      "variant": "AfterWorkerSpendAnimalExchange",
+      "phase": "after",
+      "tag": "after_worker_spend_animal_exchange"
+    },
+    {
+      "variant": "AfterWorkerSpendPlowField",
+      "phase": "after",
+      "tag": "after_worker_spend_plow_field"
+    },
+    {
+      "variant": "AfterWorkerUnusedAccumulationAtLeastGain",
+      "phase": "after",
+      "tag": "after_worker_unused_accumulation_at_least_gain"
+    },
+    {
+      "variant": "AllPlayerEndGameBonus",
+      "phase": "before",
+      "tag": "all_player_end_game_bonus"
+    },
+    {
+      "variant": "AnimalHolding",
+      "phase": "before",
+      "tag": "animal_holding"
+    },
+    {
+      "variant": "Anytime",
+      "phase": "after",
+      "tag": "anytime"
+    },
+    {
+      "variant": "BeforeBakeBreadGainPerAccumulationWorker",
+      "phase": "before",
+      "tag": "before_bake_bread_gain_per_accumulation_worker"
+    },
+    {
+      "variant": "BeforeBakeBreadOptionalExchange",
+      "phase": "interrupt",
+      "tag": "before_bake_bread_optional_exchange"
+    },
+    {
+      "variant": "BeforeBakeGainPerAccumulationWorker",
+      "phase": "before",
+      "tag": "before_bake_gain_per_accumulation_worker"
+    },
+    {
+      "variant": "BeforeBakeOptionalExchange",
+      "phase": "before",
+      "tag": "before_bake_optional_exchange"
+    },
+    {
+      "variant": "BeforeCookingImprovementMoveFromCard",
+      "phase": "after",
+      "tag": "before_cooking_improvement_move_from_card"
+    },
+    {
+      "variant": "BeforeFinalHarvestCollectAllBoardGoods",
+      "phase": "after",
+      "tag": "before_final_harvest_collect_all_board_goods"
+    },
+    {
+      "variant": "BeforeHarvestDiscardFieldGrainForBoars",
+      "phase": "before",
+      "tag": "before_harvest_discard_field_grain_for_boars"
+    },
+    {
+      "variant": "BeforeWorkerChoiceAndGainIfMostRecentRoundCard",
+      "phase": "beforeworker",
+      "tag": "before_worker_choice_and_gain_if_most_recent_round_card"
+    },
+    {
+      "variant": "BeforeWorkerGainIfAccumulatedWood",
+      "phase": "beforeworker",
+      "tag": "before_worker_gain_if_accumulated_wood"
+    },
+    {
+      "variant": "BeforeWorkerGainIfMostRecentRoundCard",
+      "phase": "beforeworker",
+      "tag": "before_worker_gain_if_most_recent_round_card"
+    },
+    {
+      "variant": "BeforeWorkerGainIfRevealedInRounds",
+      "phase": "beforeworker",
+      "tag": "before_worker_gain_if_revealed_in_rounds"
+    },
+    {
+      "variant": "BreedingPhaseStartGainAnimalIfUnfencedEmptyStable",
+      "phase": "after",
+      "tag": "breeding_phase_start_gain_animal_if_unfenced_empty_stable"
+    },
+    {
+      "variant": "BuildFenceFreeFromCard",
+      "phase": "replace",
+      "tag": "build_fence_free_from_card"
+    },
+    {
+      "variant": "CardEmptyTrigger",
+      "phase": "after",
+      "tag": "card_empty_trigger"
+    },
+    {
+      "variant": "CardStackLoad",
+      "phase": "before",
+      "tag": "card_stack_load"
+    },
+    {
+      "variant": "CardThresholdTrigger",
+      "phase": "after",
+      "tag": "card_threshold_trigger"
+    },
+    {
+      "variant": "EndGameBonus",
+      "phase": "after",
+      "tag": "end_game_bonus"
+    },
+    {
+      "variant": "EndGameScoreFromCard",
+      "phase": "after",
+      "tag": "end_game_score_from_card"
+    },
+    {
+      "variant": "EndOfWorkPhaseGainIfOwnerUsedSpaces",
+      "phase": "after",
+      "tag": "end_of_work_phase_gain_if_owner_used_spaces"
+    },
+    {
+      "variant": "EndOfWorkPhaseGainIfSpacesOccupied",
+      "phase": "after",
+      "tag": "end_of_work_phase_gain_if_spaces_occupied"
+    },
+    {
+      "variant": "EndScoringGainVegetablesByCardSets",
+      "phase": "after",
+      "tag": "end_scoring_gain_vegetables_by_card_sets"
+    },
+    {
+      "variant": "ExchangeCardCounterForBoarOnCard",
+      "phase": "after",
+      "tag": "exchange_card_counter_for_boar_on_card"
+    },
+    {
+      "variant": "FeedingPhaseGainFromCard",
+      "phase": "after",
+      "tag": "feeding_phase_gain_from_card"
+    },
+    {
+      "variant": "FeedingPhaseGainPerCardCounter",
+      "phase": "after",
+      "tag": "feeding_phase_gain_per_card_counter"
+    },
+    {
+      "variant": "FreePlayRoundOneLaborStart",
+      "phase": "before",
+      "tag": "free_play_round_one_labor_start"
+    },
+    {
+      "variant": "GrowFamilyNoRoom",
+      "phase": "after",
+      "tag": "grow_family_no_room"
+    },
+    {
+      "variant": "HardCluster3Card",
+      "phase": "after",
+      "tag": "hard_cluster3_card"
+    },
+    {
+      "variant": "HarvestBreedingOptionalBuy",
+      "phase": "after",
+      "tag": "harvest_breeding_optional_buy"
+    },
+    {
+      "variant": "HarvestFeedingGain",
+      "phase": "after",
+      "tag": "harvest_feeding_gain"
+    },
+    {
+      "variant": "HarvestFeedingGainIfHouse",
+      "phase": "after",
+      "tag": "harvest_feeding_gain_if_house"
+    },
+    {
+      "variant": "HarvestFeedingOptionalExchange",
+      "phase": "after",
+      "tag": "harvest_feeding_optional_exchange"
+    },
+    {
+      "variant": "HarvestFieldBonusExchange",
+      "phase": "interrupt",
+      "tag": "harvest_field_bonus_exchange"
+    },
+    {
+      "variant": "HarvestFieldGain",
+      "phase": "after",
+      "tag": "harvest_field_gain"
+    },
+    {
+      "variant": "HarvestFieldGainIfGrainHarvestedAtLeast",
+      "phase": "after",
+      "tag": "harvest_field_gain_if_grain_harvested_at_least"
+    },
+    {
+      "variant": "HarvestFieldGainIfNoMinorPlayed",
+      "phase": "after",
+      "tag": "harvest_field_gain_if_no_minor_played"
+    },
+    {
+      "variant": "HarvestFieldGainPointsIfFarmyardFull",
+      "phase": "after",
+      "tag": "harvest_field_points_if_farmyard_full"
+    },
+    {
+      "variant": "HarvestFieldOptionalAddCrop",
+      "phase": "interrupt",
+      "tag": "harvest_field_optional_add_crop"
+    },
+    {
+      "variant": "HarvestFieldOptionalExchange",
+      "phase": "interrupt",
+      "tag": "harvest_field_optional_exchange"
+    },
+    {
+      "variant": "HarvestFinalBonusExchange",
+      "phase": "before",
+      "tag": "harvest_final_bonus_exchange"
+    },
+    {
+      "variant": "HarvestStartBasketCarrierPurchase",
+      "phase": "after",
+      "tag": "harvest_start_basket_carrier_purchase"
+    },
+    {
+      "variant": "HarvestStartBuyAnimalPerPasture",
+      "phase": "after",
+      "tag": "harvest_start_buy_animal_per_pasture"
+    },
+    {
+      "variant": "HarvestStartGain",
+      "phase": "after",
+      "tag": "harvest_start_gain"
+    },
+    {
+      "variant": "HarvestStartGainAnimalByFencedStables",
+      "phase": "after",
+      "tag": "harvest_start_gain_animal_by_fenced_stables"
+    },
+    {
+      "variant": "HarvestStartGainIfFields",
+      "phase": "after",
+      "tag": "harvest_start_gain_if_fields"
+    },
+    {
+      "variant": "MajorImprovementFreeFromCard",
+      "phase": "after",
+      "tag": "major_improvement_free_from_card"
+    },
+    {
+      "variant": "MoveAllCardCounterToSupply",
+      "phase": "after",
+      "tag": "move_all_card_counter_to_supply"
+    },
+    {
+      "variant": "NonHarvestRoundEndBakeBread",
+      "phase": "after",
+      "tag": "non_harvest_round_end_bake_bread"
+    },
+    {
+      "variant": "NonHarvestRoundEndChooseExchange",
+      "phase": "after",
+      "tag": "non_harvest_round_end_choose_exchange"
+    },
+    {
+      "variant": "NonHarvestRoundEndFoodDebt",
+      "phase": "after",
+      "tag": "non_harvest_round_end_food_debt"
+    },
+    {
+      "variant": "OnAnyPlayerBuildingResourceConverterPlayed",
+      "phase": "after",
+      "tag": "on_any_player_building_resource_converter_played"
+    },
+    {
+      "variant": "OnPlayAddGoodToSingleRemainingFields",
+      "phase": "before",
+      "tag": "on_play_add_good_to_single_remaining_fields"
+    },
+    {
+      "variant": "OnPlayAddStoneToEmptyFields",
+      "phase": "before",
+      "tag": "on_play_add_stone_to_empty_fields"
+    },
+    {
+      "variant": "OnPlayBarterBuildingResourcesForAnimals",
+      "phase": "before",
+      "tag": "on_play_barter_building_resources_for_animals"
+    },
+    {
+      "variant": "OnPlayBuildFireplace",
+      "phase": "after",
+      "tag": "on_play_build_fireplace"
+    },
+    {
+      "variant": "OnPlayBuildPasture",
+      "phase": "before",
+      "tag": "on_play_build_pasture"
+    },
+    {
+      "variant": "OnPlayBuildStable",
+      "phase": "before",
+      "tag": "on_play_build_stable"
+    },
+    {
+      "variant": "OnPlayBuyAnimalWithFood",
+      "phase": "before",
+      "tag": "on_play_buy_animal_with_food"
+    },
+    {
+      "variant": "OnPlayCarriageTrip",
+      "phase": "after",
+      "tag": "on_play_carriage_trip"
+    },
+    {
+      "variant": "OnPlayChoiceGain",
+      "phase": "before",
+      "tag": "on_play_choice_gain"
+    },
+    {
+      "variant": "OnPlayChooseAnimalDoubleIfRoundAtMost",
+      "phase": "before",
+      "tag": "on_play_choose_animal_double_if_round_at_most"
+    },
+    {
+      "variant": "OnPlayDiscardGrainFieldForWood",
+      "phase": "before",
+      "tag": "on_play_discard_grain_field_for_wood"
+    },
+    {
+      "variant": "OnPlayDoubleChosenSupplyIfRoundAtMost",
+      "phase": "before",
+      "tag": "on_play_double_chosen_supply_if_round_at_most"
+    },
+    {
+      "variant": "OnPlayDrawPlayOrPassOccupation",
+      "phase": "before",
+      "tag": "on_play_draw_play_or_pass_occupation"
+    },
+    {
+      "variant": "OnPlayExchange",
+      "phase": "before",
+      "tag": "on_play_exchange"
+    },
+    {
+      "variant": "OnPlayExchangeAnimal",
+      "phase": "before",
+      "tag": "on_play_exchange_animal"
+    },
+    {
+      "variant": "OnPlayExchangeGain",
+      "phase": "before",
+      "tag": "on_play_exchange_gain"
+    },
+    {
+      "variant": "OnPlayExchangeUpTo",
+      "phase": "before",
+      "tag": "on_play_exchange_up_to"
+    },
+    {
+      "variant": "OnPlayFirstOccupationImprovementBonus",
+      "phase": "before",
+      "tag": "on_play_first_occupation_improvement_bonus"
+    },
+    {
+      "variant": "OnPlayFurrows",
+      "phase": "after",
+      "tag": "on_play_furrows"
+    },
+    {
+      "variant": "OnPlayGain",
+      "phase": "before",
+      "tag": "on_play_gain"
+    },
+    {
+      "variant": "OnPlayGainAmountEqualRound",
+      "phase": "before",
+      "tag": "on_play_gain_amount_equal_round"
+    },
+    {
+      "variant": "OnPlayGainAnimal",
+      "phase": "before",
+      "tag": "on_play_gain_animal"
+    },
+    {
+      "variant": "OnPlayGainByAnimalTiers",
+      "phase": "before",
+      "tag": "on_play_gain_by_animal_tiers"
+    },
+    {
+      "variant": "OnPlayGainByEmptyFields",
+      "phase": "before",
+      "tag": "on_play_gain_by_empty_fields"
+    },
+    {
+      "variant": "OnPlayGainByHandOccupationCount",
+      "phase": "before",
+      "tag": "on_play_gain_by_hand_occupation_count"
+    },
+    {
+      "variant": "OnPlayGainByMajorImprovementsThresholds",
+      "phase": "before",
+      "tag": "on_play_gain_by_major_improvements_thresholds"
+    },
+    {
+      "variant": "OnPlayGainBySpace",
+      "phase": "before",
+      "tag": "on_play_gain_by_space"
+    },
+    {
+      "variant": "OnPlayGainChoice",
+      "phase": "before",
+      "tag": "on_play_gain_choice"
+    },
+    {
+      "variant": "OnPlayGainEachOtherPlayer",
+      "phase": "before",
+      "tag": "on_play_gain_each_other_player"
+    },
+    {
+      "variant": "OnPlayGainEachWithAtLeast",
+      "phase": "before",
+      "tag": "on_play_gain_each_with_at_least"
+    },
+    {
+      "variant": "OnPlayGainIfHarvestsEqualOccupations",
+      "phase": "before",
+      "tag": "on_play_gain_if_harvests_equal_occupations"
+    },
+    {
+      "variant": "OnPlayGainIfHouse",
+      "phase": "before",
+      "tag": "on_play_gain_if_house"
+    },
+    {
+      "variant": "OnPlayGainIfOnlyOwnerWithRooms",
+      "phase": "before",
+      "tag": "on_play_gain_if_only_owner_with_rooms"
+    },
+    {
+      "variant": "OnPlayGainIfPlayerCount",
+      "phase": "before",
+      "tag": "on_play_gain_if_player_count"
+    },
+    {
+      "variant": "OnPlayGainIfRemainingRounds",
+      "phase": "before",
+      "tag": "on_play_gain_if_remaining_rounds"
+    },
+    {
+      "variant": "OnPlayGainIfRoomCount",
+      "phase": "before",
+      "tag": "on_play_gain_if_room_count"
+    },
+    {
+      "variant": "OnPlayGainIfRound",
+      "phase": "before",
+      "tag": "on_play_gain_if_round"
+    },
+    {
+      "variant": "OnPlayGainInRounds",
+      "phase": "before",
+      "tag": "on_play_gain_in_rounds"
+    },
+    {
+      "variant": "OnPlayGainOrExchangeAnimal",
+      "phase": "before",
+      "tag": "on_play_gain_or_exchange_animal"
+    },
+    {
+      "variant": "OnPlayGainPerCompletedRoundDiv",
+      "phase": "before",
+      "tag": "on_play_gain_per_completed_round_div"
+    },
+    {
+      "variant": "OnPlayGainPerCount",
+      "phase": "before",
+      "tag": "on_play_gain_per_count"
+    },
+    {
+      "variant": "OnPlayGainPerImprovementPlayed",
+      "phase": "before",
+      "tag": "on_play_gain_per_improvement_played"
+    },
+    {
+      "variant": "OnPlayGainPerMatchingImprovement",
+      "phase": "before",
+      "tag": "on_play_gain_per_matching_improvement"
+    },
+    {
+      "variant": "OnPlayGainPerOtherOccupationIfFirstOwn",
+      "phase": "before",
+      "tag": "on_play_gain_per_other_occupation_if_first_own"
+    },
+    {
+      "variant": "OnPlayGainPerRemainingRound",
+      "phase": "before",
+      "tag": "on_play_gain_per_remaining_round"
+    },
+    {
+      "variant": "OnPlayGainPerStored",
+      "phase": "before",
+      "tag": "on_play_gain_per_stored"
+    },
+    {
+      "variant": "OnPlayGainWoodPerAccumulationSpace",
+      "phase": "before",
+      "tag": "on_play_gain_wood_per_accumulation_space"
+    },
+    {
+      "variant": "OnPlayGainWoodPerRoomPlusExtraIfRoomsExceedPeople",
+      "phase": "before",
+      "tag": "on_play_gain_wood_per_room_plus_extra_if_rooms_exceed_people"
+    },
+    {
+      "variant": "OnPlayOccupationGainAllFromCard",
+      "phase": "replace",
+      "tag": "on_play_occupation_gain_all_from_card"
+    },
+    {
+      "variant": "OnPlayPayAlternativeCost",
+      "phase": "before",
+      "tag": "on_play_pay_alternative_cost"
+    },
+    {
+      "variant": "OnPlayPayAnimal",
+      "phase": "before",
+      "tag": "on_play_pay_animal"
+    },
+    {
+      "variant": "OnPlayPlaceAlternatingPayloads",
+      "phase": "before",
+      "tag": "on_play_place_alternating_payloads"
+    },
+    {
+      "variant": "OnPlayPlaceFencesOnCard",
+      "phase": "before",
+      "tag": "on_play_place_fences_on_card"
+    },
+    {
+      "variant": "OnPlayPlaceFieldTilesOnCard",
+      "phase": "before",
+      "tag": "on_play_place_field_tiles_on_card"
+    },
+    {
+      "variant": "OnPlayPlaceFoodOnChosenFutureRound",
+      "phase": "before",
+      "tag": "on_play_place_food_on_chosen_future_round"
+    },
+    {
+      "variant": "OnPlayPlaceOnCard",
+      "phase": "before",
+      "tag": "on_play_place_on_card"
+    },
+    {
+      "variant": "OnPlayPlaceOnRoundSpaces",
+      "phase": "before",
+      "tag": "on_play_place_on_round_spaces"
+    },
+    {
+      "variant": "OnPlayPlowField",
+      "phase": "before",
+      "tag": "on_play_plow_field"
+    },
+    {
+      "variant": "OnPlayPlowUpTo",
+      "phase": "before",
+      "tag": "on_play_plow_up_to"
+    },
+    {
+      "variant": "OnPlayPlowZigzagField",
+      "phase": "before",
+      "tag": "on_play_plow_zigzag_field"
+    },
+    {
+      "variant": "OnPlayRebuildPasturesWithFreeFences",
+      "phase": "before",
+      "tag": "on_play_rebuild_pastures_with_free_fences"
+    },
+    {
+      "variant": "OnPlayRenovate",
+      "phase": "before",
+      "tag": "on_play_renovate"
+    },
+    {
+      "variant": "OnPlayReturnStablesForGood",
+      "phase": "before",
+      "tag": "on_play_return_stables_for_good"
+    },
+    {
+      "variant": "OnPlayReturnWorkerFromSpace",
+      "phase": "before",
+      "tag": "on_play_return_worker_from_space"
+    },
+    {
+      "variant": "OnPlayScheduleNonWoodHouse",
+      "phase": "before",
+      "tag": "on_play_schedule_non_wood_house"
+    },
+    {
+      "variant": "OnPlaySiteManagerPurchase",
+      "phase": "after",
+      "tag": "on_play_site_manager_purchase"
+    },
+    {
+      "variant": "OnPlaySowCrop",
+      "phase": "before",
+      "tag": "on_play_sow_crop"
+    },
+    {
+      "variant": "OnPlayTakeDistinctBuildingResourcesFromAccumulations",
+      "phase": "before",
+      "tag": "on_play_take_distinct_building_resources_from_accumulations"
+    },
+    {
+      "variant": "OnPlayUnstartedRoundsWoodAndFence",
+      "phase": "before",
+      "tag": "on_play_unstarted_rounds_wood_and_fence"
+    },
+    {
+      "variant": "OnPlayUnstartedStageBonus",
+      "phase": "before",
+      "tag": "on_play_unstarted_stage_bonus"
+    },
+    {
+      "variant": "OpenAirFarmer",
+      "phase": "before",
+      "tag": "open_air_farmer"
+    },
+    {
+      "variant": "OtherPlayerInterruptCard",
+      "phase": "after",
+      "tag": "other_player_interrupt_card"
+    },
+    {
+      "variant": "OtherPlayerReactionCard",
+      "phase": "after",
+      "tag": "other_player_reaction_card"
+    },
+    {
+      "variant": "Passive",
+      "phase": "payload",
+      "tag": "passive"
+    },
+    {
+      "variant": "PendingProbe",
+      "phase": "interrupt",
+      "tag": "pending_probe"
+    },
+    {
+      "variant": "PlaceClayOnUnusedFarmyard",
+      "phase": "before",
+      "tag": "place_clay_on_unused_farmyard"
+    },
+    {
+      "variant": "PlayCost",
+      "phase": "replace",
+      "tag": "play_cost"
+    },
+    {
+      "variant": "PlayCostPerFamilyMember",
+      "phase": "before",
+      "tag": "play_cost_per_family_member"
+    },
+    {
+      "variant": "PlowField",
+      "phase": "payload",
+      "tag": "plow_field"
+    },
+    {
+      "variant": "PostPlayPassLeft",
+      "phase": "before",
+      "tag": "post_play_pass_left"
+    },
+    {
+      "variant": "Prerequisite",
+      "phase": "replace",
+      "tag": "prerequisite"
+    },
+    {
+      "variant": "ReplantLastCropAfterHarvest",
+      "phase": "after",
+      "tag": "replant_last_crop_after_harvest"
+    },
+    {
+      "variant": "RoundEndGainIfBoardWoodEmpty",
+      "phase": "after",
+      "tag": "round_end_gain_if_board_wood_empty"
+    },
+    {
+      "variant": "SkipNextHarvest",
+      "phase": "before",
+      "tag": "skip_next_harvest"
+    },
+    {
+      "variant": "SowYieldDelta",
+      "phase": "before",
+      "tag": "sow_yield_delta"
+    },
+    {
+      "variant": "SpecialBreed",
+      "phase": "after",
+      "tag": "special_breed"
+    },
+    {
+      "variant": "StableFertilizerExtraHarvest",
+      "phase": "interrupt",
+      "tag": "stable_fertilizer_extra_harvest"
+    },
+    {
+      "variant": "StartRoundBuildStableIfStoneHouse",
+      "phase": "after",
+      "tag": "start_round_build_stable_if_stone_house"
+    },
+    {
+      "variant": "StartRoundBuyCropsIfHarvestRound",
+      "phase": "after",
+      "tag": "start_round_buy_crops_if_harvest_round"
+    },
+    {
+      "variant": "StartRoundBuyGoodForFamilyFood",
+      "phase": "after",
+      "tag": "start_round_buy_good_for_family_food"
+    },
+    {
+      "variant": "StartRoundCardChoice",
+      "phase": "after",
+      "tag": "start_round_card_choice"
+    },
+    {
+      "variant": "StartRoundChooseExchange",
+      "phase": "after",
+      "tag": "start_round_choose_exchange"
+    },
+    {
+      "variant": "StartRoundCollectOwnRoundSpace",
+      "phase": "after",
+      "tag": "start_round_collect_own_round_space"
+    },
+    {
+      "variant": "StartRoundCopyUnusedRoundSpace",
+      "phase": "after",
+      "tag": "start_round_copy_unused_round_space"
+    },
+    {
+      "variant": "StartRoundExchangeForFoodAndPoints",
+      "phase": "after",
+      "tag": "start_round_exchange_for_food_and_points"
+    },
+    {
+      "variant": "StartRoundGain",
+      "phase": "after",
+      "tag": "start_round_gain"
+    },
+    {
+      "variant": "StartRoundGainFromCard",
+      "phase": "after",
+      "tag": "start_round_gain_from_card"
+    },
+    {
+      "variant": "StartRoundGainIfAccumulationAtLeast",
+      "phase": "after",
+      "tag": "start_round_gain_if_accumulation_at_least"
+    },
+    {
+      "variant": "StartRoundGainIfAccumulationGrew",
+      "phase": "after",
+      "tag": "start_round_gain_if_accumulation_grew"
+    },
+    {
+      "variant": "StartRoundGainIfFamilyAndRooms",
+      "phase": "after",
+      "tag": "start_round_gain_if_family_and_rooms"
+    },
+    {
+      "variant": "StartRoundGainIfFoodAtLeastRound",
+      "phase": "after",
+      "tag": "start_round_gain_if_food_at_least_round"
+    },
+    {
+      "variant": "StartRoundGainIfGoodsOnRoundSpaces",
+      "phase": "after",
+      "tag": "start_round_gain_if_goods_on_round_spaces"
+    },
+    {
+      "variant": "StartRoundGainIfLessonsOccupants",
+      "phase": "after",
+      "tag": "start_round_gain_if_lessons_occupants"
+    },
+    {
+      "variant": "StartRoundGainIfNoHarvestAndAnimals",
+      "phase": "after",
+      "tag": "start_round_gain_if_no_harvest_and_animals"
+    },
+    {
+      "variant": "StartRoundGainIfNoMinorPlayed",
+      "phase": "after",
+      "tag": "start_round_gain_if_no_minor_played"
+    },
+    {
+      "variant": "StartRoundGainIfReedBedReceivedReed",
+      "phase": "after",
+      "tag": "start_round_gain_if_reed_bed_received_reed"
+    },
+    {
+      "variant": "StartRoundGainIfStoneSpaceRevealed",
+      "phase": "after",
+      "tag": "start_round_gain_if_stone_space_revealed"
+    },
+    {
+      "variant": "StartRoundGainIfStoneStock",
+      "phase": "after",
+      "tag": "start_round_gain_if_stone_stock"
+    },
+    {
+      "variant": "StartRoundGainInRounds",
+      "phase": "after",
+      "tag": "start_round_gain_in_rounds"
+    },
+    {
+      "variant": "StartRoundPlaceFoodOnNextRoundSpaces",
+      "phase": "after",
+      "tag": "start_round_place_food_on_next_round_spaces"
+    },
+    {
+      "variant": "StartRoundPlayCardIfStoneHouse",
+      "phase": "after",
+      "tag": "start_round_play_card_if_stone_house"
+    },
+    {
+      "variant": "StartRoundPlayOccupationIfLessonsUnderused",
+      "phase": "after",
+      "tag": "start_round_play_occupation_if_lessons_underused"
+    },
+    {
+      "variant": "StartRoundPlowFieldIfHouse",
+      "phase": "after",
+      "tag": "start_round_plow_field_if_house"
+    },
+    {
+      "variant": "StockProtectorFencing",
+      "phase": "after",
+      "tag": "stock_protector_fencing"
+    },
+    {
+      "variant": "WorkPhaseStartGain",
+      "phase": "after",
+      "tag": "work_phase_start_gain"
+    },
+    {
+      "variant": "WorkPhaseStartGainPointsIfResources",
+      "phase": "after",
+      "tag": "work_phase_start_gain_points_if_resources"
+    },
+    {
+      "variant": "WorkPhaseStartOptionalExchange",
+      "phase": "after",
+      "tag": "work_phase_start_optional_exchange"
+    }
+  ]
+}
