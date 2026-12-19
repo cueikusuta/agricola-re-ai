@@ -1,5 +1,7 @@
 //! Verified only: the 2-player built-in A/B pack must play and replay end-to-end.
-use agricola_re_ai::cards::{verified_basic_card_set, CardKind};
+use agricola_re_ai::cards::{
+    card_definition, card_set_for_game, verified_basic_card_set, CardKind,
+};
 use agricola_re_ai::evaluation::EvaluationPolicy;
 use agricola_re_ai::policy::{play_to_end, SimpleDetails};
 use agricola_re_ai::{Config, Game};
@@ -22,13 +24,14 @@ fn verified_pool_has_fourteen_unique_occupations_and_minors() {
     // (Union of both sides' intentional pool changes; counts re-measured
     // on the merge tree below.)
     // PR #671 (t_5d2f85c5): A040/B030/B038 (minors +3) + B100 (occupation +1): 55 -> 59 total.
-    assert_eq!(set.definitions.len(), 59);
+    // #2161 removes the 3+ C141 occupation from the 2p preset: 59 -> 58.
+    assert_eq!(set.definitions.len(), 58);
     assert_eq!(
         set.definitions
             .iter()
             .filter(|c| c.kind == CardKind::Occupation)
             .count(),
-        22
+        21
     );
     assert_eq!(
         set.definitions
@@ -38,6 +41,32 @@ fn verified_pool_has_fourteen_unique_occupations_and_minors() {
         37
     );
     assert!(verified_basic_card_set(3).is_err());
+}
+
+#[test]
+fn c141_is_three_plus_in_both_pool_paths() {
+    let card = card_definition("C141").expect("the catalog keeps C141");
+    assert!(verified_basic_card_set(2)
+        .unwrap()
+        .definition("C141")
+        .is_none());
+    assert!(card_set_for_game(2, true).definition("C141").is_none());
+    for players in [3, 4] {
+        let preset = card_set_for_game(players, true);
+        let dealt = preset
+            .definition("C141")
+            .expect("C141 must remain eligible");
+        assert_eq!(dealt.kind, CardKind::Occupation);
+        assert!(dealt
+            .effects
+            .contains(&agricola_re_ai::cards::CardEffect::AfterAnyWorkerGain {
+                space: agricola_re_ai::model::Space::SheepMarket,
+                good: agricola_re_ai::model::Good::Grain,
+                amount: 1,
+            }));
+        assert_eq!(dealt.points, card.points);
+        assert_eq!(dealt.cost, card.cost);
+    }
 }
 
 #[test]
