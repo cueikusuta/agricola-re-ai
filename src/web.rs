@@ -251,6 +251,10 @@ enum ConstructionOffer {
         options: Vec<crate::engine::AnimalPlan>,
     },
     Fireplace(Vec<crate::pending::ImprovementOption>),
+    GrantedFence {
+        source_card: String,
+        pricing: crate::engine::GrantedFencePricing,
+    },
     SiteManager(Vec<crate::pending::SiteManagerOption>),
     Renovation(Option<crate::engine::ConstructionQuote>),
     Rooms {
@@ -274,6 +278,13 @@ impl ConstructionOffer {
                 "options": options.iter().map(|o| json!({
                     "improvement_id":o.improvement_id, "cost":o.cost,
                 })).collect::<Vec<_>>(),
+            }),
+            Self::GrantedFence {
+                source_card,
+                pricing,
+            } => json!({
+                "type": "granted_fence", "source_card": source_card, "player": 0,
+                "decision_id": id, "pricing": pricing,
             }),
             Self::SiteManager(options) => json!({
                 "type":"site_manager_purchase", "player":0,"source_card":"D095",
@@ -352,6 +363,19 @@ impl ConstructionOffer {
                     .ok_or("このかまどは選べません。")?;
                 Ok(PendingResolution::ImprovementAction { improvement_index })
             }
+            Self::GrantedFence { .. } => {
+                if input.as_object().is_none_or(|object| object.len() != 2) {
+                    return Err("柵の配置か辞退を指定してください。".into());
+                }
+                let plan = serde_json::from_value(
+                    input
+                        .get("plan")
+                        .cloned()
+                        .ok_or("柵の配置か辞退を指定してください。")?,
+                )
+                .map_err(|_| "柵の配置の形式が正しくありません。")?;
+                Ok(PendingResolution::GrantedFence { plan })
+            }
             Self::SiteManager(options) => {
                 if input.as_object().is_none_or(|object| object.len() != 3) {
                     return Err("大きい進歩と支払いを一つ選んでください。".into());
@@ -417,6 +441,18 @@ impl PendingHarvest {
             Self::Feeding(HarvestWork::Construction { offer_id, .. })
             | Self::Breeding(HarvestWork::Construction { offer_id, .. }, _) => Some(*offer_id),
             _ => None,
+        }
+    }
+    fn granted_fence(&self) -> bool {
+        match self {
+            Self::Construction { offer, .. } => {
+                matches!(offer.as_ref(), ConstructionOffer::GrantedFence { .. })
+            }
+            Self::Feeding(HarvestWork::Construction { choice, .. })
+            | Self::Breeding(HarvestWork::Construction { choice, .. }, _) => {
+                matches!(choice.as_ref(), PendingResolution::GrantedFence { .. })
+            }
+            _ => false,
         }
     }
     fn fireplace(&self) -> bool {
@@ -791,6 +827,8 @@ fn resolve_web_construction(
                 crate::on_play_real_actions::hollow_warden_work_options(game, 0).is_some(),
             PendingResolution::SiteManagerPurchase { .. } =>
                 matches!(&p.kind, PendingKind::SiteManagerPurchase { .. }),
+            PendingResolution::GrantedFence { .. } =>
+                matches!(&p.kind, PendingKind::GrantedFence { .. }),
             PendingResolution::Custom { .. } if p.b166_purchase().is_some() => true,
             _=>crate::on_play_real_actions::is_dwelling_plan_pending(game, p, 0),
         }
@@ -1431,6 +1469,12 @@ impl Session {
                 "cancel_site_manager_id"
             } else if self.pending.as_ref().is_some_and(PendingHarvest::rooms) {
                 "cancel_room_build_id"
+            } else if self
+                .pending
+                .as_ref()
+                .is_some_and(PendingHarvest::granted_fence)
+            {
+                "cancel_granted_fence_id"
             } else {
                 "cancel_dwelling_plan_id"
             };
@@ -1949,6 +1993,15 @@ impl Session {
                 (pending.player == 0).then_some(ConstructionOffer::CattlePurchase { cost, options })
             } else if let PendingKind::SiteManagerPurchase { options } = &pending.kind {
                 (pending.player == 0).then(|| ConstructionOffer::SiteManager(options.clone()))
+            } else if let PendingKind::GrantedFence {
+                source_card,
+                pricing,
+            } = &pending.kind
+            {
+                (pending.player == 0).then(|| ConstructionOffer::GrantedFence {
+                    source_card: source_card.clone(),
+                    pricing: *pricing,
+                })
             } else if let Some(options) =
                 crate::on_play_real_actions::hollow_warden_work_options(&projection, 0)
             {
@@ -2497,6 +2550,7 @@ impl Session {
                     "sites",
                     "wood_sites",
                     "improvement_id",
+                    "plan",
                 ]
                 .iter()
                 .any(|key| input.get(*key).is_some())

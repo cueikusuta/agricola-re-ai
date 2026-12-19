@@ -101,6 +101,233 @@ impl OnPlayRenovationGrant {
     }
 }
 
+/// One source of a worker-free fencing choice, after an actual card play.
+pub(crate) fn granted_fence_after_play(
+    player: usize,
+    source_card: &str,
+    pricing: crate::engine::GrantedFencePricing,
+    position: crate::pending::ChainPosition,
+) -> crate::pending::PendingDecision {
+    crate::pending::PendingDecision::new(
+        0,
+        player,
+        PendingKind::GrantedFence {
+            source_card: source_card.to_owned(),
+            pricing,
+        },
+        String::new(),
+        serde_json::json!({
+            "phase": "After",
+            "card_index": position.card_index,
+            "effect_index": position.effect_index,
+        }),
+    )
+}
+
+/// Confirm that an answer belongs to the specific new card and effect that
+/// created the offer before mutating its owner's farm.
+pub(crate) fn settle_granted_fence_after_play(
+    game: &mut Game,
+    pending: &crate::pending::PendingDecision,
+    source_card: &str,
+    pricing: crate::engine::GrantedFencePricing,
+    plan: Option<&crate::engine::GrantedFencePlan>,
+) -> Result<(), String> {
+    let Continuation::PostWork {
+        player,
+        resume,
+        completion,
+    } = &pending.continuation
+    else {
+        return Err("fencing requires the real card-play continuation".into());
+    };
+    if *player != pending.player
+        || game.public.active_player != pending.player
+        || resume.step != ChainStep::AfterCardPlay
+        || resume.phase != crate::card_events::TriggerPhase::After
+        || completion
+            .previous_player
+            .played_cards
+            .iter()
+            .any(|id| id == source_card)
+    {
+        return Err("fencing requires the new card played by the active owner".into());
+    }
+    let owner = game
+        .public
+        .players
+        .get_mut(*player)
+        .ok_or("invalid fence owner")?;
+    if owner
+        .played_cards
+        .get(resume.after.card_index)
+        .map(String::as_str)
+        != Some(source_card)
+        || !matches!(
+            game.card_set.definition(source_card)
+                .and_then(|card| card.effects.get(resume.after.effect_index)),
+            Some(CardEffect::OnPlayOptionalFence { pricing: expected }) if *expected == pricing
+        )
+    {
+        return Err("fencing no longer matches the offered card effect".into());
+    }
+    pricing.settle(owner, plan).map(|_| ())
+}
+
+/// An improvement bought as the answer to A095 is played in AfterWorker,
+/// after the outer action finished its ordinary AfterCardPlay scan. Preserve
+/// that outer continuation while an immediate effect of the bought card runs.
+fn angler_work_cursor(game: &Game, pending: &crate::pending::PendingDecision) -> Option<usize> {
+    let Continuation::PostWork {
+        player,
+        resume,
+        completion,
+    } = &pending.continuation
+    else {
+        return None;
+    };
+    if *player != pending.player
+        || game.public.active_player != *player
+        || resume.step != ChainStep::AfterWorker
+        || completion.action.space != crate::model::Space::Fishing
+    {
+        return None;
+    }
+    let before = &completion.previous_player;
+    let source = before.played_cards.get(resume.after.card_index)?;
+    let effect = game
+        .card_set
+        .definition(source)?
+        .effects
+        .get(resume.after.effect_index)?;
+    (source == "A095"
+        && matches!(
+            effect,
+            CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction { .. }
+        ))
+    .then_some(*player)
+}
+
+pub(crate) fn next_nested_fence(
+    game: &Game,
+    answered: &crate::pending::PendingDecision,
+    resolution: &PendingResolution,
+    before: &Game,
+) -> Result<Option<crate::pending::PendingDecision>, String> {
+    let Some(player) = angler_work_cursor(game, answered) else {
+        return Ok(None);
+    };
+    let played = &game.public.players[player].played_cards;
+    let (id, card_index, start) = match (&answered.kind, resolution) {
+        (
+            PendingKind::MajorOrMinorImprovementAction {
+                source_card,
+                options,
+                ..
+            },
+            PendingResolution::MajorOrMinorImprovementAction {
+                option: Some(option),
+            },
+        ) if source_card == "A095" => {
+            let Some(crate::pending::MajorOrMinorOption::Minor { card_id, .. }) =
+                options.get(*option)
+            else {
+                return Ok(None);
+            };
+            let previous = &before.public.players[player].played_cards;
+            if previous.iter().any(|id| id == card_id) || !played.starts_with(previous) {
+                return Ok(None);
+            }
+            let Some(offset) = played[previous.len()..].iter().position(|id| id == card_id) else {
+                return Ok(None);
+            };
+            (card_id, previous.len() + offset, 0)
+        }
+        (
+            PendingKind::NestedGrantedFence {
+                source_card,
+                position,
+                ..
+            },
+            PendingResolution::GrantedFence { .. },
+        ) => (
+            source_card,
+            position.card_index,
+            position
+                .effect_index
+                .checked_add(1)
+                .ok_or("fence effect index overflow")?,
+        ),
+        _ => return Ok(None),
+    };
+    let Some(card) = game.card_set.definition(id) else {
+        return Ok(None);
+    };
+    let Some((effect_index, pricing)) =
+        card.effects
+            .iter()
+            .enumerate()
+            .skip(start)
+            .find_map(|(index, effect)| match effect {
+                CardEffect::OnPlayOptionalFence { pricing } => Some((index, *pricing)),
+                _ => None,
+            })
+    else {
+        return Ok(None);
+    };
+    let mut child = crate::pending::PendingDecision::new(
+        0,
+        player,
+        PendingKind::NestedGrantedFence {
+            source_card: id.clone(),
+            pricing,
+            position: crate::pending::ChainPosition {
+                card_index,
+                effect_index,
+            },
+        },
+        String::new(),
+        // Carry just the already-chosen effect suffix. A child must finish
+        // before those effects resume; other parent's input is not reused.
+        answered.context.get("ordered_effects").map_or_else(
+            || serde_json::json!({}),
+            |tail| serde_json::json!({"ordered_effects":tail}),
+        ),
+    );
+    child.continuation = answered.continuation.clone();
+    Ok(Some(child))
+}
+
+pub(crate) fn settle_nested_fence(
+    game: &mut Game,
+    pending: &crate::pending::PendingDecision,
+    source_card: &str,
+    pricing: crate::engine::GrantedFencePricing,
+    position: crate::pending::ChainPosition,
+    plan: Option<&crate::engine::GrantedFencePlan>,
+) -> Result<(), String> {
+    let player = angler_work_cursor(game, pending).ok_or("invalid outer improvement action")?;
+    let Continuation::PostWork { completion, .. } = &pending.continuation else {
+        return Err("missing nested fence continuation".into());
+    };
+    let owner = &mut game.public.players[player];
+    if position.card_index < completion.previous_player.played_cards.len()
+        || owner
+            .played_cards
+            .get(position.card_index)
+            .map(String::as_str)
+            != Some(source_card)
+        || !matches!(
+            game.card_set.definition(source_card)
+                .and_then(|card| card.effects.get(position.effect_index)),
+            Some(CardEffect::OnPlayOptionalFence { pricing: expected }) if *expected == pricing
+        )
+    {
+        return Err("fencing does not match the newly purchased card".into());
+    }
+    pricing.settle(owner, plan).map(|_| ())
+}
+
 /// This is the pass-left variant of the existing optional renovation effect.
 pub(crate) fn is_dwelling_plan(card: &CardDefinition) -> bool {
     card.id == "D002"

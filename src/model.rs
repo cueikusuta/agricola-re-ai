@@ -4248,6 +4248,24 @@ impl Game {
             .and_then(|()| {
                 let room_event =
                     self.settle_a149_room_event(&state_snapshot, &pending, room_source)?;
+                if let Some(mut child) = crate::on_play_real_actions::next_nested_fence(
+                    self,
+                    &pending,
+                    &resolution,
+                    &state_snapshot,
+                )? {
+                    if self.pending.is_some() {
+                        return Err(
+                            "cannot present a nested fence over a different card decision".into(),
+                        );
+                    }
+                    child.id = self.next_decision_id;
+                    self.next_decision_id =
+                        child.id.checked_add(1).ok_or("decision ID overflow")?;
+                    child.state_hash_before = self.state_hash();
+                    self.pending = Some(child);
+                    return Ok(room_event);
+                }
                 // Finish the saved suffix in the same rollback boundary as the
                 // child's answer, before advancing the original work chain.
                 if let Some(tail) = pending.context.get("ordered_effects") {
@@ -4359,13 +4377,13 @@ impl Game {
                 // resolution event is appended here; it spans the whole resume.
                 // A second pause during the resume returns Ok(Transition::Paused)
                 // (commit_second_pause), which must propagate unchanged.
-                if let Some(child) = self
-                    .pending
-                    .as_ref()
-                    .filter(|decision| decision.context.get("ordered_effects").is_some())
-                {
-                    // Only a decision from this chosen group suspends the
-                    // original work step. Record that resolution below.
+                if let Some(child) = self.pending.as_ref().filter(|decision| {
+                    matches!(decision.kind, PendingKind::NestedGrantedFence { .. })
+                        || decision.context.get("ordered_effects").is_some()
+                }) {
+                    // A nested card decision or a decision from the chosen
+                    // group suspends the original work cursor. Log this
+                    // answer against the newly paused state below.
                     Transition::Paused(Box::new(child.clone()))
                 } else {
                     let mut completion = *completion;
@@ -4656,6 +4674,34 @@ impl Game {
                                         next.pending = Some(dec.clone());
                                         *self = next;
                                         return Ok(Transition::Paused(Box::new(dec)));
+                                    }
+                                }
+                                if let crate::cards::CardEffect::OnPlayOptionalFence { pricing } =
+                                    effect
+                                {
+                                    if card_index >= prev_len {
+                                        let mut dec =
+                                            crate::on_play_real_actions::granted_fence_after_play(
+                                                player, card_id, *pricing, pos,
+                                            );
+                                        dec.id = next.next_decision_id;
+                                        next.next_decision_id =
+                                            dec.id.checked_add(1).ok_or("decision ID overflow")?;
+                                        next.cards = cards;
+                                        next.public.players = players;
+                                        next.public.improvement_market = improvement_market;
+                                        next.delayed_well = delayed_well;
+                                        next.public.well_food_schedule = well_food_schedule;
+                                        next.event_budget = event_budget;
+                                        next.public.card_uses = card_uses;
+                                        next.public.card_uses_game = card_uses_game;
+                                        return self.commit_second_pause(
+                                            next,
+                                            &dec,
+                                            player,
+                                            step,
+                                            &completion,
+                                        );
                                     }
                                 }
                                 if let crate::cards::CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost {
@@ -6775,6 +6821,34 @@ impl Game {
                 )
                 .map_err(|e| format!("card renovation failed: {e}"))
             }
+            (
+                PendingKind::GrantedFence {
+                    source_card,
+                    pricing,
+                },
+                PendingResolution::GrantedFence { plan },
+            ) => crate::on_play_real_actions::settle_granted_fence_after_play(
+                self,
+                pending,
+                source_card,
+                *pricing,
+                plan.as_ref(),
+            ),
+            (
+                PendingKind::NestedGrantedFence {
+                    source_card,
+                    pricing,
+                    position,
+                },
+                PendingResolution::GrantedFence { plan },
+            ) => crate::on_play_real_actions::settle_nested_fence(
+                self,
+                pending,
+                source_card,
+                *pricing,
+                *position,
+                plan.as_ref(),
+            ),
             (PendingKind::FurrowsSow { .. }, PendingResolution::FurrowsSow { planting }) => {
                 if !crate::on_play_real_actions::is_furrows_pending(self, pending, pending.player) {
                     return Err("Furrows requires a normal play by the active player".into());

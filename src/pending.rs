@@ -465,6 +465,18 @@ pub enum PendingKind {
         options: Vec<crate::cards::ResolvedSpendOption>,
         optional: bool,
     },
+    /// Optional worker-free fencing offered by a card.
+    GrantedFence {
+        source_card: String,
+        pricing: crate::engine::GrantedFencePricing,
+    },
+    /// Fencing on a card purchased by another pending action. The nested
+    /// position identifies the purchased card, not the outer work cursor.
+    NestedGrantedFence {
+        source_card: String,
+        pricing: crate::engine::GrantedFencePricing,
+        position: ChainPosition,
+    },
 }
 
 /// A single gain option.
@@ -676,6 +688,10 @@ pub enum PendingResolution {
     /// `options[i]`; `None` declines when `optional == true`.
     SpendResource {
         option_index: Option<usize>,
+    },
+    /// A typed ordinary fencing plan, or None to decline.
+    GrantedFence {
+        plan: Option<crate::engine::GrantedFencePlan>,
     },
 }
 
@@ -998,6 +1014,9 @@ impl PendingKind {
             }),
             // No player input: decline rather than choose a crop or field.
             Self::FurrowsSow { .. } => Some(PendingResolution::FurrowsSow { planting: None }),
+            Self::GrantedFence { .. } | Self::NestedGrantedFence { .. } => {
+                Some(PendingResolution::GrantedFence { plan: None })
+            }
             Self::FinalHarvestBonus { .. } => {
                 Some(PendingResolution::FinalHarvestBonus { count: 0 })
             }
@@ -1255,6 +1274,10 @@ impl PendingDecision {
             | (
                 PendingKind::RenovationPayment { ordinary: true, .. },
                 PendingResolution::Renovate { confirmed: true },
+            ) => Ok(()),
+            (
+                PendingKind::GrantedFence { .. } | PendingKind::NestedGrantedFence { .. },
+                PendingResolution::GrantedFence { .. },
             ) => Ok(()),
             (PendingKind::FurrowsSow { options }, PendingResolution::FurrowsSow { planting }) => {
                 if planting

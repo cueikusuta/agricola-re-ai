@@ -2622,6 +2622,10 @@ pub enum CardEffect {
     /// no-op — the play itself never fails. Appended at the enum tail so
     /// existing serde variants and saved-game bytes stay unchanged.
     OnPlayBuildFences,
+    /// Choice of a real, immediate fencing action after a played card.
+    OnPlayOptionalFence {
+        pricing: crate::engine::GrantedFencePricing,
+    },
 }
 
 fn is_zero_i32(v: &i32) -> bool {
@@ -4467,6 +4471,7 @@ impl CardSet {
                         CardEffect::OnPlayBuildFireplace
                         | CardEffect::OnPlaySiteManagerPurchase
                         | CardEffect::OnPlayFurrows
+                        | CardEffect::OnPlayOptionalFence { .. }
                         | CardEffect::OnPlayCarriageTrip
                         | CardEffect::OnPlayRenovate { .. } => 1,
                         // A027: the fixed substitute-cost bundle bounds the

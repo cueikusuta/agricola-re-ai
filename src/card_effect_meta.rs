@@ -739,6 +739,9 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "on_play_first_occupation_improvement_bonus",
         ),
         CardEffect::OnPlayFurrows => EffectMeta::new(TriggerPhase::After, "on_play_furrows"),
+        CardEffect::OnPlayOptionalFence { .. } => {
+            EffectMeta::new(TriggerPhase::After, "on_play_optional_fence")
+        }
         CardEffect::OnPlayGain { .. } => EffectMeta::new(TriggerPhase::Before, "on_play_gain"),
         CardEffect::OnPlayGainAmountEqualRound { .. } => {
             EffectMeta::new(TriggerPhase::Before, "on_play_gain_amount_equal_round")

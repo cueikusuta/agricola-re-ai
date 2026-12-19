@@ -234,6 +234,7 @@ pub(super) fn resolve_effect(
         CardEffect::OnPlayBuildFireplace
         | CardEffect::OnPlaySiteManagerPurchase
         | CardEffect::OnPlayFurrows
+        | CardEffect::OnPlayOptionalFence { .. }
         | CardEffect::OnPlayCarriageTrip => EffectResult::Resolved,
         CardEffect::OnPlayRenovate {
             cost,
