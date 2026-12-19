@@ -1310,8 +1310,8 @@ fn dispatch_e094_for_test(goods: &[(Good, u32)], rooms: usize) -> Vec<Player> {
     };
     let mut players = vec![Player::new(0, 0)];
     // 預言者's prerequisite 「木の家」: the default house is Wood.
-    for cell in 2..rooms {
-        players[0].farm[cell].tile = Tile::Room;
+    for slot in players[0].farm.iter_mut().take(rooms).skip(2) {
+        slot.tile = Tile::Room;
     }
     for &(good, amount) in goods {
         players[0].supply.gain(good, amount);
