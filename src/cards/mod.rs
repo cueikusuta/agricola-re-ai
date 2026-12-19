@@ -2791,6 +2791,15 @@ pub enum AllPlayerScoreBonusRule {
     /// bonus points (E136 = 2). An all-zero tie awards `points` to all
     /// players, matching the sibling E135/D135/D136 "most" rules.
     MostPastures(i32),
+    /// D135 園芸事務長 (Gardening Head Official): each player tied for the
+    /// most vegetables standing on fields (planted vegetable tokens on farm
+    /// field tiles and card-held fields; vegetables in supply never count)
+    /// gets `points` bonus points (D135 = 2). Ties award every tied player
+    /// and an all-zero tie awards `points` to all players, the same policy
+    /// as the sibling E136 `MostPastures` rule (docs/rule-decisions.md,
+    /// Official Rules p.11, BGA #111957). Appended at the enum tail so
+    /// existing serde variants stay unchanged.
+    MostFieldVegetables(i32),
 }
 
 /// The action spaces that both accumulate a building resource and hand out
@@ -7589,6 +7598,7 @@ pub fn end_game_bonus(set: &CardSet, player: &Player) -> i32 {
 fn all_player_end_game_bonus_points(rule: AllPlayerScoreBonusRule) -> i32 {
     match rule {
         AllPlayerScoreBonusRule::MostPastures(points) => points,
+        AllPlayerScoreBonusRule::MostFieldVegetables(points) => points,
     }
 }
 
@@ -7649,6 +7659,17 @@ pub fn all_player_end_game_bonuses_for_definitions(
                 let delta: Vec<i32> = match *rule {
                     AllPlayerScoreBonusRule::MostPastures(points) => {
                         award_most_metric(players, points, false, |p| p.pastures.len() as u32)
+                    }
+                    // D135 園芸事務長: vegetables standing on fields only.
+                    // `total_crop` sums supply + farm-field tokens + card-held
+                    // field tokens, so subtracting the supply leaves exactly
+                    // the planted vegetables ("野菜が畑の上にある" in the
+                    // printed body; supply vegetables never count).
+                    AllPlayerScoreBonusRule::MostFieldVegetables(points) => {
+                        award_most_metric(players, points, false, |p| {
+                            p.total_crop(Crop::Vegetable)
+                                .saturating_sub(p.supply.vegetable)
+                        })
                     }
                 };
                 for (slot, add) in totals.iter_mut().zip(delta) {
