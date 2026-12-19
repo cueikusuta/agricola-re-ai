@@ -1,7 +1,8 @@
 //! E-deck band card definitions.
 use super::{
-    AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
-    CardRequirement, FeedingExchangeOption, HarvestFieldRule, PassiveRule, ScoreBonusRule,
+    AccumulationCountMode, AccumulationMatcher, AllPlayerScoreBonusRule, CardDefinition,
+    CardEffect, CardKind, CardRequirement, FeedingExchangeOption, HarvestFieldRule, PassiveRule,
+    ScoreBonusRule,
 };
 use crate::model::{Animal, Crop, Good, House, Space};
 
@@ -1385,6 +1386,31 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E136 畜産労働者 (Animal Husbandry Worker): occupation, no cost,
+        // 0 points. On play, only the highest eligible unstarted-round tier
+        // (3/6/9) grants wood 2/3/4 and one no-wood single-cell pasture;
+        // lower tiers do not stack and no tier means no grant. At end scoring,
+        // every player tied for the most pastures gets 2 bonus points.
+        // Interpretation and BGA wiki cross-check are inherited from PR #901
+        // (agricola.cloudfree.jp ?p=2617). Out of the A/B two-player preset.
+        CardDefinition {
+            use_limit: None,
+            id: "E136".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayUnstartedRoundsWoodAndFence {
+                    good: Good::Wood,
+                    thresholds: vec![(3, 2), (6, 3), (9, 4)],
+                    fence_spaces: 1,
+                },
+                CardEffect::AllPlayerEndGameBonus {
+                    rule: AllPlayerScoreBonusRule::MostPastures(2),
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
@@ -1442,6 +1468,198 @@ mod verified_band_e_tests {
                 "{id} must stay out of the A/B two-player preset"
             );
         }
+    }
+
+    #[test]
+    fn e136_cost_points_and_mechanism_integration() {
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let card = set.definition("E136").unwrap();
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        // On-play effect: highest unstarted-rounds tier (3/6/9) grants wood
+        // 2/3/4 and one free fence build (non-cumulative).
+        let effect = card
+            .effects
+            .iter()
+            .find(|effect| matches!(effect, CardEffect::OnPlayUnstartedRoundsWoodAndFence { .. }))
+            .expect("E136 carries the unstarted-rounds wood+fence effect");
+        let CardEffect::OnPlayUnstartedRoundsWoodAndFence {
+            good,
+            thresholds,
+            fence_spaces,
+        } = effect
+        else {
+            unreachable!("matched above");
+        };
+        assert_eq!(*good, Good::Wood);
+        assert_eq!(*thresholds, vec![(3, 2), (6, 3), (9, 4)]);
+        assert_eq!(*fence_spaces, 1);
+        // End-game effect: all players tied for the most pastures get 2 points.
+        assert!(card.effects.iter().any(|effect| matches!(
+            effect,
+            CardEffect::AllPlayerEndGameBonus {
+                rule: AllPlayerScoreBonusRule::MostPastures(2)
+            }
+        )));
+        // Absent from the two-player preset (E-deck cards beyond the base A/B pool).
+        let preset = verified_basic_card_set(2).unwrap();
+        assert!(preset.definition("E136").is_none());
+    }
+
+    fn dispatch_e136_play(set: &CardSet, player: &mut Player, round: u8) {
+        let mut cards = CardState {
+            hands: vec![vec!["E136".to_owned()], vec![]],
+            ..Default::default()
+        };
+        let mut players = vec![player.clone(), Player::new(1, 0)];
+        // dispatch_play runs after the card enters the played area.
+        players[0].played_cards.push("E136".to_owned());
+        let mut market = vec![];
+        let mut well = std::collections::BTreeMap::new();
+        let mut budget = 64u32;
+        let mut uses = std::collections::BTreeMap::new();
+        let limits = std::collections::BTreeMap::new();
+        let mut pending = None;
+        crate::card_events::dispatch_play(
+            set,
+            0,
+            "E136",
+            0,
+            &mut cards,
+            &mut players,
+            &mut market,
+            &mut well,
+            round,
+            &std::collections::BTreeSet::new(),
+            &mut budget,
+            &mut uses,
+            &limits,
+            &mut pending,
+            true,
+        )
+        .expect("dispatch_play E136");
+        assert!(pending.is_none(), "E136 must not create a pending decision");
+        *player = players[0].clone();
+    }
+
+    #[test]
+    fn e136_unstarted_rounds_grant_highest_wood_tier_and_one_free_pasture() {
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        // Round 1 also proves non-cumulative behavior: 13 unstarted rounds
+        // grant only the 9+ tier (4 wood), not 2+3+4 wood and three pastures.
+        for (round, expected_wood, expected_pastures) in [
+            (1, 4, 1),
+            (5, 4, 1),
+            (8, 3, 1),
+            (11, 2, 1),
+            (12, 0, 0),
+            (14, 0, 0),
+        ] {
+            let mut player = Player::new(0, 0);
+            dispatch_e136_play(&set, &mut player, round);
+            assert_eq!(player.supply.wood, expected_wood, "round {round}");
+            assert_eq!(
+                player.pastures.len(),
+                expected_pastures,
+                "round {round} pasture count"
+            );
+            for good in [
+                Good::Clay,
+                Good::Reed,
+                Good::Stone,
+                Good::Food,
+                Good::Grain,
+                Good::Vegetable,
+            ] {
+                assert_eq!(player.supply.get(good), 0, "round {round} good {good:?}");
+            }
+        }
+    }
+
+    fn e136_player_with_pastures(id: usize, count: usize) -> Player {
+        let mut player = Player::new(id, 0);
+        for pasture_id in 0..count {
+            let cells = vec![2 * pasture_id, 2 * pasture_id + 1];
+            for &cell in &cells {
+                player.farm[cell].tile = Tile::Pasture {
+                    id: pasture_id as u8,
+                };
+            }
+            player.pastures.push(crate::model::Pasture {
+                id: pasture_id as u8,
+                cells,
+                animal: None,
+                quantity: 0,
+            });
+        }
+        player
+    }
+
+    #[test]
+    fn e136_most_pastures_tie_scores_every_leader_in_standings() {
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let mut owner = e136_player_with_pastures(0, 2);
+        owner.played_cards.push("E136".to_owned());
+        let tied_non_owner = e136_player_with_pastures(1, 2);
+        let lower = e136_player_with_pastures(2, 1);
+        let players = vec![owner, tied_non_owner, lower];
+
+        assert_eq!(
+            all_player_end_game_bonuses(&set, &players),
+            vec![2, 2, 0],
+            "both leaders score even when one does not own E136"
+        );
+        let standings = crate::score::standings_with_cards(&players, &set);
+        for score in &standings.scores[..2] {
+            assert_eq!(score.categories.get("card_bonus"), Some(&2));
+        }
+        assert_eq!(standings.scores[2].categories.get("card_bonus"), Some(&0));
+    }
+
+    #[test]
+    fn e136_most_pastures_single_non_owner_leader_and_all_zero_tie() {
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let mut owner = e136_player_with_pastures(0, 1);
+        owner.played_cards.push("E136".to_owned());
+        let leader = e136_player_with_pastures(1, 3);
+        assert_eq!(
+            all_player_end_game_bonuses(&set, &[owner, leader]),
+            vec![0, 2]
+        );
+
+        let mut owner = Player::new(0, 0);
+        owner.played_cards.push("E136".to_owned());
+        let other = Player::new(1, 0);
+        assert_eq!(
+            all_player_end_game_bonuses(&set, &[owner, other]),
+            vec![2, 2],
+            "the shared zero policy allows an all-zero tie"
+        );
+    }
+
+    #[test]
+    fn e136_reachable_via_default_registry() {
+        let registry = crate::registry::build_default_registry().expect("default registry builds");
+        let card_id = registry.card_id("E136").expect("E136 has a CardId");
+        let card = registry.get(card_id).expect("E136 is retrievable");
+        assert_eq!(card.external_id, "E136");
+        assert!(card
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, CardEffect::OnPlayUnstartedRoundsWoodAndFence { .. })));
+        assert!(card
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, CardEffect::AllPlayerEndGameBonus { .. })));
     }
 
     #[test]

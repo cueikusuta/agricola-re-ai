@@ -2548,6 +2548,29 @@ pub enum CardEffect {
         clay_amount: u32,
         stone_amount: u32,
     },
+    /// E136 畜産労働者 (Animal Husbandry Worker): on play, the unstarted-rounds
+    /// table grants wood AND free "Build Fences" actions. `unstarted_rounds =
+    /// 14 - current_round`; the highest tier whose `min_unstarted_rounds` is
+    /// at or below it fires (non-cumulative, same table shape as the sibling
+    /// A135/E135 cards; below all thresholds nothing is granted). The
+    /// triggered tier grants `amount` of `good` and `fence_spaces` free
+    /// pasture fences using the B002 小牧場 mechanism (empty farmyard cells
+    /// become pastures at no wood cost; cell choice is deterministic).
+    /// Appended at the enum tail so existing serde variants and saved-game
+    /// bytes stay unchanged.
+    OnPlayUnstartedRoundsWoodAndFence {
+        good: Good,
+        thresholds: Vec<(u8, u32)>,
+        fence_spaces: u8,
+    },
+    /// All-player end-game bonus: when ANY player has this card in play, the
+    /// comparative rule is evaluated for every player and each player's
+    /// bonus is added to `card_bonus` in `standings_with_cards` (owner and
+    /// opponents alike; each in-play card awards independently).
+    /// Appended at the enum tail so existing serde variants stay unchanged.
+    AllPlayerEndGameBonus {
+        rule: AllPlayerScoreBonusRule,
+    },
 }
 /// Atomic play-cost item in [`PlayCostExpr`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -2582,6 +2605,19 @@ pub struct ResolvedPlayCostOption {
     pub goods: std::collections::BTreeMap<Good, u32>,
     pub animals: std::collections::BTreeMap<Animal, u32>,
     pub return_stables: u32,
+}
+
+/// End-game scoring rules evaluated for ALL players (owner and opponents)
+/// whenever any player has a card carrying
+/// `CardEffect::AllPlayerEndGameBonus { rule }`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AllPlayerScoreBonusRule {
+    /// E136 畜産労働者 (Animal Husbandry Worker): each player tied for the
+    /// most pastures (pasture count, not capacity or area) gets `points`
+    /// bonus points (E136 = 2). An all-zero tie awards `points` to all
+    /// players, matching the sibling E135/D135/D136 "most" rules.
+    MostPastures(i32),
 }
 
 /// The action spaces that both accumulate a building resource and hand out
@@ -3610,6 +3646,10 @@ impl CardEffect {
             CardEffect::OnPlayPlaceFoodOnChosenFutureRound => {
                 "on_play_place_food_on_chosen_future_round"
             }
+            CardEffect::OnPlayUnstartedRoundsWoodAndFence { .. } => {
+                "on_play_unstarted_rounds_wood_and_fence"
+            }
+            CardEffect::AllPlayerEndGameBonus { .. } => "all_player_end_game_bonus",
         }
     }
 }
@@ -4920,6 +4960,15 @@ impl CardSet {
                         // the gain amount to validate.
                         CardEffect::AfterWorkerOptionalBundleGain { owner_goods, .. } => {
                             owner_goods.iter().map(|(_, amount)| *amount).sum::<u32>()
+                        }
+                        // E136 reports its highest wood tier (the fence half
+                        // reports the neutral unit like other non-resource
+                        // effects).
+                        CardEffect::OnPlayUnstartedRoundsWoodAndFence { thresholds, .. } => {
+                            thresholds.iter().map(|(_, amt)| *amt).max().unwrap_or(0)
+                        }
+                        CardEffect::AllPlayerEndGameBonus { rule } => {
+                            all_player_end_game_bonus_points(*rule).max(0) as u32
                         }
                         CardEffect::OnPlayBuildPasture { .. } => 1,
                         CardEffect::OnPlayDrawPlayOrPassOccupation { food_cost } => *food_cost,
@@ -7294,6 +7343,7 @@ pub(crate) fn apply_on_play_effects_at_round(
                     crate::engine::build_free_single_cell_pasture(player, cell)?;
                 }
             }
+            // E136 畜産労働者 and the AllPlayerEndGameBonus scoring rules are
             // C143 石買い付け人 (Stone Buyer): conditional exchange — no
             // payment resource, no exchange (and never a play failure).
             CardEffect::OnPlayExchangeGain {
@@ -7833,6 +7883,82 @@ pub fn farmyard_all_used(player: &Player) -> bool {
 /// immutable printed-points counter and therefore cannot be counted twice.
 pub fn end_game_bonus(set: &CardSet, player: &Player) -> i32 {
     end_game_bonus_for_definitions(&set.definitions, player)
+}
+
+/// Points carried by an all-player end-game rule (used by the effect
+/// resource-amount sanity check).
+fn all_player_end_game_bonus_points(rule: AllPlayerScoreBonusRule) -> i32 {
+    match rule {
+        AllPlayerScoreBonusRule::MostPastures(points) => points,
+    }
+}
+
+/// Shared helper for comparative "each player with the most X gets `points`"
+/// all-player end-game bonuses. When `require_positive` is `true`, a maximum of
+/// 0 awards nothing; when `false`, all players tied at 0 receive `points`.
+fn award_most_metric<F>(
+    players: &[Player],
+    points: i32,
+    require_positive: bool,
+    metric: F,
+) -> Vec<i32>
+where
+    F: Fn(&Player) -> u32,
+{
+    let metrics: Vec<u32> = players.iter().map(metric).collect();
+    let zero_policy = if require_positive {
+        crate::bureaucrat_scoring_ops::ZeroPolicy::RequirePositive
+    } else {
+        crate::bureaucrat_scoring_ops::ZeroPolicy::AllowZero
+    };
+    crate::bureaucrat_scoring_ops::evaluate_all_player_bonus(
+        crate::bureaucrat_scoring_ops::AllPlayerBonusRule::MostComparison {
+            bonus_vp: points,
+            tie_policy: crate::bureaucrat_scoring_ops::TiePolicy::AllTiedWinners,
+            zero_policy,
+        },
+        &metrics,
+    )
+}
+
+/// Compute per-player end-game bonuses from all `CardEffect::AllPlayerEndGameBonus`
+/// cards played by ANY player in `players` (owner and opponents alike). Each
+/// in-play card's rule is evaluated independently and summed.
+pub fn all_player_end_game_bonuses(set: &CardSet, players: &[Player]) -> Vec<i32> {
+    all_player_end_game_bonuses_for_definitions(&set.definitions, players)
+}
+
+/// Same computation as [`all_player_end_game_bonuses`] over a borrowed
+/// definition slice.
+pub fn all_player_end_game_bonuses_for_definitions(
+    definitions: &[CardDefinition],
+    players: &[Player],
+) -> Vec<i32> {
+    let mut totals = vec![0i32; players.len()];
+    if players.is_empty() {
+        return totals;
+    }
+    for owner in players {
+        for card_id in &owner.played_cards {
+            let Some(card) = definitions.iter().find(|c| c.id == *card_id) else {
+                continue;
+            };
+            for effect in &card.effects {
+                let CardEffect::AllPlayerEndGameBonus { rule } = effect else {
+                    continue;
+                };
+                let delta: Vec<i32> = match *rule {
+                    AllPlayerScoreBonusRule::MostPastures(points) => {
+                        award_most_metric(players, points, false, |p| p.pastures.len() as u32)
+                    }
+                };
+                for (slot, add) in totals.iter_mut().zip(delta) {
+                    *slot += add;
+                }
+            }
+        }
+    }
+    totals
 }
 
 /// Same computation as [`end_game_bonus`] over a borrowed definition slice.

@@ -396,6 +396,8 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterOccupationGainPerFoodCost { .. } => false,
         // EndGameBonus is scored at game end only; never triggers during the game.
         CardEffect::EndGameBonus { .. } => false,
+        // E136 all-player bonus is scoring-only (standings_with_cards).
+        CardEffect::AllPlayerEndGameBonus { .. } => false,
         // A109 小商人 fires only from dispatch_play's dedicated after-play scan
         // for improvements.
         CardEffect::AfterImprovementPlayedGain { .. } => false,
@@ -674,6 +676,10 @@ pub(super) fn effect_condition_holds(
         // and resource conditions are checked inside the handlers so the scan
         // always reports them triggerable.
         CardEffect::OnPlayBuildPasture { .. } => true,
+        // E136 畜産労働者: on CardPlayed; the tier check (unstarted rounds vs
+        // thresholds) happens in the handler, so the scan always reports the
+        // effect triggerable.
+        CardEffect::OnPlayUnstartedRoundsWoodAndFence { .. } => true,
         CardEffect::OnPlayDrawPlayOrPassOccupation { .. } => true,
         CardEffect::OnPlayGainByHandOccupationCount { .. } => true,
         CardEffect::OnPlayExchangeGain { .. } => true,
