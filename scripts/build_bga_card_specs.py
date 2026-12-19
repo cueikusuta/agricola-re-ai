@@ -3045,6 +3045,7 @@ CARDS = {
     },
     "E037": {
         "post": "played_area",
+        "implementation_status": "tested",
         "status": "bga_checked",
         "unresolved": [],
         "extra_references": [

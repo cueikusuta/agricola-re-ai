@@ -4147,6 +4147,10 @@ pub enum ScoreBonusRule {
     /// own sheep (`sheep / 3`, truncated). Appended at the enum tail so
     /// existing serde variants and saved-game bytes are unchanged.
     SheepPerThree,
+    /// E037 牛の頭骨 (Ox Skull): at end-game scoring, 3 bonus points if the
+    /// owner has no cattle. Appended at the enum tail so existing serde
+    /// variants and saved-game bytes are unchanged.
+    NoCattle,
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;
@@ -7988,6 +7992,11 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                 }
                 ScoreBonusRule::CattlePerTwo => (player.animal_count(Animal::Cattle) / 2) as i32,
                 ScoreBonusRule::SheepPerThree => (player.animal_count(Animal::Sheep) / 3) as i32,
+                ScoreBonusRule::NoCattle => {
+                    crate::d_harvest_and_fence_ops::cattle_skull_bonus_points(
+                        player.animal_count(Animal::Cattle),
+                    ) as i32
+                }
                 ScoreBonusRule::OffsetNegativePoints => {
                     let printed_points = player
                         .played_cards
