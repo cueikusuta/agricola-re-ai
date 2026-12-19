@@ -60,6 +60,14 @@ impl SpaceOccupancyLedger {
         }
     }
 
+    pub fn is_empty(&self) -> bool {
+        self.occupants.is_empty()
+    }
+
+    pub fn clear(&mut self) {
+        self.occupants.clear();
+    }
+
     pub fn occupants_of(&self, space: Space) -> &[PlacedWorkerToken] {
         self.occupants.get(&space).map(Vec::as_slice).unwrap_or(&[])
     }

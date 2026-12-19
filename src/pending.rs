@@ -180,6 +180,8 @@ pub enum Continuation {
         next_card_index: usize,
         completion: Box<WorkCompletion>,
     },
+    /// Resume a paused returning-home / round-end effect queue (Issues #633 & #685).
+    ReturningHome(Box<crate::returning_home::ReturningHomeContinuation>),
     /// Resume queued harvest-phase decision windows and finish the remaining
     /// harvest, round-end dispatch, and round transition (Issue #871).
     HarvestWindow(Box<crate::harvest_window_and_adjacency::HarvestWindowContinuation>),
@@ -442,6 +444,18 @@ pub enum PendingKind {
         /// The wood accumulation space that triggered the effect.
         trigger_space: crate::model::Space,
     },
+    /// Optional return of built farm stables back to supply (e.g., E076 Timber
+    /// Pile; `docs/vocab-design/fence-stable-livestock-six-cards.md` D-4 / §5.5).
+    /// `valid_sites` holds the farm cell indices carrying stables when the
+    /// decision was created; an empty resolution declines the effect.
+    /// Appended at the enum tail so pre-existing saves keep loading.
+    ReturnStables {
+        source_card: String,
+        valid_sites: Vec<usize>,
+        max: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        gain_per_stable: Option<(Good, u32)>,
+    },
 }
 
 /// A single gain option.
@@ -644,6 +658,10 @@ pub enum PendingResolution {
     },
     FinalHarvestBonus {
         count: u32,
+    },
+    /// Optional return of built farm stables back to supply (D-4 / §5.5).
+    ReturnStables {
+        site_indices: Vec<usize>,
     },
 }
 
@@ -893,7 +911,15 @@ impl PendingKind {
                     payload.get("type").and_then(serde_json::Value::as_str)
                 ),
                 (
-                    "B017" | "B060" | "B063" | "B147" | "A108" | "A056",
+                    "B017"
+                        | "B060"
+                        | "B063"
+                        | "B147"
+                        | "A108"
+                        | "A056"
+                        | "A034"
+                        | "C082"
+                        | "A138",
                     Some("after_worker_optional")
                 ) | ("D092", Some("optional_family_growth_penalty"))
                     | ("A093", Some("optional_family_growth_after_room"))
@@ -901,6 +927,8 @@ impl PendingKind {
                     // DECLINED on the one-shot headless path, matching the
                     // B017/B060 "may pay" family above.
                     | ("A164", Some("after_worker_optional_animal_exchange"))
+                    | ("D125", Some("buy_building_resource"))
+                    | ("A168" | "A147", Some("optional_buy_animal"))
             ) =>
             {
                 Some(PendingResolution::Custom {
@@ -921,6 +949,21 @@ impl PendingKind {
             {
                 Some(PendingResolution::Custom {
                     payload: serde_json::json!({ "confirmed": true }),
+                })
+            }
+            // D125 リソース購入 (optional building-resource buy): the printed
+            // 「may」 purchase spends food, so the one-shot headless path
+            // DECLINES it — the B017 "never spend without a decision"
+            // precedent. `good: "none"` is the resolution arm's explicit
+            // no-op (model.rs `buy_building_resource`). Without this default
+            // the m7 seeded benchmark aborts a ClayPit/Forest/Copse/Grove/
+            // Hollow work action with "action paused on a pending decision".
+            Self::Custom { payload, .. }
+                if payload.get("type").and_then(|v| v.as_str())
+                    == Some("buy_building_resource") =>
+            {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({ "good": "none" }),
                 })
             }
             // Optional bakery exchanges decline on the one-shot AI path.
@@ -944,6 +987,11 @@ impl PendingKind {
             Self::FinalHarvestBonus { .. } => {
                 Some(PendingResolution::FinalHarvestBonus { count: 0 })
             }
+            // Optional stable return (e.g., E076): decline on the one-shot
+            // headless path (matches B016's decline default per §5.5).
+            Self::ReturnStables { .. } => Some(PendingResolution::ReturnStables {
+                site_indices: Vec::new(),
+            }),
             Self::HarvestDecisionWindow(payload) if payload.offer.optional => {
                 Some(PendingResolution::HarvestDecisionWindow {
                     choice: crate::harvest_window_and_adjacency::HarvestDecisionChoice::Decline,
@@ -1187,6 +1235,30 @@ impl PendingDecision {
                 } else {
                     Err("planting was not offered by Furrows".into())
                 }
+            }
+            (
+                PendingKind::ReturnStables {
+                    valid_sites, max, ..
+                },
+                PendingResolution::ReturnStables { site_indices },
+            ) => {
+                if site_indices.is_empty() {
+                    return Ok(());
+                }
+                if site_indices.len() > *max as usize {
+                    return Err("cannot return more stables than the card limit".into());
+                }
+                let mut seen = vec![false; valid_sites.len()];
+                for &idx in site_indices {
+                    if idx >= valid_sites.len() {
+                        return Err("invalid site index for return stables".into());
+                    }
+                    if seen[idx] {
+                        return Err("duplicate site index for return stables".into());
+                    }
+                    seen[idx] = true;
+                }
+                Ok(())
             }
             (
                 PendingKind::AfterRenovationBuildStable { cells, .. },

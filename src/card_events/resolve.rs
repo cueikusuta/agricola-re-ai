@@ -49,13 +49,13 @@ pub(super) fn handle_bake_bread_optional_exchange(
         },
         _ => return Ok(EffectResult::Resolved),
     };
-    Ok(EffectResult::Pending(PendingDecision::new(
+    Ok(EffectResult::Pending(Box::new(PendingDecision::new(
         0,
         ctx.card_owner,
         kind,
         String::new(),
         context,
-    )))
+    ))))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -119,6 +119,7 @@ pub(super) fn resolve_effect(
         CardEffect::Prerequisite { rule } => {
             handle_prerequisite(ctx, player, card_id, rule, trigger_data)?
         }
+        CardEffect::PlayCost { .. } => EffectResult::Resolved,
         CardEffect::OnPlayGain { good, amount } => handle_on_play_gain(ctx, player, good, *amount)?,
         CardEffect::OnPlayGainChoice { options } => {
             if let Some((good, amount)) = options.first() {
@@ -183,6 +184,12 @@ pub(super) fn resolve_effect(
         }
         CardEffect::OnPlayUnstartedStageBonus => {
             crate::cards::award_unstarted_stage_bonus(ctx.player, round_now)?;
+            EffectResult::Resolved
+        }
+        CardEffect::OnPlayPayAnimal { animal, amount } => {
+            crate::field_sow_occ_ops::remove_animals_from_any_location(
+                ctx.player, *animal, *amount,
+            )?;
             EffectResult::Resolved
         }
         CardEffect::OnPlayGainPerImprovementPlayed { good, amount } => {
@@ -503,13 +510,13 @@ pub(super) fn resolve_effect(
                     source_card: card_id.to_owned(),
                     payload: payload.clone(),
                 };
-                EffectResult::Pending(PendingDecision::new(
+                EffectResult::Pending(Box::new(PendingDecision::new(
                     0,
                     ctx.card_owner,
                     kind,
                     String::new(),
                     payload,
-                ))
+                )))
             }
         }
         CardEffect::AfterWorkerOptionalBuyAnimalFromTable {
@@ -960,12 +967,6 @@ pub(super) fn resolve_effect(
             good,
             amount,
             rounds,
-        }
-        | CardEffect::AfterWorkerSpacePlaceOnRoundSpaces {
-            good,
-            amount,
-            rounds,
-            ..
         } => {
             let current = ctx.round;
             for offset in 1..=*rounds {
@@ -980,6 +981,18 @@ pub(super) fn resolve_effect(
             }
             EffectResult::Resolved
         }
+        CardEffect::AfterWorkerSpacePlaceOnRoundSpaces {
+            spaces,
+            targets,
+            payloads,
+        } => handle_after_worker_space_place_on_round_spaces(
+            ctx,
+            card_id,
+            spaces,
+            targets,
+            payloads,
+            trigger_data,
+        )?,
         CardEffect::AfterRenovationInRounds {
             rounds,
             house,
@@ -1304,6 +1317,7 @@ pub(super) fn resolve_effect(
         // Dormant: harvest-feeding effects are executed by the engine's
         // harvest step (harvest.rs), not via the phase scan.
         CardEffect::HarvestFeedingGain { .. }
+        | CardEffect::HarvestFeedingGainIfHouse { .. }
         | CardEffect::HarvestFeedingOptionalExchange { .. } => EffectResult::Resolved,
         // Dormant: E083 牧人の笛 is executed directly by the engine's
         // harvest step, not via the phase scan.
@@ -1839,7 +1853,7 @@ pub(super) fn resolve_effect(
                     String::new(),
                     serde_json::json!({ "card": card_id }),
                 );
-                EffectResult::Pending(decision)
+                EffectResult::Pending(Box::new(decision))
             } else {
                 EffectResult::Resolved
             }
@@ -1957,6 +1971,25 @@ pub(super) fn resolve_effect(
         CardEffect::OtherPlayerInterruptCard { .. } => EffectResult::Resolved,
         CardEffect::AfterOccupationPlayOrderReward { .. } => EffectResult::Resolved,
         CardEffect::Anytime(_) => EffectResult::Resolved,
+        CardEffect::OnPlayGainByMajorImprovementsThresholds { good, tiers } => {
+            let major_count = ctx.player.improvements.len() as u32;
+            let grant = tiers
+                .iter()
+                .filter(|(min_majors, _)| major_count >= *min_majors)
+                .map(|(_, amount)| *amount)
+                .max()
+                .unwrap_or(0);
+            if grant > 0 {
+                let next = ctx
+                    .player
+                    .supply
+                    .get(*good)
+                    .checked_add(grant)
+                    .ok_or("resource overflow")?;
+                ctx.player.supply.set(*good, next);
+            }
+            EffectResult::Resolved
+        }
         CardEffect::OnPlayGainBySpace {
             space,
             good,
@@ -1994,6 +2027,7 @@ pub(super) fn resolve_effect(
         }
         CardEffect::OnPlayGainIfOnlyOwnerWithRooms { .. } => EffectResult::Resolved,
         CardEffect::HarvestStartBuyAnimalPerPasture { .. } => EffectResult::Resolved,
+        CardEffect::HarvestStartBasketCarrierPurchase { .. } => EffectResult::Resolved,
         // E138: queued by the engine's post-work AfterCardPlay scan; the
         // generic resolve path must not queue a second decision.
         CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => EffectResult::Resolved,
@@ -2020,7 +2054,7 @@ pub(super) fn resolve_effect(
                 String::new(),
                 serde_json::json!({ "card": card_id, "auto_plan": plan }),
             );
-            return Ok(EffectResult::Pending(decision));
+            return Ok(EffectResult::Pending(Box::new(decision)));
         }
         // E140 荷馬車の運転手: food per building resource taken from a
         // building-resource accumulation space, one round only. Both the

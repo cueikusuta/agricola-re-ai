@@ -901,6 +901,8 @@ fn card_priority(
                                 | CardEffect::OnPlayGainPerMatchingImprovement { .. }
                                 | CardEffect::OnPlayScheduleNonWoodHouse { .. }
                                 | CardEffect::Prerequisite { .. }
+                                | CardEffect::PlayCost { .. }
+                                | CardEffect::AdditionalPlayCostInRounds { .. } | CardEffect::PlayCostPerFamilyMember { .. }
                                 | CardEffect::BeforeBakeBread { .. }
                                 | CardEffect::AdditionalPlayCostInRounds { .. }
                                 | CardEffect::PlayCostPerFamilyMember { .. }
@@ -1077,7 +1079,6 @@ fn card_priority(
                 | CardEffect::AfterRenovationPlaceOnRoundSpacesRepeating { good, amount, .. }
                 | CardEffect::AfterRoomBuildPlaceOnRoundSpaces { good, amount, .. }
                 | CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { good, amount, .. }
-                | CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { good, amount, .. }
                 // E111's halves fire only while the owner stays minor-free; the
                 // heuristic accepts the conditional gain optimistically.
                 | CardEffect::StartRoundGainIfNoMinorPlayed { good, amount, .. }
@@ -1160,6 +1161,7 @@ fn card_priority(
                 | CardEffect::OnPlayUnstartedStageBonus => {
                     (i64::from(after.bonus_points) - i64::from(player.bonus_points)) * 6
                 }
+                CardEffect::OnPlayPayAnimal { .. } => 0,
                 CardEffect::OnPlayGainPerCompletedRoundDiv { amount, .. } => {
                     i64::from(*amount) * 8
                 }
@@ -1345,6 +1347,14 @@ fn card_priority(
                                                                                                                                     let good_val = good.map(card_good_value).unwrap_or(0);
                                                                                                                                     good_val * i64::from(*amount) * horizon
                                                                                                                                 }
+        CardEffect::HarvestFeedingGainIfHouse { good, clay_amount, stone_amount } => {
+            let amount = match player.house {
+                House::Clay => *clay_amount,
+                House::Stone => *stone_amount,
+                House::Wood => 0,
+            };
+            card_good_value(*good) * i64::from(amount) * horizon
+        }
                                                                                                                                 // harvest_feeding optional exchanges (A062, C055, C059, C063, D062, D084): plan-driven, conditional
                                                                                                                                 CardEffect::HarvestFeedingOptionalExchange { options, .. } => {
                                                                                                                                     let max_food = options.iter().map(|o| o.receive_food).max().unwrap_or(0);
@@ -1726,7 +1736,10 @@ fn card_priority(
                                         * horizon
                                         / 4
                                 }
-                                CardEffect::OnPlayPlaceOnRoundSpaces { payloads, .. } => payloads
+                                CardEffect::OnPlayPlaceOnRoundSpaces { payloads, .. }
+                                | CardEffect::AfterWorkerSpacePlaceOnRoundSpaces {
+                                    payloads, ..
+                                } => payloads
                                     .iter()
                                     .map(|payload| match payload {
                                         crate::model::RoundSpacePayload::Good { good, amount } => {
@@ -1865,6 +1878,7 @@ fn card_priority(
                                         / tokens.len().max(1) as i64;
                                     per_good * horizon / 2
                                 }
+                                CardEffect::HarvestStartBasketCarrierPurchase { .. } => 0,
                                 CardEffect::AfterImprovementGain { good, amount, .. } => {
                                     card_good_value(*good) * i64::from(*amount) * horizon
                                 }
@@ -1913,6 +1927,14 @@ fn card_priority(
                                 CardEffect::AfterStableOrdinalGain { .. } => 6,
                                 CardEffect::OtherPlayerReactionCard { .. } => 10,
                                 CardEffect::OtherPlayerInterruptCard { .. } => 10,
+                                CardEffect::OnPlayGainByMajorImprovementsThresholds {
+                                    good,
+                                    tiers,
+                                } => {
+                                    let max_amt =
+                                        tiers.iter().map(|(_, a)| *a).max().unwrap_or(0);
+                                    card_good_value(*good) * i64::from(max_amt) / 2
+                                }
                                 CardEffect::OnPlayGainPerRemainingRound {
                                     good,
                                     amount,
