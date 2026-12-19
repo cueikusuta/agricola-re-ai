@@ -1297,6 +1297,10 @@ impl Session {
                         if let Some(quote) = quote {
                             value["payment"] = json!(quote);
                         }
+                        if matches!(space, Space::HouseRedevelopment | Space::FarmRedevelopment) {
+                            value["renovation_payments"] =
+                                json!(self.game.worker_renovation_quotes(space));
+                        }
                         if let Some(wood) = self.wood_expert_hints(space) {
                             value["wood_expert"] = wood;
                         }
