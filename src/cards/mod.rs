@@ -2530,7 +2530,15 @@ pub enum CardEffect {
         options: Vec<SpendResourceOption>,
         optional: bool,
     },
-}
+    /// E048 町役場 (Town Hall): during each harvest feeding phase, if the
+    /// owner lives in a clay house, gain `clay_amount` of `good`; if in a
+    /// stone house, gain `stone_amount` of `good`. Wood houses grant nothing
+    /// (implicit 0). Appended at the enum tail for serde compatibility.
+    HarvestFeedingGainIfHouse {
+        good: Good,
+        clay_amount: u32,
+        stone_amount: u32,
+    },
 
 fn is_zero_i32(v: &i32) -> bool {
     *v == 0
@@ -3196,6 +3204,7 @@ impl CardEffect {
             }
             CardEffect::HarvestFieldOptionalExchange { .. } => "harvest_field_optional_exchange",
             CardEffect::HarvestFeedingGain { .. } => "harvest_feeding_gain",
+            CardEffect::HarvestFeedingGainIfHouse { .. } => "harvest_feeding_gain_if_house",
             CardEffect::HarvestFeedingOptionalExchange { .. } => {
                 "harvest_feeding_optional_exchange"
             }
@@ -5061,6 +5070,7 @@ impl CardSet {
                         | CardEffect::AfterRoomBuildPlaceOnRoundSpaces { amount, .. }
                         | CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { amount, .. }
                         | CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { amount, .. } => *amount,
+                        CardEffect::HarvestFeedingGainIfHouse { clay_amount, stone_amount, .. } => (*clay_amount).max(*stone_amount),
                         CardEffect::HarvestFeedingOptionalExchange { options, .. } => options
                             .iter()
                             .map(|option| {

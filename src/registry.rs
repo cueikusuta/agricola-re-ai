@@ -826,7 +826,8 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::PlayCost { .. }
                 | crate::cards::CardEffect::AdditionalPlayCostInRounds { .. } | crate::cards::CardEffect::PlayCostPerFamilyMember { .. }
                 | crate::cards::CardEffect::EndGameBonus { .. }
-                | crate::cards::CardEffect::HarvestFeedingGain { .. }
+                |                crate::cards::CardEffect::HarvestFeedingGain { .. }
+                | crate::cards::CardEffect::HarvestFeedingGainIfHouse { .. }
                 | crate::cards::CardEffect::HarvestFeedingOptionalExchange { .. }
                 | crate::cards::CardEffect::BreedingPhaseStartGainAnimalIfUnfencedEmptyStable {
                     ..
@@ -863,7 +864,7 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::GrowFamilyNoRoom
                 | crate::cards::CardEffect::MoveAllCardCounterToSupply { .. }
                 | crate::cards::CardEffect::ExchangeCardCounterForBoarOnCard { .. }
-                | crate::cards::CardEffect::BeforeBakeBreadGainPerAccumulationWorker { .. }
+                |                crate::cards::CardEffect::BeforeBakeBreadGainPerAccumulationWorker { .. }
                 | crate::cards::CardEffect::Anytime(_) => continue,
                 crate::cards::CardEffect::SpendResource { trigger, .. } => match trigger {
                     crate::cards::SpendResourceTrigger::AfterWorkerSpaces { .. } => {
@@ -894,7 +895,7 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::AfterFenceNewPastureGain { .. }
                 | crate::cards::CardEffect::AfterStableBuiltGainFood { .. }
                 | crate::cards::CardEffect::AfterTurnMultipleStablesGainAnimal { .. }
-                | crate::cards::CardEffect::AfterStableOrdinalGain { .. } => {
+                |                crate::cards::CardEffect::AfterStableOrdinalGain { .. } => {
                     EventKind::WorkerPlaced
                 }
                 crate::cards::CardEffect::OnPlayGainByMajorImprovementsThresholds { .. } => {
@@ -1487,6 +1488,11 @@ impl CardRegistryBuilder {
                         // B132: no good-amount to validate (points only)
                         crate::cards::CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 1,
                         | crate::cards::CardEffect::HarvestFeedingGain { amount, .. } => *amount,
+                        crate::cards::CardEffect::HarvestFeedingGainIfHouse {
+                            clay_amount,
+                            stone_amount,
+                            ..
+                        } => (*clay_amount).max(*stone_amount),
                                                 | crate::cards::CardEffect::HarvestFeedingOptionalExchange { options, .. } => {
                                                     options
                                                         .iter()
@@ -1697,7 +1703,7 @@ impl CardRegistryBuilder {
                             })
                             .max()
                             .unwrap_or(1),
-                    };
+                        };
                     amount == 0 || amount > 30
                 })
                 || card.effects.iter().any(|effect| {
