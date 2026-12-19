@@ -25,7 +25,7 @@ fn every_supported_mode_passes_every_check() {
                 );
                 assert_eq!(report.rounds_completed, 14);
                 assert!(report.finished);
-                assert_eq!(report.checks.len(), 6);
+                assert_eq!(report.checks.len(), 7);
                 assert_eq!(report.scores.len(), players);
                 assert_eq!(report.ranks.len(), players);
                 assert!(report.state_hash.is_some());
