@@ -2552,6 +2552,12 @@ pub enum CardEffect {
     AllPlayerEndGameBonus {
         rule: AllPlayerScoreBonusRule,
     },
+    /// Priority 4 cluster 2 cards (A039/A100/B085/B093/B096/B119/E028/E090): explicitly
+    /// isolated in `cluster_two_cards()`; not in the default pool. Implementation
+    /// incomplete: some effects are no-op placeholders pending future wiring.
+    HardCluster2Card {
+        kind: crate::hard_cluster_2_ops::HardCluster2CardKind,
+    },
     /// C095 カゴ編み (Basket Weaver): on play, build one listed Major
     /// Improvement from the public market for the card-specified fixed cost.
     /// The market item and full cost are checked before any mutation; if the
@@ -4143,6 +4149,7 @@ impl CardSet {
                         | CardEffect::AfterWorkerBonusPoints { .. }
                         | CardEffect::OpenAirFarmer
                         | CardEffect::OnPlayGainByMajorImprovementsThresholds { .. }
+                        | CardEffect::HardCluster2Card { .. }
                         | CardEffect::AfterWorkerScheduleFood { .. }
                         | CardEffect::HarvestBreedingOptionalBuy { .. }
                         | CardEffect::AfterWorkerOptionalBuyBuildingResource { .. }

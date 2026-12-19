@@ -1943,6 +1943,7 @@ fn card_priority(
                                         tiers.iter().map(|(_, a)| *a).max().unwrap_or(0);
                                     card_good_value(*good) * i64::from(max_amt) / 2
                                 }
+                                CardEffect::HardCluster2Card { .. } => 12,
                                 CardEffect::OnPlayGainPerRemainingRound {
                                     good,
                                     amount,

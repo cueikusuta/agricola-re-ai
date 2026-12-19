@@ -897,6 +897,7 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::OnPlayGainByMajorImprovementsThresholds { .. } => {
                     EventKind::CardPlayed
                 }
+                crate::cards::CardEffect::HardCluster2Card { .. } => EventKind::CardPlayed,
                 crate::cards::CardEffect::OnPlayGainPerRemainingRound { .. } => {
                     EventKind::CardPlayed
                 }
@@ -1641,6 +1642,7 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::StableFertilizerExtraHarvest => 1,
                         crate::cards::CardEffect::SowYieldDelta { delta } => delta.unsigned_abs(),
                         crate::cards::CardEffect::OtherPlayerInterruptCard { .. } => 1,
+                        crate::cards::CardEffect::HardCluster2Card { .. } => 1,
                         crate::cards::CardEffect::OnPlayGainPerRemainingRound {
                             amount,
                             bonus_points,
