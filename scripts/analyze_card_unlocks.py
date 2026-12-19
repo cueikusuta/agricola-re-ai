@@ -145,6 +145,7 @@ SUPPORTED_OTHER_KINDS: frozenset[str] = frozenset(
         "fence_pasture",
         "add_good_to_empty_fields",
         "forbid_house_animals",
+        "place_on_round_spaces",
         "substitute_cost",
     }
 )
