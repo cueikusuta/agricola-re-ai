@@ -2987,7 +2987,11 @@ mod verified_band_b_tests {
                 remaining: 0,
             };
         }
-        assert_eq!(end_game_bonus(&set, &p), 0, "isolated unused spaces grant no bonus");
+        assert_eq!(
+            end_game_bonus(&set, &p),
+            0,
+            "isolated unused spaces grant no bonus"
+        );
     }
 
     #[test]
@@ -3009,7 +3013,11 @@ mod verified_band_b_tests {
         // A stable on one half of the pair makes that space used, so no two
         // unused spaces remain adjacent.
         p.farm[6].stable = true;
-        assert_eq!(end_game_bonus(&set, &p), 0, "a stable on the empty space breaks the pair");
+        assert_eq!(
+            end_game_bonus(&set, &p),
+            0,
+            "a stable on the empty space breaks the pair"
+        );
     }
 
     #[test]
