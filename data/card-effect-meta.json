@@ -332,6 +332,11 @@
       "tag": "after_sow_gain_with_round_alternative"
     },
     {
+      "variant": "AfterStableBuildPlaceFoodOnRoundSpaces",
+      "phase": "after",
+      "tag": "after_stable_build_place_food_on_round_spaces"
+    },
+    {
       "variant": "AfterStableBuiltGainFood",
       "phase": "after",
       "tag": "after_stable_built_gain_food"
@@ -1305,6 +1310,11 @@
       "variant": "ReplantLastCropAfterHarvest",
       "phase": "after",
       "tag": "replant_last_crop_after_harvest"
+    },
+    {
+      "variant": "ReturningHomeGainIf",
+      "phase": "after",
+      "tag": "returning_home_gain_if"
     },
     {
       "variant": "RoundEndGainIfBoardWoodEmpty",
