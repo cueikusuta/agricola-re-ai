@@ -2634,10 +2634,7 @@ mod verified_band_e_tests {
                 .get("cross_player_card_bonus"),
             Some(&3)
         );
-        assert_eq!(
-            standings.scores[1].categories.get("card_bonus"),
-            Some(&3)
-        );
+        assert_eq!(standings.scores[1].categories.get("card_bonus"), Some(&3));
         assert_eq!(
             standings.scores[2]
                 .categories
