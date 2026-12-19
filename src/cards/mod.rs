@@ -7797,6 +7797,13 @@ pub(crate) fn apply_on_play_effects_at_round(
             // played zone; the projection no-ops exactly like the other
             // game-state-dependent arms above.
             CardEffect::CardStackLoad { .. } => {}
+            // A027 窯置き場 (Oven Site): the granted oven build reads the
+            // improvement market, which this hand-less projection cannot
+            // reach (same family as the allowlisted OnPlayBuildFireplace /
+            // OnPlaySiteManagerPurchase arms). The dispatcher path
+            // (`card_events`) owns the purchase; the projection grants only
+            // the OnPlayGain wood above.
+            CardEffect::OnPlayBuildMajorImprovement { .. } => {}
             // E140 荷馬車の運転手 (Carter): no food moves at play time — the
             // window opens in the round AFTER the play and the food is paid by
             // the after-worker dispatcher
