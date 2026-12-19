@@ -2622,6 +2622,11 @@ pub enum CardEffect {
     /// no-op — the play itself never fails. Appended at the enum tail so
     /// existing serde variants and saved-game bytes stay unchanged.
     OnPlayBuildFences,
+    /// C119 熟練改築屋 (Skillful Renovator): after each renovation, gain the
+    /// specified good equal to this round's 1-indexed worker placement ordinal.
+    /// The after-worker dispatcher supplies the ordinal after the current
+    /// placement; missing ordinals fail closed.
+    AfterRenovationGainPerWorkerPlaced { good: Good },
 }
 
 fn is_zero_i32(v: &i32) -> bool {
@@ -4485,6 +4490,8 @@ impl CardSet {
                             amount, ..
                         } => *amount,
                         CardEffect::AfterRenovationGain { amount, .. } => *amount,
+                        // C119's dynamic value is capped by the five-person family limit.
+                        CardEffect::AfterRenovationGainPerWorkerPlaced { .. } => 5,
                         CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
                             food, ..
                         } => *food,

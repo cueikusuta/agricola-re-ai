@@ -740,6 +740,25 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 CardEffect::StartRoundCollectOwnRoundSpace,
             ],
         ),
+        // C119 熟練改築屋 (Skillful Renovator): no cost or prerequisite;
+        // gain 1 wood and 1 clay on play, then wood equal to the current
+        // round's worker placement ordinal after each renovation.
+        card(
+            "C119",
+            occupation,
+            vec![],
+            vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Wood,
+                    amount: 1,
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Clay,
+                    amount: 1,
+                },
+                CardEffect::AfterRenovationGainPerWorkerPlaced { good: Good::Wood },
+            ],
+        ),
         // C006 石取り作業 (Stone Clearing): cost food1, prerequisite 1 occupation
         // played; on play place 1 stone on each empty field, harvested at next
         // C001 オーバーホール (Overhaul): cost wood1, prereq 2 occupations;
@@ -3378,6 +3397,31 @@ mod verified_band_c_tests {
                 .collect::<Vec<_>>(),
             vec![13, 14]
         );
+    }
+
+    #[test]
+    fn c119_definition_and_on_play_gains_match_printed_text() {
+        let set = set();
+        let card = set.definition("C119").expect("C119 is registered");
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        assert!(card.effects.contains(&CardEffect::OnPlayGain {
+            good: Good::Wood,
+            amount: 1,
+        }));
+        assert!(card.effects.contains(&CardEffect::OnPlayGain {
+            good: Good::Clay,
+            amount: 1,
+        }));
+        assert!(card.effects.contains(&CardEffect::AfterRenovationGainPerWorkerPlaced {
+            good: Good::Wood,
+        }));
+
+        let mut player = Player::new(0, 0);
+        play_via_dispatch(&set, &mut player, "C119", CardKind::Occupation, 1);
+        assert_eq!(player.supply.wood, 1);
+        assert_eq!(player.supply.clay, 1);
     }
 
     #[test]

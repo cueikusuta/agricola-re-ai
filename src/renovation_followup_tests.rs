@@ -1,14 +1,16 @@
-// Renovation follow-up tests (D081 屋根梯子 / B016 解体ハンマー / A037 大枠のこぎり).
+// Renovation follow-up tests (D081 屋根梯子 / B016 解体ハンマー / A037 大枠のこぎり / C119 熟練改築屋).
 //
 // Included from `engine.rs` so the full-API pause/resume path
 // (`apply_with_plans` + `resolve_pending_and_resume`) and the private
-// renovation helpers are reachable. These 11 lib tests cover the dispatcher
+// renovation helpers are reachable. These 14 lib tests cover the dispatcher
 // and definition surface end-to-end (there is no separate `tests/renovation_followup.rs`).
 
-use crate::cards::{verified_band_a_cards, verified_basic_card_set, CardKind, CardSet};
+use crate::cards::{
+    verified_band_a_cards, verified_band_c_cards, verified_basic_card_set, CardKind, CardSet,
+};
 use crate::engine::{Action, Detail};
 use crate::harvest::SimpleHarvestDetails;
-use crate::model::{Config, Game, Good, House, Improvement, RoundCard, Space, Tile, Player};
+use crate::model::{Config, Game, Good, House, Improvement, Player, RoundCard, Space, Tile};
 use crate::pending::{PendingKind, PendingResolution, Transition};
 
 const SEED: u64 = 0x5EED_1234;
@@ -596,6 +598,57 @@ fn a041_not_triggered_on_plain_fireplace_purchase() {
     assert_eq!(
         p.supply.vegetable, 0,
         "no vegetable gain: buying a fireplace is not an upgrade"
+    );
+    game.validate().expect("state stays valid");
+}
+
+fn c119_card_set() -> CardSet {
+    let mut set = verified_basic_card_set(2).expect("verified 2-player set");
+    let card = verified_band_c_cards()
+        .into_iter()
+        .find(|card| card.id == "C119")
+        .expect("C119 definition");
+    set.definitions.push(card);
+    set
+}
+
+#[test]
+fn c119_after_renovation_gains_wood_per_worker_placed_this_round() {
+    let mut game = build_game(c119_card_set(), RoundCard::HouseRedevelopment, &[]);
+    play_card_by_zone_move(&mut game, "C119");
+    {
+        let player = &mut game.public.players[0];
+        player.supply.clay = 2;
+        player.supply.reed = 1;
+    }
+
+    // The first placement establishes this round's worker count. The following
+    // renovation action is the second placement and must pay out two wood.
+    game.apply(Action {
+        space: Space::Forest,
+        detail: Detail::None,
+    })
+    .expect("first worker placement");
+    assert_eq!(game.public.workers_placed[0], 1);
+    let wood_before_renovation = game.public.players[0].supply.wood;
+
+    game.public.active_player = 0;
+    game.apply(Action {
+        space: Space::HouseRedevelopment,
+        detail: Detail::Renovate {
+            bonus_improvement: None,
+            instant_bake: 0,
+            pastures: vec![],
+        },
+    })
+    .expect("second worker placement renovates");
+
+    let player = &game.public.players[0];
+    assert_eq!(player.house, House::Clay);
+    assert_eq!(
+        player.supply.wood,
+        wood_before_renovation + 2,
+        "C119 grants wood equal to the current placement ordinal"
     );
     game.validate().expect("state stays valid");
 }

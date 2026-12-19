@@ -583,6 +583,7 @@ impl CardRegistryBuilder {
                 // D081 / B016 renovation follow-ups fire from the same clay
                                 // construction dispatch as the legacy family.
                                 crate::cards::CardEffect::AfterRenovationGain { .. }
+                                | crate::cards::CardEffect::AfterRenovationGainPerWorkerPlaced { .. }
                                 | crate::cards::CardEffect::AfterRenovationBuildStable { .. }
                                 // A120 レンガ大工: the renovation half writes the round-space
                                 // schedule, so it is indexed under the same clay-construction
@@ -1260,6 +1261,8 @@ impl CardRegistryBuilder {
                         // resource-amount sanity check reports the neutral unit.
                         crate::cards::CardEffect::AfterRenovationBuildStable { .. }
                         | crate::cards::CardEffect::HarvestStartGainAnimalByFencedStables => 1,
+                        // C119's dynamic value is capped by the five-person family limit.
+                        crate::cards::CardEffect::AfterRenovationGainPerWorkerPlaced { .. } => 5,
                         crate::cards::CardEffect::BeforeBakeGainPerAccumulationWorker {
                             amount,
                             ..

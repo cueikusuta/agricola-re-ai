@@ -951,6 +951,12 @@ pub(super) fn resolve_effect(
         CardEffect::AfterRenovationGain { good, amount } => {
             handle_after_renovation_gain(ctx, good, *amount, trigger_data)?
         }
+        // C119 熟練改築屋: worker_ordinal is the number of this owner's
+        // placements already made this round, including the current action.
+        CardEffect::AfterRenovationGainPerWorkerPlaced { good } => {
+            let amount = u32::from(ctx.worker_ordinal);
+            handle_after_renovation_gain(ctx, good, amount, trigger_data)?
+        }
         CardEffect::AfterRenovationPlaceOnRoundSpaces {
             good,
             amount,
