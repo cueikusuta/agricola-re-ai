@@ -4,7 +4,7 @@ use super::{
     CardRequirement, CountKind, HarvestFieldRule, PostPlayDestination, RenovateCost,
     ScoreBonusRule,
 };
-use crate::model::{Animal, Good, House, Space};
+use crate::model::{Animal, Good, House, Improvement, Space};
 
 /// B-deck band cards with typed effects (BGA Agricola card wiki;
 /// B122 p=3135, B142 p=3207, B144 p=3113). Kept out of the A/B two-player
@@ -981,6 +981,33 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                     payloads: vec![crate::model::RoundSpacePayload::FieldTile],
                 },
                 CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B031 製陶所の敷地 (Pottery Yard): minor improvement, no cost, 1
+        // printed point. Prerequisite: 「製陶所(またはその改良進歩)」 — the
+        // major Pottery in front of the player. Its upgrade 大製陶所 (D060
+        // Large Pottery) has no `Improvement` value yet, so only Pottery can
+        // be required today; the OR branch is tracked in Issue #2435 and
+        // recorded in the spec's `review.unresolved_fields`. At scoring: +2
+        // points when at least two unused farmyard spaces are orthogonally
+        // adjacent (「隣接する未使用の農場スペースが2つ以上」); the ordinary
+        // unused-space penalty stays. Sources: printed card
+        // (agricola.cloudfree.jp ?p=3226) and data/bga-card-specs/B031.json,
+        // which agree. Ported from PR #754 (originally PR #506).
+        CardDefinition {
+            use_limit: None,
+            id: "B031".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::HasImprovement(Improvement::Pottery),
+                },
+                CardEffect::EndGameBonus {
+                    rule: ScoreBonusRule::UnusedFarmAdjacentPair,
+                },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
@@ -2869,6 +2896,134 @@ mod verified_band_b_tests {
                 "end-game bonus mismatch for {sheep} sheep"
             );
         }
+    }
+
+    #[test]
+    fn b031_definition_matches_the_printed_card() {
+        let set = CardSet {
+            definitions: verified_band_b_cards(),
+        };
+        let card = set.definition("B031").expect("B031 must be registered");
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert!(card.cost.is_empty(), "B031 is printed without a cost");
+        assert_eq!(card.points, 1, "B031 prints 1 victory point");
+        assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
+        assert!(
+            card.effects.iter().any(|e| matches!(
+                e,
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::HasImprovement(Improvement::Pottery)
+                }
+            )),
+            "the printed prerequisite 製陶所(またはその改良進歩) resolves to the major Pottery"
+        );
+        assert!(
+            card.effects.iter().any(|e| matches!(
+                e,
+                CardEffect::EndGameBonus {
+                    rule: ScoreBonusRule::UnusedFarmAdjacentPair
+                }
+            )),
+            "the printed scoring effect is the adjacent-unused-pair bonus"
+        );
+    }
+
+    #[test]
+    fn b031_prerequisite_requires_the_major_pottery() {
+        let set = CardSet {
+            definitions: verified_band_b_cards(),
+        };
+        let card = set.definition("B031").expect("B031 must be registered");
+        let mut p = Player::new(0, 0);
+        assert!(
+            !can_play(&set, card, &p, 1, 0),
+            "without any major improvement the prerequisite fails"
+        );
+        p.improvements.push(Improvement::Well);
+        assert!(
+            !can_play(&set, card, &p, 1, 0),
+            "a different major improvement does not satisfy 製陶所"
+        );
+        p.improvements.push(Improvement::Pottery);
+        assert!(
+            can_play(&set, card, &p, 1, 0),
+            "owning the Pottery satisfies the printed prerequisite"
+        );
+    }
+
+    #[test]
+    fn b031_scoring_two_when_two_unused_spaces_are_adjacent() {
+        let set = CardSet {
+            definitions: verified_band_b_cards(),
+        };
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("B031".into());
+        // Default farm: rooms at cells 0 and 5, the other 13 cells Empty
+        // without stables — cells 1 and 6 share an edge, so a pair exists.
+        assert_eq!(
+            end_game_bonus(&set, &p),
+            2,
+            "two adjacent unused farmyard spaces grant the printed +2"
+        );
+        // Without the card in play the bonus cannot fire.
+        let q = Player::new(0, 0);
+        assert_eq!(end_game_bonus(&set, &q), 0);
+    }
+
+    #[test]
+    fn b031_scoring_zero_when_no_two_unused_spaces_touch() {
+        let set = CardSet {
+            definitions: verified_band_b_cards(),
+        };
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("B031".into());
+        // Checkerboard: every even-index cell becomes a field. Orthogonal
+        // steps are ±1 and ±5 (both odd), so neighbours always differ in
+        // index parity — the remaining Empty cells (all odd indices) can
+        // never share an edge.
+        for cell in [2usize, 4, 6, 8, 10, 12, 14] {
+            p.farm[cell].tile = Tile::Field {
+                crop: None,
+                remaining: 0,
+            };
+        }
+        assert_eq!(end_game_bonus(&set, &p), 0, "isolated unused spaces grant no bonus");
+    }
+
+    #[test]
+    fn b031_scoring_a_stable_uses_the_empty_space() {
+        let set = CardSet {
+            definitions: verified_band_b_cards(),
+        };
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("B031".into());
+        // Only cells 1 and 6 stay Empty (they share an edge); every other
+        // non-room cell becomes a field, so that pair alone carries the +2.
+        for cell in [2usize, 3, 4, 7, 8, 9, 10, 11, 12, 13, 14] {
+            p.farm[cell].tile = Tile::Field {
+                crop: None,
+                remaining: 0,
+            };
+        }
+        assert_eq!(end_game_bonus(&set, &p), 2, "the adjacent pair scores");
+        // A stable on one half of the pair makes that space used, so no two
+        // unused spaces remain adjacent.
+        p.farm[6].stable = true;
+        assert_eq!(end_game_bonus(&set, &p), 0, "a stable on the empty space breaks the pair");
+    }
+
+    #[test]
+    fn b031_is_registered_and_stays_out_of_the_two_player_preset() {
+        let registry = build_default_registry().expect("default registry");
+        assert!(
+            registry.iter().any(|c| c.external_id == "B031"),
+            "B031 must be registered from verified_band_b_cards"
+        );
+        let preset = verified_basic_card_set(2).expect("two-player preset");
+        assert!(
+            preset.definition("B031").is_none(),
+            "the band pool stays out of the A/B two-player preset (experimental pool only)"
+        );
     }
 }
 
