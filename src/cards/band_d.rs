@@ -54,6 +54,27 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 rule: crate::bonus_scoring_ops::HarvestBonusExchangeRule::d099_earthenware_potter(),
             }],
         ),
+        // D052 Rolling Pin: the printed card requires 1 occupation and 1 wood.
+        // Its food is gained during returning home, before feeding.
+        card(
+            "D052",
+            CardKind::MinorImprovement,
+            vec![(Good::Wood, 1)],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(1),
+                },
+                CardEffect::ReturningHomeGainIf {
+                    condition:
+                        crate::returning_home::ReturningHomeGainCondition::OwnerSupplyExceeds {
+                            good: Good::Clay,
+                            than: Good::Wood,
+                        },
+                    good: Good::Food,
+                    amount: 1,
+                },
+            ],
+        ),
         // D057 卸売市場 (Wholesale Market): minor improvement, cost 1 wood + 2
         // vegetable, 3 pts, no prereq. Place 1 food on each remaining round
         // space; gain at those round starts. Source: agricola.cloudfree.jp ?p=2864.
