@@ -5152,8 +5152,17 @@ CARDS = {
     },
     "A141": {
         "post": "played_area",
+        "implementation_status": "tested",
+        "extra_references": [
+            {
+                "url": "https://agricola.cloudfree.jp/wp-content/uploads/A141.jpg",
+                "language": "ja",
+                "checked_on": "2026-12-19",
+                "note": "Printed eligibility and the start of returning home with both spaces occupied.",
+            },
+        ],
         "effects": [
-            effect("round_end", [gain("vegetable", 1)],
+            effect("returning_home_phase", [gain("vegetable", 1)],
                    cond=[cond("space_occupied", space="day_laborer"),
                          cond("space_occupied", space="grain_seeds")],
                    freq="every_round", dur="permanent"),
@@ -5164,6 +5173,11 @@ CARDS = {
                  {"run_round": True}, {"vegetable_delta": 1}),
             case("A141-not-triggered", {"day_laborer_occupied": True, "grain_seeds_occupied": False},
                  {"run_round": True}, {"vegetable_delta": 0}),
+            case("A141-neither-occupied", {"day_laborer_occupied": False, "grain_seeds_occupied": False},
+                 {"run_round": True}, {"vegetable_delta": 0}),
+            case("A141-feed", {"round": 4, "day_laborer_occupied": True, "grain_seeds_occupied": True},
+                 {"run_harvest": True, "feed_vegetables_first": True},
+                 {"preview_vegetables_delta": 1, "vegetable_used_to_feed": 1}),
         ],
     },
     "A144": {
