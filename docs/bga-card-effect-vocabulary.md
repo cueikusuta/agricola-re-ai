@@ -680,7 +680,7 @@
 
 | 語彙（種別） | 引数・意味 | 根拠カードと記述 |
 |---|---|---|
-| `card_as_field` (`operation: other`、`count_as_field` の上位互換) | `counts_as_fields`（得点・畑数カウント上の枚数、既定1）, `plants_as_fields`（播種時の畑数換算、既定1、石の庭は3）, `allowed_crops`（`["grain","vegetable"]` / `["vegetable"]` / `["wood"]` / `["stone"]`）, `sow_harvest_like`（`"grain"` / `"vegetable"`）, `is_farmyard_tile: false` | `C070` レタス畑（野菜専用）、`D025` 魔女の踊り場（畑＋職業＋無効果大進歩かまど）、`D075` 樹木畑（木を小麦同様に播種・畑2扱い）、`E068` サクランボ果樹園（木を小麦同様に播種）、`E069` スイカ畑（野菜専用）、`E070` 輪作畑（通常畑）、`E072` アーティチョーク畑（通常畑）、`E080` 石の庭（石を野菜同様に播種・畑1扱い/播種3扱い） |
+| `card_as_field` (`operation: other`、`count_as_field` の上位互換) | `counts_as_fields`（得点・畑数カウント上の枚数、既定1）, `plants_as_fields`（播種時の畑数換算、既定1、石の庭は3）, `allowed_crops`（`["grain","vegetable"]` / `["vegetable"]` / `["wood"]` / `["stone"]`）, `sow_harvest_like`（`"grain"` / `"vegetable"`）, `is_farmyard_tile: false` | `C070` レタス畑（野菜専用）、`D025` 魔女の踊り場（畑＋職業＋無効果大進歩かまど）、`D075` 樹木畑（木を小麦同様に播種・畑1扱い/播種2扱い）、`E068` サクランボ果樹園（木を小麦同様に播種）、`E069` スイカ畑（野菜専用）、`E070` 輪作畑（通常畑）、`E072` アーティチョーク畑（通常畑）、`E080` 石の庭（石を野菜同様に播種・畑1扱い/播種3扱い） |
 | `on_card_field_harvest` / `on_card_field_last_good_removed` (`trigger`) | 当該カード畑から品物を収穫したとき（`on_card_field_harvest`）、または収穫に限らず最後の品物を取り除いたとき（`on_card_field_last_good_removed`） | `C070` レタス畑（収穫野菜→4食料）、`E068` サクランボ果樹園（最後の木収穫→野菜1）、`E069` スイカ畑（最後の野菜収穫→畑1耕作）、`E070` 輪作畑（最後の小麦/野菜除去→自動再種まき）、`E072` アーティチョーク畑（1品以上収穫→食料1） |
 
 - **この語彙のみで確定可能になるカード（単独3件）**: `C070` レタス畑 / `D075` 樹木畑 / `E080` 石の庭。複合関与を含む全8件は [`docs/needs-resolution-vocabulary-gap-summary.md`](needs-resolution-vocabulary-gap-summary.md) を参照。
