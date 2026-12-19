@@ -2645,3 +2645,6 @@ mod a052_throwing_axe_tests;
 // ClayPit placement must pay exactly the accumulated clay and nothing more.
 #[cfg(test)]
 mod b062_b121_condition_boundary_tests;
+
+#[cfg(test)]
+mod b035_bonus_tests;
