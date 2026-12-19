@@ -7173,13 +7173,12 @@ pub(crate) fn apply_on_play_effects_at_round(
                     safe_gain(player, *gain_good, *gain_amount)?;
                 }
             }
-            // B003 (OnPlayDrawPlayOrPassOccupation) and B005
-            // (OnPlayGainByHandOccupationCount) read the owner's HAND, which
+            // B003 (OnPlayDrawPlayOrPassOccupation), B005
+            // (OnPlayGainByHandOccupationCount) and A003
+            // (OnPlayPickAndPlayOccupation) read the owner's HAND, which
             // this hand-less projection path cannot see. They are resolved by
             // the play dispatcher's handlers (card_events.rs) and intentionally
-            // fall through to the catch-all no-op below. (A003
-            // (OnPlayPickAndPlayOccupation) has an explicit no-op arm further
-            // down, next to the other arm-specific notes.)
+            // no-op here.
             CardEffect::AnimalHolding {
                 kind,
                 capacity,
@@ -7490,13 +7489,6 @@ pub(crate) fn apply_on_play_effects_at_round(
             // played zone; the projection no-ops exactly like the other
             // game-state-dependent arms above.
             CardEffect::CardStackLoad { .. } => {}
-            // A003 ペーパーナイフ (Paper Knife): sampling up to 3 occupations
-            // from the owner's hand and playing one free reads the HAND,
-            // which this hand-less projection cannot reach. The dispatcher
-            // handler (`handle_on_play_pick_and_play_occupation`) owns the
-            // play; the projection no-ops here (B003/B005 family, made
-            // explicit so the legacy-coverage guard sees the decision).
-            CardEffect::OnPlayPickAndPlayOccupation { .. } => {}
             // A027 窯置き場 (Oven Site): the granted oven build reads the
             // improvement market, which this hand-less projection cannot
             // reach (same family as the allowlisted OnPlayBuildFireplace /
