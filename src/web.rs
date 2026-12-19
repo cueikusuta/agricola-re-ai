@@ -1332,6 +1332,10 @@ impl Session {
                         if let Some(quote) = quote {
                             value["payment"] = json!(quote);
                         }
+                        if matches!(space, Space::HouseRedevelopment | Space::FarmRedevelopment) {
+                            value["renovation_payments"] =
+                                json!(self.game.worker_renovation_quotes(space));
+                        }
                         if let Some(wood) = self.wood_expert_hints(space) {
                             value["wood_expert"] = wood;
                         }
@@ -3692,6 +3696,21 @@ mod tests {
                     session.harvest(&json!({"breeding": choice})).unwrap();
                 }
             }
+        }
+        // Engine-level decision windows (PendingDecision) are surfaced to the
+        // real Web client as dialogs, but this headless fixture must resolve
+        // them itself. Use the engine's headless defaults — the same choices
+        // the AI and CLI paths take — so a card offer (e.g. B094's followup)
+        // never stalls the turn loop.
+        for _ in 0..32 {
+            let Some(pending) = session.game.pending() else {
+                break;
+            };
+            let default = pending
+                .headless_default_resolution()
+                .unwrap_or_else(|| panic!("no headless default for {:?}", pending.kind));
+            session.game.resolve_pending_and_resume(default).unwrap();
+            session.advance_cpu().unwrap();
         }
     }
 
