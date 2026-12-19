@@ -1164,9 +1164,10 @@ pub fn dispatch_play_with_accumulations_and_space(
     Ok(())
 }
 
-// Pay immediate Pig Market, woodland, and A142 Reed Bank rewards before the
-// actor can pause. The resume path only continues that actor's effects, not a
-// second seat scan. All other cross-seat effects keep their original timing.
+// Pay immediate Pig Market, woodland, A142 and the Forest/Grain Utilization
+// cross-seat rewards before the actor can pause. The resume path only
+// continues that actor's effects, not a second seat scan. Other cross-seat
+// effects keep their order.
 #[allow(clippy::too_many_arguments)]
 fn dispatch_after_worker_any_player(
     card_set: &CardSet,
@@ -1195,7 +1196,7 @@ fn dispatch_after_worker_any_player(
                     CardEffect::AfterAnyWorkerPigMarketGain { .. }
                         | CardEffect::AfterAnyWorkerWoodlandPairGain { .. }
                         | CardEffect::AfterOtherPlayerWorkerGain {
-                            space: Space::Forest,
+                            space: Space::Forest | Space::GrainUtilization,
                             ..
                         }
                         | CardEffect::OtherPlayerInterruptCard {
@@ -1661,7 +1662,7 @@ pub fn dispatch_after_worker_with_board_context_and_accumulations(
 
     if matches!(
         space,
-        Space::PigMarket | Space::Forest | Space::Grove | Space::ReedBank
+        Space::PigMarket | Space::Forest | Space::Grove | Space::ReedBank | Space::GrainUtilization
     ) {
         dispatch_after_worker_any_player(
             card_set,
