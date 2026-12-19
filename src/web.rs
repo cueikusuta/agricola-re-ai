@@ -3633,7 +3633,21 @@ mod tests {
             let space = if legal.contains(&Space::Lessons) {
                 Space::Lessons
             } else {
-                EvaluationPolicy.select(&obs, &legal, &mut rng).unwrap()
+                EvaluationPolicy.select(&obs, &legal, &mut rng).unwrap_or_else(|| {
+                    panic!(
+                        "select-none turn={turn} round={} finished={} has_pending={} legal={legal:?} played={:?}",
+                        session.game.public.round,
+                        session.game.public.finished,
+                        session.game.pending().is_some(),
+                        session
+                            .game
+                            .public
+                            .players
+                            .iter()
+                            .flat_map(|p| p.played_cards.iter().collect::<Vec<_>>())
+                            .collect::<Vec<_>>()
+                    )
+                })
             };
             play_simple(&mut session, space);
             session.game.validate().unwrap();
