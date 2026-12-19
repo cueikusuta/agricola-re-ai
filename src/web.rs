@@ -388,11 +388,13 @@ impl ConstructionOffer {
                         .iter()
                         .position(|option| option.improvement_id == candidate_id)
                         .ok_or("この大進歩は選べません。")?,
-                    "minor" => majors.len()
-                        + minors
-                            .iter()
-                            .position(|option| option.card_id == candidate_id)
-                            .ok_or("この小進歩は選べません。")?,
+                    "minor" => {
+                        majors.len()
+                            + minors
+                                .iter()
+                                .position(|option| option.card_id == candidate_id)
+                                .ok_or("この小進歩は選べません。")?
+                    },
                     _ => return Err("提示された進歩を選んでください。".into()),
                 };
                 Ok(PendingResolution::ImprovementAction { improvement_index })

@@ -2910,9 +2910,8 @@ mod tests {
             "TEST_UNAFFORDABLE_STONE_MINOR".to_owned(),
         ];
 
-        let options = super::payable_stone_company_minor_options(
-            &card_set, &hand, &player, 1, true,
-        );
+        let options =
+            super::payable_stone_company_minor_options(&card_set, &hand, &player, 1, true);
         assert_eq!(options.len(), 1);
         assert_eq!(options[0].card_id, "TEST_STONE_MINOR");
         assert_eq!(options[0].cost.get(&Good::Stone), Some(&1));

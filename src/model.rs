@@ -6480,8 +6480,7 @@ impl Game {
                     let option = available_minors
                         .get(minor_index)
                         .ok_or("invalid improvement index")?;
-                    if *must_spend_stone
-                        && option.cost.get(&Good::Stone).copied().unwrap_or(0) == 0
+                    if *must_spend_stone && option.cost.get(&Good::Stone).copied().unwrap_or(0) == 0
                     {
                         return Err("chosen improvement must cost at least 1 stone".into());
                     }
@@ -6500,9 +6499,7 @@ impl Game {
                         Some(self.public.round),
                     )
                     .ok_or("minor improvement cost overflow")?;
-                    if *must_spend_stone
-                        && live_cost.get(&Good::Stone).copied().unwrap_or(0) == 0
-                    {
+                    if *must_spend_stone && live_cost.get(&Good::Stone).copied().unwrap_or(0) == 0 {
                         return Err("chosen improvement must cost at least 1 stone".into());
                     }
                     if live_cost != option.cost {
@@ -6560,7 +6557,7 @@ impl Game {
                     )
                     .map_err(|e| e.to_string())
                 }
-            },
+            }
             (
                 PendingKind::MajorOrMinorImprovementAction { options, .. },
                 PendingResolution::MajorOrMinorImprovementAction { option },
