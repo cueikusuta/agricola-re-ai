@@ -1,0 +1,259 @@
+#!/usr/bin/env python3
+"""Classify every card id by how far it actually got (C4, Issue #2116).
+
+The existing gate (``scripts/check_bga_card_status_consistency.py``) counts any
+``"A123"`` literal in production Rust as “defined”, which is why it reports 537
+while the ledger records 292 implemented/tested cards and the source only holds
+360 ``CardDefinition`` literals.  This module answers a narrower question per
+card id:
+
+``defined``
+    an ``id:`` line exists in a file that defines a ``verified_*`` collector
+    called by ``build_default_registry()`` (the registry sources).
+``orphan_definition``
+    an ``id:`` line exists, but only outside the registry sources (for example
+    a test helper such as ``post_play_destination.rs``).
+``reference_only``
+    the id appears as a string but never as a ``CardDefinition``.
+
+``integration_tested`` is reported separately: at least one ``tests/`` file
+mentions the id *and* drives the production surface (``Game::apply``,
+``Game::start_round`` or ``Action``).  Unit tests that call ``dispatch_*``
+directly do not satisfy it, which is the A157 lesson.
+
+``conflicts`` lists ids with more than one definition location (or one file
+defining the same id twice).  ``--check`` fails on conflicts that are not in
+``data/card-reachability-known-conflicts.json`` so new duplication is stopped
+while the five known ones (#2111, B001) are cleaned up separately.
+
+The classification is static and deliberately conservative: helper constructors
+that take the id as an argument (``occupation("A001", ...)``) are counted as
+``reference_only`` unless the file is a registry source.  ``card_pool_report``
+gains a ``defined_card_ids`` field for the exact runtime list (same PR).
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from scripts.analyze_card_unlocks import strip_cfg_test_and_comments  # noqa: E402
+
+CARD_ID = re.compile(r'"([A-E]\d{3})"')
+DEFINITION = re.compile(r'(?:^\s+|\{\s*)id:\s*"([A-E]\d{3})"', re.M)
+FUNCTION = re.compile(r"\bfn (\w+)")
+COLLECTOR_CALL = re.compile(r"crate::cards::(verified_\w+)\s*\(")
+COLLECTOR_DEF = re.compile(r"\bfn (verified_\w+)\s*\(")
+
+KNOWN_CONFLICTS = ROOT / "data" / "card-reachability-known-conflicts.json"
+LEDGER = ROOT / "data" / "bga-card-base-ledger.csv"
+PRODUCTION_DRIVERS = ("Game::apply", "start_round", "Action {")
+
+
+def _production(files: dict[str, str]) -> dict[str, str]:
+    return {name: strip_cfg_test_and_comments(text) for name, text in files.items()}
+
+
+def registry_collectors(production: dict[str, str]) -> dict[str, str]:
+    """Map each collector called by the registry to the file that defines it."""
+    registry = production.get("src/registry.rs")
+    if registry is None:
+        raise ValueError("src/registry.rs not found")
+    called = sorted(set(COLLECTOR_CALL.findall(registry)))
+    if not called:
+        raise ValueError("build_default_registry calls no verified_* collector")
+    located: dict[str, str] = {}
+    for name in called:
+        for path, text in production.items():
+            if path.startswith("src/") and COLLECTOR_DEF.search(text):
+                if re.search(rf"\bfn {re.escape(name)}\s*\(", text):
+                    located[name] = path
+                    break
+    missing = [name for name in called if name not in located]
+    if missing:
+        raise ValueError(f"collector definitions not found: {missing}")
+    return located
+
+
+def scan(sources: dict[str, str], tests: dict[str, str], ledger: dict[str, str]) -> dict:
+    """Classify card ids. ``sources`` are already comment/test stripped."""
+    collectors = registry_collectors(sources)
+    registry_files = set(collectors.values())
+
+    definition_sites: dict[str, list[tuple[str, str]]] = {}
+    for path, text in sources.items():
+        functions = [(match.start(), match.group(1)) for match in FUNCTION.finditer(text)]
+        for match in DEFINITION.finditer(text):
+            owner = ""
+            for start, name in functions:
+                if start > match.start():
+                    break
+                owner = name
+            definition_sites.setdefault(match.group(1), []).append((path, owner))
+    definition_locations = {
+        cid: [path for path, _ in sites] for cid, sites in definition_sites.items()
+    }
+
+    defined = {cid for cid, where in definition_locations.items() if set(where) & registry_files}
+    orphan = {
+        cid
+        for cid, where in definition_locations.items()
+        if cid not in defined and any(p not in registry_files for p in where)
+    }
+    all_ids = set()
+    for text in sources.values():
+        all_ids.update(CARD_ID.findall(text))
+    all_ids.update(definition_locations)
+    all_ids.update(ledger)
+    reference_only = all_ids - defined - orphan
+
+    tested = {
+        cid
+        for cid in all_ids
+        if any(cid in text and any(driver in text for driver in PRODUCTION_DRIVERS) for text in tests.values())
+    }
+
+    conflicts = {}
+    for cid, sites in sorted(definition_sites.items()):
+        unique = sorted(set(sites))
+        if len(unique) > 1:
+            conflicts[cid] = {
+                "files": sorted({path for path, _ in unique}),
+                "sites": [f"{path}::{name}" for path, name in unique],
+                "definitions": len(sites),
+            }
+
+    ids = {}
+    for cid in sorted(all_ids):
+        state = "defined" if cid in defined else "orphan_definition" if cid in orphan else "reference_only"
+        ids[cid] = {
+            "state": state,
+            "integration_tested": cid in tested,
+            "defined_in": sorted({p for p in definition_locations.get(cid, []) if p in registry_files}),
+            "orphan_in": sorted({p for p in definition_locations.get(cid, []) if p not in registry_files}),
+        }
+
+    status_counts: dict[str, int] = {}
+    for cid in defined:
+        status = ledger.get(cid, "missing")
+        status_counts[status] = status_counts.get(status, 0) + 1
+
+    return {
+        "schema_version": 1,
+        "counts": {
+            "total_ids": len(ids),
+            "defined": len(defined),
+            "orphan_definition": len(orphan),
+            "reference_only": len(reference_only),
+            "integration_tested": len(tested),
+        },
+        "ledger_of_defined": dict(sorted(status_counts.items())),
+        "registry_collectors": collectors,
+        "conflicts": conflicts,
+        "ids": ids,
+    }
+
+
+def unknown_conflicts(report: dict, known: set[str]) -> dict:
+    return {cid: value for cid, value in report["conflicts"].items() if cid not in known}
+
+
+def load_known(path: Path = KNOWN_CONFLICTS) -> set[str]:
+    if not path.exists():
+        return set()
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return {entry["id"] for entry in data.get("known", [])}
+
+
+def load_ledger(path: Path = LEDGER) -> dict[str, str]:
+    with path.open(newline="", encoding="utf-8-sig") as handle:
+        return {row["card_id"].strip(): row["implementation_status"].strip() for row in csv.DictReader(handle)}
+
+
+def collect_tree(root: Path) -> tuple[dict[str, str], dict[str, str]]:
+    sources = {
+        path.relative_to(root).as_posix(): path.read_text(encoding="utf-8")
+        for path in (root / "src").rglob("*.rs")
+    }
+    tests_dir = root / "tests"
+    tests = {
+        path.relative_to(root).as_posix(): path.read_text(encoding="utf-8")
+        for path in tests_dir.rglob("*.rs")
+    } if tests_dir.is_dir() else {}
+    return sources, tests
+
+
+def render_markdown(report: dict) -> str:
+    counts = report["counts"]
+    lines = [
+        "# カード実装到達性レポート",
+        "",
+        "`scripts/audit_card_reachability.py` が生成。状態の定義はスクリプト冒頭を参照。",
+        "",
+        "| 状態 | 枚数 |",
+        "|---|---:|",
+        f"| `defined`（registry 由来の定義） | {counts['defined']} |",
+        f"| `orphan_definition`（registry 外の定義） | {counts['orphan_definition']} |",
+        f"| `reference_only`（参照のみ） | {counts['reference_only']} |",
+        f"| 合計 | {counts['total_ids']} |",
+        f"| うち `integration_tested` | {counts['integration_tested']} |",
+        "",
+        "## defined の台帳状態",
+        "",
+        "| implementation_status | 枚数 |",
+        "|---|---:|",
+    ]
+    for status, count in report["ledger_of_defined"].items():
+        lines.append(f"| `{status}` | {count} |")
+    lines += ["", "## 二重定義", "", "| ID | 定義箇所 | 定義数 |", "|---|---|---:|"]
+    for cid, value in report["conflicts"].items():
+        lines.append(f"| {cid} | {', '.join(value['files'])} | {value['definitions']} |")
+    lines.append("")
+    return "\n".join(lines)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path, default=ROOT)
+    parser.add_argument("--json", action="store_true", help="print the full report as JSON")
+    parser.add_argument("--markdown", type=Path, help="write the summary table here")
+    parser.add_argument("--write", type=Path, help="write the full JSON report here")
+    parser.add_argument("--check", action="store_true", help="fail on unknown duplicate definitions")
+    args = parser.parse_args(argv)
+
+    sources, tests = collect_tree(args.root)
+    report = scan(_production(sources), tests, load_ledger(args.root / "data" / "bga-card-base-ledger.csv"))
+
+    if args.write:
+        args.write.parent.mkdir(parents=True, exist_ok=True)
+        args.write.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    if args.markdown:
+        args.markdown.parent.mkdir(parents=True, exist_ok=True)
+        args.markdown.write_text(render_markdown(report), encoding="utf-8")
+    if args.json:
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+    else:
+        counts = report["counts"]
+        print(
+            "ids={total_ids} defined={defined} orphan={orphan_definition} "
+            "reference_only={reference_only} integration_tested={integration_tested} "
+            "conflicts={conflicts}".format(conflicts=len(report["conflicts"]), **counts)
+        )
+
+    if args.check:
+        known = load_known(args.root / "data" / "card-reachability-known-conflicts.json")
+        unexpected = unknown_conflicts(report, known)
+        if unexpected:
+            print("unexpected duplicate definitions:", ", ".join(sorted(unexpected)), file=sys.stderr)
+            return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

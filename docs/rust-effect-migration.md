@@ -75,3 +75,17 @@
 3. **IDが本番コードに現れるだけでは不十分。** 別カードの前提条件やプール一覧にID文字列があるだけでも `defined` と数える。`src/cards/mod.rs` の除外リストのように「実装していないIDを列挙する」用途があるため、この過大評価は残る。厳密な定義抽出は `docs/audit/deepai-test-audit-deck-a.md` 15項の課題として継続する。
 4. **公式照合とは独立。** 本移行はBGA向けWikiの二次情報に基づく台帳を対象にし、`docs/card-catalog-ae-audit.csv` の `review_status` は全840件 `unverified` のまま変更しない。4人プールの不足（`scripts/card_verification_blockers.py` の `four_player_pool_shortages`）も解消しない。
 5. **`scripts/collect_bga_card_data.py` の実装検出は未修正。** 同スクリプトはカードID文字列の出現で `implemented` / `not_started` の2値を作る古い経路で、ネットワーク取得を伴うため本PRでは変更しない。台帳を再生成するときは本ゲートを必ず後段で実行する。
+
+## 6. 到達性の第 2 軸（C4 / Issue #2116）
+
+§5.3 の「ID が本番コードに現れるだけでは不十分」に対する実装。`scripts/audit_card_reachability.py` が 840 ID を次の状態へ分類する。
+
+- `defined`: `build_default_registry()` が呼ぶ `verified_*` collector の定義ファイルに `id:` 行がある（現状 360 枚）
+- `orphan_definition`: registry から到達しないファイルにのみ定義がある（現状 1 枚 = B001 のテスト用ヘルパー）
+- `reference_only`: ID 文字列は出るが `CardDefinition` の定義がない（現状 479 枚）
+
+`integration_tested` は別軸で、`tests/` のうち ID を含み、かつ `Game::apply` / `Game::start_round` / `Action` を通すファイルがある場合だけ真になる（`dispatch_*` 直呼びのテストは該当しない）。
+
+`--check` は `data/card-reachability-known-conflicts.json` にない二重定義で失敗する。既知の 5 枚（B054/B117/B151/B160 = #2111、B001）は解消まで許可リストで保留する。`card_pool_report` は `defined_card_ids` を出力するので、静的分類と実行時の一覧を突合できる。
+
+運用: カード定義を追加したら `python3 scripts/audit_card_reachability.py` で `defined` が増えることを確認し、台帳の `implementation_status` と差があれば同じ PR で更新する。CI は `.github/workflows/card-audits.yml`（C3a の `Player` フィールド凍結と同じ workflow）で実行する。
