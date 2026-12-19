@@ -138,14 +138,7 @@ impl MushroomWork {
         ) {
             return Err("先にキノコ探しの選択を確定してください。".into());
         }
-        projected.dispatch_owner_work_phase_end()?;
-        if let Some(plans) = feeding {
-            projected.harvest_fields_with_plan(plans)?;
-            projected.feed_after_fields(plans)?;
-        } else {
-            projected.harvest_fields()?;
-        }
-        Ok(projected.public)
+        projected.project_harvest_after_final_work(feeding)
     }
 }
 
