@@ -744,7 +744,8 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::SpecialBreed { .. }
                 | crate::cards::CardEffect::NonHarvestRoundEndChooseExchange { .. }
                 | crate::cards::CardEffect::NonHarvestRoundEndBakeBread
-                | crate::cards::CardEffect::NonHarvestRoundEndFoodDebt => EventKind::RoundEnd,
+                | crate::cards::CardEffect::NonHarvestRoundEndFoodDebt
+                | crate::cards::CardEffect::RoundEndGainFromVegetables { .. } => EventKind::RoundEnd,
                 // B139 森林科学者: fires at the round-end dispatch in EVERY
                 // round (printed trigger: each round's Return Home phase,
                 // harvest rounds included).
@@ -1037,6 +1038,7 @@ impl CardRegistryBuilder {
                             ..
                         } => 1,
                         crate::cards::CardEffect::AfterWorkerOptionalBuySpecificAnimal { food_cost, .. } => *food_cost,
+                        crate::cards::CardEffect::RoundEndGainFromVegetables { .. } => 1,
                         // B139 森林科学者: the per-round gain is the larger of
                         // the two printed tiers (rounds 1-4 vs round 5+).
                         crate::cards::CardEffect::RoundEndGainIfBoardWoodEmpty {
