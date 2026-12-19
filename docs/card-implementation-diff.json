@@ -25990,7 +25990,6 @@
       "points_code": 0,
       "points_spec": 0,
       "hooks_code": [
-        "other",
         "passive",
         "prerequisite"
       ],
