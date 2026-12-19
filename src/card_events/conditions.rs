@@ -1062,6 +1062,9 @@ fn on_play_condition_holds(
         | CardEffect::OnPlayPlaceFoodOnChosenFutureRound => trigger.site == EventKind::CardPlayed,
         CardEffect::OnPlayBuildPasture { .. } => true,
         CardEffect::OnPlayBuildFences => true,
+        // C135/D135/D136/E136: on CardPlayed; the tier check (unstarted rounds vs
+        // thresholds) happens in the handler, so the scan always reports the
+        // effect triggerable.
         CardEffect::OnPlayUnstartedRoundsWoodAndFence { .. } => true,
         CardEffect::OnPlayDrawPlayOrPassOccupation { .. } => true,
         CardEffect::OnPlayGainByHandOccupationCount { .. } => true,

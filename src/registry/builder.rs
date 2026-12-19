@@ -1057,8 +1057,8 @@ impl CardRegistryBuilder {
                         }
                         crate::cards::CardEffect::OnPlayPlowField { fields, .. } => *fields,
                         crate::cards::CardEffect::OnPlayBuildPasture { .. } => 1,
-                        // C135/E136: highest resource-tier amount (the optional
-                        // fence half is non-resource metadata).
+                        // C135/D135/D136/E136: highest resource-tier amount;
+                        // the fence action is separate from this gain-amount bound.
                         crate::cards::CardEffect::OnPlayUnstartedRoundsWoodAndFence {
                             thresholds, ..
                         } => thresholds.iter().map(|(_, amt)| *amt).max().unwrap_or(0),

@@ -475,20 +475,28 @@ fn card_priority(
                                 // shared bonus can also go to opponents; scored like
                                 // the owner-only end-game bonuses.
                                 CardEffect::AllPlayerEndGameBonus { .. } => 12,
-                                // C135/E136: highest unstarted-rounds resource tier;
-                                // only positive `fence_spaces` add free-pasture value.
+                                // C135/D135/D136/E136: highest unstarted-rounds resource tier;
+                                // E136's Build Fences action is valued separately from
+                                // free pasture spaces and still pays normal material costs.
                                 CardEffect::OnPlayUnstartedRoundsWoodAndFence {
                                     good,
                                     thresholds,
                                     fence_spaces,
+                                    build_fences_action,
                                 } => {
                                     let top = thresholds
                                         .iter()
                                         .map(|(_, amount)| *amount)
                                         .max()
                                         .unwrap_or(0);
+                                    let action_value = if *build_fences_action {
+                                        horizon * 3
+                                    } else {
+                                        0
+                                    };
                                     card_good_value(*good) * i64::from(top)
                                         + horizon * 3 * i64::from(*fence_spaces)
+                                        + action_value
                                 }
                                 // A136 監督官: value the cumulative
                                 // unstarted-rounds tier from the shared

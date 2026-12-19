@@ -3636,6 +3636,7 @@ mod verified_band_d_tests {
                 good: Good::Wood,
                 thresholds: vec![(3, 2), (6, 3), (9, 4)],
                 fence_spaces: 0,
+                build_fences_action: false,
             }));
         assert!(card.effects.contains(&CardEffect::AllPlayerEndGameBonus {
             rule: crate::cards::AllPlayerScoreBonusRule::MostFieldVegetables(2),
@@ -4462,6 +4463,7 @@ mod verified_band_d_tests {
                 good: Good::Wood,
                 thresholds: vec![(3, 2), (6, 3), (9, 4)],
                 fence_spaces: 0,
+                build_fences_action: false,
             }));
         assert!(card.effects.contains(&CardEffect::AllPlayerEndGameBonus {
             rule: crate::cards::AllPlayerScoreBonusRule::MostFencedStables(2),
