@@ -294,7 +294,11 @@ fn choice_gain_value(
     player: &crate::model::Player,
     option: &crate::cards::ChoiceGainOption,
 ) -> i64 {
-    if option.cost.iter().any(|(good, amount)| player.supply.get(*good) < *amount) {
+    if option
+        .cost
+        .iter()
+        .any(|(good, amount)| player.supply.get(*good) < *amount)
+    {
         return i64::MIN;
     }
     let count = match option.per_animal {
@@ -311,9 +315,7 @@ fn choice_gain_value(
             crate::cards::CountKind::MajorImprovementsBottomRow => {
                 crate::cards::major_improvements_bottom_row(player) as u32
             }
-            crate::cards::CountKind::SownFields => {
-                crate::cards::sown_field_count(player) as u32
-            }
+            crate::cards::CountKind::SownFields => crate::cards::sown_field_count(player) as u32,
             crate::cards::CountKind::GrowingCropFields(crop) => {
                 crate::cards::growing_crop_field_count(player, crop)
             }
@@ -401,7 +403,9 @@ fn card_play_detail(
         projected.supply = supply.clone();
         for effect in &card.effects {
             let option = match effect {
-                CardEffect::OnPlayChoiceGain { options } => choice_index(&card_set, &projected, options),
+                CardEffect::OnPlayChoiceGain { options } => {
+                    choice_index(&card_set, &projected, options)
+                }
                 CardEffect::OnPlayReturnStablesForGood { max_stables, .. } => projected
                     .farm
                     .iter()

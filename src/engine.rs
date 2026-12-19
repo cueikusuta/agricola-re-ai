@@ -6322,17 +6322,15 @@ impl Game {
                                 &options,
                                 opt,
                             )?;
-                        } else if let Some((max_round, goods)) = card
-                            .effects
-                            .iter()
-                            .find_map(|e| match e {
+                        } else if let Some((max_round, goods)) = card.effects.iter().find_map(|e| {
+                            match e {
                                 crate::cards::CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost {
                                     max_round,
                                     goods,
                                 } => Some((*max_round, goods)),
                                 _ => None,
-                            })
-                        {
+                            }
+                        }) {
                             if self.public.round <= max_round {
                                 let good = goods[opt];
                                 let cur = self.public.players[id].supply.get(good);
