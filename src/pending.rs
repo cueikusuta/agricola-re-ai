@@ -927,11 +927,6 @@ impl PendingKind {
                     // DECLINED on the one-shot headless path, matching the
                     // B017/B060 "may pay" family above.
                     | ("A164", Some("after_worker_optional_animal_exchange"))
-                    // C082 道具交換 (Day Laborer exchange): the printed 「may」
-                    // pays 2 food for the four building resources, so the
-                    // one-shot headless path declines it with the same
-                    // `confirmed: false` contract as the B017 family.
-                    | ("C082", Some("after_worker_optional"))
                     | ("D125", Some("buy_building_resource"))
                     | ("A168" | "A147", Some("optional_buy_animal"))
             ) =>
