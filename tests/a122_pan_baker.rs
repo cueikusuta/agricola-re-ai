@@ -1,4 +1,4 @@
-use agricola_re_ai::cards::{card_set_for_game, CardKind};
+use agricola_re_ai::cards::{card_set_for_game, CardKind, CardSet};
 use agricola_re_ai::engine::{Action, BakeAllocation, Detail, Plant};
 use agricola_re_ai::model::{Config, Crop, Game, Improvement, RoundCard, Space, Tile};
 
@@ -52,6 +52,60 @@ fn materials(game: &Game, seat: usize) -> (u32, u32) {
     (s.clay, s.wood)
 }
 
+fn early_market_fixture(players: usize, deck: CardSet) -> Game {
+    // This regression exercises A122 after it has been dealt, not the RNG path
+    // that deals it. Keep the actual shared pool, but pin the relevant hand and
+    // starting seat so unrelated registration changes cannot remove the setup.
+    let mut hands = vec![Vec::new(); players];
+    hands[0].push(ID.to_owned());
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut filler = deck
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && card.id != ID);
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let count = if kind == CardKind::Occupation && seat == 0 {
+                6
+            } else {
+                7
+            };
+            for _ in 0..count {
+                hand.push(
+                    filler
+                        .next()
+                        .expect("enough cards in the standard pool")
+                        .id
+                        .clone(),
+                );
+            }
+        }
+    }
+
+    // The seed now selects only a naturally early round card, not a particular
+    // shuffle of the occupation deck as well.
+    (0..512)
+        .find_map(|seed| {
+            let game = Game::with_cards_and_hands_with_start_player(
+                Config {
+                    players,
+                    seed,
+                    additional_action_space_enabled: false,
+                },
+                deck.clone(),
+                hands.clone(),
+                0,
+            )
+            .unwrap();
+            game.public
+                .revealed
+                .iter()
+                .chain(game.hidden_round_deck.iter().rev().take(2))
+                .any(|&card| card == RoundCard::MajorImprovement)
+                .then_some(game)
+        })
+        .expect("a round deck with an early major-improvement market")
+}
+
 #[test]
 fn pan_baker_rewards_sowing_baking_or_both_once_on_its_printed_space() {
     for players in 2..=4 {
@@ -60,28 +114,7 @@ fn pan_baker_rewards_sowing_baking_or_both_once_on_its_printed_space() {
         assert_eq!(card.kind, CardKind::Occupation);
         assert!(card.cost.is_empty());
         assert_eq!(card.points, 0);
-        let start = (0..512)
-            .find_map(|seed| {
-                let game = Game::with_cards(
-                    Config {
-                        players,
-                        seed,
-                        additional_action_space_enabled: false,
-                    },
-                    deck.clone(),
-                )
-                .unwrap();
-                (game.public.active_player == 0
-                    && game.cards.hands[0].iter().any(|id| id == ID)
-                    && game
-                        .public
-                        .revealed
-                        .iter()
-                        .chain(game.hidden_round_deck.iter().rev().take(2))
-                        .any(|&card| card == RoundCard::MajorImprovement))
-                .then_some(game)
-            })
-            .expect("a normal deal for seat 0 with an early major-improvement market");
+        let start = early_market_fixture(players, deck);
 
         for (sow, bake) in [(true, false), (false, true), (true, true)] {
             let mut game = start.clone();
