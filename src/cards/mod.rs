@@ -6925,15 +6925,22 @@ pub(crate) fn apply_on_play_effects_at_round(
             }
             CardEffect::OnPlayRenovate {
                 cost,
-                optional: _,
+                optional,
                 target_house,
             } => {
-                // Optional and mandatory renovations alike degrade to a
-                // no-op when the payment cannot be made (the dispatcher's
-                // mandatory branch pre-checks the same way; E094's printed
-                // 「行う」 must not fail the play, PR #730 decision).
-                if crate::engine::can_renovate_with_cost(player, *cost, *target_house) {
-                    crate::engine::renovate_with_cost(player, *cost, *target_house)?;
+                if *optional {
+                    if crate::engine::can_renovate_with_cost(player, *cost, *target_house) {
+                        crate::engine::renovate_with_cost(player, *cost, *target_house)?;
+                    }
+                } else {
+                    // Mandatory: keep every engine error except an unpayable
+                    // normal-cost payment — E094's printed 「行う」 degrades
+                    // to a no-op then (PR #730 decision).
+                    match crate::engine::renovate_with_cost(player, *cost, *target_house) {
+                        Ok(()) => {}
+                        Err(err) if err == "not enough resources to renovate" => {}
+                        Err(err) => return Err(err),
+                    }
                 }
             }
             // E094 預言者 (Prophet): the granted normal-cost fence action —

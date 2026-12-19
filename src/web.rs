@@ -3477,10 +3477,7 @@ mod tests {
             let default = pending
                 .headless_default_resolution()
                 .unwrap_or_else(|| panic!("no headless default for {:?}", pending.kind));
-            session
-                .game
-                .resolve_pending_and_resume(default)
-                .unwrap();
+            session.game.resolve_pending_and_resume(default).unwrap();
             session.advance_cpu().unwrap();
         }
     }
