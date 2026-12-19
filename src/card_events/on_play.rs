@@ -541,6 +541,49 @@ pub(super) fn handle_on_play_build_pasture(
     Ok(EffectResult::Resolved)
 }
 
+/// E136 畜産労働者 (Animal Husbandry Worker): on play, the unstarted-rounds
+/// table grants wood AND free pasture fences. `unstarted_rounds = 14 -
+/// current_round` (the current round has already started, so it is not
+/// unstarted). The HIGHEST tier whose `min_unstarted_rounds` is at or below
+/// the unstarted count fires (non-cumulative; below all thresholds nothing is
+/// granted). The triggered tier grants its wood and `fence_spaces` free
+/// pasture fences via the same B002 小牧場 mechanism as
+/// `handle_on_play_build_pasture`.
+pub(super) fn handle_on_play_unstarted_rounds_wood_and_fence(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    good: &Good,
+    thresholds: &[(u8, u32)],
+    fence_spaces: u8,
+) -> Result<EffectResult, String> {
+    let unstarted_rounds = crate::bureaucrat_scoring_ops::unstarted_rounds_remaining(ctx.round);
+    let amount = thresholds
+        .iter()
+        .filter(|(min_rounds, _)| unstarted_rounds >= *min_rounds)
+        .max_by_key(|(min_rounds, _)| *min_rounds)
+        .map(|(_, amount)| *amount)
+        .unwrap_or(0);
+    if amount > 0 {
+        let p = &mut ctx.player;
+        let next = p
+            .supply
+            .get(*good)
+            .checked_add(amount)
+            .ok_or("resource overflow")?;
+        p.supply.set(*good, next);
+        for _ in 0..fence_spaces {
+            let Some(cell) = crate::engine::free_single_cell_pasture_candidates(p)
+                .into_iter()
+                .next()
+            else {
+                break;
+            };
+            crate::engine::build_free_single_cell_pasture(p, cell)?;
+        }
+    }
+    Ok(EffectResult::Resolved)
+}
+
 // B003 密造酒 (Moonshine): on play, take one occupation from the owner's hand
 // and either play it immediately by paying `food_cost` food, or pass it to the
 // left neighbour. Spec leaves the draw random (decision_owner=random); for
