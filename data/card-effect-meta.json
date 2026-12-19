@@ -792,6 +792,11 @@
       "tag": "grow_family_no_room"
     },
     {
+      "variant": "HardCluster2Card",
+      "phase": "after",
+      "tag": "hard_cluster2_card"
+    },
+    {
       "variant": "HarvestBreedingOptionalBuy",
       "phase": "after",
       "tag": "harvest_breeding_optional_buy"
