@@ -472,6 +472,31 @@ pub(crate) fn build_room_bundle(
     round: Option<u8>,
     collect_clay: bool,
 ) -> Result<()> {
+    let original = settle_room_bundle(
+        p, sites, wood_sites, reed_discount_per_room, set, round, collect_clay, false,
+    );
+    if original.is_ok()
+        || !p.frame_builder_substitution
+        || !has_room_bundle_discount(p, sites.len())
+    {
+        return original;
+    }
+    settle_room_bundle(
+        p, sites, wood_sites, reed_discount_per_room, set, round, collect_clay, true,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn settle_room_bundle(
+    p: &mut Player,
+    sites: &[usize],
+    wood_sites: &[usize],
+    reed_discount_per_room: u32,
+    set: Option<&crate::cards::CardSet>,
+    round: Option<u8>,
+    collect_clay: bool,
+    allow_early_frame: bool,
+) -> Result<()> {
     let mut next = p.clone();
     let material = room_material(p);
     let mut material_reduction = if has_room_bundle_discount(p, sites.len()) {
@@ -534,7 +559,9 @@ pub(crate) fn build_room_bundle(
             .saturating_mul((remaining_rooms - 1) as u32)
             .saturating_sub(material_reduction)
             .saturating_add(due);
-        let prefer_frame = remaining_rooms > 1 && next.supply.get(material) < remaining_material;
+        let prefer_frame = allow_early_frame
+            && remaining_rooms > 1
+            && next.supply.get(material) < remaining_material;
         next.supply = construction_charge_with_a123_preference(
             &next,
             material,
