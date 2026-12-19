@@ -1630,6 +1630,8 @@ CARDS = {
     },
     "C095": {
         "post": "played_area",
+        # Keep generated status aligned with the implemented Rust definition.
+        "implementation_status": "implemented",
         "effects": [
             effect("on_play", [special("build_improvement", options=["basketmakers_workshop"],
                                        cost=[{"good": "stone", "amount": 1},

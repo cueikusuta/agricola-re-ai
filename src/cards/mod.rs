@@ -2583,15 +2583,11 @@ pub enum CardEffect {
     HardCluster2Card {
         kind: crate::hard_cluster_2_ops::HardCluster2CardKind,
     },
-    /// A027 窯置き場 (Oven Site): on play, immediately build one of `options`
-    /// (Clay Oven / Stone Oven) taken from the improvement market at the
-    /// card-fixed `cost` (1 clay + 1 stone for either oven) instead of the
-    /// market price. The granted build resolves inside the play's Before
-    /// chain with the deterministic policy "first option that stands in the
-    /// market and whose fixed cost the supply can pay" (no-op otherwise),
-    /// because the play executor cannot represent a play-time pause
-    /// (Issue #268 R2-P0-2). Appended at the enum tail so existing serde
-    /// variants and saved-game bytes stay unchanged.
+    /// C095 カゴ編み (Basket Weaver): on play, build one listed Major
+    /// Improvement from the public market for the card-specified fixed cost.
+    /// The market item and full cost are checked before any mutation; if the
+    /// item is unavailable or unaffordable, the play succeeds without a build.
+    /// Appended to preserve existing serialized CardEffect variant indices.
     OnPlayBuildMajorImprovement {
         options: Vec<Improvement>,
         cost: Vec<(Good, u32)>,
@@ -4494,16 +4490,12 @@ impl CardSet {
                         CardEffect::AfterOccupationBuildStableAtCounts { counts, .. } => {
                             counts.len().max(1) as u32
                         }
-                        CardEffect::OnPlayBuildFireplace
+                        CardEffect::OnPlayBuildMajorImprovement { .. }
+                        | CardEffect::OnPlayBuildFireplace
                         | CardEffect::OnPlaySiteManagerPurchase
                         | CardEffect::OnPlayFurrows
                         | CardEffect::OnPlayCarriageTrip
                         | CardEffect::OnPlayRenovate { .. } => 1,
-                        // A027: the fixed substitute-cost bundle bounds the
-                        // sanity check (twin of the registry's ceiling match).
-                        CardEffect::OnPlayBuildMajorImprovement { cost, .. } => {
-                            cost.iter().map(|(_, amount)| *amount).max().unwrap_or(1)
-                        }
                         CardEffect::OnPlayGainEachWithAtLeast { amount, .. } => *amount,
                         // A006 納屋: every matching pair grants one unit, so
                         // the per-effect ceiling is 1 (same convention as the
@@ -6961,6 +6953,9 @@ pub(crate) fn apply_on_play_effects_at_round(
                     crate::engine::build_free_stable(player, cell, *wood_cost)?;
                 }
             }
+            // The legacy single-player projection has no shared improvement
+            // market; the game-context CardPlayed dispatcher executes this.
+            CardEffect::OnPlayBuildMajorImprovement { .. } => {}
             CardEffect::OnPlayRenovate {
                 cost,
                 optional,
@@ -7499,13 +7494,6 @@ pub(crate) fn apply_on_play_effects_at_round(
             // played zone; the projection no-ops exactly like the other
             // game-state-dependent arms above.
             CardEffect::CardStackLoad { .. } => {}
-            // A027 窯置き場 (Oven Site): the granted oven build reads the
-            // improvement market, which this hand-less projection cannot
-            // reach (same family as the allowlisted OnPlayBuildFireplace /
-            // OnPlaySiteManagerPurchase arms). The dispatcher path
-            // (`card_events`) owns the purchase; the projection grants only
-            // the OnPlayGain wood above.
-            CardEffect::OnPlayBuildMajorImprovement { .. } => {}
             // E140 荷馬車の運転手 (Carter): no food moves at play time — the
             // window opens in the round AFTER the play and the food is paid by
             // the after-worker dispatcher
