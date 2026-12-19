@@ -30,7 +30,9 @@ pub(super) fn handle_on_play_build_major_improvement(
 ) -> Result<EffectResult, String> {
     let chosen = options.iter().copied().find(|item| {
         ctx.improvement_market.contains(item)
-            && cost.iter().all(|(good, amount)| ctx.player.supply.get(*good) >= *amount)
+            && cost
+                .iter()
+                .all(|(good, amount)| ctx.player.supply.get(*good) >= *amount)
     });
     if let Some(item) = chosen {
         for &(good, amount) in cost {

@@ -1191,7 +1191,10 @@ fn a027_play_builds_first_payable_market_option_for_fixed_cost() {
         !market.contains(&Improvement::ClayOven),
         "the built oven leaves the improvement market"
     );
-    assert!(market.contains(&Improvement::StoneOven), "the unbuilt option stays on sale");
+    assert!(
+        market.contains(&Improvement::StoneOven),
+        "the unbuilt option stays on sale"
+    );
     assert!(p.played_cards.iter().any(|id| id == "A027"));
 }
 
@@ -1218,7 +1221,11 @@ fn a027_build_skips_when_the_market_lacks_the_options() {
 fn a027_declined_build_still_grants_the_wood_gain() {
     let (players, market) = dispatch_a027_for_test(&[], vec![Improvement::ClayOven]);
     let p = &players[0];
-    assert_eq!(p.supply.get(Good::Wood), 2, "wood gain resolves even when the build is declined");
+    assert_eq!(
+        p.supply.get(Good::Wood),
+        2,
+        "wood gain resolves even when the build is declined"
+    );
     assert_eq!(p.supply.get(Good::Clay), 0);
     assert_eq!(p.supply.get(Good::Stone), 0);
     assert!(!p.improvements.contains(&Improvement::ClayOven));
@@ -1250,7 +1257,10 @@ fn a027_requires_fireplace_and_cooking_hearth() {
         1,
         0,
     );
-    assert!(no_house.is_err(), "neither half of the prerequisite is enough");
+    assert!(
+        no_house.is_err(),
+        "neither half of the prerequisite is enough"
+    );
     p.improvements.push(Improvement::Fireplace2);
     let fireplace_only = crate::cards::play_validate_pay(
         &set,
