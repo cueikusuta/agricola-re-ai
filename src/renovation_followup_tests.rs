@@ -917,6 +917,7 @@ fn b128_grants_anew_on_every_major_improvement_use() {
     // A second use of the space (Fireplace3, clay 3) grants the window anew —
     // the discount is per granted renovation, not per game.
     game.public.used.remove(&Space::MajorImprovement);
+    game.public.workers_placed[0] = 0;
     game.public.active_player = 0;
     let transition = game
         .apply_with_decisions(Action {
