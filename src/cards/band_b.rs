@@ -2650,7 +2650,7 @@ mod verified_band_b_tests {
     fn b123_game(food: u32) -> crate::model::Game {
         let mut game = crate::model::Game::with_cards_and_hands_with_start_player(
             crate::model::Config::default(),
-            band_b_test_card_set(),
+            crate::cards::card_set_for_game(2, true),
             vec![vec!["B123".to_owned()], vec![]],
             0,
         )
