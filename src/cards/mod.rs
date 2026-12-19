@@ -3843,6 +3843,12 @@ pub enum HarvestFieldRule {
     /// Appended at the enum tail so existing variants' serialized
     /// representation and saved-game bytes are unchanged.
     CattleThresholds,
+    /// B039 機織り機 (Loom): in each harvest's field phase, gain
+    /// 1/2/3 food when owning at least 1/4/7 sheep (0 sheep -> 0,
+    /// single highest tier only). Appended at the enum tail so existing
+    /// variants' serialized representation and saved-game bytes are
+    /// unchanged.
+    SheepThresholds,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -4138,6 +4144,10 @@ pub enum ScoreBonusRule {
     /// the enum tail so existing serde variants and saved-game bytes are
     /// unchanged.
     EmptyFieldsTiered,
+    /// B039 機織り機 (Loom): at end-game scoring, 1 bonus point per 3
+    /// own sheep (`sheep / 3`, truncated). Appended at the enum tail so
+    /// existing serde variants and saved-game bytes are unchanged.
+    SheepPerThree,
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;
@@ -7980,6 +7990,7 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                     0
                 }
                 ScoreBonusRule::CattlePerTwo => (player.animal_count(Animal::Cattle) / 2) as i32,
+                ScoreBonusRule::SheepPerThree => (player.animal_count(Animal::Sheep) / 3) as i32,
                 ScoreBonusRule::OffsetNegativePoints => {
                     let printed_points = player
                         .played_cards
@@ -8699,6 +8710,12 @@ pub fn harvest_field_rewards(set: &CardSet, player: &mut Player) -> Result<(), S
                         0 => 0,
                         1..=2 => 1,
                         3..=4 => 2,
+                        _ => 3,
+                    },
+                    HarvestFieldRule::SheepThresholds => match player.animal_count(Animal::Sheep) {
+                        0 => 0,
+                        1..=3 => 1,
+                        4..=6 => 2,
                         _ => 3,
                     },
                 };
