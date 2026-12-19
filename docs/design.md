@@ -91,6 +91,7 @@
 5. **状態のコピーと巻き戻しを速くする**：MCTSのプレイアウト速度はここで決まる。イミュータブルな状態＋差分適用か、軽いディープコピーが候補。
 6. **完全再現性を仕様で固定する**：下記のログ仕様に従う。
 7. **ワーカーを使わない操作を別系統で用意する**：通常のワーカー配置アクションとは別に、任意タイミングの食料変換・家畜の再配置・資源の廃棄などを扱う仕組み（フリーアクション）を用意する。実行可能なタイミングと合法性は公式ルールに従う。M1では自動決定でもよいが、将来はAIと人間が選択できる構造にする。
+8. **カード固有状態は型付き拡張スロットへ置く**：カード固有の永続状態を `Player` の新フィールドとして追加しない。`persistent_effects` / `card_fields` / `card_animal_holdings` / `card_uses` / `card_accumulations` を使う。`Player` のフィールドは `data/player-model-allowlist.json` で凍結され、`--strict` ゲート（`scripts/check_player_model_growth.py`）が追加・削除を CI で落とす。詳細は [player-persistent-state-policy.md](player-persistent-state-policy.md) を参照。
 
 ## M1の確定仕様（2026-11-04 最終レビュー）
 
