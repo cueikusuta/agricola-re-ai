@@ -62,9 +62,7 @@ UNHANDLED_ALLOWLIST = frozenset(
     "AfterWorkerSpaceSowOneField", "AfterWorkerSpendAnimalExchange", "AfterWorkerSpendPlowField", "AfterWorkerUnusedAccumulationAtLeastGain", "Anytime", "AnytimeFreeAction", "BeforeBakeBreadGainPerAccumulationWorker",
     "BeforeBakeBreadOptionalExchange", "BeforeBakeGainPerAccumulationWorker", "BeforeBakeOptionalExchange", "BeforeCookingImprovementMoveFromCard", "BeforeFinalHarvestCollectAllBoardGoods", "BeforeWorkerChoiceAndGainIfMostRecentRoundCard",
     "BeforeWorkerGainIfAccumulatedWood", "BeforeWorkerGainIfMostRecentRoundCard", "BeforeWorkerGainIfRevealedInRounds", "BreedingPhaseStartGainAnimalIfUnfencedEmptyStable", "BuildFenceFreeFromCard", "CardEmptyTrigger",
-    "CardThresholdTrigger", "ConsecutivePlacement", "EndGameBonus", "EndGameScoreFromCard", "EndOfWorkPhaseGainIfOwnerUsedSpaces", "EndOfWorkPhaseGainIfSpacesOccupied", "EndScoringGainVegetablesByCardSets",
-    "ExchangeCardCounterForBoarOnCard", "FeedingPhaseGainFromCard", "FeedingPhaseGainPerCardCounter", "ForbidAction", "FreePlayRoundOneLaborStart", "GrantActionAfterSpace", "GrowFamilyNoRoom", "HarvestBreedingOptionalBuy",
-    "HarvestFeedingGain", "HarvestFeedingOptionalExchange", "HarvestFieldBonusExchange", "HarvestFieldGainIfGrainHarvestedAtLeast", "HarvestFieldGainIfNoMinorPlayed", "HarvestFieldGainPointsIfFarmyardFull",
+    "CardThresholdTrigger", "ConsecutivePlacement", "EndGameBonus", "EndGameScoreFromCard", "EndOfWorkPhaseGainIfOwnerUsedSpaces", "EndOfWorkPhaseGainIfSpacesOccupied", "EndScoringGainVegetablesByCardSets", "ExchangeCardCounterForBoarOnCard", "FeedingPhaseGainFromCard", "FeedingPhaseGainPerCardCounter", "ForbidAction", "FreePlayRoundOneLaborStart", "GrantActionAfterSpace", "GrowFamilyNoRoom", "HarvestBreedingOptionalBuy", "HarvestFeedingGain", "HarvestFeedingGainIfHouse", "HarvestFeedingOptionalExchange", "HarvestFieldBonusExchange", "HarvestFieldGainIfGrainHarvestedAtLeast", "HarvestFieldGainIfNoMinorPlayed", "HarvestFieldGainPointsIfFarmyardFull",
     "HarvestFieldOptionalAddCrop", "HarvestFieldOptionalExchange", "HarvestStartBuyAnimalPerPasture", "HarvestStartGain", "HarvestStartGainAnimalByFencedStables", "HarvestStartGainIfFields",
     "MajorImprovementFreeFromCard", "MoveAllCardCounterToSupply", "NonHarvestRoundEndBakeBread", "NonHarvestRoundEndChooseExchange", "NonHarvestRoundEndFoodDebt", "OnAnyPlayerBuildingResourceConverterPlayed",
     "OnPlayBuildFireplace", "OnPlayCarriageTrip", "OnPlayDrawPlayOrPassOccupation", "OnPlayFurrows", "OnPlayGainByHandOccupationCount", "OnPlayGainBySpace",
@@ -80,6 +78,9 @@ UNHANDLED_ALLOWLIST = frozenset(
     "StartRoundGainIfStoneStock", "StartRoundGainInRounds", "StartRoundPlaceFoodOnNextRoundSpaces", "StartRoundPlayCardIfStoneHouse", "StartRoundPlayOccupationIfLessonsUnderused", "StartRoundPlowFieldIfHouse",
     "StockProtectorFencing", "WorkPhaseStartGain", "WorkPhaseStartGainPointsIfResources", "WorkPhaseStartOptionalExchange",
     "BeforeHarvestDiscardFieldGrainForBoars",
+    "HarvestStartBasketCarrierPurchase",
+    "PlayCost",
+    "OnPlayGainByMajorImprovementsThresholds",
     }
 )
 

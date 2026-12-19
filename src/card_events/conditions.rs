@@ -824,7 +824,7 @@ pub(super) fn effect_condition_holds(
             rule: crate::cards::PassiveRule::SpecialFoodFirstAccumulationLivestock,
         } => special_food_points(ctx, card_id, trigger) > 0,
         CardEffect::Passive { .. } => true,
-        CardEffect::Prerequisite { .. } => true,
+        CardEffect::Prerequisite { .. } | CardEffect::PlayCost { .. } => true,
         CardEffect::OpenAirFarmer => true,
         CardEffect::PlaceClayOnUnusedFarmyard => true,
         CardEffect::FreePlayRoundOneLaborStart => true,
@@ -888,6 +888,7 @@ pub(super) fn effect_condition_holds(
         // Dormant: harvest-feeding effects are executed by the engine's
         // harvest step (harvest.rs); never triggerable via the phase scan.
         CardEffect::HarvestFeedingGain { .. }
+        | CardEffect::HarvestFeedingGainIfHouse { .. }
         | CardEffect::HarvestFeedingOptionalExchange { .. } => false,
         // Dormant: E083 牧人の笛 is executed directly by the engine's harvest
         // step; never triggerable via the phase scan.
@@ -1087,8 +1088,9 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { .. } => {
             trigger.site == EventKind::ClayConstruction && trigger.improvement.is_some()
         }
-        CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { space, .. } => {
-            trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
+        CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { spaces, .. } => {
+            trigger.event_kind == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| spaces.contains(&s))
         }
         CardEffect::BeforeCookingImprovementMoveFromCard { .. } => {
             trigger.site == EventKind::ClayConstruction
@@ -1259,6 +1261,9 @@ pub(super) fn effect_condition_holds(
         CardEffect::OtherPlayerReactionCard { .. } => false,
         CardEffect::OtherPlayerInterruptCard { .. } => false,
         CardEffect::OnPlayGainPerRemainingRound { .. } => trigger.site == EventKind::CardPlayed,
+        CardEffect::OnPlayGainByMajorImprovementsThresholds { .. } => {
+            trigger.site == EventKind::CardPlayed
+        }
         CardEffect::AfterOccupationPlayOrderReward { .. } => false,
         CardEffect::OnPlayGainBySpace { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::HarvestStartBuyAnimalPerPasture { .. } => false,
@@ -1286,6 +1291,7 @@ pub(super) fn effect_condition_holds(
         // CardStackLoad (D126): created by the engine's play executor, so the
         // generic phase scan must never report it as triggerable.
         CardEffect::CardStackLoad { .. } => false,
+        CardEffect::HarvestStartBasketCarrierPurchase { .. } => false,
         // E140 荷馬車の運転手: only the owner's own placement counts, and only
         // on a building-resource accumulation space, during the round after
         // the round the card was played. The round window and the space set

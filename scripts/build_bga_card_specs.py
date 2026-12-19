@@ -265,6 +265,15 @@ PREREQ = {
     "E036": [cond("pasture_count", n=1)],
     "E037": [cond("animal_count_at_least", animal="cattle", n=1)],
     "E039": [cond("animal_count_at_least", animal="boar", n=1)],
+    # PR #2188 cards with prerequisites
+    "A046": [cond("pasture_count", n=1, max=1)],
+    "D047": [cond("cards_in_front", n=10)],
+    "D078": [cond("occupation_count", n=3)],
+    "E041": [cond("cards_in_front", n=5)],
+    "E042": [cond("has_improvement", kind="well")],
+    "E043": [cond("stable_count", n=1)],
+    "E044": [cond("at_least_fields", n=3)],
+    "E046": [cond("occupation_count", n=2, max=2)],
 }
 
 # --- curated card table --------------------------------------------------
@@ -6130,6 +6139,7 @@ update_cost_spec(
     notes="Cost: 2 wood + 2 clay (alternative, from the third-party wiki list). "
     "Feeding phase: 1 food in a clay house, 2 in a stone house.",
 )
+CARDS["E048"]["implementation_status"] = "tested"
 
 
 # C056's committed spec was re-reviewed in Batch C3-1 (2026-12-14); its review
