@@ -6510,7 +6510,19 @@ impl Game {
                             round,
                             item,
                             &self.card_set.definitions,
-                        )
+                        )?;
+                        // The granted "Major or Minor Improvement" action
+                        // builds the major like any other purchase: E144
+                        // Wares Salesman fires for converter improvements.
+                        crate::card_events::trigger_wares_salesman_for_building_resources(
+                            &mut self.public.players,
+                            &self.card_set,
+                            crate::card_events::building_resources_converted_to_food_by_improvement(
+                                item,
+                            ),
+                            None,
+                        );
+                        Ok(())
                     }
                     crate::pending::MajorOrMinorOption::Minor { card_id, .. } => {
                         // A minor improvement is a hand card, played through
