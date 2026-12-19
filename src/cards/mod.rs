@@ -2571,6 +2571,9 @@ pub enum CardEffect {
         options: Vec<Improvement>,
         cost: Vec<(Good, u32)>,
     },
+    /// At the specified round ends, gain one stone per planted vegetable
+    /// field and one wood per vegetable in the owner's supply.
+    RoundEndGainFromVegetables { rounds: RoundFilter },
 }
 /// Atomic play-cost item in [`PlayCostExpr`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -4324,6 +4327,7 @@ impl CardSet {
                         | CardEffect::AfterWorkPhaseGainIfResourceGreaterThan { amount, .. }
                         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { amount, .. }
                         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { amount, .. } => *amount,
+                        CardEffect::RoundEndGainFromVegetables { .. } => 1,
                         // B139 森林科学者: the per-round gain is the larger of
                         // the two printed tiers (rounds 1-4 vs round 5+).
                         CardEffect::RoundEndGainIfBoardWoodEmpty {

@@ -1710,6 +1710,12 @@ fn card_priority(
                                                                                                                                     ..
                                                                                                                                 } => card_good_value(*gain) * i64::from(*amount) * horizon / 2,
                                 CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { good, amount, .. } => card_good_value(*good) * i64::from(*amount) * horizon / 6,
+                                CardEffect::RoundEndGainFromVegetables { rounds } => {
+                                    let opportunities = (round..=14).filter(|r| rounds.matches(*r)).count() as i64;
+                                    let fields = crate::cards::declared_crop_fields_growing(player, crate::model::Crop::Vegetable);
+                                    let vegetables = player.supply.get(Good::Vegetable);
+                                    (card_good_value(Good::Stone) * i64::from(fields) + card_good_value(Good::Wood) * i64::from(vegetables.max(1))) * opportunities
+                                }
                                 // B139 森林科学者: conditional return-home gain
                                 // (board wood empty); value the larger printed
                                 // tier per remaining round at the conditional

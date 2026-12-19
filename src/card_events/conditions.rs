@@ -966,6 +966,9 @@ pub(super) fn effect_condition_holds(
                 && !crate::model::HARVEST_ROUNDS.contains(&round)
                 && crate::engine::can_bake_bread(player)
         }
+        CardEffect::RoundEndGainFromVegetables { rounds } => {
+            trigger.site == EventKind::RoundEnd && rounds.matches(round)
+        }
         // B139 森林科学者: every round's Return Home phase (harvest rounds
         // included) with no wood standing on the board's wood accumulation
         // spaces (Forest / Copse / Grove — the V03

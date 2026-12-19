@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-09",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/wp-content/uploads/D079.jpg",
+        "language": "ja",
+        "checked_on": "2026-12-19",
+        "note": "Printed Carrot Museum: play by round 8; end-of-round rewards in rounds 8, 10 and 12."
       }
     ]
   },
@@ -43,7 +49,23 @@
         "amount": 2
       }
     ],
-    "prerequisites": [],
+    "prerequisites": [
+      {
+        "predicate": "round_in",
+        "params": {
+          "values": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ]
+        }
+      }
+    ],
     "printed_points": 2
   },
   "effects": [
@@ -121,7 +143,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "At the end of rounds 8, 10 and 12: 1 stone per vegetable field and 1 wood per vegetable in supply."
   }
 }

@@ -45,6 +45,23 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // D079 Carrot Museum: the printed play window includes round 8.
+        CardDefinition {
+            use_limit: None,
+            id: "D079".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1), (Good::Clay, 2)],
+            points: 2,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::RoundIn(super::RoundFilter::range(1, 8)),
+                },
+                CardEffect::RoundEndGainFromVegetables {
+                    rounds: super::RoundFilter::new(vec![8, 10, 12]),
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // D099 Earthenware Potter: a real early play gates the final offer.
         card(
             "D099",

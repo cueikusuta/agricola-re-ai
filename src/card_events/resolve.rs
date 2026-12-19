@@ -1638,6 +1638,25 @@ pub(super) fn resolve_effect(
             }
             EffectResult::Resolved
         }
+        CardEffect::RoundEndGainFromVegetables { .. } => {
+            let stone = crate::cards::declared_crop_fields_growing(
+                ctx.player,
+                crate::model::Crop::Vegetable,
+            );
+            let wood = ctx.player.supply.get(Good::Vegetable);
+            let supply = &mut ctx.player.supply;
+            let next_stone = supply
+                .get(Good::Stone)
+                .checked_add(stone)
+                .ok_or("resource overflow")?;
+            let next_wood = supply
+                .get(Good::Wood)
+                .checked_add(wood)
+                .ok_or("resource overflow")?;
+            supply.set(Good::Stone, next_stone);
+            supply.set(Good::Wood, next_wood);
+            EffectResult::Resolved
+        }
         // B139 森林科学者: the condition scan (effect_condition_holds) already
         // gated the round-end site and the empty-board-wood check, so the
         // handler only picks the printed tier for the round and grants it.
