@@ -1131,10 +1131,8 @@ impl Session {
         {
             if self.try_cpu_candidate(&action) {
                 if timed {
-                    if timed {
-                        let commit_now = now_millis();
-                        self.clock.commit_turn(player, commit_now)?;
-                    }
+                    let commit_now = now_millis();
+                    self.clock.commit_turn(player, commit_now)?;
                 }
                 return Ok(outcome.used_fallback());
             }
