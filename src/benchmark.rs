@@ -201,4 +201,56 @@ mod tests {
                 .is_err()
         );
     }
+
+    /// Reproduces the pending-decision stop reported by the `--benchmark-cards 10 --seed 901`
+    /// benchmark (GitHub Actions run 50266816628, HEAD a494ae173104beb6d173519939eab45737fa3911):
+    /// the Fencing action pauses on a pending decision that has no headless default, so the
+    /// one-shot `apply` path returns "apply cannot represent an interrupt" and the whole
+    /// benchmark aborts with an error instead of finishing.
+    ///
+    /// This is an intentional reproduction, NOT a fix: the pending-decision resume handling
+    /// belongs to the split-2/2 card (旧Issue #2124). Do not weaken the assertions or the
+    /// benchmark; do not "fix" the underlying Fencing pending decision here.
+    ///
+    /// Investigation conclusion (see docs/benchmark-pending-decision-repro-2026-12-19.md):
+    /// the resume path is `apply_with_plans` + `Game::resolve_pending_and_resume(PendingResolution::...)`
+    /// with a legal resolution for the paused kind. The one-shot path is a transaction that
+    /// cannot represent the pause, so it rejects instead of resuming. An unbounded resume loop
+    /// is prevented by the DEFAULT_EVENT_BUDGET convergence check (`for _ in 0..DEFAULT_EVENT_BUDGET`,
+    /// surfacing as `"policy action did not converge"` or the "cannot represent an interrupt" error),
+    /// and only a decision with a legal `headless_default_resolution()` may be auto-answered on
+    /// the one-shot path. Decisions that genuinely need a player choice (payment selection,
+    /// trigger order, animal placement, custom fence-build exchanges without a headless default)
+    /// must keep the interrupt contract so the interactive path pauses.
+    ///
+    /// Reference: Godot Engine's explicit pause state + clean resume
+    /// (https://docs.godotengine.org/en/latest/tutorials/scripting/pausing_games.html) and the
+    /// bluesky RunEngine checkpoint/resume semantics
+    /// (https://blueskyproject.io/bluesky/v1.13.0a4/state-machine.html).
+    /// Adopted: explicit pause/resume boundary and a bounded resume loop. Not adopted: no
+    /// checkpoint replay-based resume or sub-action timed interruption in this workload.
+    #[test]
+    fn benchmark_cards_seed_901_stops_on_fencing_pending_decision() {
+        let set = crate::cards::card_set_for_game(2, true);
+        let result = compare_policies_with_cards(
+            &EvaluationPolicy,
+            &GreedyPolicy,
+            10,
+            901,
+            false,
+            &set,
+        );
+        let err = result.expect_err(
+            "benchmark with the full implemented card set must abort on the pending decision",
+        );
+        assert!(
+            err.contains("Fencing"),
+            "expected the Fencing action failure, got: {err}"
+        );
+        assert!(
+            err.contains("cannot represent an interrupt")
+                || err.contains("needs a player decision"),
+            "expected the pending-decision interrupt contract, got: {err}"
+        );
+    }
 }
