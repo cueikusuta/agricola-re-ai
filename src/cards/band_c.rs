@@ -4457,7 +4457,8 @@ mod verified_band_c_tests {
     // adds 1 wood + 1 clay and offers the optional 1 food -> 1 stone buy.
     #[test]
     fn c126_printed_definition_matches_card_text() {
-        let card = set().definition("C126").unwrap();
+        let set = set();
+        let card = set.definition("C126").unwrap();
         assert_eq!(card.kind, CardKind::Occupation);
         assert!(card.cost.is_empty());
         assert_eq!(card.points, 0);
@@ -4484,7 +4485,10 @@ mod verified_band_c_tests {
                 },
             ]
         );
-        assert_eq!(card.post_play, crate::cards::PostPlayDestination::PlayedArea);
+        assert_eq!(
+            card.post_play,
+            crate::cards::PostPlayDestination::PlayedArea
+        );
     }
 
     // Trigger-scope check: C126 fires only when the OWNER uses Day Laborer
@@ -4556,7 +4560,9 @@ mod verified_band_c_tests {
             "an opponent's Day Laborer use must not offer C126's exchange"
         );
         let owner = &game.public.players[0].supply;
-        assert_eq!((owner.wood, owner.clay, owner.food), (wood0, clay0, food0));
+        assert_eq!(owner.wood, wood0, "owner wood must not change");
+        assert_eq!(owner.clay, clay0, "owner clay must not change");
+        assert_eq!(owner.food, food0, "owner food must not change");
     }
 
     #[test]
