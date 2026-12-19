@@ -414,6 +414,16 @@ pub fn harvest_field_rewards_legacy(set: &CardSet, player: &mut Player) -> Resul
                             _ => 3,
                         }
                     }
+                    // B039 機織り機 (Loom): same 1/4/7+ sheep -> 1/2/3
+                    // food tiers as the dispatcher handler.
+                    crate::cards::HarvestFieldRule::SheepThresholds => {
+                        match player.animal_count(crate::model::Animal::Sheep) {
+                            0 => 0,
+                            1..=3 => 1,
+                            4..=6 => 2,
+                            _ => 3,
+                        }
+                    }
                 };
                 let gain = multiplier
                     .checked_mul(*amount)
