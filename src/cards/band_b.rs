@@ -3011,6 +3011,7 @@ mod verified_band_b_tests {
                 "end-game bonus mismatch for {sheep} sheep"
             );
         }
+    }
 }
 
 /// Test module for verified_b_afterworker_simple_cards (B017, B047, B051, B060, B063).
