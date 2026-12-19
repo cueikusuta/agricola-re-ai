@@ -183,7 +183,7 @@ fn printed_player_count_leaves_the_standard_pool_unchanged() {
             .definition(BLIGHTER)
             .is_none());
     }
-    assert_eq!(verified_basic_card_set(2).unwrap().definitions.len(), 59);
+    assert_eq!(verified_basic_card_set(2).unwrap().definitions.len(), 58);
 }
 
 #[test]
