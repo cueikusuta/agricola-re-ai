@@ -751,15 +751,6 @@ pub enum CardEffect {
         /// Amount of the good granted.
         amount: u32,
     },
-    /// E048 町役場 (Town Hall): during each harvest feeding phase, if the
-    /// owner lives in a clay house, gain `clay_amount` of `good`; if in a
-    /// stone house, gain `stone_amount` of `good`. Wood houses grant nothing
-    /// (implicit 0). Appended at the enum tail for serde compatibility.
-    HarvestFeedingGainIfHouse {
-        good: Good,
-        clay_amount: u32,
-        stone_amount: u32,
-    },
     /// Feeding-phase owner-chosen exchanges (A062, C055, C059, C063, D062,
     /// D084): the owner chooses one printed option (or declines). Executed
     /// plan-driven via `FeedingPlan` by the engine's harvest step; the phase
@@ -2519,6 +2510,15 @@ pub enum CardEffect {
         good: Good,
         tiers: Vec<(u32, u32)>,
     },
+    /// E048 町役場 (Town Hall): during each harvest feeding phase, if the
+    /// owner lives in a clay house, gain `clay_amount` of `good`; if in a
+    /// stone house, gain `stone_amount` of `good`. Wood houses grant nothing
+    /// (implicit 0). Appended at the enum tail for serde compatibility.
+    HarvestFeedingGainIfHouse {
+        good: Good,
+        clay_amount: u32,
+        stone_amount: u32,
+    },
 }
 /// Atomic play-cost item in [`PlayCostExpr`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -3063,6 +3063,7 @@ impl CardEffect {
             }
             CardEffect::HarvestFieldOptionalExchange { .. } => "harvest_field_optional_exchange",
             CardEffect::HarvestFeedingGain { .. } => "harvest_feeding_gain",
+            CardEffect::HarvestFeedingGainIfHouse { .. } => "harvest_feeding_gain_if_house",
             CardEffect::HarvestFeedingOptionalExchange { .. } => {
                 "harvest_feeding_optional_exchange"
             }
@@ -4927,6 +4928,7 @@ impl CardSet {
                         | CardEffect::AfterRoomBuildPlaceOnRoundSpaces { amount, .. }
                         | CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { amount, .. }
                         | CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { amount, .. } => *amount,
+                        CardEffect::HarvestFeedingGainIfHouse { clay_amount, stone_amount, .. } => (*clay_amount).max(*stone_amount),
                         CardEffect::HarvestFeedingOptionalExchange { options, .. } => options
                             .iter()
                             .map(|option| {

@@ -105,8 +105,11 @@ fn setup_game_with_e048_and_house(house: House) -> Game {
             // Build stone house at Grove (requires clay first, then stone)
             if clay_cost == 0 {
                 // Need to get clay first
-                game.apply(Action { space: ClayPit, detail: Detail::None })
-                    .unwrap();
+                game.apply(Action {
+                    space: ClayPit,
+                    detail: Detail::None,
+                })
+                .unwrap();
             }
             game.apply(Action {
                 space: Grove,
@@ -131,9 +134,7 @@ fn e048_clay_house_gains_one_food_per_harvest_feeding() {
     let mut game = setup_game_with_e048_and_house(House::Clay);
 
     // Verify E048 is played and clay house is built
-    assert!(game
-        .public
-        .players[0]
+    assert!(game.public.players[0]
         .played_cards
         .iter()
         .any(|c| c == "E048"));
@@ -166,9 +167,7 @@ fn e048_stone_house_gains_two_food_per_harvest_feeding() {
     let mut game = setup_game_with_e048_and_house(House::Stone);
 
     // Verify E048 is played and stone house is built
-    assert!(game
-        .public
-        .players[0]
+    assert!(game.public.players[0]
         .played_cards
         .iter()
         .any(|c| c == "E048"));
@@ -200,9 +199,7 @@ fn e048_wood_house_gains_no_food_per_harvest_feeding() {
     let mut game = setup_game_with_e048_and_house(House::Wood);
 
     // Verify E048 is played and wood house (default)
-    assert!(game
-        .public
-        .players[0]
+    assert!(game.public.players[0]
         .played_cards
         .iter()
         .any(|c| c == "E048"));
