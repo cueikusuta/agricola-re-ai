@@ -399,3 +399,82 @@ fn e165_play_and_major_purchase_share_the_overflow_rule() {
         assert_eq!(game.public.players[0].supply.food, if fire { 5 } else { 3 });
     }
 }
+
+#[test]
+fn c043_triggers_for_each_purchase_including_fireplace_exchange() {
+    let definitions = crate::cards::verified_band_c_cards();
+    let card = definitions.iter().find(|card| card.id == "C043").unwrap();
+    assert_eq!(card.cost, vec![(Good::Clay, 1), (Good::Reed, 1)]);
+    assert_eq!(card.points, 1);
+    for owns_card in [false, true] {
+        let mut player = Player::new(0, 0);
+        if owns_card {
+            player.played_cards.push("C043".into());
+        }
+        player.supply.clay = 2;
+        let mut market = vec![Improvement::Fireplace2, Improvement::Hearth4];
+        let mut delayed_well = BTreeMap::new();
+        let mut well_food = BTreeMap::new();
+        for (item, mode) in [
+            (Improvement::Fireplace2, PurchaseMode::Pay),
+            (
+                Improvement::Hearth4,
+                PurchaseMode::Exchange(Improvement::Fireplace2),
+            ),
+        ] {
+            buy_improvement(
+                &mut player,
+                &mut market,
+                &mut delayed_well,
+                &mut well_food,
+                12,
+                item,
+                PurchaseArgs {
+                    instant_bake: 0,
+                    allocation: None,
+                    mode,
+                    substitution_plan: None,
+                    card_defs: &definitions,
+                    via_minor: false,
+                },
+            )
+            .unwrap();
+        }
+        if owns_card {
+            assert_eq!(player.round_space_deliveries.len(), 2);
+            for round in [13, 14] {
+                let deliveries = &player.round_space_deliveries[&round];
+                assert_eq!(deliveries.len(), 2);
+                assert!(deliveries.iter().all(|delivery| {
+                    delivery.card_id == "C043"
+                        && delivery.payload
+                            == crate::model::RoundSpacePayload::Good {
+                                good: Good::Food,
+                                amount: 1,
+                            }
+                }));
+            }
+        } else {
+            assert!(player.round_space_deliveries.is_empty());
+        }
+    }
+}
+
+#[test]
+fn c043_deliveries_begin_next_round_and_stop_at_game_end() {
+    let definitions = crate::cards::verified_band_c_cards();
+    let mut player = Player::new(0, 0);
+    player.played_cards.push("C043".into());
+    schedule_after_major_improvement(&mut player, &definitions, 4);
+    assert_eq!(
+        player
+            .round_space_deliveries
+            .keys()
+            .copied()
+            .collect::<Vec<_>>(),
+        vec![5, 6, 7]
+    );
+    player.round_space_deliveries.clear();
+    schedule_after_major_improvement(&mut player, &definitions, 14);
+    assert!(player.round_space_deliveries.is_empty());
+}
