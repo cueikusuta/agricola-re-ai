@@ -9123,10 +9123,12 @@ pub fn verified_basic_card_set(players: usize) -> Result<CardSet, String> {
     // keep it out of the built-in two-player pool. PR #385 review finding (e).
     // A157 ボヘミアン is printed for 4 players only (spec eligibility "2"/"3":
     // "no", "4": "yes"), so it gets the same treatment.
+    // C141 羊の世話人 is likewise printed for 3+ (#2161). The shared
+    // registry already excludes it at 2p using the canonical ledger.
     definitions.extend(
         verified_round_and_harvest_cards()
             .into_iter()
-            .filter(|c| c.id != "A145" && c.id != "A157"),
+            .filter(|c| !matches!(c.id.as_str(), "A145" | "A157" | "C141")),
     );
     definitions.extend(verified_passive_cards());
     definitions.extend(verified_simple_occupations(players));
@@ -9918,9 +9920,10 @@ mod p1_2_repro_tests {
         // #782: A042/A077の効果を印刷どおりに修正。59枚のIDと順序は不変。
         // PR #560: A005 は実行時の共通 pass-left 経路で処理する。基本プリセットの
         // 定義直列化は互換のため変更しない（content_hash 不変、59枚のIDと順序も不変）。
+        // #2161 removes the 3+ C141 from this preset only (59 -> 58).
         assert_eq!(
             preset.content_hash(),
-            "58491e865725a8362f89cb5dbc9dd5b71f2a9e9579a2d4e26b0c72e7f4619e83",
+            "1d4473224954066808d6a845ce90bd2dc689789e60221959c7209cfbcfc7ecd5",
             "2-player preset content hash"
         );
 
