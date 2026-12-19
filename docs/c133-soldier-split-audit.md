@@ -30,3 +30,17 @@ Issue [#2385](https://github.com/cueikusuta/agricola-re-ai/issues/2385) に scor
 - Agricola Revised Edition Unofficial Compendium v4.1 C133 entry （二次資料。資材排他の意味の補助照合。公式出典とは扱わない）
 
 ゲームルールの不明点を推測で実装しない。今回の差分は監査記録のみで、保護対象の `.github/workflows/`, `Cargo.toml`, `tests/` は変更しない。
+
+## Rust CI / CI required の結果（PR #2387）
+
+- Rust CI (https://github.com/cueikusuta/agricola-re-ai/actions/runs/50518609377)
+  - Detect changed files: SUCCESS
+  - rustfmt: SKIPPED
+  - clippy: SKIPPED
+  - cargo test: SKIPPED
+  - M1/M2/M7 seeded performance: SKIPPED
+  - CI required: SUCCESS
+- Pipeline Gates (https://github.com/cueikusuta/agricola-re-ai/actions/runs/50518609370)
+  - Pipeline gates (spec/catalog/blockers): SUCCESS
+
+SKIPPED は失敗扱いにしていません（docs のみの差分のため Rust ジョブはスキップ）。Rust 実装変更なしのためローカル cargo も未実行です。
