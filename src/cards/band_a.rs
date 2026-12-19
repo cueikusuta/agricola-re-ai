@@ -1893,6 +1893,36 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A141 カブ農家 (Turnip Farmer): occupation, no cost, 0 printed
+        // points; at the start of each returning-home phase, if the Day
+        // Laborer and Grain Seeds spaces are both occupied, gain 1
+        // vegetable (agricola.cloudfree.jp ?p=3284, spec
+        // data/bga-card-specs/A141.json; 3-4 players only per the BGA
+        // eligibility table). The printed "start of the returning-home
+        // phase" timing observes the same occupancy as the end-of-work-phase
+        // snapshot (workers are still on their spaces when the round's used
+        // set is taken), so the existing `EndOfWorkPhaseGainIfSpacesOccupied`
+        // variant expresses the effect; the harvest/feeding projection of the
+        // gained vegetable is re-verified after the returning-home foundation
+        // (#2195) lands.
+        CardDefinition {
+            use_limit: None,
+            id: "A141".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::EndOfWorkPhaseGainIfSpacesOccupied {
+                    spaces: vec![Space::DayLaborer, Space::GrainSeeds],
+                    good: Good::Vegetable,
+                    amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
