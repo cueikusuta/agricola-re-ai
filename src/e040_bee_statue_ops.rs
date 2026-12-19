@@ -25,10 +25,10 @@ pub const E040_STACK_BOTTOM_TO_TOP: [Good; 5] = [
 
 fn credit_good(supply: &mut Supply, good: Good, amount: u32) {
     match good {
-        Good::Wood => supply.wood += amount,
-        Good::Clay => supply.clay += amount,
-        Good::Reed => supply.reed += amount,
-        Good::Stone => supply.stone += amount,
+        Good::Wood => supply.gain(Good::Wood, amount),
+        Good::Clay => supply.gain(Good::Clay, amount),
+        Good::Reed => supply.gain(Good::Reed, amount),
+        Good::Stone => supply.gain(Good::Stone, amount),
         Good::Food => supply.food += amount,
         Good::Grain => supply.grain += amount,
         Good::Vegetable => supply.vegetable += amount,

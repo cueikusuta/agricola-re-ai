@@ -2670,7 +2670,13 @@ impl Game {
             if self.public.returning_home.is_stage_completed(stage) {
                 continue;
             }
-            let transition = execute_returning_home_queue(self, stage, Vec::new())?;
+            let effects = crate::returning_home::scheduled_claypipe_effects(self, stage);
+            if stage == ReturningHomeStage::ReturningHomeStart {
+                for player in &mut self.public.players {
+                    player.supply.work_material_receipts = None;
+                }
+            }
+            let transition = execute_returning_home_queue(self, stage, effects)?;
             if let Transition::Paused(_) = transition {
                 return Err(format!(
                     "returning-home stage {stage:?} paused for a decision; paused returning-home decisions are not yet wired into this path"
@@ -6218,12 +6224,12 @@ impl Game {
             }
             Space::ResourceMarket => {
                 match (self.config.players, detail) {
-                    (2, Detail::None) => p.supply.stone += 1,
-                    (3, Detail::MarketChoice(Good::Reed)) => p.supply.reed += 1,
-                    (3, Detail::MarketChoice(Good::Stone)) => p.supply.stone += 1,
+                    (2, Detail::None) => p.supply.gain(Good::Stone, 1),
+                    (3, Detail::MarketChoice(Good::Reed)) => p.supply.gain(Good::Reed, 1),
+                    (3, Detail::MarketChoice(Good::Stone)) => p.supply.gain(Good::Stone, 1),
                     (4, Detail::None) => {
-                        p.supply.reed += 1;
-                        p.supply.stone += 1;
+                        p.supply.gain(Good::Reed, 1);
+                        p.supply.gain(Good::Stone, 1);
                     }
                     _ => return Err("incorrect resource market selection".into()),
                 }

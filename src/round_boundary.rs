@@ -175,13 +175,15 @@ impl ResourceBundle {
 
     /// Grants this bundle to `supply` with overflow checking.
     pub fn grant_to(&self, supply: &mut Supply) -> Result<(), String> {
-        supply.wood = supply.wood.checked_add(self.wood).ok_or("wood overflow")?;
-        supply.clay = supply.clay.checked_add(self.clay).ok_or("clay overflow")?;
-        supply.reed = supply.reed.checked_add(self.reed).ok_or("reed overflow")?;
-        supply.stone = supply
-            .stone
-            .checked_add(self.stone)
-            .ok_or("stone overflow")?;
+        for (good, amount, error) in [
+            (crate::model::Good::Wood, self.wood, "wood overflow"),
+            (crate::model::Good::Clay, self.clay, "clay overflow"),
+            (crate::model::Good::Reed, self.reed, "reed overflow"),
+            (crate::model::Good::Stone, self.stone, "stone overflow"),
+        ] {
+            let total = supply.get(good).checked_add(amount).ok_or(error)?;
+            supply.set(good, total);
+        }
         supply.food = supply.food.checked_add(self.food).ok_or("food overflow")?;
         supply.grain = supply
             .grain

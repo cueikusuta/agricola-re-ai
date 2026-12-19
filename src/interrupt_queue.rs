@@ -120,10 +120,10 @@ fn good_amount(player: &Player, good: Good) -> u32 {
 
 fn add_good(player: &mut Player, good: Good, delta: u32) {
     match good {
-        Good::Wood => player.supply.wood += delta,
-        Good::Clay => player.supply.clay += delta,
-        Good::Reed => player.supply.reed += delta,
-        Good::Stone => player.supply.stone += delta,
+        Good::Wood => player.supply.gain(Good::Wood, delta),
+        Good::Clay => player.supply.gain(Good::Clay, delta),
+        Good::Reed => player.supply.gain(Good::Reed, delta),
+        Good::Stone => player.supply.gain(Good::Stone, delta),
         Good::Food => player.supply.food += delta,
         Good::Grain => player.supply.grain += delta,
         Good::Vegetable => player.supply.vegetable += delta,

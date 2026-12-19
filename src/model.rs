@@ -182,6 +182,8 @@ pub struct Supply {
     pub food: u32,
     pub grain: u32,
     pub vegetable: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub work_material_receipts: Option<[u32; 4]>,
 }
 impl Supply {
     pub fn get(&self, k: Good) -> u32 {
@@ -196,6 +198,17 @@ impl Supply {
         }
     }
     pub fn set(&mut self, k: Good, n: u32) {
+        let received = n.saturating_sub(self.get(k));
+        if received != 0 {
+            if let Some(index) = crate::returning_home::BUILDING_RESOURCES
+                .iter()
+                .position(|&good| good == k)
+            {
+                if let Some(receipts) = &mut self.work_material_receipts {
+                    receipts[index] = receipts[index].saturating_add(received);
+                }
+            }
+        }
         match k {
             Good::Wood => self.wood = n,
             Good::Clay => self.clay = n,
@@ -3510,6 +3523,9 @@ impl Game {
         self.public.used.clear();
         self.public.used_by_player.clear();
         self.public.returning_home.reset_for_new_round();
+        for player in &mut self.public.players {
+            player.supply.work_material_receipts = None;
+        }
         // Reset per-round Bassinet (A025) flag for all players.
         for p in &mut self.public.players {
             p.bassinet_first_occupied_used = false;
@@ -3662,6 +3678,15 @@ impl Game {
     }
 
     fn finish_round_opening(&mut self) -> Result<Transition, String> {
+        for (seat, player) in self.public.players.iter_mut().enumerate() {
+            let tracks_claypipe = player.played_cards.iter().any(|id| id == "A053")
+                || self
+                    .cards
+                    .hands
+                    .get(seat)
+                    .is_some_and(|hand| hand.iter().any(|id| id == "A053"));
+            player.supply.work_material_receipts = tracks_claypipe.then_some([0; 4]);
+        }
         if self.card_set.enabled() {
             // Work-phase-start triggers (A076 わら粘土「各労働フェイズのはじめに」):
             // a distinct, later point than the round-start dispatch. The
@@ -3712,6 +3737,19 @@ impl Game {
             self.public.players[id].supply.food += 1;
         }
         self.public.well_food_schedule.remove(&self.public.round);
+        if self
+            .public
+            .players
+            .iter()
+            .any(|p| p.supply.work_material_receipts.is_some())
+        {
+            self.public.returning_home.preparation_receipts_baseline = self
+                .public
+                .players
+                .iter()
+                .map(|p| p.supply.work_material_receipts)
+                .collect();
+        }
         self.queue_due_round_space()
     }
 
@@ -3788,6 +3826,11 @@ impl Game {
             };
             self.pending = Some(pending.clone());
             return Ok(Transition::Paused(Box::new(pending)));
+        }
+        let receipts =
+            std::mem::take(&mut self.public.returning_home.preparation_receipts_baseline);
+        for (player, baseline) in self.public.players.iter_mut().zip(receipts) {
+            player.supply.work_material_receipts = baseline;
         }
         Ok(Transition::Completed)
     }
