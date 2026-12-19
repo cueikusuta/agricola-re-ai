@@ -4658,6 +4658,34 @@ impl Game {
                                         return Ok(Transition::Paused(Box::new(dec)));
                                     }
                                 }
+                                if let crate::cards::CardEffect::OnPlayOptionalFence { pricing } =
+                                    effect
+                                {
+                                    if card_index >= prev_len {
+                                        let mut dec =
+                                            crate::on_play_real_actions::granted_fence_after_play(
+                                                player, card_id, *pricing, pos,
+                                            );
+                                        dec.id = next.next_decision_id;
+                                        next.next_decision_id =
+                                            dec.id.checked_add(1).ok_or("decision ID overflow")?;
+                                        next.cards = cards;
+                                        next.public.players = players;
+                                        next.public.improvement_market = improvement_market;
+                                        next.delayed_well = delayed_well;
+                                        next.public.well_food_schedule = well_food_schedule;
+                                        next.event_budget = event_budget;
+                                        next.public.card_uses = card_uses;
+                                        next.public.card_uses_game = card_uses_game;
+                                        return self.commit_second_pause(
+                                            next,
+                                            &dec,
+                                            player,
+                                            step,
+                                            &completion,
+                                        );
+                                    }
+                                }
                                 if let crate::cards::CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost {
                                     max_round,
                                 } = effect
@@ -6775,6 +6803,19 @@ impl Game {
                 )
                 .map_err(|e| format!("card renovation failed: {e}"))
             }
+            (
+                PendingKind::GrantedFence {
+                    source_card,
+                    pricing,
+                },
+                PendingResolution::GrantedFence { plan },
+            ) => crate::on_play_real_actions::settle_granted_fence_after_play(
+                self,
+                pending,
+                source_card,
+                *pricing,
+                plan.as_ref(),
+            ),
             (PendingKind::FurrowsSow { .. }, PendingResolution::FurrowsSow { planting }) => {
                 if !crate::on_play_real_actions::is_furrows_pending(self, pending, pending.player) {
                     return Err("Furrows requires a normal play by the active player".into());

@@ -20,6 +20,7 @@ pub(crate) use fencing::{
 };
 pub use fencing::{
     general_split_candidate, single_cell_pasture, split_candidate, split_occupied_candidate,
+    GrantedFencePlan, GrantedFencePricing,
 };
 mod baking;
 pub(crate) use baking::bake_bread_max;
@@ -1594,6 +1595,24 @@ impl Game {
                     // OnPlayBuildFireplace (A139 Hollow Warden), the D095 Site
                     // Manager purchase and OnPlayRenovate (A013, etc.).
                     else {
+                        if let crate::cards::CardEffect::OnPlayOptionalFence { pricing } = effect {
+                            if matches!(mode, PostWorkMode::Commit(_)) {
+                                let decision =
+                                    crate::on_play_real_actions::granted_fence_after_play(
+                                        player,
+                                        card_id,
+                                        *pricing,
+                                        crate::pending::ChainPosition {
+                                            card_index,
+                                            effect_index,
+                                        },
+                                    );
+                                return Ok((
+                                    Transition::Paused(Box::new(decision)),
+                                    Some(crate::pending::ChainStep::AfterCardPlay),
+                                ));
+                            }
+                        }
                         if matches!(effect, crate::cards::CardEffect::OnPlayFurrows)
                             && crate::on_play_real_actions::is_furrows(card)
                         {
