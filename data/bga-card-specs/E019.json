@@ -103,7 +103,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Each time you use the Cattle Market accumulation space, you can pay 2 food to plow 1 field."
+    "implementation_status": "tested",
+    "notes": "Each time you use the Cattle Market accumulation space, you can pay 2 food to plow 1 field. Implemented through the shared CardEffect::PlowField + PendingKind::PlowFields route with cost food 2 and a MinimumOccupations(3) prerequisite (tests/e019_ox_goad.rs): the food is charged only when the player accepts the plow, and an unpayable cost or a farm with no legal field cell resolves without pausing."
   }
 }

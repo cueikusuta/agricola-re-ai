@@ -1527,6 +1527,30 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A028 森の学校 (Forest School): minor improvement, cost 1 wood + 1 clay,
+        // 1 point. Ignore occupation on Lessons; may pay 1 wood instead of 1 food
+        // for occupation costs. Spec: data/bga-card-specs/A028.json.
+        CardDefinition {
+            use_limit: None,
+            id: "A028".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1), (Good::Clay, 1)],
+            points: 1,
+            effects: vec![
+                CardEffect::Passive {
+                    rule: PassiveRule::IgnoreOccupationLessons,
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::SubstituteCost {
+                        scope: CostSubstitutionScope::OccupationCost,
+                        material_from: Good::Food,
+                        material_to: Good::Wood,
+                        max_per_action: None,
+                    },
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A004 幅木 (Baseboards): alt cost 2 food or 1 grain; gain 1 wood per room + 1 extra if rooms > family; pass left.
         CardDefinition {
             use_limit: None,
@@ -1640,18 +1664,30 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // A046 蹄ナイフ (Hoof Knife): cost 1 wood; after using Sheep Market,
-        // place 1 food on each of the next 2 round spaces.
+        // A046 蹄ナイフ (Claw Knife): minor improvement, cost 1 wood, prereq
+        // exactly 1 pasture, 0 points. Each time you use Sheep Market, place 1
+        // food on each of the next 2 round spaces and collect it at the start
+        // of those rounds. Source: agricola.cloudfree.jp ?p=3379.
         CardDefinition {
             use_limit: None,
             id: "A046".to_owned(),
             kind: CardKind::MinorImprovement,
             cost: vec![(Good::Wood, 1)],
             points: 0,
-            effects: vec![CardEffect::AfterWorkerScheduleFood {
-                space: Space::SheepMarket,
-                rounds: 2,
-            }],
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::ExactPastureCount(1),
+                },
+                CardEffect::AfterWorkerSpacePlaceOnRoundSpaces {
+                    spaces: vec![Space::SheepMarket],
+                    targets: crate::cards::RoundSpaceTargets::Offsets(vec![1, 2]),
+                    payloads: vec![crate::model::RoundSpacePayload::Good {
+                        good: Good::Food,
+                        amount: 1,
+                    }],
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // A138 もり打ち (Harpooner): after using Fishing, may pay 1 wood to
@@ -1662,14 +1698,19 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             kind: CardKind::Occupation,
             cost: vec![],
             points: 0,
-            effects: vec![CardEffect::AfterWorkerOptionalPayForFoodPerPersonAndGood {
-                space: Space::Fishing,
-                give: Good::Wood,
-                give_amount: 1,
-                food_per_person: 1,
-                bonus_good: Good::Reed,
-                bonus_amount: 1,
-            }],
+            effects: vec![
+                CardEffect::AfterWorkerOptionalPayForFoodPerPersonAndGood {
+                    space: Space::Fishing,
+                    give: Good::Wood,
+                    give_amount: 1,
+                    food_per_person: 1,
+                    bonus_good: Good::Reed,
+                    bonus_amount: 1,
+                },
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         CardDefinition {
@@ -1757,6 +1798,21 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             points: 0,
             effects: vec![CardEffect::OtherPlayerInterruptCard {
                 kind: crate::other_player_interrupt_t3_ops::OtherPlayerInterruptCardKind::A160LutePlayer,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A123 梁打ち (Frame Builder): occupation, no cost, no prerequisites, 0 points.
+        // Each time you build a room (once per room) or renovate (once per action),
+        // you may replace exactly 2 clay or 2 stone with 1 wood.
+        // Spec: data/bga-card-specs/A123.json.
+        CardDefinition {
+            use_limit: None,
+            id: "A123".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::Passive {
+                rule: PassiveRule::FrameBuilderRoomAndRenovationSubstitution,
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
@@ -2351,6 +2407,185 @@ mod verified_band_a_tests {
         // Still fixed 1 grain + 1 vegetable
         assert_eq!(p.supply.grain, 1);
         assert_eq!(p.supply.vegetable, 1);
+    }
+
+    /// Printed cost (spec `play.cost` = reed 1, ledger `reed:1`): with both
+    /// prerequisites met but no reed in supply the play must be rejected
+    /// before any on-play gain resolves (PR #411 audit: 葦不足拒否の明示ケース
+    /// が無い)。
+    #[test]
+    fn a008_reed_cost_required() {
+        let set = CardSet {
+            definitions: verified_band_a_cards(),
+        };
+        let mut p = Player::new(0, 5);
+        p.supply.reed = 0;
+        p.improvements.push(Improvement::Well);
+        p.improvements.push(Improvement::Fireplace2);
+        p.played_cards.push("A117".into());
+        p.played_cards.push("A101".into());
+        let mut hand = vec!["A008".to_owned()];
+        let result = play(
+            &set,
+            &mut hand,
+            &mut p,
+            "A008",
+            CardKind::MinorImprovement,
+            1,
+            1,
+        );
+        assert!(
+            result.is_err(),
+            "A008 must be rejected while the 1 reed cost is unaffordable"
+        );
+        assert_eq!(p.supply.grain, 0, "no grain on a rejected play");
+        assert_eq!(p.supply.vegetable, 0, "no vegetable on a rejected play");
+        assert!(
+            !p.played_cards.iter().any(|id| id == "A008"),
+            "the card never reaches the played area"
+        );
+        assert_eq!(hand, vec!["A008".to_owned()], "the card stays in hand");
+    }
+
+    /// Printed text (ledger `card_text`): 「このカードはあなたの前に置かず、
+    /// 左隣のプレイヤーの手札に入れる」= spec `post_play.destination =
+    /// left_neighbor_hand`. After the play the card must leave the owner's
+    /// played area through the shared post-play path (Issue #365,
+    /// `card_zones::handle_post_play_destination`, the helper `dispatch_play`
+    /// runs after every play) and arrive in the left neighbour's hand
+    /// (PR #411 audit: post_play の検証が無い)。
+    #[test]
+    fn a008_passes_to_left_neighbor_hand_after_play() {
+        let set = CardSet {
+            definitions: verified_band_a_cards(),
+        };
+        let card = set.definition("A008").expect("A008 is in the band A pool");
+        assert_eq!(
+            card.post_play,
+            crate::cards::PostPlayDestination::LeftNeighborHand,
+            "definition carries the printed pass-left destination"
+        );
+
+        // Whole-deck partition: every definition except the played A008 starts
+        // in the undealt zone so `validate_card_partition` can hold after the
+        // transfer (it requires each of the 75 band A cards in exactly one zone).
+        let undealt: Vec<String> = set
+            .definitions
+            .iter()
+            .map(|definition| definition.id.clone())
+            .filter(|id| id != "A008")
+            .collect();
+        let mut cards = CardState {
+            hands: vec![vec![], vec![]],
+            undealt,
+            discarded: Default::default(),
+        };
+        let mut players = vec![Player::new(0, 5), Player::new(1, 5)];
+        let mut market = vec![];
+        // Post-play state: the just-played card sits in the owner's played area.
+        players[0].played_cards.push("A008".to_owned());
+        let mut ctx = crate::card_zones::CardMoveCtx {
+            cards: &mut cards,
+            players: &mut players,
+            improvement_market: &mut market,
+        };
+        crate::card_zones::handle_post_play_destination(&mut ctx, &set, 0, "A008", 2)
+            .expect("A008 must pass to the left neighbour");
+        assert!(
+            ctx.players[0].played_cards.is_empty(),
+            "the card must not stay in front of the owner"
+        );
+        assert_eq!(
+            ctx.cards.hands[1],
+            vec!["A008".to_owned()],
+            "the left neighbour holds the card"
+        );
+        assert!(
+            ctx.cards.hands[0].is_empty(),
+            "the owner's hand does not receive the card back"
+        );
+        crate::card_zones::validate_card_partition(&set, ctx.cards, ctx.players)
+            .expect("card zones stay partitioned");
+    }
+
+    /// The definition must mirror the printed body recorded in
+    /// `data/bga-card-specs/A008.json` (cost 1 reed, prerequisites 2
+    /// occupations + 2 improvements, on-play grain 1 + vegetable 1, pass left,
+    /// 0 points). The spec JSON plus the ledger card text are the source of
+    /// truth for this comparison (PR #411:印刷本文どおりに発動条件・対象範囲・
+    /// コストを固定する)。
+    #[test]
+    fn a008_spec_json_matches_printed_body() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let path = root.join("data").join("bga-card-specs").join("A008.json");
+        let text = std::fs::read_to_string(&path).expect("read data/bga-card-specs/A008.json");
+        let spec: serde_json::Value = serde_json::from_str(&text).expect("A008 spec is valid JSON");
+        assert_eq!(spec["card_id"], "A008");
+        assert_eq!(spec["play"]["cost"][0]["good"], "reed");
+        assert_eq!(spec["play"]["cost"][0]["amount"], 1);
+        let prereqs = spec["play"]["prerequisites"]
+            .as_array()
+            .expect("spec carries prerequisites");
+        assert_eq!(prereqs.len(), 2, "printed prerequisite count");
+        assert_eq!(prereqs[0]["predicate"], "occupation_count");
+        assert_eq!(prereqs[0]["params"]["n"], 2);
+        assert_eq!(prereqs[1]["predicate"], "improvement_count");
+        assert_eq!(prereqs[1]["params"]["n"], 2);
+        assert_eq!(spec["play"]["printed_points"], 0);
+        assert_eq!(spec["effects"][0]["trigger"], "on_play");
+        let steps = spec["effects"][0]["steps"]
+            .as_array()
+            .expect("on-play steps");
+        assert_eq!(steps.len(), 2, "grain then vegetable");
+        assert_eq!(steps[0]["operation"], "gain_resource");
+        assert_eq!(steps[0]["params"]["good"], "grain");
+        assert_eq!(steps[0]["params"]["amount"], 1);
+        assert_eq!(steps[1]["params"]["good"], "vegetable");
+        assert_eq!(steps[1]["params"]["amount"], 1);
+        assert_eq!(spec["post_play"]["destination"], "left_neighbor_hand");
+
+        let set = CardSet {
+            definitions: verified_band_a_cards(),
+        };
+        let card = set.definition("A008").expect("A008 is in the band A pool");
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![(Good::Reed, 1)]);
+        assert_eq!(card.points, 0);
+        assert_eq!(
+            card.post_play,
+            crate::cards::PostPlayDestination::LeftNeighborHand
+        );
+        let gains: Vec<(Good, u32)> = card
+            .effects
+            .iter()
+            .filter_map(|effect| match effect {
+                CardEffect::OnPlayGain { good, amount } => Some((*good, *amount)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            gains,
+            vec![(Good::Grain, 1), (Good::Vegetable, 1)],
+            "on-play gains mirror the printed steps"
+        );
+        assert!(
+            card.effects.iter().any(|effect| matches!(
+                effect,
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2)
+                }
+            )),
+            "printed prerequisite: at least 2 occupations"
+        );
+        assert!(
+            card.effects.iter().any(|effect| matches!(
+                effect,
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumImprovements(2)
+                }
+            )),
+            "printed prerequisite: at least 2 improvements"
+        );
     }
     /// Run one completed worker action through the engine's after-worker scan
     /// (the firing point the sow effects are wired to), with the sow payload
@@ -3547,6 +3782,7 @@ mod verified_band_a_tests {
             BreedingPlan {
                 births: Vec::new(),
                 before_birth: None,
+                e090_plows: 0,
             };
             4
         ];
@@ -3602,6 +3838,7 @@ mod verified_band_a_tests {
             BreedingPlan {
                 births: Vec::new(),
                 before_birth: None,
+                e090_plows: 0,
             };
             4
         ];
@@ -3625,6 +3862,7 @@ mod verified_band_a_tests {
                     BreedingPlan {
                         births: Vec::new(),
                         before_birth: None,
+                        e090_plows: 0,
                     };
                     4
                 ],
@@ -3657,6 +3895,7 @@ mod verified_band_a_tests {
                     BreedingPlan {
                         births: Vec::new(),
                         before_birth: None,
+                        e090_plows: 0,
                     };
                     4
                 ]
@@ -4330,6 +4569,16 @@ mod verified_band_a_tests {
         )
         .unwrap();
         game.public.players[0].supply.set(Good::Wood, 1);
+        game.public.players[0].farm[2].tile = crate::model::Tile::Pasture { id: 1 };
+        game.public.players[0]
+            .fences
+            .extend(crate::model::pasture_border(&[2]));
+        game.public.players[0].pastures.push(crate::model::Pasture {
+            id: 1,
+            cells: vec![2],
+            animal: None,
+            quantity: 0,
+        });
         game.apply(Action {
             space: Space::MeetingPlace,
             detail: Detail::PlayMinor {
@@ -4361,16 +4610,24 @@ mod verified_band_a_tests {
             }),
         })
         .expect("SheepMarket triggers A046 food schedule");
-        assert!(game
-            .public
-            .well_food_schedule
+        assert!(game.public.players[0]
+            .round_space_deliveries
             .get(&2)
-            .is_some_and(|v| v.contains(&0)));
-        assert!(game
-            .public
-            .well_food_schedule
+            .is_some_and(|v| v.iter().any(|d| d.card_id == "A046")));
+        assert!(game.public.players[0]
+            .round_space_deliveries
             .get(&3)
-            .is_some_and(|v| v.contains(&0)));
+            .is_some_and(|v| v.iter().any(|d| d.card_id == "A046")));
+    }
+
+    #[test]
+    fn a138_harpooner_is_available_only_for_three_or_four_players() {
+        let registry = crate::registry::build_default_registry().unwrap();
+        let id = registry.card_id("A138").unwrap();
+        for players in 2..=4 {
+            let pool = crate::registry::CardPool::new(&registry, players);
+            assert_eq!(pool.eligible().contains(&id), players >= 3);
+        }
     }
 
     #[test]
@@ -4378,10 +4635,20 @@ mod verified_band_a_tests {
         use crate::engine::{Action, Detail};
         use crate::model::{Config, Game};
         let mut set = verified_basic_card_set(2).unwrap();
-        let a138 = verified_band_a_cards()
+        let mut a138 = verified_band_a_cards()
             .into_iter()
             .find(|c| c.id == "A138")
             .unwrap();
+        // The built-in test fixture is two-player only; remove the eligibility
+        // guard here to exercise the effect independently of player count.
+        a138.effects.retain(|effect| {
+            !matches!(
+                effect,
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3)
+                }
+            )
+        });
         let replace_idx = set
             .definitions
             .iter()

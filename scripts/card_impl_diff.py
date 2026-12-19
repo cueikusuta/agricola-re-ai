@@ -148,10 +148,27 @@ INFORMATIONAL_FINDINGS = {
     # The spec writes the cost as `one_of` / `by_round`, which has no single
     # comparable list. Reported so the gap is visible, not as an error.
     "spec-cost-not-comparable",
+    # The definition ships `vec![]` on purpose: the printed effect is enforced
+    # by engine operations outside `CardDefinition.effects` (see
+    # ENGINE_WIRED_EFFECTS below). Reported so the wiring stays visible, not
+    # as a missing implementation.
+    "effect-wired-outside-definition",
 }
 # Neither a card gap nor vocabulary noise: the parser could not read the
 # expression, so the report states no opinion about the hook.
 PARSER_GAP_FINDINGS = {"effect-hook-not-modelled-in-parser"}
+# Cards whose printed effect is enforced by engine operations rather than by
+# `CardDefinition.effects`, so an empty `effects` vector is intentional.
+# Same maintenance rule as `registry.rs::has_unwired_gameplay_effect`: the
+# citation must point at the code that actually runs, and a card whose wiring
+# is later removed belongs back in the hard findings.
+ENGINE_WIRED_EFFECTS = {
+    "D056": (
+        "d_round_and_cooking_ops::apply_slaughterhouse_bonus fires from the "
+        "kitchen, oven and hearth cook actions (src/d_round_and_cooking_ops.rs; "
+        "tests/d056_slaughterhouse.rs; ledger status `tested`)"
+    ),
+}
 # Calls that only forward an expression; expanding them as card builders would
 # duplicate variants or loop back into the caller.
 SKIP_CALLS = {"vec", "CardEffect", "CardRequirement", "Some", "matches", "if"}
@@ -382,7 +399,10 @@ def parse_kind(expression: str, bindings: dict[str, str]) -> str | None:
     return None
 
 
-def parse_cost(expression: str | None) -> list[dict[str, object]] | None:
+def parse_cost(
+    expression: str | None,
+    effects_expression: str | None = None,
+) -> list[dict[str, object]] | None:
     if expression is None:
         return None
     match = re.fullmatch(r"vec!\[(.*)\]", expression.strip(), re.S)
@@ -394,6 +414,18 @@ def parse_cost(expression: str | None) -> list[dict[str, object]] | None:
         if good is None:
             return None
         entries.append({"good": good.group(1).lower(), "amount": int(good.group(2))})
+    if effects_expression:
+        for animal_match in re.finditer(
+            r"CardEffect::OnPlayPayAnimal\s*\{\s*animal:\s*Animal::(\w+)\s*,\s*count:\s*(\d+)\s*,?\s*\}",
+            effects_expression,
+            re.S,
+        ):
+            entries.append(
+                {
+                    "good": animal_match.group(1).lower(),
+                    "amount": int(animal_match.group(2)),
+                }
+            )
     return sorted(entries, key=lambda item: (str(item["good"]), int(item["amount"])))
 
 
@@ -446,25 +478,78 @@ def table_literals(code: str) -> list[dict]:
 
     `new_mechanism_card_definitions` keeps the effect expression in a table and
     derives kind/cost/points from `let kind = if matches! ..` and
-    `let (cost, points) = match id { .. }` arms. Each entry is resolved against
-    those arms; an id with no arm is reported with the field left unresolved
-    instead of guessed.
+    `let (cost, points) = match id { .. }` arms inside a `.map()` closure.
+    Each entry is resolved against those arms; an id with no arm is reported
+    with the field left unresolved instead of guessed.
     """
+    # Find the new_mechanism_card_definitions function body
+    fn_match = re.search(
+        r"pub fn new_mechanism_card_definitions\(players: usize\) -> Vec<CardDefinition> \s*\{",
+        code,
+    )
+    if not fn_match:
+        return []
+    fn_start = fn_match.end()
+    fn_end = balanced(code, fn_start - 1, "{", "}")
+    if fn_end < 0:
+        return []
+    fn_body = code[fn_start:fn_end]
+
+    # Find the array literal at the top level of the function (after fn def)
+    # The array starts with `[` and contains tuples like `("A040", vec![...])`
+    array_match = re.search(r"\[\s*\n\s*\(\s*\"[A-E]\d{3}\"", fn_body)
+    if not array_match:
+        return []
+    array_start = fn_body.index("[", array_match.start())
+    array_end = balanced(fn_body, array_start, "[", "]")
+    if array_end < 0:
+        return []
+    array_body = fn_body[array_start + 1 : array_end]
+
+    # Extract card IDs and effect expressions from the array
+    # Pattern: ("CARD_ID", vec![...effects...])
+    array_entries: list[dict] = []
+    for match in re.finditer(r'"([A-E]\d{3})"\s*,\s*vec!\[', array_body):
+        expr_start = array_body.index("[", match.end() - 3)
+        expr_end = balanced(array_body, expr_start, "[", "]")
+        if expr_end < 0:
+            continue
+        # Check that this is a tuple entry (next non-whitespace is `)`)
+        if not array_body[expr_end + 1 :].lstrip(" \t\n\r,").startswith(")"):
+            continue
+        card_id = match.group(1)
+        effects_expr = array_body[expr_start : expr_end + 1]
+        array_entries.append(
+            {
+                "card_id": card_id,
+                "effects": effects_expr,
+                "offset": fn_start + array_start + match.start(),
+            }
+        )
+
+    if not array_entries:
+        return []
+
+    # Now find the kind/cost/points match arms inside the .map() closure
+    # The closure starts with `.map(|(id, effects)| {` and contains the let statements
     kind_arms: dict[str, str] = {}
     default_kind: str | None = None
+    # Search in the function body after the array
+    map_body = fn_body[array_end + 1 :]
     for match in re.finditer(
         r"let\s+kind\s*=\s*if\s+matches!\s*\(\s*id\s*,\s*(.*?)\)\s*\{\s*"
         r"CardKind::(\w+)\s*\}\s*else\s*\{\s*CardKind::(\w+)\s*\}",
-        code,
+        map_body,
         re.S,
     ):
         for card_id in CARD_ID_RE.findall(match.group(1)):
             kind_arms[card_id] = match.group(2)
         default_kind = match.group(3)
+
     tuple_fields: dict[str, dict[str, str]] = {}
     for match in re.finditer(
         r"let\s*\((\w+)\s*,\s*(\w+)\)\s*:\s*\([^;]*?\)\s*=\s*match\s+id\s*\{(.*?)\n\s*\};",
-        code,
+        map_body,
         re.S,
     ):
         first, second, body = match.group(1), match.group(2), match.group(3)
@@ -481,32 +566,16 @@ def table_literals(code: str) -> list[dict]:
                 first: f"vec![{wildcard.group(1).strip()}]",
                 second: wildcard.group(2).strip(),
             }
-    if not kind_arms and not tuple_fields:
-        return []
-    array_match = re.search(
-        r"let[^\n]*matches![^\n]*\n\s*\[\s*\n\s*\(\s*\n?\s*\"[A-E]\d{3}\"", code
-    )
-    if array_match is None:
-        return []
-    array_start = code.index("[", array_match.start())
-    array_end = balanced(code, array_start, "[", "]")
-    if array_end < 0:
-        return []
-    body = code[array_start + 1 : array_end]
+
+    # Resolve each array entry against the kind/cost/points arms
     entries: list[dict] = []
-    for match in re.finditer(r'"([A-E]\d{3})"\s*,\s*vec!\[', body):
-        expression_start = body.index("[", match.end() - 3)
-        expression_end = balanced(body, expression_start, "[", "]")
-        if expression_end < 0:
-            continue
-        if not body[expression_end + 1 :].lstrip(" \t\n\r,").startswith(")"):
-            continue
-        card_id = match.group(1)
+    for entry in array_entries:
+        card_id = entry["card_id"]
         fields = tuple_fields.get(card_id) or tuple_fields.get("_", {})
         entries.append(
             {
                 "card_id": card_id,
-                "offset": array_start + match.start(),
+                "offset": entry["offset"],
                 "kind": (
                     f"CardKind::{kind_arms[card_id]}"
                     if card_id in kind_arms
@@ -514,7 +583,7 @@ def table_literals(code: str) -> list[dict]:
                 ),
                 "cost": fields.get("cost"),
                 "points": fields.get("points"),
-                "effects": body[expression_start : expression_end + 1],
+                "effects": entry["effects"],
             }
         )
     return entries
@@ -723,7 +792,7 @@ class SourceIndex:
                         "line": line_of(code, offset),
                         "helper": helper,
                         "kind": kind,
-                        "cost": parse_cost(cost_expression),
+                        "cost": parse_cost(cost_expression, effects_expression),
                         "points": parse_points(points_expression),
                         **self.parse_effects(effects_expression),
                         "player_window": constraints["player_window"],
@@ -797,7 +866,9 @@ class SourceIndex:
                     continue
                 scope_end = min(
                     (
-                        fn.body_end for group in self.functions.values() for fn in group
+                        fn.body_end
+                        for group in self.functions.values()
+                        for fn in group
                         if fn.file == file and fn.contains(match.start())
                     ),
                     default=0,
@@ -891,7 +962,7 @@ def basic_preset_builders(index: SourceIndex) -> dict[str, set[str]]:
         body = re.sub(r"\s+", "", builder.body)
         # Match the actual predicate used to filter the (id, effects) table,
         # not an unrelated matches! arm for card kind or cost.
-        predicate = re.search(r"\.filter\(\|\((\w+),_\)\|!(\w+)\(\1\)\)", body)
+        predicate = re.search(r"\.filter\(\|\((\w+),_\|!(\w+)\(\1\)\)\)", body)
         if predicate:
             limit = re.search(
                 rf"let{predicate[2]}=\|(\w+)[^|]*\|players==2&&matches!\(\1,([^)]+)\)",
@@ -1036,6 +1107,13 @@ def _cost_expr_items(expression) -> list[dict[str, object]] | None:
                     "amount": int(item.get("amount", 0)),
                 }
             ]
+        if item.get("kind") not in (None, "good"):
+            # A payment shape with no goods equivalent at all (D082's
+            # `return_or_cook_animal`, `return_improvement`, ...): the engine
+            # enforces it through a dedicated play-cost path that neither
+            # `Vec<(Good, u32)>` nor a consumed prerequisite expresses.
+            # Report "not comparable" instead of a fabricated empty good.
+            return None
         return [
             {
                 "good": str(item.get("good", "")).lower(),
@@ -1240,7 +1318,12 @@ def compare_cards(
                 if not code_hooks and spec_hooks:
                     # The card is in the code but ships `vec![]` while the spec
                     # records a trigger: a hard gap, not a vocabulary difference.
-                    findings.append("effect-hook-unresolved-in-code")
+                    # Unless the wiring lives in engine code the parser does
+                    # not read (D056), where `vec![]` is deliberate.
+                    if card_id in ENGINE_WIRED_EFFECTS:
+                        findings.append("effect-wired-outside-definition")
+                    else:
+                        findings.append("effect-hook-unresolved-in-code")
                 elif code_hooks and spec_hooks and code_hooks != spec_hooks:
                     findings.append("effect-hook-differs-from-spec")
             if not_comparable:

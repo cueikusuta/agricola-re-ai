@@ -1,497 +1,483 @@
-// E017 uses the normal worker and sow engine, including recorded cell order.
+//! E017 地ならし鋤 (Skimmer Plow) tests.
+//!
+//! Two printed effects:
+//! 1. Every Farmland / Cultivation use plows 2 fields instead of 1.
+//! 2. Every sow places 1 fewer good on each sown field.
+//!
+//! The plow half uses the generic `PlowField` vocabulary with an
+//! `AfterWorkerSpaces` trigger and `amount: 1` ADDITIONAL field, i.e. 2 total
+//! instead of the default 1; the sow half is the new
+//! `PassiveRule::SowFieldGoodsReduction { per_field: 1 }` rule, consumed by
+//! `engine::sow` through `Player::sow_yield_delta`.
+
+use agricola_re_ai::card_events::dispatch_after_worker;
 use agricola_re_ai::cards::{
-    verified_basic_card_set, CardDefinition, CardEffect, CardKind, CardRequirement, PassiveRule,
-    PostPlayDestination,
+    verified_band_e_cards, CardDefinition, CardEffect, CardKind, CardRequirement, PassiveRule,
+    PlowFieldTrigger,
 };
 use agricola_re_ai::engine::{Action, Detail, Plant};
-use agricola_re_ai::model::{Crop, Game, Good, Space, Tile};
-use agricola_re_ai::Config;
+use agricola_re_ai::model::{Config, Crop, Game, Good, RoundCard, Space, Tile};
+use agricola_re_ai::pending::{PendingKind, PendingResolution, Transition};
+use agricola_re_ai::registry::{build_default_registry, card_set_from_pool, CardPool};
 
-const ID: &str = "E017";
-fn make() -> Game {
-    make_with_drill(false)
+/// The only card this test file cares about.
+const TARGET: &str = "E017";
+
+fn e017_definition() -> CardDefinition {
+    verified_band_e_cards()
+        .into_iter()
+        .find(|card| card.id == TARGET)
+        .expect("E017 must be defined in verified_band_e_cards")
 }
-fn make_with_drill(with_drill: bool) -> Game {
-    let mut set = verified_basic_card_set(2).unwrap();
-    if with_drill {
-        set.definitions.push(
-            agricola_re_ai::cards::card_set_for_game(2, true)
-                .definition("D017")
-                .unwrap()
-                .clone(),
-        );
-    }
-    set.definitions.push(CardDefinition {
-        id: ID.into(),
-        kind: CardKind::MinorImprovement,
-        cost: vec![(Good::Wood, 1)],
-        points: 0,
-        effects: vec![
-            CardEffect::Prerequisite {
-                rule: CardRequirement::MinimumOccupations(2),
-            },
-            CardEffect::Passive {
-                rule: PassiveRule::SkimmerPlow,
-            },
-        ],
-        post_play: PostPlayDestination::PlayedArea,
+
+fn filler_card(kind: CardKind, index: usize) -> CardDefinition {
+    CardDefinition {
         use_limit: None,
-    });
-    let ids = |kind| {
-        set.definitions
+        id: format!("E017FILL_{}_{}", kind as u8, index),
+        kind,
+        cost: vec![],
+        points: 0,
+        effects: vec![],
+        post_play: agricola_re_ai::cards::PostPlayDestination::PlayedArea,
+    }
+}
+
+fn game_with_e017() -> Game {
+    let registry = build_default_registry().expect("default registry builds");
+    let pool = CardPool::new(&registry, 2);
+    let mut card_set = card_set_from_pool(&registry, &pool);
+    if !card_set.definitions.iter().any(|c| c.id == TARGET) {
+        card_set.definitions.push(e017_definition());
+    }
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let count = card_set
+            .definitions
             .iter()
-            .filter(|c| c.kind == kind && ![ID, "D017"].contains(&c.id.as_str()))
-            .map(|c| c.id.clone())
-            .collect::<Vec<_>>()
-    };
-    let o = ids(CardKind::Occupation);
-    let m = ids(CardKind::MinorImprovement);
-    Game::with_cards_and_hands_with_start_player(
+            .filter(|c| c.kind == kind)
+            .count();
+        for i in count..14 {
+            card_set.definitions.push(filler_card(kind, i));
+        }
+    }
+    card_set.validate(2).expect("card set is valid");
+    Game::with_cards(
         Config {
             players: 2,
             seed: 7,
             additional_action_space_enabled: false,
         },
-        set,
-        vec![
-            o[..7]
-                .iter()
-                .chain(&m[..if with_drill { 5 } else { 6 }])
-                .cloned()
-                .chain([ID.into()])
-                .chain(with_drill.then(|| "D017".to_string()))
-                .collect(),
-            o[7..14].iter().chain(&m[6..13]).cloned().collect(),
-        ],
-        1,
+        card_set,
     )
-    .unwrap()
+    .expect("game builds")
 }
-fn occupation(g: &mut Game, index: usize) {
-    let mut ids: Vec<_> = g.cards.hands[0]
-        .iter()
-        .filter(|id| {
-            g.card_set
-                .definition(id)
-                .is_some_and(|d| d.kind == CardKind::Occupation)
-        })
-        .cloned()
-        .collect();
-    let card_id = ids.remove(index);
-    g.apply(Action {
-        space: Space::Lessons,
-        detail: Detail::PlayOccupation { card_id },
-    })
-    .unwrap();
+
+/// Move E017 into `owner`'s played area, then run the on-play effects exactly
+/// as a real play does (the passive rule lowers `sow_yield_delta`).
+fn setup(card_id: &str) -> (Game, usize) {
+    let mut game = game_with_e017();
+    let owner = game.public.active_player;
+    let mut removed = false;
+    for hand in &mut game.cards.hands {
+        if let Some(pos) = hand.iter().position(|id| id == card_id) {
+            hand.remove(pos);
+            removed = true;
+            break;
+        }
+    }
+    if !removed {
+        if let Some(pos) = game.cards.undealt.iter().position(|id| id == card_id) {
+            game.cards.undealt.remove(pos);
+            removed = true;
+        }
+    }
+    assert!(removed, "{card_id} must exist in the card state");
+    game.public.players[owner]
+        .played_cards
+        .push(card_id.to_string());
+    agricola_re_ai::cards::apply_on_play_effects(
+        &game.card_set,
+        &mut game.public.players[owner],
+        card_id,
+    )
+    .expect("E017 on-play effects apply");
+    (game, owner)
 }
-fn take(g: &mut Game, space: Space) {
-    g.apply(Action {
+
+fn dispatch_aw(
+    game: &mut Game,
+    player: usize,
+    space: Space,
+    start_player: usize,
+) -> Result<Transition, String> {
+    dispatch_after_worker(
+        &game.card_set,
+        player,
         space,
-        detail: Detail::None,
-    })
-    .unwrap();
+        None,
+        &mut game.cards,
+        &mut game.public.players,
+        &mut game.public.improvement_market,
+        &mut game.delayed_well,
+        game.public.round,
+        start_player,
+        &game.public.used,
+        &mut game.public.accumulations,
+        &game.public.animal_accumulations,
+        &mut game.event_budget,
+        &mut game.public.card_uses,
+        &mut game.public.card_uses_game,
+        &game.card_use_limits,
+        &mut game.pending,
+        false,
+        &mut game.public.well_food_schedule,
+    )
 }
-fn before_card() -> Game {
-    prepare_card(make())
+
+fn stamp_and_resolve(game: &mut Game, resolution: PendingResolution) -> Result<Transition, String> {
+    let hash = game.state_hash();
+    if let Some(pending) = game.pending.as_mut() {
+        pending.state_hash_before = hash;
+    }
+    game.resolve_pending_and_resume(resolution)
 }
-fn prepare_card(mut g: Game) -> Game {
-    take(&mut g, Space::ReedBank);
-    occupation(&mut g, 0);
-    take(&mut g, Space::ClayPit);
-    take(&mut g, Space::Forest);
-    take(&mut g, Space::Fishing);
-    occupation(&mut g, 0);
-    take(&mut g, Space::ClayPit);
-    g
+
+fn plow_sites(game: &Game) -> Vec<usize> {
+    match &game.pending().expect("a pending decision").kind {
+        PendingKind::PlowFields { valid_sites, .. } => valid_sites.clone(),
+        other => panic!("expected PlowFields, got {other:?}"),
+    }
 }
-fn after_card() -> Game {
-    play_skimmer(before_card())
+
+fn pending_plow_amount(game: &Game) -> u32 {
+    match &game.pending().expect("a pending decision").kind {
+        PendingKind::PlowFields { amount, .. } => *amount,
+        other => panic!("expected PlowFields, got {other:?}"),
+    }
 }
-fn play_skimmer(mut g: Game) -> Game {
-    g.apply(Action {
-        space: Space::MeetingPlace,
-        detail: Detail::PlayMinor { card_id: ID.into() },
-    })
-    .unwrap();
-    assert_eq!(g.public.players[0].sow_yield_delta, -1);
-    assert_eq!(g.public.players[1].sow_yield_delta, 0);
-    g
-}
-fn fields(g: &Game) -> Vec<usize> {
-    g.public.players[0]
+
+fn field_count(game: &Game, player: usize) -> usize {
+    game.public.players[player]
         .farm
         .iter()
-        .enumerate()
-        .filter_map(|(i, c)| matches!(c.tile, Tile::Field { .. }).then_some(i))
-        .collect()
+        .filter(|cell| matches!(cell.tile, Tile::Field { .. }))
+        .count()
 }
-fn roundtrip(g: &Game) {
-    let save = g.save_json().unwrap();
-    assert_eq!(Game::load_json(&save).unwrap().save_json().unwrap(), save);
-}
-fn far(cells: [usize; 2]) -> Action {
-    Action {
-        space: Space::Farmland,
-        detail: Detail::PlowTwo { cells },
+
+/// Deterministic round-card swap (fixed seed, same helper the farm_crops tests use).
+fn reveal(g: &mut Game, card: RoundCard) {
+    if g.public.revealed[0] == card {
+        return;
     }
-}
-fn drive(g: &mut Game, until: u8, move_starter: bool) {
-    while g.public.round < until {
-        let actor = g.public.active_player;
-        let legal = g.available_spaces();
-        if move_starter
-            && g.public.round + 1 == until
-            && actor == 1
-            && legal.contains(&Space::MeetingPlace)
-        {
-            take(g, Space::MeetingPlace);
-            continue;
-        }
-        let options = if actor == 0 {
-            [
-                Space::GrainSeeds,
-                Space::DayLaborer,
-                Space::Forest,
-                Space::Fishing,
-                Space::ReedBank,
-                Space::ClayPit,
-            ]
-        } else {
-            [
-                Space::ClayPit,
-                Space::Forest,
-                Space::ReedBank,
-                Space::DayLaborer,
-                Space::Fishing,
-                Space::GrainSeeds,
-            ]
-        };
-        take(g, options.into_iter().find(|s| legal.contains(s)).unwrap());
-    }
-}
-fn harvest() -> Game {
-    let mut g = after_card();
-    drive(&mut g, 4, true);
-    for s in [Space::Fishing, Space::GrainSeeds, Space::ClayPit] {
-        take(&mut g, s);
-    }
-    assert!(g.will_harvest_after_work());
-    g
-}
-fn cultivation() -> Game {
-    let mut g = after_card();
-    drive(&mut g, 13, false);
-    assert!(g.available_spaces().contains(&Space::Cultivation));
-    g
+    let at = g.hidden_round_deck.iter().position(|&x| x == card).unwrap();
+    let old = g.public.revealed[0];
+    g.public.revealed[0] = card;
+    g.hidden_round_deck[at] = old;
 }
 
 #[test]
-fn explicit_two_requires_the_owner_and_accepts_only_legal_ordered_sites() {
-    let mut g = before_card();
-    let untouched = g.save_json().unwrap();
-    assert!(g.apply(far([14, 13])).is_err());
-    assert_eq!(g.save_json().unwrap(), untouched);
-    let mut g = after_card();
-    let untouched = g.save_json().unwrap();
-    assert!(g
-        .detail_hints(Space::Farmland)
-        .skimmer_plow_pairs
-        .contains(&[14, 13]));
-    for cells in [[14, 14], [14, 7], [14, 0], [14, 15]] {
-        assert!(g.apply(far(cells)).is_err());
-        assert_eq!(g.save_json().unwrap(), untouched);
-    }
-    let mut single = g.clone();
-    single
-        .apply(Action {
-            space: Space::Farmland,
-            detail: Detail::Plow { cell: 14 },
-        })
-        .unwrap();
-    assert_eq!(fields(&single), vec![14]);
-    roundtrip(&single);
-    g.apply(far([14, 13])).unwrap();
-    assert_eq!(fields(&g), vec![13, 14]);
-    roundtrip(&g);
-}
-#[test]
-fn actual_cultivation_sows_on_both_new_fields_with_one_fewer_token() {
-    let mut g = cultivation();
-    g.apply(Action {
-        space: Space::Cultivation,
-        detail: Detail::CultivateTwo {
-            cells: [14, 13],
-            plantings: vec![
-                Plant {
-                    cell: 14,
-                    crop: Crop::Grain,
-                    extra: false,
-                },
-                Plant {
-                    cell: 13,
-                    crop: Crop::Grain,
-                    extra: false,
-                },
-            ],
-        },
-    })
-    .unwrap();
-    assert_eq!(fields(&g), vec![13, 14]);
-    for i in [13, 14] {
-        assert_eq!(
-            g.public.players[0].farm[i].tile,
-            Tile::Field {
-                crop: Some(Crop::Grain),
-                remaining: 2
+fn e017_is_registered_and_carries_the_printed_shape() {
+    let registry = build_default_registry().expect("default registry builds");
+    let card = registry
+        .get_by_external(TARGET)
+        .expect("E017 must be reachable through the registry")
+        .to_card_definition();
+    assert_eq!(card.kind, CardKind::MinorImprovement);
+    assert_eq!(card.cost, vec![(Good::Wood, 1)]);
+    assert_eq!(card.points, 0);
+    assert!(
+        card.effects.iter().any(|effect| matches!(
+            effect,
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumOccupations(2)
             }
-        );
-    }
-    roundtrip(&g);
+        )),
+        "printed prerequisite: 2+ occupations"
+    );
+    // The plow half: the generic optional-plow vocabulary with amount 1
+    // ADDITIONAL field, so 2 total instead of the default 1.
+    assert!(
+        card.effects.iter().any(|effect| matches!(
+            effect,
+            CardEffect::PlowField {
+                trigger: PlowFieldTrigger::AfterWorkerSpaces { spaces },
+                amount: 1,
+                optional: true,
+                once_per_game: false,
+                cost: None,
+            } if spaces == &vec![Space::Farmland, Space::Cultivation]
+        )),
+        "E017 must use PlowField/AfterWorkerSpaces for the +1 plow"
+    );
+    // The sow half: the new passive rule.
+    assert!(
+        card.effects.iter().any(|effect| matches!(
+            effect,
+            CardEffect::Passive {
+                rule: PassiveRule::SowFieldGoodsReduction { per_field: 1 }
+            }
+        )),
+        "E017 must carry the sow-reduction passive rule"
+    );
 }
+
 #[test]
-fn normal_play_saves_are_consistent_through_harvest_and_declining_extra_field() {
-    let g = harvest();
-    for two in [false, true] {
-        let mut p = g.clone();
-        if two {
-            p.apply(far([14, 13])).unwrap();
-        } else {
-            p.apply(Action {
-                space: Space::Farmland,
-                detail: Detail::Plow { cell: 14 },
-            })
-            .unwrap();
-        }
-        assert_eq!(p.public.round, 5);
-        assert_eq!(fields(&p).len(), if two { 2 } else { 1 });
-        roundtrip(&p);
-    }
-}
-#[test]
-fn sow_penalty_is_per_field_and_b115_still_pays_for_its_optional_extra() {
-    let mut g = after_card();
-    let owner = &mut g.public.players[0];
-    owner.supply.grain = 2;
-    owner.supply.vegetable = 2;
-    owner.extra_sow_crop_per_field = 1;
-    for cell in [14, 13] {
-        owner.farm[cell].tile = Tile::Field {
-            crop: None,
-            remaining: 0,
-        };
-    }
-    agricola_re_ai::engine::sow(
-        owner,
-        &[
-            Plant {
-                cell: 14,
-                crop: Crop::Grain,
-                extra: false,
-            },
-            Plant {
-                cell: 13,
-                crop: Crop::Vegetable,
-                extra: true,
-            },
-        ],
+fn e017_offers_one_extra_plow_on_every_farmland_use() {
+    let (mut game, owner) = setup(TARGET);
+    let before = field_count(&game, owner);
+    let transition = dispatch_aw(&mut game, owner, Space::Farmland, 0).unwrap();
+    assert!(matches!(transition, Transition::Paused(_)));
+    let sites = plow_sites(&game);
+    assert_eq!(
+        pending_plow_amount(&game),
+        1,
+        "E017 offers exactly 1 additional field"
+    );
+
+    let transition = stamp_and_resolve(
+        &mut game,
+        PendingResolution::PlowFields {
+            site_indices: vec![0],
+        },
     )
     .unwrap();
-    assert_eq!(owner.supply.grain, 1);
-    assert_eq!(owner.supply.vegetable, 0);
+    assert_eq!(transition, Transition::Completed);
     assert_eq!(
-        owner.farm[14].tile,
-        Tile::Field {
-            crop: Some(Crop::Grain),
-            remaining: 2
-        }
+        field_count(&game, owner),
+        before + 1,
+        "one extra field plowed"
     );
-    assert_eq!(
-        owner.farm[13].tile,
-        Tile::Field {
-            crop: Some(Crop::Vegetable),
-            remaining: 2
-        }
-    );
+    assert!(matches!(
+        game.public.players[owner].farm[sites[0]].tile,
+        Tile::Field { .. }
+    ));
 }
 
 #[test]
-fn offered_policy_pair_is_legal_and_the_first_field_controls_adjacency() {
-    use agricola_re_ai::policy::{DetailPolicy, SimpleDetails};
-    let mut game = after_card();
-    let choice = SimpleDetails
-        .produce(&game.observation(0).unwrap(), Space::Farmland)
-        .unwrap();
-    assert!(matches!(choice.detail, Detail::PlowTwo { .. }));
-    game.clone().apply(choice).unwrap();
-    game.apply(Action {
-        space: Space::Farmland,
-        detail: Detail::Plow { cell: 14 },
-    })
+fn e017_offers_one_extra_plow_on_every_cultivation_use() {
+    let (mut game, owner) = setup(TARGET);
+    let before = field_count(&game, owner);
+    let transition = dispatch_aw(&mut game, owner, Space::Cultivation, 0).unwrap();
+    assert!(matches!(transition, Transition::Paused(_)));
+    let sites = plow_sites(&game);
+    assert_eq!(pending_plow_amount(&game), 1);
+
+    stamp_and_resolve(
+        &mut game,
+        PendingResolution::PlowFields {
+            site_indices: vec![0],
+        },
+    )
     .unwrap();
-    drive(&mut game, 4, false);
-    let save = game.save_json().unwrap();
-    // Cell 12 is legal only after 13 connects it to the existing field 14.
-    assert!(game.apply(far([12, 13])).is_err());
-    assert_eq!(game.save_json().unwrap(), save);
-    game.apply(far([13, 12])).unwrap();
-    assert_eq!(fields(&game), vec![12, 13, 14]);
-    roundtrip(&game);
+    assert_eq!(field_count(&game, owner), before + 1);
+    assert!(matches!(
+        game.public.players[owner].farm[sites[0]].tile,
+        Tile::Field { .. }
+    ));
 }
 
 #[test]
-fn saved_yield_is_verified_in_an_e017_game_before_the_next_sow() {
-    let game = after_card();
-    let mut altered =
-        serde_json::from_str::<serde_json::Value>(&game.save_json().unwrap()).unwrap();
-    altered["public"]["players"][0]["sow_yield_delta"] = serde_json::json!(0);
-    assert!(Game::load_json(&altered.to_string())
-        .unwrap_err()
-        .contains("saved sow yield"));
-    roundtrip(&game);
+fn e017_fires_for_non_start_players_too() {
+    // Unlike A018 車輪鋤 (first person of the round only), E017 is an
+    // every-use effect with no start-player gate.
+    let (mut game, owner) = setup(TARGET);
+    let transition = dispatch_aw(&mut game, owner, Space::Farmland, 1).unwrap();
+    assert!(
+        matches!(transition, Transition::Paused(_)),
+        "E017 must fire for any player, not only the start player"
+    );
 }
 
 #[test]
-fn registered_for_each_experimental_table_only() {
-    use agricola_re_ai::cards::card_set_for_game;
-    assert!(verified_basic_card_set(2).unwrap().definition(ID).is_none());
-    let expected = make().card_set.definition(ID).unwrap().clone();
-    for n in 2..=4 {
-        let cards = card_set_for_game(n, true);
-        assert_eq!(cards.definition(ID), Some(&expected));
-        assert!(card_set_for_game(n, false).definition(ID).is_none());
+fn e017_decline_leaves_the_extra_field_unplowed() {
+    let (mut game, owner) = setup(TARGET);
+    let before = field_count(&game, owner);
+    dispatch_aw(&mut game, owner, Space::Farmland, 0).unwrap();
+    assert!(!plow_sites(&game).is_empty());
+
+    let transition = stamp_and_resolve(
+        &mut game,
+        PendingResolution::PlowFields {
+            site_indices: Vec::new(),
+        },
+    )
+    .unwrap();
+    assert_eq!(transition, Transition::Completed);
+    assert_eq!(
+        field_count(&game, owner),
+        before,
+        "declining plows nothing extra"
+    );
+}
+
+#[test]
+fn e017_fires_repeatedly_each_use() {
+    let (mut game, owner) = setup(TARGET);
+    for expected_extra in 1..=2u64 {
+        let before = field_count(&game, owner);
+        let transition = dispatch_aw(&mut game, owner, Space::Farmland, 0).unwrap();
+        assert!(
+            matches!(transition, Transition::Paused(_)),
+            "use #{expected_extra} must still offer the plow"
+        );
+        stamp_and_resolve(
+            &mut game,
+            PendingResolution::PlowFields {
+                site_indices: vec![0],
+            },
+        )
+        .unwrap();
+        assert_eq!(field_count(&game, owner), before + 1);
     }
 }
 
 #[test]
-fn drill_harrow_must_leave_the_selected_cultivation_pair_legal() {
-    use agricola_re_ai::pending::{PendingKind, PendingResolution, Transition};
-    let mut game = play_skimmer(prepare_card(make_with_drill(true)));
+fn e017_is_silent_on_other_worker_spaces() {
+    let (mut game, owner) = setup(TARGET);
+    let transition = dispatch_aw(&mut game, owner, Space::Forest, 0).unwrap();
+    assert_eq!(transition, Transition::Completed);
+    assert!(game.pending.is_none());
+}
+
+#[test]
+fn e017_sow_starts_grain_one_good_lower() {
+    let (mut game, owner) = setup(TARGET);
+    reveal(&mut game, RoundCard::GrainUtilization);
+    game.public.players[owner].farm[13].tile = Tile::Field {
+        crop: None,
+        remaining: 0,
+    };
+    game.public.players[owner].supply.set(Good::Grain, 5);
+
     game.apply(Action {
-        space: Space::MeetingPlace,
-        detail: Detail::PlayMinor {
-            card_id: "D017".into(),
+        space: Space::GrainUtilization,
+        detail: Detail::Sow {
+            plantings: vec![Plant {
+                cell: 13,
+                crop: Crop::Grain,
+                extra: false,
+            }],
+            bake: 0,
         },
     })
     .unwrap();
-    drive(&mut game, 13, false);
-    assert!(game.public.players[0].supply.food >= 3);
-    let work = Action {
-        space: Space::Cultivation,
-        detail: Detail::CultivateTwo {
-            cells: [14, 13],
+
+    // The sowing payment is still exactly 1 grain per field.
+    assert_eq!(game.public.players[owner].supply.grain, 4);
+    // The field starts with 2 grain instead of the normal 3.
+    assert_eq!(
+        game.public.players[owner].farm[13].tile,
+        Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 2,
+        },
+        "E017: each sown field receives 1 fewer good (3 -> 2)"
+    );
+}
+
+#[test]
+fn e017_sow_starts_vegetable_one_good_lower() {
+    let (mut game, owner) = setup(TARGET);
+    reveal(&mut game, RoundCard::GrainUtilization);
+    game.public.players[owner].farm[13].tile = Tile::Field {
+        crop: None,
+        remaining: 0,
+    };
+    game.public.players[owner].supply.set(Good::Vegetable, 5);
+
+    game.apply(Action {
+        space: Space::GrainUtilization,
+        detail: Detail::Sow {
             plantings: vec![Plant {
-                cell: 14,
+                cell: 13,
+                crop: Crop::Vegetable,
+                extra: false,
+            }],
+            bake: 0,
+        },
+    })
+    .unwrap();
+
+    assert_eq!(game.public.players[owner].supply.vegetable, 4);
+    assert_eq!(
+        game.public.players[owner].farm[13].tile,
+        Tile::Field {
+            crop: Some(Crop::Vegetable),
+            remaining: 1,
+        },
+        "E017: each sown field receives 1 fewer good (2 -> 1)"
+    );
+}
+
+#[test]
+fn e017_reduction_applies_through_cultivation_sows_too() {
+    let (mut game, owner) = setup(TARGET);
+    reveal(&mut game, RoundCard::Cultivation);
+    game.public.players[owner].farm[13].tile = Tile::Field {
+        crop: None,
+        remaining: 0,
+    };
+    game.public.players[owner].farm[14].tile = Tile::Field {
+        crop: None,
+        remaining: 0,
+    };
+    game.public.players[owner].supply.set(Good::Grain, 5);
+
+    game.apply(Action {
+        space: Space::Cultivation,
+        detail: Detail::Cultivate {
+            plow: None,
+            plantings: vec![Plant {
+                cell: 13,
                 crop: Crop::Grain,
                 extra: false,
             }],
         },
-    };
-    let Transition::Paused(pending) = game.apply_with_decisions(work).unwrap() else {
-        panic!("D017 must offer its optional before-sow field");
-    };
-    let PendingKind::PlowFields {
-        source_card,
-        valid_sites,
-        ..
-    } = &pending.kind
-    else {
-        panic!("{pending:?}")
-    };
-    assert_eq!(source_card, "D017");
-    assert!(!valid_sites.contains(&12)); // Adjacent to the second chosen cell, but not the first.
-    assert!(!valid_sites.contains(&14));
-    assert!(!valid_sites.contains(&13));
-    let site = valid_sites.iter().position(|&i| i == 9).unwrap();
-    game.resolve_pending_and_resume(PendingResolution::PlowFields {
-        site_indices: vec![site],
     })
     .unwrap();
-    assert_eq!(fields(&game), vec![9, 13, 14]);
-    roundtrip(&game);
+
+    assert_eq!(game.public.players[owner].supply.grain, 4);
+    assert_eq!(
+        game.public.players[owner].farm[13].tile,
+        Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 2,
+        },
+        "the same sow reduction applies on the Cultivation space"
+    );
 }
 
 #[test]
-fn drill_harrow_never_pauses_an_unowned_or_impossible_pair_and_can_enable_sowing() {
-    use agricola_re_ai::pending::{PendingKind, PendingResolution, Transition};
+fn normal_sow_keeps_the_full_starting_stack() {
+    // Control: without E017 the sow multipliers are untouched.
+    let mut game = game_with_e017();
+    let player = game.public.active_player;
+    reveal(&mut game, RoundCard::GrainUtilization);
+    game.public.players[player].farm[13].tile = Tile::Field {
+        crop: None,
+        remaining: 0,
+    };
+    game.public.players[player].supply.set(Good::Grain, 5);
 
-    for owns_skimmer in [false, true] {
-        let mut base = prepare_card(make_with_drill(true));
-        if owns_skimmer {
-            base = play_skimmer(base);
-        }
-        base.apply(Action {
-            space: Space::MeetingPlace,
-            detail: Detail::PlayMinor {
-                card_id: "D017".into(),
-            },
-        })
-        .unwrap();
-        drive(&mut base, 13, false);
-        let original = base.save_json().unwrap();
-        let grain = Plant {
-            cell: 14,
-            crop: Crop::Grain,
-            extra: false,
-        };
-        let cultivate = |cells, plantings| Action {
-            space: Space::Cultivation,
-            detail: Detail::CultivateTwo { cells, plantings },
-        };
-        let mut invalid = vec![
-            cultivate([14, 14], vec![grain.clone()]),
-            cultivate([14, 13], vec![grain.clone(), grain.clone()]),
-            cultivate(
-                [14, 13],
-                vec![Plant {
-                    cell: 2,
-                    ..grain.clone()
-                }],
-            ),
-            cultivate(
-                [14, 13],
-                vec![Plant {
-                    crop: Crop::Vegetable,
-                    ..grain.clone()
-                }],
-            ),
-        ];
-        if !owns_skimmer {
-            invalid.push(cultivate([14, 13], vec![grain.clone()]));
-        }
-        for action in invalid {
-            let mut staged = base.clone();
-            assert!(staged.apply_with_decisions(action.clone()).is_err());
-            assert!(staged.pending().is_none());
-            assert_eq!(staged.save_json().unwrap(), original);
-            assert!(staged.apply(action).is_err());
-            assert!(staged.pending().is_none());
-            assert_eq!(staged.save_json().unwrap(), original);
-        }
-        if owns_skimmer {
-            let work = cultivate([14, 13], vec![Plant { cell: 9, ..grain }]);
-            let mut automatic = base.clone();
-            automatic.apply(work.clone()).unwrap();
-            let Transition::Paused(pending) = base.apply_with_decisions(work).unwrap() else {
-                panic!("the extra field should enable this planting");
-            };
-            let PendingKind::PlowFields { valid_sites, .. } = &pending.kind else {
-                panic!("{pending:?}");
-            };
-            assert_eq!(*valid_sites, vec![9]);
-            let staged = base.save_json().unwrap();
-            assert!(base
-                .resolve_pending_and_resume(PendingResolution::PlowFields {
-                    site_indices: vec![]
-                })
-                .is_err());
-            assert_eq!(base.save_json().unwrap(), staged);
-            base.resolve_pending_and_resume(PendingResolution::PlowFields {
-                site_indices: vec![0],
-            })
-            .unwrap();
-            assert_eq!(fields(&base), vec![9, 13, 14]);
-            assert_eq!(base.save_json().unwrap(), automatic.save_json().unwrap());
-            roundtrip(&base);
-        }
-    }
+    game.apply(Action {
+        space: Space::GrainUtilization,
+        detail: Detail::Sow {
+            plantings: vec![Plant {
+                cell: 13,
+                crop: Crop::Grain,
+                extra: false,
+            }],
+            bake: 0,
+        },
+    })
+    .unwrap();
+
+    assert_eq!(game.public.players[player].supply.grain, 4);
+    assert_eq!(
+        game.public.players[player].farm[13].tile,
+        Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 3,
+        },
+        "no E017 in play: the normal grain sow stack is 3"
+    );
 }
