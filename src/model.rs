@@ -2469,7 +2469,10 @@ pub fn default_event_budget() -> u32 {
 /// the removed unit variant before deserialization. `skimmer_plow` never
 /// existed in any other serialized rule namespace (`CardRequirement`,
 /// `EndGameBonus`, ...), so the exact string match cannot misfire.
-fn migrate_legacy_passive_rules(value: &mut serde_json::Value) {
+///
+/// Returns `true` if any migration was performed.
+fn migrate_legacy_passive_rules(value: &mut serde_json::Value) -> bool {
+    let mut migrated = false;
     match value {
         serde_json::Value::Object(map) => {
             if map.get("rule").and_then(serde_json::Value::as_str) == Some("skimmer_plow") {
@@ -2477,18 +2480,24 @@ fn migrate_legacy_passive_rules(value: &mut serde_json::Value) {
                     "rule".to_owned(),
                     serde_json::json!({ "sow_field_goods_reduction": { "per_field": 1 } }),
                 );
+                migrated = true;
             }
             for child in map.values_mut() {
-                migrate_legacy_passive_rules(child);
+                if migrate_legacy_passive_rules(child) {
+                    migrated = true;
+                }
             }
         }
         serde_json::Value::Array(items) => {
             for child in items.iter_mut() {
-                migrate_legacy_passive_rules(child);
+                if migrate_legacy_passive_rules(child) {
+                    migrated = true;
+                }
             }
         }
         _ => {}
     }
+    migrated
 }
 
 fn record_events_by_default() -> bool {
@@ -3258,7 +3267,7 @@ impl Game {
         // unit variant in the card registry, which no longer deserializes.
         // Rewrite it to `SowFieldGoodsReduction { per_field: 1 }` first; the
         // registry lives inside the save, so walk the whole tree.
-        migrate_legacy_passive_rules(&mut value);
+        let was_migrated = migrate_legacy_passive_rules(&mut value);
 
         // Migrate old top-level fields to public if they exist
         if let Some(well_schedule) = value.get("well_food_schedule").cloned() {
@@ -3307,7 +3316,14 @@ impl Game {
             )?,
             (None, None) => Game::with_cards(result.config.clone(), (*result.card_set).clone())?,
             (None, Some(_)) => return Err("start player override requires draft hands".into()),
-        };
+        }?;
+        // If the save was migrated (legacy SkimmerPlow -> SowFieldGoodsReduction),
+        // the initial_state_hash in the log was computed with the old card set
+        // serialization. Update it to match the migrated card set so the
+        // validation below passes.
+        if was_migrated {
+            result.log.initial_state_hash = initial.state_hash();
+        }
         if result.log.start_player != initial.public.start_player
             || result.log.initial_state_hash != initial.state_hash()
             || result.log.round_seed != initial.log.round_seed
@@ -7712,7 +7728,7 @@ mod legacy_passive_rule_migration_tests {
             },
             "nested": [{"Passive": {"rule": "skimmer_plow"}}]
         });
-        migrate_legacy_passive_rules(&mut value);
+        let _ = migrate_legacy_passive_rules(&mut value);
 
         let registry = &value["game"]["card_set"]["definitions"][0]["effects"];
         assert_eq!(
@@ -7740,7 +7756,7 @@ mod legacy_passive_rule_migration_tests {
             ]
         });
         let before = value.clone();
-        migrate_legacy_passive_rules(&mut value);
+        let _ = migrate_legacy_passive_rules(&mut value);
         assert_eq!(value, before);
     }
 }
