@@ -2156,10 +2156,12 @@ impl Session {
     pub fn play(&mut self, input: &Value) -> Result<(), String> {
         let mut next = self.clone();
         let now = now_millis();
-        next.clock.start_turn(0, now)?;
         next.stage_human_work(input)?;
-        let commit_now = now_millis();
-        next.clock.commit_turn(0, commit_now)?;
+        if !next.decision_pending() {
+            next.clock.start_turn(0, now)?;
+            let commit_now = now_millis();
+            next.clock.commit_turn(0, commit_now)?;
+        }
         // Declining to finish this whole turn leaves the engine ID unchanged.
         // An earlier D003 answer is no longer valid on the next presentation.
         if let Some(PendingHarvest::Furrows { decision_id, .. }) = &mut next.pending {
