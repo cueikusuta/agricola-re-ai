@@ -467,6 +467,7 @@ impl CardRegistryBuilder {
                                 | crate::cards::CardEffect::OnPlayGainAmountEqualRound { .. }
                                 | crate::cards::CardEffect::OnPlayGainEachOtherPlayer { .. }
                                 | crate::cards::CardEffect::OnPlayChoiceGain { .. }
+                                | crate::cards::CardEffect::OnPlayCreateCardField { .. }
                                 | crate::cards::CardEffect::OnPlayRebuildPasturesWithFreeFences { .. }
                                 | crate::cards::CardEffect::OnPlayAddGoodToSingleRemainingFields
                                 | crate::cards::CardEffect::OnPlayPlowZigzagField
@@ -1352,6 +1353,9 @@ impl CardRegistryBuilder {
                             1
                         }
                         crate::cards::CardEffect::OnPlayPlowField { fields, .. } => *fields,
+                        // B141 畑の世話人: the created card field moves no
+                        // good on play; report the neutral unit.
+                        crate::cards::CardEffect::OnPlayCreateCardField { .. } => 1,
                         crate::cards::CardEffect::OnPlayBuildPasture { .. } => 1,
                         // E136: highest wood tier amount (the fence half is
                         // non-resource metadata).
