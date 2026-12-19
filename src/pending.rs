@@ -180,6 +180,8 @@ pub enum Continuation {
         next_card_index: usize,
         completion: Box<WorkCompletion>,
     },
+    /// Resume a paused returning-home / round-end effect queue (Issues #633 & #685).
+    ReturningHome(Box<crate::returning_home::ReturningHomeContinuation>),
     /// Resume queued harvest-phase decision windows and finish the remaining
     /// harvest, round-end dispatch, and round transition (Issue #871).
     HarvestWindow(Box<crate::harvest_window_and_adjacency::HarvestWindowContinuation>),
@@ -442,6 +444,27 @@ pub enum PendingKind {
         /// The wood accumulation space that triggered the effect.
         trigger_space: crate::model::Space,
     },
+    /// Optional return of built farm stables back to supply (e.g., E076 Timber
+    /// Pile; `docs/vocab-design/fence-stable-livestock-six-cards.md` D-4 / §5.5).
+    /// `valid_sites` holds the farm cell indices carrying stables when the
+    /// decision was created; an empty resolution declines the effect.
+    /// Appended at the enum tail so pre-existing saves keep loading.
+    ReturnStables {
+        source_card: String,
+        valid_sites: Vec<usize>,
+        max: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        gain_per_stable: Option<(Good, u32)>,
+    },
+    /// Reusable `operation: spend_resource` decision: the owner may choose one
+    /// of the pre-evaluated affordable `options` (by index) or decline (`None`
+    /// when `optional == true`). Appended at the enum tail so pre-SpendResource
+    /// saves keep loading.
+    SpendResource {
+        source_card: String,
+        options: Vec<crate::cards::ResolvedSpendOption>,
+        optional: bool,
+    },
 }
 
 /// A single gain option.
@@ -645,6 +668,15 @@ pub enum PendingResolution {
     FinalHarvestBonus {
         count: u32,
     },
+    /// Optional return of built farm stables back to supply (D-4 / §5.5).
+    ReturnStables {
+        site_indices: Vec<usize>,
+    },
+    /// Resolution for [`PendingKind::SpendResource`]: `Some(i)` executes
+    /// `options[i]`; `None` declines when `optional == true`.
+    SpendResource {
+        option_index: Option<usize>,
+    },
 }
 
 /// Optional single-field offers this Web editor can present. The formal engine
@@ -755,6 +787,21 @@ impl PendingDecision {
             return Some(PendingResolution::Custom {
                 payload: serde_json::json!({ "confirmed": false }),
             });
+        }
+        // Animal-placement decisions carry a fully derived `auto_plan` in
+        // their context (see `auto_animal_plan`); the one-shot headless path
+        // takes it, so simulations and the seeded benchmarks never stall on
+        // a mandatory animal placement. Interactive callers still receive
+        // the decision.
+        if matches!(&self.kind, PendingKind::ChooseAnimalPlacement { .. }) {
+            if let Some(plan) = self
+                .context
+                .get("auto_plan")
+                .cloned()
+                .and_then(|v| serde_json::from_value::<crate::engine::AnimalPlan>(v).ok())
+            {
+                return Some(PendingResolution::ChooseAnimalPlacement { plan });
+            }
         }
         self.kind.default_resolution()
     }
@@ -878,7 +925,15 @@ impl PendingKind {
                     payload.get("type").and_then(serde_json::Value::as_str)
                 ),
                 (
-                    "B017" | "B060" | "B063" | "A108" | "A056",
+                    "B017"
+                        | "B060"
+                        | "B063"
+                        | "B147"
+                        | "A108"
+                        | "A056"
+                        | "A034"
+                        | "C082"
+                        | "A138",
                     Some("after_worker_optional")
                 ) | ("D092", Some("optional_family_growth_penalty"))
                     | ("A093", Some("optional_family_growth_after_room"))
@@ -886,6 +941,8 @@ impl PendingKind {
                     // DECLINED on the one-shot headless path, matching the
                     // B017/B060 "may pay" family above.
                     | ("A164", Some("after_worker_optional_animal_exchange"))
+                    | ("D125", Some("buy_building_resource"))
+                    | ("A168" | "A147", Some("optional_buy_animal"))
             ) =>
             {
                 Some(PendingResolution::Custom {
@@ -906,6 +963,21 @@ impl PendingKind {
             {
                 Some(PendingResolution::Custom {
                     payload: serde_json::json!({ "confirmed": true }),
+                })
+            }
+            // D125 リソース購入 (optional building-resource buy): the printed
+            // 「may」 purchase spends food, so the one-shot headless path
+            // DECLINES it — the B017 "never spend without a decision"
+            // precedent. `good: "none"` is the resolution arm's explicit
+            // no-op (model.rs `buy_building_resource`). Without this default
+            // the m7 seeded benchmark aborts a ClayPit/Forest/Copse/Grove/
+            // Hollow work action with "action paused on a pending decision".
+            Self::Custom { payload, .. }
+                if payload.get("type").and_then(|v| v.as_str())
+                    == Some("buy_building_resource") =>
+            {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({ "good": "none" }),
                 })
             }
             // Optional bakery exchanges decline on the one-shot AI path.
@@ -929,6 +1001,11 @@ impl PendingKind {
             Self::FinalHarvestBonus { .. } => {
                 Some(PendingResolution::FinalHarvestBonus { count: 0 })
             }
+            // Optional stable return (e.g., E076): decline on the one-shot
+            // headless path (matches B016's decline default per §5.5).
+            Self::ReturnStables { .. } => Some(PendingResolution::ReturnStables {
+                site_indices: Vec::new(),
+            }),
             Self::HarvestDecisionWindow(payload) if payload.offer.optional => {
                 Some(PendingResolution::HarvestDecisionWindow {
                     choice: crate::harvest_window_and_adjacency::HarvestDecisionChoice::Decline,
@@ -970,6 +1047,22 @@ impl PendingKind {
             // A095/A023 precedent). An empty list never reaches this method
             // (the handler resolves it without pausing).
             Self::SowOneField { .. } => Some(PendingResolution::SowOneField { option: 0 }),
+            // Optional spend_resource defaults to decline on the one-shot
+            // headless path so MCTS/headless simulations never spend resources
+            // unexpectedly or stall; mandatory spend takes option 0.
+            Self::SpendResource {
+                options, optional, ..
+            } => {
+                if *optional {
+                    Some(PendingResolution::SpendResource { option_index: None })
+                } else if !options.is_empty() {
+                    Some(PendingResolution::SpendResource {
+                        option_index: Some(0),
+                    })
+                } else {
+                    None
+                }
+            }
             _ => None,
         }
     }
@@ -1174,6 +1267,30 @@ impl PendingDecision {
                 }
             }
             (
+                PendingKind::ReturnStables {
+                    valid_sites, max, ..
+                },
+                PendingResolution::ReturnStables { site_indices },
+            ) => {
+                if site_indices.is_empty() {
+                    return Ok(());
+                }
+                if site_indices.len() > *max as usize {
+                    return Err("cannot return more stables than the card limit".into());
+                }
+                let mut seen = vec![false; valid_sites.len()];
+                for &idx in site_indices {
+                    if idx >= valid_sites.len() {
+                        return Err("invalid site index for return stables".into());
+                    }
+                    if seen[idx] {
+                        return Err("duplicate site index for return stables".into());
+                    }
+                    seen[idx] = true;
+                }
+                Ok(())
+            }
+            (
                 PendingKind::AfterRenovationBuildStable { cells, .. },
                 PendingResolution::AfterRenovationBuildStable { cell },
             ) => {
@@ -1350,6 +1467,17 @@ impl PendingDecision {
                 PendingKind::AfterBakeBreadOptionalExchange { .. },
                 PendingResolution::AfterBakeBreadOptionalExchange { .. },
             ) => Ok(()),
+            (
+                PendingKind::SpendResource {
+                    options, optional, ..
+                },
+                PendingResolution::SpendResource { option_index },
+            ) => match option_index {
+                None if *optional => Ok(()),
+                None => Err("cannot decline mandatory spend_resource decision".into()),
+                Some(i) if *i < options.len() => Ok(()),
+                Some(_) => Err("invalid spend_resource option index".into()),
+            },
             _ => Err("resolution kind does not match pending decision kind".into()),
         }
     }
@@ -2833,5 +2961,113 @@ mod tests {
         let trigger: crate::card_events::PhaseTriggerData = serde_json::from_str(json).unwrap();
         assert_eq!(trigger.site, EventKind::WorkerPlaced);
         assert_eq!(trigger.event_kind, EventKind::WorkerPlaced);
+    }
+
+    /// Regression (E136 PR #901 m7 seeded benchmark): a C082 owner's Day
+    /// Laborer with enough food pauses the post-work chain for its optional
+    /// building-resource exchange. The one-shot `apply` contract used by batch
+    /// runs, AI policies and seeded benchmarks cannot represent that pause, so
+    /// the whole action aborted with "action paused on a pending decision".
+    /// The headless default declines the exchange, while the interactive path
+    /// keeps the real decision; both answers must land on the same state hash.
+    /// The distinct test name avoids collision with the sibling B063 test.
+    #[test]
+    fn headless_day_laborer_declines_c082_general_store_exchange() {
+        use crate::cards::{verified_band_c_cards, verified_basic_card_set, CardKind};
+        use crate::engine::{Action, Detail};
+        use crate::harvest::SimpleHarvestDetails;
+
+        let mut set = verified_basic_card_set(2).unwrap();
+        let c082 = verified_band_c_cards()
+            .into_iter()
+            .find(|c| c.id == "C082")
+            .unwrap();
+        let replace_idx = set
+            .definitions
+            .iter()
+            .position(|c| c.kind == CardKind::MinorImprovement)
+            .unwrap();
+        set.definitions[replace_idx] = c082;
+        let minors: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::MinorImprovement && c.id != "C082")
+            .map(|c| c.id.clone())
+            .collect();
+        let occs: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation)
+            .map(|c| c.id.clone())
+            .collect();
+        let mut p0_hand = vec!["C082".to_owned()];
+        p0_hand.extend(minors.iter().take(6).cloned());
+        p0_hand.extend(occs.iter().take(7).cloned());
+        let mut p1_hand: Vec<String> = minors.iter().skip(6).take(7).cloned().collect();
+        p1_hand.extend(occs.iter().skip(7).take(7).cloned());
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config::default(),
+            set,
+            vec![p0_hand, p1_hand],
+            0,
+        )
+        .unwrap();
+        // C082's play cost (1 wood + 1 clay) and its 2-food exchange cost.
+        game.public.players[0].supply.set(Good::Wood, 1);
+        game.public.players[0].supply.set(Good::Clay, 1);
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "C082".into(),
+            },
+        })
+        .expect("playing C082 succeeds");
+        game.apply(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .unwrap();
+        let pre = game.public.players[0].supply.clone();
+        let action = Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        };
+
+        let mut headless = game.clone();
+        headless
+            .apply(action.clone())
+            .expect("headless C082 declines the optional exchange");
+        assert!(!headless.has_pending());
+        let stock = &headless.public.players[0].supply;
+        assert_eq!(
+            stock.get(Good::Food),
+            pre.get(Good::Food) + 2,
+            "the Day Laborer gain still applies"
+        );
+        assert_eq!(
+            stock.get(Good::Stone),
+            pre.get(Good::Stone),
+            "a decline receives no stone"
+        );
+        assert_eq!(
+            stock.get(Good::Wood) + stock.get(Good::Clay) + stock.get(Good::Reed),
+            pre.get(Good::Wood) + pre.get(Good::Clay) + pre.get(Good::Reed),
+            "a decline pays and receives no other building resource"
+        );
+
+        let transition = game
+            .apply_with_plans(action, None, None, &SimpleHarvestDetails)
+            .expect("the interactive Day Laborer pauses for the printed choice");
+        assert!(matches!(transition, Transition::Paused(_)));
+        assert!(game.pending.is_some());
+        game.resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({ "confirmed": false }),
+        })
+        .expect("declining C082 resumes the Day Laborer");
+        assert_eq!(
+            game.state_hash(),
+            headless.state_hash(),
+            "declined interactive play and the headless default agree"
+        );
     }
 }

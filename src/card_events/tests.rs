@@ -2,7 +2,7 @@ use super::*;
 use crate::cards::{verified_band_a_cards, CardDefinition, CardKind, CardSet};
 use crate::model::{Animal, Crop, Good, Improvement, Pasture, Player, Space, Tile};
 use crate::pending::Transition;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 fn setup_game() -> (CardSet, Vec<Player>, crate::cards::CardState) {
     let set = CardSet {
@@ -1097,6 +1097,198 @@ fn equivalence_play_path_matches_legacy_cards_play() {
         "zone move must match legacy retain+push"
     );
     assert_eq!(legacy[0].card_points, players[0].card_points);
+}
+
+/// Drive A027 through the canonical engine play path (validate-pay →
+/// zone move → `dispatch_play`) with the fixed-cost goods granted up front
+/// and the given improvement market; returns `(players, market)`.
+fn dispatch_a027_for_test(
+    goods: &[(Good, u32)],
+    mut market: Vec<Improvement>,
+) -> (Vec<Player>, Vec<Improvement>) {
+    let card = verified_band_a_cards()
+        .into_iter()
+        .find(|card| card.id == "A027")
+        .expect("A027 definition");
+    let set = CardSet {
+        definitions: vec![card],
+    };
+    let mut cards = crate::cards::CardState {
+        discarded: Default::default(),
+        hands: vec![vec!["A027".to_string()]],
+        undealt: vec![],
+    };
+    let mut players = vec![Player::new(0, 0)];
+    // 窯置き場's prerequisite 「かまどと調理場両方」.
+    players[0].improvements.push(Improvement::Fireplace2);
+    players[0].improvements.push(Improvement::Hearth4);
+    for &(good, amount) in goods {
+        players[0].supply.gain(good, amount);
+    }
+    let mut well = BTreeMap::new();
+    let mut uses = BTreeMap::new();
+    let limits = BTreeMap::new();
+    let mut budget = 64u32;
+    let mut pending = None;
+    {
+        let mut ctx = crate::card_zones::CardMoveCtx {
+            cards: &mut cards,
+            players: &mut players,
+            improvement_market: &mut market,
+        };
+        crate::cards::play_validate_pay(
+            &set,
+            &mut ctx.cards.hands[0],
+            &mut ctx.players[0],
+            "A027",
+            CardKind::MinorImprovement,
+            1,
+            0,
+        )
+        .expect("A027 prerequisites hold and the card is free");
+        crate::card_zones::play_from_hand(&mut ctx, 0, "A027").unwrap();
+        dispatch_play(
+            &set,
+            0,
+            "A027",
+            0,
+            ctx.cards,
+            ctx.players,
+            ctx.improvement_market,
+            &mut well,
+            1,
+            &std::collections::BTreeSet::new(),
+            &mut budget,
+            &mut uses,
+            &limits,
+            &mut pending,
+            false, // test: not post-work chain
+        )
+        .unwrap();
+    }
+    (players, market)
+}
+
+// A027 窯置き場 (Oven Site): on play, gain 2 wood and immediately build the
+// FIRST option that stands in the improvement market and whose fixed cost
+// (1 clay + 1 stone for either oven) the supply can pay — option order
+// decides, not market order (spec A027-normal).
+#[test]
+fn a027_play_builds_first_payable_market_option_for_fixed_cost() {
+    let (players, market) = dispatch_a027_for_test(
+        &[(Good::Clay, 1), (Good::Stone, 1)],
+        vec![Improvement::StoneOven, Improvement::ClayOven],
+    );
+    let p = &players[0];
+    assert_eq!(p.supply.get(Good::Wood), 2, "printed on-play gain: 2 wood");
+    assert_eq!(p.supply.get(Good::Clay), 0, "fixed cost pays 1 clay");
+    assert_eq!(p.supply.get(Good::Stone), 0, "fixed cost pays 1 stone");
+    assert!(
+        p.improvements.contains(&Improvement::ClayOven),
+        "the first payable option is built for the owner"
+    );
+    assert!(
+        !market.contains(&Improvement::ClayOven),
+        "the built oven leaves the improvement market"
+    );
+    assert!(
+        market.contains(&Improvement::StoneOven),
+        "the unbuilt option stays on sale"
+    );
+    assert!(p.played_cards.iter().any(|id| id == "A027"));
+}
+
+// Market branch: with neither option on sale the build is a no-op, even
+// though the fixed-cost goods are in supply (spec A027-declined).
+#[test]
+fn a027_build_skips_when_the_market_lacks_the_options() {
+    let (players, market) = dispatch_a027_for_test(
+        &[(Good::Clay, 1), (Good::Stone, 1)],
+        vec![Improvement::Well],
+    );
+    let p = &players[0];
+    assert_eq!(p.supply.get(Good::Wood), 2, "the wood gain still resolves");
+    assert_eq!(p.supply.get(Good::Clay), 1, "no purchase happened");
+    assert_eq!(p.supply.get(Good::Stone), 1, "no purchase happened");
+    assert!(!p.improvements.contains(&Improvement::ClayOven));
+    assert!(!p.improvements.contains(&Improvement::StoneOven));
+    assert_eq!(market, vec![Improvement::Well], "market untouched");
+}
+
+// Cost branch: without the fixed-cost goods the build is declined and the
+// play resolves wood-only, a clean no-op (spec A027-declined).
+#[test]
+fn a027_declined_build_still_grants_the_wood_gain() {
+    let (players, market) = dispatch_a027_for_test(&[], vec![Improvement::ClayOven]);
+    let p = &players[0];
+    assert_eq!(
+        p.supply.get(Good::Wood),
+        2,
+        "wood gain resolves even when the build is declined"
+    );
+    assert_eq!(p.supply.get(Good::Clay), 0);
+    assert_eq!(p.supply.get(Good::Stone), 0);
+    assert!(!p.improvements.contains(&Improvement::ClayOven));
+    assert!(
+        market.contains(&Improvement::ClayOven),
+        "market untouched when nothing is affordable"
+    );
+}
+
+// Prerequisite 「かまどと調理場両方」: BOTH a Fireplace (かまど) and a Cooking
+// Hearth (調理場) are required — neither half alone admits the play.
+#[test]
+fn a027_requires_fireplace_and_cooking_hearth() {
+    let card = verified_band_a_cards()
+        .into_iter()
+        .find(|card| card.id == "A027")
+        .expect("A027 definition");
+    let set = CardSet {
+        definitions: vec![card],
+    };
+    let mut hand = vec!["A027".to_string()];
+    let mut p = Player::new(0, 0);
+    let no_house = crate::cards::play_validate_pay(
+        &set,
+        &mut hand,
+        &mut p,
+        "A027",
+        CardKind::MinorImprovement,
+        1,
+        0,
+    );
+    assert!(
+        no_house.is_err(),
+        "neither half of the prerequisite is enough"
+    );
+    p.improvements.push(Improvement::Fireplace2);
+    let fireplace_only = crate::cards::play_validate_pay(
+        &set,
+        &mut hand,
+        &mut p,
+        "A027",
+        CardKind::MinorImprovement,
+        1,
+        0,
+    );
+    assert!(
+        fireplace_only.is_err(),
+        "Fireplace alone does not satisfy 「かまどと調理場両方」"
+    );
+    p.improvements.push(Improvement::Hearth4);
+    let both_halves = crate::cards::play_validate_pay(
+        &set,
+        &mut hand,
+        &mut p,
+        "A027",
+        CardKind::MinorImprovement,
+        1,
+        0,
+    );
+    assert!(
+        both_halves.is_ok(),
+        "Fireplace + Cooking Hearth satisfy the prerequisite"
+    );
 }
 
 // The Interrupt phase must be reachable: a handler that needs a decision
@@ -7021,5 +7213,126 @@ fn harvested_grain_field_bonuses_share_declared_field_counts() {
     for player in [&ctx.players[0], &legacy, &helper] {
         assert_eq!(player.supply.grain, before.grain + 2);
         assert_eq!(player.supply.food, before.food + 2);
+    }
+}
+
+fn dispatch_a142_for_test(
+    actor: usize,
+    space: Space,
+    owner_food: u32,
+    reed_before: Option<u32>,
+) -> Vec<Player> {
+    let card = verified_band_a_cards()
+        .into_iter()
+        .find(|card| card.id == "A142")
+        .expect("A142 definition");
+    let set = CardSet {
+        definitions: vec![card],
+    };
+    let mut players = vec![Player::new(0, 0), Player::new(1, 0)];
+    players[0].played_cards.push("A142".into());
+    players[0].supply.set(Good::Food, owner_food);
+
+    let previous_accumulations =
+        reed_before.map(|count| BTreeMap::from([(Space::ReedBank, count)]));
+    let mut cards = crate::cards::CardState::default();
+    let mut market = vec![];
+    let mut delayed_well = BTreeMap::new();
+    let mut accumulations = BTreeMap::new();
+    let animal_accumulations = BTreeMap::new();
+    let mut budget = 64;
+    let mut card_uses = BTreeMap::new();
+    let mut card_uses_game = BTreeMap::new();
+    let card_use_limits = BTreeMap::new();
+    let mut pending = None;
+    let mut well_food_schedule = BTreeMap::new();
+    let used_spaces = BTreeSet::new();
+    let used_by_player = vec![BTreeSet::new(), BTreeSet::new()];
+    let player_count = players.len();
+
+    crate::card_events::dispatch_after_worker_with_board_context(
+        &set,
+        actor,
+        space,
+        None,
+        &mut cards,
+        &mut players,
+        &mut market,
+        &mut delayed_well,
+        1,
+        0,
+        &used_spaces,
+        &used_by_player,
+        player_count,
+        false,
+        &mut accumulations,
+        &animal_accumulations,
+        &mut budget,
+        &mut card_uses,
+        &mut card_uses_game,
+        &card_use_limits,
+        &mut pending,
+        false,
+        &mut well_food_schedule,
+        None,
+        previous_accumulations.as_ref(),
+        None,
+        0,
+        Vec::new(),
+    )
+    .expect("A142 after-worker dispatch");
+
+    players
+}
+
+#[test]
+fn a142_definition_matches_printed_occupation_cost_and_points() {
+    let card = verified_band_a_cards()
+        .into_iter()
+        .find(|card| card.id == "A142")
+        .expect("A142 definition");
+    assert_eq!(card.kind, CardKind::Occupation);
+    assert!(card.cost.is_empty());
+    assert_eq!(card.points, 0);
+    assert_eq!(
+        card.effects,
+        vec![CardEffect::OtherPlayerInterruptCard {
+            kind: crate::other_player_interrupt_t3_ops::OtherPlayerInterruptCardKind::A142CordMaker,
+        }]
+    );
+}
+
+#[test]
+fn a142_triggers_for_another_players_reedbank_take_and_targets_owner() {
+    let players = dispatch_a142_for_test(1, Space::ReedBank, 0, Some(2));
+    assert_eq!(players[0].supply.get(Good::Grain), 1);
+    assert_eq!(players[0].supply.get(Good::Vegetable), 0);
+    assert_eq!(players[1].supply.get(Good::Grain), 0);
+}
+
+#[test]
+fn a142_includes_owner_and_pays_exactly_two_food_for_vegetable_when_affordable() {
+    let players = dispatch_a142_for_test(0, Space::ReedBank, 2, Some(3));
+    assert_eq!(players[0].supply.get(Good::Food), 0);
+    assert_eq!(players[0].supply.get(Good::Vegetable), 1);
+    assert_eq!(players[0].supply.get(Good::Grain), 0);
+
+    let players = dispatch_a142_for_test(1, Space::ReedBank, 1, Some(2));
+    assert_eq!(players[0].supply.get(Good::Food), 1);
+    assert_eq!(players[0].supply.get(Good::Grain), 1);
+    assert_eq!(players[0].supply.get(Good::Vegetable), 0);
+}
+
+#[test]
+fn a142_does_not_trigger_below_threshold_on_other_spaces_or_without_snapshot() {
+    for (space, snapshot) in [
+        (Space::ReedBank, Some(1)),
+        (Space::Forest, Some(3)),
+        (Space::ReedBank, None),
+    ] {
+        let players = dispatch_a142_for_test(1, space, 1, snapshot);
+        assert_eq!(players[0].supply.get(Good::Food), 1);
+        assert_eq!(players[0].supply.get(Good::Grain), 0);
+        assert_eq!(players[0].supply.get(Good::Vegetable), 0);
     }
 }

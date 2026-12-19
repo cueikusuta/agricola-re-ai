@@ -1,11 +1,12 @@
 //! Harvest operations, with external decisions specified in a replayable plan.
 //! Official order: field phase, feeding phase, breeding phase.
 use crate::breeding::BreedingPlan;
+use crate::card_stack::{get_stack_mut, remove_stack, CardStackToken};
 use crate::cards::{CardDefinition, CardEffect};
 use crate::engine::Result;
 use crate::model::*;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -95,6 +96,12 @@ pub struct FeedingPlan {
     /// using `plan`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub a166_cattle_buy: Option<crate::engine::AnimalPlan>,
+    /// C105 かご運び (Basket Carrier): at the start of each harvest (`harvest_start`),
+    /// the owner may optionally pay `food_cost` food to receive a bundle of
+    /// `receive_goods` (1 wood, 1 reed, 1 grain). Once per harvest.
+    /// `false` declines, `true` executes the exchange.
+    #[serde(default)]
+    pub c105_basket_carrier_purchase: bool,
     /// E153 石の彫刻家 (Stone Sculptor): during the feeding phase of each
     /// harvest the owner may exchange exactly 1 stone for 1 food and 1 bonus
     /// point. `false` declines. The printed effect is a single unit
@@ -135,6 +142,18 @@ pub struct FeedingPlan {
     /// `count_unfenced_stables(farm)` additional crops from these distinct field indices.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub d072_extra_harvest_fields: Vec<usize>,
+    /// B165 獲物調達人 (Game Provider): immediately before each harvest,
+    /// discard 1 grain from each of 1, 3, or 4 **distinct** standing grain
+    /// fields (listed by farm cell index `0..FARM_CELLS`) to gain 1, 2, or 3
+    /// wild boars respectively. Empty declines. Validated: len in {0, 1, 3, 4},
+    /// all indices distinct and `< FARM_CELLS`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub b165_grain_fields: Vec<usize>,
+    /// Generic plan-driven choices for `CardEffect::SpendResource` cards at
+    /// harvest triggers (`HarvestStart`, `HarvestFieldPhase`, `HarvestFeeding`):
+    /// maps `card_id -> chosen option index`. Omitted entries decline.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub spend_choices: BTreeMap<String, usize>,
 }
 impl Default for FeedingPlan {
     fn default() -> Self {
@@ -151,6 +170,7 @@ impl Default for FeedingPlan {
             d062_grain: 0,
             d084_animal: None,
             a166_cattle_buy: None,
+            c105_basket_carrier_purchase: false,
             e153_stone_exchange: false,
             c109_cook: false,
             d108_exchange: false,
@@ -158,6 +178,8 @@ impl Default for FeedingPlan {
             d070_fields: vec![],
             d071_replants: vec![],
             d072_extra_harvest_fields: vec![],
+            b165_grain_fields: vec![],
+            spend_choices: BTreeMap::new(),
         }
     }
 }
@@ -193,6 +215,16 @@ impl FeedingPlan {
             if !matches!(good, Good::Wood | Good::Clay | Good::Stone) {
                 return Err("c055 conversion must be wood, clay or stone".into());
             }
+        }
+        if !matches!(self.b165_grain_fields.len(), 0 | 1 | 3 | 4) {
+            return Err("b165 grain fields count must be 0, 1, 3 or 4".into());
+        }
+        let b165_distinct: BTreeSet<usize> = self.b165_grain_fields.iter().copied().collect();
+        if b165_distinct.len() != self.b165_grain_fields.len() {
+            return Err("b165 grain fields must be distinct".into());
+        }
+        if self.b165_grain_fields.iter().any(|&idx| idx >= FARM_CELLS) {
+            return Err("b165 grain field index out of bounds".into());
         }
         if !self.d070_fields.is_empty() {
             crate::field_crop_batch3_ops::STRAW_FERTILIZER
@@ -267,6 +299,35 @@ pub struct HarvestReplanContinuation {
 }
 
 /// Find the playable one-exchange field rule on this specific source card.
+pub(crate) fn harvest_index_for_round(round: u8) -> Option<usize> {
+    match round {
+        4 => Some(0),
+        7 => Some(1),
+        9 => Some(2),
+        11 => Some(3),
+        13 => Some(4),
+        14 => Some(5),
+        _ => None,
+    }
+}
+
+pub(crate) fn breeding_optional_buy_rule(
+    set: &crate::cards::CardSet,
+    card_id: &str,
+) -> Option<([u32; 6], Good, u32)> {
+    set.definition(card_id)?
+        .effects
+        .iter()
+        .find_map(|effect| match effect {
+            CardEffect::HarvestBreedingOptionalBuy {
+                food_costs_by_harvest,
+                gain_good,
+                gain_amount,
+            } => Some((*food_costs_by_harvest, *gain_good, *gain_amount)),
+            _ => None,
+        })
+}
+
 pub(crate) fn field_bonus_exchange_rule<'a>(
     set: &'a crate::cards::CardSet,
     card_id: &str,
@@ -355,6 +416,44 @@ fn collect_final_harvest_building_resources(
 }
 
 impl Game {
+    /// Execute `before_harvest` plan-driven card effects (B165 獲物調達人 /
+    /// Game Provider) immediately before the harvest field phase.
+    ///
+    /// Runs atomically per player: validates plan shape, B165 ownership, and
+    /// that every listed farm cell holds a standing grain stack (`Crop::Grain`,
+    /// `remaining >= 1`) before mutating any field or placing boars (via the
+    /// shared `field_crop_batch2_ops::apply_b165_game_catcher` helper).
+    pub(crate) fn apply_before_harvest_plans(&mut self, feeding: &[FeedingPlan]) -> Result<()> {
+        for (id, plan) in feeding.iter().enumerate() {
+            if plan.b165_grain_fields.is_empty() {
+                continue;
+            }
+            plan.validate()?;
+            let Some(p) = self.public.players.get_mut(id) else {
+                return Err("b165 grain discard player index out of bounds".into());
+            };
+            let owns_b165 = p.played_cards.iter().any(|c| c == "B165");
+            if !owns_b165 {
+                return Err("b165 grain discard requires the printed card B165".into());
+            }
+            let boars_gained = crate::field_crop_batch2_ops::apply_b165_game_catcher(
+                &mut p.farm,
+                &plan.b165_grain_fields,
+            )?;
+            let animal_plan = crate::card_events::auto_animal_plan(p, Animal::Boar, boars_gained);
+            crate::engine::place_animals(
+                p,
+                &animal_plan,
+                boars_gained,
+                &self.card_set.definitions,
+            )?;
+            if self.card_set.enabled() {
+                crate::card_events::award_animal_acquisition_bonuses(&self.card_set, p)?;
+            }
+        }
+        Ok(())
+    }
+
     /// Pre-field payments must see the same supply and standing crops in
     /// committed play, replay, and any preview with an explicit feeding plan.
     pub(crate) fn harvest_fields_with_plan(&mut self, plans: &[FeedingPlan]) -> Result<()> {
@@ -483,6 +582,7 @@ impl Game {
                     &mut self.pending,
                 )?;
             }
+            let seat = p;
             let p = &mut self.public.players[p];
             for cell in &mut p.farm {
                 if let Tile::Field {
@@ -497,6 +597,27 @@ impl Game {
                             Good::Vegetable
                         };
                         p.supply.gain(good, 1);
+                        // D126 畑の耕作者 (Field Cultivator): each time the
+                        // owner harvests from a field tile, take the top good
+                        // stacked on this card (LIFO: the last good pushed is
+                        // taken first). A fully consumed stack is removed from
+                        // the registry — an empty entry has no legitimate
+                        // history and the state validator rejects it — so the
+                        // take simply grants nothing once the stack runs out.
+                        if p.played_cards.iter().any(|c| c == "D126") && self.card_set.enabled() {
+                            let key_taken =
+                                get_stack_mut(&mut self.public.card_stacks, seat, "D126")
+                                    .and_then(|stack| stack.pop().ok());
+                            if let Some(CardStackToken::Good(good)) = key_taken {
+                                p.supply.gain(good, 1);
+                            }
+                            let exhausted =
+                                get_stack_mut(&mut self.public.card_stacks, seat, "D126")
+                                    .is_some_and(|stack| stack.is_empty());
+                            if exhausted {
+                                remove_stack(&mut self.public.card_stacks, seat, "D126");
+                            }
+                        }
                         *remaining -= 1;
                         if *remaining == 0 {
                             cell.tile = Tile::Field {
@@ -530,6 +651,16 @@ impl Game {
             c063_field_cell,
             &self.card_set.definitions,
         )?;
+        // Reusable harvest-feeding `SpendResource` cards, executed before
+        // feeding so converted food can feed the family.
+        if self.card_set.enabled() {
+            execute_harvest_spend_resources(
+                &mut self.public.players,
+                feeding,
+                &self.card_set,
+                crate::cards::SpendResourceTrigger::HarvestFeeding,
+            )?;
+        }
         self.pay_feeding_costs(feeding)
     }
 
@@ -653,6 +784,37 @@ impl Game {
                 }
             }
         }
+        if stage == HarvestSubStage::BreedingPhase {
+            if let Some(harvest_idx) = harvest_index_for_round(self.public.round) {
+                let round = self.public.round;
+                for player in &self.public.players {
+                    for card_id in &player.played_cards {
+                        let Some((costs, _, _)) =
+                            breeding_optional_buy_rule(&self.card_set, card_id)
+                        else {
+                            continue;
+                        };
+                        if player.supply.get(Good::Food) < costs[harvest_idx] {
+                            continue;
+                        }
+                        due.push(QueuedHarvestOffer {
+                            offer: HarvestDecisionOffer {
+                                offer_id: format!("{card_id}-r{round}-p{}-breeding-buy", player.id),
+                                card_id: card_id.clone(),
+                                player: player.id,
+                                stage,
+                                discard_down_to: vec![],
+                                follow_up: Some(HarvestFollowUpAction::Custom(
+                                    "breeding_buy".to_string(),
+                                )),
+                                optional: true,
+                            },
+                            follow_up_choices: vec![],
+                        });
+                    }
+                }
+            }
+        }
         if due.is_empty() {
             return Ok(false);
         }
@@ -735,6 +897,17 @@ impl Game {
                     )?;
                 }
             }
+            // Reusable harvest-start `SpendResource` cards run immediately
+            // before the harvest begins, after the FieldPhase window pause
+            // above so a resumed harvest cannot apply them twice.
+            if self.card_set.enabled() {
+                execute_harvest_spend_resources(
+                    &mut self.public.players,
+                    feeding,
+                    &self.card_set,
+                    crate::cards::SpendResourceTrigger::HarvestStart,
+                )?;
+            }
             // A166 草干し (Haydryer): immediately before each harvest (`harvest_start`),
             // the owner may buy 1 cattle for `max(0, 4 - pastures.len())` food.
             if self.card_set.enabled() {
@@ -780,6 +953,52 @@ impl Game {
                             &self.card_set,
                             player,
                         )?;
+                    }
+                }
+            }
+            // B165 獲物調達人 (Game Provider): runs immediately before the harvest
+            // field phase (and after the FieldPhase window pause above, so a
+            // resumed harvest cannot apply it twice) so discarded grain does not
+            // yield during the field phase and gained boars are present for
+            // feeding and breeding.
+            self.apply_before_harvest_plans(feeding)?;
+            // C105 かご運び (Basket Carrier): at the start of each harvest (`harvest_start`),
+            // the owner may optionally pay 2 food to receive 1 wood, 1 reed, 1 grain.
+            // Once per harvest (frequency: once_per_harvest in spec). Best-effort:
+            // if the player does not have C105 or cannot afford 2 food, the exchange
+            // resolves to nothing.
+            if self.card_set.enabled() {
+                for (id, plan) in feeding.iter().enumerate() {
+                    if !plan.c105_basket_carrier_purchase {
+                        continue;
+                    }
+                    // Parameters come from the played card's effect variant,
+                    // not from hardcoded values, so the vocabulary stays the
+                    // source of truth.
+                    let spec = self.public.players[id]
+                        .played_cards
+                        .iter()
+                        .find_map(|card_id| {
+                            self.card_set.definition(card_id).and_then(|def| {
+                                def.effects.iter().find_map(|eff| match eff {
+                                    CardEffect::HarvestStartBasketCarrierPurchase {
+                                        food_cost,
+                                        receive_goods,
+                                    } => Some((*food_cost, receive_goods.clone())),
+                                    _ => None,
+                                })
+                            })
+                        });
+                    let Some((food_cost, receive_goods)) = spec else {
+                        continue;
+                    };
+                    let player = &mut self.public.players[id];
+                    if player.supply.food < food_cost {
+                        continue;
+                    }
+                    player.supply.food -= food_cost;
+                    for (good, amount) in receive_goods {
+                        player.supply.gain(good, amount);
                     }
                 }
             }
@@ -831,6 +1050,16 @@ impl Game {
                 }
             }
             self.harvest_fields_with_plan(feeding)?;
+            // Reusable harvest-field-phase `SpendResource` cards run after the
+            // fields yield and before the A118 exchanges.
+            if self.card_set.enabled() {
+                execute_harvest_spend_resources(
+                    &mut self.public.players,
+                    feeding,
+                    &self.card_set,
+                    crate::cards::SpendResourceTrigger::HarvestFieldPhase,
+                )?;
+            }
             // A118 樹木庭師: plan-driven optional exchanges, run after the field
             // dispatcher granted the printed fixed wood. The plan count is
             // validated (<= 2) and bounded by the food actually available.
@@ -1075,6 +1304,8 @@ impl Game {
                         || frozen.d070_fields != plan.d070_fields
                         || frozen.d071_replants != plan.d071_replants
                         || frozen.c063_brew != plan.c063_brew
+                        || frozen.c105_basket_carrier_purchase != plan.c105_basket_carrier_purchase
+                        || frozen.b165_grain_fields != plan.b165_grain_fields
                     {
                         return Err("feeding cannot change already resolved field choices".into());
                     }
@@ -1153,6 +1384,7 @@ impl Game {
                 decision.clone(),
             )));
         }
+        self.run_post_harvest_round_end_stage()?;
         if self.card_set.enabled() {
             self.dispatch_round_end()?;
         }
@@ -1372,6 +1604,19 @@ fn apply_automatic_feeding_gains(player: &mut Player, definitions: &[CardDefinit
             {
                 player.supply.gain(*good, *amount);
             }
+            if let CardEffect::HarvestFeedingGainIfHouse {
+                good,
+                clay_amount,
+                stone_amount,
+            } = effect
+            {
+                let amount = match player.house {
+                    House::Clay => *clay_amount,
+                    House::Stone => *stone_amount,
+                    House::Wood => 0,
+                };
+                player.supply.gain(*good, amount);
+            }
         }
     }
 }
@@ -1550,6 +1795,59 @@ fn execute_harvest_feeding_exchanges(
         if plan.d108_exchange && owns("D108", &player.played_cards) && player.supply.stone >= 1 {
             player.supply.stone -= 1;
             player.supply.food = player.supply.food.checked_add(3).ok_or("food overflow")?;
+        }
+    }
+    Ok(())
+}
+
+/// Plan-driven generic harvest SpendResource execution (`FeedingPlan::spend_choices`).
+/// For every card with a `CardEffect::SpendResource` whose `trigger` matches
+/// `expected`, the recorded `spend_choices[card_id]` option index is validated,
+/// affordability-checked, and applied atomically. Missing or invalid indexes
+/// decline (best-effort like the sibling plan-driven harvest exchanges), and a
+/// card whose option became unaffordable between plan construction and
+/// execution declines instead of failing the harvest.
+fn execute_harvest_spend_resources(
+    players: &mut [Player],
+    plans: &[FeedingPlan],
+    card_set: &crate::cards::CardSet,
+    expected: crate::cards::SpendResourceTrigger,
+) -> Result<()> {
+    if plans.is_empty() {
+        return Ok(());
+    }
+    for definition in &card_set.definitions {
+        for effect in &definition.effects {
+            let CardEffect::SpendResource {
+                trigger, options, ..
+            } = effect
+            else {
+                continue;
+            };
+            if *trigger != expected {
+                continue;
+            }
+            for (player_index, plan) in plans.iter().enumerate() {
+                if !players[player_index].played_cards.contains(&definition.id) {
+                    continue;
+                }
+                let Some(&choice) = plan.spend_choices.get(definition.id.as_str()) else {
+                    continue;
+                };
+                let Some(option) = options.get(choice) else {
+                    // Invalid index: decline (never abort the harvest).
+                    continue;
+                };
+                let resolved = option.resolve(&players[player_index], None);
+                if !resolved.is_affordable(&players[player_index]) {
+                    continue;
+                }
+                crate::card_events::apply_resolved_spend_option(
+                    &mut players[player_index],
+                    &resolved,
+                    card_set,
+                )?;
+            }
         }
     }
     Ok(())

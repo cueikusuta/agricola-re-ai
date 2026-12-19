@@ -127,6 +127,9 @@ pub fn apply_on_play_effects_legacy(
             CardEffect::Passive { rule } => match rule {
                 crate::cards::PassiveRule::PastureCapacity(n) => player.pasture_capacity_bonus += n,
                 crate::cards::PassiveRule::FutureBuildingSite => player.future_building_site = true,
+                crate::cards::PassiveRule::FrameBuilderRoomAndRenovationSubstitution => {
+                    player.frame_builder_substitution = true
+                }
                 crate::cards::PassiveRule::PalisadePerimeterFences => {
                     player.palisade_perimeter_fences = true
                 }
@@ -212,12 +215,29 @@ pub fn apply_on_play_effects_legacy(
                 | crate::cards::PassiveRule::BeforeOccupationCostCopyFoodCounter
                 | crate::cards::PassiveRule::BeforeImprovementCostGain { .. }
                 | crate::cards::PassiveRule::ForbidOccupationPlay
+                | crate::cards::PassiveRule::IgnoreOccupationLessons
+                | crate::cards::PassiveRule::IgnoreOccupationNeighborRound13
+                | crate::cards::PassiveRule::IgnoreOccupationUrgentWishFirstPerson
+                | crate::cards::PassiveRule::IgnoreOccupationWishForChildren
+                | crate::cards::PassiveRule::IgnoreOccupationDayLaborerNonAccumulatingR1To9
+                | crate::cards::PassiveRule::IgnoreOccupationStoneAndBuildingResource
                 | crate::cards::PassiveRule::ConstructionReedForWood
+                | crate::cards::PassiveRule::OrderedPlowPair
                 | crate::cards::PassiveRule::CarpentersHammer
                 | crate::cards::PassiveRule::SpecialFoodFirstAccumulationLivestock => {}
                 crate::cards::PassiveRule::HardworkingManPersonalSpace => {}
+                crate::cards::PassiveRule::StoneRoomDiscount(n) => {
+                    player.stone_room_cost_discount += n;
+                }
                 crate::cards::PassiveRule::RenovationReedDiscount(n) => {
-                    player.renovation_reed_discount += n
+                    player.renovation_reed_discount += n;
+                }
+                // E017 地ならし鋤: sown field stacks start lower (the same
+                // rule `handle_passive` applies on the dispatcher path, so
+                // both play routes agree).
+                crate::cards::PassiveRule::SowFieldGoodsReduction { per_field } => {
+                    player.sow_yield_delta =
+                        player.sow_yield_delta.saturating_sub(*per_field as i32);
                 }
                 crate::cards::PassiveRule::PastureWithoutStableBonus(n) => {
                     player.pasture_without_stable_bonus += n
@@ -232,7 +252,6 @@ pub fn apply_on_play_effects_legacy(
                 crate::cards::PassiveRule::PastureWithStableBonus(n) => {
                     player.pasture_with_stable_bonus += n
                 }
-                crate::cards::PassiveRule::SkimmerPlow => player.sow_yield_delta -= 1,
                 crate::cards::PassiveRule::ExtraSowCropPerField(n) => {
                     player.extra_sow_crop_per_field += n
                 }
@@ -291,129 +310,17 @@ pub fn apply_on_play_effects_legacy(
                 | crate::cards::PassiveRule::ChimneySweep => {}
             },
             CardEffect::AnimalHolding { .. } | CardEffect::OnPlayGainAnimal { .. } => {}
+            // `SpendResource` never resolves inside the legacy on-play loop:
+            // work-phase triggers pause through the dispatcher and harvest
+            // triggers run plan-driven in src/harvest.rs. Listed explicitly so
+            // the legacy coverage guard sees the variant's disposition.
+            CardEffect::SpendResource { .. } => {}
             _ => {}
         }
     }
     // Move card from hand to played (caller does this via move_card now)
     hand.retain(|x| x != id);
     player.played_cards.push(id.to_string());
-    Ok(())
-}
-
-// Legacy after_worker (worker completion).
-pub fn after_worker_legacy(
-    set: &CardSet,
-    player: &mut Player,
-    space: crate::model::Space,
-) -> Result<(), String> {
-    for id in player.played_cards.clone() {
-        let card = set.definition(&id).ok_or("unknown played card")?;
-        for effect in &card.effects {
-            if let CardEffect::AfterWorkerGain {
-                space: trigger,
-                good,
-                amount,
-            } = effect
-            {
-                if *trigger == space {
-                    let next = player
-                        .supply
-                        .get(*good)
-                        .checked_add(*amount)
-                        .ok_or("resource overflow")?;
-                    player.supply.set(*good, next);
-                }
-            }
-        }
-    }
-    Ok(())
-}
-
-// Legacy after_worker_if_used.
-pub fn after_worker_if_used_legacy(
-    set: &CardSet,
-    player: &mut Player,
-    space: crate::model::Space,
-    used: &std::collections::BTreeSet<crate::model::Space>,
-) -> Result<(), String> {
-    for id in player.played_cards.clone() {
-        let card = set.definition(&id).ok_or("unknown played card")?;
-        for effect in &card.effects {
-            if let CardEffect::AfterWorkerGainIfUsed {
-                space: trigger,
-                required_space,
-                good,
-                amount,
-            } = effect
-            {
-                if *trigger == space && used.contains(required_space) {
-                    let next = player
-                        .supply
-                        .get(*good)
-                        .checked_add(*amount)
-                        .ok_or("resource overflow")?;
-                    player.supply.set(*good, next);
-                }
-            }
-        }
-    }
-    Ok(())
-}
-
-// Legacy start_round_rewards.
-pub fn start_round_rewards_legacy(set: &CardSet, player: &mut Player) -> Result<(), String> {
-    for id in player.played_cards.clone() {
-        let card = set.definition(&id).ok_or("unknown played card")?;
-        for effect in &card.effects {
-            if let CardEffect::StartRoundGain {
-                good,
-                amount,
-                house,
-                rooms,
-            } = effect
-            {
-                if house.is_none_or(|h| player.house == h)
-                    && rooms.is_none_or(|r| player.rooms() == usize::from(r))
-                {
-                    let next = player
-                        .supply
-                        .get(*good)
-                        .checked_add(*amount)
-                        .ok_or("resource overflow")?;
-                    player.supply.set(*good, next);
-                }
-            }
-        }
-    }
-    Ok(())
-}
-
-// Legacy after_clay_construction.
-pub fn after_clay_construction_legacy(
-    set: &CardSet,
-    previous: &Player,
-    current: &mut Player,
-) -> Result<(), String> {
-    let qualifies = (previous.house == crate::model::House::Clay
-        && current.rooms() > previous.rooms())
-        || (previous.house == crate::model::House::Clay
-            && current.house == crate::model::House::Stone);
-    if !qualifies {
-        return Ok(());
-    }
-    for id in current.played_cards.clone() {
-        let card = set.definition(&id).ok_or("unknown played card")?;
-        for effect in &card.effects {
-            if let CardEffect::AfterClayConstructionGain { good, amount } = effect {
-                let next = current
-                    .supply
-                    .get(*good)
-                    .checked_add(*amount)
-                    .ok_or("resource overflow")?;
-                current.supply.set(*good, next);
-            }
-        }
-    }
     Ok(())
 }
 

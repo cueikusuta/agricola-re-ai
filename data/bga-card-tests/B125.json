@@ -144,12 +144,12 @@
     "p1": {
      "round_spaces": {
       "14": {
-       "stone": 1
+       "wood": 1
       }
      }
     }
    },
-   "notes": "Play in round 13 -> only rounds 14 gets stone (only_remaining)"
+   "notes": "Play in round 13: only offset 1 remains; R14 gets wood. Lookout Revised Edition Appendix section 5, p. 3."
   }
  ]
 }

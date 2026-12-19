@@ -1,4 +1,5 @@
 use super::*;
+use crate::other_player_interrupt_t3_ops::OtherPlayerInterruptCardKind;
 
 fn is_building_resource(good: Good) -> bool {
     matches!(good, Good::Wood | Good::Clay | Good::Reed | Good::Stone)
@@ -253,57 +254,6 @@ pub fn dispatch_after_sow_with_payload(
     Ok(Transition::Completed)
 }
 
-// Dispatch the end-of-work-phase trigger (`EventKind::WorkPhaseEnd`) for
-// EVERY player once the round's worker quota is filled (the engine calls
-// this from `Game::next_worker_or_round`, BEFORE the harvest starts — the
-// printed trigger is the end of the work phase, which precedes the
-// harvest). Each player's own played cards are scanned for
-// `AfterWorkPhaseGainIfResourceGreaterThan` (B117) and
-// `EndOfWorkPhaseGainIfSpacesOccupied` (B160). Unconditional gains only:
-// this dispatcher cannot represent a pause and never creates one.
-#[allow(clippy::too_many_arguments)] // threads the same storages as the sibling dispatchers
-/// Dispatch the work-phase-start trigger (`EventKind::WorkPhaseStart`) for
-/// every player (A076 わら粘土). Called by `Game::start_round` right after
-/// the round-start dispatch: the preparation phase (round card reveal plus
-/// accumulation refill) is over, the work phase opens, and no worker has
-/// been placed yet. The dispatch budget is reset for this new event site -
-/// a phase boundary is not part of one action's effect chain.
-pub fn dispatch_work_phase_start(
-    card_set: &CardSet,
-    players: &mut [Player],
-    cards: &mut crate::cards::CardState,
-    improvement_market: &mut Vec<crate::model::Improvement>,
-    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
-    round: u8,
-    used_spaces: &std::collections::BTreeSet<Space>,
-    accumulations: &mut std::collections::BTreeMap<Space, u32>,
-    event_budget: &mut u32,
-    card_uses: &mut BTreeMap<String, u32>,
-    card_uses_game: &mut BTreeMap<String, u32>,
-    card_use_limits: &BTreeMap<String, u32>,
-    pending: &mut Option<PendingDecision>,
-    revealed_round_cards: &[crate::model::RoundCard],
-) -> Result<Transition, String> {
-    let mut card_accumulations = BTreeMap::new();
-    dispatch_work_phase_start_with_accumulations(
-        card_set,
-        players,
-        &mut card_accumulations,
-        cards,
-        improvement_market,
-        delayed_well,
-        round,
-        used_spaces,
-        accumulations,
-        event_budget,
-        card_uses,
-        card_uses_game,
-        card_use_limits,
-        pending,
-        revealed_round_cards,
-    )
-}
-
 #[allow(clippy::too_many_arguments)]
 pub fn dispatch_work_phase_start_with_accumulations(
     card_set: &CardSet,
@@ -390,6 +340,14 @@ pub fn dispatch_work_phase_start_with_accumulations(
     Ok(Transition::Completed)
 }
 
+// Dispatch the end-of-work-phase trigger (`EventKind::WorkPhaseEnd`) for
+// EVERY player once the round's worker quota is filled (the engine calls
+// this from `Game::next_worker_or_round`, BEFORE the harvest starts — the
+// printed trigger is the end of the work phase, which precedes the
+// harvest). Each player's own played cards are scanned for
+// `AfterWorkPhaseGainIfResourceGreaterThan` (B117) and
+// `EndOfWorkPhaseGainIfSpacesOccupied` (B160). Unconditional gains only:
+// this dispatcher cannot represent a pause and never creates one.
 #[allow(clippy::too_many_arguments)]
 pub fn dispatch_work_phase_end(
     card_set: &CardSet,
@@ -1098,6 +1056,20 @@ pub fn dispatch_play_with_accumulations_and_space(
         }
     }
 
+    // Phase 4c: After — on-play effects of the newly played card that may
+    // pause for a player choice after core play & card-play triggers.
+    ctx.pause_permitted = true;
+    if let Transition::Paused(decision) = resolve_phase_for_card(
+        &mut ctx,
+        player,
+        TriggerPhase::After,
+        &trigger,
+        new_card_id,
+        &all_players,
+    )? {
+        *ctx.pending = Some(*decision);
+    }
+
     // C038 キリスト教 (Christianity): grant each other player amount of good.
     if let Some(card) = card_set.definition(new_card_id) {
         for effect in &card.effects {
@@ -1192,9 +1164,9 @@ pub fn dispatch_play_with_accumulations_and_space(
     Ok(())
 }
 
-// Pay immediate Pig Market and woodland rewards before the actor can pause.
-// The resume path only continues that actor's effects, not a second seat scan.
-// All other cross-seat effects keep their original timing.
+// Pay immediate Pig Market, woodland, and A142 Reed Bank rewards before the
+// actor can pause. The resume path only continues that actor's effects, not a
+// second seat scan. All other cross-seat effects keep their original timing.
 #[allow(clippy::too_many_arguments)]
 fn dispatch_after_worker_any_player(
     card_set: &CardSet,
@@ -1205,10 +1177,12 @@ fn dispatch_after_worker_any_player(
     card_uses: &mut BTreeMap<String, u32>,
     card_use_limits: &BTreeMap<String, u32>,
     trigger: &PhaseTriggerData,
+    previous_accumulations: Option<&std::collections::BTreeMap<Space, u32>>,
     immediate_only: bool,
 ) -> Result<(), String> {
-    // For each player (as card owner), check their played cards for the new variants
-    // Use index-based loop to avoid borrow checker issues with mutable access
+    // For each player (as card owner), check played cards for cross-player worker
+    // effects, including A142's Reed Bank threshold reaction. Use index-based loops
+    // to avoid borrow checker issues with mutable access.
     for card_owner in 0..players.len() {
         let played_cards = players[card_owner].played_cards.clone();
         for card_id in played_cards {
@@ -1223,6 +1197,9 @@ fn dispatch_after_worker_any_player(
                         | CardEffect::AfterOtherPlayerWorkerGain {
                             space: Space::Forest,
                             ..
+                        }
+                        | CardEffect::OtherPlayerInterruptCard {
+                            kind: OtherPlayerInterruptCardKind::A142CordMaker,
                         }
                 );
                 if immediate_only != is_immediate {
@@ -1251,6 +1228,18 @@ fn dispatch_after_worker_any_player(
                             continue;
                         }
                         *space
+                    }
+                    CardEffect::OtherPlayerInterruptCard {
+                        kind: OtherPlayerInterruptCardKind::A142CordMaker,
+                    } => {
+                        let reed_taken = previous_accumulations
+                            .and_then(|before| before.get(&Space::ReedBank))
+                            .copied()
+                            .unwrap_or(0);
+                        if space != Space::ReedBank || reed_taken < 2 {
+                            continue;
+                        }
+                        Space::ReedBank
                     }
                     _ => continue,
                 };
@@ -1292,6 +1281,33 @@ fn dispatch_after_worker_any_player(
                             *amount,
                             trigger,
                         )?;
+                    }
+                    CardEffect::OtherPlayerInterruptCard {
+                        kind: OtherPlayerInterruptCardKind::A142CordMaker,
+                    } => {
+                        // A142 applies to any Reed Bank user, including the
+                        // card owner. The pre-placement pile is the number of
+                        // reed taken from this accumulation space. Its printed
+                        // choice is resolved by the existing deterministic
+                        // policy: buy a vegetable when 2 food is affordable;
+                        // otherwise take the free grain.
+                        let owner = &mut players[card_owner];
+                        if owner.supply.get(Good::Food) >= 2 {
+                            owner.supply.pay(Good::Food, 2)?;
+                            let vegetables = owner
+                                .supply
+                                .get(Good::Vegetable)
+                                .checked_add(1)
+                                .ok_or("resource overflow")?;
+                            owner.supply.set(Good::Vegetable, vegetables);
+                        } else {
+                            let grain = owner
+                                .supply
+                                .get(Good::Grain)
+                                .checked_add(1)
+                                .ok_or("resource overflow")?;
+                            owner.supply.set(Good::Grain, grain);
+                        }
                     }
                     CardEffect::AfterAnyWorkerGainByCountIfNotActor {
                         base_good,
@@ -1643,7 +1659,10 @@ pub fn dispatch_after_worker_with_board_context_and_accumulations(
         all_accumulated_animals_accommodated,
     };
 
-    if matches!(space, Space::PigMarket | Space::Forest | Space::Grove) {
+    if matches!(
+        space,
+        Space::PigMarket | Space::Forest | Space::Grove | Space::ReedBank
+    ) {
         dispatch_after_worker_any_player(
             card_set,
             player,
@@ -1653,6 +1672,7 @@ pub fn dispatch_after_worker_with_board_context_and_accumulations(
             card_uses,
             card_use_limits,
             &trigger,
+            previous_accumulations,
             true,
         )?;
     }
@@ -1697,10 +1717,10 @@ pub fn dispatch_after_worker_with_board_context_and_accumulations(
         return Ok(Transition::Paused(p));
     }
 
-    // AfterAnyWorkerGain / AfterAnyWorkerOthersGain: scan ALL players' cards
-    // (not just the actor's) because these effects trigger on any player's
-    // use of the space. We do this after the actor's own effects so that
-    // ChooseTriggerOrder pause only applies to the active player's effects.
+    // Cross-player worker effects scan ALL players' cards (not just the
+    // actor's), including A142's any-player Reed Bank trigger. We do this after
+    // the actor's own effects so ChooseTriggerOrder pause only applies to the
+    // active player's effects.
     dispatch_after_worker_any_player(
         card_set,
         player,
@@ -1710,6 +1730,7 @@ pub fn dispatch_after_worker_with_board_context_and_accumulations(
         card_uses,
         card_use_limits,
         &trigger,
+        previous_accumulations,
         false,
     )?;
 

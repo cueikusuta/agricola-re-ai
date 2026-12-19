@@ -202,6 +202,7 @@ PREREQ = {
     "A029": [cond("occupation_count", n=2)],
     "A030": [cond("grain_field_count", n=0)],
     "A033": [cond("farmyard_all_used")],
+    "A034": [cond("occupation_count", n=2)],
     # A044 池の小屋: 条件「ちょうど職業2」 (base ledger `prerequisite` column and
     # the referenced BGA wiki page ?p=3381). "Exactly 2" is a lower AND an upper
     # bound; PR #409 carried the same fix on a stale stack.
@@ -254,6 +255,7 @@ PREREQ = {
     "D038": [cond("occupation_count", n=2)],
     "D040": [cond("field_count", n=2), cond("occupation_count", n=1)],
     "D041": [cond("occupation_count", n=3)],
+    "D052": [cond("occupation_count", n=1)],
     "E001": [cond("fences_built_at_least", n=15)],
     "E004": [cond("grain_field_count", n=1)],
     "E016": [cond("all_animal_types")],
@@ -264,10 +266,50 @@ PREREQ = {
     "E036": [cond("pasture_count", n=1)],
     "E037": [cond("animal_count_at_least", animal="cattle", n=1)],
     "E039": [cond("animal_count_at_least", animal="boar", n=1)],
+    # PR #2188 cards with prerequisites
+    "A046": [cond("pasture_count", n=1, max=1)],
+    "D047": [cond("cards_in_front", n=10)],
+    "D078": [cond("occupation_count", n=3)],
+    "E041": [cond("cards_in_front", n=5)],
+    "E042": [cond("has_improvement", kind="well")],
+    "E043": [cond("stable_count", n=1)],
+    "E044": [cond("at_least_fields", n=3)],
+    "E046": [cond("occupation_count", n=2, max=2)],
 }
 
 # --- curated card table --------------------------------------------------
 CARDS = {
+    "E113": {
+        "post": "played_area",
+        "implementation_status": "tested",
+        "effects": [
+            effect("after_family_growth", [gain("vegetable", 1)],
+                   freq="every_use", dur="permanent",
+                   notes="The card owner gains 1 vegetable for each own completed Family Growth action, even if another card provided the action."),
+        ],
+        "checked_by": "Japanese printed card face and actual engine actions",
+        "checked_on": "2026-12-18",
+        "extra_references": [
+            {
+                "url": "https://agricola.cloudfree.jp/wp-content/uploads/E113.jpg",
+                "language": "ja",
+                "checked_on": "2026-12-18",
+                "note": "Japanese printed card face: 1+, mandatory vegetable after each own family-growth action.",
+            }
+        ],
+        "notes": "The reward is once per actual own growth action, not tied to the space. Declining a granted action or another player's growth does not grant it.",
+        "tests": [
+            case("E113-vegetable-on-family-growth", {"this_card": "in_play"},
+                 {"trigger": "after_family_growth", "source": "worker_or_card", "actor": "owner"},
+                 {"gains": {"vegetable": 1}}),
+            case("E113-multiple-family-growth", {"this_card": "in_play"},
+                 {"trigger": "after_family_growth", "actor": "owner", "repeat": 2},
+                 {"gains": {"vegetable": 2}}),
+            case("E113-not-triggered-on-other-spaces", {"this_card": "in_play"},
+                 {"trigger": "after_worker_space", "space": "day_laborer", "growth_completed": False},
+                 {"gains": {}}),
+        ],
+    },
     "A002": {
         "post": "left_neighbor_hand",
         "effects": [effect("on_play", [plow(1)])],
@@ -299,7 +341,7 @@ CARDS = {
             "post": "left_neighbor_hand",
             "effects": [effect("on_play", [gain("grain", 1), gain("vegetable", 1)])],
             "notes": "Gain 1 grain and 1 vegetable; pass left.",
-            "implementation_status": "in_progress",
+            "implementation_status": "tested",
             "tests": [
                 case("A008-normal", {"grain": 0, "vegetable": 0}, {"play": "A008"},
                      {"grain_delta": 1, "vegetable_delta": 1}),
@@ -761,6 +803,7 @@ CARDS = {
             effect("on_play", [gain("clay", 5),
                                action("renovation", must_pay_cost=True)]),
         ],
+        "implementation_status": "implemented",
         "notes": "Gain 5 clay and a Renovation action; the renovation cost must still be paid.",
         "tests": [
             case("B001-normal", {"clay": 0}, {"play": "B001", "renovate": True},
@@ -923,6 +966,7 @@ CARDS = {
                    freq="always", dur="permanent", snap="live_state", order=1),
         ],
         "notes": "Gain 1 point per complete round left; may no longer renovate.",
+        "implementation_status": "tested",
         "tests": [
             case("B033-normal", {"remaining_rounds": 4}, {"play": "B033"},
                  {"points_delta": 4}),
@@ -1095,6 +1139,7 @@ CARDS = {
                    optional=True, order=1, decision="owner"),
         ],
         "notes": "Gain 3 clay; immediately after, may renovate without paying building resources.",
+        "implementation_status": "implemented",
         "tests": [
             case("A013-normal", {"clay": 0}, {"play": "A013", "renovate": True},
                  {"clay_delta": 3, "house": "clay", "building_resources_spent": 0}),
@@ -1121,6 +1166,7 @@ CARDS = {
         ],
     },
     "A027": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("on_play", [gain("wood", 2)]),
@@ -2466,13 +2512,27 @@ CARDS = {
     },
     "D052": {
         "post": "played_area",
+        "implementation_status": "tested",
+        "extra_references": [
+            {
+                "url": "https://agricola.cloudfree.jp/wp-content/uploads/D052.jpg",
+                "language": "ja",
+                "checked_on": "2026-12-19",
+                "note": "Printed card image: verifies the occupation prerequisite and returning-home timing.",
+            },
+        ],
         "effects": [
-            effect("round_end", [gain("food", 1)],
+            effect("returning_home_phase", [gain("food", 1)],
                    cond=[cond("resource_greater_than", good="clay", than="wood")],
                    freq="every_round", dur="permanent"),
         ],
-        "notes": "Returning-home phase: 1 food if clay in supply exceeds wood.",
+        "notes": "Printed D052: 1 wood and 1 occupation; each returning-home phase before harvest, gain 1 food if clay in supply exceeds wood.",
         "tests": [
+            case("D052-prerequisite", {"occupations": 0, "wood": 1}, {"play": "D052"},
+                 {"can_play": False, "error": "prerequisite_not_met"}, scope="legal_play"),
+            case("D052-feed-same-harvest", {"round": 4, "clay": 3, "wood": 2, "food": 3},
+                 {"final_worker": True, "run_harvest": True},
+                 {"preview_food": 4, "food_after_feeding": 0, "begging_cards": 0}),
             case("D052-normal", {"clay": 3, "wood": 2}, {"run_round": True},
                  {"food_delta": 1}),
             case("D052-not-triggered", {"clay": 2, "wood": 2}, {"run_round": True},
@@ -4079,7 +4139,8 @@ CARDS = {
                                       {"good": "points", "amount": 1}])],
                    optional=True, freq="every_use", dur="permanent", decision="owner"),
         ],
-        "notes": "After building fences: may exchange 1 wood and 1 fence for 2 food and 1 point.",
+        "notes": "After building fences: may exchange 1 wood and 1 stock (unbuilt) fence for 2 food and 1 point. The fence payment is booked on the shared fences_paid ledger, so the usable 15-segment budget drops to 14 (human decision 2026-11-30). The printed 職業2 prerequisite is modelled as occupation_count: 2. Implemented as CardEffect::AfterFenceBuildExchange in src/cards/band_a.rs; contract scenarios in tests/card_scenarios/band_a.rs.",
+        "implementation_status": "implemented",
         "tests": [
             case("A034-normal", {"wood": 1, "fences_in_supply": 1},
                  {"build_fences": 1, "exchange": True},
@@ -4613,6 +4674,7 @@ CARDS = {
         ],
     },
     "A123": {
+        "implementation_status": "tested",
         "post": "played_area",
         "effects": [
             effect("passive",
@@ -5090,8 +5152,17 @@ CARDS = {
     },
     "A141": {
         "post": "played_area",
+        "implementation_status": "tested",
+        "extra_references": [
+            {
+                "url": "https://agricola.cloudfree.jp/wp-content/uploads/A141.jpg",
+                "language": "ja",
+                "checked_on": "2026-12-19",
+                "note": "Printed eligibility and the start of returning home with both spaces occupied.",
+            },
+        ],
         "effects": [
-            effect("round_end", [gain("vegetable", 1)],
+            effect("returning_home_phase", [gain("vegetable", 1)],
                    cond=[cond("space_occupied", space="day_laborer"),
                          cond("space_occupied", space="grain_seeds")],
                    freq="every_round", dur="permanent"),
@@ -5102,6 +5173,11 @@ CARDS = {
                  {"run_round": True}, {"vegetable_delta": 1}),
             case("A141-not-triggered", {"day_laborer_occupied": True, "grain_seeds_occupied": False},
                  {"run_round": True}, {"vegetable_delta": 0}),
+            case("A141-neither-occupied", {"day_laborer_occupied": False, "grain_seeds_occupied": False},
+                 {"run_round": True}, {"vegetable_delta": 0}),
+            case("A141-feed", {"round": 4, "day_laborer_occupied": True, "grain_seeds_occupied": True},
+                 {"run_harvest": True, "feed_vegetables_first": True},
+                 {"preview_vegetables_delta": 1, "vegetable_used_to_feed": 1}),
         ],
     },
     "A144": {
@@ -6094,6 +6170,7 @@ update_cost_spec(
     notes="Cost: 2 wood + 2 clay (alternative, from the third-party wiki list). "
     "Feeding phase: 1 food in a clay house, 2 in a stone house.",
 )
+CARDS["E048"]["implementation_status"] = "tested"
 
 
 # C056's committed spec was re-reviewed in Batch C3-1 (2026-12-14); its review

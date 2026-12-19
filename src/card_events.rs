@@ -14,12 +14,16 @@ mod resolve;
 use resolve::{resolve_effect, ResolutionRoute};
 mod conditions;
 use conditions::*;
+pub use conditions::{
+    fences_built_this_event, new_pasture_created, new_pastures, rooms_built_this_turn,
+    stables_built_this_turn,
+};
 mod on_play;
 pub use on_play::handle_moonshine;
 use on_play::*;
 mod worker;
-pub use worker::apply_after_worker_optional_decision;
 use worker::*;
+pub use worker::{apply_after_worker_optional_decision, apply_resolved_spend_option};
 mod harvest;
 use harvest::*;
 mod round;
@@ -45,8 +49,8 @@ pub use dispatch::{
     dispatch_play_with_accumulations, dispatch_play_with_accumulations_and_space,
     dispatch_round_end, dispatch_round_end_with_accumulations, dispatch_start_round,
     dispatch_start_round_with_accumulations, dispatch_work_phase_end,
-    dispatch_work_phase_end_with_accumulations, dispatch_work_phase_start,
-    dispatch_work_phase_start_with_accumulations, trigger_wares_salesman_for_building_resources,
+    dispatch_work_phase_end_with_accumulations, dispatch_work_phase_start_with_accumulations,
+    trigger_wares_salesman_for_building_resources,
 };
 pub(crate) use dispatch::{dispatch_other_player_renovation, dispatch_room_build_rewards};
 
@@ -63,432 +67,17 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 // Phase in which a card effect triggers. Determines resolution order.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum TriggerPhase {
-    // Replacement effects that can modify or cancel the core action.
-    // Per 2016 Lookout p.8: when multiple card effects trigger simultaneously,
-    // the active player chooses the order of resolution.
-    Replace,
-    // Effects that trigger before the core action resolves.
-    Before,
-    // Core action itself (not a card effect phase, but the pivot point).
-    Core,
-    // Effects that trigger after the core action resolves.
-    After,
-    // Effects that interrupt and require a player decision (PendingDecision).
-    Interrupt,
-    /// Effects that trigger BEFORE the worker's action is executed (the
-    /// "その前に得る" family, e.g. A124/A126/B120/C160/E105). Scanned by
-    /// [`dispatch_before_worker`] only, so the on-play Before scan is
-    /// unaffected; the phase exists so `resolve_phase` can be reused
-    /// without mixing in on-play `Before` effects.
-    BeforeWorker,
-}
+//
+// Issue #2117 (C1): the enum lives in `card_effect_meta` next to the
+// per-variant table, and is re-exported here so every existing
+// `card_events::TriggerPhase` path keeps working (the serde representation is
+// unchanged).
+pub use crate::card_effect_meta::TriggerPhase;
 
-// Mapping from CardEffect variant to its TriggerPhase.
+// Mapping from CardEffect variant to its TriggerPhase. The table is
+// `card_effect_meta::meta` (#2117); this wrapper keeps the dispatch-facing name.
 fn effect_phase(effect: &CardEffect) -> TriggerPhase {
-    match effect {
-        #[cfg(test)]
-        // The probe models an effect whose resolution needs a player choice,
-        // which is exactly the Interrupt phase (2016 Lookout p.8: the active
-        // player resolves their own effects in the order they choose).
-        CardEffect::PendingProbe { .. } => TriggerPhase::Interrupt,
-        // Optional before/after-bake-bread exchanges need a player decision
-        // (2016 Lookout p.8): Interrupt phase, like the probe above.
-        CardEffect::BeforeBakeBreadOptionalExchange { .. }
-        | CardEffect::AfterBakeBreadOptionalExchange { .. } => TriggerPhase::Interrupt,
-        // Prerequisite blocks play — Replace phase (can prevent the play)
-        CardEffect::Prerequisite { .. } => TriggerPhase::Replace,
-        CardEffect::AdditionalPlayCostInRounds { .. } | CardEffect::PlayCostPerFamilyMember { .. } | CardEffect::OnPlayPlowUpTo { .. } => TriggerPhase::Before,
-        // On-play gains are instantaneous at play time — Before phase
-        CardEffect::OnPlayGain { .. } => TriggerPhase::Before,
-        CardEffect::OnPlayGainChoice { .. } => TriggerPhase::Before,
-        // Animal-holding spaces are continuous, like other passives — Before.
-        CardEffect::AnimalHolding { .. } => TriggerPhase::Before,
-        CardEffect::OnPlayGainPerStored { .. } => TriggerPhase::Before,
-        CardEffect::OnPlayGainIfHouse { .. } => TriggerPhase::Before,
-        // B073 贈り物かご's room-count table is an instantaneous play-time
-        // effect — Before phase, same as the other on-play gains.
-        CardEffect::OnPlayGainIfRoomCount { .. } => TriggerPhase::Before,
-        // C161 芋掘り's empty-field threshold table is an instantaneous play-time
-        // effect — Before phase, same as the other on-play gains.
-        CardEffect::OnPlayGainByEmptyFields { .. }
-        | CardEffect::OnPlayGainByAnimalTiers { .. } => TriggerPhase::Before,
-        // On-play resource exchange — Before phase (instantaneous at play time)
-        CardEffect::OnPlayExchange { .. } => TriggerPhase::Before,
-        // A135 家畜官 (Animal Reeve): on-play remaining-rounds table is an
-        // instantaneous play-time effect — Before phase.
-        CardEffect::OnPlayGainIfRemainingRounds { .. } => TriggerPhase::Before,
-        CardEffect::OnPlayGainPerImprovementPlayed { .. }
-        | CardEffect::OnPlayFirstOccupationImprovementBonus
-        | CardEffect::OnPlayUnstartedStageBonus
-        | CardEffect::OnPlayGainPerCompletedRoundDiv { .. }
-        | CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { .. }
-        | CardEffect::OnPlayGainPerOtherOccupationIfFirstOwn { .. } => TriggerPhase::Before,
-        CardEffect::OnPlayGainPerCount { .. } => TriggerPhase::Before,
-        CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => TriggerPhase::Before,
-        // On-play animal gain is an instantaneous play-time effect — Before
-        // phase. Its placement plan is derived and applied via place_animals
-        // (the play executor cannot represent a play-time pause).
-        CardEffect::OnPlayGainAnimal { .. } => TriggerPhase::Before,
-        // D007 三つ又の矛: instantaneous on-play gain; the exact-round row is
-        // selected by effect_condition_holds.
-        CardEffect::OnPlayGainIfRound { .. }
-        | CardEffect::OnPlayGainIfPlayerCount { .. }
-        | CardEffect::OnPlayGainAmountEqualRound { .. }
-        | CardEffect::OnPlayGainEachOtherPlayer { .. } => TriggerPhase::Before,
-        // On-play plow fields are instantaneous play-time effects — Before
-        // phase. Placement is derived from the board via auto_plow_fields and
-        // never needs a player decision at play time.
-        CardEffect::OnPlayPlowField { .. } => TriggerPhase::Before,
-        // A001/C002/E001: free (or card-priced) stable builds are
-        // instantaneous at play time — Before phase.
-        CardEffect::OnPlayBuildStable { .. } => TriggerPhase::Before,
-        // The Fireplace purchase waits for the post-play continuation.
-        CardEffect::OnPlayBuildFireplace
-        | CardEffect::OnPlaySiteManagerPurchase
-        | CardEffect::OnPlayFurrows
-        | CardEffect::OnPlayCarriageTrip => TriggerPhase::After,
-        CardEffect::OnPlayRenovate { .. } => TriggerPhase::Before,
-        // B-deck on-play chapter 1 (B002/B003/B005/B008/B009) — Before phase.
-        // The hand-dependent ones (B003/B005) resolve deterministically from
-        // the dispatcher context; the play executor cannot represent a
-        // play-time pause, so the printed choices use fixed engine policies
-        // (documented on each handler).
-        CardEffect::OnPlayBuildPasture { .. } => TriggerPhase::Before,
-        CardEffect::OnPlayDrawPlayOrPassOccupation { .. } => TriggerPhase::Before,
-        CardEffect::OnPlayGainByHandOccupationCount { .. } => TriggerPhase::Before,
-        CardEffect::OnPlayExchangeGain { .. } => TriggerPhase::Before,
-        CardEffect::OnPlayGainOrExchangeAnimal { .. } => TriggerPhase::Before,
-        CardEffect::OnPlayGainEachWithAtLeast { .. } => TriggerPhase::Before,
-        // A006 納屋: per-matching-improvement gain is instantaneous at play
-        // time — Before phase, same as the other on-play gains.
-        CardEffect::OnPlayGainPerMatchingImprovement { .. } => TriggerPhase::Before,
-        // Passive effects are continuous — model as Before (no choices)
-        CardEffect::Passive {
-            rule: crate::cards::PassiveRule::SpecialFoodFirstAccumulationLivestock,
-        } => TriggerPhase::After,
-        CardEffect::Passive { .. } => TriggerPhase::Before,
-        // Worker completion triggers — After phase
-        // Before-worker triggers — BeforeWorker phase (scanned by dispatch_before_worker)
-        CardEffect::BeforeWorkerGainIfAccumulatedWood { .. }
-        | CardEffect::BeforeWorkerGainIfRevealedInRounds { .. }
-        | CardEffect::BeforeWorkerGainIfMostRecentRoundCard { .. }
-        | CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard { .. } => {
-            TriggerPhase::BeforeWorker
-        }
-        // Worker completion triggers — After phase
-        CardEffect::AfterWorkerGain { .. }
-        | CardEffect::AfterWorkerGainBundle { .. } => TriggerPhase::After,
-        CardEffect::AfterWorkerGainIfRevealedInRounds { .. } => TriggerPhase::After,
-        CardEffect::AfterWorkerGainIfPreHarvestRevealedCard { .. } => TriggerPhase::After,
-        CardEffect::AfterWorkerRoundGatedGain { .. }
-        | CardEffect::AfterWorkerChoiceGain { .. } => TriggerPhase::After,
-        CardEffect::AfterWorkerGainIfUsed { .. } => TriggerPhase::After,
-        CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed { .. } => TriggerPhase::After,
-        CardEffect::AfterWorkerGainPerNewAnimal { .. } => TriggerPhase::After,
-        CardEffect::AfterWorkerSpaceIfOtherSpaceAccumulationGain { .. } => TriggerPhase::After,
-        CardEffect::AfterWorkerGainAnimal { .. } => TriggerPhase::After,
-        CardEffect::AfterWorkerSpendPlowField { .. } => TriggerPhase::After,
-        // A164 柴刈り: after-worker optional exchange on a wood accumulation
-        // space — After phase, same as the sibling spend/exchange variants.
-        CardEffect::AfterWorkerSpendAnimalExchange { .. } => TriggerPhase::After,
-        CardEffect::AfterWorkerScheduleFood { .. } => TriggerPhase::After,
-        CardEffect::AfterWorkerOptionalFamilyGrowthForPenalty { .. } => TriggerPhase::After,
-        CardEffect::OnAnyPlayerBuildingResourceConverterPlayed => TriggerPhase::After,
-        CardEffect::AfterWorkerOptionalBuyAnimalFromTable { .. }
-        | CardEffect::AfterWorkerOptionalBuySpecificAnimal { .. } => TriggerPhase::After,
-        CardEffect::AfterAnimalMarketOptionalBuySameAnimal { .. } => TriggerPhase::After,
-        CardEffect::AfterBuildRoomOptionalFamilyGrowth { .. } => TriggerPhase::After,
-        CardEffect::AfterWorkerGainPerAnimal { .. } => TriggerPhase::After,
-        CardEffect::AfterWorkerPayToScheduleFood { .. } => TriggerPhase::After,
-        CardEffect::AfterWorkerOptionalExchange { .. } => TriggerPhase::After,
-        CardEffect::AfterWorkerGainOtherAccumulationFood { .. } => TriggerPhase::After,
-        CardEffect::AfterWorkerOptionalTakeOtherAccumulation { .. } => TriggerPhase::After,
-        CardEffect::AfterWorkerOptionalBundleGain { .. } => TriggerPhase::After,
-        CardEffect::AfterWorkerGainIfOwnsAnimal { .. } => TriggerPhase::After,
-        // A068 アスパラガスの贈り物: after-worker conditional gain — After phase.
-        CardEffect::AfterWorkerGainIfFencesAtLeastRound { .. } => TriggerPhase::After,
-        CardEffect::AfterWorkerGainIfAnimalAccumulationAtLeast { .. } => TriggerPhase::After,
-        CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => TriggerPhase::After,
-        // Round start — After phase (happens after round begins)
-        CardEffect::StartRoundGain { .. } => TriggerPhase::After,
-        CardEffect::StartRoundGainIfFoodAtLeastRound { .. } => TriggerPhase::After,
-        CardEffect::StartRoundGainIfNoMinorPlayed { .. } => TriggerPhase::After,
-        CardEffect::StartRoundGainIfFamilyAndRooms { .. } => TriggerPhase::After,
-        CardEffect::StartRoundGainIfLessonsOccupants { .. } => TriggerPhase::After,
-        CardEffect::StartRoundGainIfAccumulationGrew { .. } => TriggerPhase::After,
-        CardEffect::StartRoundGainIfAccumulationAtLeast { .. } => TriggerPhase::After,
-        CardEffect::StartRoundGainIfNoHarvestAndAnimals { .. } => TriggerPhase::After,
-        // Fired only by the play dispatcher's dedicated after-play scan.
-        CardEffect::AfterOccupationGainPerFoodCost { .. } => TriggerPhase::After, // fired by the dedicated after-play scan
-        CardEffect::AfterOccupationGain { .. } => TriggerPhase::After, // fired by the dedicated after-play scan
-        CardEffect::AfterOccupationBuildStableAtCounts { .. } => TriggerPhase::After, // fired by dispatch_play occupation scan
-        // Improvement played from hand — After phase (fired by dispatch_play's after-play scan)
-        CardEffect::AfterImprovementPlayedGain { .. } => TriggerPhase::After,
-        // B049 天秤 — After phase (fired by dispatch_play's two dedicated
-        // after-play scans)
-        CardEffect::AfterPlacementGainIfImprovementsEqualOccupations { .. } => TriggerPhase::After,
-        // Clay construction purchase — After phase
-        CardEffect::AfterClayConstructionGain { .. }
-        | CardEffect::AfterRoomBuildGain { .. } => TriggerPhase::After,
-        CardEffect::OnPlayGainInRounds { .. } => TriggerPhase::Before,
-        CardEffect::AfterRenovationInRounds { .. }
-        | CardEffect::StartRoundGainInRounds { .. }
-        | CardEffect::AfterWorkerGainInRounds { .. } => TriggerPhase::After,
-        // Harvest/baking — After phase
-        CardEffect::AfterHarvestBakeGain { .. } => TriggerPhase::After,
-        CardEffect::HarvestFieldGain { .. } => TriggerPhase::After,
-        CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => TriggerPhase::After,
-        CardEffect::HarvestFieldGainIfNoMinorPlayed { .. } => TriggerPhase::After,
-        CardEffect::HarvestFieldGainIfGrainHarvestedAtLeast { .. } => TriggerPhase::After,
-        CardEffect::AfterHarvestGain { .. } => TriggerPhase::After,
-        CardEffect::AfterHarvestGainIfAtLeast { .. } => TriggerPhase::After,
-        // E099 無関心な親: unconditional-grant bonus points at the harvest
-        // tail (AfterHarvestComplete) — After phase, same site as A145/C066.
-        CardEffect::AfterHarvestGainPointsIfHouse { .. } => TriggerPhase::After,
-        // C066: conditional choice at the harvest tail — After phase
-        CardEffect::AfterHarvestChooseGainIfAtLeast { .. } => TriggerPhase::After,
-        // A118 optional exchange — Interrupt phase (requires player decision)
-        CardEffect::HarvestFieldOptionalExchange { .. } => TriggerPhase::Interrupt,
-        // Any-player worker triggers — After phase (fired by dispatch_after_worker_any_player)
-        CardEffect::AfterAnyWorkerGain { .. }
-        | CardEffect::AfterAnyWorkerPigMarketGain { .. } => TriggerPhase::After,
-        CardEffect::AfterAnyWorkerOthersGain { .. } => TriggerPhase::After,
-        CardEffect::AfterOtherPlayerWorkerGain { .. }
-        | CardEffect::AfterOtherPlayerFifthPersonGain { .. }
-        | CardEffect::AfterRoomBuildPerRoomFoodPoints { .. }
-        | CardEffect::StockProtectorFencing { .. }
-        | CardEffect::AfterAnyWoodRoomBuildGain { .. }
-        | CardEffect::AfterOtherPlayerRenovationGain { .. }
-        | CardEffect::AfterAnyWorkerWoodlandPairGain { .. } => TriggerPhase::After,
-        // AfterWorkerSpace triggers — After phase
-        CardEffect::AfterWorkerSpaceBuildStable { .. } => TriggerPhase::After,
-        CardEffect::AfterWorkerSpaceBuildRooms { .. } => TriggerPhase::After,
-        CardEffect::AfterWorkerSpacePlowFields { .. } => TriggerPhase::After,
-        CardEffect::AfterWorkerSpaceFamilyGrowth { .. } => TriggerPhase::After,
-        CardEffect::AfterWorkerSpaceImprovementAction { .. } => TriggerPhase::After,
-        CardEffect::AfterWorkerSpaceBakeBread { .. } => TriggerPhase::After,
-        // A095 釣り師: the granted action follows the ordinary space action.
-        CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction { .. } => {
-            TriggerPhase::After
-        }
-        // A115 森林官: the granted one-field sow follows the ordinary space action.
-        CardEffect::AfterWorkerSpaceSowOneField { .. } => TriggerPhase::After,
-        CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => TriggerPhase::After,
-        // Harvest start field check — After phase (fired by dispatch_harvest_field)
-        CardEffect::HarvestStartGainIfFields { .. }
-        | CardEffect::HarvestStartGain { .. }
-        | CardEffect::HarvestStartGainAnimalByFencedStables => TriggerPhase::After,
-        CardEffect::BeforeBakeBreadGainPerAccumulationWorker { .. } => TriggerPhase::Before,
-        CardEffect::AfterWorkerOrdinalAccumulationGain { .. }
-        | CardEffect::AfterWorkerAccumulationCountGain { .. }
-        | CardEffect::AfterWorkerUnusedAccumulationAtLeastGain { .. }
-        | CardEffect::AfterWorkerAnimalMarketAdjacentGain { .. }
-        | CardEffect::AfterWorkerGainByOtherAccumulation { .. }
-        | CardEffect::AfterWorkerGainAnimalIfHomeEmpty { .. }
-        | CardEffect::AfterWorkerGainIfStockAtMost { .. }
-        | CardEffect::AfterWorkerGainPerMarketAnimal { .. }
-        | CardEffect::AfterWorkerGainPerBakingImprovement { .. } => TriggerPhase::After,
-        CardEffect::BeforeBakeGainPerAccumulationWorker { .. }
-        | CardEffect::BeforeBakeOptionalExchange { .. } => TriggerPhase::Before,
-        CardEffect::AfterSowGain { .. } => TriggerPhase::After,
-        CardEffect::AfterSowGainPerDistinctCrop { .. }
-        | CardEffect::AfterSowGainPerDistinctCropIncludingGrants { .. } => TriggerPhase::After,
-        // End game scoring — After phase
-        CardEffect::EndGameBonus { .. } => TriggerPhase::After,
-        // B149 屋外飼育人 (on play: stables, wood, two-space pasture).
-        CardEffect::OpenAirFarmer => TriggerPhase::Before,
-        // A040 陶工の中庭: place clay on unused farm spaces (on play).
-        CardEffect::PlaceClayOnUnusedFarmyard => TriggerPhase::Before,
-        // E096 長老: free-play marker at round 1 labour start (on play).
-        CardEffect::FreePlayRoundOneLaborStart => TriggerPhase::Before,
-        // E033 ビーバーの巣: bonus point per reed gain from an action space.
-        CardEffect::AfterWorkerBonusPoints { .. } => TriggerPhase::After,
-        // On-play choice gain / stone placement — instantaneous at play time — Before phase
-        CardEffect::OnPlayChoiceGain { .. } => TriggerPhase::Before,
-        CardEffect::OnPlayReturnStablesForGood { .. } => TriggerPhase::Before,
-        CardEffect::OnPlayRebuildPasturesWithFreeFences { .. }
-        | CardEffect::OnPlayAddGoodToSingleRemainingFields
-        | CardEffect::OnPlayPlowZigzagField
-        | CardEffect::OnPlayReturnWorkerFromSpace { .. }
-        | CardEffect::OnPlayDiscardGrainFieldForWood { .. }
-        | CardEffect::OnPlayTakeDistinctBuildingResourcesFromAccumulations { .. }
-        | CardEffect::OnPlayAddStoneToEmptyFields { .. } => TriggerPhase::Before,
-        // PostPlayPassLeft is zone-move metadata; classify as Before so the
-        // play-time scan sees it, but the handler is a no-op (the engine arm
-        // performs the move).
-        CardEffect::PostPlayPassLeft
-        | CardEffect::OnPlayPayAlternativeCost { .. }
-        | CardEffect::OnPlayGainWoodPerRoomPlusExtraIfRoomsExceedPeople
-        | CardEffect::OnPlayExchangeAnimal { .. }
-        | CardEffect::OnPlayGainWoodPerAccumulationSpace
-        | CardEffect::OnPlayBuyAnimalWithFood { .. }
-        | CardEffect::OnPlayExchangeUpTo { .. }
-        | CardEffect::OnPlaySowCrop { .. }
-        | CardEffect::OnPlayBarterBuildingResourcesForAnimals { .. } => TriggerPhase::Before,
-        // Chapter 1 round-start cards (A090/A151/A152/B097/B106/B135/C064) — After phase
-        CardEffect::StartRoundPlowFieldIfHouse { .. } => TriggerPhase::After,
-        CardEffect::StartRoundCopyUnusedRoundSpace { .. } => TriggerPhase::After,
-        CardEffect::StartRoundPlayOccupationIfLessonsUnderused { .. } => TriggerPhase::After,
-        CardEffect::StartRoundPlayCardIfStoneHouse { .. } => TriggerPhase::After,
-        CardEffect::StartRoundGainIfGoodsOnRoundSpaces { .. } => TriggerPhase::After,
-        CardEffect::StartRoundExchangeForFoodAndPoints { .. } => TriggerPhase::After,
-        CardEffect::StartRoundPlaceFoodOnNextRoundSpaces { .. } => TriggerPhase::After,
-        // A019/A044/A047/B020/B045/D043: the placement is instantaneous at play
-        // time (Before phase, resolved by dispatch_play); the round-start
-        // collection is the sibling variant below.
-        CardEffect::OnPlayPlaceOnRoundSpaces { .. }
-        | CardEffect::OnPlayScheduleNonWoodHouse { .. }
-        | CardEffect::OnPlayPlaceAlternatingPayloads { .. }
-        | CardEffect::OnPlayPlaceFoodOnChosenFutureRound => TriggerPhase::Before,
-        CardEffect::StartRoundCollectOwnRoundSpace => TriggerPhase::After,
-        // A120 レンガ大工 / D111 内装業者: renovation-triggered placement — After phase, on
-        // the same ClayConstruction site as the D081/B016 follow-ups.
-        CardEffect::AfterRenovationPlaceOnRoundSpaces { .. }
-        | CardEffect::AfterRenovationPlaceOnRoundSpacesRepeating { .. } => TriggerPhase::After,
-        // Dormant: harvest-feeding effects (D012, A062, C055, C059, C063,
-        // D062, D084) are executed plan-free/plan-driven by the engine's
-        // harvest step (harvest.rs), not via the phase scan.
-        CardEffect::HarvestFeedingGain { .. }
-        | CardEffect::HarvestFeedingOptionalExchange { .. } => TriggerPhase::After,
-        // Dormant: E083 牧人の笛 is executed directly by the engine's harvest
-        // step (breeding_phase_start_grants / apply_breeding_phase_start_grants
-        // in card_events.rs), not via the phase scan.
-        CardEffect::BreedingPhaseStartGainAnimalIfUnfencedEmptyStable { .. } => {
-            TriggerPhase::After
-        }
-        // D081 / B016 renovation follow-ups — After phase, same as the legacy
-        // AfterClayConstructionGain they share the ClayConstruction site with.
-        CardEffect::AfterRenovationGain { .. } => TriggerPhase::After,
-        CardEffect::AfterRenovationBuildStable { .. } => TriggerPhase::After,
-        CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange { .. } => TriggerPhase::After,
-        // B-band ch01 remaining effects (B054/B117/B160) — After phase of
-        // their dedicated sites (`EventKind::AfterSow` / `WorkPhaseEnd`).
-        CardEffect::AfterSowGainPerStable { .. }
-        | CardEffect::AfterSowGainIfVegetableSown { .. }
-        | CardEffect::AfterSowGainWithRoundAlternative { .. }
-        | CardEffect::AfterWorkPhaseGainIfResourceGreaterThan { .. }
-        | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. }
-        | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. } => TriggerPhase::After,
-        // E071/E079 — After phase of the after-sow site (`EventKind::AfterSow`).
-        CardEffect::AfterSowGainIfSownAtLeast { .. }
-        | CardEffect::AfterSowExtraCropOnPastureAdjacent { .. } => TriggerPhase::After,
-        // Round-start / preparation-phase cards (B070/B110/A096/B116/B089/
-        // C103/E102) fire once per player at the round-start dispatch, which
-        // runs in the After phase - same as the chapter-1 round-start cards.
-        CardEffect::StartRoundBuyCropsIfHarvestRound { .. }
-        | CardEffect::StartRoundGainIfStoneStock { .. }
-        | CardEffect::StartRoundGainIfStoneSpaceRevealed { .. }
-        | CardEffect::StartRoundGainIfReedBedReceivedReed { .. }
-        | CardEffect::StartRoundBuildStableIfStoneHouse { .. }
-        | CardEffect::StartRoundChooseExchange { .. }
-        | CardEffect::StartRoundBuyGoodForFamilyFood { .. }
-        // A076 Cob fires at the work-phase-start dispatch, also in its
-        // After phase (the work phase has just opened).
-        | CardEffect::WorkPhaseStartOptionalExchange { .. }
-        | CardEffect::WorkPhaseStartGain { .. }
-        | CardEffect::WorkPhaseStartGainPointsIfResources { .. } => TriggerPhase::After,
-        // C084 ライ麦飼料 family — After phase of the round-end site
-        // (`EventKind::RoundEnd`); the condition scan keeps it to
-        // non-harvest rounds only.
-        CardEffect::SpecialBreed { .. }
-        | CardEffect::NonHarvestRoundEndChooseExchange { .. }
-        | CardEffect::NonHarvestRoundEndBakeBread
-        | CardEffect::NonHarvestRoundEndFoodDebt => TriggerPhase::After,
-        // B139 森林科学者 — After phase of the same round-end site
-        // (`EventKind::RoundEnd`); unlike the C084 family it fires in EVERY
-        // round's Return Home phase (harvest rounds included), and the
-        // board-wood condition is judged in the condition scan.
-        CardEffect::RoundEndGainIfBoardWoodEmpty { .. } => TriggerPhase::After,
-        // A041 キッチンスライサー: fireplace -> cooking-hearth upgrade —
-        // After phase, on the same ClayConstruction site as the
-        // D081/B016/A120 renovation follow-ups.
-        CardEffect::AfterFireplaceUpgradeGain { .. } => TriggerPhase::After,
-        // Card counter effects — phase depends on trigger
-        CardEffect::OnPlayPlaceOnCard { .. } => TriggerPhase::Before,
-        CardEffect::AfterWorkerPlaceOnCard { .. } => TriggerPhase::After,
-        CardEffect::AfterWorkerGainFromCard { .. } => TriggerPhase::After,
-        CardEffect::AfterRenovationRestockCard { .. } => TriggerPhase::After,
-        CardEffect::CardEmptyTrigger { .. } => TriggerPhase::After,
-        CardEffect::CardThresholdTrigger { .. } => TriggerPhase::After,
-        CardEffect::EndGameScoreFromCard { .. } => TriggerPhase::After,
-        CardEffect::OnPlayOccupationGainAllFromCard { .. } => TriggerPhase::Replace,
-        CardEffect::StartRoundGainFromCard { .. } => TriggerPhase::After,
-        CardEffect::FeedingPhaseGainFromCard { .. } => TriggerPhase::After,
-        CardEffect::AfterHarvestPlaceOnCard { .. } => TriggerPhase::After,
-        CardEffect::OnPlayPlaceFieldTilesOnCard { .. } => TriggerPhase::Before,
-        CardEffect::AfterWorkerPlowExtraFromCard { .. } => TriggerPhase::After,
-        CardEffect::OnPlayPlaceFencesOnCard { .. } => TriggerPhase::Before,
-        CardEffect::BuildFenceFreeFromCard { .. } => TriggerPhase::Replace,
-        CardEffect::StartRoundCardChoice { .. } => TriggerPhase::After,
-        CardEffect::AfterCardPlayGainFromCard { .. } => TriggerPhase::After,
-        CardEffect::AfterMajorImprovementPlaceOnCard { .. } => TriggerPhase::After,
-        CardEffect::AfterRoomBuildPlaceOnRoundSpaces { .. }
-        | CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { .. }
-        | CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { .. } => TriggerPhase::After,
-        CardEffect::AfterAnyWorkerPlaceOnCard { .. } => TriggerPhase::After,
-        CardEffect::MajorImprovementFreeFromCard { .. } => TriggerPhase::After,
-        CardEffect::AfterRoomBuildPlaceOnCard { .. } => TriggerPhase::After,
-        CardEffect::BeforeCookingImprovementMoveFromCard { .. } => TriggerPhase::After,
-        CardEffect::AfterAnyImprovementPlaceOnCard { .. }
-        | CardEffect::AfterImprovementGainAnimalIfMajor { .. }
-        | CardEffect::AfterBakeBreadGainIfAnimal { .. } => TriggerPhase::After,
-        CardEffect::FeedingPhaseGainPerCardCounter { .. } => TriggerPhase::After,
-        CardEffect::GrowFamilyNoRoom => TriggerPhase::After,
-        CardEffect::MoveAllCardCounterToSupply { .. } => TriggerPhase::After,
-        CardEffect::ExchangeCardCounterForBoarOnCard { .. } => TriggerPhase::After,
-        CardEffect::PlowField { trigger, .. } => match trigger {
-            crate::cards::PlowFieldTrigger::OnPlay => TriggerPhase::Before,
-            crate::cards::PlowFieldTrigger::AfterMinorFromHand
-            | crate::cards::PlowFieldTrigger::AfterWorkerSpaces { .. }
-            | crate::cards::PlowFieldTrigger::AfterWorkerSpacesIfUsed { .. }
-            | crate::cards::PlowFieldTrigger::BeforeUnconditionalSow
-            | crate::cards::PlowFieldTrigger::AfterAccumulatedAnimalsAccommodated => {
-                TriggerPhase::After
-            }
-        },
-        CardEffect::AfterImprovementGain { .. } => TriggerPhase::After,
-        CardEffect::AfterImprovementChooseGain { .. } => TriggerPhase::Interrupt,
-        CardEffect::AfterFenceBuildStable { .. }
-        | CardEffect::AfterFenceBuildExchange { .. }
-        | CardEffect::AfterFencePlaceSheepOnLargePasture { .. }
-        | CardEffect::AfterFenceNewPastureGain { .. }
-        | CardEffect::AfterStableBuiltGainFood { .. }
-        | CardEffect::AfterTurnMultipleStablesGainAnimal { .. }
-        | CardEffect::AfterStableOrdinalGain { .. } => TriggerPhase::After,
-        CardEffect::OnPlayGainPerRemainingRound { .. } => TriggerPhase::Before,
-        CardEffect::OtherPlayerReactionCard { .. } => TriggerPhase::After,
-        CardEffect::OtherPlayerInterruptCard { .. } => TriggerPhase::After,
-        CardEffect::AfterOccupationPlayOrderReward { .. } => TriggerPhase::After, // fired by the dedicated after-play scan
-CardEffect::Anytime(_) => TriggerPhase::After,
-        CardEffect::OnPlayGainBySpace { .. } => TriggerPhase::Before,
-        CardEffect::HarvestStartBuyAnimalPerPasture { .. } => TriggerPhase::After,
-        CardEffect::AfterClaySpacePlaceClayToPlow
-        | CardEffect::AfterReedBankExchangeReedForVegetable
-        | CardEffect::BeforeFinalHarvestCollectAllBoardGoods
-        | CardEffect::AfterGrainUtilizationPlaceFoodForBonusPoint => TriggerPhase::After,
-        CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse { .. } => TriggerPhase::After,
-        CardEffect::HarvestFieldOptionalAddCrop { .. }
-        | CardEffect::HarvestFieldBonusExchange { .. } => TriggerPhase::Interrupt,
-        CardEffect::EndScoringGainVegetablesByCardSets => TriggerPhase::After,
-        CardEffect::SkipNextHarvest => TriggerPhase::Before,
-        CardEffect::ReplantLastCropAfterHarvest => TriggerPhase::After,
-        CardEffect::StableFertilizerExtraHarvest => TriggerPhase::Interrupt,
-        CardEffect::SowYieldDelta { .. } => TriggerPhase::Before,
-        CardEffect::HarvestFinalBonusExchange { .. } => TriggerPhase::Before,
-        CardEffect::OnPlayGainIfOnlyOwnerWithRooms { .. } => TriggerPhase::Before,
-        CardEffect::AfterWorkerOptionalMultiExchange { .. }
-        | CardEffect::AfterWorkerOptionalPayForFoodPerPersonAndGood { .. } => TriggerPhase::After,
-        CardEffect::AfterOccupationPlayOptionalPayForFoodPerOccupation { .. } => {
-            TriggerPhase::After
-        }
-        // E138: the choice is queued by the engine's post-work AfterCardPlay
-        // scan (the play executor cannot pause, Issue #268); the phase only
-        // documents that it fires on the play turn itself.
-        CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => TriggerPhase::Before,
-    }
+    crate::card_effect_meta::meta(effect).phase
 }
 
 // Context passed to effect handlers during dispatch.
@@ -578,7 +167,7 @@ pub enum EffectResult {
     // Effect resolved normally.
     Resolved,
     // Effect produced a pending decision; execution paused.
-    Pending(PendingDecision),
+    Pending(Box<PendingDecision>),
     // Effect was replaced/cancelled (Replace phase only).
     Replaced,
 }
@@ -629,12 +218,52 @@ pub(crate) fn dispatch_work_phase_owner_usage(
 /// Observe an actual family change, not the name of the space: an occupation
 /// or an ordered card effect can also add a person. Run on the same working
 /// copy as the growth so a failed payment never commits a partial action.
+pub(crate) fn settle_own_family_growth(
+    game: &mut crate::model::Game,
+    actor: usize,
+    before: u8,
+) -> Result<(), String> {
+    let after = game.public.players[actor].family;
+    if before >= after {
+        return Ok(());
+    }
+    let owner = &mut game.public.players[actor];
+    for id in &owner.played_cards {
+        let Some(card) = game.card_set.definition(id) else {
+            continue;
+        };
+        for effect in &card.effects {
+            let CardEffect::AfterOwnFamilyGrowthGain { good, amount } = effect else {
+                continue;
+            };
+            let total = owner
+                .supply
+                .get(*good)
+                .checked_add(*amount)
+                .ok_or("resource overflow")?;
+            consume_budget(&mut game.event_budget)?;
+            let limit = game.card_use_limits.get(id).copied().unwrap_or(u32::MAX);
+            check_card_use(
+                &mut game.public.card_uses,
+                id,
+                EventKind::AfterFamilyGrowth,
+                limit,
+            )?;
+            owner.supply.set(*good, total);
+        }
+    }
+
+    Ok(())
+}
+
 pub(crate) fn settle_family_growth(
     game: &mut crate::model::Game,
     actor: usize,
     before: u8,
 ) -> Result<(), String> {
-    if before != 4 || game.public.players[actor].family != 5 {
+    settle_own_family_growth(game, actor, before)?;
+    let after = game.public.players[actor].family;
+    if before != 4 || after != 5 {
         return Ok(());
     }
     for (seat, owner) in game.public.players.iter_mut().enumerate() {
@@ -1154,8 +783,8 @@ fn resolve_phase_scan(
                 } else {
                     pending.context = resume_pos;
                 }
-                *ctx.pending = Some(pending.clone());
-                return Ok(Transition::Paused(Box::new(pending)));
+                *ctx.pending = Some(pending.as_ref().clone());
+                return Ok(Transition::Paused(pending));
             }
             effect_index += 1;
         }
@@ -1463,7 +1092,7 @@ pub(crate) fn execute_ordered_effects<'a>(
             } else {
                 pending.context = resume_pos;
             }
-            return Ok(Some((position + 1, pending)));
+            return Ok(Some((position + 1, *pending)));
         }
     }
 
@@ -1512,7 +1141,7 @@ fn handle_pending_probe(
         String::new(),
         serde_json::json!({ "card": card_id }),
     );
-    Ok(EffectResult::Pending(decision))
+    Ok(EffectResult::Pending(Box::new(decision)))
 }
 
 fn handle_prerequisite(
@@ -1621,6 +1250,23 @@ fn handle_prerequisite(
                 >= usize::from(*min)
         }
         crate::cards::CardRequirement::MaximumPlayers(_) => true, // Validated at card set level
+        crate::cards::CardRequirement::ExactPastureCount(n) => p.pastures.len() == usize::from(*n),
+        crate::cards::CardRequirement::MinimumStables(min) => {
+            p.occupied_stables() >= usize::from(*min)
+        }
+        crate::cards::CardRequirement::HasImprovement(imp) => p.improvements.contains(imp),
+        crate::cards::CardRequirement::MinimumCardsInFront(min) => {
+            let occ_count = p
+                .played_cards
+                .iter()
+                .filter(|id| {
+                    ctx.card_set
+                        .definition(id)
+                        .is_some_and(|c| c.kind == crate::cards::CardKind::Occupation)
+                })
+                .count() as u32;
+            occ_count + crate::cards::improvement_count_in_front(ctx.card_set, p) >= u32::from(*min)
+        }
         crate::cards::CardRequirement::FarmyardAllUsed => p
             .farm
             .iter()
@@ -1641,6 +1287,22 @@ fn handle_prerequisite(
                 == usize::from(*number)
         }
         crate::cards::CardRequirement::HouseIsNot(house) => p.house != *house,
+        // A027 窯置き場 「かまどと調理場両方」: BOTH halves must hold.
+        crate::cards::CardRequirement::HasFireplaceAndCookingHearth => {
+            let owns_fireplace = p.improvements.iter().any(|imp| {
+                matches!(
+                    imp,
+                    crate::model::Improvement::Fireplace2 | crate::model::Improvement::Fireplace3
+                )
+            });
+            let owns_hearth = p.improvements.iter().any(|imp| {
+                matches!(
+                    imp,
+                    crate::model::Improvement::Hearth4 | crate::model::Improvement::Hearth5
+                )
+            });
+            owns_fireplace && owns_hearth
+        }
         crate::cards::CardRequirement::RemainingRoundsExceedUnusedFarmSpaces => {
             crate::cd_special_and_renovate_ops::can_play_sculpture(
                 ctx.round,
@@ -1674,6 +1336,9 @@ fn handle_passive(
         crate::cards::PassiveRule::StoneDiscount(n) => p.stone_cost_discount += n,
         crate::cards::PassiveRule::HousingSpace(n) => p.extra_housing += n,
         crate::cards::PassiveRule::FutureBuildingSite => p.future_building_site = true,
+        crate::cards::PassiveRule::FrameBuilderRoomAndRenovationSubstitution => {
+            p.frame_builder_substitution = true
+        }
         crate::cards::PassiveRule::PalisadePerimeterFences => p.palisade_perimeter_fences = true,
         crate::cards::PassiveRule::FreeOuterEdgeFences => p.free_outer_edge_fences = true,
         crate::cards::PassiveRule::FreeFieldFencesOnce => p.free_field_fences_once = true,
@@ -1738,13 +1403,29 @@ fn handle_passive(
         | crate::cards::PassiveRule::BeforeOccupationCostCopyFoodCounter
         | crate::cards::PassiveRule::BeforeImprovementCostGain { .. }
         | crate::cards::PassiveRule::ForbidOccupationPlay
+        | crate::cards::PassiveRule::IgnoreOccupationLessons
+        | crate::cards::PassiveRule::IgnoreOccupationNeighborRound13
+        | crate::cards::PassiveRule::IgnoreOccupationUrgentWishFirstPerson
+        | crate::cards::PassiveRule::IgnoreOccupationWishForChildren
+        | crate::cards::PassiveRule::IgnoreOccupationDayLaborerNonAccumulatingR1To9
+        | crate::cards::PassiveRule::IgnoreOccupationStoneAndBuildingResource
         | crate::cards::PassiveRule::ConstructionReedForWood
+        | crate::cards::PassiveRule::OrderedPlowPair
         | crate::cards::PassiveRule::CarpentersHammer
         | crate::cards::PassiveRule::SpecialFoodFirstAccumulationLivestock => {}
         crate::cards::PassiveRule::HardworkingManPersonalSpace => {}
+        crate::cards::PassiveRule::StoneRoomDiscount(n) => {
+            p.stone_room_cost_discount += n;
+        }
         // D081 屋根梯子: each renovation pays `n` less reed. The engine's
         // renovation gate and payment consult the accumulated field.
         crate::cards::PassiveRule::RenovationReedDiscount(n) => p.renovation_reed_discount += n,
+        // E017 地ならし鋤: sown field stacks start `per_field` goods lower.
+        // Consulted by `engine::sow` through `Player::sow_yield_delta`; the
+        // 1-good sowing payment is unchanged.
+        crate::cards::PassiveRule::SowFieldGoodsReduction { per_field } => {
+            p.sow_yield_delta = p.sow_yield_delta.saturating_sub(*per_field as i32);
+        }
         crate::cards::PassiveRule::PastureWithoutStableBonus(n) => {
             p.pasture_without_stable_bonus += n
         }
@@ -1753,7 +1434,6 @@ fn handle_passive(
         crate::cards::PassiveRule::PastureWithStableBonus(n) => p.pasture_with_stable_bonus += n,
         crate::cards::PassiveRule::BuildStableAlternateCost { .. } => {}
         crate::cards::PassiveRule::ExtraSowCropPerField(n) => p.extra_sow_crop_per_field += n,
-        crate::cards::PassiveRule::SkimmerPlow => p.sow_yield_delta -= 1,
         crate::cards::PassiveRule::SheepBreedingRequirement(n) => {
             p.sheep_breeding_requirement = Some(*n)
         }
@@ -2602,7 +2282,14 @@ fn handle_special_breed(
     if trigger.site != EventKind::RoundEnd || crate::model::HARVEST_ROUNDS.contains(&ctx.round) {
         return Ok(EffectResult::Resolved);
     }
-    crate::breeding::special_breed_one(ctx.player, grain, allow_field_grain);
+    let bred = crate::breeding::special_breed_one(ctx.player, grain, allow_field_grain);
+    // A153/B154: a special-breed birth is an animal acquisition too — the
+    // spec trigger `after_animal_acquisition` evaluates after every birth
+    // route (harvest breeding, D167/A084/C084 special breed), not only the
+    // breeding phase. The once-per-game guard lives in the bonus tracker.
+    if bred.is_some() {
+        crate::card_events::award_animal_acquisition_bonuses(ctx.card_set, ctx.player)?;
+    }
     Ok(EffectResult::Resolved)
 }
 
@@ -2860,7 +2547,7 @@ fn handle_after_renovation_build_stable(
         String::new(), // stamped by the engine
         serde_json::json!({ "card": source_card }),
     );
-    Ok(EffectResult::Pending(decision))
+    Ok(EffectResult::Pending(Box::new(decision)))
 }
 
 // E111 世捨て人: shared gain logic for its round-start and harvest-start
