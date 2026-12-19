@@ -126,15 +126,7 @@ jobs:
             echo "Cargo offline cache incomplete; retaining online fallback"
             cat /tmp/cargo-offline-probe.log
           fi
-      # TEMP-DIAG (revert before merge): surface clippy output as annotations.
-      - run: |
-          set -o pipefail
-          clippy_status=0
-          cargo clippy --locked --all-targets --all-features -- -D warnings 2>&1 | tee "$RUNNER_TEMP/clippy.log" || clippy_status=$?
-          if [ "$clippy_status" -ne 0 ]; then
-            python3 -c "import sys; from pathlib import Path; text=Path(sys.argv[1]).read_text(); truncated=len(text)>20000; text=(text[:20000] + (' ... truncated' if truncated else '')).replace('%','%25').replace(chr(13),'%0D').replace(chr(10),'%0A'); print('::error title=clippy::' + text)" "$RUNNER_TEMP/clippy.log"
-          fi
-          exit "$clippy_status"
+      - run: cargo clippy --locked --all-targets --all-features -- -D warnings
 
   test:
     name: cargo test
