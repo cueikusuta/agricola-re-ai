@@ -51,10 +51,20 @@ jobs:
           QUICK: ${{ inputs.quick }}
         run: |
           cargo build --release --bin perf_baseline
+          run_baseline() {
+            if ./target/release/perf_baseline "$@" > baseline_timing.json 2> timing.err; then
+              return 0
+            fi
+            # A panic (exit 101) otherwise leaves no evidence in the log API;
+            # surface the message as a check annotation so the failure is
+            # diagnosable from the PR page.
+            tail -c 1200 timing.err | sed 's/^/::error::/'
+            return 1
+          }
           if [ "$QUICK" = "true" ]; then
-            ./target/release/perf_baseline --quick > baseline_timing.json
+            run_baseline --quick
           else
-            ./target/release/perf_baseline > baseline_timing.json
+            run_baseline
           fi
 
       - name: Build and run allocation baseline (instrumented build)
@@ -62,10 +72,17 @@ jobs:
           QUICK: ${{ inputs.quick }}
         run: |
           cargo build --release --bin perf_baseline --features perf-count-alloc
+          run_baseline_alloc() {
+            if ./target/release/perf_baseline "$@" > baseline_alloc.json 2> alloc.err; then
+              return 0
+            fi
+            tail -c 1200 alloc.err | sed 's/^/::error::/'
+            return 1
+          }
           if [ "$QUICK" = "true" ]; then
-            ./target/release/perf_baseline --quick --alloc-only > baseline_alloc.json
+            run_baseline_alloc --quick --alloc-only
           else
-            ./target/release/perf_baseline --alloc-only > baseline_alloc.json
+            run_baseline_alloc --alloc-only
           fi
 
       - name: Merge timing and allocation reports
@@ -85,6 +102,35 @@ jobs:
             baseline_timing.json
             baseline_alloc.json
           retention-days: 90
+
+      - name: Report card-definition counts as annotations
+        # Issue #2119: the scaling scenarios must actually grow the deck.  The
+        # artifact and the job log are not readable from every environment, so
+        # the counts are also emitted as check-run annotations (readable with
+        # `gh api .../check-runs/<id>/annotations`).
+        run: |
+          python3 - <<'PY'
+          import json
+          data = json.load(open("baseline.json"))
+          wanted = ("cards_scale", "cards_2p_off")
+          for scenario in data["scenarios"]:
+              if not any(key in scenario["name"] for key in wanted):
+                  continue
+              print(
+                  "::notice title={}::card_definitions={} legal_spaces={} "
+                  "clone_us={:.1f} observation_us={:.1f} sample_game_us={:.1f} "
+                  "definition_lookup_us={:.3f} save_json_bytes={}".format(
+                      scenario["name"],
+                      scenario["card_definitions"],
+                      scenario["legal_spaces"],
+                      scenario["clone"]["median_us"],
+                      scenario["observation"]["median_us"],
+                      scenario["sample_game"]["median_us"],
+                      scenario["definition_lookup_mean_us"],
+                      scenario["save_json_bytes"],
+                  )
+              )
+          PY
 
       - name: Write step summary
         run: python3 scripts/perf_summary.py baseline.json

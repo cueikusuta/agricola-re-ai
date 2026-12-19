@@ -1,0 +1,51 @@
+name: Card audits
+
+# C4 (#2116), C3a (#2118) and C1 (#2117): cheap, source-only gates that must run
+# on the paths they police. Kept out of ci.yml so the Rust jobs' path filter
+# (`scripts/**` is excluded there) cannot skip them.
+on:
+  pull_request:
+    paths:
+      - 'scripts/audit_card_reachability.py'
+      - 'scripts/check_player_model_growth.py'
+      - 'scripts/audit_card_effect_meta.py'
+      - 'tests/test_card_reachability.py'
+      - 'tests/test_player_model_growth.py'
+      - 'tests/test_card_effect_meta.py'
+      - 'src/model.rs'
+      - 'src/cards/**'
+      - 'src/post_play_destination.rs'
+      - 'src/registry.rs'
+      - 'data/player-model-allowlist.json'
+      - 'data/card-reachability-known-conflicts.json'
+      - 'data/card-effect-meta.json'
+      - 'src/card_effect_meta.rs'
+      - 'src/card_events.rs'
+      - '.github/workflows/card-audits.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: card-audits-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  audits:
+    name: Reachability, Player-field and effect-metadata audits
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Player fields must match the allowlist
+        run: python3 scripts/check_player_model_growth.py --strict
+      - name: No new duplicate card definitions
+        run: python3 scripts/audit_card_reachability.py --check
+      - name: CardEffect phase/tag table must cover every variant
+        run: python3 scripts/audit_card_effect_meta.py
+      - name: Audit regression tests
+        run: python3 -m unittest tests.test_card_reachability tests.test_player_model_growth tests.test_card_effect_meta -v

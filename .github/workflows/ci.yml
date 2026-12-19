@@ -176,7 +176,17 @@ jobs:
       # All remaining src/bin/*.rs targets are verified by clippy --all-targets.
       - name: Run full Rust test suite (nextest ci-test)
         if: ${{ needs.changes.outputs.rust == 'true' }}
-        run: cargo nextest run --cargo-profile ci-test --locked --lib --tests --bin agricola-re-ai --bin ai_diagnostics --bin eval_harness --bin paired_eval
+        shell: bash
+        run: |
+          set +e
+          cargo nextest run --cargo-profile ci-test --locked --lib --tests --bin agricola-re-ai --bin ai_diagnostics --bin eval_harness --bin paired_eval 2>&1 | tee /tmp/nextest.log
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            # The Actions log API is not always readable (for agents and for
+            # forks); surface the failing test names as check annotations.
+            grep -E -A3 "(panicked at|^ +FAIL|error:)" /tmp/nextest.log | tail -40 | sed 's/^/::error::/' || true
+          fi
+          exit "$status"
         env:
           RUSTC_WRAPPER: sccache
           SCCACHE_GHA_ENABLED: "true"
