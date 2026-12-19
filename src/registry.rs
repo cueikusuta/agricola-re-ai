@@ -626,6 +626,7 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::OnPlayBuildFireplace
                 | crate::cards::CardEffect::OnPlaySiteManagerPurchase
                 | crate::cards::CardEffect::OnPlayFurrows
+                | crate::cards::CardEffect::OnPlayOptionalFence { .. }
                 | crate::cards::CardEffect::OnPlayCarriageTrip
                 | crate::cards::CardEffect::OnPlayRenovate { .. }
                 // A027 窯置き場: the granted fixed-cost oven build fires when
@@ -1420,6 +1421,7 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::OnPlayBuildFireplace
                         | crate::cards::CardEffect::OnPlaySiteManagerPurchase
                         | crate::cards::CardEffect::OnPlayFurrows
+                | crate::cards::CardEffect::OnPlayOptionalFence { .. }
                         | crate::cards::CardEffect::OnPlayCarriageTrip
                         | crate::cards::CardEffect::OnPlayRenovate { .. } => 1,
                         // A027: the fixed substitute-cost bundle bounds the sanity

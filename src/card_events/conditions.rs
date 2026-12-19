@@ -666,6 +666,7 @@ pub(super) fn effect_condition_holds(
         CardEffect::OnPlayBuildFireplace
         | CardEffect::OnPlaySiteManagerPurchase
         | CardEffect::OnPlayFurrows
+        | CardEffect::OnPlayOptionalFence { .. }
         | CardEffect::OnPlayCarriageTrip => false,
         CardEffect::OnPlayRenovate { .. } => true,
         // On-play exchange triggers on card play (Before phase via dispatch_play).

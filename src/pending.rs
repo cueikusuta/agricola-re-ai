@@ -465,6 +465,11 @@ pub enum PendingKind {
         options: Vec<crate::cards::ResolvedSpendOption>,
         optional: bool,
     },
+    /// Optional worker-free fencing offered by a card.
+    GrantedFence {
+        source_card: String,
+        pricing: crate::engine::GrantedFencePricing,
+    },
 }
 
 /// A single gain option.
@@ -676,6 +681,10 @@ pub enum PendingResolution {
     /// `options[i]`; `None` declines when `optional == true`.
     SpendResource {
         option_index: Option<usize>,
+    },
+    /// A typed ordinary fencing plan, or None to decline.
+    GrantedFence {
+        plan: Option<crate::engine::GrantedFencePlan>,
     },
 }
 
@@ -998,6 +1007,7 @@ impl PendingKind {
             }),
             // No player input: decline rather than choose a crop or field.
             Self::FurrowsSow { .. } => Some(PendingResolution::FurrowsSow { planting: None }),
+            Self::GrantedFence { .. } => Some(PendingResolution::GrantedFence { plan: None }),
             Self::FinalHarvestBonus { .. } => {
                 Some(PendingResolution::FinalHarvestBonus { count: 0 })
             }
@@ -1256,6 +1266,7 @@ impl PendingDecision {
                 PendingKind::RenovationPayment { ordinary: true, .. },
                 PendingResolution::Renovate { confirmed: true },
             ) => Ok(()),
+            (PendingKind::GrantedFence { .. }, PendingResolution::GrantedFence { .. }) => Ok(()),
             (PendingKind::FurrowsSow { options }, PendingResolution::FurrowsSow { planting }) => {
                 if planting
                     .as_ref()

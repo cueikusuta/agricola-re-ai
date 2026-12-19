@@ -1147,6 +1147,11 @@
       "tag": "on_play_occupation_gain_all_from_card"
     },
     {
+      "variant": "OnPlayOptionalFence",
+      "phase": "after",
+      "tag": "on_play_optional_fence"
+    },
+    {
       "variant": "OnPlayPayAlternativeCost",
       "phase": "before",
       "tag": "on_play_pay_alternative_cost"

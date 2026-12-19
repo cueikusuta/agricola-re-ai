@@ -191,12 +191,74 @@ pub(crate) fn build_pastures_with_plan(
     build_pastures_with_plan_on_space(p, regions, occupancy, substitution_plan, None)
 }
 
+/// Pricing owned by a single worker-free fencing action. It does not put a
+/// discount on the player for a later action.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GrantedFencePricing {
+    #[default]
+    Normal,
+    FreeNewFieldEdges,
+}
+
+/// A complete choice for the ordinary fencing rule, whether made at the
+/// Fencing action space or in response to a card's grant.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GrantedFencePlan {
+    pub pastures: Vec<Vec<usize>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub occupancy: Option<Vec<PastureOccupancy>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub substitution: Option<crate::model::CostSubstitutionPlan>,
+}
+
+impl GrantedFencePricing {
+    /// Settle an already authorized grant without occupying a worker space.
+    /// None declines within the same action and changes no farm or discount.
+    /// A failed choice leaves the player unchanged, even when validation
+    /// fails late after pricing (for example, an invalid animal allocation).
+    pub fn settle(self, player: &mut Player, plan: Option<&GrantedFencePlan>) -> Result<bool> {
+        let Some(plan) = plan else {
+            return Ok(false);
+        };
+        let mut updated = player.clone();
+        build_pastures_with_pricing(
+            &mut updated,
+            &plan.pastures,
+            plan.occupancy.as_deref(),
+            plan.substitution.as_ref(),
+            None,
+            self,
+        )?;
+        *player = updated;
+        Ok(true)
+    }
+}
+
 pub(crate) fn build_pastures_with_plan_on_space(
     p: &mut Player,
     regions: &[Vec<usize>],
     occupancy: Option<&[PastureOccupancy]>,
     substitution_plan: Option<&crate::model::CostSubstitutionPlan>,
     active_space: Option<crate::model::Space>,
+) -> Result<()> {
+    build_pastures_with_pricing(
+        p,
+        regions,
+        occupancy,
+        substitution_plan,
+        active_space,
+        GrantedFencePricing::Normal,
+    )
+}
+
+fn build_pastures_with_pricing(
+    p: &mut Player,
+    regions: &[Vec<usize>],
+    occupancy: Option<&[PastureOccupancy]>,
+    substitution_plan: Option<&crate::model::CostSubstitutionPlan>,
+    active_space: Option<crate::model::Space>,
+    pricing: GrantedFencePricing,
 ) -> Result<()> {
     if regions.is_empty() {
         return Err("must add or split a pasture".into());
@@ -327,7 +389,7 @@ pub(crate) fn build_pastures_with_plan_on_space(
     // - E016 茨の垣根: an outer-perimeter edge costs nothing.
     // - B030 棒杭柵: an outer-perimeter edge accepts 2 wood from stock instead
     //   of a fence piece and is worth 1 bonus point at scoring.
-    let field_free = p.free_field_fences_once;
+    let field_free = p.free_field_fences_once || pricing == GrantedFencePricing::FreeNewFieldEdges;
     p.free_field_fences_once = false;
     let mut wood = 0u32;
     // First pass: calculate base wood cost (1 wood per edge, free edges skipped)

@@ -101,6 +101,79 @@ impl OnPlayRenovationGrant {
     }
 }
 
+/// One source of a worker-free fencing choice, after an actual card play.
+pub(crate) fn granted_fence_after_play(
+    player: usize,
+    source_card: &str,
+    pricing: crate::engine::GrantedFencePricing,
+    position: crate::pending::ChainPosition,
+) -> crate::pending::PendingDecision {
+    crate::pending::PendingDecision::new(
+        0,
+        player,
+        PendingKind::GrantedFence {
+            source_card: source_card.to_owned(),
+            pricing,
+        },
+        String::new(),
+        serde_json::json!({
+            "phase": "After",
+            "card_index": position.card_index,
+            "effect_index": position.effect_index,
+        }),
+    )
+}
+
+/// Confirm that an answer belongs to the specific new card and effect that
+/// created the offer before mutating its owner's farm.
+pub(crate) fn settle_granted_fence_after_play(
+    game: &mut Game,
+    pending: &crate::pending::PendingDecision,
+    source_card: &str,
+    pricing: crate::engine::GrantedFencePricing,
+    plan: Option<&crate::engine::GrantedFencePlan>,
+) -> Result<(), String> {
+    let Continuation::PostWork {
+        player,
+        resume,
+        completion,
+    } = &pending.continuation
+    else {
+        return Err("fencing requires the real card-play continuation".into());
+    };
+    if *player != pending.player
+        || game.public.active_player != pending.player
+        || resume.step != ChainStep::AfterCardPlay
+        || resume.phase != crate::card_events::TriggerPhase::After
+        || completion
+            .previous_player
+            .played_cards
+            .iter()
+            .any(|id| id == source_card)
+    {
+        return Err("fencing requires the new card played by the active owner".into());
+    }
+    let owner = game
+        .public
+        .players
+        .get_mut(*player)
+        .ok_or("invalid fence owner")?;
+    if owner
+        .played_cards
+        .get(resume.after.card_index)
+        .map(String::as_str)
+        != Some(source_card)
+        || !matches!(
+            game.card_set.definition(source_card)
+                .and_then(|card| card.effects.get(resume.after.effect_index)),
+            Some(CardEffect::OnPlayOptionalFence { pricing: expected }) if *expected == pricing
+        )
+    {
+        return Err("fencing no longer matches the offered card effect".into());
+    }
+    pricing.settle(owner, plan).map(|_| ())
+}
+
 /// This is the pass-left variant of the existing optional renovation effect.
 pub(crate) fn is_dwelling_plan(card: &CardDefinition) -> bool {
     card.id == "D002"
