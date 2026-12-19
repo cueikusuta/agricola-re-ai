@@ -7303,23 +7303,23 @@ fn a142_definition_matches_printed_occupation_cost_and_points() {
 }
 
 #[test]
-fn a142_triggers_for_another_players_reedbank_take_and_targets_owner() {
+fn a142_cross_seat_scan_does_not_preempt_the_owner_response() {
     let players = dispatch_a142_for_test(1, Space::ReedBank, 0, Some(2));
-    assert_eq!(players[0].supply.get(Good::Grain), 1);
+    assert_eq!(players[0].supply.get(Good::Grain), 0);
     assert_eq!(players[0].supply.get(Good::Vegetable), 0);
     assert_eq!(players[1].supply.get(Good::Grain), 0);
 }
 
 #[test]
-fn a142_includes_owner_and_pays_exactly_two_food_for_vegetable_when_affordable() {
+fn a142_cross_seat_scan_never_auto_pays_for_vegetable() {
     let players = dispatch_a142_for_test(0, Space::ReedBank, 2, Some(3));
-    assert_eq!(players[0].supply.get(Good::Food), 0);
-    assert_eq!(players[0].supply.get(Good::Vegetable), 1);
+    assert_eq!(players[0].supply.get(Good::Food), 2);
+    assert_eq!(players[0].supply.get(Good::Vegetable), 0);
     assert_eq!(players[0].supply.get(Good::Grain), 0);
 
     let players = dispatch_a142_for_test(1, Space::ReedBank, 1, Some(2));
     assert_eq!(players[0].supply.get(Good::Food), 1);
-    assert_eq!(players[0].supply.get(Good::Grain), 1);
+    assert_eq!(players[0].supply.get(Good::Grain), 0);
     assert_eq!(players[0].supply.get(Good::Vegetable), 0);
 }
 

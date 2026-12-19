@@ -1,6 +1,6 @@
 //! A108's optional return of wood belongs to the worker's owner, including
 //! on the last worker before the manual feeding/breeding screens.
-use super::{finish_web_followups, HarvestWork, PendingHarvest, Session};
+use super::{crop_reaction_view, finish_web_followups, HarvestWork, PendingHarvest, Session};
 use crate::engine::Action;
 use crate::harvest::FeedingPlan;
 use crate::model::{Game, Good, PublicState, Space};
@@ -21,12 +21,27 @@ pub(super) struct MushroomSequence {
 }
 
 enum Offer<'a> {
+    Crop(Value),
     Exchange,
     PaidPlow(&'a [usize]),
     Order(&'a [(String, usize, String)]),
 }
 
+pub(super) fn owns_crop_reaction(game: &Game, space: Space) -> bool {
+    game.public.players[0].played_cards.iter().any(|id| {
+        matches!(
+            (space, id.as_str()),
+            (Space::ReedBank, "A142") | (Space::TravelingPlayers, "A160")
+        )
+    })
+}
+
 fn offer(pending: &PendingDecision, space: Space) -> Option<Offer<'_>> {
+    if matches!(&pending.continuation, Continuation::PostWork { completion, .. }
+        if completion.action.space == space && matches!(space, Space::ReedBank | Space::TravelingPlayers))
+    {
+        return crop_reaction_view(pending).map(Offer::Crop);
+    }
     if !is_owner_wood_work(pending, space) {
         return None;
     }
@@ -66,6 +81,14 @@ fn is_owner_wood_work(pending: &PendingDecision, space: Space) -> bool {
 /// Preserve the prior browser defaults for other effects only in the exact
 /// wood action being staged for A108. A115's mandatory sow still takes place.
 fn companion_default(pending: &PendingDecision, space: Space) -> Option<PendingResolution> {
+    if space == Space::TravelingPlayers
+        && pending.player != 0
+        && pending.is_a149_room_grant()
+        && matches!(&pending.continuation, Continuation::PostWork { completion, .. }
+            if completion.action.space == space)
+    {
+        return pending.headless_default_resolution();
+    }
     if !is_owner_wood_work(pending, space) {
         return None;
     }
@@ -98,7 +121,11 @@ fn resume(
     preview_space: Option<Space>,
 ) -> Result<Transition, String> {
     if let Some(space) = preview_space {
-        game.preview_resume_mushroom_exchange(answer, space)
+        if matches!(space, Space::ReedBank | Space::TravelingPlayers) {
+            game.preview_resume_crop_reaction(answer, space)
+        } else {
+            game.preview_resume_mushroom_exchange(answer, space)
+        }
     } else {
         game.resolve_pending_and_resume(answer)
     }
@@ -153,7 +180,7 @@ impl MushroomSequence {
             .played_cards
             .iter()
             .any(|id| id == "A108");
-        if !owns_mushroom
+        if (!owns_mushroom && !owns_crop_reaction(game, space))
             || !matches!(probe, Transition::Paused(p)
                 if offer(p, space).is_some() || companion_default(p, space).is_some())
         {
@@ -193,6 +220,10 @@ impl MushroomSequence {
     pub(super) fn view(&self) -> Option<Value> {
         let id = self.id?;
         match self.offer()? {
+            Offer::Crop(mut value) => {
+                value["decision_id"] = json!(id);
+                Some(value)
+            }
             Offer::Exchange => Some(json!({
                 "type":"a108_exchange", "source_card":"A108", "player":0, "decision_id":id,
             })),
@@ -223,6 +254,17 @@ impl Session {
             return Ok(());
         }
         let answer = match staged.offer() {
+            Some(Offer::Crop(value)) => {
+                let buy = input["buy_vegetable"]
+                    .as_bool()
+                    .ok_or("作物を選んでください。")?;
+                if buy && value["can_buy_vegetable"] != true {
+                    return Err("野菜を購入する食料が不足しています。".into());
+                }
+                PendingResolution::Custom {
+                    payload: json!({"buy_vegetable":buy}),
+                }
+            }
             Some(Offer::Exchange) => {
                 let confirmed = input["a108_exchange"]
                     .as_bool()

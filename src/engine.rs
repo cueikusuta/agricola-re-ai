@@ -1985,6 +1985,18 @@ impl Game {
             }
         }
         if let PostWorkMode::Commit(order_is_interactive) = mode {
+            if let Some(mut offer) =
+                self.horticulture_reaction_offer(player, action.space, previous_accumulations)
+            {
+                if !order_is_interactive {
+                    offer.context[crate::card_events::BYPASSED_TRIGGER_ORDER] =
+                        serde_json::Value::Bool(true);
+                }
+                return Ok((
+                    Transition::Paused(Box::new(offer)),
+                    Some(crate::pending::ChainStep::FinishPlacement),
+                ));
+            }
             if let Some(mut offer) = self.stock_protector_offer(player, action.space, false) {
                 if !order_is_interactive {
                     // This offer follows the entire After phase. Preserve the
@@ -1999,6 +2011,59 @@ impl Game {
             }
         }
         Ok((Transition::Completed, None))
+    }
+
+    pub(crate) fn horticulture_reaction_offer(
+        &self,
+        actor: usize,
+        space: Space,
+        previous_accumulations: &std::collections::BTreeMap<Space, u32>,
+    ) -> Option<crate::pending::PendingDecision> {
+        use crate::cards::CardEffect::OtherPlayerInterruptCard;
+        use crate::other_player_interrupt_t3_ops::OtherPlayerInterruptCardKind;
+
+        let (source, kind) = match space {
+            Space::ReedBank if previous_accumulations.get(&space).copied().unwrap_or(0) >= 2 => {
+                ("A142", OtherPlayerInterruptCardKind::A142CordMaker)
+            }
+            Space::TravelingPlayers => ("A160", OtherPlayerInterruptCardKind::A160LutePlayer),
+            _ => return None,
+        };
+        let definition = self.card_set.definition(source)?;
+        let effect_index = definition.effects.iter().position(|effect| {
+            matches!(
+                effect, OtherPlayerInterruptCard { kind: actual } if *actual == kind
+            )
+        })?;
+        let (owner, beneficiary) =
+            self.public
+                .players
+                .iter()
+                .enumerate()
+                .find(|(seat, player)| {
+                    (source == "A142" || *seat != actor)
+                        && player.played_cards.iter().any(|card| card == source)
+                        && (source == "A142" || player.supply.get(Good::Food) >= 2)
+                })?;
+        let card_index = beneficiary
+            .played_cards
+            .iter()
+            .position(|card| card == source)?;
+        let payload = serde_json::json!({
+            "type":"horticulture_reaction",
+            "food_cost":2,
+            "can_buy_vegetable":beneficiary.supply.get(Good::Food) >= 2,
+        });
+        Some(crate::pending::PendingDecision::new(
+            0,
+            owner,
+            crate::pending::PendingKind::Custom {
+                source_card: source.into(),
+                payload,
+            },
+            String::new(),
+            serde_json::json!({"card_index":card_index,"effect_index":effect_index}),
+        ))
     }
 
     pub(crate) fn stock_protector_offer(

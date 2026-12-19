@@ -919,6 +919,17 @@ impl PendingKind {
             Self::Custom {
                 source_card,
                 payload,
+            } if matches!(source_card.as_str(), "A142" | "A160")
+                && payload.get("type").and_then(serde_json::Value::as_str)
+                    == Some("horticulture_reaction") =>
+            {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({"buy_vegetable":false}),
+                })
+            }
+            Self::Custom {
+                source_card,
+                payload,
             } if matches!(
                 (
                     source_card.as_str(),
