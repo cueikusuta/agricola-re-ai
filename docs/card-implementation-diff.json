@@ -2,21 +2,21 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 509,
-    "default_registry_cards": 497,
-    "code_definitions": 515,
+    "code_cards": 510,
+    "default_registry_cards": 498,
+    "code_definitions": 516,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 53,
-    "cards_with_findings": 477,
+    "cards_with_findings": 478,
     "cards_with_hard_findings": 17,
-    "cards_with_informational_findings_only": 459,
+    "cards_with_informational_findings_only": 460,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 9,
       "cost-modelled-as-requirement": 2,
       "duplicate-id-across-builders": 4,
-      "effect-hook-differs-from-spec": 176,
+      "effect-hook-differs-from-spec": 177,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 1,
       "effect-wired-outside-definition": 1,
@@ -26,7 +26,7 @@
       "not-in-default-registry": 12,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 456,
+      "preliminary-says-unimplemented": 457,
       "spec-cost-not-comparable": 9
     },
     "hard_finding_counts": {
@@ -487,6 +487,7 @@
       "E122",
       "E129",
       "E135",
+      "E136",
       "E137",
       "E138",
       "E139",
@@ -29206,6 +29207,58 @@
       "hooks_code": [
         "end_scoring",
         "on_play"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "end_scoring",
+        "game_start"
+      ],
+      "players_code": null,
+      "players_spec": null,
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_e_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_e_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_e.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "E136",
+      "name_ja": "畜産労働者",
+      "name_en": "Animal Husbandry Worker",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "on_play",
+        "other"
       ],
       "effects_state": [
         "resolved"
