@@ -1933,6 +1933,33 @@ pub(super) fn resolve_effect(
             grant_goods_and_points(ctx.player, &[(*good, *amount)], 0)?;
             EffectResult::Resolved
         }
+        CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { amount, rounds } => {
+            if trigger_data.site == EventKind::WorkerPlaced
+                && trigger_data
+                    .previous_player
+                    .as_ref()
+                    .is_some_and(|previous| {
+                        previous.played_cards.iter().any(|id| id == card_id)
+                            && ctx.player.occupied_stables() > previous.occupied_stables()
+                    })
+            {
+                for offset in 1..=*rounds {
+                    let target_round = ctx.round + offset;
+                    if target_round > 14 {
+                        break;
+                    }
+                    ctx.player.schedule_round_space_delivery(
+                        target_round,
+                        card_id,
+                        crate::model::RoundSpacePayload::Good {
+                            good: Good::Food,
+                            amount: *amount,
+                        },
+                    );
+                }
+            }
+            EffectResult::Resolved
+        }
         CardEffect::AfterStableBuiltGainFood {
             amount,
             last_stable_amount,

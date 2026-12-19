@@ -4276,7 +4276,8 @@ CARDS = {
                    [special("place_on_round_spaces", good="food", amount=1, rounds=3)],
                    freq="every_use", dur="permanent"),
         ],
-        "notes": "Each turn building at least 1 stable places 1 food on each of the next 3 round spaces.",
+        "notes": "Whenever the owner builds at least 1 stable during their own turn, place 1 food on each of the next 3 round spaces; collect each food at the start of its round. Several stables built in one action trigger only once.",
+        "implementation_status": "implemented",
         "tests": [
             case("A043-normal", {"stables_built": 1}, {"end_turn": True},
                  {"rounds_with_food": 3}),

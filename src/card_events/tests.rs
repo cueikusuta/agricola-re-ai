@@ -7336,3 +7336,92 @@ fn a142_does_not_trigger_below_threshold_on_other_spaces_or_without_snapshot() {
         assert_eq!(players[0].supply.get(Good::Vegetable), 0);
     }
 }
+
+#[test]
+fn a043_stable_build_places_food_once_and_collects_at_round_start() {
+    let definition = verified_band_a_cards()
+        .into_iter()
+        .find(|card| card.id == "A043")
+        .expect("A043 definition");
+    let set = CardSet {
+        definitions: vec![definition],
+    };
+    let mut c = Ctx::new();
+    c.players[0].played_cards.push("A043".into());
+    let previous = c.players[0].clone();
+    c.players[0].farm[1].stable = true;
+    c.players[0].farm[2].stable = true;
+
+    let mut market = vec![];
+    let mut well = BTreeMap::new();
+    let mut accumulations = BTreeMap::new();
+    let animal_accumulations = BTreeMap::new();
+    let mut pending = None;
+    let mut well_food = BTreeMap::new();
+    dispatch_after_worker_with_previous(
+        &set,
+        0,
+        Space::FarmExpansion,
+        None,
+        &mut c.cards,
+        &mut c.players,
+        &mut market,
+        &mut well,
+        5,
+        0,
+        &BTreeSet::new(),
+        &mut accumulations,
+        &animal_accumulations,
+        &mut c.budget,
+        &mut c.uses,
+        &mut c.uses_game,
+        &c.limits,
+        &mut pending,
+        false,
+        &mut well_food,
+        Some(previous),
+        None,
+        None,
+        0,
+        Vec::new(),
+    )
+    .expect("stable build dispatch");
+
+    for round in 6..=8 {
+        let deliveries = c.players[0]
+            .round_space_deliveries
+            .get(&round)
+            .expect("one future delivery per round");
+        assert_eq!(deliveries.len(), 1, "two stables are one build event");
+        assert_eq!(deliveries[0].card_id, "A043");
+        assert_eq!(
+            deliveries[0].payload,
+            crate::model::RoundSpacePayload::Good {
+                good: Good::Food,
+                amount: 1,
+            }
+        );
+    }
+
+    let food_before = c.players[0].supply.food;
+    dispatch_start_round(
+        &set,
+        &mut c.players,
+        &mut c.cards,
+        &mut market,
+        &mut well,
+        6,
+        &BTreeSet::new(),
+        &mut accumulations,
+        &mut c.budget,
+        &mut c.uses,
+        &mut c.uses_game,
+        &c.limits,
+        &mut pending,
+        &[],
+    )
+    .expect("round-start collection");
+    assert_eq!(c.players[0].supply.food, food_before + 1);
+    assert!(!c.players[0].round_space_deliveries.contains_key(&6));
+    assert!(c.players[0].round_space_deliveries.contains_key(&7));
+}
