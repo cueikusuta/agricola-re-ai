@@ -994,7 +994,9 @@ pub(super) fn effect_condition_holds(
         }
         // B160 飲み屋の亭主: end of each work phase, every listed space
         // occupied (present in the round's used set).
-        CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. } => false,
+        // Returning-home gains are resolved by their own pre-harvest queue.
+        CardEffect::ReturningHomeGainIf { .. }
+        | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. } => false,
         CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { spaces, .. } => {
             trigger.site == EventKind::WorkPhaseEnd
                 && spaces.iter().all(|space| used_spaces.contains(space))
