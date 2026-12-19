@@ -1722,6 +1722,7 @@ fn card_priority(
                                                                                                                                     ..
                                                                                                                                 } => card_good_value(*gain) * i64::from(*amount) * horizon / 2,
                                 CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { good, amount, .. } => card_good_value(*good) * i64::from(*amount) * horizon / 6,
+                                CardEffect::ReturningHomeGainIf { good, amount, .. } => card_good_value(*good) * i64::from(*amount) * horizon / 6,
                                 // B139 森林科学者: conditional return-home gain
                                 // (board wood empty); value the larger printed
                                 // tier per remaining round at the conditional

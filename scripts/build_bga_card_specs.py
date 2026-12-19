@@ -255,6 +255,7 @@ PREREQ = {
     "D038": [cond("occupation_count", n=2)],
     "D040": [cond("field_count", n=2), cond("occupation_count", n=1)],
     "D041": [cond("occupation_count", n=3)],
+    "D052": [cond("occupation_count", n=1)],
     "E001": [cond("fences_built_at_least", n=15)],
     "E004": [cond("grain_field_count", n=1)],
     "E016": [cond("all_animal_types")],
@@ -2511,13 +2512,27 @@ CARDS = {
     },
     "D052": {
         "post": "played_area",
+        "implementation_status": "tested",
+        "extra_references": [
+            {
+                "url": "https://agricola.cloudfree.jp/wp-content/uploads/D052.jpg",
+                "language": "ja",
+                "checked_on": "2026-12-19",
+                "note": "Printed card image: verifies the occupation prerequisite and returning-home timing.",
+            },
+        ],
         "effects": [
-            effect("round_end", [gain("food", 1)],
+            effect("returning_home_phase", [gain("food", 1)],
                    cond=[cond("resource_greater_than", good="clay", than="wood")],
                    freq="every_round", dur="permanent"),
         ],
-        "notes": "Returning-home phase: 1 food if clay in supply exceeds wood.",
+        "notes": "Printed D052: 1 wood and 1 occupation; each returning-home phase before harvest, gain 1 food if clay in supply exceeds wood.",
         "tests": [
+            case("D052-prerequisite", {"occupations": 0, "wood": 1}, {"play": "D052"},
+                 {"can_play": False, "error": "prerequisite_not_met"}, scope="legal_play"),
+            case("D052-feed-same-harvest", {"round": 4, "clay": 3, "wood": 2, "food": 3},
+                 {"final_worker": True, "run_harvest": True},
+                 {"preview_food": 4, "food_after_feeding": 0, "begging_cards": 0}),
             case("D052-normal", {"clay": 3, "wood": 2}, {"run_round": True},
                  {"food_delta": 1}),
             case("D052-not-triggered", {"clay": 2, "wood": 2}, {"run_round": True},
@@ -5138,8 +5153,17 @@ CARDS = {
     },
     "A141": {
         "post": "played_area",
+        "implementation_status": "tested",
+        "extra_references": [
+            {
+                "url": "https://agricola.cloudfree.jp/wp-content/uploads/A141.jpg",
+                "language": "ja",
+                "checked_on": "2026-12-19",
+                "note": "Printed eligibility and the start of returning home with both spaces occupied.",
+            },
+        ],
         "effects": [
-            effect("round_end", [gain("vegetable", 1)],
+            effect("returning_home_phase", [gain("vegetable", 1)],
                    cond=[cond("space_occupied", space="day_laborer"),
                          cond("space_occupied", space="grain_seeds")],
                    freq="every_round", dur="permanent"),
@@ -5150,6 +5174,11 @@ CARDS = {
                  {"run_round": True}, {"vegetable_delta": 1}),
             case("A141-not-triggered", {"day_laborer_occupied": True, "grain_seeds_occupied": False},
                  {"run_round": True}, {"vegetable_delta": 0}),
+            case("A141-neither-occupied", {"day_laborer_occupied": False, "grain_seeds_occupied": False},
+                 {"run_round": True}, {"vegetable_delta": 0}),
+            case("A141-feed", {"round": 4, "day_laborer_occupied": True, "grain_seeds_occupied": True},
+                 {"run_harvest": True, "feed_vegetables_first": True},
+                 {"preview_vegetables_delta": 1, "vegetable_used_to_feed": 1}),
         ],
     },
     "A144": {
