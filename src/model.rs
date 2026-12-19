@@ -3321,8 +3321,13 @@ impl Game {
         // the initial_state_hash in the log was computed with the old card set
         // serialization. Update it to match the migrated card set so the
         // validation below passes.
+        // Also update the first event's `before` hash, which must equal the
+        // initial state hash for the replay chain to validate.
         if was_migrated {
             result.log.initial_state_hash = initial.state_hash();
+            if let Some(first_event) = result.log.events.first_mut() {
+                first_event.before = initial.state_hash();
+            }
         }
         if result.log.start_player != initial.public.start_player
             || result.log.initial_state_hash != initial.state_hash()
