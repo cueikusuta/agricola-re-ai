@@ -1900,6 +1900,29 @@ fn card_priority(
                                         / tokens.len().max(1) as i64;
                                     per_good * horizon / 2
                                 }
+                                CardEffect::SpendResource { options, .. } => {
+                                    let best_gain = options
+                                        .iter()
+                                        .map(|opt| {
+                                            let goods_val: i64 = opt
+                                                .gain_goods
+                                                .iter()
+                                                .map(|(g, a)| {
+                                                    card_good_value(*g)
+                                                        * i64::from(a.max_static_hint())
+                                                })
+                                                .sum();
+                                            let animal_val = opt
+                                                .gain_animal
+                                                .map(|(a, n)| card_animal_value(a) * i64::from(n))
+                                                .unwrap_or(0);
+                                            let pts_val = i64::from(opt.gain_points) * 4;
+                                            goods_val + animal_val + pts_val
+                                        })
+                                        .max()
+                                        .unwrap_or(0);
+                                    best_gain * horizon / 3
+                                }
                                 CardEffect::HarvestStartBasketCarrierPurchase { .. } => 0,
                                 CardEffect::AfterImprovementGain { good, amount, .. } => {
                                     card_good_value(*good) * i64::from(*amount) * horizon
