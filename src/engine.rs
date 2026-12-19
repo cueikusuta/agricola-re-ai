@@ -5628,7 +5628,10 @@ impl Game {
         let (choice, crop) = match option {
             0 => (SeedbedCaretakerChoice::Skip, None),
             1 => (SeedbedCaretakerChoice::BuyGrainFor1Food, Some(Good::Grain)),
-            2 => (SeedbedCaretakerChoice::BuyVegetableFor3Food, Some(Good::Vegetable)),
+            2 => (
+                SeedbedCaretakerChoice::BuyVegetableFor3Food,
+                Some(Good::Vegetable),
+            ),
             _ => return Err("B113 crop choice out of range".into()),
         };
         let player = &mut self.public.players[id];
