@@ -1345,6 +1345,14 @@ fn card_priority(
                                                                                                                                     let good_val = good.map(card_good_value).unwrap_or(0);
                                                                                                                                     good_val * i64::from(*amount) * horizon
                                                                                                                                 }
+        CardEffect::HarvestFeedingGainIfHouse { good, clay_amount, stone_amount } => {
+            let amount = match player.house {
+                House::Clay => *clay_amount,
+                House::Stone => *stone_amount,
+                House::Wood => 0,
+            };
+            card_good_value(*good) * i64::from(amount) * horizon
+        }
                                                                                                                                 // harvest_feeding optional exchanges (A062, C055, C059, C063, D062, D084): plan-driven, conditional
                                                                                                                                 CardEffect::HarvestFeedingOptionalExchange { options, .. } => {
                                                                                                                                     let max_food = options.iter().map(|o| o.receive_food).max().unwrap_or(0);
@@ -1865,6 +1873,7 @@ fn card_priority(
                                         / tokens.len().max(1) as i64;
                                     per_good * horizon / 2
                                 }
+                                CardEffect::HarvestStartBasketCarrierPurchase { .. } => 0,
                                 CardEffect::AfterImprovementGain { good, amount, .. } => {
                                     card_good_value(*good) * i64::from(*amount) * horizon
                                 }

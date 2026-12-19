@@ -87,6 +87,22 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E048 町役場 (Town Hall): cost 2 wood + 2 clay, 2 points. During each
+        // harvest feeding phase, if the owner lives in a clay house, gain 1 food;
+        // if in a stone house, gain 2 food. Wood houses grant nothing (implicit 0).
+        CardDefinition {
+            use_limit: None,
+            id: "E048".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 2), (Good::Clay, 2)],
+            points: 2,
+            effects: vec![CardEffect::HarvestFeedingGainIfHouse {
+                good: Good::Food,
+                clay_amount: 1,
+                stone_amount: 2,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // E041 泥水 (Muddy Water): alternate 1 food and 1 clay on each remaining
         // even-numbered round space (starting with food).
         CardDefinition {
@@ -1012,6 +1028,37 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
                     optional: true,
                     once_per_game: false,
                     cost: Some(crate::field_sow_special_ops::SEED_ALMANAC_PAYMENT),
+                },
+            ],
+        },
+        // E019 牛突き棒 (Ox Goad): minor improvement, cost 1 wood,
+        // prerequisite 3 occupations, 1 printed point. Each time the owner
+        // uses the Cattle Market accumulation space, they may pay 2 food to
+        // plow 1 field (ledger card_text; spec data/bga-card-specs/E019.json;
+        // BGA wiki agricola.cloudfree.jp ?p=2734). Shared `PlowField`
+        // mechanism (same family as A091/B017/E017/E018): the food is
+        // charged only when the player accepts the plow decision, and an
+        // unpayable cost or a farm with no legal field cell simply resolves
+        // without pausing (cost-bearing optional effect default).
+        CardDefinition {
+            id: "E019".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 1,
+            use_limit: None,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(3),
+                },
+                CardEffect::PlowField {
+                    trigger: crate::cards::PlowFieldTrigger::AfterWorkerSpaces {
+                        spaces: vec![Space::CattleMarket],
+                    },
+                    amount: 1,
+                    optional: true,
+                    once_per_game: false,
+                    cost: Some((Good::Food, 2)),
                 },
             ],
         },

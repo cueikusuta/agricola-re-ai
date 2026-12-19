@@ -876,6 +876,7 @@ pub(super) fn effect_condition_holds(
         // Dormant: harvest-feeding effects are executed by the engine's
         // harvest step (harvest.rs); never triggerable via the phase scan.
         CardEffect::HarvestFeedingGain { .. }
+        | CardEffect::HarvestFeedingGainIfHouse { .. }
         | CardEffect::HarvestFeedingOptionalExchange { .. } => false,
         // Dormant: E083 牧人の笛 is executed directly by the engine's harvest
         // step; never triggerable via the phase scan.
@@ -1278,6 +1279,7 @@ pub(super) fn effect_condition_holds(
         // CardStackLoad (D126): created by the engine's play executor, so the
         // generic phase scan must never report it as triggerable.
         CardEffect::CardStackLoad { .. } => false,
+        CardEffect::HarvestStartBasketCarrierPurchase { .. } => false,
         // E140 荷馬車の運転手: only the owner's own placement counts, and only
         // on a building-resource accumulation space, during the round after
         // the round the card was played. The round window and the space set

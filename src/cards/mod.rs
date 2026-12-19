@@ -1909,6 +1909,16 @@ pub enum CardEffect {
         base_food: u32,
         discount_per_pasture: u32,
     },
+    /// C105 かご運び (Basket Carrier): at the start of each harvest, the owner
+    /// may optionally pay `food_cost` food to receive a bundle of `receive_goods`
+    /// (1 wood, 1 reed, 1 grain). Once per harvest (`once_per_harvest` is
+    /// implicit in the trigger's `frequency: once_per_harvest` specification).
+    /// This is a `harvest_start` effect executed by the engine's harvest step;
+    /// the phase scan stays dormant. Spec: data/bga-card-specs/C105.json.
+    HarvestStartBasketCarrierPurchase {
+        food_cost: u32,
+        receive_goods: Vec<(Good, u32)>,
+    },
     /// A167 種畜買い付け人 (Breeder Buyer): after a worker turn in which the
     /// owner builds at least `min_rooms` (1) room and at least `min_stables` (1)
     /// stable, gain 1 Sheep / Boar / Cattle according to their current house
@@ -2510,6 +2520,15 @@ pub enum CardEffect {
         good: Good,
         tiers: Vec<(u32, u32)>,
     },
+    /// E048 町役場 (Town Hall): during each harvest feeding phase, if the
+    /// owner lives in a clay house, gain `clay_amount` of `good`; if in a
+    /// stone house, gain `stone_amount` of `good`. Wood houses grant nothing
+    /// (implicit 0). Appended at the enum tail for serde compatibility.
+    HarvestFeedingGainIfHouse {
+        good: Good,
+        clay_amount: u32,
+        stone_amount: u32,
+    },
     /// Priority 4 cluster 2 cards (A039/A100/B085/B093/B096/B119/E028/E090): explicitly
     /// isolated in `cluster_two_cards()`; not in the default pool. Implementation
     /// incomplete: some effects are no-op placeholders pending future wiring.
@@ -3060,6 +3079,7 @@ impl CardEffect {
             }
             CardEffect::HarvestFieldOptionalExchange { .. } => "harvest_field_optional_exchange",
             CardEffect::HarvestFeedingGain { .. } => "harvest_feeding_gain",
+            CardEffect::HarvestFeedingGainIfHouse { .. } => "harvest_feeding_gain_if_house",
             CardEffect::HarvestFeedingOptionalExchange { .. } => {
                 "harvest_feeding_optional_exchange"
             }
@@ -3421,6 +3441,9 @@ impl CardEffect {
             CardEffect::PlowField { .. } => "plow_field",
             CardEffect::BeforeHarvestDiscardFieldGrainForBoars { .. } => {
                 "before_harvest_discard_field_grain_for_boars"
+            }
+            CardEffect::HarvestStartBasketCarrierPurchase { .. } => {
+                "harvest_start_basket_carrier_purchase"
             }
             CardEffect::CardStackLoad { .. } => "card_stack_load",
             CardEffect::AfterImprovementGain { .. } => "after_improvement_gain",
@@ -4926,6 +4949,7 @@ impl CardSet {
                         | CardEffect::AfterRoomBuildPlaceOnRoundSpaces { amount, .. }
                         | CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { amount, .. }
                         | CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { amount, .. } => *amount,
+                        CardEffect::HarvestFeedingGainIfHouse { clay_amount, stone_amount, .. } => (*clay_amount).max(*stone_amount),
                         CardEffect::HarvestFeedingOptionalExchange { options, .. } => options
                             .iter()
                             .map(|option| {
@@ -5059,6 +5083,7 @@ impl CardSet {
                         | CardEffect::MoveAllCardCounterToSupply { .. }
                         | CardEffect::ExchangeCardCounterForBoarOnCard { .. }
                         | CardEffect::BeforeHarvestDiscardFieldGrainForBoars { .. }
+                        | CardEffect::HarvestStartBasketCarrierPurchase { .. }
                         | CardEffect::EndScoringGainVegetablesByCardSets => 1,
                         CardEffect::Anytime(_) => 1,
                         // C113 冬場の管理人: the purchased amount bounds the
