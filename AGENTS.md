@@ -37,3 +37,16 @@
 - AI実験・大量試合運用（第10〜13項）：[`docs/agents/ai-experiments.md`](docs/agents/ai-experiments.md)
 - 独立レビュー・再レビュー（第14〜16項）：[`docs/agents/reviewer.md`](docs/agents/reviewer.md)
 - レーンBカード量産ワーカー最小規則：[`docs/agents/card-worker.md`](docs/agents/card-worker.md)
+
+## 大型ファイルの読込規約（トークン・コンテキスト保護）
+
+入力トークン削減のため、以下の大型ファイル（数値は `origin/main` = `8a848c007` 実測）は全文を読み込まず、`rg -n` で行番号を特定してから必要範囲だけ読む。
+
+- `src/cards/mod.rs`（約 441 KB / 10,090 行 — Issue #2113 で責務別分割を進行中）
+- `src/engine.rs`（約 357 KB / 8,406 行）
+- `src/model.rs`（約 340 KB / 7,648 行）
+- `data/bga-card-base-ledger.csv`（約 400 KB / 841 行 — 1〜数カードの照合には `scripts/card_spec_diff.py <CARD_ID>` を使用し、CSV 全体を読まない）
+- `docs/card-implementation-diff.json`（約 710 KB）、`docs/rule-decisions.md`（約 453 KB）、`scripts/build_bga_card_specs.py`（約 336 KB）
+- `src/cards/band_*.rs`（各 164〜250 KB）、`src/card_events/tests.rs`（約 236 KB / 7,669 行）
+
+`data/bga-card-specs/`・`data/bga-card-tests/`・`docs/m13-runs/`・`docs/perf/`・`docs/archive/` は既定検索の対象外として扱い、必要時のみ個別パス指定で参照する。
