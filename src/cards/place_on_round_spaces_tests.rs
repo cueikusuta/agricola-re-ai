@@ -549,7 +549,6 @@ fn e104_spice_trader_places_3_veg_on_round_11_only_if_played_by_round_4() {
     assert!(p5.round_space_deliveries.is_empty());
 }
 
-
 #[test]
 fn d147_trap_builder_definition_matches_printed_card() {
     let set = combined_set();
