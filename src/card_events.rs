@@ -1287,6 +1287,22 @@ fn handle_prerequisite(
                 == usize::from(*number)
         }
         crate::cards::CardRequirement::HouseIsNot(house) => p.house != *house,
+        // A027 窯置き場 「かまどと調理場両方」: BOTH halves must hold.
+        crate::cards::CardRequirement::HasFireplaceAndCookingHearth => {
+            let owns_fireplace = p.improvements.iter().any(|imp| {
+                matches!(
+                    imp,
+                    crate::model::Improvement::Fireplace2 | crate::model::Improvement::Fireplace3
+                )
+            });
+            let owns_hearth = p.improvements.iter().any(|imp| {
+                matches!(
+                    imp,
+                    crate::model::Improvement::Hearth4 | crate::model::Improvement::Hearth5
+                )
+            });
+            owns_fireplace && owns_hearth
+        }
         crate::cards::CardRequirement::RemainingRoundsExceedUnusedFarmSpaces => {
             crate::cd_special_and_renovate_ops::can_play_sculpture(
                 ctx.round,
