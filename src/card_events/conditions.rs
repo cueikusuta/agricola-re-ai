@@ -1249,7 +1249,9 @@ pub(super) fn effect_condition_holds(
         // dispatch also runs on previews and must not open a second window.
         | CardEffect::HarvestFieldBonusExchange { .. }
         | CardEffect::EndScoringGainVegetablesByCardSets => false,
-        CardEffect::SkipNextHarvest | CardEffect::SowYieldDelta { .. } => {
+        CardEffect::SkipNextHarvest
+        | CardEffect::ScheduleNextHarvestGrowth
+        | CardEffect::SowYieldDelta { .. } => {
             trigger.site == EventKind::CardPlayed
         }
         CardEffect::ReplantLastCropAfterHarvest | CardEffect::StableFertilizerExtraHarvest => false,

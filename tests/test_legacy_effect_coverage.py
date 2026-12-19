@@ -74,7 +74,7 @@ UNHANDLED_ALLOWLIST = frozenset(
     "OnPlayPlaceFieldTilesOnCard", "OnPlayPlaceFoodOnChosenFutureRound", "OnPlayPlaceOnCard", "OnPlayPlaceOnRoundSpaces", "OnPlayPlowUpTo", "OnPlayReturnStablesForGood",
     "OnPlayScheduleNonWoodHouse", "OnPlaySiteManagerPurchase", "OpenAirFarmer", "OtherPlayerInterruptCard", "OtherPlayerReactionCard", "PendingProbe",
     "PlaceClayOnUnusedFarmyard", "PlayCostPerFamilyMember", "PlowField", "Prerequisite", "ReplantLastCropAfterHarvest", "ReturningHomeGainIf", "RoundEndGainIfBoardWoodEmpty",
-    "SkipNextHarvest", "SowYieldDelta", "SpecialBreed", "StableFertilizerExtraHarvest", "StartRoundBuildStableIfStoneHouse", "StartRoundBuyCropsIfHarvestRound",
+    "ScheduleNextHarvestGrowth", "SkipNextHarvest", "SowYieldDelta", "SpecialBreed", "StableFertilizerExtraHarvest", "StartRoundBuildStableIfStoneHouse", "StartRoundBuyCropsIfHarvestRound",
     "StartRoundBuyGoodForFamilyFood", "StartRoundCardChoice", "StartRoundChooseExchange", "StartRoundCollectOwnRoundSpace", "StartRoundCopyUnusedRoundSpace", "StartRoundExchangeForFoodAndPoints",
     "StartRoundGain", "StartRoundGainFromCard", "StartRoundGainIfAccumulationAtLeast", "StartRoundGainIfAccumulationGrew", "StartRoundGainIfFamilyAndRooms", "StartRoundGainIfFoodAtLeastRound",
     "StartRoundGainIfGoodsOnRoundSpaces", "StartRoundGainIfLessonsOccupants", "StartRoundGainIfNoHarvestAndAnimals", "StartRoundGainIfNoMinorPlayed", "StartRoundGainIfReedBedReceivedReed", "StartRoundGainIfStoneSpaceRevealed",

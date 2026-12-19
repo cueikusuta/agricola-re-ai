@@ -2018,6 +2018,13 @@ fn card_priority(
                                 CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { max_round } => {
                                     on_play_animal_double_priority(player, round, *max_round)
                                 }
+                                CardEffect::ScheduleNextHarvestGrowth => {
+                                    if crate::persistent_effects::can_grow_family_with_room(player, round) {
+                                        18
+                                    } else {
+                                        0
+                                    }
+                                }
                                 CardEffect::SkipNextHarvest
                                 | CardEffect::ReplantLastCropAfterHarvest
                                 | CardEffect::StableFertilizerExtraHarvest
