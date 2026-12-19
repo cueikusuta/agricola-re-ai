@@ -1855,8 +1855,15 @@ impl Session {
                 .unwrap_or(false),
         };
         let card_set: CardSet = match input.get("preset").and_then(Value::as_str) {
-            Some("implemented" | "verified") => {
-                crate::cards::card_set_for_game(config.players, true)
+            // The implemented pool is intentionally experimental: it is the
+            // registry-derived set used by the Web selector and may contain
+            // cards outside the fixed two-player verified preset.
+            Some("implemented") => crate::cards::card_set_for_game(config.players, true),
+            // Keep the public "verified" name aligned with the verified
+            // two-player starter pool. `verified_basic` is an explicit alias
+            // for callers that prefer the implementation name.
+            Some("verified" | "verified_basic") => {
+                crate::cards::verified_basic_card_set(config.players)?
             }
             Some(_) => return Err("unknown card preset".into()),
             None => match input.get("card_set") {
@@ -3426,6 +3433,26 @@ mod tests {
         assert_eq!(session.game.public.players.len(), 4);
         session.game.validate().unwrap();
     }
+
+    #[test]
+    fn web_verified_preset_is_not_the_experimental_implemented_pool() {
+        let mut session = Session::new(Config::default()).unwrap();
+        let verified = crate::cards::verified_basic_card_set(2).unwrap();
+        session
+            .reset(&json!({"players":2,"seed":22,"preset":"verified"}))
+            .unwrap();
+        assert_eq!(session.game.card_set.content_hash(), verified.content_hash());
+        assert!(session.game.card_set.definition("E124").is_none());
+
+        session
+            .reset(&json!({"players":2,"seed":22,"preset":"implemented"}))
+            .unwrap();
+        assert!(session.game.card_set.definition("E124").is_some());
+        assert!(session
+            .reset(&json!({"players":3,"preset":"verified"}))
+            .is_err());
+    }
+
     fn play_simple(session: &mut Session, space: Space) {
         let detail = SimpleDetails
             .produce(&session.game.observation(0).unwrap(), space)
