@@ -1296,8 +1296,7 @@ fn a027_requires_fireplace_and_cooking_hearth() {
 /// the farmyard topped up to `rooms` rooms (the default wood house starts
 /// with two: farm[0] and farm[5]); returns the players vector.
 fn dispatch_e094_for_test(goods: &[(Good, u32)], rooms: usize) -> Vec<Player> {
-    try_dispatch_e094_for_test(goods, rooms)
-        .unwrap_or_else(|e| panic!("dispatch_play E094: {e}"))
+    try_dispatch_e094_for_test(goods, rooms).unwrap_or_else(|e| panic!("dispatch_play E094: {e}"))
 }
 
 /// Runs the same E094 fixture but hands back the dispatch result so a test
