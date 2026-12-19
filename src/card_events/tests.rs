@@ -44,6 +44,106 @@ fn setup_game() -> (CardSet, Vec<Player>, crate::cards::CardState) {
     (set, players, cards)
 }
 
+fn resolve_c095_on_play(player: &mut Player, market: &mut Vec<Improvement>) {
+    let set = CardSet {
+        definitions: crate::cards::verified_band_c_cards(),
+    };
+    let effect = set
+        .definition("C095")
+        .and_then(|card| card.effects.first())
+        .expect("C095 build effect")
+        .clone();
+    let trigger = serde_json::from_value(serde_json::json!({
+        "baked": false,
+        "used_spaces": [],
+        "site": "card_played"
+    }))
+    .expect("CardPlayed trigger data");
+    let mut cards = crate::cards::CardState::default();
+    let mut card_accumulations = BTreeMap::new();
+    let mut delayed_well = BTreeMap::new();
+    let mut event_budget = 64;
+    let mut card_uses = BTreeMap::new();
+    let mut card_uses_game = BTreeMap::new();
+    let card_use_limits = BTreeMap::new();
+    let used_spaces = BTreeSet::new();
+    let mut pending = None;
+    let mut ctx = DispatchContext {
+        card_set: &set,
+        player,
+        card_accumulations: &mut card_accumulations,
+        cards: &mut cards,
+        improvement_market: market,
+        delayed_well: &mut delayed_well,
+        round: 1,
+        start_player: 0,
+        used_spaces: &used_spaces,
+        accumulations: None,
+        well_food_schedule: None,
+        animal_accumulations: None,
+        event_budget: &mut event_budget,
+        card_uses: &mut card_uses,
+        card_uses_game: &mut card_uses_game,
+        card_use_limits: &card_use_limits,
+        pending: &mut pending,
+        actor: 0,
+        card_owner: 0,
+        beneficiary: 0,
+        pause_permitted: false,
+        previous_accumulations: None,
+        previous_animal_accumulations: None,
+        worker_ordinal: 0,
+    };
+    resolve_effect(
+        &mut ctx,
+        0,
+        "C095",
+        &effect,
+        &trigger,
+        2,
+        &[],
+        ResolutionRoute::PhaseScan,
+    )
+    .expect("C095 effect resolves");
+}
+
+#[test]
+fn c095_builds_basketry_from_market_at_its_fixed_cost() {
+    let mut player = Player::new(0, 0);
+    player.supply.stone = 1;
+    player.supply.reed = 1;
+    let mut market = vec![Improvement::Basketry];
+
+    resolve_c095_on_play(&mut player, &mut market);
+
+    assert_eq!(player.supply.stone, 0);
+    assert_eq!(player.supply.reed, 0);
+    assert_eq!(player.improvements, vec![Improvement::Basketry]);
+    assert!(market.is_empty());
+}
+
+#[test]
+fn c095_unaffordable_or_unavailable_build_is_an_atomic_no_op() {
+    let mut player = Player::new(0, 0);
+    player.supply.stone = 1;
+    player.supply.reed = 0;
+    let mut market = vec![Improvement::Basketry];
+
+    resolve_c095_on_play(&mut player, &mut market);
+
+    assert_eq!(player.supply.stone, 1, "do not partially pay stone");
+    assert_eq!(player.supply.reed, 0);
+    assert!(player.improvements.is_empty());
+    assert_eq!(market, vec![Improvement::Basketry]);
+
+    player.supply.reed = 1;
+    market.clear();
+    resolve_c095_on_play(&mut player, &mut market);
+    assert_eq!(player.supply.stone, 1);
+    assert_eq!(player.supply.reed, 1);
+    assert!(player.improvements.is_empty());
+}
+
 #[test]
 fn resolution_routes_preserve_special_cases() {
     let (set, mut players, mut cards) = setup_game();
