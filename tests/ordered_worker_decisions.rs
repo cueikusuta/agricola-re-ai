@@ -156,6 +156,7 @@ fn simultaneous_immediate_gains_still_finish_on_the_order_answer() {
     expected.grain += 1;
     expected.vegetable += 1;
     expected.clay += 1;
+    expected.work_material_receipts.as_mut().unwrap()[1] += 1;
     let Transition::Paused(order) = g.apply_with_decisions(simple(Space::GrainSeeds)).unwrap()
     else {
         panic!("no order")
@@ -230,6 +231,7 @@ fn both_worker_orders_keep_the_prefix_and_apply_the_suffix_once() {
                 assert_eq!(done.public.active_player, 1);
                 let mut expected = start.clone();
                 expected.clay += 1;
+                expected.work_material_receipts.as_mut().unwrap()[1] += 1;
                 expected.grain += 1 + u32::from(confirm);
                 expected.vegetable += u32::from(confirm);
                 assert_eq!(done.public.players[0].supply, expected);
