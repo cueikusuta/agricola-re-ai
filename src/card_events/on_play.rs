@@ -527,17 +527,8 @@ pub(super) fn handle_on_play_renovate(
     optional: bool,
     target_house: Option<House>,
 ) -> Result<EffectResult, String> {
-    // Mandatory renovations keep every engine error (forbidden, final
-    // house) EXCEPT an unpayable normal-cost payment: E094 預言者's
-    // printed 「行う」 at the usual cost degrades to a no-op when the
-    // payment cannot be made (PR #730's recorded decision), and the
-    // card's later effects still resolve.
     if !optional {
-        match crate::engine::renovate_with_cost(ctx.player, cost, target_house) {
-            Ok(()) => {}
-            Err(err) if err == "not enough resources to renovate" => {}
-            Err(err) => return Err(err),
-        }
+        crate::engine::renovate_with_cost(ctx.player, cost, target_house)?;
     }
     Ok(EffectResult::Resolved)
 }

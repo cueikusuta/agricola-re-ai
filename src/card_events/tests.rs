@@ -1296,6 +1296,13 @@ fn a027_requires_fireplace_and_cooking_hearth() {
 /// the farmyard topped up to `rooms` rooms (the default wood house starts
 /// with two: farm[0] and farm[5]); returns the players vector.
 fn dispatch_e094_for_test(goods: &[(Good, u32)], rooms: usize) -> Vec<Player> {
+    try_dispatch_e094_for_test(goods, rooms)
+        .unwrap_or_else(|e| panic!("dispatch_play E094: {e}"))
+}
+
+/// Runs the same E094 fixture but hands back the dispatch result so a test
+/// can assert a cleanly failing play (main's mandatory-renovation contract).
+fn try_dispatch_e094_for_test(goods: &[(Good, u32)], rooms: usize) -> Result<Vec<Player>, String> {
     let card = crate::cards::verified_band_e_cards()
         .into_iter()
         .find(|card| card.id == "E094")
@@ -1322,7 +1329,7 @@ fn dispatch_e094_for_test(goods: &[(Good, u32)], rooms: usize) -> Vec<Player> {
     let limits = BTreeMap::new();
     let mut budget = 64u32;
     let mut pending = None;
-    {
+    let result = {
         let mut ctx = crate::card_zones::CardMoveCtx {
             cards: &mut cards,
             players: &mut players,
@@ -1356,10 +1363,11 @@ fn dispatch_e094_for_test(goods: &[(Good, u32)], rooms: usize) -> Vec<Player> {
             &mut pending,
             false, // test: not post-work chain
         )
-        .unwrap_or_else(|e| panic!("dispatch_play E094: {e}"));
+    };
+    if result.is_ok() {
+        assert!(pending.is_none(), "E094 must not create a pending decision");
     }
-    assert!(pending.is_none(), "E094 must not create a pending decision");
-    players
+    result.map(|()| players)
 }
 
 // E094 預言者 (Prophet): on play, immediately perform a Renovation action
@@ -1412,24 +1420,17 @@ fn e094_renovates_without_fences_when_the_budget_cannot_pay() {
     assert!(p.played_cards.iter().any(|id| id == "E094"));
 }
 
-// Renovation half degrades to a no-op when the normal-cost payment cannot
-// be made: the play itself always succeeds (PR #730's recorded decision
-// for E094's mandatory 「改築」).
+// Renovation half fails the play cleanly when the normal-cost payment
+// cannot be made — main's contract (renovate_operation_foundation:
+// "Mandatory normal renovation fails cleanly when resources are
+// insufficient"): E094's mandatory 「改築」 errors the play and the
+// optional fence half never runs.
 #[test]
-fn e094_play_succeeds_when_the_renovation_is_unaffordable() {
-    let players = dispatch_e094_for_test(&[], 3);
-    let p = &players[0];
-    assert_eq!(
-        p.house,
-        crate::model::House::Wood,
-        "no payment, no renovation"
-    );
-    assert_eq!(p.supply.get(Good::Clay), 0);
-    assert_eq!(p.supply.get(Good::Reed), 0);
-    assert_eq!(p.pastures.len(), 0, "no fence half either");
+fn e094_play_fails_cleanly_when_the_renovation_is_unaffordable() {
+    let result = try_dispatch_e094_for_test(&[], 3);
     assert!(
-        p.played_cards.iter().any(|id| id == "E094"),
-        "the play resolves with both halves declined"
+        result.is_err(),
+        "an unpayable usual-cost renovation must fail E094's play"
     );
 }
 
