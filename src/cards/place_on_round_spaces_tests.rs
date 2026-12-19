@@ -813,6 +813,9 @@ fn d147_engine_day_laborer_is_owner_only_and_round_starts_collect() {
     game.cards.hands[owner].retain(|id| id != "D147");
     game.public.players[owner].played_cards.push("D147".into());
     let others: Vec<usize> = (0..3).filter(|&seat| seat != owner).collect();
+    // Seats start with 2 (start player) or 3 food (C045 engine precedent:
+    // assert deltas against the starting stock).
+    let food_before = game.public.players[owner].supply.food;
 
     // Each player has 2 workers; the per-seat queues below pick each seat's
     // spaces in any turn order and every round uses 6 distinct base-board
@@ -840,8 +843,8 @@ fn d147_engine_day_laborer_is_owner_only_and_round_starts_collect() {
     queues[others[1]] = vec![Space::Fishing, Space::GrainSeeds];
     play_until_round(&mut game, &mut queues, 2);
     assert_eq!(game.public.round, 2);
-    // 2 food from Day Laborer + 1 food collected at round 2 start.
-    assert_eq!(game.public.players[owner].supply.food, 3);
+    // +2 food from Day Laborer + 1 food collected at round 2 start.
+    assert_eq!(game.public.players[owner].supply.food, food_before + 3);
 
     // Round 2: the first other seat uses Day Laborer. The card belongs to the
     // owner, so that use must not schedule anything (after-worker scans run
@@ -853,7 +856,7 @@ fn d147_engine_day_laborer_is_owner_only_and_round_starts_collect() {
     play_until_round(&mut game, &mut queues, 3);
     assert_eq!(game.public.round, 3);
     // +1 food collected at round 3 start; no extra delivery was scheduled.
-    assert_eq!(game.public.players[owner].supply.food, 4);
+    assert_eq!(game.public.players[owner].supply.food, food_before + 4);
 
     // Round 3: the other seat uses Day Laborer — same owner-only rule.
     // Round 4 starts by collecting the scheduled boar.
@@ -864,7 +867,7 @@ fn d147_engine_day_laborer_is_owner_only_and_round_starts_collect() {
     play_until_round(&mut game, &mut queues, 4);
     assert_eq!(game.public.round, 4);
     let seat0 = &game.public.players[owner];
-    assert_eq!(seat0.supply.food, 4);
+    assert_eq!(seat0.supply.food, food_before + 4);
     assert_eq!(seat0.animal_count(Animal::Boar), 1);
     assert_eq!(seat0.pet, Some(Animal::Boar));
     assert!(seat0.round_space_deliveries.is_empty());
