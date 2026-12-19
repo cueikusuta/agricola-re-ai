@@ -3311,9 +3311,7 @@ impl CardEffect {
             CardEffect::AfterWorkerOptionalBundleGain { .. } => "after_worker_optional_bundle_gain",
             CardEffect::OnPlayPlowField { .. } => "on_play_plow_field",
             CardEffect::OnPlayBuildStable { .. } => "on_play_build_stable",
-            CardEffect::OnPlayBuildMajorImprovement { .. } => {
-                "on_play_build_major_improvement"
-            }
+            CardEffect::OnPlayBuildMajorImprovement { .. } => "on_play_build_major_improvement",
             CardEffect::OnPlayBuildFireplace => "on_play_build_fireplace",
             CardEffect::OnPlaySiteManagerPurchase => "on_play_site_manager_purchase",
             CardEffect::OnPlayFurrows => "on_play_furrows",
@@ -7243,6 +7241,9 @@ pub(crate) fn apply_on_play_effects_at_round(
                     crate::engine::build_free_stable(player, cell, *wood_cost)?;
                 }
             }
+            // The legacy single-player projection has no shared improvement
+            // market; the game-context CardPlayed dispatcher executes this.
+            CardEffect::OnPlayBuildMajorImprovement { .. } => {}
             CardEffect::OnPlayRenovate {
                 cost,
                 optional,

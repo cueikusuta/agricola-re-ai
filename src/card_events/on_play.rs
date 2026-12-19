@@ -544,10 +544,7 @@ pub(super) fn handle_on_play_build_major_improvement(
         .expect("market presence checked above");
     ctx.improvement_market.remove(pos);
     ctx.player.improvements.push(item);
-    crate::engine::grant_animals_after_major_improvement(
-        ctx.player,
-        &ctx.card_set.definitions,
-    )?;
+    crate::engine::grant_animals_after_major_improvement(ctx.player, &ctx.card_set.definitions)?;
     Ok(EffectResult::Resolved)
 }
 

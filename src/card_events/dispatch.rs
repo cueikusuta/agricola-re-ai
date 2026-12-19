@@ -1167,9 +1167,9 @@ pub fn dispatch_play_with_accumulations_and_space(
     // Salesman trigger for acquisitions that convert a building resource to
     // food (notably Basketry converts reed), for every player at the table.
     let builds_major_on_play = card_set.definition(new_card_id).is_some_and(|card| {
-        card.effects.iter().any(|effect| {
-            matches!(effect, CardEffect::OnPlayBuildMajorImprovement { .. })
-        })
+        card.effects
+            .iter()
+            .any(|effect| matches!(effect, CardEffect::OnPlayBuildMajorImprovement { .. }))
     });
     if builds_major_on_play {
         let acquired: Vec<_> = players[player]
