@@ -13,7 +13,8 @@ use agricola_re_ai::draft::{
 use agricola_re_ai::draft_game::{
     hands_from_completed_draft, pool_from_card_set, start_game_from_draft,
 };
-use agricola_re_ai::model::{Config, Game};
+use agricola_re_ai::engine::{Action, Detail};
+use agricola_re_ai::model::{Config, Game, House, Space};
 use agricola_re_ai::policy::{DetailPolicy, SimpleDetails};
 
 fn play_to_end(state: &mut DraftState) {
@@ -267,6 +268,84 @@ fn fixture_draft_seeds_two_three_and_four_player_games() {
             );
         }
     }
+}
+
+#[test]
+fn four_player_simultaneous_draft_enters_and_completes_round_one() {
+    let (setup, set) = fixture_setup(DraftMode::Draft10_7Simultaneous, 4, 325);
+    let mut draft = setup.start().unwrap();
+    let start_player = draft.start_player;
+
+    // The caller submits one card of each kind per seat and pick.
+    for _ in 0..7 {
+        let token = draft.current_token();
+        for seat in 0..4 {
+            let obs = draft.observe(seat, token).unwrap();
+            draft
+                .commit_pick(
+                    seat,
+                    token,
+                    Some(obs.offered_occupation[0].clone()),
+                    Some(obs.offered_minor[0].clone()),
+                )
+                .unwrap();
+        }
+    }
+    assert!(draft.is_complete());
+
+    let config = Config {
+        additional_action_space_enabled: true,
+        ..game_config(4, 5)
+    };
+    let mut game = start_game_from_draft(&draft, set, config).unwrap();
+    assert_eq!(game.public.round, 1);
+    assert_eq!(game.public.revealed.len(), 1);
+    assert_eq!(game.public.start_player, start_player);
+    assert_eq!(game.public.active_player, start_player);
+    assert!(game.public.additional_action_space_enabled);
+    assert!(game.legal_spaces().contains(&Space::AnimalMarket));
+    assert_eq!(game.public.work_quota, [2; 4]);
+
+    for (seat, (occupations, minors)) in draft.final_hands().into_iter().enumerate() {
+        let player = &game.public.players[seat];
+        assert_eq!(
+            (player.house, player.rooms(), player.family),
+            (House::Wood, 2, 2)
+        );
+        assert_eq!(player.supply.food, if seat == start_player { 2 } else { 3 });
+        assert_eq!((occupations.len(), minors.len()), (7, 7));
+        assert_hand_matches_set(
+            &game,
+            seat,
+            &occupations.into_iter().chain(minors).collect::<Vec<_>>(),
+        );
+    }
+
+    for (turn, space) in [
+        Space::Forest,
+        Space::ClayPit,
+        Space::ReedBank,
+        Space::Fishing,
+        Space::DayLaborer,
+        Space::GrainSeeds,
+        Space::Grove,
+        Space::TravelingPlayers,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        assert_eq!(game.public.round, 1);
+        assert_eq!(game.public.active_player, (start_player + turn) % 4);
+        game.apply(Action {
+            space,
+            detail: Detail::None,
+        })
+        .unwrap();
+    }
+
+    assert_eq!(game.public.round, 2);
+    assert_eq!(game.public.active_player, start_player);
+    game.validate().unwrap();
 }
 
 #[test]
