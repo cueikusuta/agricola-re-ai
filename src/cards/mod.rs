@@ -4104,6 +4104,9 @@ pub enum ScoreBonusRule {
     /// the enum tail so existing serde variants and saved-game bytes are
     /// unchanged.
     EmptyFieldsTiered,
+    /// One half-point per grain-and-vegetable pair, rounded up after counting
+    /// all available pairs in stock and on actual crop fields.
+    CropPairsHalfRoundedUp,
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;
@@ -7949,6 +7952,12 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                     } else {
                         0
                     }
+                }
+                ScoreBonusRule::CropPairsHalfRoundedUp => {
+                    let pairs = player
+                        .total_crop(crate::model::Crop::Grain)
+                        .min(player.total_crop(crate::model::Crop::Vegetable));
+                    crate::player_targeting::ceil_div(pairs, 2) as i32
                 }
                 ScoreBonusRule::EmptyFieldsTiered => {
                     // C033 緑化計画 (Greening Plan): 2/4/5/6+ empty plowed
