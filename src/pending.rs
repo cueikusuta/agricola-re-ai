@@ -463,6 +463,7 @@ pub enum PendingKind {
     SpendResource {
         source_card: String,
         options: Vec<crate::cards::ResolvedSpendOption>,
+        optional: bool,
     },
     /// V05 GrantActionAfterSpace (e.g. E115 Seed Servant): an additional
     /// optional/mandatory action granted after using a matching action space.
