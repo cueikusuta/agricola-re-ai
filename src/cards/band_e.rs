@@ -263,6 +263,24 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E048 町役場 (Town Hall): cost 2 wood + 2 clay, 2 points. During each
+        // harvest feeding phase, if the owner lives in a clay house, gain 1 food;
+        // if in a stone house, gain 2 food. Wood houses grant nothing (implicit 0).
+        CardDefinition {
+            use_limit: None,
+            id: "E048".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 2), (Good::Clay, 2)],
+            points: 2,
+            effects: vec![CardEffect::HarvestFeedingGainIfHouse {
+                good: Good::Food,
+                clay_amount: 1,
+                stone_amount: 2,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E041 泥水 (Muddy Water): alternate 1 food and 1 clay on each remaining
+        // even-numbered round space (starting with food).
         // E104 スパイス商人 (Spice Trader): occupation, no cost, 0 pts. If
         // played in round 4 or earlier, place 3 vegetables on round 11 space;
         // gain them at the start of round 11. Played in round 5+, no placement.
