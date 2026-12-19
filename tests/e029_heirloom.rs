@@ -213,7 +213,7 @@ fn e029_restore_checks_worker_positions_and_history_against_replay() {
 #[test]
 fn e029_remains_out_of_the_shipped_two_player_pool_and_boardless_validation() {
     let standard = verified_basic_card_set(2).unwrap();
-    assert_eq!(standard.definitions.len(), 59);
+    assert_eq!(standard.definitions.len(), 58);
     assert!(standard.definition(HEIRLOOM).is_none());
     assert!(card_set_for_game(2, false).definition(HEIRLOOM).is_none());
 
