@@ -26,6 +26,7 @@
     "room_material_cost",
     "major_stone_discount_by_rooms",
     "stone_cost_discount",
+    "stone_room_cost_discount",
     "extra_housing",
     "bassinet_first_occupied_used",
     "has_sleeping_corner",
@@ -61,8 +62,10 @@
     "extra_sow_crop_per_field",
     "sheep_breeding_requirement",
     "cost_substitutions",
+    "card_play_rounds",
     "renovation_forbidden",
     "card_housing_latches",
+    "stables_removed_from_stock",
     "last_sow_payload",
     "special_ops",
     "alternative_action_rules",
@@ -87,6 +90,7 @@
     "future_delivery_windows",
     "action_timing_rules",
     "played_card_rounds",
-    "field_sow_special"
+    "field_sow_special",
+    "frame_builder_substitution"
   ]
 }

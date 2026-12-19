@@ -1011,6 +1011,27 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             TriggerPhase::After,
             "work_phase_start_gain_points_if_resources",
         ),
+        CardEffect::AfterWorkerGainPerBuildingResourceTaken { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "after_worker_gain_per_building_resource_taken",
+        ),
+        CardEffect::CardStackLoad { .. } => {
+            EffectMeta::new(TriggerPhase::Before, "card_stack_load")
+        }
+        CardEffect::HarvestFeedingGainIfHouse { .. } => {
+            EffectMeta::new(TriggerPhase::After, "harvest_feeding_gain_if_house")
+        }
+        CardEffect::HarvestStartBasketCarrierPurchase { .. } => {
+            EffectMeta::new(TriggerPhase::After, "harvest_start_basket_carrier_purchase")
+        }
+        CardEffect::OnPlayGainByMajorImprovementsThresholds { .. } => EffectMeta::new(
+            TriggerPhase::Before,
+            "on_play_gain_by_major_improvements_thresholds",
+        ),
+        CardEffect::OnPlayPayAnimal { .. } => {
+            EffectMeta::new(TriggerPhase::Before, "on_play_pay_animal")
+        }
+        CardEffect::PlayCost { .. } => EffectMeta::new(TriggerPhase::Replace, "play_cost"),
         CardEffect::WorkPhaseStartOptionalExchange { .. } => {
             EffectMeta::new(TriggerPhase::After, "work_phase_start_optional_exchange")
         }

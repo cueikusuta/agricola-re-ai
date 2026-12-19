@@ -472,6 +472,11 @@
       "tag": "after_worker_gain_per_baking_improvement"
     },
     {
+      "variant": "AfterWorkerGainPerBuildingResourceTaken",
+      "phase": "after",
+      "tag": "after_worker_gain_per_building_resource_taken"
+    },
+    {
       "variant": "AfterWorkerGainPerMarketAnimal",
       "phase": "after",
       "tag": "after_worker_gain_per_market_animal"
@@ -702,6 +707,11 @@
       "tag": "card_empty_trigger"
     },
     {
+      "variant": "CardStackLoad",
+      "phase": "before",
+      "tag": "card_stack_load"
+    },
+    {
       "variant": "CardThresholdTrigger",
       "phase": "after",
       "tag": "card_threshold_trigger"
@@ -767,6 +777,11 @@
       "tag": "harvest_feeding_gain"
     },
     {
+      "variant": "HarvestFeedingGainIfHouse",
+      "phase": "after",
+      "tag": "harvest_feeding_gain_if_house"
+    },
+    {
       "variant": "HarvestFeedingOptionalExchange",
       "phase": "after",
       "tag": "harvest_feeding_optional_exchange"
@@ -810,6 +825,11 @@
       "variant": "HarvestFinalBonusExchange",
       "phase": "before",
       "tag": "harvest_final_bonus_exchange"
+    },
+    {
+      "variant": "HarvestStartBasketCarrierPurchase",
+      "phase": "after",
+      "tag": "harvest_start_basket_carrier_purchase"
     },
     {
       "variant": "HarvestStartBuyAnimalPerPasture",
@@ -987,6 +1007,11 @@
       "tag": "on_play_gain_by_hand_occupation_count"
     },
     {
+      "variant": "OnPlayGainByMajorImprovementsThresholds",
+      "phase": "before",
+      "tag": "on_play_gain_by_major_improvements_thresholds"
+    },
+    {
       "variant": "OnPlayGainBySpace",
       "phase": "before",
       "tag": "on_play_gain_by_space"
@@ -1107,6 +1132,11 @@
       "tag": "on_play_pay_alternative_cost"
     },
     {
+      "variant": "OnPlayPayAnimal",
+      "phase": "before",
+      "tag": "on_play_pay_animal"
+    },
+    {
       "variant": "OnPlayPlaceAlternatingPayloads",
       "phase": "before",
       "tag": "on_play_place_alternating_payloads"
@@ -1225,6 +1255,11 @@
       "variant": "PlaceClayOnUnusedFarmyard",
       "phase": "before",
       "tag": "place_clay_on_unused_farmyard"
+    },
+    {
+      "variant": "PlayCost",
+      "phase": "replace",
+      "tag": "play_cost"
     },
     {
       "variant": "PlayCostPerFamilyMember",
