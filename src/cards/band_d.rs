@@ -54,6 +54,27 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 rule: crate::bonus_scoring_ops::HarvestBonusExchangeRule::d099_earthenware_potter(),
             }],
         ),
+        // D052 Rolling Pin: the printed card requires 1 occupation and 1 wood.
+        // Its food is gained during returning home, before feeding.
+        card(
+            "D052",
+            CardKind::MinorImprovement,
+            vec![(Good::Wood, 1)],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(1),
+                },
+                CardEffect::ReturningHomeGainIf {
+                    condition:
+                        crate::returning_home::ReturningHomeGainCondition::OwnerSupplyExceeds {
+                            good: Good::Clay,
+                            than: Good::Wood,
+                        },
+                    good: Good::Food,
+                    amount: 1,
+                },
+            ],
+        ),
         // D057 卸売市場 (Wholesale Market): minor improvement, cost 1 wood + 2
         // vegetable, 3 pts, no prereq. Place 1 food on each remaining round
         // space; gain at those round starts. Source: agricola.cloudfree.jp ?p=2864.
@@ -981,6 +1002,96 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                     ],
                 },
                 CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // D046 ペレット圧縮機 (Pellet Press): minor improvement, cost 2 clay,
+        // prereq 2 occupations, 0 VP. Once per round the owner may pay 1 reed
+        // to place 1 food on each of the next 4 round spaces (clamped at round
+        // 14) and gains each food when its round starts. V10 anytime free
+        // action (docs/vocab-design/anytime-free-actions.md), frequency
+        // once_per_round. Source: agricola.cloudfree.jp ?p=2875 (referenced by
+        // data/bga-card-specs/D046.json): 「各ラウンド1回、葦1を支払ってよい。
+        // そうしたなら、以降の4ラウンドのスペースにそれぞれ食料1を置く。
+        // これらのラウンドのはじめにその食料を得る。」
+        CardDefinition {
+            use_limit: None,
+            id: "D046".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Clay, 2)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::Anytime(crate::cards::AnytimeSpec {
+                    allowed_windows: vec![
+                        crate::cards::AnytimeWindowKind::OwnTurnBeforeWork,
+                        crate::cards::AnytimeWindowKind::OwnTurnAfterWork,
+                    ],
+                    frequency: crate::cards::AnytimeFrequency::OncePerRound,
+                    commit_boundary: crate::cards::CommitBoundary::HardCommitImmediate,
+                    triggers_downstream: false,
+                    action: crate::cards::AnytimeActionKind::PlaceOnFutureRoundSpaces {
+                        cost: vec![(Good::Reed, 1)],
+                        payload: crate::model::RoundSpacePayload::Good {
+                            good: Good::Food,
+                            amount: 1,
+                        },
+                        targets: crate::cards::RoundSpaceTargets::Offsets(vec![1, 2, 3, 4]),
+                        allow_batch_quantity: false,
+                    },
+                }),
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // D147 罠づくり (Trap Builder): occupation, no cost, no printed
+        // prerequisite, 0 printed points, 3-4 players only. Each time the
+        // owner uses the Day Laborer action space, place food 1, food 1,
+        // boar 1 on the next 3 round spaces in that order and gain each good
+        // when its round starts. Repeat uses stack on the same future rounds;
+        // placements past round 14 are dropped. Sources: BGA wiki
+        // agricola.cloudfree.jp ?p=2774, Unofficial Compendium v4.1 (both
+        // recorded in data/bga-card-specs/D147.json); the ledger `card_text`
+        // transcription reads 「アクションスペース「日雇い労働者」を使用するたび、以降の3ラウンドの
+        // スペースに食料1、食料1、猪1を順に置く。これらのラウンドのはじめに、その品物を
+        // 得る。」 (AGENTS §6 ledger exception). The paired payload list keeps
+        // the printed order per round, the E042 水路 pattern. Spec eligibility
+        // is 2:no (ledger eligible_2=no), so — like D141/D145 — the trailing
+        // player-count prerequisite restricts the whole card instead of
+        // hiding any gain. Round-start collection routes boar through
+        // auto_animal_plan/place_animals (pastures, stables, pet slot, then
+        // official discard), the B041 Hauberg / C166 牛使い path.
+        CardDefinition {
+            use_limit: None,
+            id: "D147".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::AfterWorkerSpacePlaceOnRoundSpaces {
+                    spaces: vec![Space::DayLaborer],
+                    targets: crate::cards::RoundSpaceTargets::Offsets(vec![1, 2, 3]),
+                    payloads: vec![
+                        crate::model::RoundSpacePayload::Good {
+                            good: Good::Food,
+                            amount: 1,
+                        },
+                        crate::model::RoundSpacePayload::Good {
+                            good: Good::Food,
+                            amount: 1,
+                        },
+                        crate::model::RoundSpacePayload::Animal {
+                            animal: Animal::Boar,
+                            amount: 1,
+                        },
+                    ],
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
@@ -5439,6 +5550,389 @@ mod verified_band_d_tests {
         assert!(
             game.legal_anytime_actions(other).is_empty(),
             "the exchange belongs to the D162 owner only"
+        );
+    }
+
+    // ---------------- D046 ペレット圧縮機 (Pellet Press) ----------------
+
+    fn d046_set() -> CardSet {
+        CardSet {
+            definitions: verified_band_d_cards(),
+        }
+    }
+
+    /// Printed definition vs `data/bga-card-specs/D046.json` + the ledger card
+    /// text (1-card split from PR #708: 印刷本文どおりに発動条件・対象範囲・
+    /// コストを固定する). Cost 2 clay, prerequisite 職業2 (2 occupations),
+    /// 0 printed points, played_area, once-per-round reed payment placing
+    /// 1 food on each of the next 4 round spaces with round-start collection.
+    #[test]
+    fn d046_definition_matches_printed_card_text() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let path = root.join("data").join("bga-card-specs").join("D046.json");
+        let text = std::fs::read_to_string(&path).expect("read data/bga-card-specs/D046.json");
+        let spec: serde_json::Value = serde_json::from_str(&text).expect("D046 spec is valid JSON");
+
+        // コスト: レンガ2、勝利点0、前提「職業2」。
+        assert_eq!(spec["play"]["cost"][0]["good"], "clay");
+        assert_eq!(spec["play"]["cost"][0]["amount"], 2);
+        assert_eq!(spec["play"]["printed_points"], 0);
+        assert_eq!(spec["play"]["prerequisites"][0]["params"]["note"], "職業2");
+
+        let set = d046_set();
+        let card = set.definition("D046").expect("D046 implemented");
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![(Good::Clay, 2)]);
+        assert_eq!(card.points, 0);
+        assert_eq!(
+            card.post_play,
+            crate::cards::PostPlayDestination::PlayedArea
+        );
+        assert!(card.effects.iter().any(|effect| matches!(
+            effect,
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumOccupations(2)
+            }
+        )));
+
+        // 発動条件: 各ラウンド1回まで、葦1を支払ってよい（V10 anytime）。
+        let anytime = card
+            .effects
+            .iter()
+            .find_map(|effect| match effect {
+                CardEffect::Anytime(spec) => Some(spec),
+                _ => None,
+            })
+            .expect("D046 carries a V10 anytime placement");
+        assert_eq!(
+            anytime.allowed_windows,
+            vec![
+                crate::cards::AnytimeWindowKind::OwnTurnBeforeWork,
+                crate::cards::AnytimeWindowKind::OwnTurnAfterWork,
+            ]
+        );
+        assert_eq!(
+            anytime.frequency,
+            crate::cards::AnytimeFrequency::OncePerRound
+        );
+        assert_eq!(
+            anytime.commit_boundary,
+            crate::cards::CommitBoundary::HardCommitImmediate
+        );
+        assert!(!anytime.triggers_downstream);
+
+        // 対象範囲: 以降の4ラウンドのスペースに食料1ずつ。
+        match &anytime.action {
+            crate::cards::AnytimeActionKind::PlaceOnFutureRoundSpaces {
+                cost,
+                payload,
+                targets,
+                allow_batch_quantity,
+            } => {
+                assert_eq!(*cost, vec![(Good::Reed, 1)]);
+                assert_eq!(
+                    *payload,
+                    crate::model::RoundSpacePayload::Good {
+                        good: Good::Food,
+                        amount: 1,
+                    }
+                );
+                assert_eq!(
+                    *targets,
+                    crate::cards::RoundSpaceTargets::Offsets(vec![1, 2, 3, 4])
+                );
+                assert!(!allow_batch_quantity);
+            }
+            other => panic!("unexpected anytime action: {other:?}"),
+        }
+
+        // これらのラウンドのはじめにその食料を得る。
+        assert!(card
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, CardEffect::StartRoundCollectOwnRoundSpace)));
+    }
+
+    /// Occupation fixture for the printed prerequisite: `occupation_count`
+    /// resolves each played id through the set, so the set must actually
+    /// contain the Occupation cards the test plays.
+    fn d046_set_with_occupations() -> CardSet {
+        let mut definitions = d046_set().definitions;
+        for id in ["PAD_OCC_0", "PAD_OCC_1"] {
+            definitions.push(CardDefinition {
+                use_limit: None,
+                id: id.to_owned(),
+                kind: CardKind::Occupation,
+                cost: vec![],
+                points: 0,
+                effects: vec![],
+                post_play: crate::cards::PostPlayDestination::PlayedArea,
+            });
+        }
+        CardSet { definitions }
+    }
+
+    /// Contract case D046-cost-prereq (data/bga-card-tests/D046.json):
+    /// legal play needs 2 occupations and 2 clay.
+    #[test]
+    fn d046_cost_prereq_gates_legal_play() {
+        let set = d046_set_with_occupations();
+        let card = set.definition("D046").expect("D046 implemented");
+        let mut p = Player::new(0, 0);
+
+        // 0 occupations -> refused even with the clay.
+        p.supply.clay = 2;
+        assert!(!can_play(&set, card, &p, 1, 0), "needs 2 occupations");
+
+        // 1 occupation -> still refused.
+        p.played_cards.push("PAD_OCC_0".into());
+        assert!(!can_play(&set, card, &p, 1, 0), "1 occupation is not 2");
+
+        // 2 occupations but no clay -> refused.
+        p.played_cards.push("PAD_OCC_1".into());
+        p.supply.clay = 0;
+        assert!(!can_play(&set, card, &p, 1, 0), "needs 2 clay");
+
+        // 2 occupations + 2 clay -> playable.
+        p.supply.clay = 2;
+        assert!(
+            can_play(&set, card, &p, 1, 0),
+            "printed cost and prereq met"
+        );
+    }
+
+    /// Minimal engine fixture for the V10 once-per-round placement: only D046
+    /// plus PAD hands (7/7 per seat), like the foundation harness in
+    /// `tests/v10_anytime_free_actions_foundation.rs`.
+    fn d046_engine_game(seed: u64) -> Game {
+        let mut defs = vec![d046_set()
+            .definition("D046")
+            .expect("D046 implemented")
+            .clone()];
+        let mut hands: Vec<Vec<String>> = vec![Vec::new(), Vec::new()];
+        let mut pad_idx = 0usize;
+        for hand in &mut hands {
+            for _ in 0..7 {
+                let id = format!("PAD_OCC_{pad_idx}");
+                pad_idx += 1;
+                defs.push(CardDefinition {
+                    use_limit: None,
+                    id: id.clone(),
+                    kind: CardKind::Occupation,
+                    cost: vec![],
+                    points: 0,
+                    effects: vec![],
+                    post_play: crate::cards::PostPlayDestination::PlayedArea,
+                });
+                hand.push(id);
+            }
+            for _ in 0..7 {
+                let id = format!("PAD_MIN_{pad_idx}");
+                pad_idx += 1;
+                defs.push(CardDefinition {
+                    use_limit: None,
+                    id: id.clone(),
+                    kind: CardKind::MinorImprovement,
+                    cost: vec![],
+                    points: 0,
+                    effects: vec![],
+                    post_play: crate::cards::PostPlayDestination::PlayedArea,
+                });
+                hand.push(id);
+            }
+        }
+        let set = CardSet { definitions: defs };
+        let config = Config {
+            players: 2,
+            seed,
+            additional_action_space_enabled: false,
+        };
+        Game::with_cards_and_hands_with_start_player(config, set, hands, 0)
+            .expect("create game with custom card set")
+    }
+
+    fn give_played_d046(game: &mut Game, player: usize) {
+        for hand in &mut game.cards.hands {
+            hand.retain(|id| id != "D046");
+        }
+        game.cards.undealt.retain(|id| id != "D046");
+        if !game.public.players[player]
+            .played_cards
+            .iter()
+            .any(|id| id == "D046")
+        {
+            game.public.players[player]
+                .played_cards
+                .push("D046".to_owned());
+        }
+    }
+
+    fn d046_anytime_move() -> crate::engine::FreeAction {
+        crate::engine::FreeAction::CardAnytime {
+            card_id: "D046".into(),
+            effect_index: 1,
+            payload: crate::engine::AnytimePayload::Simple,
+        }
+    }
+
+    /// Advance the fixture through real round boundaries: `apply_free`
+    /// validates `revealed.len() == round`, so a direct `public.round`
+    /// write would be rejected with "round/revealed count mismatch".
+    fn d046_advance_to_round(game: &mut Game, target: u8) {
+        while game.public.round < target {
+            game.start_round().expect("round start must succeed");
+        }
+    }
+
+    /// 印刷本文: pay 1 reed once per round to place 1 food on each of the
+    /// next 4 round spaces through the real V10 engine path.
+    #[test]
+    fn d046_pays_one_reed_and_places_food_on_next_four_rounds() {
+        let mut game = d046_engine_game(4601);
+        let p = game.public.active_player;
+        give_played_d046(&mut game, p);
+        // Mid-game round: rounds 8..=11 remain ahead of round 14's clamp.
+        d046_advance_to_round(&mut game, 7);
+        game.public.players[p].supply.reed = 1;
+        let round = game.public.round;
+
+        assert!(
+            game.legal_anytime_actions(p).contains(&d046_anytime_move()),
+            "D046 placement must be offered with 1 reed"
+        );
+        game.apply_free(p, d046_anytime_move())
+            .expect("D046 placement must succeed");
+        assert_eq!(game.public.players[p].supply.reed, 0, "1 reed paid");
+
+        let deliveries = &game.public.players[p].round_space_deliveries;
+        for offset in 1..=4u8 {
+            let target = round + offset;
+            if target > 14 {
+                continue;
+            }
+            let entries = deliveries
+                .get(&target)
+                .unwrap_or_else(|| panic!("food must be scheduled for round {target}"));
+            assert!(
+                entries.iter().any(|delivery| {
+                    delivery.card_id == "D046"
+                        && delivery.action.is_none()
+                        && delivery.payload
+                            == crate::model::RoundSpacePayload::Good {
+                                good: Good::Food,
+                                amount: 1,
+                            }
+                }),
+                "round {target} must hold D046's food"
+            );
+        }
+    }
+
+    /// Gate cases: without reed the action is neither offered nor applicable
+    /// (failed use rolls back), other players never see it, and round 14 has
+    /// no future round space left to place on.
+    #[test]
+    fn d046_requires_reed_owner_and_a_future_round_space() {
+        let mut game = d046_engine_game(4602);
+        let p = game.public.active_player;
+        let other = 1 - p;
+        give_played_d046(&mut game, p);
+        // Mid-game round so the reed and owner gates are the only blockers;
+        // the round-14 target gate is exercised at the end of the test.
+        d046_advance_to_round(&mut game, 7);
+
+        // No reed -> not offered; a hand-crafted use is rejected and rolls back.
+        game.public.players[p].supply.reed = 0;
+        assert!(
+            !game.legal_anytime_actions(p).contains(&d046_anytime_move()),
+            "no D046 placement without reed"
+        );
+        let hash_before = game.state_hash();
+        assert!(game.apply_free(p, d046_anytime_move()).is_err());
+        assert_eq!(game.state_hash(), hash_before, "failed use must roll back");
+
+        // Another player never gets the offer, even with reed in stock.
+        game.public.players[p].supply.reed = 1;
+        game.public.players[other].supply.reed = 1;
+        assert!(
+            !game
+                .legal_anytime_actions(other)
+                .contains(&d046_anytime_move()),
+            "the placement belongs to the D046 owner only"
+        );
+
+        // Round 14: no future round space remains, so no offer.
+        d046_advance_to_round(&mut game, 14);
+        assert!(
+            !game.legal_anytime_actions(p).contains(&d046_anytime_move()),
+            "no target rounds remain in round 14"
+        );
+    }
+
+    /// 各ラウンド1回: one use per round, the placed food is gained at the
+    /// round start, and the next round opens a fresh use (card_uses reset).
+    #[test]
+    fn d046_once_per_round_collects_food_at_round_start() {
+        let mut game = d046_engine_game(4603);
+        let p = game.public.active_player;
+        give_played_d046(&mut game, p);
+        // Mid-game round: the first use schedules rounds 8..=11 so the round
+        // start of round 8 must deliver exactly one food.
+        d046_advance_to_round(&mut game, 7);
+        game.public.players[p].supply.reed = 2;
+        let food_before = game.public.players[p].supply.food;
+
+        game.apply_free(p, d046_anytime_move())
+            .expect("first use in the round");
+        assert_eq!(game.public.players[p].supply.reed, 1, "1 reed paid");
+
+        // 各ラウンド1回: no second offer, and a hand-crafted use is rejected.
+        assert!(
+            !game.legal_anytime_actions(p).contains(&d046_anytime_move()),
+            "second use in the same round must not be offered"
+        );
+        assert!(game.apply_free(p, d046_anytime_move()).is_err());
+
+        // Round start: gain the food this card scheduled for the new round.
+        let opened_round = game.public.round + 1;
+        game.start_round().expect("round start must succeed");
+        assert_eq!(game.public.round, opened_round);
+        assert_eq!(
+            game.public.players[p].supply.food,
+            food_before + 1,
+            "the round-start dispatch gains the placed food"
+        );
+        assert!(
+            !game.public.players[p]
+                .round_space_deliveries
+                .get(&opened_round)
+                .is_some_and(|entries| entries.iter().any(|d| d.card_id == "D046")),
+            "D046's delivery for the opened round is consumed"
+        );
+
+        // The per-round ledger reset re-opens the once-per-round window and a
+        // second use accumulates on the overlapping future rounds.
+        assert!(
+            game.legal_anytime_actions(p).contains(&d046_anytime_move()),
+            "the next round offers D046 again"
+        );
+        game.apply_free(p, d046_anytime_move())
+            .expect("second use in the next round");
+        assert_eq!(game.public.players[p].supply.reed, 0, "second reed paid");
+        let overlap = opened_round + 1;
+        let d046_entries = game.public.players[p]
+            .round_space_deliveries
+            .get(&overlap)
+            .map(|entries| {
+                entries
+                    .iter()
+                    .filter(|delivery| delivery.card_id == "D046")
+                    .count()
+            })
+            .unwrap_or(0);
+        assert_eq!(
+            d046_entries, 2,
+            "overlapping rounds accumulate one food per use"
         );
     }
 }

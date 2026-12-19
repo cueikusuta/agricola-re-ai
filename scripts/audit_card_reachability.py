@@ -2,7 +2,7 @@
 """Classify every card id by how far it actually got (C4, Issue #2116).
 
 The existing gate (``scripts/check_bga_card_status_consistency.py``) counts any
-``"A123"`` literal in production Rust as “defined”, which is why it reports 537
+``"A123"`` literal in production Rust as “defined”, which is why at the time of the initial survey it reported 537
 while the ledger records 292 implemented/tested cards and the source only holds
 360 ``CardDefinition`` literals.  This module answers a narrower question per
 card id:
@@ -28,8 +28,12 @@ while the five known ones (#2111, B001) are cleaned up separately.
 
 The classification is static and deliberately conservative: helper constructors
 that take the id as an argument (``occupation("A001", ...)``) are counted as
-``reference_only`` unless the file is a registry source.  ``card_pool_report``
-gains a ``defined_card_ids`` field for the exact runtime list (same PR).
+``reference_only`` unless the id also appears in an explicit definition.
+Separate functions or files are distinct definition sites; conditional
+player-count variants in the same function are grouped as one site.
+Compare with the exact runtime ids from the M10 pool report using
+``--runtime-report path/to/card-pool-report.json``. A discrepancy is a finding
+for review, not an error from ``--check``.
 """
 from __future__ import annotations
 
@@ -164,6 +168,24 @@ def unknown_conflicts(report: dict, known: set[str]) -> dict:
     return {cid: value for cid, value in report["conflicts"].items() if cid not in known}
 
 
+def compare_runtime(report: dict, runtime_report: object) -> dict:
+    """Explain the difference between static definitions and the M10 registry."""
+    ids = runtime_report.get("defined_card_ids") if isinstance(runtime_report, dict) else None
+    if (
+        not isinstance(ids, list)
+        or any(not isinstance(cid, str) or not cid for cid in ids)
+        or len(ids) != len(set(ids))
+    ):
+        raise ValueError("defined_card_ids must be a list of distinct non-empty strings")
+    runtime = set(ids)
+    static = {cid for cid, info in report["ids"].items() if info["state"] == "defined"}
+    return {
+        "shared": len(runtime & static),
+        "static_only": sorted(static - runtime),
+        "runtime_only": sorted(runtime - static),
+    }
+
+
 def load_known(path: Path = KNOWN_CONFLICTS) -> set[str]:
     if not path.exists():
         return set()
@@ -214,6 +236,16 @@ def render_markdown(report: dict) -> str:
     lines += ["", "## 二重定義", "", "| ID | 定義箇所 | 定義数 |", "|---|---|---:|"]
     for cid, value in report["conflicts"].items():
         lines.append(f"| {cid} | {', '.join(value['files'])} | {value['definitions']} |")
+    if "runtime_comparison" in report:
+        comparison = report["runtime_comparison"]
+        lines += [
+            "",
+            "## M10 実行時レジストリとの比較",
+            "",
+            f"- 静的・実行時の両方: {comparison['shared']} 枚",
+            f"- 静的のみ: {', '.join(comparison['static_only']) or 'なし'}",
+            f"- 実行時のみ: {', '.join(comparison['runtime_only']) or 'なし'}",
+        ]
     lines.append("")
     return "\n".join(lines)
 
@@ -224,11 +256,19 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--json", action="store_true", help="print the full report as JSON")
     parser.add_argument("--markdown", type=Path, help="write the summary table here")
     parser.add_argument("--write", type=Path, help="write the full JSON report here")
+    parser.add_argument("--runtime-report", type=Path, help="compare against an M10 card-pool-report.json")
     parser.add_argument("--check", action="store_true", help="fail on unknown duplicate definitions")
     args = parser.parse_args(argv)
 
     sources, tests = collect_tree(args.root)
     report = scan(_production(sources), tests, load_ledger(args.root / "data" / "bga-card-base-ledger.csv"))
+
+    if args.runtime_report:
+        try:
+            runtime_payload = json.loads(args.runtime_report.read_text(encoding="utf-8"))
+            report["runtime_comparison"] = compare_runtime(report, runtime_payload)
+        except (OSError, ValueError) as exc:
+            parser.error(f"invalid M10 report {args.runtime_report}: {exc}")
 
     if args.write:
         args.write.parent.mkdir(parents=True, exist_ok=True)
@@ -245,6 +285,14 @@ def main(argv: list[str] | None = None) -> int:
             "reference_only={reference_only} integration_tested={integration_tested} "
             "conflicts={conflicts}".format(conflicts=len(report["conflicts"]), **counts)
         )
+
+        if "runtime_comparison" in report:
+            comparison = report["runtime_comparison"]
+            print(
+                f"M10 runtime shared={comparison['shared']} "
+                f"static_only={','.join(comparison['static_only']) or '-'} "
+                f"runtime_only={','.join(comparison['runtime_only']) or '-'}"
+            )
 
     if args.check:
         known = load_known(args.root / "data" / "card-reachability-known-conflicts.json")

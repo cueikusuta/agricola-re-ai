@@ -75,7 +75,7 @@ fn harmless(g: &Game) -> Space {
 #[test]
 fn b158_round_reward_requires_four_person_experimental_games() {
     let normal = verified_basic_card_set(2).unwrap();
-    assert_eq!(normal.definitions.len(), 59);
+    assert_eq!(normal.definitions.len(), 58);
     assert!(normal.definition("B158").is_none());
     for n in 2..=4 {
         assert_eq!(
