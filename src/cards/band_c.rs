@@ -951,6 +951,33 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // C135 村長 (Constable): occupation, free, 0 printed points, 3+
+        // players only. On play, the highest 1/3/6/9+ complete-unstarted-round
+        // tier grants 1/2/3/4 wood (14 - current round, non-cumulative). The
+        // shared E136 effect vocabulary is used with zero free fence spaces,
+        // so this card grants only its printed wood. At scoring, every player
+        // with no negative points receives 3 bonus points.
+        CardDefinition {
+            use_limit: None,
+            id: "C135".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::OnPlayUnstartedRoundsWoodAndFence {
+                    good: Good::Wood,
+                    thresholds: vec![(1, 1), (3, 2), (6, 3), (9, 4)],
+                    fence_spaces: 0,
+                },
+                CardEffect::EndGameBonus {
+                    rule: ScoreBonusRule::NoNegativePoints,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // C136 牧場長 (Ranch Provost): occupation, free, 0 printed points, 3+
         // players only (Consul Dirigens number range: eligible_2 = no,
         // agricola.cloudfree.jp ?p=2953). On play, the printed wood table
@@ -1466,6 +1493,42 @@ mod verified_band_c_tests {
         Tile::Field { crop, remaining }
     }
 
+    /// A final farm with no negative scoring component: two planted fields,
+    /// three occupied pastures, no unused spaces, and no begging cards.
+    fn zero_negative_player(id: usize) -> Player {
+        let mut player = Player::new(id, 0);
+        player.farm[1].tile = field(Some(Crop::Grain), 1);
+        player.farm[2].tile = field(Some(Crop::Vegetable), 1);
+
+        let pasture_cells = [vec![3, 4, 8, 9], vec![6, 7, 11, 12], vec![10, 13, 14]];
+        for (pasture_id, cells) in (0_u8..).zip(&pasture_cells) {
+            for &cell in cells {
+                player.farm[cell].tile = Tile::Pasture { id: pasture_id };
+            }
+        }
+        player.pastures = vec![
+            Pasture {
+                id: 0,
+                cells: pasture_cells[0].clone(),
+                animal: Some(Animal::Sheep),
+                quantity: 1,
+            },
+            Pasture {
+                id: 1,
+                cells: pasture_cells[1].clone(),
+                animal: Some(Animal::Boar),
+                quantity: 1,
+            },
+            Pasture {
+                id: 2,
+                cells: pasture_cells[2].clone(),
+                animal: Some(Animal::Cattle),
+                quantity: 1,
+            },
+        ];
+        player
+    }
+
     /// Play `id` through the production dispatch path
     /// (`play_validate_pay` + zone move + `dispatch_play`) at `round`.
     ///
@@ -1530,6 +1593,145 @@ mod verified_band_c_tests {
             "{id} must not create a pending decision at play time"
         );
         *player = players[0].clone();
+    }
+
+    #[test]
+    fn c135_definition_and_unstarted_round_tiers_match_printed_body() {
+        let set = set();
+        let card = set.definition("C135").expect("C135 must be registered");
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        assert!(card.effects.contains(&CardEffect::Prerequisite {
+            rule: CardRequirement::MinimumPlayers(3),
+        }));
+        assert!(card
+            .effects
+            .contains(&CardEffect::OnPlayUnstartedRoundsWoodAndFence {
+                good: Good::Wood,
+                thresholds: vec![(1, 1), (3, 2), (6, 3), (9, 4)],
+                fence_spaces: 0,
+            }));
+        assert!(card.effects.contains(&CardEffect::EndGameBonus {
+            rule: ScoreBonusRule::NoNegativePoints,
+        }));
+
+        for (round, expected_wood) in [
+            (1, 4),
+            (5, 4),
+            (6, 3),
+            (8, 3),
+            (9, 2),
+            (11, 2),
+            (12, 1),
+            (13, 1),
+            (14, 0),
+        ] {
+            let mut player = Player::new(0, 0);
+            play_via_dispatch(&set, &mut player, "C135", CardKind::Occupation, round);
+            assert_eq!(
+                player.supply.wood, expected_wood,
+                "C135 wood tier mismatch in round {round}"
+            );
+            assert!(player.pastures.is_empty(), "C135 must not build a pasture");
+        }
+    }
+
+    #[test]
+    fn c135_awards_all_and_only_players_without_negative_points() {
+        let mut set = set();
+        set.definitions.extend([
+            CardDefinition {
+                use_limit: None,
+                id: "TEST_NEGATIVE_PRINTED".to_owned(),
+                kind: CardKind::MinorImprovement,
+                cost: vec![],
+                points: -1,
+                effects: vec![],
+                post_play: PostPlayDestination::PlayedArea,
+            },
+            CardDefinition {
+                use_limit: None,
+                id: "TEST_HAND_PENALTY".to_owned(),
+                kind: CardKind::MinorImprovement,
+                cost: vec![],
+                points: 7,
+                effects: vec![CardEffect::EndGameBonus {
+                    rule: ScoreBonusRule::MinusPerHandCard,
+                }],
+                post_play: PostPlayDestination::PlayedArea,
+            },
+        ]);
+
+        let mut holder = zero_negative_player(0);
+        holder.played_cards.push("C135".to_owned());
+        let qualifying_other = zero_negative_player(1);
+
+        let mut begging = zero_negative_player(2);
+        begging.begging = 1;
+
+        let mut missing_category = zero_negative_player(3);
+        missing_category.farm[2].tile = field(None, 0);
+
+        let mut negative_printed = zero_negative_player(4);
+        negative_printed
+            .played_cards
+            .push("TEST_NEGATIVE_PRINTED".to_owned());
+        negative_printed.card_points = 5; // Positive aggregate must not conceal -1 printed VP.
+
+        let mut negative_owner_bonus = zero_negative_player(5);
+        negative_owner_bonus
+            .played_cards
+            .push("TEST_HAND_PENALTY".to_owned());
+        negative_owner_bonus.card_points = 7;
+        negative_owner_bonus.hand_size = 1;
+
+        let players = vec![
+            holder,
+            qualifying_other,
+            begging,
+            missing_category,
+            negative_printed,
+            negative_owner_bonus,
+        ];
+        assert_eq!(
+            compute_cross_player_end_game_bonuses(&players, &set.definitions),
+            vec![3, 3, 0, 0, 0, 0]
+        );
+
+        let standings = crate::score::standings_with_cards(&players, &set);
+        assert_eq!(standings.scores[0].categories["cross_player_card_bonus"], 3);
+        assert_eq!(standings.scores[1].categories["cross_player_card_bonus"], 3);
+        for score in &standings.scores[2..] {
+            assert!(!score.categories.contains_key("cross_player_card_bonus"));
+        }
+    }
+
+    #[test]
+    fn c135_checks_b133_scoring_gain_before_negative_categories() {
+        let mut set = set();
+        set.definitions.extend(
+            verified_b_afterworker_simple_cards()
+                .into_iter()
+                .filter(|card| card.id == "B133"),
+        );
+
+        let mut village_peasant = zero_negative_player(0);
+        village_peasant.farm[2].tile = field(None, 0);
+        village_peasant.improvements.push(Improvement::Fireplace2);
+        village_peasant.played_cards.extend([
+            "B133".to_owned(),
+            "C033".to_owned(), // One played minor improvement.
+        ]);
+
+        let mut constable = zero_negative_player(1);
+        constable.played_cards.push("C135".to_owned());
+        let third = zero_negative_player(2);
+        let standings =
+            crate::score::standings_with_cards(&[village_peasant, constable, third], &set);
+
+        assert_eq!(standings.scores[0].categories["vegetables"], 1);
+        assert_eq!(standings.scores[0].categories["cross_player_card_bonus"], 3);
     }
 
     #[test]
