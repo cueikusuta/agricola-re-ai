@@ -107,7 +107,7 @@ fn a141_day_laborer_and_grain_seeds_occupied_grants_vegetable() {
     let mut rotation = vec![
         Space::Fishing,
         Space::Farmland,
-        Space::Copse,
+        Space::ReedBank,
         Space::Grove,
         Space::GrainSeeds,
         Space::DayLaborer,
