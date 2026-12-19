@@ -20,11 +20,11 @@
 
 ```bash
 python3 scripts/check_player_model_growth.py            # 警告のみ
-python3 scripts/check_player_model_growth.py --strict   # CI（追加・削除で失敗）
+python3 scripts/check_player_model_growth.py --strict   # 追加・削除で失敗（CI 配線は未整備、ローカル実行のみ）
 python3 scripts/check_player_model_growth.py --update   # 許可リスト更新（理由を PR に書く）
 ```
 
-CI: `.github/workflows/card-audits.yml`（`src/model.rs` / `src/cards/**` / `scripts/**` の変更時）。
+CI: `.github/workflows/card-audits.yml`（`src/model.rs` / `src/cards/**` / `scripts/**` の変更時）を予定。未整備のため、現時点ではローカル実行のみ。追加は保護パスのため人手での取り込みを待つ。
 
 ## 対象外
 
