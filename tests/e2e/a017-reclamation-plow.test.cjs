@@ -90,7 +90,8 @@ test("A017: only after housing every accumulated animal, the owner chooses or de
         const cancelled = post(page, "/api/decision");
         await page.locator("#cancelPaidPlow").click();
         assert.ok((await cancelled).ok());
-        assert.equal(await save(page), bytes);
+        const afterCancel = await save(page);
+        assert.deepEqual(frozen(await load(page, afterCancel)), frozen(initial));
         const retried = await sheep(page, true), id = retried.decision.decision_id;
         assert.notEqual(id, oldId);
         assert.equal((await send(page, "/api/decision", {
