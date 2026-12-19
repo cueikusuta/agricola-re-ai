@@ -12,13 +12,13 @@
         "fence_actions": 0
       },
       "action": {
-        "game_start": {}
+        "on_play": {}
       },
       "expected": {
         "wood_delta": 4,
         "fence_actions_delta": 1
       },
-      "notes": "PR #901's BGA wiki cross-check (agricola.cloudfree.jp ?p=2617) selects only the highest eligible tier, consistent with the sibling E135/A135 table and the page's strategy commentary; the tiers do not sum to 9 wood."
+      "notes": "PR #901's BGA wiki cross-check (agricola.cloudfree.jp ?p=2617) selects only the highest eligible tier; the immediate effect is on play. The Build Fences action is resolved at normal material cost, separately from this effect-only wood/action contract."
     },
     {
       "id": "E136-pre-rounds-6",
@@ -30,13 +30,31 @@
         "fence_actions": 0
       },
       "action": {
-        "game_start": {}
+        "on_play": {}
       },
       "expected": {
         "wood_delta": 3,
         "fence_actions_delta": 1
       },
       "notes": "6 unstarted rounds -> the (6,3) tier (highest covered)"
+    },
+    {
+      "id": "E136-pre-rounds-8",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "pre_rounds": 8,
+        "wood": 0,
+        "fence_actions": 0
+      },
+      "action": {
+        "on_play": {}
+      },
+      "expected": {
+        "wood_delta": 3,
+        "fence_actions_delta": 1
+      },
+      "notes": "8 unstarted rounds use the highest eligible (6,3) tier, not the 3- or 6-round tiers cumulatively."
     },
     {
       "id": "E136-pre-rounds-3",
@@ -48,7 +66,7 @@
         "fence_actions": 0
       },
       "action": {
-        "game_start": {}
+        "on_play": {}
       },
       "expected": {
         "wood_delta": 2,
@@ -66,13 +84,13 @@
         "fence_actions": 0
       },
       "action": {
-        "game_start": {}
+        "on_play": {}
       },
       "expected": {
         "wood_delta": 0,
         "fence_actions_delta": 0
       },
-      "notes": "Below all tiers (2 unstarted rounds): the BGA wiki commentary recorded in PR #901 implies that neither wood nor a fence grant is awarded."
+      "notes": "Below all tiers (2 unstarted rounds): no wood or Build Fences action is granted."
     },
     {
       "id": "E136-scoring",
@@ -104,7 +122,41 @@
       "expected": {
         "points_delta": 2
       },
-      "notes": "Tie: the all-player comparison recorded in PR #901 awards the bonus to every player tied for the most pastures."
+      "notes": "Tie: every player tied for the global most-pastures count receives 2 points, not only the card owner."
+    },
+    {
+      "id": "E136-scoring-nonowner-leaders",
+      "scope": "effect_only",
+      "setup": {
+        "player": "p1",
+        "cards_in_play": [
+          "E136"
+        ],
+        "pasture_counts": {
+          "p1": 1,
+          "p2": 3,
+          "p3": 3,
+          "p4": 2
+        }
+      },
+      "action": {
+        "end_scoring": {}
+      },
+      "expected": {
+        "p1": {
+          "points_delta": 0
+        },
+        "p2": {
+          "points_delta": 2
+        },
+        "p3": {
+          "points_delta": 2
+        },
+        "p4": {
+          "points_delta": 0
+        }
+      },
+      "notes": "The card owner is not a leader; both tied non-owners receive the bonus. Mirrors the existing standings-level E136 Rust coverage."
     }
   ]
 }

@@ -687,7 +687,7 @@ pub(super) fn effect_condition_holds(
         // fence budget inside the handler, so the scan always reports the
         // effect triggerable; an unaffordable site resolves as a no-op.
         CardEffect::OnPlayBuildFences => true,
-        // C135/E136: on CardPlayed; the tier check (unstarted rounds vs
+        // C135/D135/D136/E136: on CardPlayed; the tier check (unstarted rounds vs
         // thresholds) happens in the handler, so the scan always reports the
         // effect triggerable.
         CardEffect::OnPlayUnstartedRoundsWoodAndFence { .. } => true,

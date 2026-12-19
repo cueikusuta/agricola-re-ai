@@ -2555,19 +2555,21 @@ pub enum CardEffect {
         clay_amount: u32,
         stone_amount: u32,
     },
-    /// Bureaucrat/overseer-family on-play table (C135/E136):
+    /// Bureaucrat/overseer-family on-play table (C135/D135/D136/E136):
     /// `unstarted_rounds = 14 - current_round`; the highest tier whose
     /// `min_unstarted_rounds` is at or below it fires (non-cumulative; below
     /// all thresholds nothing is granted). The triggered tier grants `amount`
-    /// of `good`. When `fence_spaces` is positive (E136), it also builds that
-    /// many free pasture fences through the B002 小牧場 mechanism; zero
-    /// (C135) means that only the printed resource is granted.
-    /// Appended at the enum tail so existing serde variants and saved-game
-    /// bytes stay unchanged.
+    /// of `good`. `fence_spaces` retains the B002-style free-pasture behavior;
+    /// E136 instead sets `build_fences_action` to run one ordinary Build
+    /// Fences action after the resource gain, with normal material costs.
+    /// `build_fences_action` defaults false and is omitted from serde to keep
+    /// existing definitions and saved-game hashes stable.
     OnPlayUnstartedRoundsWoodAndFence {
         good: Good,
         thresholds: Vec<(u8, u32)>,
         fence_spaces: u8,
+        #[serde(default, skip_serializing_if = "is_false")]
+        build_fences_action: bool,
     },
     /// All-player end-game bonus: when ANY player has this card in play, the
     /// comparative rule is evaluated for every player and each player's
@@ -4609,8 +4611,8 @@ impl CardSet {
                         CardEffect::AfterWorkerOptionalBundleGain { owner_goods, .. } => {
                             owner_goods.iter().map(|(_, amount)| *amount).sum::<u32>()
                         }
-                        // C135/E136 report the highest resource tier; the
-                        // optional fence half is non-resource metadata.
+                        // C135/D135/D136/E136 report the highest resource tier;
+                        // the fence action is not part of this gain-amount bound.
                         CardEffect::OnPlayUnstartedRoundsWoodAndFence { thresholds, .. } => {
                             thresholds.iter().map(|(_, amt)| *amt).max().unwrap_or(0)
                         }
