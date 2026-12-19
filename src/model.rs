@@ -2534,6 +2534,7 @@ enum RoomEventSource<'a> {
     Live,
     Preview,
     GrainSequenceBeforeHarvest,
+    HeathKeeperBeforeHarvest,
     MushroomBeforeHarvest(Space),
     Replay {
         recorded: Option<&'a crate::room_renovation_events::RoomConstructionEvent>,
@@ -4070,6 +4071,19 @@ impl Game {
         self.resume_pending_with_room_event(resolution, RoomEventSource::Preview)
     }
 
+    pub(crate) fn preview_resume_heath_keeper(
+        &mut self,
+        resolution: PendingResolution,
+    ) -> Result<Transition, String> {
+        if !self
+            .pending()
+            .is_some_and(PendingDecision::is_heath_keeper_offer)
+        {
+            return Err("expected a C164 receipt".into());
+        }
+        self.resume_pending_with_room_event(resolution, RoomEventSource::HeathKeeperBeforeHarvest)
+    }
+
     pub(crate) fn preview_resume_grain_sequence(
         &mut self,
         resolution: PendingResolution,
@@ -4380,6 +4394,7 @@ impl Game {
                         completion,
                         match room_source {
                             RoomEventSource::GrainSequenceBeforeHarvest => Some(Space::GrainSeeds),
+                            RoomEventSource::HeathKeeperBeforeHarvest => Some(Space::PigMarket),
                             RoomEventSource::MushroomBeforeHarvest(space) => Some(space),
                             _ => None,
                         },
@@ -4425,6 +4440,42 @@ impl Game {
     }
 
     /// Execute the post-work continuation after a decision resolves.
+    pub(crate) fn settle_heath_keeper(
+        &mut self,
+        pending: &crate::pending::PendingDecision,
+        resolution: &crate::pending::PendingResolution,
+    ) -> Result<(), String> {
+        use crate::pending::PendingResolution;
+        #[derive(serde::Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Receipt {
+            #[serde(default)]
+            before_placement: Vec<crate::engine::FreeAction>,
+            placement: crate::engine::AnimalPlan,
+        }
+        let PendingResolution::Custom { payload } = resolution else {
+            return Err("invalid C164 receipt".into());
+        };
+        let answer: Receipt = serde_json::from_value(payload.clone()).map_err(|e| e.to_string())?;
+        let owner = self
+            .public
+            .players
+            .get_mut(pending.player)
+            .ok_or("invalid C164 seat")?;
+        if !owner.played_cards.iter().any(|id| id == "C164") {
+            return Err("C164 receipt belongs to the card owner".into());
+        }
+        crate::engine::settle_one_animal_delivery(
+            owner,
+            Animal::Sheep,
+            &answer.before_placement,
+            &answer.placement,
+            &self.card_set.definitions,
+        )?;
+        crate::card_events::award_animal_acquisition_bonuses(&self.card_set, owner)?;
+        Ok(())
+    }
+
     fn resume_post_work(
         &mut self,
         player: usize,
@@ -5201,6 +5252,20 @@ impl Game {
             self.public.players[player].family,
         )?;
 
+        if resume.step != crate::pending::ChainStep::FinishPlacement && next.pending.is_none() {
+            if let Some(mut offer) = next.heath_keeper_offer(space)? {
+                offer.id = next.next_decision_id;
+                next.next_decision_id = offer.id.checked_add(1).ok_or("decision ID overflow")?;
+                return self.commit_second_pause(
+                    next,
+                    &offer,
+                    player,
+                    crate::pending::ChainStep::FinishPlacement,
+                    &completion,
+                );
+            }
+        }
+
         if let Some(expected_space) = stop_before_harvest {
             if !will_harvest || space != expected_space {
                 return Err("expected the specified final worker before harvest".into());
@@ -5365,7 +5430,11 @@ impl Game {
         };
         let new_pending = crate::pending::PendingDecision {
             id: p.id,
-            player,
+            player: if p.is_heath_keeper_offer() {
+                p.player
+            } else {
+                player
+            },
             kind: p.kind.clone(),
             state_hash_before: logged_before,
             context: p.context.clone(),
@@ -5739,6 +5808,17 @@ impl Game {
                 )
             }
             (PendingKind::Custom { .. }, PendingResolution::Custom { payload }) => {
+                if pending.is_heath_keeper_offer() {
+                    if !matches!(
+                        &pending.continuation,
+                        crate::pending::Continuation::PostWork { resume, completion, .. }
+                            if resume.step == crate::pending::ChainStep::FinishPlacement
+                                && completion.action.space == Space::PigMarket
+                    ) {
+                        return Err("C164 receipt requires a real Pig Market action".into());
+                    }
+                    return self.settle_heath_keeper(pending, resolution);
+                }
                 if pending.is_stock_protector_offer() {
                     let crate::pending::Continuation::PostWork {
                         player,

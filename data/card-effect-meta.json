@@ -27,6 +27,11 @@
       "tag": "after_any_wood_room_build_gain"
     },
     {
+      "variant": "AfterAnyWorkerAnimalDelivery",
+      "phase": "after",
+      "tag": "after_any_worker_animal_delivery"
+    },
+    {
       "variant": "AfterAnyWorkerGain",
       "phase": "after",
       "tag": "after_any_worker_gain"

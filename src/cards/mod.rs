@@ -2591,6 +2591,12 @@ pub enum CardEffect {
         options: Vec<Improvement>,
         cost: Vec<(Good, u32)>,
     },
+    /// When any seat successfully places a worker on the named market,
+    /// deliver one animal to the owner, not to the market's visitor.
+    AfterAnyWorkerAnimalDelivery {
+        space: Space,
+        animal: Animal,
+    },
 }
 
 fn is_zero_i32(v: &i32) -> bool {
@@ -4242,6 +4248,7 @@ impl CardSet {
                     .any(|(_, quantity)| *quantity == 0 || *quantity > 30)
                 || card.effects.iter().any(|effect| {
                     let amount = match effect {
+                        CardEffect::AfterAnyWorkerAnimalDelivery { .. } => 1,
                         CardEffect::AfterWorkerGainBundle { spaces, goods } => {
                             if spaces.is_empty() || goods.iter().any(|(_, n)| *n == 0 || *n > 30) {
                                 return true;

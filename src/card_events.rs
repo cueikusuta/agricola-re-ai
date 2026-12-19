@@ -304,7 +304,7 @@ pub(crate) fn settle_family_growth(
 }
 
 // Consume one unit of event budget. Returns Err if exhausted.
-fn consume_budget(budget: &mut u32) -> Result<(), String> {
+pub(crate) fn consume_budget(budget: &mut u32) -> Result<(), String> {
     if *budget == 0 {
         return Err("event chain budget exhausted".into());
     }

@@ -871,6 +871,8 @@ fn card_priority(
     let horizon = i64::from(15u8.saturating_sub(round)).min(5);
     for effect in &card.effects {
         value += match effect {
+            CardEffect::AfterAnyWorkerAnimalDelivery { animal, .. } =>
+                card_animal_value(*animal) * horizon / 3,
                 // Exact gains and discounted costs were simulated above.
                                 CardEffect::OnPlayGain { .. }
                                 | CardEffect::OnPlayGainAnimal { .. }

@@ -260,3 +260,149 @@ pub(crate) fn rearrange_animals(
     }
     Ok(())
 }
+
+/// Settle a one-animal award after the receiving farmer's optional livestock
+/// changes. The changes affect only animals already on that farm; the award is
+/// placed last. Probes, invalid answers and overflows leave the farm untouched.
+pub(crate) fn settle_one_animal_delivery(
+    player: &mut Player,
+    incoming: Animal,
+    before_placement: &[FreeAction],
+    plan: &AnimalPlan,
+    definitions: &[crate::cards::CardDefinition],
+) -> Result<()> {
+    let total = plan
+        .to_pastures
+        .iter()
+        .map(|(_, count)| *count)
+        .chain(plan.to_cards.iter().map(|entry| entry.quantity))
+        .chain([
+            u32::try_from(plan.to_stables.len()).map_err(|_| "too many stables")?,
+            u32::from(plan.pet),
+            plan.cook,
+            plan.discard,
+        ])
+        .try_fold(0u32, u32::checked_add);
+    if plan.animal != incoming || total != Some(1) {
+        return Err("answer must place exactly the awarded animal".into());
+    }
+    if before_placement.len() > FARM_CELLS {
+        return Err("too many livestock adjustments".into());
+    }
+    let cooking_food = |p: &Player, kind, quantity| {
+        cook_value(p, kind)
+            .and_then(|value| {
+                value.checked_add(
+                    crate::d_round_and_cooking_ops::slaughterhouse_bonus_per_animal(p, kind),
+                )
+            })
+            .and_then(|value| value.checked_mul(quantity))
+            .and_then(|value| p.supply.food.checked_add(value))
+            .ok_or("livestock cooking unavailable or food overflow")
+    };
+    let mut projected = player.clone();
+    for action in before_placement {
+        match action {
+            FreeAction::CookAnimal {
+                animal,
+                source,
+                quantity,
+            } if *quantity > 0 => {
+                let food = cooking_food(&projected, *animal, *quantity)?;
+                take_animals(&mut projected, *animal, source, *quantity)?;
+                projected.supply.food = food;
+                if *animal == Animal::Sheep {
+                    projected.sheep_converted_to_food = true;
+                }
+            }
+            FreeAction::DiscardAnimal {
+                animal,
+                source,
+                quantity,
+            } if *quantity > 0 => {
+                take_animals(&mut projected, *animal, source, *quantity)?;
+            }
+            FreeAction::RearrangeAnimals {
+                pasture,
+                stables,
+                pet,
+                stable_extras,
+                cards,
+            } => {
+                rearrange_animals(
+                    &mut projected,
+                    pasture,
+                    stables,
+                    stable_extras,
+                    *pet,
+                    cards,
+                    definitions,
+                )?;
+                crate::card_animal_hold::enforce_capacity(&mut projected, definitions);
+            }
+            _ => return Err("only livestock adjustments can precede delivery".into()),
+        }
+    }
+    if plan.cook > 0 {
+        cooking_food(&projected, incoming, plan.cook)?;
+    }
+    if incoming == Animal::Sheep && projected.sheep_gained_excluding_breeding == u32::MAX {
+        return Err("sheep receipts overflow".into());
+    }
+    place_animals(&mut projected, plan, 1, definitions)?;
+    *player = projected;
+    Ok(())
+}
+
+#[cfg(test)]
+mod single_animal_delivery_tests {
+    use super::*;
+
+    #[test]
+    fn receiving_sheep_can_cook_existing_pet_or_cook_the_new_sheep() {
+        let mut owner = Player::new(0, 0);
+        owner.pet = Some(Animal::Boar);
+        owner.improvements.push(Improvement::Hearth4);
+        let mut keep = AnimalPlan::discard_all(Animal::Sheep, 0);
+        keep.pet = true;
+        let cook_pet = FreeAction::CookAnimal {
+            animal: Animal::Boar,
+            source: AnimalLocation::Pet,
+            quantity: 1,
+        };
+        let mut alternate = owner.clone();
+        settle_one_animal_delivery(&mut alternate, Animal::Sheep, &[cook_pet], &keep, &[]).unwrap();
+        assert_eq!(alternate.pet, Some(Animal::Sheep));
+        assert_eq!(alternate.supply.food, 3);
+        assert!(!alternate.sheep_converted_to_food);
+        let mut cook = AnimalPlan::discard_all(Animal::Sheep, 0);
+        cook.cook = 1;
+        settle_one_animal_delivery(&mut owner, Animal::Sheep, &[], &cook, &[]).unwrap();
+        assert_eq!(owner.pet, Some(Animal::Boar));
+        assert_eq!(owner.supply.food, 2);
+        assert!(owner.sheep_converted_to_food);
+    }
+
+    #[test]
+    fn invalid_award_rolls_back_prior_livestock_changes() {
+        let mut owner = Player::new(0, 0);
+        owner.pet = Some(Animal::Boar);
+        let discard_pet = FreeAction::DiscardAnimal {
+            animal: Animal::Boar,
+            source: AnimalLocation::Pet,
+            quantity: 1,
+        };
+        let mut plan = AnimalPlan::discard_all(Animal::Sheep, 0);
+        plan.to_stables.push(0);
+        assert!(
+            settle_one_animal_delivery(&mut owner, Animal::Sheep, &[discard_pet], &plan, &[],)
+                .is_err()
+        );
+        assert_eq!(owner.pet, Some(Animal::Boar));
+        assert_eq!(owner.sheep_gained_excluding_breeding, 0);
+        let excessive = AnimalPlan::discard_all(Animal::Sheep, u32::MAX);
+        assert!(
+            settle_one_animal_delivery(&mut owner, Animal::Sheep, &[], &excessive, &[]).is_err()
+        );
+    }
+}

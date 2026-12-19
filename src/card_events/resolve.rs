@@ -75,6 +75,7 @@ pub(super) fn resolve_effect(
 
     // Dispatch to handler
     Ok(match effect {
+        CardEffect::AfterAnyWorkerAnimalDelivery { .. } => EffectResult::Resolved,
         // Never fires via the generic phase scan (see
         // effect_condition_holds); dispatch_play's after-play scan owns it.
         CardEffect::AfterOccupationGainPerFoodCost { .. } => EffectResult::Resolved,

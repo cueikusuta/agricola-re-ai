@@ -1020,6 +1020,14 @@ if(decision){
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,...choice.body});
    $("actions").append(b);
   }
+ }else if(decision.type==="c164_receipt"){
+  $("notice").textContent="黒羊飼い：受け取った羊1頭の扱いを選んでください。";
+  for(const [index,label] of decision.options.entries()){
+   const b=document.createElement("button");b.type="button";b.textContent=label;
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,c164_receipt:index});
+   $("actions").append(b);
+  }
+  $("actions").append(heathKeeperArrangement(decision));
  }else if(decision.type==="b166_cattle_purchase"){
   $("notice").textContent=`牛飼いの女：食料${decision.cost}で牛1頭を買うか、辞退してください。`;
   for(const [index,option] of decision.options.entries()){
@@ -1592,6 +1600,66 @@ function attachFarmPicker(space,a020=false){
 }
 function sourceField(){
 select("動物の場所","sourceType",[["Pet","家"],["Pasture","牧場"],["Stable","厩"]]);add("牧場ID / 厩マス（家なら不要）","sourceIndex","number",0);
+}
+function heathKeeperArrangement(decision){
+ const details=document.createElement("details");
+ const header=document.createElement("summary");header.textContent="既存家畜を整理してから羊を受け取る";details.append(header);
+ const field=(title,value)=>{
+  const label=document.createElement("label"),input=document.createElement("input");
+  input.value=value;label.append(title+" ",input);details.append(label);return input;
+ };
+ const instruction=document.createElement("p");
+ instruction.textContent="調理や放逐を指定した場合は、残った既存家畜だけを配置欄に記入してください。新しい羊の行き先は最後に選びます。";
+ details.append(instruction);
+ const changes=[];
+ const adjustment=(label,animal,source,count)=>{
+  const row=document.createElement("label"),type=document.createElement("select"),qty=document.createElement("input");
+  qty.type="number";qty.min="1";qty.max=String(count);qty.value="1";
+  for(const [key,text] of [["","そのまま"],["CookAnimal","調理"],["DiscardAnimal","放す"]]){
+   const option=document.createElement("option");option.value=key;option.textContent=text;type.append(option);
+  }
+  row.append(label+"の"+animals[animal]+" ",type,qty);details.append(row);
+  changes.push(()=>type.value?{[type.value]:{animal,source,quantity:Number(qty.value)}}:null);
+ };
+ if(decision.pet)adjustment("家",decision.pet,"Pet",1);
+ for(const p of decision.pastures)if(p.animal&&p.quantity)adjustment("牧場"+p.id,p.animal,{Pasture:p.id},p.quantity);
+ for(const [i,c] of decision.farm.entries())if(c.stable_animal)adjustment("厩"+i,c.stable_animal,{Stable:i},1+(c.stable_extra||0));
+ for(const h of decision.holdings)for(const animal of new Set(h.animals))
+  adjustment(cardLabel(h.card_id),animal,{Card:h.card_id},h.animals.filter(a=>a===animal).length);
+ const scheme=(id,animal,quantity)=>[id,animal||"none",quantity].join(":");
+ const past=field("既存家畜：全牧場（番号:種類:頭数をセミコロン区切り）",
+   decision.pastures.map(p=>scheme(p.id,p.animal,p.quantity)).join(";"));
+ const stable=field("既存家畜：厩（マス:種類:頭数）",
+   decision.farm.flatMap((c,i)=>c.stable_animal?[scheme(i,c.stable_animal,1+(c.stable_extra||0))]:[]).join(";"));
+ const pet=field("既存家畜：家（sheep / boar / cattle / none）",decision.pet||"none");
+ const holdings=field("既存家畜：カード（カードID:種類,種類）",
+   decision.holdings.map(h=>h.card_id+":"+h.animals.join(",")).join(";"));
+ const split=value=>value.split(";").map(row=>row.trim()).filter(Boolean).map(row=>row.split(":").map(cell=>cell.trim()));
+ const destination=document.createElement("select");
+ const choices=[
+   ["pet","羊を家に置く"],["cook","羊を調理"],["discard","羊を放す"],
+   ...decision.pastures.map(p=>["pasture:"+p.id,"牧場"+p.id]),
+   ...decision.farm.flatMap((cell,i)=>cell.stable?[["stable:"+i,"厩"+i]]:[]),
+   ...decision.holdings.map(h=>["card:"+h.card_id,cardLabel(h.card_id)]),
+ ];
+ for(const [key,label] of choices){const option=document.createElement("option");option.value=key;option.textContent=label;destination.append(option);}
+ const submit=document.createElement("button");submit.type="button";submit.textContent="この配置で羊を受け取る";
+ submit.onclick=()=>{
+  const stables=split(stable.value),[kind,id]=destination.value.split(":");
+  const rearrangement={
+   pasture:split(past.value).map(([i,a,n])=>[Number(i),a==="none"?null:animalId(a),Number(n)]),
+   stables:stables.map(([i,a])=>[Number(i),animalId(a)]),
+   stable_extras:stables.filter(row=>Number(row[2])>1).map(([i,,n])=>[Number(i),Number(n)-1]),
+   pet:pet.value==="none"?null:animalId(pet.value),
+   cards:split(holdings.value).map(([card_id,list])=>({card_id,animals:list?list.split(",").map(animalId):[]})),
+  };
+  const placement={animal:"sheep",to_pastures:kind==="pasture"?[[Number(id),1]]:[],
+   to_stables:kind==="stable"?[Number(id)]:[],to_cards:kind==="card"?[{card_id:id,quantity:1}]:[],
+   pet:kind==="pet",cook:Number(kind==="cook"),discard:Number(kind==="discard")};
+  request("/api/decision",{decision_id:decision.decision_id,
+    c164_arrangement:{before_placement:[...changes.map(read=>read()).filter(Boolean),{RearrangeAnimals:rearrangement}],placement}});
+ };
+ details.append(destination,submit);return details;
 }
 function arrangeFields(){add("各牧場の家畜（例：0:猪:2;1:なし:0）","arrPastures","text","","全牧場を列挙する");add("厩の家畜（例：3:羊,6:猪）","arrStables","text");select("家に置く1匹","arrPet",[["none","なし"]].concat(Object.entries(animals)));}
 function getArrangement(){

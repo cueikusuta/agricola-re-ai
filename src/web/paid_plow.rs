@@ -85,6 +85,13 @@ impl HarvestWork {
         match self {
             Self::Ordinary(_) => Ok(step),
             Self::Mushroom(work) => work.answer_cards(game, step, false),
+            Self::HeathKeeper { answer, .. } => {
+                if !matches!(step, Transition::Paused(p) if p.player == 0 && p.is_heath_keeper_offer())
+                {
+                    return Err("羊の受取選択を再現できません。".into());
+                }
+                game.resolve_pending_and_resume((**answer).clone())
+            }
             Self::CattleSequence { answers, .. } => {
                 let mut step = step;
                 for answer in answers {
