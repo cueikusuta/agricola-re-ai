@@ -1976,6 +1976,7 @@ pub(super) fn resolve_effect(
             }
             EffectResult::Resolved
         }
+        CardEffect::HardCluster3Card { .. } => EffectResult::Resolved,
         CardEffect::OnPlayGainPerRemainingRound {
             good,
             amount,

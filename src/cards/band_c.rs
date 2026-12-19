@@ -1449,6 +1449,39 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 alternate_from_round: 11,
             }],
         ),
+        CardDefinition {
+            use_limit: None,
+            id: "C010".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![CardEffect::HardCluster3Card {
+                kind: crate::hard_cluster_3_ops::HardCluster3CardKind::C010BunkBeds,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "C085".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::HardCluster3Card {
+                kind: crate::hard_cluster_3_ops::HardCluster3CardKind::C085DenBuilder,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "C097".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::HardCluster3Card {
+                kind: crate::hard_cluster_3_ops::HardCluster3CardKind::C097SeedsHelper,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 #[cfg(test)]

@@ -1239,6 +1239,7 @@ pub(super) fn effect_condition_holds(
         CardEffect::HarvestFieldOptionalAddCrop { .. }
         // The dedicated harvest window owns this decision. Ordinary field
         // dispatch also runs on previews and must not open a second window.
+        | CardEffect::HardCluster3Card { .. }
         | CardEffect::HarvestFieldBonusExchange { .. }
         | CardEffect::EndScoringGainVegetablesByCardSets => false,
         CardEffect::SkipNextHarvest | CardEffect::SowYieldDelta { .. } => {
