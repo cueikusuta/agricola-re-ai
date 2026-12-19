@@ -95,7 +95,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "After a wood accumulation space: may pay 2 wood to plow 1 field; the wood stays there."
   }
 }

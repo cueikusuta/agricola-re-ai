@@ -43,29 +43,26 @@
       "conditions": [],
       "steps": [
         {
-          "operation": "spend_resource",
-          "target": "owner",
-          "params": {
-            "good": "food",
-            "amount": {
-              "op": "per",
-              "args": [
-                {
-                  "op": "count",
-                  "args": [
-                    "person"
-                  ]
-                },
-                1
-              ]
-            }
-          }
-        },
-        {
           "operation": "other",
           "target": "owner",
           "params": {
             "kind": "choice",
+            "pay": {
+              "good": "food",
+              "amount": {
+                "op": "per",
+                "args": [
+                  {
+                    "op": "count",
+                    "args": [
+                      "person"
+                    ]
+                  },
+                  1
+                ]
+              }
+            },
+            "if_cannot_pay": "no_spend_no_gain",
             "options": [
               {
                 "good": "wood",
@@ -88,7 +85,7 @@
                 "amount": 1
               },
               {
-                "good": "wild_boar",
+                "good": "boar",
                 "amount": 1
               },
               {
@@ -114,7 +111,7 @@
       "snapshot": "before_event",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "At the start of each round, you may pay food equal to your family size to buy 1 good of your choice from the general supply (wood, clay, reed, stone, sheep, wild boar, cattle, grain or vegetable; food is not on the card's list). The purchase is only possible while the supply holds that much food, and a chosen animal must still fit on the farm."
+      "notes": "At the start of each round, you may pay food equal to your family size to buy 1 good of your choice from the general supply (the project's existing choices are wood, clay, reed, stone, sheep, wild boar, cattle, grain and vegetable; the printed card says one good). The purchase is only possible while the supply holds that much food, and a chosen animal can be housed or cooked immediately with a suitable improvement."
     }
   ],
   "post_play": {
@@ -127,11 +124,13 @@
       "E102-buy-wood-with-two-people",
       "E102-buy-animal-with-three-people",
       "E102-cannot-pay-with-low-food",
-      "E102-each-round-start"
+      "E102-each-round-start",
+      "E102-buy-with-exact-family-food",
+      "E102-decline-affordable-purchase"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-30",
-    "implementation_status": "not_started",
-    "notes": "At the start of each round, pay food equal to family size to buy 1 good of your choice from the general supply. Stays in played area."
+    "implementation_status": "implemented",
+    "notes": "At the start of each round, pay food equal to family size to buy 1 good of your choice from the general supply. Stays in played area. (Round-start owner choice with an explicit decline; legal livestock accommodation and immediate cooking are separate choices. tests/ch07_round_start_phase_cards.rs)"
   }
 }

@@ -158,7 +158,12 @@ pub struct BreedingHints {
 pub fn breeding_hints(p: &Player) -> BreedingHints {
     let mut eligible = Vec::new();
     for species in [Animal::Sheep, Animal::Boar, Animal::Cattle] {
-        if p.animal_count(species) < 2 {
+        let threshold = if species == Animal::Sheep {
+            p.sheep_breeding_threshold()
+        } else {
+            2
+        };
+        if p.animal_count(species) < threshold {
             continue;
         }
         let mut destinations = Vec::new();
@@ -187,6 +192,21 @@ pub fn breeding_hints(p: &Player) -> BreedingHints {
                 destination: BirthDestination::Pet,
                 free_space: 1,
             });
+        }
+        // Card holding spaces that can accept this species.
+        let definitions = crate::cards::card_set_full_catalog().definitions;
+        for holding in &p.card_animal_holdings {
+            if holding.accepts(species, p, &definitions) {
+                let free = holding
+                    .capacity(p, &definitions)
+                    .saturating_sub(holding.animals.len() as u32);
+                if free > 0 {
+                    destinations.push(BirthDestinationHint {
+                        destination: BirthDestination::Card(holding.card_id.clone()),
+                        free_space: free,
+                    });
+                }
+            }
         }
         destinations.push(BirthDestinationHint {
             destination: BirthDestination::Discard,
@@ -264,6 +284,7 @@ pub struct FenceProposal {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FenceHints {
     pub available_wood: u32,
+    pub available_clay: u32,
     pub free_fence_wood: u32,
     pub remaining_segments: usize,
     /// Empty cells adjacent to an existing pasture (extension targets).

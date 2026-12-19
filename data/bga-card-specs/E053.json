@@ -20,14 +20,20 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2700",
         "language": "ja",
-        "checked_on": "2026-11-14",
-        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+        "checked_on": "2026-12-14",
+        "note": "third-party BGA wiki card page; cost (1 wood + 1 stone), prerequisite (none), 1 VP, and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://en.boardgamearena.com/bug?id=198628",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "BGA bug report confirming partial conversion of newly gained wild boar outside harvest breeding phase"
       }
     ]
   },
@@ -49,12 +55,12 @@
   },
   "effects": [
     {
-      "trigger": "after_animal_acquisition",
+      "trigger": "after_good_gain",
       "conditions": [
         {
           "predicate": "animal_is",
           "params": {
-            "animal": "wild_boar"
+            "animal": "boar"
           }
         },
         {
@@ -69,7 +75,7 @@
           "params": {
             "give": [
               {
-                "good": "wild_boar",
+                "good": "boar",
                 "amount": 1
               }
             ],
@@ -78,17 +84,18 @@
                 "good": "food",
                 "amount": 4
               }
-            ]
+            ],
+            "up_to": "gained_count"
           }
         }
       ],
       "optional": true,
-      "frequency": "every_occurrence",
+      "frequency": "every_use",
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "Each time you gain a wild boar outside harvest breeding, may immediately convert it to 4 food."
+      "notes": "Each time you gain 1 or more wild boar outside the breeding phase of a harvest (including Boar Market, card effects, round-space deliveries, or non-breeding-phase breeding like D167 Pure Breeder), may immediately convert any subset (0..=gained_count) of those newly gained wild boars into 4 food each without needing pasture/house capacity for the converted boars."
     }
   ],
   "post_play": {
@@ -97,16 +104,18 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "predicate 'animal_is' and 'not_harvest_breeding' need formal definitions",
-      "effect: '収穫の繁殖フェイズ以外で猪を得るたび' — needs to distinguish harvest breeding phase from other boar gains"
+      "effects[0].trigger (V01): after_good_gain with exclude_sources=['harvest_breeding'] is still a proposal in docs/bga-card-effect-vocabulary.md and not yet engine-implemented",
+      "effects[0].conditions (V02): animal_is and not_harvest_breeding predicates plus variable partial-conversion choice (0..=gained_count newly gained boars bypassing accommodation capacity) are not yet registered in the vocabulary/engine"
     ],
     "test_case_ids": [
       "E053-convert",
+      "E053-multi-boar-partial",
+      "E053-card-source-boar",
       "E053-harvest-breeding"
     ],
-    "checked_by": "AI source comparison vs BGA wiki",
-    "checked_on": "2026-11-14",
+    "checked_by": "AI source comparison",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "Third-party BGA wiki cross-check only; not official Lookout verification."
+    "notes": "Cost 1 wood + 1 stone (base ledger still marks cost=unknown with cost_alternative='1 木, 1_石'), no prereqs, 1 VP. Rule semantics resolved via Compendium v4.1, BGA wiki (?p=2700), and BGA reports (#168416, #198628): triggers on any wild boar gain outside harvest breeding phase; owner may immediately convert any subset of the newly gained boars at 4 food each (pre-existing boars excluded; converted boars bypass capacity). Kept needs_resolution pending V01 (after_good_gain) and V02 (source-exclusion predicate + partial-conversion choice) vocabulary/engine implementation."
   }
 }

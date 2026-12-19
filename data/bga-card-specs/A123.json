@@ -39,35 +39,60 @@
   },
   "effects": [
     {
-      "trigger": "after_room_construction",
+      "trigger": "passive",
       "conditions": [],
       "steps": [
         {
-          "operation": "exchange",
+          "operation": "other",
           "target": "owner",
           "params": {
-            "give": [
-              {
-                "good": "clay_or_stone",
-                "amount": 2
-              }
-            ],
-            "receive": [
-              {
-                "good": "wood",
-                "amount": 1
-              }
-            ]
+            "kind": "substitute_cost",
+            "scope": "room_building",
+            "material_from": "clay_or_stone",
+            "material_to": "wood",
+            "ratio": {
+              "clay_or_stone": 2,
+              "wood": 1
+            },
+            "max_per_room": 1
           }
         }
       ],
       "optional": true,
-      "frequency": "every_use",
+      "frequency": "always",
       "duration": "permanent",
-      "snapshot": "after_event",
+      "snapshot": "live_state",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "once per room or action"
+      "notes": "At payment, separately for each new room. Do not pool rooms."
+    },
+    {
+      "trigger": "passive",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "substitute_cost",
+            "scope": "renovation",
+            "material_from": "clay_or_stone",
+            "material_to": "wood",
+            "ratio": {
+              "clay_or_stone": 2,
+              "wood": 1
+            },
+            "max_per_action": 1
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "always",
+      "duration": "permanent",
+      "snapshot": "live_state",
+      "order": 1,
+      "decision_owner": "owner",
+      "notes": "At payment, once for the renovation, not once for each room."
     }
   ],
   "post_play": {
@@ -78,11 +103,19 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "A123-normal",
-      "A123-once-per-room"
+      "A123-once-per-room",
+      "A123-one-room-only",
+      "A123-no-double-in-one-room",
+      "A123-renovate-to-clay",
+      "A123-renovate-to-stone",
+      "A123-no-double-renovation",
+      "A123-needs-two",
+      "A123-no-wooden-room",
+      "A123-decline"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "in_progress",
-    "notes": "Each room built or renovation: once, may replace 2 clay or 2 stone with 1 wood."
+    "implementation_status": "tested",
+    "notes": "The owner may pay 1 wood instead of exactly 2 clay or 2 stone due. This is not an exchange after construction. See the A123 erratum at https://hobbyjapan.games/agricola_re/ and the printed card at https://agricola.cloudfree.jp/wp-content/uploads/A123.jpg. Live BGA gameplay has not been checked."
   }
 }

@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-03",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -41,34 +47,28 @@
     ],
     "prerequisites": [
       {
-        "predicate": "raw_text",
-        "params": {
-          "text": "下記参照: 未使用の農場スペースより未プレイのラウンドが多い場合のみ出せる"
-        }
+        "predicate": "remaining_rounds_exceed_unused_farm_spaces",
+        "params": {}
       }
     ],
     "printed_points": 2,
     "alternative_cost_notes": null
   },
-  "effects": null,
+  "effects": [],
   "post_play": {
     "destination": "played_area",
     "notes": "Conditional play; end-game 2 points"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: play condition \"未使用の農場スペースより未プレイのラウンドが多い場合のみ\" - comparison of unused farm spaces vs unplayed rounds needs formalization",
-      "effects: card grants 2 points but wiki lists it under 勝利点 role; whether points are printed or end-game need confirmation (ledger says printed_points 2)",
-      "play.prerequisites: predicate uses raw_text; round/space comparison not in vocabulary"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D037-playable",
       "D037-not-playable"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Cost stone1. Prereq: unused farm spaces fewer than unplayed rounds. Effect: playable only when unplayed rounds exceed unused farm spaces; worth 2 points. Play-condition formalization needs resolution."
+    "implementation_status": "tested",
+    "notes": "Stone 1, 2 printed points. The current round does not count as unplayed. A stable uses its space even without a pasture."
   }
 }

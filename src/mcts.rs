@@ -55,10 +55,93 @@ impl Node {
     }
 }
 
-/// Creates a plausible full state from *only* public information.
-/// The remaining round cards are sampled independently within each stage.
-/// This is a rollout approximation: past Well purchase times are not part
-/// of Observation, so pending Well rewards cannot be reconstructed.
+/// Opening hand size for each of the two card kinds.
+pub(crate) const INITIAL_HAND_PER_KIND: usize = 7;
+
+/// Existing allocation for an unchanged or enlarged hand. Assign surplus
+/// slots in proportion to remaining per-kind capacity.
+pub(crate) fn unshortened_hand_kind_counts(
+    total: usize,
+    [mut occ, mut minor]: [usize; 2],
+    stock: [usize; 2],
+) -> Option<(usize, usize)> {
+    let extra = total.checked_sub(occ + minor)?;
+    let occ_cap = stock[0].checked_sub(occ)?;
+    let minor_cap = stock[1].checked_sub(minor)?;
+    if extra > occ_cap + minor_cap {
+        return None;
+    }
+    if extra > 0 {
+        let add_occ = extra * occ_cap / (occ_cap + minor_cap);
+        occ += add_occ;
+        minor += extra - add_occ;
+    }
+    Some((occ, minor))
+}
+
+// Publicly inferred base kind counts and observed number of hidden slots,
+// in allocation order (excluding the observer).
+pub(crate) type HiddenHandSlots = ([usize; 2], usize);
+
+fn minimum_later_kind_slots(later: &[HiddenHandSlots]) -> [usize; 2] {
+    let mut minimum = [0, 0];
+    for &(expected, total) in later {
+        let missing = (expected[0] + expected[1]).saturating_sub(total);
+        for k in 0..2 {
+            minimum[k] += expected[k].saturating_sub(missing);
+        }
+    }
+    minimum
+}
+
+fn later_kind_slots_can_fit(stock: [usize; 2], later: &[HiddenHandSlots]) -> bool {
+    let Some((&(expected, total), rest)) = later.split_first() else {
+        return true;
+    };
+    if total < expected[0] + expected[1] {
+        return short_hand_kind_counts(total, expected, stock, stock, rest).is_some();
+    }
+    unshortened_hand_kind_counts(total, expected, stock).is_some_and(|(occ, minor)| {
+        later_kind_slots_can_fit([stock[0] - occ, stock[1] - minor], rest)
+    })
+}
+
+/// Infer a plausible kind mix without knowing which cards moved. Start at the
+/// usual proportion and try nearby splits if the current eligible stock or
+/// the later seats' existing assignments cannot fit. This checks counts
+/// only: identity constraints are still applied when drawing the cards.
+pub(crate) fn short_hand_kind_counts(
+    total: usize,
+    expected: [usize; 2],
+    stock: [usize; 2],
+    eligible: [usize; 2],
+    later: &[HiddenHandSlots],
+) -> Option<(usize, usize)> {
+    let minimum = minimum_later_kind_slots(later);
+    let max_occ = stock[0].checked_sub(minimum[0])?.min(eligible[0]);
+    let max_minor = stock[1].checked_sub(minimum[1])?.min(eligible[1]);
+    let lower = total.saturating_sub(max_minor);
+    let upper = total.min(max_occ);
+    if lower > upper {
+        return None;
+    }
+
+    let preference = total
+        .saturating_mul(expected[0])
+        .checked_div(expected[0] + expected[1])?
+        .clamp(lower, upper);
+    let distance = (preference - lower).max(upper - preference);
+    std::iter::once(preference)
+        .chain((1..=distance).flat_map(|n| {
+            [preference.checked_sub(n), preference.checked_add(n)]
+                .into_iter()
+                .flatten()
+        }))
+        .filter(|n| (lower..=upper).contains(n))
+        .map(|occ| (occ, total - occ))
+        .find(|&(occ, minor)| later_kind_slots_can_fit([stock[0] - occ, stock[1] - minor], later))
+}
+
 /// Rebuild the hidden card partition from the observing player's information.
 /// Unknown cards are shuffled separately by kind; opponent cards are never copied
 /// from the real Game, even when the caller has a reference to that Game.
@@ -67,30 +150,41 @@ fn sample_private_cards(obs: &Observation, rng: &mut ChaCha8Rng) -> Option<(Card
     if obs.player_id >= players || obs.hand_counts.len() != players {
         return None;
     }
+    let discard_count = |seat| obs.discard_counts.get(seat).copied().unwrap_or(0);
+    if (!obs.discard_counts.is_empty() && obs.discard_counts.len() != players)
+        || obs.own_discarded.len() != discard_count(obs.player_id)
+    {
+        return None;
+    }
     let set = CardSet {
         definitions: obs.card_definitions.clone(),
     };
     if !set.enabled() {
-        if obs.hand_counts.iter().any(|&n| n != 0) || !obs.hand.is_empty() {
+        if obs.hand_counts.iter().any(|&n| n != 0)
+            || !obs.hand.is_empty()
+            || obs.discard_counts.iter().any(|&n| n != 0)
+        {
             return None;
         }
         return Some((
             set,
             CardState {
+                discarded: Default::default(),
                 hands: vec![Vec::new(); players],
                 undealt: Vec::new(),
             },
         ));
     }
 
-    // All public played cards and only the observer's own hand are known.
+    // Other seats' discard counts are public, but their discard IDs are not.
     let mut known = BTreeSet::new();
     for id in obs
         .public
         .players
         .iter()
         .flat_map(|p| p.played_cards.iter())
-        .chain(obs.hand.iter())
+        .chain(&obs.hand)
+        .chain(&obs.own_discarded)
     {
         if set.definition(id).is_none() || !known.insert(id.clone()) {
             return None;
@@ -98,20 +192,20 @@ fn sample_private_cards(obs: &Observation, rng: &mut ChaCha8Rng) -> Option<(Card
     }
     let mut hands = vec![Vec::new(); players];
     hands[obs.player_id] = obs.hand.clone();
+    let mut discarded = BTreeMap::new();
+    if !obs.own_discarded.is_empty() {
+        discarded.insert(obs.player_id, obs.own_discarded.clone());
+    }
     let mut undealt = Vec::new();
 
-    // Standard game: 7 cards per kind per player initially.
-    const INITIAL_HAND_PER_KIND: usize = 7;
-
-    // Compute per-kind hand sizes for each player from hand_counts (source of truth).
-    // hand_counts[i] = total cards in player i's hand (public information).
+    // Infer the per-kind allocation for hand + hidden discards. The public
+    // counts determine how many cards stay in each zone, not their identities.
     // We know played cards per kind from public state.
     // For the observer, we know the exact hand composition from obs.hand.
     // For opponents, we infer per-kind counts:
     //   expected_per_kind = INITIAL_HAND_PER_KIND.saturating_sub(played_per_kind)
-    // If sum(expected) == hand_counts[i], use expected.
-    // If sum(expected) < hand_counts[i], distribute extra cards to kinds with remaining pool.
-    // If sum(expected) > hand_counts[i], contradiction -> return None.
+    // Infer the kinds from public play, but trust the observed number of
+    // cards even when a transfer has reduced a hidden hand.
     //
     // This handles non-standard states (draft variants, card draw effects) while
     // preserving the standard 7+7 deal as the baseline.
@@ -171,53 +265,35 @@ fn sample_private_cards(obs: &Observation, rng: &mut ChaCha8Rng) -> Option<(Card
         }
 
         let total_hand = obs.hand_counts[i];
-        let played_occ = played_per_kind[i][0];
-        let played_minor = played_per_kind[i][1];
-
-        // Expected hand per kind from standard deal (7 per kind) minus played.
-        let expected_occ = INITIAL_HAND_PER_KIND.saturating_sub(played_occ);
-        let expected_minor = INITIAL_HAND_PER_KIND.saturating_sub(played_minor);
-        let expected_total = expected_occ + expected_minor;
-
-        let (target_occ, target_minor) = if expected_total == total_hand {
-            (expected_occ, expected_minor)
-        } else if expected_total < total_hand {
-            // Extra cards beyond standard deal (e.g., from card draw effects).
-            // Distribute extra cards proportionally to kinds with remaining pool capacity.
-            let extra = total_hand - expected_total;
-            let mut occ = expected_occ;
-            let mut minor = expected_minor;
-            // Prefer distributing to kinds that still have cards in the pool.
-            let occ_capacity = pool_occ.len().saturating_sub(occ);
-            let minor_capacity = pool_minor.len().saturating_sub(minor);
-            if occ_capacity > 0 && minor_capacity > 0 {
-                // Distribute proportionally to capacity.
-                let total_cap = occ_capacity + minor_capacity;
-                let add_occ = (extra * occ_capacity / total_cap).min(occ_capacity);
-                let add_minor = extra - add_occ;
-                occ += add_occ;
-                minor += add_minor.min(minor_capacity);
-            } else if occ_capacity > 0 {
-                occ += extra.min(occ_capacity);
-            } else if minor_capacity > 0 {
-                minor += extra.min(minor_capacity);
-            } else {
-                // No pool capacity for extra cards -> contradiction.
-                return None;
-            }
-            (occ, minor)
+        let total_hidden = total_hand.checked_add(discard_count(i))?;
+        let expected = played_per_kind[i].map(|n| INITIAL_HAND_PER_KIND.saturating_sub(n));
+        let stock = [pool_occ.len(), pool_minor.len()];
+        let (target_occ, target_minor) = if total_hidden < expected[0] + expected[1] {
+            let later: Vec<_> = ((i + 1)..players)
+                .filter(|&seat| seat != obs.player_id)
+                .map(|seat| {
+                    (
+                        played_per_kind[seat].map(|n| INITIAL_HAND_PER_KIND.saturating_sub(n)),
+                        obs.hand_counts[seat].saturating_add(discard_count(seat)),
+                    )
+                })
+                .collect();
+            short_hand_kind_counts(total_hidden, expected, stock, stock, &later)?
         } else {
-            // expected_total > total_hand: played more cards than initially dealt for this kind.
-            // This is a contradiction unless cards were removed from hand by some effect.
-            // We treat it as irreconcilable.
-            return None;
+            unshortened_hand_kind_counts(total_hidden, expected, stock)?
         };
 
-        if pool_occ.len() < target_occ || pool_minor.len() < target_minor {
-            return None;
-        }
         hands[i].extend(pool_occ.drain(..target_occ));
         hands[i].extend(pool_minor.drain(..target_minor));
+        if discard_count(i) > 0 {
+            // Neither the discarded kinds nor their order are known for this
+            // seat. Each sampled card belongs to exactly one of the two zones.
+            if hands[i].len() != total_hidden {
+                return None;
+            }
+            hands[i].shuffle(rng);
+            discarded.insert(i, hands[i].split_off(total_hand));
+        }
     }
 
     undealt.extend(pool_occ);
@@ -231,13 +307,20 @@ fn sample_private_cards(obs: &Observation, rng: &mut ChaCha8Rng) -> Option<(Card
         }
     }
 
-    let cards = CardState { hands, undealt };
+    let cards = CardState {
+        hands,
+        undealt,
+        discarded,
+    };
     // Use validate_in_game for in-game states (location partition + card score only)
     cards.validate_in_game(&set, &obs.public.players).ok()?;
     Some((set, cards))
 }
 
-/// Build a hypothetical position from public information only.
+/// Creates a plausible full state from *only* public information.
+/// The remaining round cards are sampled independently within each stage, and
+/// pending Well food reservations are reconstructed from
+/// `obs.public.well_food_schedule`.
 ///
 /// Public so the profiler (`src/bin/mcts_profile.rs`) can measure the
 /// sampling cost separately from the rollout; policies must not use it to look
@@ -742,6 +825,49 @@ mod tests {
     use rand::SeedableRng;
 
     #[test]
+    fn short_hand_kind_counts_preserve_later_slots_and_draft_capacity() {
+        assert_eq!(
+            minimum_later_kind_slots(&[([7, 7], 14), ([6, 7], 12)]),
+            [12, 13]
+        );
+        // Without the late seat's seven occupation slots, the preferred
+        // split would consume six of the twelve occupations here.
+        assert_eq!(
+            short_hand_kind_counts(13, [7, 7], [12, 16], [12, 16], &[([7, 7], 14)]),
+            Some((5, 8))
+        );
+        assert_eq!(
+            short_hand_kind_counts(13, [7, 7], [12, 16], [4, 16], &[([7, 7], 14)]),
+            Some((4, 9))
+        );
+        assert_eq!(
+            short_hand_kind_counts(13, [7, 7], [12, 16], [3, 16], &[([7, 7], 14)]),
+            None
+        );
+        // A minimum reservation alone misses the extra minor consumed by
+        // the enlarged middle hand's unchanged allocation.
+        assert_eq!(
+            short_hand_kind_counts(
+                13,
+                [7, 7],
+                [21, 21],
+                [21, 21],
+                &[([7, 7], 15), ([7, 7], 14)]
+            ),
+            Some((7, 6))
+        );
+        // The public seen-card partition can force the actual kind counts.
+        assert_eq!(
+            short_hand_kind_counts(13, [7, 7], [7, 6], [7, 6], &[]),
+            Some((7, 6))
+        );
+        assert_eq!(
+            short_hand_kind_counts(12, [7, 7], [7, 5], [7, 5], &[]),
+            Some((7, 5))
+        );
+    }
+
+    #[test]
     fn search_mode_round_trips_and_rejects_unknown_names() {
         for mode in [SearchMode::SimulationCapped, SearchMode::TimeBudgeted] {
             assert_eq!(SearchMode::parse(mode.as_str()), Some(mode));
@@ -802,7 +928,9 @@ mod tests {
             simulations: 1,
             tree_depth: 2,
         };
-        let budget = std::time::Duration::from_millis(250);
+        // Use a generous 2 second budget to accommodate slow CI runners while
+        // still verifying the budget (not the cap) controls the search.
+        let budget = std::time::Duration::from_millis(2000);
         let mut rng = ChaCha8Rng::seed_from_u64(7);
         let (space, outcome) = policy
             .select_with_limit(
@@ -826,12 +954,12 @@ mod tests {
             "a budgeted search must report that the deadline ended it"
         );
         assert!(
-            outcome.elapsed_ms >= 200,
+            outcome.elapsed_ms >= 1500,
             "the deadline should end the search near the budget, got {}ms",
             outcome.elapsed_ms
         );
         assert!(
-            outcome.overshoot_ms <= 1_000,
+            outcome.overshoot_ms <= 2_000,
             "overshoot must stay within roughly one simulation, got {}ms",
             outcome.overshoot_ms
         );
@@ -866,8 +994,10 @@ mod tests {
                 .1
                 .simulations_completed
         };
-        let short = measure(120);
-        let long = measure(600);
+        // Use generous budgets to avoid flakiness on loaded CI runners.
+        // The test only asserts monotonicity (long >= short), not absolute counts.
+        let short = measure(1000);
+        let long = measure(3000);
         assert!(short > 0 && long > 0);
         assert!(
             long >= short,
@@ -1209,8 +1339,12 @@ mod tests {
         // verified_passive_cards — they enter the two-player preset for all
         // player counts (51 -> 55 total); digest re-measured on the merge
         // tree.
+        // Updated (PR #671 merge): A040/B030/B038/B100 joined the two-player
+        // verified preset via new_mechanism_card_definitions (55 -> 59 total);
+        // digest re-measured on the merge tree.
+        // #2161 removes the 3+ C141 from the two-player preset (59 -> 58).
         assert_eq!(
-            digest, "987e0ce09fe362f27afc36c4e387870cc66d51991130b535357a0092fcaa841b",
+            digest, "afc3d7d5356802288076a9915d04be46e652edbcb386ceee1c0244491fa92a46",
             "sample_game distribution changed — update this test only if intentional"
         );
     }

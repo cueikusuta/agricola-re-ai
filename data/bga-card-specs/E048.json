@@ -36,7 +36,28 @@
     "cost": null,
     "prerequisites": [],
     "printed_points": 2,
-    "alternative_cost_notes": "2 木 + 2 レンガ"
+    "alternative_cost_notes": "2 木 + 2 レンガ",
+    "cost_expr": {
+      "type": "all_of",
+      "items": [
+        {
+          "type": "item",
+          "item": {
+            "kind": "good",
+            "good": "wood",
+            "amount": 2
+          }
+        },
+        {
+          "type": "item",
+          "item": {
+            "kind": "good",
+            "good": "clay",
+            "amount": 2
+          }
+        }
+      ]
+    }
   },
   "effects": [
     {
@@ -84,7 +105,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Feeding phase: 1 food in a clay house, 2 in a stone house."
   }
 }

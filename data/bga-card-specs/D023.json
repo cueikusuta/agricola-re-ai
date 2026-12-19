@@ -20,14 +20,26 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2898",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-14",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text confirming owner-only action space (R3-5 Renovation action; R6-8 1 vegetable, 1 wild boar, or 1 cattle)"
+      },
+      {
+        "url": "https://hu.boardgamearena.com/forum/viewtopic.php?p=228268",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "BGA forum discussion corroborating R3-5 plain Renovation mode (no improvement) and R6-8 vegetable/boar/cattle choice"
       }
     ]
   },
@@ -41,22 +53,21 @@
   "effects": null,
   "post_play": {
     "destination": "played_area",
-    "notes": "Player-only action space, round-dependent"
+    "notes": "Owner-only action space active in rounds 3-5 (Renovation) and rounds 6-8 (1 vegetable, 1 boar, or 1 cattle); inactive in rounds 1-2 and 9-14"
   },
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: \"このカードはあなただけ使えるアクションスペース\" - owner-only action space creation needs formalization",
-      "effects: round-dependent behavior (rounds 3-5: renovate action; rounds 6-8: gain vegetable/boar/cattle) needs trigger and timing definition",
-      "effects: whether the action space persists across rounds or is consumed need confirmation"
+      "effects (V13 remaining): owner-only card action space (grant_card_action_space with visibility=owner_only and round_variants for R3-5 Renovation vs R6-8 vegetable/boar/cattle, inactive in R1-2 and R9-14) is not yet implemented in vocabulary/engine"
     ],
     "test_case_ids": [
       "D023-rounds3to5",
-      "D023-rounds6to8"
+      "D023-rounds6to8",
+      "D023-inactive-rounds"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "Cost none. Effect: your-only action space. Rounds 3-5: perform a renovation action. Rounds 6-8: gain one of vegetable/boar/cattle. Action-space formalization needs resolution."
+    "notes": "解釈確定（Compendium v4.1 / BGA Wiki ?p=2898）: コスト0・印刷点0・前提なし。所有者専用の永続アクションスペース（通常スペース同様に各ラウンド1人物まで配置可、使い切りではない）を場に追加する。R3〜5は通常の「改築」アクションのみ（追加入手進歩なし）、R6〜8は野菜・猪・牛から1つ選択獲得（家畜は通常の収容・調理・廃棄規則に従う）。R1〜2およびR9〜14は効果なし（使用不可）。残課題は V13（カード自体のアクションスペース化）の語彙・エンジン基盤不足のみ。"
   }
 }
