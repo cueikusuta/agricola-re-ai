@@ -1764,6 +1764,7 @@ function editorPayload(){
     const decision=state?.decision,value=val("paidPlowCell");
     const cell=value==="decline"?null:Number(value);
     if(!["paid_plow","additional_plow"].includes(decision?.type)||!value||(cell!==null&&!decision.valid_sites.includes(cell)))throw Error("畑を選ぶか、辞退してください。");
+    if(decision.c164_followup)return {decision_id:decision.decision_id,c164_a017_cell:cell};
     return {paid_plow:true,decision_id:decision.decision_id,cell};
   }
   if(mode==="furrows_sow"){

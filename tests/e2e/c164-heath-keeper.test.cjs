@@ -126,3 +126,78 @@ test("C164: both orders for A066/D055 before a sheep, with and without harvest",
     });
   }
 });
+
+test("C164: ordered A017 accepts or declines before sheep on ordinary and R9 final work",async t=>{
+  const scenes=JSON.parse(gunzipSync(readFileSync(join(__dirname,"fixtures/c164-heath-keeper-a017.json.gz"))));
+  const bin=process.env.AGRICOLA_CHROME_BIN;
+  const browser=await chromium.launch({...bin?{executablePath:bin}:{channel:"chrome"},headless:true});
+  t.after(()=>browser.close());
+  for(const scene of scenes) for(const first of [true,false]) for(const accept of [true,false]){
+    await t.test(`${scene.harvest?"R9 final worker":"ordinary worker"}: A017 ${first?"first":"last"}; ${accept?"plow":"decline"}`,async t=>{
+      const page=await browser.newPage({viewport:{width:390,height:844}});
+      t.after(()=>page.close());
+      async function submit(button,route){
+        const waiting=onPost(page,route);
+        await button.click();
+        const response=await waiting;
+        assert.ok(response.ok(),await response.text());
+        await page.waitForFunction(()=>!busy);
+        return response.json();
+      }
+      async function load(saveText){
+        const waiting=onPost(page,"/api/load");
+        await page.locator("#loadGame").setInputFiles({
+          name:"c164-a017.json",mimeType:"application/json",buffer:Buffer.from(saveText)
+        });
+        const response=await waiting;
+        assert.ok(response.ok(),await response.text());
+        await page.waitForFunction(()=>!busy);
+        return response.json();
+      }
+      await page.goto(origin);
+      await page.waitForFunction(()=>state!==null&&!busy);
+      await load(scene.save_text);
+      const space=page.locator('#actions button[data-space="pig_market"]');
+      for(let i=0;i<8&&!await space.isVisible();i++) await page.locator("#actionNav").getByRole("button",{name:"次へ",exact:true}).click();
+      await space.click();
+      await page.locator("#pet").check();
+      if(scene.pigs===2)await page.locator("#animalStables").fill("9");
+      const confirm=page.locator("#confirm");
+      const ordered=await submit(confirm,"/api/play");
+      assert.equal(ordered.decision.type,"c164_trigger_order");
+      assert.deepEqual(ordered.decision.cards,["D055","A066","A017"]);
+      const orderedButton=id=>page.getByRole("button",{name:new RegExp(id+".*から$")});
+      await orderedButton(first?"A017":"D055").click();
+      const plow=await submit(orderedButton("A066"),"/api/decision");
+      assert.equal(plow.decision.type,"additional_plow");
+      assert.equal(plow.decision.source_card,"A017");
+      assert.equal(plow.decision.c164_followup,true);
+      await page.locator("#paidPlowDecision").click();
+      const cell=plow.decision.valid_sites[0];
+      assert.ok(Number.isInteger(cell));
+      await page.locator("#paidPlowCell").selectOption(accept?String(cell):"decline");
+      const receipt=await submit(confirm,"/api/decision");
+      assert.equal(receipt.decision.type,"c164_receipt");
+      assert.notEqual(receipt.decision.decision_id,plow.decision.decision_id);
+      const after=await submit(page.getByRole("button",{name:"新しい羊を放す",exact:true}),"/api/decision");
+      const owner=scene.harvest?after.harvest.preview.players[0]:after.public.players[0];
+      assert.deepEqual(owner.farm[cell].tile,accept?{Field:{crop:null,remaining:0}}:"Empty");
+      if(scene.harvest){
+        const harvest=page.getByRole("button",{name:"収穫の詳細を指定",exact:true});
+        await harvest.click();
+        const breeding=await submit(confirm,"/api/harvest");
+        assert.equal(breeding.harvest.phase,"breeding");
+        await harvest.click();
+        if(breeding.breeding_hints.eligible.some(x=>x.species==="boar")){
+          await page.locator("#birth_boar").selectOption("Discard");
+        }
+        assert.equal((await submit(confirm,"/api/harvest")).public.round,10);
+      }
+      const saved=await page.request.post(new URL("/api/save",origin).href,{data:{}});
+      assert.ok(saved.ok());
+      const reload=await load((await saved.json()).save_text);
+      assert.deepEqual(reload.public.players[0].farm[cell].tile,accept?{Field:{crop:null,remaining:0}}:"Empty");
+      assert.equal(reload.public.players[0].sheep_gained_excluding_breeding,1);
+    });
+  }
+});

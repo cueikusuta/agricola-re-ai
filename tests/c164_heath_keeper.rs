@@ -735,3 +735,277 @@ fn c164_after_real_a066_d055_choice() {
         }
     }
 }
+
+#[test]
+fn c164_web_answers_actual_a017_between_chosen_order_and_receipt() {
+    use agricola_re_ai::pending::{PendingKind, PendingResolution, Transition};
+    use serde_json::json;
+    let mut game = game_with(&["C164", "A066", "D055", "A017"], 4);
+    take(&mut game, Space::Forest, Detail::None);
+    while game.public.active_player != 0 {
+        let space = filler(&game);
+        take(&mut game, space, Detail::None);
+    }
+    take(
+        &mut game,
+        Space::Lessons,
+        Detail::PlayOccupation {
+            card_id: "C164".into(),
+        },
+    );
+    let (mut first, mut second, mut shifted) = (false, false, false);
+    let mut ordinary = None;
+    let mut plow = false;
+    let mut stable = false;
+    while game.public.round != 9 || !game.will_harvest_after_work() {
+        assert!(game.public.round <= 9);
+        let round = game.public.round;
+        let seat = game.public.active_player;
+        let legal = game.legal_spaces();
+        let p = &game.public.players[0];
+        if first
+            && second
+            && plow
+            && stable
+            && ordinary.is_none()
+            && seat == 0
+            && !game.will_harvest_after_work()
+            && legal.contains(&Space::PigMarket)
+        {
+            ordinary = Some(game.clone());
+        }
+        if seat == 0 && !first && p.supply.clay == 0 && legal.contains(&Space::ClayPit) {
+            take(&mut game, Space::ClayPit, Detail::None);
+        } else if seat == 0
+            && !first
+            && p.supply.clay >= 1
+            && p.supply.wood >= 1
+            && legal.contains(&Space::MeetingPlace)
+        {
+            take(
+                &mut game,
+                Space::MeetingPlace,
+                Detail::PlayMinor {
+                    card_id: "D055".into(),
+                },
+            );
+            first = true;
+        } else if seat == 0
+            && first
+            && !second
+            && p.supply.wood >= 1
+            && legal.contains(&Space::MeetingPlace)
+        {
+            take(
+                &mut game,
+                Space::MeetingPlace,
+                Detail::PlayMinor {
+                    card_id: "A066".into(),
+                },
+            );
+            second = true;
+        } else if seat == 0
+            && first
+            && second
+            && !plow
+            && p.supply.wood >= 1
+            && legal.contains(&Space::MeetingPlace)
+        {
+            take(
+                &mut game,
+                Space::MeetingPlace,
+                Detail::PlayMinor {
+                    card_id: "A017".into(),
+                },
+            );
+            plow = true;
+        } else if seat == 0
+            && !stable
+            && plow
+            && p.supply.wood >= 2
+            && legal.contains(&Space::FarmExpansion)
+        {
+            take(
+                &mut game,
+                Space::FarmExpansion,
+                Detail::Build {
+                    rooms: vec![],
+                    stables: vec![9],
+                },
+            );
+            stable = true;
+        } else if seat == 0 && !stable && p.supply.wood < 2 && legal.contains(&Space::Forest) {
+            take(&mut game, Space::Forest, Detail::None);
+        } else if seat == 1 && round == 8 && !shifted && legal.contains(&Space::MeetingPlace) {
+            take(&mut game, Space::MeetingPlace, Detail::None);
+            shifted = true;
+        } else {
+            let space = filler(&game);
+            take(&mut game, space, Detail::None);
+        }
+    }
+    assert!(first && second && shifted && plow && stable);
+    assert_eq!(game.public.active_player, 0);
+
+    let bases = [(ordinary.expect("nonharvest market"), false), (game, true)];
+    if let Ok(path) = std::env::var("C164_A017_BROWSER_FIXTURE") {
+        let scenes = bases
+            .iter()
+            .map(|(base, harvest)| {
+                let web = web_from_game(base);
+                json!({
+                    "save_text":web.export_save().unwrap().to_string(),
+                    "pigs":base.public.animal_accumulations[&Space::PigMarket],
+                    "harvest":harvest,
+                })
+            })
+            .collect::<Vec<_>>();
+        std::fs::write(path, json!(scenes).to_string()).unwrap();
+    }
+    for (base, harvest) in bases {
+        let count = base.public.animal_accumulations[&Space::PigMarket];
+        assert!((1..=2).contains(&count));
+        let mut pigs = AnimalPlan::discard_all(Animal::Boar, 0);
+        pigs.pet = true;
+        if count > 1 {
+            pigs.to_stables.push(9);
+        }
+        let action = Action {
+            space: Space::PigMarket,
+            detail: Detail::Animals(pigs),
+        };
+        let mut probe = base.clone();
+        let Transition::Paused(first) = probe.apply_with_decisions(action.clone()).unwrap() else {
+            panic!("no order");
+        };
+        let PendingKind::ChooseTriggerOrder { triggers, .. } = &first.kind else {
+            panic!("{:?}", first.kind);
+        };
+        let ids = triggers.iter().map(|t| t.0.clone()).collect::<Vec<_>>();
+        println!("harvest={harvest}, order candidates={ids:?}");
+        assert!(ids.iter().any(|x| x == "A017"));
+        for names in [["A017", "A066", "D055"], ["D055", "A066", "A017"]] {
+            let mut play = probe.clone();
+            let order = names
+                .map(|id| ids.iter().position(|s| s == id).unwrap())
+                .to_vec();
+            let result = play.resolve_pending_and_resume(PendingResolution::ChooseTriggerOrder {
+                chosen_order: order.clone(),
+            });
+            println!(
+                "harvest={harvest}, names={names:?}, after order={:?}",
+                play.pending().map(|p| &p.kind)
+            );
+            let Transition::Paused(p) = result.unwrap() else {
+                panic!("A017 missing");
+            };
+            let PendingKind::PlowFields {
+                source_card,
+                valid_sites,
+                ..
+            } = &p.kind
+            else {
+                panic!("unexpected {:?}", p.kind);
+            };
+            assert_eq!(source_card, "A017");
+            let mid = play.save_json().unwrap();
+            assert_eq!(Game::load_json(&mid).unwrap().save_json().unwrap(), mid);
+            for site_indices in [vec![], vec![valid_sites[0]]] {
+                let mut branch = play.clone();
+                let step = branch
+                    .resolve_pending_and_resume(PendingResolution::PlowFields {
+                        site_indices: site_indices.clone(),
+                    })
+                    .unwrap();
+                let Transition::Paused(receipt) = step else {
+                    panic!("C164 receipt missing after A017");
+                };
+                assert!(
+                    matches!(receipt.kind, PendingKind::Custom{source_card,..} if source_card=="C164")
+                );
+                assert_eq!(branch.public.players[0].fields(), site_indices.len());
+                branch
+                    .resolve_pending_and_resume(PendingResolution::Custom {
+                        payload: json!({"placement":AnimalPlan::discard_all(Animal::Sheep,1)}),
+                    })
+                    .unwrap();
+                let final_save = branch.save_json().unwrap();
+                assert_eq!(
+                    Game::load_json(&final_save).unwrap().save_json().unwrap(),
+                    final_save
+                );
+            }
+            for accept_plow in [true, false] {
+                let mut web = web_from_game(&base);
+                web.play(&json!({"space":action.space,"detail":action.detail}))
+                    .unwrap();
+                let selected_order = web.view()["decision"].clone();
+                assert_eq!(selected_order["type"], "c164_trigger_order");
+                web.resolve_decision(&json!({
+                    "decision_id":selected_order["decision_id"], "c164_order":order,
+                }))
+                .unwrap();
+                let plow = web.view()["decision"].clone();
+                assert_eq!(plow["type"], "additional_plow");
+                assert_eq!(plow["source_card"], "A017");
+                assert_eq!(plow["c164_followup"], true);
+                assert_ne!(plow["decision_id"], selected_order["decision_id"]);
+                if harvest {
+                    assert!(web.export_save().is_err());
+                } else {
+                    let saved = web.export_save().unwrap();
+                    web.import_save(&saved).unwrap();
+                    assert_eq!(web.view()["decision"], plow);
+                }
+                for invalid in [
+                    json!({"decision_id":selected_order["decision_id"],"c164_a017_cell":null}),
+                    json!({"decision_id":plow["decision_id"],"c164_a017_cell":999}),
+                    json!({"decision_id":plow["decision_id"],"c164_a017_cell":null,"c164_receipt":0}),
+                ] {
+                    assert!(web.resolve_decision(&invalid).is_err());
+                    assert_eq!(web.view()["decision"], plow);
+                }
+                let answer = if accept_plow {
+                    plow["valid_sites"][0].clone()
+                } else {
+                    serde_json::Value::Null
+                };
+                web.resolve_decision(&json!({
+                    "decision_id":plow["decision_id"], "c164_a017_cell":answer,
+                }))
+                .unwrap();
+                let receipt = web.view()["decision"].clone();
+                assert_eq!(receipt["type"], "c164_receipt");
+                assert_ne!(receipt["decision_id"], plow["decision_id"]);
+                let index = receipt["options"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .position(|label| label == "新しい羊を放す")
+                    .unwrap();
+                web.resolve_decision(&json!({
+                    "decision_id":receipt["decision_id"],"c164_receipt":index,
+                }))
+                .unwrap();
+                if harvest {
+                    assert_eq!(web.view()["harvest"]["phase"], "feeding");
+                    web.harvest(
+                        &json!({"feeding":agricola_re_ai::harvest::FeedingPlan::default()}),
+                    )
+                    .unwrap();
+                    let preview: Vec<agricola_re_ai::model::Player> =
+                        serde_json::from_value(web.view()["harvest"]["preview"]["players"].clone())
+                            .unwrap();
+                    let birth = agricola_re_ai::breeding::BreedingPlan::simple(&preview[0]);
+                    web.harvest(&json!({"breeding":birth})).unwrap();
+                }
+                let game = saved_web_game(&web);
+                assert_eq!(game.public.players[0].fields(), usize::from(accept_plow));
+                assert_eq!(game.public.players[0].sheep_gained_excluding_breeding, 1);
+                if harvest {
+                    assert_eq!(game.public.round, 10);
+                }
+            }
+        }
+    }
+}
