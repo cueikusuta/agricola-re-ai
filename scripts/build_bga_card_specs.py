@@ -802,6 +802,7 @@ CARDS = {
             effect("on_play", [gain("clay", 5),
                                action("renovation", must_pay_cost=True)]),
         ],
+        "implementation_status": "implemented",
         "notes": "Gain 5 clay and a Renovation action; the renovation cost must still be paid.",
         "tests": [
             case("B001-normal", {"clay": 0}, {"play": "B001", "renovate": True},
@@ -1164,6 +1165,7 @@ CARDS = {
         ],
     },
     "A027": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("on_play", [gain("wood", 2)]),
