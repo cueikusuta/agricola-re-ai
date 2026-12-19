@@ -67,7 +67,7 @@ C045 を名指しするテストは main には上記 `band_c` の1件のみ。�
 2. **語彙が main 側で既に汎用化済み** — #708 が新設する
    `CardEffect::AfterWorkerPlaceOnRoundSpaces { space, rounds, payloads }` は単一スペース・単一対象固定の
    狭い変種である。main には PR #1694 由来の `AfterWorkerSpacePlaceOnRoundSpaces { spaces, targets, payloads }`
-   があり、PR #2188 が A046 と C045 をこれに統合して `RoundSpaceTargets`（Offsets / Remaining / PerFarmedField ほか）と
+   があり、PR #2188 が A046 と C045 をこれに統合して `RoundSpaceTargets`（Offsets / Remaining / PerPlantedField ほか）と
    複数 payload を扱える形に拡張済み。狭い変種を追加すると類似語彙が2系統併存し、phase / condition / resolve /
    registry / policy / validate の全 match アームと保存形式の二重化を招く。PR #2261（A016 切り分け）・
    PR #2271（A088 切り分け）が共有機構の並行実装を持ち込まなかったのと同じ判断である。
