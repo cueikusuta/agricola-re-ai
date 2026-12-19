@@ -1291,6 +1291,132 @@ fn a027_requires_fireplace_and_cooking_hearth() {
     );
 }
 
+/// Drive E094 through the canonical engine play path (validate-pay →
+/// zone move → `dispatch_play`) with the given supply granted up front and
+/// the farmyard topped up to `rooms` rooms (the default wood house starts
+/// with two: farm[0] and farm[5]); returns the players vector.
+fn dispatch_e094_for_test(goods: &[(Good, u32)], rooms: usize) -> Vec<Player> {
+    let card = crate::cards::verified_band_e_cards()
+        .into_iter()
+        .find(|card| card.id == "E094")
+        .expect("E094 definition");
+    let set = CardSet {
+        definitions: vec![card],
+    };
+    let mut cards = crate::cards::CardState {
+        discarded: Default::default(),
+        hands: vec![vec!["E094".to_string()]],
+        undealt: vec![],
+    };
+    let mut players = vec![Player::new(0, 0)];
+    // 預言者's prerequisite 「木の家」: the default house is Wood.
+    for cell in 2..rooms {
+        players[0].farm[cell].tile = Tile::Room;
+    }
+    for &(good, amount) in goods {
+        players[0].supply.gain(good, amount);
+    }
+    let mut market = vec![];
+    let mut well = BTreeMap::new();
+    let mut uses = BTreeMap::new();
+    let limits = BTreeMap::new();
+    let mut budget = 64u32;
+    let mut pending = None;
+    {
+        let mut ctx = crate::card_zones::CardMoveCtx {
+            cards: &mut cards,
+            players: &mut players,
+            improvement_market: &mut market,
+        };
+        crate::cards::play_validate_pay(
+            &set,
+            &mut ctx.cards.hands[0],
+            &mut ctx.players[0],
+            "E094",
+            CardKind::Occupation,
+            1,
+            0,
+        )
+        .expect("E094 prerequisites hold and the card is free");
+        crate::card_zones::play_from_hand(&mut ctx, 0, "E094").unwrap();
+        dispatch_play(
+            &set,
+            0,
+            "E094",
+            0,
+            ctx.cards,
+            ctx.players,
+            ctx.improvement_market,
+            &mut well,
+            1,
+            &std::collections::BTreeSet::new(),
+            &mut budget,
+            &mut uses,
+            &limits,
+            &mut pending,
+            false, // test: not post-work chain
+        )
+        .unwrap_or_else(|e| panic!("dispatch_play E094: {e}"));
+    }
+    assert!(pending.is_none(), "E094 must not create a pending decision");
+    players
+}
+
+// E094 預言者 (Prophet): on play, immediately perform a Renovation action
+// at the normal cost (mandatory), then a Build Fences action at the normal
+// cost (optional). The granted fence action picks the first legal cell in
+// farm order the standing budget can pay for (deterministic play-time
+// policy). Both halves resolve in the play's Before chain and the play
+// itself never fails (spec E094-both setup: 3-room wood house).
+#[test]
+fn e094_play_renovates_at_normal_cost_then_builds_fences() {
+    let players = dispatch_e094_for_test(&[(Good::Clay, 3), (Good::Reed, 1), (Good::Wood, 5)], 3);
+    let p = &players[0];
+    // 改築: wood house → clay house at the normal cost
+    // (3 rooms → 3 clay + 1 reed).
+    assert_eq!(p.house, crate::model::House::Clay, "the mandatory renovation resolves");
+    assert_eq!(p.supply.get(Good::Clay), 0, "renovation pays 3 clay");
+    assert_eq!(p.supply.get(Good::Reed), 0, "renovation pays 1 reed");
+    // 柵の建設: farm[0], farm[2] and farm[5] are rooms, so the first legal
+    // cell in farm order is farm[1]; a single cell fences its full
+    // four-edge boundary at 1 wood per new segment.
+    assert_eq!(p.supply.get(Good::Wood), 1, "four new fence segments cost 4 wood");
+    assert_eq!(p.pastures.len(), 1, "the cell becomes a pasture");
+    assert_eq!(p.fences.len(), 4, "a single cell's full boundary");
+    assert!(p.played_cards.iter().any(|id| id == "E094"));
+}
+
+// Fence half declines cleanly when the standing budget cannot pay for the
+// first legal cell (spec E094-renovate-only): the mandatory renovation
+// still resolves and the play never fails.
+#[test]
+fn e094_renovates_without_fences_when_the_budget_cannot_pay() {
+    let players = dispatch_e094_for_test(&[(Good::Clay, 3), (Good::Reed, 1), (Good::Wood, 1)], 3);
+    let p = &players[0];
+    assert_eq!(p.house, crate::model::House::Clay, "the mandatory half still resolves");
+    assert_eq!(p.supply.get(Good::Wood), 1, "no fence was affordable");
+    assert_eq!(p.pastures.len(), 0, "the fence half degrades to a no-op");
+    assert!(p.fences.is_empty());
+    assert!(p.played_cards.iter().any(|id| id == "E094"));
+}
+
+// Renovation half degrades to a no-op when the normal-cost payment cannot
+// be made: the play itself always succeeds (PR #730's recorded decision
+// for E094's mandatory 「改築」).
+#[test]
+fn e094_play_succeeds_when_the_renovation_is_unaffordable() {
+    let players = dispatch_e094_for_test(&[], 3);
+    let p = &players[0];
+    assert_eq!(p.house, crate::model::House::Wood, "no payment, no renovation");
+    assert_eq!(p.supply.get(Good::Clay), 0);
+    assert_eq!(p.supply.get(Good::Reed), 0);
+    assert_eq!(p.pastures.len(), 0, "no fence half either");
+    assert!(
+        p.played_cards.iter().any(|id| id == "E094"),
+        "the play resolves with both halves declined"
+    );
+}
+
 // The Interrupt phase must be reachable: a handler that needs a decision
 // sets a PendingDecision and pauses the chain. With a single decision-requiring
 // card in play, the chain pauses on that card's effect.

@@ -522,9 +522,27 @@ pub(super) fn handle_on_play_renovate(
     optional: bool,
     target_house: Option<House>,
 ) -> Result<EffectResult, String> {
-    if !optional {
+    // Mandatory renovations pre-check exactly like the optional ones: the
+    // play itself never fails for an unpayable (or forbidden) renovation.
+    // E094 預言者's printed 「行う」 therefore degrades to a no-op when the
+    // normal-cost payment cannot be made (PR #730's recorded decision),
+    // and the card's later effects still resolve.
+    if !optional && crate::engine::can_renovate_with_cost(ctx.player, cost, target_house) {
         crate::engine::renovate_with_cost(ctx.player, cost, target_house)?;
     }
+    Ok(EffectResult::Resolved)
+}
+
+// E094 預言者 (Prophet): the granted Build Fences action at the normal
+// cost (printed: 「その後、『柵の建設』アクションを行うことができる」). The
+// deterministic first-cell policy and the trial-clone commit live in
+// `cards::grant_on_play_build_fences` (shared with the play projection);
+// no legal or affordable site resolves as a no-op so the play itself
+// always succeeds.
+pub(super) fn handle_on_play_build_fences(
+    ctx: &mut DispatchContext<'_>,
+) -> Result<EffectResult, String> {
+    crate::cards::grant_on_play_build_fences(ctx.player);
     Ok(EffectResult::Resolved)
 }
 
