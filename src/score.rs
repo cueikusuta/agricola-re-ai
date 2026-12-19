@@ -34,12 +34,13 @@ fn at_least_bonus(n: u32, threshold: &[u32]) -> i32 {
 }
 pub fn score(p: &Player) -> Score {
     let mut c = BTreeMap::new();
+    let field_tiles = p.farm_fields();
     c.insert(
         "fields".into(),
-        if p.fields() <= 1 {
+        if field_tiles <= 1 {
             -1
         } else {
-            (p.fields() as i32 - 1).min(4)
+            (field_tiles as i32 - 1).min(4)
         },
     );
     c.insert(
@@ -189,13 +190,19 @@ pub fn score_with_cards(player: &Player, cards: &crate::cards::CardSet) -> Score
 }
 
 pub fn standings_with_cards(players: &[Player], cards: &crate::cards::CardSet) -> Standings {
-    // C136 牧場長 (Ranch Provost) is the one end-game rule that compares the whole
-    // player table ("the player with the most capacity in one fenced pasture").
-    // `end_game_bonus_for_definitions` sees one farm at a time and returns 0 for
-    // it, so the all-player maximum is compared here and added into each
-    // holder's `card_bonus` category.
-    let cross_player_bonuses =
+    // Cross-player rules that belong in `card_bonus` are computed before the
+    // per-player scores: C136 compares the best single-pasture capacity and
+    // E136's AllPlayerEndGameBonus compares every seat. Single-farm projection
+    // cannot decide either rule, so their all-player maxima are folded in here.
+    let mut cross_player_bonuses =
         crate::cards::highest_capacity_cross_player_bonuses(&cards.definitions, players);
+    // E136's "most pastures" (and every CardEffect::AllPlayerEndGameBonus rule)
+    // compares ALL players, so the shared bonuses are computed up front and
+    // folded into the same cross-player `card_bonus` total.
+    let shared_bonuses = crate::cards::all_player_end_game_bonuses(cards, players);
+    for (slot, shared) in cross_player_bonuses.iter_mut().zip(shared_bonuses) {
+        *slot += shared;
+    }
 
     // First compute base scores for all players
     let mut scores = players

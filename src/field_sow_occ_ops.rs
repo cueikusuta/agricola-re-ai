@@ -460,11 +460,14 @@ pub fn pay_animal_play_cost(
     remove_animals_from_any_location(player, cost.animal, cost.count)?;
     if food_gained > 0 {
         player.supply.gain(Good::Food, food_gained);
+        // D056 屠畜場 (Fatstock Stretcher): paying an animal play cost by
+        // cooking (e.g. D082 狩りの記念品) is a cooking conversion too.
+        crate::d_round_and_cooking_ops::apply_slaughterhouse_bonus(player, cost.animal, cost.count);
     }
     Ok(food_gained)
 }
 
-fn remove_animals_from_any_location(
+pub(crate) fn remove_animals_from_any_location(
     player: &mut Player,
     animal: Animal,
     count: u32,

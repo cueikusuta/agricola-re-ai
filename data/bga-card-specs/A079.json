@@ -96,7 +96,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "Gain 1 clay + 1 stone after each unconditional Sow action that plants vegetables in at least one field."
+    "implementation_status": "tested",
+    "notes": "Gain 1 clay + 1 stone after each unconditional Sow action that plants vegetables in at least one field. Implemented with the dedicated AfterSowGainIfVegetableSown variant fired once per Sow action from the shared after-sow dispatcher (EventKind::AfterSow) on the rich SowPayload (is_unconditional && sown_vegetable_fields >= 1); restricted card-granted sows and grain-only sows grant nothing (src/cards/band_a.rs tests a079_gains_clay_and_stone_per_unconditional_vegetable_sow / a079_not_triggered_by_grain_only_or_restricted_sow)."
   }
 }

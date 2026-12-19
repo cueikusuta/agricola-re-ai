@@ -92,7 +92,7 @@
     "test_case_ids": ["B166-normal", "B166-not-triggered"],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Grain Seeds used: pay food 1 to gain cattle 1. bga_checked is third-party BGA wiki cross-check, not official Lookout verification."
+    "implementation_status": "tested",
+    "notes": "Grain Seeds used: pay food 1 to gain cattle 1. bga_checked is third-party BGA wiki cross-check, not official Lookout verification. 実装は main（PR #1946, issue #1914）にマージ済み。実装: band_b.rs のカード定義 + card_events（after_worker_space / grain_seeds 条件）+ web.rs の b166_cattle_purchase 選択UI。テスト: tests/b166_cattle_feeder.rs。"
   }
 }
