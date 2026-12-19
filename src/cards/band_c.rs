@@ -3414,9 +3414,9 @@ mod verified_band_c_tests {
             good: Good::Clay,
             amount: 1,
         }));
-        assert!(card.effects.contains(&CardEffect::AfterRenovationGainPerWorkerPlaced {
-            good: Good::Wood,
-        }));
+        assert!(card
+            .effects
+            .contains(&CardEffect::AfterRenovationGainPerWorkerPlaced { good: Good::Wood }));
 
         let mut player = Player::new(0, 0);
         play_via_dispatch(&set, &mut player, "C119", CardKind::Occupation, 1);

@@ -2626,7 +2626,9 @@ pub enum CardEffect {
     /// specified good equal to this round's 1-indexed worker placement ordinal.
     /// The after-worker dispatcher supplies the ordinal after the current
     /// placement; missing ordinals fail closed.
-    AfterRenovationGainPerWorkerPlaced { good: Good },
+    AfterRenovationGainPerWorkerPlaced {
+        good: Good,
+    },
 }
 
 fn is_zero_i32(v: &i32) -> bool {
