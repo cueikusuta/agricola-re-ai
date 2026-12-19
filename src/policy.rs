@@ -1502,6 +1502,10 @@ fn card_priority(
                                                                                                                                     // Free 1-space pasture: ~1-2 wood value + animal capacity
                                                                                                                                     horizon * 3
                                                                                                                                 }
+                                                                                                                                // E094 預言者: normal-cost fence grant — one
+                                                                                                                                // cell's pasture value minus the wood paid for
+                                                                                                                                // its new segments (half of the free grant).
+                                                                                                                                CardEffect::OnPlayBuildFences => horizon * 2,
                                                                                                                                 CardEffect::OnPlayDrawPlayOrPassOccupation { food_cost } => {
                                                                                                                                     // Draw occupation, play for food_cost or pass left.
                                                                                                                                     // Heuristic: ~1 occupation value - food_cost
