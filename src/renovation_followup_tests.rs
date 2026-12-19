@@ -599,3 +599,296 @@ fn a041_not_triggered_on_plain_fireplace_purchase() {
     );
     game.validate().expect("state stays valid");
 }
+
+// ----- B128 配管工 (Plumber) ----------------------------------------------------
+//
+// Contract data/bga-card-tests/B128.json (PR #811 切り分け): each Major
+// Improvement space use grants one optional worker-free Renovation paying 2
+// fewer building materials. The window rides the shared renovation machinery
+// (`RenovateCost::MaterialDiscount` + `construction::renovation_offer`), one
+// granted renovation per space use.
+
+use crate::cards::{
+    can_play, card_set_for_game, verified_band_b_cards, CardEffect, CardRequirement,
+    PostPlayDestination, RenovateCost,
+};
+
+/// 3-player game (B128's printed eligibility is 3+) with B128 dealt to seat 0
+/// on top of the three-player dealing pool, plus the Major Improvement round
+/// card revealed so the space is usable in round 1 (the `build_game` pattern).
+fn b128_three_player_game() -> Game {
+    let mut set = card_set_for_game(3, true);
+    assert!(
+        set.definition("B128").is_none(),
+        "band B stays outside the dealing pool"
+    );
+    let b128 = verified_band_b_cards()
+        .into_iter()
+        .find(|c| c.id == "B128")
+        .expect("B128 is registered in band B");
+    set.definitions.push(b128);
+    let mut hands = vec![vec!["B128".into()], vec![], vec![]];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut available = set
+            .definitions
+            .iter()
+            .filter(|c| c.id != "B128" && c.kind == kind);
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let occupied = usize::from(seat == 0 && kind == CardKind::Occupation);
+            hand.extend(available.by_ref().take(7 - occupied).map(|c| c.id.clone()));
+        }
+    }
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 3,
+            seed: 0,
+            additional_action_space_enabled: false,
+        },
+        set,
+        hands,
+        0,
+    )
+    .expect("3-player game with B128");
+    let target = RoundCard::MajorImprovement;
+    if game.public.revealed[0] != target {
+        let index = game
+            .hidden_round_deck
+            .iter()
+            .position(|&card| card == target)
+            .expect("Major Improvement round card in deck");
+        let original = game.public.revealed[0];
+        game.public.revealed[0] = target;
+        game.hidden_round_deck[index] = original;
+    }
+    game
+}
+
+/// Play B128 (occupations are played at Lessons) and settle the printed
+/// boundary position: a two-room clay house with 0 stone and 1 reed, so the
+/// granted renovation costs 2 rooms − discount 2 = 0 stone and the normal
+/// 1 reed.
+fn b128_ready_game() -> Game {
+    let mut game = b128_three_player_game();
+    game.apply(Action {
+        space: Space::Lessons,
+        detail: Detail::PlayOccupation {
+            card_id: "B128".into(),
+        },
+    })
+    .expect("B128 is playable at three players");
+    {
+        let p = &mut game.public.players[0];
+        p.house = House::Clay;
+        p.supply.stone = 0;
+        p.supply.reed = 1;
+        p.supply.clay = 2;
+    }
+    game.public.active_player = 0;
+    game
+}
+
+/// Buy Fireplace2 (clay 2 — the stone-free major) at the Major Improvement
+/// space and return the chain transition.
+fn b128_buy_at_major_improvement(game: &mut Game) -> Transition {
+    game.public.active_player = 0;
+    game.apply_with_decisions(Action {
+        space: Space::MajorImprovement,
+        detail: Detail::Buy {
+            improvement: Improvement::Fireplace2,
+            instant_bake: 0,
+        },
+    })
+    .expect("the major-improvement purchase is legal")
+}
+
+/// Printed definition, the player-count gate, and the meta tag derived from
+/// the card-effect table (`card_effect_meta::meta`).
+#[test]
+fn b128_definition_and_three_player_eligibility() {
+    let set = CardSet {
+        definitions: verified_band_b_cards(),
+    };
+    let card = set.definition("B128").expect("B128 is defined");
+    assert_eq!(card.kind, CardKind::Occupation);
+    assert_eq!(card.cost, vec![]);
+    assert_eq!(card.points, 0);
+    assert_eq!(
+        card.effects,
+        vec![
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(3),
+            },
+            CardEffect::AfterWorkerSpaceGrantRenovation {
+                space: Space::MajorImprovement,
+                discount: 2,
+            },
+        ],
+        "the printed trigger is the Major Improvement space use; the grant is \
+         the after-worker discount window"
+    );
+    assert_eq!(
+        card.effects[1].public_tag(),
+        "after_worker_space_grant_renovation"
+    );
+    assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
+    let p = Player::new(0, 0);
+    assert!(
+        can_play(&set, card, &p, 1, 0),
+        "B128 passes play-time validation at 3+ players"
+    );
+    let preset = verified_basic_card_set(2).expect("verified 2-player set");
+    assert!(
+        preset.definition("B128").is_none(),
+        "B128 must stay out of the A/B two-player preset"
+    );
+}
+
+/// Contract B128-normal: a Major Improvement space use grants one worker-free
+/// Renovation at −2 building materials. The 2-room clay house pays 0 stone
+/// (2 rooms − discount 2, PR #811's saturating boundary) and the normal 1
+/// reed; the grant is consumed by that single renovation and cannot be
+/// resolved twice.
+#[test]
+fn b128_discount_is_shared_by_legality_and_payment_and_consumed_once() {
+    let mut game = b128_ready_game();
+    let transition = b128_buy_at_major_improvement(&mut game);
+    let Transition::Paused(pending) = transition else {
+        panic!("B128 must pause the chain for the discounted renovation, got {transition:?}")
+    };
+    let PendingKind::RenovationPayment {
+        source_card,
+        cost,
+        ordinary,
+        ..
+    } = &pending.kind
+    else {
+        panic!("unexpected pending kind: {:?}", pending.kind)
+    };
+    assert_eq!(source_card, "B128");
+    assert_eq!(
+        *cost,
+        RenovateCost::MaterialDiscount { amount: 2 },
+        "the granted renovation carries the printed 2-material discount"
+    );
+    assert!(*ordinary, "the discounted quote (0 stone + 1 reed) is payable");
+    let outcome = game
+        .resolve_pending_and_resume(PendingResolution::Renovate { confirmed: true })
+        .expect("the granted renovation resolves");
+    assert_eq!(outcome, Transition::Completed);
+    let p = &game.public.players[0];
+    assert_eq!(p.house, House::Stone, "the clay house upgrades to stone");
+    assert_eq!(p.supply.stone, 0, "0-stone boundary: 2 rooms − discount 2 = 0");
+    assert_eq!(p.supply.reed, 0, "the reed is charged at full price");
+    assert!(game.pending().is_none(), "the one-shot grant is consumed");
+    let retry = game.resolve_pending_and_resume(PendingResolution::Renovate { confirmed: true });
+    assert!(retry.is_err(), "a consumed grant cannot be resolved twice");
+    game.validate().expect("state stays valid");
+}
+
+/// Contract B128-declined: without the granted renovation nothing moves — the
+/// house stays clay and every resource is untouched.
+#[test]
+fn b128_declined_grant_leaves_the_house_unchanged() {
+    let mut game = b128_ready_game();
+    let transition = b128_buy_at_major_improvement(&mut game);
+    let Transition::Paused(pending) = transition else {
+        panic!("B128 must pause: {transition:?}")
+    };
+    assert!(matches!(
+        pending.kind,
+        PendingKind::RenovationPayment { .. }
+    ));
+    let outcome = game
+        .resolve_pending_and_resume(PendingResolution::Renovate { confirmed: false })
+        .expect("declining resolves");
+    assert_eq!(outcome, Transition::Completed);
+    let p = &game.public.players[0];
+    assert_eq!(p.house, House::Clay, "declining runs no renovation");
+    assert_eq!(p.supply.stone, 0);
+    assert_eq!(p.supply.reed, 1, "declining pays nothing");
+    assert!(
+        p.improvements.contains(&Improvement::Fireplace2),
+        "the major purchase itself completes normally"
+    );
+    assert!(game.pending().is_none());
+    game.validate().expect("state stays valid");
+}
+
+/// Contract B128-other-space: only the Major Improvement space use opens the
+/// window; a plain worker placement elsewhere completes without a decision.
+#[test]
+fn b128_grants_nothing_outside_the_major_improvement_space() {
+    let mut game = b128_ready_game();
+    for space in [Space::Fishing, Space::DayLaborer, Space::ClayPit] {
+        game.public.active_player = 0;
+        let transition = game
+            .apply_with_decisions(Action {
+                space,
+                detail: Detail::None,
+            })
+            .unwrap_or_else(|e| panic!("{space:?} use must be legal: {e}"));
+        assert!(
+            matches!(transition, Transition::Completed),
+            "{space:?} must not open B128's window, got {transition:?}"
+        );
+        assert!(game.pending().is_none(), "{space:?} leaves no decision");
+    }
+    game.validate().expect("state stays valid");
+}
+
+/// 「大きい進歩」を使うたびに — every use grants a fresh one-shot window: the
+/// first decision (declined) is consumed, and a second use pauses again.
+#[test]
+fn b128_grants_anew_on_every_major_improvement_use() {
+    let mut game = b128_ready_game();
+    game.public.players[0].supply.reed = 2;
+    game.public.players[0].supply.clay = 5;
+    let transition = b128_buy_at_major_improvement(&mut game);
+    assert!(matches!(transition, Transition::Paused(_)));
+    let outcome = game
+        .resolve_pending_and_resume(PendingResolution::Renovate { confirmed: false })
+        .expect("decline resolves");
+    assert_eq!(outcome, Transition::Completed);
+    assert!(game.pending().is_none(), "the first grant is consumed");
+    // A second use of the space (Fireplace3, clay 3) grants the window anew —
+    // the discount is per granted renovation, not per game.
+    game.public.active_player = 0;
+    let transition = game
+        .apply_with_decisions(Action {
+            space: Space::MajorImprovement,
+            detail: Detail::Buy {
+                improvement: Improvement::Fireplace3,
+                instant_bake: 0,
+            },
+        })
+        .expect("the second purchase is legal");
+    let Transition::Paused(pending) = transition else {
+        panic!("every major-improvement use grants the window, got {transition:?}")
+    };
+    assert!(matches!(
+        pending.kind,
+        PendingKind::RenovationPayment { .. }
+    ));
+    let outcome = game
+        .resolve_pending_and_resume(PendingResolution::Renovate { confirmed: false })
+        .expect("second decline resolves");
+    assert_eq!(outcome, Transition::Completed);
+    assert!(game.pending().is_none());
+    game.validate().expect("state stays valid");
+}
+
+/// A023-style grant gate (PR #811's `can_renovate_with_card_discount` gate):
+/// when the discounted renovation is not payable (no reed), no decision is
+/// offered and the space use completes uninterrupted.
+#[test]
+fn b128_unaffordable_grant_resolves_without_a_pause() {
+    let mut game = b128_ready_game();
+    game.public.players[0].supply.reed = 0;
+    let transition = b128_buy_at_major_improvement(&mut game);
+    assert!(
+        matches!(transition, Transition::Completed),
+        "an unpayable grant resolves without a pause, got {transition:?}"
+    );
+    assert!(game.pending().is_none());
+    game.validate().expect("state stays valid");
+}

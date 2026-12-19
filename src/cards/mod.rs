@@ -2622,6 +2622,23 @@ pub enum CardEffect {
     /// no-op — the play itself never fails. Appended at the enum tail so
     /// existing serde variants and saved-game bytes stay unchanged.
     OnPlayBuildFences,
+    /// B128 配管工 (Plumber): each time the owner uses the Major Improvement
+    /// action space, afterwards the owner may perform one Renovation action
+    /// paying `discount` fewer building materials (printed: 「アクションスペース
+    /// 「大きい進歩」を使うたびに、その後でレンガ2または石材2安く「改築」アクションが
+    /// できる」). The grant is an immediate optional window opened right after
+    /// the space use: `PendingKind::RenovationPayment`/`Renovate` carrying
+    /// `RenovateCost::MaterialDiscount`, one granted renovation per space use,
+    /// decided through the shared `construction::renovation_offer` payment
+    /// pause like every other renovation; the discount covers that granted
+    /// renovation only and never becomes a standing modifier. When no
+    /// discounted renovation is payable the effect resolves without a pause
+    /// (the A023 precedent). Appended at the enum tail so existing serde
+    /// variants and saved-game bytes stay unchanged.
+    AfterWorkerSpaceGrantRenovation {
+        space: Space,
+        discount: u32,
+    },
 }
 
 fn is_zero_i32(v: &i32) -> bool {
@@ -3975,6 +3992,14 @@ pub enum RenovateCost {
     /// Normal renovation payment minus 1 building resource (1 clay/stone if
     /// affordable, otherwise 1 reed), e.g., E087 Master Renovator.
     DiscountOneBuildingResource,
+    /// Normal renovation payment minus `amount` of the building material the
+    /// renovation targets (clay toward a clay house, stone toward a stone
+    /// house), saturating at 0, with the reed paid normally — e.g., B128
+    /// 配管工 (Plumber; printed 「レンガ2または石材2安く」 names the building
+    /// material only, so unlike `DiscountOneBuildingResource` there is no reed
+    /// fallback). Appended at the enum tail so existing variants' serialized
+    /// representation is unaffected.
+    MaterialDiscount { amount: u32 },
 }
 
 /// Named formulas keep card descriptions outside source and replay data.
@@ -4395,6 +4420,8 @@ impl CardSet {
                         | CardEffect::AfterReedBankExchangeReedForVegetable
                         | CardEffect::BeforeFinalHarvestCollectAllBoardGoods
                         | CardEffect::AfterGrainUtilizationPlaceFoodForBonusPoint => 1,
+                        // B128 配管工: the printed discount is the sanity amount.
+                        CardEffect::AfterWorkerSpaceGrantRenovation { discount, .. } => *discount,
                         #[cfg(test)]
                         CardEffect::PendingProbe { .. } => 1,
                         CardEffect::OnPlayGainPerStored { amount, .. }

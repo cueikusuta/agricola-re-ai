@@ -520,6 +520,9 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterWorkerSpaceBuildStable { .. }
                 | crate::cards::CardEffect::AfterWorkerSpacePlowFields { .. }
                 | crate::cards::CardEffect::AfterWorkerSpaceFamilyGrowth { .. }
+                // B128 配管工: the after-worker renovation grant scans the
+                // worker-placement site.
+                | crate::cards::CardEffect::AfterWorkerSpaceGrantRenovation { .. }
                 | crate::cards::CardEffect::AfterWorkerSpaceImprovementAction { .. }
                 | crate::cards::CardEffect::AfterWorkerSpaceBakeBread { .. }
                 | crate::cards::CardEffect::AfterWorkerSpaceBuildRooms { .. } => {
@@ -1558,6 +1561,8 @@ impl CardRegistryBuilder {
                         } => *reed_discount_per_room,
                         | crate::cards::CardEffect::AfterWorkerSpaceImprovementAction { .. }
                         | crate::cards::CardEffect::AfterWorkerSpaceBakeBread { .. } => 1,
+                        // B128 配管工: the printed discount bounds the grant.
+                        crate::cards::CardEffect::AfterWorkerSpaceGrantRenovation { discount, .. } => *discount,
                                                 // Round-start / preparation-phase cards (B070/B110/A096/B116/B089/
                         // C103/E102) and the work-phase-start card (A076): fixed printed
                         // amounts, so the sanity check reports them directly.

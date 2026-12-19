@@ -777,6 +777,13 @@ pub(super) fn effect_condition_holds(
                 && trigger.space == Some(*space)
                 && player.rooms() > player.family as usize
         }
+        // B128 配管工: after using the printed action space (Major
+        // Improvement). The discounted renovation window's payable check runs
+        // inside the handler, so the scan always reports the effect
+        // triggerable (A023 shape).
+        CardEffect::AfterWorkerSpaceGrantRenovation { space, .. } => {
+            trigger.event_kind == EventKind::WorkerPlaced && trigger.space == Some(*space)
+        }
         // A023 採石事業所: after Western/Eastern Quarry
         CardEffect::AfterWorkerSpaceImprovementAction { spaces, .. } => {
             trigger.event_kind == EventKind::WorkerPlaced

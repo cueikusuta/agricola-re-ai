@@ -2177,6 +2177,44 @@ pub(super) fn handle_after_worker_space_improvement_action(
     Ok(EffectResult::Pending(Box::new(decision)))
 }
 
+// B128 配管工 (Plumber): after using the printed action space (Major
+// Improvement), grant one optional worker-free Renovation paying `discount`
+// fewer building materials (printed: 「アクションスペース「大きい進歩」を
+// 使うたびに、その後でレンガ2または石材2安く「改築」アクションができる」).
+// The grant is decided immediately through the shared renovation machinery:
+// `RenovateCost::MaterialDiscount` carries the discount, and legality and
+// payment run through the same `construction::renovation_offer` quote as
+// every other card renovation (a payable window pauses on
+// `PendingKind::RenovationPayment`/`Renovate`, decided accept/decline; the
+// discount is bound to this one granted renovation and never becomes a
+// standing modifier). With no payable discounted renovation there is no
+// meaningful decision and the effect resolves without a pause (the A023
+// precedent; PR #811 gated its grant on `can_renovate_with_card_discount`
+// the same way).
+pub(super) fn handle_after_worker_space_grant_renovation(
+    ctx: &mut DispatchContext<'_>,
+    space: Space,
+    discount: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.event_kind != EventKind::WorkerPlaced || trigger.space != Some(space) {
+        return Ok(EffectResult::Resolved);
+    }
+    let cost = crate::cards::RenovateCost::MaterialDiscount { amount: discount };
+    let offer = crate::engine::renovation_offer(ctx.player, ctx.card_set, "B128", cost, None);
+    let Some(kind) = offer else {
+        return Ok(EffectResult::Resolved);
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({ "card": "B128", "space": space, "discount": discount }),
+    );
+    Ok(EffectResult::Pending(Box::new(decision)))
+}
+
 // A024 脱穀板 (Threshing Board): after using Farmland or Cultivation,
 // grant an additional Bake Bread action.
 pub(super) fn handle_after_worker_space_bake_bread(

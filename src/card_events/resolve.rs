@@ -661,6 +661,10 @@ pub(super) fn resolve_effect(
         CardEffect::AfterWorkerSpaceFamilyGrowth { space, food_amount } => {
             handle_after_worker_space_family_growth(ctx, space, *food_amount, trigger_data)?
         }
+        // B128 配管工: the after-worker discounted renovation grant.
+        CardEffect::AfterWorkerSpaceGrantRenovation { space, discount } => {
+            handle_after_worker_space_grant_renovation(ctx, *space, *discount, trigger_data)?
+        }
         // A023 採石事業所
         CardEffect::AfterWorkerSpaceImprovementAction {
             spaces,

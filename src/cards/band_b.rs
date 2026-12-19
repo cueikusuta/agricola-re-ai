@@ -27,6 +27,39 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        // B128 配管工 (Plumber): occupation, cost 0, no printed points
+        // (data/bga-card-specs/B128.json). Each time the owner uses the Major
+        // Improvement action space, afterwards the owner may perform one
+        // Renovation paying 2 fewer building materials (printed:
+        // 「アクションスペース「大きい進歩」を使うたびに、その後でレンガ2または石材2
+        // 安く「改築」アクションができる」; BGA wiki agricola.cloudfree.jp
+        // ?p=3129 — spec sources.note records Lookout official text as
+        // unverified). Eligibility "2": "no" is the MinimumPlayers(3)
+        // prerequisite; at two players the player-count projection drops the
+        // guarded grant, so the card is kept out of the two-player preset
+        // anyway. The granted window pauses on the shared
+        // `PendingKind::Renovate`/`RenovationPayment` decision under
+        // `RenovateCost::MaterialDiscount` (clay/stone saturating, reed full
+        // price), one granted renovation per space use — the same grant gate
+        // and payment path PR #811 drove through
+        // `can_renovate_with_card_discount`/`renovate_with_material_discount`.
+        CardDefinition {
+            use_limit: None,
+            id: "B128".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::AfterWorkerSpaceGrantRenovation {
+                    space: Space::MajorImprovement,
+                    discount: 2,
+                },
+            ],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
         CardDefinition {
             use_limit: None,
             id: "B094".into(),
