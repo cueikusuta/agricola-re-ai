@@ -35,6 +35,7 @@ fn setup_round4_harvest_with_e048(house: House) -> Game {
     }
     game.cards.undealt.retain(|id| id != "E048");
     game.public.players[0].played_cards.push("E048".to_owned());
+    game.public.players[0].card_points += 2;
     game.public.players[0].house = house;
     game.public.players[0].supply.food = 10;
     game.public.players[1].supply.food = 10;
