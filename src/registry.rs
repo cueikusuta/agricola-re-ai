@@ -628,7 +628,12 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::OnPlaySiteManagerPurchase
                 | crate::cards::CardEffect::OnPlayFurrows
                 | crate::cards::CardEffect::OnPlayCarriageTrip
-                | crate::cards::CardEffect::OnPlayRenovate { .. } => EventKind::CardPlayed,
+                | crate::cards::CardEffect::OnPlayRenovate { .. }
+                // A027 窯置き場: the granted fixed-cost oven build fires when
+                // its card is played (spec `play: [on_play]`).
+                | crate::cards::CardEffect::OnPlayBuildMajorImprovement { .. } => {
+                    EventKind::CardPlayed
+                }
                 crate::cards::CardEffect::AfterWorkerGainAnimal { .. }
                 | crate::cards::CardEffect::AfterRoomBuildPlaceOnRoundSpaces { .. }
                 | crate::cards::CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { .. } => {
@@ -1406,6 +1411,11 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::OnPlayFurrows
                         | crate::cards::CardEffect::OnPlayCarriageTrip
                         | crate::cards::CardEffect::OnPlayRenovate { .. } => 1,
+                        // A027: the fixed substitute-cost bundle bounds the sanity
+                        // check (twin of `cards::CardSet::validate`'s match).
+                        crate::cards::CardEffect::OnPlayBuildMajorImprovement { cost, .. } => {
+                            cost.iter().map(|(_, amount)| *amount).max().unwrap_or(1)
+                        }
                         // A140: the amount is read from the public
                         // accumulations at resolution time, not fixed here.
                         crate::cards::CardEffect::AfterWorkerGainOtherAccumulationFood { .. }
