@@ -506,7 +506,7 @@ pub(crate) fn build_room_bundle(
         }
     }
     let unit_material = room_build_cost_for_round(p, round);
-    for (&site, reed_due) in sites.iter().zip(reeds) {
+    for (index, (&site, reed_due)) in sites.iter().zip(reeds).enumerate() {
         if !room_build_site_available(&next, site) {
             return Err("room location illegal".into());
         }
@@ -528,13 +528,21 @@ pub(crate) fn build_room_bundle(
                 return Err("no payable reed may be replaced here".into());
             }
         }
-        next.supply = construction_charge(
+        let due = unit_material - reduction;
+        let remaining_rooms = sites.len() - index;
+        let remaining_material = unit_material
+            .saturating_mul((remaining_rooms - 1) as u32)
+            .saturating_sub(material_reduction)
+            .saturating_add(due);
+        let prefer_frame = remaining_rooms > 1 && next.supply.get(material) < remaining_material;
+        next.supply = construction_charge_with_a123_preference(
             &next,
             material,
-            unit_material - reduction,
+            due,
             reed_due,
             crate::field_sow_occ_ops::FlexibleCostScope::RoomBuilding,
             selected.filter(|_| reed_due > 0 || room_reed == 0),
+            prefer_frame,
         )?;
         next.farm[site].tile = Tile::Room;
         if collect_clay {
@@ -1069,6 +1077,30 @@ mod a014_bundle_tests {
             build_room_bundle(&mut p, &sites, &[], 1, None, Some(round), false).unwrap();
             assert_eq!(p.supply.wood, 0);
             assert_eq!(p.supply.reed, 0);
+        }
+    }
+
+    #[test]
+    fn a014_a123_requires_planning_the_first_discounted_room() {
+        for (discount, reed) in [(0, 2), (1, 0)] {
+            let mut p = Player::new(0, 0);
+            p.house = House::Clay;
+            p.played_cards = vec!["A014".into(), "A123".into()];
+            p.frame_builder_substitution = true;
+            p.supply.clay = 3;
+            p.supply.wood = 2;
+            p.supply.reed = reed;
+            let sites = adjacent_room_prefix(&p, 2);
+            assert_eq!(can_build_room_with_reed_discount(&p, discount), discount == 0);
+            assert_eq!(affordable_room_bundle(&p, discount, Some(8)), Some(sites.clone()));
+            let mut insufficient = p.clone();
+            insufficient.supply.wood = 1;
+            let before = serde_json::to_vec(&insufficient).unwrap();
+            assert!(build_room_bundle(&mut insufficient, &sites, &[], discount, None, Some(8), false).is_err());
+            assert_eq!(serde_json::to_vec(&insufficient).unwrap(), before);
+            build_room_bundle(&mut p, &sites, &[], discount, None, Some(8), false).unwrap();
+            assert_eq!(p.rooms(), 4);
+            assert_eq!((p.supply.clay, p.supply.reed, p.supply.wood), (0, 0, 0));
         }
     }
 
