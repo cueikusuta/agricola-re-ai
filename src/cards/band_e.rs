@@ -4321,14 +4321,14 @@ mod verified_band_e_tests {
         assert_eq!(scan("B053"), vec![Good::Wood, Good::Stone]); // 林業局
         assert_eq!(scan("B109"), vec![Good::Wood]); // 屋根ふき職人
         assert_eq!(scan("D046"), vec![Good::Reed]); // 葦細工師
-        // Already covered by PR #954's scan (kept as a matrix guard).
+                                                    // Already covered by PR #954's scan (kept as a matrix guard).
         assert_eq!(scan("A108"), vec![Good::Wood]); // 建築資材置き場
         assert_eq!(scan("C055"), vec![Good::Wood, Good::Clay, Good::Stone]); // 救貧院
         assert_eq!(scan("C139"), vec![Good::Reed]); // 葦採取
         assert_eq!(scan("D108"), vec![Good::Stone]); // 石切所
         assert_eq!(scan("E153"), vec![Good::Stone]); // 石工
-        // A non-converter card scans empty (scope boundary; C054 露店's
-        // exclusion per PR #953 is the same kind of boundary).
+                                                     // A non-converter card scans empty (scope boundary; C054 露店's
+                                                     // exclusion per PR #953 is the same kind of boundary).
         assert!(scan("E144").is_empty());
     }
 

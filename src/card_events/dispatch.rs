@@ -65,7 +65,11 @@ pub fn building_resources_converted_to_food_by_card(
             // wood + 1 fence for food + bonus points — the wood is a building
             // resource converted to food (ledger card_text; BGA qualifying
             // list for E144).
-            CardEffect::AfterFenceBuildExchange { wood_amount, food_amount, .. } => {
+            CardEffect::AfterFenceBuildExchange {
+                wood_amount,
+                food_amount,
+                ..
+            } => {
                 if *wood_amount > 0 && *food_amount > 0 {
                     push_unique(Good::Wood);
                 }
@@ -107,7 +111,11 @@ pub fn building_resources_converted_to_food_by_card(
             CardEffect::Anytime(spec) => {
                 if let crate::cards::AnytimeActionKind::PlaceOnFutureRoundSpaces {
                     cost,
-                    payload: crate::model::RoundSpacePayload::Good { good: Good::Food, amount },
+                    payload:
+                        crate::model::RoundSpacePayload::Good {
+                            good: Good::Food,
+                            amount,
+                        },
                     ..
                 } = &spec.action
                 {
