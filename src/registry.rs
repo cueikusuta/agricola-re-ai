@@ -1357,8 +1357,8 @@ impl CardRegistryBuilder {
                         // good on play; report the neutral unit.
                         crate::cards::CardEffect::OnPlayCreateCardField { .. } => 1,
                         crate::cards::CardEffect::OnPlayBuildPasture { .. } => 1,
-                        // E136: highest wood tier amount (the fence half is
-                        // non-resource metadata).
+                        // C135/E136: highest resource-tier amount (the optional
+                        // fence half is non-resource metadata).
                         crate::cards::CardEffect::OnPlayUnstartedRoundsWoodAndFence {
                             thresholds, ..
                         } => thresholds.iter().map(|(_, amt)| *amt).max().unwrap_or(0),

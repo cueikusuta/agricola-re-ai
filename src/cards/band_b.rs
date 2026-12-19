@@ -392,6 +392,37 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B039 機織り機 (Loom): Minor Improvement, 1 printed point; cost
+        // 2 wood — the printed cost (BGA bug #42953 corrected the 1-wood
+        // display and execution to 2 wood, fixed 2021-06-15);
+        // prerequisite: 2 occupations. In each harvest's field phase gain
+        // 1/2/3 food for owning at least 1/4/7 sheep (single highest
+        // tier), and at scoring gain 1 bonus point per 3 sheep. Typed
+        // with the existing D038 vocabulary (HarvestFieldRule::
+        // SheepThresholds plus ScoreBonusRule::SheepPerThree), so no new
+        // CardEffect variant, event kind or saved field is introduced.
+        // Spec: data/bga-card-specs/B039.json (PR #778 port).
+        CardDefinition {
+            use_limit: None,
+            id: "B039".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 2)],
+            points: 1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::HarvestFieldGain {
+                    rule: HarvestFieldRule::SheepThresholds,
+                    good: Good::Food,
+                    amount: 1,
+                },
+                CardEffect::EndGameBonus {
+                    rule: ScoreBonusRule::SheepPerThree,
+                },
+            ],
+            post_play: PostPlayDestination::PlayedArea,
+        },
         // B058 雑草掻き (Crack Weeder): cost 1 wood; on play gain 1 food, and
         // at each harvest field phase gain 1 extra food per vegetable taken
         // from the fields (BGA Agricola card wiki; agricola.cloudfree.jp
@@ -2923,6 +2954,232 @@ mod verified_band_b_tests {
         assert_eq!(player.supply.grain, 1, "default picks the free exchange");
         assert_eq!(player.fields(), 1, "the projection grants the field too");
         assert!(hand.is_empty(), "the card left the hand");
+    }
+
+    // ---------------- B039 機織り機 (Loom) ----------------
+
+    fn b039_set() -> CardSet {
+        CardSet {
+            definitions: verified_band_b_cards(),
+        }
+    }
+
+    #[test]
+    fn b039_definition_matches_bga_spec() {
+        let set = b039_set();
+        let card = set.definition("B039").expect("B039 implemented");
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![(Good::Wood, 2)]);
+        assert_eq!(card.points, 1);
+        assert_eq!(
+            card.post_play,
+            crate::cards::PostPlayDestination::PlayedArea
+        );
+        assert_eq!(
+            card.effects,
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::HarvestFieldGain {
+                    rule: HarvestFieldRule::SheepThresholds,
+                    good: Good::Food,
+                    amount: 1,
+                },
+                CardEffect::EndGameBonus {
+                    rule: ScoreBonusRule::SheepPerThree,
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn b039_legal_play_requires_two_occupations_and_two_wood() {
+        let set = b039_set();
+        let mut hand = vec!["B039".to_string()];
+        let mut p = Player::new(0, 0);
+        p.supply.wood = 2;
+
+        // 0 occupations -> refused.
+        assert!(play(
+            &set,
+            &mut hand,
+            &mut p,
+            "B039",
+            CardKind::MinorImprovement,
+            1,
+            0,
+        )
+        .is_err());
+
+        // 1 occupation -> still refused.
+        p.played_cards.push("B094".into());
+        assert!(play(
+            &set,
+            &mut hand,
+            &mut p,
+            "B039",
+            CardKind::MinorImprovement,
+            1,
+            0,
+        )
+        .is_err());
+
+        // 2 occupations but only 1 wood -> refused (printed cost is 2 wood).
+        p.played_cards.push("B111".into());
+        p.supply.wood = 1;
+        assert!(play(
+            &set,
+            &mut hand,
+            &mut p,
+            "B039",
+            CardKind::MinorImprovement,
+            1,
+            0,
+        )
+        .is_err());
+
+        // 2 occupations and 2 wood -> succeeds and pays 2 wood.
+        p.supply.wood = 2;
+        play(
+            &set,
+            &mut hand,
+            &mut p,
+            "B039",
+            CardKind::MinorImprovement,
+            1,
+            0,
+        )
+        .unwrap();
+        assert_eq!(p.supply.wood, 0);
+        assert!(p.played_cards.iter().any(|id| id == "B039"));
+    }
+
+    #[test]
+    fn b039_dispatcher_harvest_field_sheep_thresholds() {
+        use crate::card_events::dispatch_harvest_field;
+        use std::collections::BTreeMap;
+
+        let set = b039_set();
+        let cases = [(0u32, 0u32), (1, 1), (3, 1), (4, 2), (6, 2), (7, 3), (9, 3)];
+        for (sheep, expected_food) in cases {
+            let mut cards = CardState::default();
+            let mut players = vec![Player::new(0, 0)];
+            players[0].played_cards.push("B039".into());
+            if sheep > 0 {
+                players[0].pastures.push(crate::model::Pasture {
+                    id: 1,
+                    cells: vec![5, 6, 7],
+                    animal: Some(Animal::Sheep),
+                    quantity: sheep,
+                });
+            }
+            let used_spaces = std::collections::BTreeSet::new();
+            let mut event_budget = 100;
+            let mut card_uses = BTreeMap::new();
+            let card_use_limits = BTreeMap::new();
+            let mut pending = None;
+
+            dispatch_harvest_field(
+                &set,
+                0,
+                &mut cards,
+                &mut players,
+                &mut vec![],
+                &mut BTreeMap::new(),
+                4,
+                &used_spaces,
+                &BTreeMap::new(),
+                &mut event_budget,
+                &mut card_uses,
+                &card_use_limits,
+                &mut pending,
+            )
+            .unwrap();
+            assert_eq!(
+                players[0].supply.food, expected_food,
+                "dispatcher harvest food mismatch for {sheep} sheep"
+            );
+        }
+
+        // Sheep alone never grant field-phase food without B039 in play.
+        let mut cards = CardState::default();
+        let mut players = vec![Player::new(0, 0)];
+        players[0].pastures.push(crate::model::Pasture {
+            id: 1,
+            cells: vec![5, 6, 7],
+            animal: Some(Animal::Sheep),
+            quantity: 7,
+        });
+        let used_spaces = std::collections::BTreeSet::new();
+        let mut event_budget = 100;
+        let mut card_uses = BTreeMap::new();
+        let card_use_limits = BTreeMap::new();
+        let mut pending = None;
+        dispatch_harvest_field(
+            &set,
+            0,
+            &mut cards,
+            &mut players,
+            &mut vec![],
+            &mut BTreeMap::new(),
+            4,
+            &used_spaces,
+            &BTreeMap::new(),
+            &mut event_budget,
+            &mut card_uses,
+            &card_use_limits,
+            &mut pending,
+        )
+        .unwrap();
+        assert_eq!(
+            players[0].supply.food, 0,
+            "no B039 in play, no field-phase food"
+        );
+    }
+
+    #[test]
+    fn b039_legacy_harvest_field_rewards_match_the_dispatcher() {
+        let set = b039_set();
+        for (sheep, expected_food) in [(0u32, 0u32), (1, 1), (4, 2), (7, 3)] {
+            let mut p = Player::new(0, 0);
+            p.played_cards.push("B039".into());
+            if sheep > 0 {
+                p.pastures.push(crate::model::Pasture {
+                    id: 1,
+                    cells: vec![5, 6, 7],
+                    animal: Some(Animal::Sheep),
+                    quantity: sheep,
+                });
+            }
+            harvest_field_rewards(&set, &mut p).unwrap();
+            assert_eq!(
+                p.supply.food, expected_food,
+                "legacy harvest food mismatch for {sheep} sheep"
+            );
+        }
+    }
+
+    #[test]
+    fn b039_end_game_bonus_one_point_per_three_sheep() {
+        let set = b039_set();
+        for (sheep, expected_bonus) in [(0u32, 0i32), (2, 0), (3, 1), (6, 2), (8, 2), (9, 3)] {
+            let mut p = Player::new(0, 0);
+            p.played_cards.push("B039".into());
+            if sheep > 0 {
+                p.pastures.push(crate::model::Pasture {
+                    id: 1,
+                    cells: vec![5, 6, 7],
+                    animal: Some(Animal::Sheep),
+                    quantity: sheep,
+                });
+            }
+            assert_eq!(
+                end_game_bonus(&set, &p),
+                expected_bonus,
+                "end-game bonus mismatch for {sheep} sheep"
+            );
+        }
     }
 }
 
