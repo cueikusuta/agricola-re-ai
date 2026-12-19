@@ -10,7 +10,7 @@ use crate::model::{
 use crate::policy::{CardChoiceDetails, DetailPolicy, GreedyPolicy, SpacePolicy};
 #[cfg(test)]
 use crate::registry::EventKind;
-use crate::score::standings_with_cards;
+use crate::score::standings_for_game;
 use rand::{seq::SliceRandom, Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 use std::collections::{BTreeMap, BTreeSet};
@@ -748,7 +748,9 @@ impl MctsPolicy {
                 Err(_) => continue,
             }
             simulations_completed += 1;
-            let ranks = standings_with_cards(&game.public.players, &game.card_set);
+            let Ok(ranks) = standings_for_game(&game) else {
+                continue;
+            };
             let top_count = ranks.rank.iter().filter(|&&rank| rank == 1).count() as f64;
             for &index in &path {
                 let node = &mut nodes[index];

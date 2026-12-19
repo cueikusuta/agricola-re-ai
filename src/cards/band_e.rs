@@ -1590,7 +1590,10 @@ mod verified_band_e_tests {
         let mut p = Player::new(0, 0);
         p.played_cards.push("E034".into());
         // Default farm has two Room cells and 13 Empty cells -> not all used.
-        assert_eq!(end_game_bonus(&set, &p), 0);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            0
+        );
         // Fill most cells but leave one Empty -> still 0 (boundary: 14 of 15).
         for cell in p.farm.iter_mut().take(14) {
             cell.tile = Tile::Field {
@@ -1598,13 +1601,19 @@ mod verified_band_e_tests {
                 remaining: 1,
             };
         }
-        assert_eq!(end_game_bonus(&set, &p), 0);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            0
+        );
         // All 15 cells used (two rooms + 13 fields) -> +2.
         p.farm[14].tile = Tile::Field {
             crop: Some(Crop::Vegetable),
             remaining: 1,
         };
-        assert_eq!(end_game_bonus(&set, &p), 2);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            2
+        );
         // Pasture tiles also count as used.
         let mut q = Player::new(0, 0);
         q.played_cards.push("E034".into());
@@ -1616,7 +1625,10 @@ mod verified_band_e_tests {
         for cell in q.farm.iter_mut().skip(6).take(9) {
             cell.tile = Tile::Pasture { id: 0 };
         }
-        assert_eq!(end_game_bonus(&set, &q), 2);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&q, 0)),
+            2
+        );
     }
 
     #[test]
@@ -1645,12 +1657,18 @@ mod verified_band_e_tests {
         // Cell 14 is an Empty tile carrying a stable: stable-on-empty.
         p.farm[14].tile = Tile::Empty;
         p.farm[14].stable = true;
-        assert_eq!(end_game_bonus(&set, &p), 2);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            2
+        );
 
         // Same layout without the stable -> not all used -> 0.
         let mut q = p.clone();
         q.farm[14].stable = false;
-        assert_eq!(end_game_bonus(&set, &q), 0);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&q, 0)),
+            0
+        );
     }
 
     #[test]
@@ -1675,19 +1693,34 @@ mod verified_band_e_tests {
         let mut p = Player::new(0, 0);
         p.played_cards.push("E035".into());
         assert_eq!(p.family, 2);
-        assert_eq!(end_game_bonus(&set, &p), 5);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            5
+        );
         // 3 family members -> +3.
         p.family = 3;
-        assert_eq!(end_game_bonus(&set, &p), 3);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            3
+        );
         // 4 family members -> +2.
         p.family = 4;
-        assert_eq!(end_game_bonus(&set, &p), 2);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            2
+        );
         // 5 family members -> 0 (printed card pays nothing at 5).
         p.family = 5;
-        assert_eq!(end_game_bonus(&set, &p), 0);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            0
+        );
         // 1 family member is not a listed row -> 0.
         p.family = 1;
-        assert_eq!(end_game_bonus(&set, &p), 0);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            0
+        );
     }
 
     #[test]
@@ -1716,7 +1749,10 @@ mod verified_band_e_tests {
         p.farm[6].tile = Tile::Room; // column 1 (1 + 5)
         p.farm[12].tile = Tile::Room; // column 2 (2 + 10)
                                       // Other cells empty -> no more columns with rooms.
-        assert_eq!(end_game_bonus(&set, &p), 3);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            3
+        );
     }
 
     #[test]
@@ -1731,7 +1767,10 @@ mod verified_band_e_tests {
         p.farm[5].tile = Tile::Room; // column 0 (5 + 0)
         p.farm[6].tile = Tile::Room; // column 1
                                      // Column 0 has 2 rooms -> still scores 1. Column 1 scores 1. Total 2.
-        assert_eq!(end_game_bonus(&set, &p), 2);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            2
+        );
     }
 
     #[test]
@@ -1743,7 +1782,10 @@ mod verified_band_e_tests {
         p.played_cards.push("E032".into());
         // Default farm has rooms at cells 0 and 5 (both column 0).
         // No additional rooms added -> only column 0 has rooms.
-        assert_eq!(end_game_bonus(&set, &p), 1);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            1
+        );
     }
 
     #[test]
@@ -1765,7 +1807,10 @@ mod verified_band_e_tests {
         p.farm[12].stable = true; // column 2 (cell 12), stable on empty
         p.farm[12].tile = Tile::Empty;
         // None are Tile::Room -> bonus 0.
-        assert_eq!(end_game_bonus(&set, &p), 0);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            0
+        );
     }
 
     #[test]
@@ -1779,7 +1824,10 @@ mod verified_band_e_tests {
         for cell in p.farm.iter_mut().take(5) {
             cell.tile = Tile::Room;
         }
-        assert_eq!(end_game_bonus(&set, &p), 5);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            5
+        );
     }
 
     #[test]
@@ -2334,7 +2382,14 @@ mod verified_band_e_tests {
             remaining: 1,
         };
 
-        let standings = crate::score::standings_with_cards(&[p1, p2], &set);
+        let standings = crate::score::standings_with_cards(
+            &[
+                crate::score::ScoringInput::new(&p1, 0),
+                crate::score::ScoringInput::new(&p2, 0),
+            ],
+            &set,
+        )
+        .unwrap();
         // p1 should have +3 cross_player_card_bonus
         assert_eq!(
             standings.scores[0]
@@ -2388,7 +2443,15 @@ mod verified_band_e_tests {
         };
         p3.supply.vegetable = 1;
 
-        let standings = crate::score::standings_with_cards(&[p1, p2, p3], &set);
+        let standings = crate::score::standings_with_cards(
+            &[
+                crate::score::ScoringInput::new(&p1, 0),
+                crate::score::ScoringInput::new(&p2, 0),
+                crate::score::ScoringInput::new(&p3, 0),
+            ],
+            &set,
+        )
+        .unwrap();
         // p1 and p2 should both have +3 cross_player_card_bonus
         assert_eq!(
             standings.scores[0]
@@ -2422,7 +2485,14 @@ mod verified_band_e_tests {
         p2.played_cards.push("E135".into());
         // No vegetables for either player
 
-        let standings = crate::score::standings_with_cards(&[p1, p2], &set);
+        let standings = crate::score::standings_with_cards(
+            &[
+                crate::score::ScoringInput::new(&p1, 0),
+                crate::score::ScoringInput::new(&p2, 0),
+            ],
+            &set,
+        )
+        .unwrap();
         // Both should have +3 cross_player_card_bonus (tied at 0)
         assert_eq!(
             standings.scores[0]
@@ -2483,7 +2553,15 @@ mod verified_band_e_tests {
         }
         p3.supply.vegetable = 5;
 
-        let standings = crate::score::standings_with_cards(&[p1, p2, p3], &set);
+        let standings = crate::score::standings_with_cards(
+            &[
+                crate::score::ScoringInput::new(&p1, 0),
+                crate::score::ScoringInput::new(&p2, 0),
+                crate::score::ScoringInput::new(&p3, 0),
+            ],
+            &set,
+        )
+        .unwrap();
         // Only p1 (among E135 holders) has most vegetables -> p1 gets 3, p2 gets 0, p3 gets 0
         assert_eq!(
             standings.scores[0]

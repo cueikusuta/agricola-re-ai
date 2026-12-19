@@ -188,7 +188,10 @@ fn both_grains_pay_once_for_food_and_earned_points_not_printed_points() {
     assert_eq!(paid.farm[10].tile, grain(1));
     assert_eq!(unpaid.farm[10].tile, grain(2));
     assert_eq!(g.public.players[1], declined.public.players[1]);
-    let score = agricola_re_ai::score::score_with_cards(paid, &g.card_set);
+    let score = agricola_re_ai::score::score_with_cards(
+        agricola_re_ai::score::ScoringInput::new(paid, 0),
+        &g.card_set,
+    );
     assert_eq!(score.categories["cards"], 0);
     assert_eq!(score.categories["bonus_points"], 2);
     g.validate().unwrap();

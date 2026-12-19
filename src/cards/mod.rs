@@ -112,6 +112,7 @@ pub enum CardEffect {
         amount: u32,
     },
     Passive {
+        #[serde(deserialize_with = "deserialize_passive_rule_compat")]
         rule: PassiveRule,
     },
     AfterClayConstructionGain {
@@ -3902,6 +3903,35 @@ pub enum PassiveRule {
     /// or renovating to clay/stone (once per action), replace 2 clay or 2 stone
     /// with 1 wood. Appended at the enum tail for serde stability.
     FrameBuilderRoomAndRenovationSubstitution,
+}
+
+/// Backward-compatible deserializer for `CardEffect::Passive::rule`.
+///
+/// Saves written before the E017 rework (PR #2152) stored the pre-migration
+/// unit variant `skimmer_plow`. That variant was replaced by
+/// `SowFieldGoodsReduction { per_field: 1 }`, so legacy saves would fail to
+/// load with "unknown variant `skimmer_plow`". Map the legacy tag onto the
+/// replacement on read; serialization always emits the current shape.
+fn deserialize_passive_rule_compat<'de, D>(deserializer: D) -> Result<PassiveRule, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    #[derive(serde::Deserialize)]
+    #[serde(untagged)]
+    enum PassiveRuleCompat {
+        Current(PassiveRule),
+        LegacyTag(String),
+    }
+
+    match PassiveRuleCompat::deserialize(deserializer)? {
+        PassiveRuleCompat::Current(rule) => Ok(rule),
+        PassiveRuleCompat::LegacyTag(tag) if tag == "skimmer_plow" => {
+            Ok(PassiveRule::SowFieldGoodsReduction { per_field: 1 })
+        }
+        PassiveRuleCompat::LegacyTag(tag) => Err(serde::de::Error::custom(format!(
+            "unknown variant `{tag}`, expected a `PassiveRule` variant"
+        ))),
+    }
 }
 
 /// Single shared constant for the major improvements on the bottom row of the
@@ -7805,10 +7835,11 @@ pub fn farmyard_all_used(player: &Player) -> bool {
         .all(|cell| !matches!(cell.tile, Tile::Empty) || cell.stable)
 }
 
-/// Calculated at read time from public played cards; it is never added to the
-/// immutable printed-points counter and therefore cannot be counted twice.
-pub fn end_game_bonus(set: &CardSet, player: &Player) -> i32 {
-    end_game_bonus_for_definitions(&set.definitions, player)
+/// Calculated at read time from public played cards and the validated read-only
+/// [`crate::score::ScoringInput`]; it is never added to the immutable
+/// printed-points counter and therefore cannot be counted twice.
+pub fn end_game_bonus<'a>(set: &CardSet, input: impl crate::score::ScoringArg<'a>) -> i32 {
+    end_game_bonus_for_definitions(&set.definitions, input)
 }
 
 /// Same computation as [`end_game_bonus`] over a borrowed definition slice.
@@ -7817,7 +7848,12 @@ pub fn end_game_bonus(set: &CardSet, player: &Player) -> i32 {
 /// rebuilding a `CardSet` there would clone every definition once per candidate
 /// action. This entry point keeps the lookup borrowed so search cost does not
 /// scale with the size of the card pool.
-pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &Player) -> i32 {
+pub fn end_game_bonus_for_definitions<'a>(
+    definitions: &[CardDefinition],
+    input: impl crate::score::ScoringArg<'a>,
+) -> i32 {
+    let input = input.into_scoring_input();
+    let player = input.player();
     let definition = |id: &String| definitions.iter().find(|card| &card.id == id);
     let base: i32 = player
         .played_cards
@@ -7991,7 +8027,9 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                         0
                     }
                 }
-                ScoreBonusRule::MinusPerHandCard => -(player.hand_size as i32),
+                ScoreBonusRule::MinusPerHandCard => {
+                    -i32::try_from(input.hand_len()).expect("hand length fits in i32")
+                }
                 ScoreBonusRule::FieldsGoodsBeforeFinalHarvest(threshold) => {
                     // Snapshot taken at end of final harvest field phase; if missing, treat as 0.
                     let goods = player.field_goods_before_final_harvest.unwrap_or(0);
@@ -8140,7 +8178,7 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                             )
                         })
                         .count()
-                        .saturating_mul(player.hand_size as usize);
+                        .saturating_mul(input.hand_len());
                     crate::score::writing_chamber_bonus(
                         player,
                         printed_points,

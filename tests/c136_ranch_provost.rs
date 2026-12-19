@@ -302,7 +302,14 @@ fn c136_scoring_highest_capacity_ties_share_three_points() {
     for p in &mut players {
         p.played_cards.push("C136".to_owned());
     }
-    let standings = standings_with_cards(&players, &set);
+    let standings = {
+        let _ps = &players;
+        let _inputs: Vec<_> = _ps
+            .iter()
+            .map(|p| agricola_re_ai::score::ScoringInput::new(p, 0))
+            .collect();
+        standings_with_cards(&_inputs, &set).unwrap()
+    };
     let bonuses: Vec<i32> = standings
         .scores
         .iter()
@@ -322,7 +329,14 @@ fn c136_scoring_requires_the_card_and_the_lead() {
         player_with_pasture(1, 0, 2, 0), // capacity 4, holds C136
     ];
     players[1].played_cards.push("C136".to_owned());
-    let standings = standings_with_cards(&players, &set);
+    let standings = {
+        let _ps = &players;
+        let _inputs: Vec<_> = _ps
+            .iter()
+            .map(|p| agricola_re_ai::score::ScoringInput::new(p, 0))
+            .collect();
+        standings_with_cards(&_inputs, &set).unwrap()
+    };
     let bonuses: Vec<i32> = standings
         .scores
         .iter()
@@ -353,7 +367,14 @@ fn c136_scoring_counts_one_pasture_not_the_sum() {
     split.played_cards.push("C136".to_owned());
     let mut single = player_with_pasture(1, 0, 3, 0); // capacity 6
     single.played_cards.push("C136".to_owned());
-    let standings = standings_with_cards(&[split, single], &set);
+    let standings = {
+        let _ps = &[split, single];
+        let _inputs: Vec<_> = _ps
+            .iter()
+            .map(|p| agricola_re_ai::score::ScoringInput::new(p, 0))
+            .collect();
+        standings_with_cards(&_inputs, &set).unwrap()
+    };
     let bonuses: Vec<i32> = standings
         .scores
         .iter()
@@ -371,7 +392,14 @@ fn c136_scoring_stables_multiply_the_capacity() {
     stabled.played_cards.push("C136".to_owned());
     let mut plain = player_with_pasture(1, 0, 5, 0); // capacity 10
     plain.played_cards.push("C136".to_owned());
-    let standings = standings_with_cards(&[stabled, plain], &set);
+    let standings = {
+        let _ps = &[stabled, plain];
+        let _inputs: Vec<_> = _ps
+            .iter()
+            .map(|p| agricola_re_ai::score::ScoringInput::new(p, 0))
+            .collect();
+        standings_with_cards(&_inputs, &set).unwrap()
+    };
     let bonuses: Vec<i32> = standings
         .scores
         .iter()
@@ -389,7 +417,14 @@ fn c136_scoring_without_pastures_grants_nothing() {
     for p in &mut players {
         p.played_cards.push("C136".to_owned());
     }
-    let standings = standings_with_cards(&players, &set);
+    let standings = {
+        let _ps = &players;
+        let _inputs: Vec<_> = _ps
+            .iter()
+            .map(|p| agricola_re_ai::score::ScoringInput::new(p, 0))
+            .collect();
+        standings_with_cards(&_inputs, &set).unwrap()
+    };
     let bonuses: Vec<i32> = standings
         .scores
         .iter()
@@ -409,9 +444,19 @@ fn c136_per_player_projection_returns_zero_for_cross_player_rule() {
     let mut other = player_with_pasture(1, 0, 2, 0); // capacity 4
     other.played_cards.push("C136".to_owned());
 
-    assert_eq!(end_game_bonus(&set, &holder), 0);
+    assert_eq!(
+        end_game_bonus(&set, agricola_re_ai::score::ScoringInput::new(&holder, 0)),
+        0
+    );
 
-    let standings = standings_with_cards(&[holder, other], &set);
+    let standings = {
+        let _ps = &[holder, other];
+        let _inputs: Vec<_> = _ps
+            .iter()
+            .map(|p| agricola_re_ai::score::ScoringInput::new(p, 0))
+            .collect();
+        standings_with_cards(&_inputs, &set).unwrap()
+    };
     assert_eq!(
         *standings.scores[0]
             .categories

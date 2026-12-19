@@ -1925,18 +1925,30 @@ mod verified_band_a_tests {
         assert_eq!(card.cost, vec![(Good::Food, 2)]);
         let mut p = Player::new(0, 0);
         p.played_cards.push("A031".into());
-        assert_eq!(end_game_bonus(&set, &p), 0);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            0
+        );
         p.improvements = vec![Improvement::Fireplace2, Improvement::ClayOven];
-        assert_eq!(end_game_bonus(&set, &p), 2);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            2
+        );
         for cell in &mut p.farm[2..] {
             cell.tile = Tile::Room;
         }
         p.farm[0].tile = Tile::Empty;
         p.farm[1].tile = Tile::Empty;
         p.farm[1].stable = true;
-        assert_eq!(end_game_bonus(&set, &p), 1);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            1
+        );
         p.farm[0].stable = true;
-        assert_eq!(end_game_bonus(&set, &p), 0);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            0
+        );
     }
 
     #[test]
@@ -1946,7 +1958,10 @@ mod verified_band_a_tests {
         };
         let mut p = Player::new(0, 0);
         p.played_cards.push("A099".into());
-        assert_eq!(end_game_bonus(&set, &p), 0);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            0
+        );
         // 2マス牧場は対象外。
         p.pastures.push(Pasture {
             id: 1,
@@ -1954,17 +1969,26 @@ mod verified_band_a_tests {
             animal: None,
             quantity: 0,
         });
-        assert_eq!(end_game_bonus(&set, &p), 0);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            0
+        );
         // 3マス以上の牧場1つにつき2点。
         p.pastures[0].cells.push(3);
-        assert_eq!(end_game_bonus(&set, &p), 2);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            2
+        );
         p.pastures.push(Pasture {
             id: 2,
             cells: vec![10, 11, 12, 13],
             animal: None,
             quantity: 0,
         });
-        assert_eq!(end_game_bonus(&set, &p), 4);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            4
+        );
     }
 
     #[test]
@@ -1974,13 +1998,19 @@ mod verified_band_a_tests {
         };
         let mut p = Player::new(0, 0);
         p.played_cards.push("A101".into());
-        assert_eq!(end_game_bonus(&set, &p), 0);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            0
+        );
         // かまど系は対象、窯やその他は対象外。
         p.improvements.push(Improvement::Fireplace2);
         p.improvements.push(Improvement::Hearth4);
         p.improvements.push(Improvement::ClayOven);
         p.improvements.push(Improvement::Well);
-        assert_eq!(end_game_bonus(&set, &p), 2);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            2
+        );
     }
 
     #[test]

@@ -2227,7 +2227,7 @@ mod verified_band_b_tests {
             let mut p = Player::new(0, 0);
             p.played_cards.push("B153".into());
             p.improvements = vec![Improvement::Fireplace2; count];
-            end_game_bonus(&set, &p)
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0))
         };
         assert_eq!(bonus(0), 0, "no major improvement -> no bonus");
         assert_eq!(bonus(3), 0, "doubled total 4 < 5");
@@ -2254,7 +2254,11 @@ mod verified_band_b_tests {
             Improvement::StoneOven,
             Improvement::Well,
         ]);
-        assert_eq!(end_game_bonus(&set, &p), 4, "doubled total 11 -> +4");
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            4,
+            "doubled total 11 -> +4"
+        );
     }
 
     /// A tied lowest score is doubled exactly once (BGA plays it that way:
@@ -2271,7 +2275,11 @@ mod verified_band_b_tests {
             Improvement::ClayOven,
             Improvement::Basketry,
         ]);
-        assert_eq!(end_game_bonus(&set, &p), 3, "4+4+2 = 10 -> +3");
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            3,
+            "4+4+2 = 10 -> +3"
+        );
         // Two tied lowest scores: ClayOven 2 + Basketry 2 tie, StoneOven 3;
         // only one of the tied 2s doubles, so 4+2+3 = 9 -> +3. Doubling
         // both tied scores would give 4+4+3 = 11 -> +4, which BGA does not
@@ -2283,14 +2291,22 @@ mod verified_band_b_tests {
             Improvement::Basketry,
             Improvement::StoneOven,
         ]);
-        assert_eq!(end_game_bonus(&set, &q), 3, "4+2+3 = 9 -> +3");
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&q, 0)),
+            3,
+            "4+2+3 = 9 -> +3"
+        );
         // A lone 1-point major doubles to 2: Well 4 + Fireplace2 -> 4+2 = 6,
         // which clears only the 5 threshold (6 < 7).
         let mut r = Player::new(0, 0);
         r.played_cards.push("B153".into());
         r.improvements
             .extend([Improvement::Well, Improvement::Fireplace2]);
-        assert_eq!(end_game_bonus(&set, &r), 1, "4+2 = 6 -> +1");
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&r, 0)),
+            1,
+            "4+2 = 6 -> +1"
+        );
     }
 
     #[test]

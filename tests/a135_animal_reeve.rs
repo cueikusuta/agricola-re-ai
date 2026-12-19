@@ -314,7 +314,10 @@ fn a135_scoring_all_animals_3_each_gains_3_points() {
     let set = a135_set();
     let mut player = player_with_animals(3, 3, 3);
     player.played_cards.push("A135".to_owned());
-    let points = agricola_re_ai::cards::end_game_bonus(&set, &player);
+    let points = agricola_re_ai::cards::end_game_bonus(
+        &set,
+        agricola_re_ai::score::ScoringInput::new(&player, 0),
+    );
     assert_eq!(points, 3, "3 of each animal should give 3 points");
 }
 
@@ -323,7 +326,10 @@ fn a135_scoring_all_animals_4_each_gains_5_points() {
     let set = a135_set();
     let mut player = player_with_animals(4, 4, 4);
     player.played_cards.push("A135".to_owned());
-    let points = agricola_re_ai::cards::end_game_bonus(&set, &player);
+    let points = agricola_re_ai::cards::end_game_bonus(
+        &set,
+        agricola_re_ai::score::ScoringInput::new(&player, 0),
+    );
     assert_eq!(points, 5, "4 of each animal should give 5 points");
 }
 
@@ -332,7 +338,10 @@ fn a135_scoring_all_animals_2_each_gains_1_point() {
     let set = a135_set();
     let mut player = player_with_animals(2, 2, 2);
     player.played_cards.push("A135".to_owned());
-    let points = agricola_re_ai::cards::end_game_bonus(&set, &player);
+    let points = agricola_re_ai::cards::end_game_bonus(
+        &set,
+        agricola_re_ai::score::ScoringInput::new(&player, 0),
+    );
     assert_eq!(points, 1, "2 of each animal should give 1 point");
 }
 
@@ -342,7 +351,10 @@ fn a135_not_triggered_sheep_2_boar_3_cattle_3_gains_1_point() {
     let set = a135_set();
     let mut player = player_with_animals(2, 3, 3);
     player.played_cards.push("A135".to_owned());
-    let points = agricola_re_ai::cards::end_game_bonus(&set, &player);
+    let points = agricola_re_ai::cards::end_game_bonus(
+        &set,
+        agricola_re_ai::score::ScoringInput::new(&player, 0),
+    );
     assert_eq!(points, 1, "min(2,3,3)=2 should give 1 point");
 }
 
@@ -352,7 +364,10 @@ fn a135_not_triggered_sheep_1_boar_3_cattle_3_gains_zero() {
     let set = a135_set();
     let mut player = player_with_animals(1, 3, 3);
     player.played_cards.push("A135".to_owned());
-    let points = agricola_re_ai::cards::end_game_bonus(&set, &player);
+    let points = agricola_re_ai::cards::end_game_bonus(
+        &set,
+        agricola_re_ai::score::ScoringInput::new(&player, 0),
+    );
     assert_eq!(points, 0, "sheep=1 < 2 should give 0 points");
 }
 
@@ -361,7 +376,10 @@ fn a135_not_triggered_sheep_0_boar_0_cattle_0_gains_zero() {
     let set = a135_set();
     let mut player = player_with_animals(0, 0, 0);
     player.played_cards.push("A135".to_owned());
-    let points = agricola_re_ai::cards::end_game_bonus(&set, &player);
+    let points = agricola_re_ai::cards::end_game_bonus(
+        &set,
+        agricola_re_ai::score::ScoringInput::new(&player, 0),
+    );
     assert_eq!(points, 0, "no animals should give 0 points");
 }
 

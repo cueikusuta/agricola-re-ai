@@ -22,7 +22,7 @@ use crate::model::{
     Space,
 };
 use crate::policy::{weight, DetailPolicy, SimpleDetails, SpacePolicy};
-use crate::score::standings_with_cards;
+use crate::score::standings_for_game;
 use rand::{seq::SliceRandom, Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 use serde::{Deserialize, Serialize};
@@ -1443,7 +1443,7 @@ fn heuristic_credit(game: &Game, temperature: f64) -> Vec<f64> {
 }
 
 fn terminal_credit(game: &Game) -> Vec<f64> {
-    let ranks = standings_with_cards(&game.public.players, &game.card_set);
+    let ranks = standings_for_game(game).expect("valid game scoring inputs");
     let top_count = ranks.rank.iter().filter(|&&rank| rank == 1).count() as f64;
     ranks
         .rank

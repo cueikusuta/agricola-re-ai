@@ -58,7 +58,7 @@ fn discard_has_exactly_one_location_and_an_ordered_private_snapshot() {
     // standalone Game action or a fictitious replay event.
     let ids = discard(&mut game, 1, &[1, 0]);
     assert_eq!(game.cards.discarded_for(1), ids);
-    assert_eq!(game.public.players[1].hand_size, 12);
+    assert_eq!(game.cards.hands[1].len(), 12);
     assert!(game.public.players[1].has_discarded_from_hand);
     assert!(!game.public.players[0].has_discarded_from_hand);
     game.validate().unwrap();

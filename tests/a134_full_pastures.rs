@@ -72,13 +72,19 @@ fn a134_scores_one_point_per_full_pasture() {
     let (set, one) = a134_owner(|p| {
         p.pastures.push(full_pasture(0, vec![0, 1]));
     });
-    assert_eq!(end_game_bonus(&set, &one), 1);
+    assert_eq!(
+        end_game_bonus(&set, agricola_re_ai::score::ScoringInput::new(&one, 0)),
+        1
+    );
 
     let (set, two) = a134_owner(|p| {
         p.pastures.push(full_pasture(0, vec![0, 1]));
         p.pastures.push(full_pasture(1, vec![2, 3]));
     });
-    assert_eq!(end_game_bonus(&set, &two), 2);
+    assert_eq!(
+        end_game_bonus(&set, agricola_re_ai::score::ScoringInput::new(&two, 0)),
+        2
+    );
 }
 
 #[test]
@@ -92,7 +98,10 @@ fn a134_zero_when_no_pasture_is_full() {
             quantity: 0,
         });
     });
-    assert_eq!(end_game_bonus(&set, &empty), 0);
+    assert_eq!(
+        end_game_bonus(&set, agricola_re_ai::score::ScoringInput::new(&empty, 0)),
+        0
+    );
 
     // Under-filled pasture (capacity 4, holding 3).
     let (set, under) = a134_owner(|p| {
@@ -103,14 +112,23 @@ fn a134_zero_when_no_pasture_is_full() {
             quantity: 3,
         });
     });
-    assert_eq!(end_game_bonus(&set, &under), 0);
+    assert_eq!(
+        end_game_bonus(&set, agricola_re_ai::score::ScoringInput::new(&under, 0)),
+        0
+    );
 
     // Pet + lone stable, but no pasture: neither is a pasture.
     let (set, pet_stable) = a134_owner(|p| {
         p.pet = Some(Animal::Sheep);
         p.farm[4].stable = true;
     });
-    assert_eq!(end_game_bonus(&set, &pet_stable), 0);
+    assert_eq!(
+        end_game_bonus(
+            &set,
+            agricola_re_ai::score::ScoringInput::new(&pet_stable, 0)
+        ),
+        0
+    );
 }
 
 #[test]
@@ -129,7 +147,10 @@ fn a134_full_judgment_reuses_pasture_capacity_with_stables() {
         });
     });
     assert_eq!(full.pasture_capacity(&full.pastures[0]), 8);
-    assert_eq!(end_game_bonus(&set, &full), 1);
+    assert_eq!(
+        end_game_bonus(&set, agricola_re_ai::score::ScoringInput::new(&full, 0)),
+        1
+    );
 
     let (set, near) = a134_owner(|p| {
         p.farm[0].stable = true;
@@ -141,7 +162,10 @@ fn a134_full_judgment_reuses_pasture_capacity_with_stables() {
         });
     });
     assert_eq!(near.pasture_capacity(&near.pastures[0]), 8);
-    assert_eq!(end_game_bonus(&set, &near), 0);
+    assert_eq!(
+        end_game_bonus(&set, agricola_re_ai::score::ScoringInput::new(&near, 0)),
+        0
+    );
 }
 
 #[test]
@@ -165,12 +189,12 @@ fn a134_bonus_is_read_time_and_never_cached() {
         p.pastures.push(full_pasture(0, vec![0, 1]));
         p.pastures.push(full_pasture(1, vec![2, 3]));
     });
-    let first = end_game_bonus(&set, &player);
+    let first = end_game_bonus(&set, agricola_re_ai::score::ScoringInput::new(&player, 0));
     assert_eq!(first, 2);
     // A cloned public state stands in for a resume/replay round-trip.
     let restored = player.clone();
     assert_eq!(
-        end_game_bonus(&set, &restored),
+        end_game_bonus(&set, agricola_re_ai::score::ScoringInput::new(&restored, 0)),
         first,
         "recompute must match"
     );
@@ -180,5 +204,8 @@ fn a134_bonus_is_read_time_and_never_cached() {
     );
     // Adding a third full pasture changes the live-state read, with no stale cache.
     player.pastures.push(full_pasture(2, vec![4, 5]));
-    assert_eq!(end_game_bonus(&set, &player), 3);
+    assert_eq!(
+        end_game_bonus(&set, agricola_re_ai::score::ScoringInput::new(&player, 0)),
+        3
+    );
 }

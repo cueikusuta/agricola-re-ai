@@ -18,7 +18,7 @@
 
 use crate::cards::CardSet;
 use crate::model::{Good, Player, PublicState, Space, Tile};
-use crate::score::{score_with_cards, Score};
+use crate::score::{score_with_cards, Score, ScoringInput};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -660,7 +660,7 @@ pub fn preview_score_with_empty_field_food(
 ) -> Result<Score, String> {
     let mut cloned = player.clone();
     apply_empty_field_food_placement(&mut cloned, placement, table)?;
-    Ok(score_with_cards(&cloned, cards))
+    Ok(score_with_cards(ScoringInput::new(&cloned, 0), cards))
 }
 
 #[cfg(test)]
@@ -919,7 +919,7 @@ mod tests {
         good.placements.insert(2, 7);
 
         let game = Game::new(Config::default());
-        let base_score = score_with_cards(&player, &game.card_set);
+        let base_score = score_with_cards(ScoringInput::new(&player, 0), &game.card_set);
         let preview =
             preview_score_with_empty_field_food(&player, &game.card_set, &good, &table).unwrap();
         assert_eq!(preview.total, base_score.total + 5);

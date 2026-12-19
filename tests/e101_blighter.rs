@@ -168,7 +168,11 @@ fn assert_replay(g: &Game) {
 }
 
 fn score(g: &Game, seat: usize) -> i32 {
-    score_with_cards(&g.public.players[seat], &g.card_set).categories["bonus_points"]
+    score_with_cards(
+        agricola_re_ai::score::ScoringInput::new(&g.public.players[seat], 0),
+        &g.card_set,
+    )
+    .categories["bonus_points"]
 }
 
 #[test]

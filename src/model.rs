@@ -299,7 +299,7 @@ fn animal_bonus_points_is_zero(points: &i32) -> bool {
     *points == 0
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, Serialize, Deserialize)]
 pub struct Player {
     pub id: usize,
     pub family: u8,
@@ -437,9 +437,11 @@ pub struct Player {
     /// empty of animals until game end.
     #[serde(default, skip_serializing_if = "u32_is_zero")]
     pub must_have_empty_pasture: u32,
-    /// C035 ランタンの家 (Lantern House): cards left in hand at scoring
-    /// (-1 point each). Maintained by the card-zone move helpers.
-    #[serde(default, skip_serializing_if = "u32_is_zero")]
+    /// Compatibility-only legacy field retained so upstream callers that
+    /// mention it still compile. Scoring reads hand length from `ScoringInput`
+    /// and `cards.hands`; this field is not serialized, not hashed, and
+    /// ignored by equality.
+    #[serde(skip)]
     pub hand_size: u32,
     /// C035 ランタンの家 (Lantern House): active flag — while this card is in play,
     /// the player cannot discard unplayed cards from hand.
@@ -678,6 +680,97 @@ pub struct Player {
     #[serde(default, skip_serializing_if = "bool_is_false")]
     pub frame_builder_substitution: bool,
 }
+
+impl PartialEq for Player {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+            && self.family == other.family
+            && self.newborns == other.newborns
+            && self.house == other.house
+            && self.supply == other.supply
+            && self.farm == other.farm
+            && self.pastures == other.pastures
+            && self.pet == other.pet
+            && self.fences == other.fences
+            && self.fences_paid == other.fences_paid
+            && self.improvements == other.improvements
+            && self.played_cards == other.played_cards
+            && self.work_phase_used_spaces == other.work_phase_used_spaces
+            && self.card_points == other.card_points
+            && self.bonus_points == other.bonus_points
+            && self.animal_acquisition_bonus_points == other.animal_acquisition_bonus_points
+            && self.animal_acquisition_bonus_fired == other.animal_acquisition_bonus_fired
+            && self.pasture_capacity_bonus == other.pasture_capacity_bonus
+            && self.free_fence_wood == other.free_fence_wood
+            && self.improvement_wood_discount == other.improvement_wood_discount
+            && self.wooden_room_cost == other.wooden_room_cost
+            && self.room_material_cost == other.room_material_cost
+            && self.major_stone_discount_by_rooms == other.major_stone_discount_by_rooms
+            && self.stone_cost_discount == other.stone_cost_discount
+            && self.extra_housing == other.extra_housing
+            && self.bassinet_first_occupied_used == other.bassinet_first_occupied_used
+            && self.has_sleeping_corner == other.has_sleeping_corner
+            && self.has_homekeeper == other.has_homekeeper
+            && self.has_conservator == other.has_conservator
+            && self.first_renovation_stone == other.first_renovation_stone
+            && self.renovation_reed_discount == other.renovation_reed_discount
+            && self.begging == other.begging
+            && self.future_building_site == other.future_building_site
+            && self.palisade_perimeter_fences == other.palisade_perimeter_fences
+            && self.perimeter_fence_wood_substitutions == other.perimeter_fence_wood_substitutions
+            && self.free_outer_edge_fences == other.free_outer_edge_fences
+            && self.free_field_fences_once == other.free_field_fences_once
+            && self.timber_shingle_maker == other.timber_shingle_maker
+            && self.has_discarded_from_hand == other.has_discarded_from_hand
+            && self.sheep_gained_excluding_breeding == other.sheep_gained_excluding_breeding
+            && self.sheep_converted_to_food == other.sheep_converted_to_food
+            && self.must_have_empty_stable_pasture == other.must_have_empty_stable_pasture
+            && self.must_have_empty_pasture == other.must_have_empty_pasture
+            && self.prohibit_hand_discard == other.prohibit_hand_discard
+            && self.orthogonal_adjacent_wood == other.orthogonal_adjacent_wood
+            && self.field_goods_before_final_harvest == other.field_goods_before_final_harvest
+            && self.vegetable_only_fields == other.vegetable_only_fields
+            && self.round_space_deliveries == other.round_space_deliveries
+            && self.card_animal_holdings == other.card_animal_holdings
+            && self.card_fields == other.card_fields
+            && self.feeding_phases_completed == other.feeding_phases_completed
+            && self.pasture_without_stable_bonus == other.pasture_without_stable_bonus
+            && self.lawn_fertilizer_size_one == other.lawn_fertilizer_size_one
+            && self.unfenced_stable_bonus == other.unfenced_stable_bonus
+            && self.pasture_with_stable_bonus == other.pasture_with_stable_bonus
+            && self.extra_sow_crop_per_field == other.extra_sow_crop_per_field
+            && self.sheep_breeding_requirement == other.sheep_breeding_requirement
+            && self.cost_substitutions == other.cost_substitutions
+            && self.renovation_forbidden == other.renovation_forbidden
+            && self.card_housing_latches == other.card_housing_latches
+            && self.last_sow_payload == other.last_sow_payload
+            && self.special_ops == other.special_ops
+            && self.alternative_action_rules == other.alternative_action_rules
+            && self.major_access_rules == other.major_access_rules
+            && self.occupation_cost_substitutions == other.occupation_cost_substitutions
+            && self.room_construction_cost_rules == other.room_construction_cost_rules
+            && self.room_renovation_triggers == other.room_renovation_triggers
+            && self.before_pay_occupation_rules == other.before_pay_occupation_rules
+            && self.board_space_occ_payment_rules == other.board_space_occ_payment_rules
+            && self.space_scoped_discounts == other.space_scoped_discounts
+            && self.flexible_cost_substitutions == other.flexible_cost_substitutions
+            && self.sow_yield_delta == other.sow_yield_delta
+            && self.c108_next_harvest_skip == other.c108_next_harvest_skip
+            && self.round_gated_gain_rules == other.round_gated_gain_rules
+            && self.same_good_accumulation_rules == other.same_good_accumulation_rules
+            && self.per_animal_gained_rules == other.per_animal_gained_rules
+            && self.accumulation_threshold_rules == other.accumulation_threshold_rules
+            && self.action_prohibitions == other.action_prohibitions
+            && self.conditional_housing_rules == other.conditional_housing_rules
+            && self.temporary_housing_rules == other.temporary_housing_rules
+            && self.cost_waivers == other.cost_waivers
+            && self.future_delivery_windows == other.future_delivery_windows
+            && self.action_timing_rules == other.action_timing_rules
+            && self.played_card_rounds == other.played_card_rounds
+            && self.field_sow_special == other.field_sow_special
+    }
+}
+
 /// What a card places on a future round space.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

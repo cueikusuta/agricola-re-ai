@@ -147,7 +147,10 @@ fn stocked_keg_credits_earned_points_and_feeds_with_the_three_food() {
         assert_eq!(p.supply.grain, if choice == 0 { 1 } else { 3 - choice });
         assert_eq!(p.card_points, 0);
         assert_eq!(p.bonus_points, choice.saturating_sub(1) as i32);
-        let breakdown = agricola_re_ai::score::score_with_cards(p, &game.card_set);
+        let breakdown = agricola_re_ai::score::score_with_cards(
+            agricola_re_ai::score::ScoringInput::new(p, 0),
+            &game.card_set,
+        );
         assert_eq!(breakdown.categories["cards"], 0);
         assert_eq!(breakdown.categories["bonus_points"], p.bonus_points);
         assert_eq!(
