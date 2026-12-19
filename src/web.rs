@@ -1119,7 +1119,10 @@ impl Session {
         detail: &dyn DetailPolicy,
         clock: DecisionBudget,
     ) -> Result<bool, String> {
-        let obs = self.game.observation(self.game.public.active_player)?;
+        let player = self.game.public.active_player;
+        let now = now_millis();
+        self.clock.start_turn(player, now)?;
+        let obs = self.game.observation(player)?;
         let legal = self.game.legal_spaces();
         let event_index = self.game.log.events.len() as u64;
         let mut rng = ChaCha8Rng::seed_from_u64(
@@ -1131,6 +1134,7 @@ impl Session {
             resolve_decision_with_clock(&obs, &legal, &policies, &policies, &mut rng, Some(clock))
         {
             if self.try_cpu_candidate(&action) {
+                self.clock.commit_turn(player, now)?;
                 return Ok(outcome.used_fallback());
             }
             attempted = Some(action);
@@ -1142,11 +1146,15 @@ impl Session {
         for space in self.game.available_spaces() {
             if let Some(action) = fallback_detail(&obs, space) {
                 if attempted.as_ref() != Some(&action) && self.try_cpu_candidate(&action) {
+                    self.clock.commit_turn(player, now)?;
                     return Ok(true);
                 }
             }
         }
         // Do not return private information about the CPU's rejected actions.
+        // Clean up the match clock: no turn was committed, so pause to avoid
+        // leaving the clock in an invalid started-but-uncommitted state.
+        self.clock.pause(now)?;
         Err("CPU could not produce a legal action".into())
     }
 
@@ -2140,7 +2148,10 @@ impl Session {
 
     pub fn play(&mut self, input: &Value) -> Result<(), String> {
         let mut next = self.clone();
+        let now = now_millis();
+        next.clock.start_turn(0, now)?;
         next.stage_human_work(input)?;
+        next.clock.commit_turn(0, now)?;
         // Declining to finish this whole turn leaves the engine ID unchanged.
         // An earlier D003 answer is no longer valid on the next presentation.
         if let Some(PendingHarvest::Furrows { decision_id, .. }) = &mut next.pending {
