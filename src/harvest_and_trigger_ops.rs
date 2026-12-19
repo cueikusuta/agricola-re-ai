@@ -163,9 +163,7 @@ impl PostHarvestPurchaseTrigger {
         choice: PostHarvestPurchaseChoice,
     ) -> Result<Option<Good>, String> {
         if self.offered {
-            return Err(
-                "post-harvest purchase may only be presented once per harvest".to_string(),
-            );
+            return Err("post-harvest purchase may only be presented once per harvest".to_string());
         }
         self.offered = true;
         match choice {
@@ -261,10 +259,16 @@ mod post_harvest_purchase_trigger_tests {
         let mut trigger = PostHarvestPurchaseTrigger::new();
 
         trigger
-            .offer(&mut supply, PostHarvestPurchaseChoice::Buy(AssetValuePurchase::Wood))
+            .offer(
+                &mut supply,
+                PostHarvestPurchaseChoice::Buy(AssetValuePurchase::Wood),
+            )
             .expect("first offer resolves");
 
-        let second = trigger.offer(&mut supply, PostHarvestPurchaseChoice::Buy(AssetValuePurchase::Clay));
+        let second = trigger.offer(
+            &mut supply,
+            PostHarvestPurchaseChoice::Buy(AssetValuePurchase::Clay),
+        );
         assert!(second.is_err());
         assert_eq!(supply.get(Good::Clay), 0);
 
