@@ -2539,6 +2539,7 @@ pub enum CardEffect {
         clay_amount: u32,
         stone_amount: u32,
     },
+}
 
 fn is_zero_i32(v: &i32) -> bool {
     *v == 0
