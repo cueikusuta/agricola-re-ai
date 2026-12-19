@@ -343,6 +343,8 @@ pub(super) fn effect_condition_holds(
         | CardEffect::StockProtectorFencing { .. }
         | CardEffect::AfterAnyWoodRoomBuildGain { .. }
         | CardEffect::AfterOtherPlayerRenovationGain { .. }
+        | CardEffect::AfterOtherPlayerRenovationToHouseGain { .. }
+        | CardEffect::AfterOtherPlayerRoomBuildGain { .. }
         | CardEffect::AfterAnyWorkerWoodlandPairGain { .. } => false,
         CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => false,
         // HarvestStartGainIfFields is handled in dispatch_harvest_field via the generic scan.

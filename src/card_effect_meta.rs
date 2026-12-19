@@ -1051,6 +1051,13 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             EffectMeta::new(TriggerPhase::After, "hard_cluster2_card")
         }
         CardEffect::SpendResource { .. } => EffectMeta::new(TriggerPhase::After, "spend_resource"),
+        CardEffect::AfterOtherPlayerRenovationToHouseGain { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "after_other_player_renovation_to_house_gain",
+        ),
+        CardEffect::AfterOtherPlayerRoomBuildGain { .. } => {
+            EffectMeta::new(TriggerPhase::After, "after_other_player_room_build_gain")
+        }
         CardEffect::WorkPhaseStartOptionalExchange { .. } => {
             EffectMeta::new(TriggerPhase::After, "work_phase_start_optional_exchange")
         }
