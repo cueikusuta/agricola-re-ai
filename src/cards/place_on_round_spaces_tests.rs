@@ -1,5 +1,6 @@
 //! End-to-end tests for the `place_on_round_spaces` foundation and the 14
-//! solo-unlock cards (A046, C047, C166, D047, D057, D078, D120, E041–E046, E104).
+//! solo-unlock cards (A046, C047, C166, D047, D057, D078, D120, E041–E046,
+//! E104), plus E047 樹液採取器 (Syrup Tap).
 use super::*;
 use crate::card_events::{dispatch_after_worker, dispatch_play, dispatch_start_round};
 use crate::model::{
@@ -547,4 +548,314 @@ fn e104_spice_trader_places_3_veg_on_round_11_only_if_played_by_round_4() {
     let mut p5 = Player::new(0, 0);
     play_card_in_round(&set, &mut p5, "E104", 5).unwrap();
     assert!(p5.round_space_deliveries.is_empty());
+}
+
+// E047 樹液採取器 (Syrup Tap): printed trigger — each time the owner gains
+// wood from an action space (the normal effect of a wood accumulation space),
+// place 1 food on the next round space and gain it at that round's start.
+// Contract: data/bga-card-tests/E047.json.
+
+#[test]
+fn e047_definition_matches_printed_card() {
+    let set = combined_set();
+    let def = set
+        .definition("E047")
+        .expect("E047 must be defined in verified_band_e_cards");
+    assert_eq!(def.kind, CardKind::MinorImprovement);
+    assert_eq!(def.cost, vec![(Good::Wood, 1), (Good::Stone, 1)]);
+    assert_eq!(def.points, 1);
+    assert_eq!(def.post_play, PostPlayDestination::PlayedArea);
+    assert_eq!(
+        def.effects.len(),
+        2,
+        "E047 needs the placement trigger plus the round-start collection"
+    );
+    match &def.effects[0] {
+        CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { spaces, targets, payloads } => {
+            assert_eq!(
+                spaces,
+                &vec![Space::Forest, Space::Copse, Space::Grove],
+                "the printed trigger is the owner's wood-gain action spaces"
+            );
+            assert!(
+                matches!(targets, RoundSpaceTargets::Offsets(offsets) if offsets == &vec![1]),
+                "food must go on the next round space only, got {targets:?}"
+            );
+            assert_eq!(
+                payloads,
+                &vec![RoundSpacePayload::Good {
+                    good: Good::Food,
+                    amount: 1
+                }],
+                "exactly 1 food per trigger"
+            );
+        }
+        other => panic!(
+            "E047's first effect must place food on the next round space, got {other:?}"
+        ),
+    }
+    assert_eq!(def.effects[1], CardEffect::StartRoundCollectOwnRoundSpace);
+    assert!(
+        !def
+            .effects
+            .iter()
+            .any(|e| matches!(e, CardEffect::Prerequisite { .. })),
+        "E047 has no printed prerequisite"
+    );
+}
+
+#[test]
+fn e047_registered_in_default_registry() {
+    let registry = build_default_registry().expect("default registry");
+    assert!(
+        registry.get_by_external("E047").is_some(),
+        "E047 must be registered from verified_band_e_cards"
+    );
+}
+
+#[test]
+fn e047_wood_space_use_places_one_food_on_next_round() {
+    let set = combined_set();
+    let mut p = Player::new(0, 0);
+    p.supply.wood = 1;
+    p.supply.stone = 1;
+    play_card_in_round(&set, &mut p, "E047", 5).unwrap();
+
+    worker_after(&set, &mut p, Space::Forest, 5);
+
+    assert_eq!(
+        p.round_space_deliveries.keys().copied().collect::<Vec<_>>(),
+        vec![6],
+        "only the next round receives food"
+    );
+    let deliveries = p
+        .round_space_deliveries
+        .get(&6)
+        .expect("E047 must schedule food on round 6");
+    assert_eq!(deliveries.len(), 1);
+    assert_eq!(deliveries[0].card_id, "E047");
+    assert_eq!(
+        deliveries[0].payload,
+        RoundSpacePayload::Good {
+            good: Good::Food,
+            amount: 1
+        }
+    );
+}
+
+#[test]
+fn e047_non_wood_space_use_places_nothing() {
+    let set = combined_set();
+    let mut p = Player::new(0, 0);
+    p.supply.wood = 1;
+    p.supply.stone = 1;
+    play_card_in_round(&set, &mut p, "E047", 5).unwrap();
+
+    // Day Laborer yields food, not wood; Clay Pit is an accumulation space
+    // but not one of the printed wood sources.
+    worker_after(&set, &mut p, Space::DayLaborer, 5);
+    worker_after(&set, &mut p, Space::ClayPit, 5);
+
+    assert!(
+        p.round_space_deliveries.is_empty(),
+        "only wood-gain action spaces trigger E047"
+    );
+}
+
+#[test]
+fn e047_same_round_wood_uses_stack_food_on_the_same_next_round() {
+    let set = combined_set();
+    let mut p = Player::new(0, 0);
+    p.supply.wood = 1;
+    p.supply.stone = 1;
+    play_card_in_round(&set, &mut p, "E047", 5).unwrap();
+
+    worker_after(&set, &mut p, Space::Forest, 5);
+    worker_after(&set, &mut p, Space::Copse, 5);
+
+    let deliveries = p
+        .round_space_deliveries
+        .get(&6)
+        .expect("both uses target round 6");
+    assert_eq!(
+        deliveries.len(),
+        2,
+        "each same-round wood use stacks one more food"
+    );
+    assert!(deliveries.iter().all(|d| d.card_id == "E047"));
+}
+
+#[test]
+fn e047_round_14_wood_use_places_nothing() {
+    let set = combined_set();
+    let mut p = Player::new(0, 0);
+    p.supply.wood = 1;
+    p.supply.stone = 1;
+    play_card_in_round(&set, &mut p, "E047", 14).unwrap();
+
+    worker_after(&set, &mut p, Space::Forest, 14);
+
+    assert!(
+        p.round_space_deliveries.is_empty(),
+        "round 15 does not exist, so nothing is placed"
+    );
+}
+
+#[test]
+fn e047_round_start_collects_the_placed_food() {
+    let set = combined_set();
+    let mut p = Player::new(0, 0);
+    p.supply.wood = 1;
+    p.supply.stone = 1;
+    play_card_in_round(&set, &mut p, "E047", 5).unwrap();
+    worker_after(&set, &mut p, Space::Forest, 5);
+
+    let food_before = p.supply.food;
+    collect_round(&set, &mut p, 5);
+    assert_eq!(
+        p.supply.food,
+        food_before,
+        "round 5 must not collect round 6's food"
+    );
+
+    collect_round(&set, &mut p, 6);
+    assert_eq!(
+        p.supply.food,
+        food_before + 1,
+        "the food is gained at the start of the round it was placed on"
+    );
+    assert!(
+        !p.round_space_deliveries.contains_key(&6),
+        "collected entries are consumed"
+    );
+}
+
+#[test]
+fn e047_other_players_wood_use_does_not_place_for_the_owner() {
+    let set = combined_set();
+    let mut owner = Player::new(0, 0);
+    owner.supply.wood = 1;
+    owner.supply.stone = 1;
+    play_card_in_round(&set, &mut owner, "E047", 5).unwrap();
+    let actor = Player::new(1, 0);
+    let mut players = vec![owner, actor];
+
+    let mut cards = CardState::default();
+    let mut improvement_market = Vec::new();
+    let mut delayed_well = BTreeMap::new();
+    let used_spaces = BTreeSet::new();
+    let mut accumulations = BTreeMap::new();
+    let animal_accumulations = BTreeMap::new();
+    let mut event_budget = 64;
+    let mut card_uses = BTreeMap::new();
+    let mut card_uses_game = BTreeMap::new();
+    let card_use_limits = BTreeMap::new();
+    let mut pending = None;
+    let mut well_food_schedule = BTreeMap::new();
+    dispatch_after_worker(
+        &set,
+        1,
+        Space::Forest,
+        None,
+        &mut cards,
+        &mut players,
+        &mut improvement_market,
+        &mut delayed_well,
+        5,
+        0,
+        &used_spaces,
+        &mut accumulations,
+        &animal_accumulations,
+        &mut event_budget,
+        &mut card_uses,
+        &mut card_uses_game,
+        &card_use_limits,
+        &mut pending,
+        false,
+        &mut well_food_schedule,
+    )
+    .unwrap();
+
+    assert!(
+        players[0].round_space_deliveries.is_empty(),
+        "printed text says the owner gains wood, so another player's use must not trigger"
+    );
+}
+
+#[test]
+fn e047_forest_action_in_a_real_game_places_and_collects_food() {
+    use crate::engine::{Action, Detail};
+    use crate::model::{Config, Game};
+
+    let mut set = verified_basic_card_set(2).unwrap();
+    let def = verified_band_e_cards()
+        .into_iter()
+        .find(|card| card.id == "E047")
+        .expect("E047 must be defined in verified_band_e_cards");
+    set.definitions.push(def);
+
+    let mut hands = vec![Vec::new(); 2];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut cards = set.definitions.iter().filter(|c| c.kind == kind);
+        for hand in &mut hands {
+            hand.extend(cards.by_ref().take(7).map(|c| c.id.clone()));
+        }
+    }
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 2,
+            seed: 0,
+            additional_action_space_enabled: false,
+        },
+        set,
+        hands,
+        0,
+    )
+    .unwrap();
+    // Put E047 into seat 0's played area (same pattern as the C043/C045 test).
+    for hand in &mut game.cards.hands {
+        hand.retain(|id| id != "E047");
+    }
+    game.public.players[0].played_cards.push("E047".into());
+    game.public.players[0].card_points += 1;
+
+    let food_before = game.public.players[0].supply.food;
+    // Round 1, alternating seats (2 workers each): seat 0 (the owner) uses the
+    // Forest first, so 1 food lands on round 2's space.
+    game.apply(Action {
+        space: Space::Forest,
+        detail: Detail::None,
+    })
+    .unwrap();
+    game.apply(Action {
+        space: Space::DayLaborer,
+        detail: Detail::None,
+    })
+    .unwrap();
+    // Seat 0's second worker uses a non-wood space (no E047 trigger), then
+    // seat 1's second worker ends the round.
+    game.apply(Action {
+        space: Space::ClayPit,
+        detail: Detail::None,
+    })
+    .unwrap();
+    game.apply(Action {
+        space: Space::ReedBank,
+        detail: Detail::None,
+    })
+    .unwrap();
+
+    // At round 2's start the owner collects the food.
+    assert_eq!(game.public.round, 2);
+    assert_eq!(
+        game.public.players[0].supply.food,
+        food_before + 1,
+        "E047's food is collected at the start of the next round"
+    );
+    assert!(
+        !game.public.players[0]
+            .round_space_deliveries
+            .contains_key(&2),
+        "the round 2 entry must be consumed"
+    );
 }

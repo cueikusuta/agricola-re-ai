@@ -264,6 +264,36 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E047 樹液採取器 (Syrup Tap): minor improvement, cost 1 wood + 1 stone,
+        // 1 pt, no prereq. Each time the owner uses a wood accumulation space
+        // (Forest / Copse / Grove — the action spaces whose normal effect gives
+        // wood), place 1 food on the next round space; gain it at the start of
+        // that round. Same-round uses stack, and round 14 has no next round
+        // space so nothing is placed there. The printed "at least 1 wood" sub-
+        // condition is the already-recorded vocabulary gap in
+        // `data/bga-card-specs/E047.json` `review.unresolved_fields` (no formal
+        // action-space wood-gain predicate exists), so the trigger is expressed
+        // with the existing space-match vocabulary, exactly like C045/A046.
+        // Source: agricola.cloudfree.jp ?p=2706.
+        CardDefinition {
+            use_limit: None,
+            id: "E047".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1), (Good::Stone, 1)],
+            points: 1,
+            effects: vec![
+                CardEffect::AfterWorkerSpacePlaceOnRoundSpaces {
+                    spaces: vec![Space::Forest, Space::Copse, Space::Grove],
+                    targets: crate::cards::RoundSpaceTargets::Offsets(vec![1]),
+                    payloads: vec![crate::model::RoundSpacePayload::Good {
+                        good: Good::Food,
+                        amount: 1,
+                    }],
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // E048 町役場 (Town Hall): cost 2 wood + 2 clay, 2 points. During each
         // harvest feeding phase, if the owner lives in a clay house, gain 1 food;
         // if in a stone house, gain 2 food. Wood houses grant nothing (implicit 0).
