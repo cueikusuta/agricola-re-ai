@@ -97,17 +97,16 @@ fn r4(stock_after_harvest: u32) -> (Game, Action) {
                 .unwrap();
             field = Some(cell);
             Some(action)
-        } else if field.is_some()
-            && !sown
-            && p.supply.get(Good::Vegetable) > 0
-            && legal.contains(&Space::GrainUtilization)
-        {
+        } else if let (Some(cell), true) = (
+            field,
+            !sown && p.supply.get(Good::Vegetable) > 0 && legal.contains(&Space::GrainUtilization),
+        ) {
             sown = true;
             Some(Action {
                 space: Space::GrainUtilization,
                 detail: Detail::Sow {
                     plantings: vec![Plant {
-                        cell: field.unwrap(),
+                        cell,
                         crop: Crop::Vegetable,
                         extra: false,
                     }],
