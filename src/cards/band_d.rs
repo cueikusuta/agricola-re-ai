@@ -5583,11 +5583,30 @@ mod verified_band_d_tests {
             .any(|effect| matches!(effect, CardEffect::StartRoundCollectOwnRoundSpace)));
     }
 
+    /// Occupation fixture for the printed prerequisite: `occupation_count`
+    /// resolves each played id through the set, so the set must actually
+    /// contain the Occupation cards the test plays.
+    fn d046_set_with_occupations() -> CardSet {
+        let mut definitions = d046_set().definitions;
+        for id in ["PAD_OCC_0", "PAD_OCC_1"] {
+            definitions.push(CardDefinition {
+                use_limit: None,
+                id: id.to_owned(),
+                kind: CardKind::Occupation,
+                cost: vec![],
+                points: 0,
+                effects: vec![],
+                post_play: crate::cards::PostPlayDestination::PlayedArea,
+            });
+        }
+        CardSet { definitions }
+    }
+
     /// Contract case D046-cost-prereq (data/bga-card-tests/D046.json):
     /// legal play needs 2 occupations and 2 clay.
     #[test]
     fn d046_cost_prereq_gates_legal_play() {
-        let set = d046_set();
+        let set = d046_set_with_occupations();
         let card = set.definition("D046").expect("D046 implemented");
         let mut p = Player::new(0, 0);
 
@@ -5596,11 +5615,11 @@ mod verified_band_d_tests {
         assert!(!can_play(&set, card, &p, 1, 0), "needs 2 occupations");
 
         // 1 occupation -> still refused.
-        p.played_cards.push("D100".into());
+        p.played_cards.push("PAD_OCC_0".into());
         assert!(!can_play(&set, card, &p, 1, 0), "1 occupation is not 2");
 
         // 2 occupations but no clay -> refused.
-        p.played_cards.push("D105".into());
+        p.played_cards.push("PAD_OCC_1".into());
         p.supply.clay = 0;
         assert!(!can_play(&set, card, &p, 1, 0), "needs 2 clay");
 
