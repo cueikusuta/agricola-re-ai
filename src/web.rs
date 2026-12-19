@@ -3465,6 +3465,24 @@ mod tests {
                 }
             }
         }
+        // Engine-level decision windows (PendingDecision) are surfaced to the
+        // real Web client as dialogs, but this headless fixture must resolve
+        // them itself. Use the engine's headless defaults — the same choices
+        // the AI and CLI paths take — so a card offer (e.g. B094's followup)
+        // never stalls the turn loop.
+        for _ in 0..32 {
+            let Some(pending) = session.game.pending() else {
+                break;
+            };
+            let default = pending
+                .headless_default_resolution()
+                .unwrap_or_else(|| panic!("no headless default for {:?}", pending.kind));
+            session
+                .game
+                .resolve_pending_and_resume(default)
+                .unwrap();
+            session.advance_cpu().unwrap();
+        }
     }
 
     #[test]
@@ -3633,23 +3651,7 @@ mod tests {
             let space = if legal.contains(&Space::Lessons) {
                 Space::Lessons
             } else {
-                EvaluationPolicy.select(&obs, &legal, &mut rng).unwrap_or_else(|| {
-                    panic!(
-                        "select-none turn={turn} round={} finished={} active={} game_pending={:?} web_pending={} legal={legal:?} played={:?}",
-                        session.game.public.round,
-                        session.game.public.finished,
-                        session.game.public.active_player,
-                        session.game.pending().map(|p| format!("{:?}", p.kind)),
-                        session.pending.is_some(),
-                        session
-                            .game
-                            .public
-                            .players
-                            .iter()
-                            .flat_map(|p| p.played_cards.iter().collect::<Vec<_>>())
-                            .collect::<Vec<_>>()
-                    )
-                })
+                EvaluationPolicy.select(&obs, &legal, &mut rng).unwrap()
             };
             play_simple(&mut session, space);
             session.game.validate().unwrap();
