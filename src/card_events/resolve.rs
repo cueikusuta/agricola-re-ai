@@ -1963,6 +1963,25 @@ pub(super) fn resolve_effect(
         CardEffect::OtherPlayerInterruptCard { .. } => EffectResult::Resolved,
         CardEffect::AfterOccupationPlayOrderReward { .. } => EffectResult::Resolved,
         CardEffect::Anytime(_) => EffectResult::Resolved,
+        CardEffect::OnPlayGainByMajorImprovementsThresholds { good, tiers } => {
+            let major_count = ctx.player.improvements.len() as u32;
+            let grant = tiers
+                .iter()
+                .filter(|(min_majors, _)| major_count >= *min_majors)
+                .map(|(_, amount)| *amount)
+                .max()
+                .unwrap_or(0);
+            if grant > 0 {
+                let next = ctx
+                    .player
+                    .supply
+                    .get(*good)
+                    .checked_add(grant)
+                    .ok_or("resource overflow")?;
+                ctx.player.supply.set(*good, next);
+            }
+            EffectResult::Resolved
+        }
         CardEffect::OnPlayGainBySpace {
             space,
             good,
