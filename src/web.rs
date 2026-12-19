@@ -1113,8 +1113,11 @@ impl Session {
         clock: DecisionBudget,
     ) -> Result<bool, String> {
         let player = self.game.public.active_player;
-        let now = now_millis();
-        self.clock.start_turn(player, now)?;
+        let timed = !matches!(self.clock.mode, crate::game_clock::ClockMode::Unlimited);
+        if timed {
+            let now = now_millis();
+            self.clock.start_turn(player, now)?;
+        }
         let obs = self.game.observation(player)?;
         let legal = self.game.legal_spaces();
         let event_index = self.game.log.events.len() as u64;
@@ -1127,8 +1130,12 @@ impl Session {
             resolve_decision_with_clock(&obs, &legal, &policies, &policies, &mut rng, Some(clock))
         {
             if self.try_cpu_candidate(&action) {
-                let commit_now = now_millis();
-                self.clock.commit_turn(player, commit_now)?;
+                if timed {
+                    if timed {
+                        let commit_now = now_millis();
+                        self.clock.commit_turn(player, commit_now)?;
+                    }
+                }
                 return Ok(outcome.used_fallback());
             }
             attempted = Some(action);
@@ -1140,8 +1147,10 @@ impl Session {
         for space in self.game.available_spaces() {
             if let Some(action) = fallback_detail(&obs, space) {
                 if attempted.as_ref() != Some(&action) && self.try_cpu_candidate(&action) {
-                    let commit_now = now_millis();
-                    self.clock.commit_turn(player, commit_now)?;
+                    if timed {
+                        let commit_now = now_millis();
+                        self.clock.commit_turn(player, commit_now)?;
+                    }
                     return Ok(true);
                 }
             }
@@ -1149,8 +1158,10 @@ impl Session {
         // Do not return private information about the CPU's rejected actions.
         // Clean up the match clock: no turn was committed, so pause to avoid
         // leaving the clock in an invalid started-but-uncommitted state.
-        let pause_now = now_millis();
-        self.clock.pause(pause_now)?;
+        if timed {
+            let pause_now = now_millis();
+            self.clock.pause(pause_now)?;
+        }
         Err("CPU could not produce a legal action".into())
     }
 
@@ -2159,7 +2170,9 @@ impl Session {
         let mut next = self.clone();
         let now = now_millis();
         next.stage_human_work(input)?;
-        if !next.decision_pending() {
+        if !next.decision_pending()
+            && !matches!(next.clock.mode, crate::game_clock::ClockMode::Unlimited)
+        {
             next.clock.start_turn(0, now)?;
             let commit_now = now_millis();
             next.clock.commit_turn(0, commit_now)?;
