@@ -528,14 +528,7 @@ impl HarvestWork {
                 if !matches!(step, Transition::Completed) {
                     return Err("先にカードの選択を確定してください。".into());
                 }
-                projected.dispatch_owner_work_phase_end()?;
-                if let Some(plans) = feeding {
-                    projected.harvest_fields_with_plan(plans)?;
-                    projected.feed_after_fields(plans)?;
-                } else {
-                    projected.harvest_fields()?;
-                }
-                Ok(projected.public)
+                projected.project_harvest_after_final_work(feeding)
             }
             Self::Construction { action, choice, .. } => {
                 game.preview_harvest_with_construction(action, feeding, choice)
@@ -1275,6 +1268,17 @@ impl Session {
                     json!({"type":"final_harvest_bonus","player":0,"source_card":card_id,
                         "decision_id":pending.id,"maximum":maximum})
                 }
+                PendingKind::SpendResource {
+                    source_card,
+                    options,
+                    optional,
+                } => json!({
+                    "type": "spend_resource",
+                    "player": pending.player,
+                    "source_card": source_card,
+                    "options": options,
+                    "optional": optional,
+                }),
                 _ => json!({"type": "unsupported"}),
             }),
         };
@@ -2730,6 +2734,16 @@ impl Session {
                 PendingResolution::FurrowsSow {
                     planting: web_furrows_resolution(input, pending.id)?,
                 }
+            }
+            PendingKind::SpendResource { .. } => {
+                let option_index: Option<usize> = match input.get("option_index") {
+                    None | Some(Value::Null) => None,
+                    Some(v) => Some(
+                        serde_json::from_value(v.clone())
+                            .map_err(|e| format!("invalid spend_resource option_index: {e}"))?,
+                    ),
+                };
+                PendingResolution::SpendResource { option_index }
             }
             _ => {
                 return Err("the pending card decision is not supported by this web action".into())
