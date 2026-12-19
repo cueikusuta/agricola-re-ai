@@ -1,4 +1,4 @@
-use agricola_re_ai::cards::{card_set_for_game, CardKind};
+use agricola_re_ai::cards::{card_set_for_game, CardKind, CardSet};
 use agricola_re_ai::engine::{Action, BakeAllocation, Detail, Plant};
 use agricola_re_ai::model::{Config, Crop, Game, Improvement, RoundCard, Space, Tile};
 
@@ -52,6 +52,35 @@ fn materials(game: &Game, seat: usize) -> (u32, u32) {
     (s.clay, s.wood)
 }
 
+/// Keep this integration scenario independent of the randomized experimental
+/// pool's size and ordering. Adding a newly implemented card must not make a
+/// previously valid seed search fail merely because A122 moved to another
+/// dealt hand.
+fn hands_with_pan_baker(deck: &CardSet, players: usize) -> Vec<Vec<String>> {
+    let mut hands = vec![Vec::new(); players];
+    hands[0].push(ID.to_owned());
+
+    let mut occupations = deck
+        .definitions
+        .iter()
+        .filter(|card| card.kind == CardKind::Occupation && card.id != ID)
+        .map(|card| card.id.clone());
+    for seat in 0..players {
+        let needed = if seat == 0 { 6 } else { 7 };
+        hands[seat].extend(occupations.by_ref().take(needed));
+    }
+
+    let mut minors = deck
+        .definitions
+        .iter()
+        .filter(|card| card.kind == CardKind::MinorImprovement)
+        .map(|card| card.id.clone());
+    for hand in &mut hands {
+        hand.extend(minors.by_ref().take(7));
+    }
+    hands
+}
+
 #[test]
 fn pan_baker_rewards_sowing_baking_or_both_once_on_its_printed_space() {
     for players in 2..=4 {
@@ -60,28 +89,29 @@ fn pan_baker_rewards_sowing_baking_or_both_once_on_its_printed_space() {
         assert_eq!(card.kind, CardKind::Occupation);
         assert!(card.cost.is_empty());
         assert_eq!(card.points, 0);
+        let hands = hands_with_pan_baker(&deck, players);
         let start = (0..512)
             .find_map(|seed| {
-                let game = Game::with_cards(
+                let game = Game::with_cards_and_hands_with_start_player(
                     Config {
                         players,
                         seed,
                         additional_action_space_enabled: false,
                     },
                     deck.clone(),
+                    hands.clone(),
+                    0,
                 )
                 .unwrap();
-                (game.public.active_player == 0
-                    && game.cards.hands[0].iter().any(|id| id == ID)
-                    && game
-                        .public
-                        .revealed
-                        .iter()
-                        .chain(game.hidden_round_deck.iter().rev().take(2))
-                        .any(|&card| card == RoundCard::MajorImprovement))
+                (game
+                    .public
+                    .revealed
+                    .iter()
+                    .chain(game.hidden_round_deck.iter().rev().take(2))
+                    .any(|&card| card == RoundCard::MajorImprovement))
                 .then_some(game)
             })
-            .expect("a normal deal for seat 0 with an early major-improvement market");
+            .expect("a seeded starting hand with an early major-improvement market");
 
         for (sow, bake) in [(true, false), (false, true), (true, true)] {
             let mut game = start.clone();
