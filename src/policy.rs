@@ -1875,6 +1875,7 @@ fn card_priority(
                                         / tokens.len().max(1) as i64;
                                     per_good * horizon / 2
                                 }
+                                CardEffect::HarvestStartBasketCarrierPurchase { .. } => 0,
                                 CardEffect::AfterImprovementGain { good, amount, .. } => {
                                     card_good_value(*good) * i64::from(*amount) * horizon
                                 }
