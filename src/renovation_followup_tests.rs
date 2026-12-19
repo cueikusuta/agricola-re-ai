@@ -915,9 +915,19 @@ fn b128_grants_anew_on_every_major_improvement_use() {
     assert_eq!(outcome, Transition::Completed);
     assert!(game.pending().is_none(), "the first grant is consumed");
     // A second use of the space (Fireplace3, clay 3) grants the window anew —
-    // the discount is per granted renovation, not per game.
-    game.public.used.remove(&Space::MajorImprovement);
-    game.public.workers_placed[0] = 0;
+    // the discount is per granted renovation, not per game. The first
+    // Major Improvement worker returns home through the engine's own
+    // retrieval path (E003/D093 `retrieve_worker_mid_round`), which keeps
+    // workers_placed, used, space_occupants and the placement history
+    // mutually consistent so `game.validate()` (used/occupant/placement
+    // counts, `workers_placed <= work_quota`) accepts the second use.
+    crate::worker_relocation::retrieve_worker_mid_round(
+        &mut game.public,
+        0,
+        Space::MajorImprovement,
+        crate::worker_relocation::ReturnHomeSpacePolicy::VacateSpace,
+    )
+    .expect("the first Major Improvement worker returns home");
     game.public.active_player = 0;
     let transition = game
         .apply_with_decisions(Action {
