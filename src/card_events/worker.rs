@@ -2551,6 +2551,41 @@ pub(super) fn handle_after_worker_gain_in_rounds(
     Ok(EffectResult::Resolved)
 }
 
+/// Reusable `after_worker_space` + `place_on_round_spaces` handler (e.g. A046 蹄ナイフ).
+pub(super) fn handle_after_worker_space_place_on_round_spaces(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    spaces: &[Space],
+    targets: &crate::cards::RoundSpaceTargets,
+    payloads: &[crate::model::RoundSpacePayload],
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.event_kind != crate::registry::EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    if !trigger.space.is_some_and(|s| spaces.contains(&s)) {
+        return Ok(EffectResult::Resolved);
+    }
+    if payloads.is_empty() {
+        return Ok(EffectResult::Resolved);
+    }
+    let rounds = targets.resolve(ctx.round, ctx.player);
+    for (index, round) in rounds.into_iter().enumerate() {
+        let Some(round) = round else { continue };
+        let payload = if payloads.len() == 1 {
+            payloads[0]
+        } else {
+            match payloads.get(index) {
+                Some(payload) => *payload,
+                None => continue,
+            }
+        };
+        ctx.player
+            .schedule_round_space_delivery(round, card_id, payload);
+    }
+    Ok(EffectResult::Resolved)
+}
+
 /// D089 厩番 (Stablehand): after building 1 or more fences in a single action,
 /// the owner may optionally build 1 stable without paying wood (or paying `wood_cost`).
 /// Triggers at most once per fence-building action regardless of how many fences were
