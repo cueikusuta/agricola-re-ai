@@ -6524,14 +6524,21 @@ impl Game {
                         // Issue #2121: we use dispatch_play_with_accumulations
                         // to thread the REAL public.card_accumulations through,
                         // not a throwaway local map.
-                        crate::cards::play_validate_pay(
-                            &self.card_set,
-                            &mut self.cards.hands[pending.player],
-                            &mut self.public.players[pending.player],
-                            card_id,
-                            crate::cards::CardKind::MinorImprovement,
-                            self.public.round,
-                            0,
+                        let clay_paid = crate::cards::play_validate_pay_with_plan(
+                            crate::cards::PlayValidatePayArgs {
+                                set: &self.card_set,
+                                hand: &mut self.cards.hands[pending.player],
+                                player: &mut self.public.players[pending.player],
+                                id: card_id,
+                                kind: crate::cards::CardKind::MinorImprovement,
+                                context: crate::cards::CardPlayContext::with_worker_spaces(
+                                    self.public.round,
+                                    None,
+                                ),
+                                extra_food: 0,
+                                substitution_plan: None,
+                                cost_option: None,
+                            },
                         )?;
                         let mut ctx = crate::card_zones::CardMoveCtx {
                             cards: &mut self.cards,
@@ -6579,7 +6586,12 @@ impl Game {
                             card_id,
                             num_players,
                         )
-                        .map_err(|e| e.to_string())
+                        .map_err(|e| e.to_string())?;
+                        crate::engine::dispatch_paid_improvement_build(
+                            &mut self.public.players[pending.player],
+                            &self.card_set.definitions,
+                            clay_paid,
+                        )
                     }
                 }
             }

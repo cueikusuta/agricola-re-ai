@@ -5192,7 +5192,7 @@ impl Game {
                     Detail::PlayMinor { card_id }
                         if options.contains(&RoundSpaceGrantedAction::MinorImprovement) =>
                     {
-                        self.pay_for_card_play(
+                        let clay_paid = self.pay_for_card_play(
                             player,
                             card_id,
                             crate::cards::CardKind::MinorImprovement,
@@ -5224,6 +5224,11 @@ impl Game {
                             &mut self.pending,
                             true,
                             None,
+                        )?;
+                        dispatch_paid_improvement_build(
+                            &mut self.public.players[player],
+                            &self.card_set.definitions,
+                            clay_paid,
                         )?;
                         return Ok(());
                     }
@@ -5544,7 +5549,7 @@ impl Game {
         kind: crate::cards::CardKind,
         extra_food: u32,
         substitution_plan: Option<&crate::model::CostSubstitutionPlan>,
-    ) -> Result<()> {
+    ) -> Result<u32> {
         self.pay_for_card_play_with_cost_option(
             player,
             card_id,
@@ -5563,7 +5568,7 @@ impl Game {
         extra_food: u32,
         substitution_plan: Option<&crate::model::CostSubstitutionPlan>,
         cost_option: Option<usize>,
-    ) -> Result<()> {
+    ) -> Result<u32> {
         let context = crate::cards::CardPlayContext::with_worker_spaces(
             self.public.round,
             self.public.used_by_player.get(player),
@@ -5814,7 +5819,7 @@ impl Game {
                             }
                         }
                         // Validate and pay costs
-                        self.pay_for_card_play_with_cost_option(
+                        let clay_paid = self.pay_for_card_play_with_cost_option(
                             id,
                             card_id,
                             crate::cards::CardKind::MinorImprovement,
@@ -5852,6 +5857,11 @@ impl Game {
                             Some(space),
                         )?;
                         self.apply_post_play_engine_effects(id, card_id)?;
+                        dispatch_paid_improvement_build(
+                            &mut self.public.players[id],
+                            &self.card_set.definitions,
+                            clay_paid,
+                        )?;
                     }
                     Detail::PlayMinorChoice { card_id, option } if self.card_set.enabled() => {
                         // Same chain as the MajorImprovement arm: option
@@ -5902,7 +5912,7 @@ impl Game {
                         } else {
                             return Err("card does not offer an on-play choice".into());
                         }
-                        self.pay_for_card_play(
+                        let mut clay_paid = self.pay_for_card_play(
                             id,
                             card_id,
                             crate::cards::CardKind::MinorImprovement,
@@ -5944,12 +5954,13 @@ impl Game {
                         // only one of the two effects behave as before.
                         if let Some(card) = self.card_set.definition(card_id).cloned() {
                             if crate::cards::has_minor_choice(&card) {
-                                crate::cards::apply_minor_choice(
-                                    &self.card_set.definitions,
-                                    &card,
-                                    &mut self.public.players[id],
-                                    *option,
-                                )?;
+                                clay_paid =
+                                    clay_paid.saturating_add(crate::cards::apply_minor_choice(
+                                        &self.card_set.definitions,
+                                        &card,
+                                        &mut self.public.players[id],
+                                        *option,
+                                    )?);
                             }
                         }
                         if let Some(ref options) = choice_options {
@@ -5969,6 +5980,11 @@ impl Game {
                                 *option,
                             )?;
                         }
+                        dispatch_paid_improvement_build(
+                            &mut self.public.players[id],
+                            &self.card_set.definitions,
+                            clay_paid,
+                        )?;
                     }
                     Detail::Buy {
                         improvement,
@@ -6336,7 +6352,7 @@ impl Game {
                         return Err("card set not enabled for GrowWithMinor".into());
                     }
                     // Validate and pay costs
-                    self.pay_for_card_play(
+                    let mut clay_paid = self.pay_for_card_play(
                         id,
                         card_id,
                         crate::cards::CardKind::MinorImprovement,
@@ -6345,12 +6361,12 @@ impl Game {
                     )?;
                     if let Some(option) = payment {
                         let card = self.card_set.definition(card_id).ok_or("unknown card")?;
-                        crate::cards::apply_minor_choice(
+                        clay_paid = clay_paid.saturating_add(crate::cards::apply_minor_choice(
                             &self.card_set.definitions,
                             card,
                             &mut self.public.players[id],
                             option,
-                        )?;
+                        )?);
                     }
                     // Move card from hand to played
                     let mut ctx = CardMoveCtx {
@@ -6382,6 +6398,11 @@ impl Game {
                         Some(space),
                     )?;
                     self.apply_post_play_engine_effects(id, card_id)?;
+                    dispatch_paid_improvement_build(
+                        &mut self.public.players[id],
+                        &self.card_set.definitions,
+                        clay_paid,
+                    )?;
                 } else if !matches!(detail, Detail::None) {
                     return Err("invalid growth details".into());
                 }
@@ -6528,7 +6549,7 @@ impl Game {
                         }
                     }
                     // Validate and pay costs (use internal fn; cards::play does full legacy for direct callers)
-                    self.pay_for_card_play_with_cost_option(
+                    let clay_paid = self.pay_for_card_play_with_cost_option(
                         id,
                         card_id,
                         crate::cards::CardKind::MinorImprovement,
@@ -6566,6 +6587,11 @@ impl Game {
                         Some(space),
                     )?;
                     self.apply_post_play_engine_effects(id, card_id)?;
+                    dispatch_paid_improvement_build(
+                        &mut self.public.players[id],
+                        &self.card_set.definitions,
+                        clay_paid,
+                    )?;
                 }
                 Detail::PlayMinorChoice { card_id, option } if self.card_set.enabled() => {
                     // Choice-requiring cards (C007 刈り鋏): validate the option
@@ -6618,7 +6644,7 @@ impl Game {
                         return Err("card does not offer an on-play choice".into());
                     }
                     // Validate and pay costs
-                    self.pay_for_card_play(
+                    let mut clay_paid = self.pay_for_card_play(
                         id,
                         card_id,
                         crate::cards::CardKind::MinorImprovement,
@@ -6660,12 +6686,12 @@ impl Game {
                     // carrying only one of the two effects behave as before.
                     if let Some(card) = self.card_set.definition(card_id).cloned() {
                         if crate::cards::has_minor_choice(&card) {
-                            crate::cards::apply_minor_choice(
+                            clay_paid = clay_paid.saturating_add(crate::cards::apply_minor_choice(
                                 &self.card_set.definitions,
                                 &card,
                                 &mut self.public.players[id],
                                 *option,
-                            )?;
+                            )?);
                         }
                     }
                     if let Some(ref options) = choice_options {
@@ -6685,6 +6711,11 @@ impl Game {
                         )?;
                     }
                     self.apply_post_play_engine_effects(id, card_id)?;
+                    dispatch_paid_improvement_build(
+                        &mut self.public.players[id],
+                        &self.card_set.definitions,
+                        clay_paid,
+                    )?;
                 }
                 Detail::Buy {
                     improvement,
@@ -7939,6 +7970,60 @@ pub(crate) fn buy_major_for_on_play(
     Ok(exchanged)
 }
 
+/// Receipt for an improvement built successfully, after substitutions and exchanges.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ImprovementBuildReceipt {
+    pub player: usize,
+    pub clay_paid: u32,
+}
+
+impl ImprovementBuildReceipt {
+    pub fn paid_at_least_clay(&self, threshold: u32) -> bool {
+        self.clay_paid >= threshold
+    }
+}
+
+/// The receipt is dispatched only after the improvement has been built.
+/// It intentionally bypasses the generic post-work sweep, which is proof of
+/// neither a purchase nor its actual payment and can run again after a pause.
+pub(crate) fn dispatch_paid_improvement_build(
+    player: &mut Player,
+    definitions: &[crate::cards::CardDefinition],
+    clay_paid: u32,
+) -> Result<()> {
+    if clay_paid == 0 {
+        return Ok(());
+    }
+    let receipt = ImprovementBuildReceipt {
+        player: player.id,
+        clay_paid,
+    };
+    let mut supply = player.supply.clone();
+    for id in &player.played_cards {
+        let Some(card) = definitions.iter().find(|definition| &definition.id == id) else {
+            continue;
+        };
+        for effect in &card.effects {
+            if let crate::cards::CardEffect::AfterImprovementPaidClayGain {
+                minimum_clay_paid,
+                good,
+                amount,
+            } = effect
+            {
+                if receipt.paid_at_least_clay(*minimum_clay_paid) {
+                    let total = supply
+                        .get(*good)
+                        .checked_add(*amount)
+                        .ok_or("resource overflow")?;
+                    supply.set(*good, total);
+                }
+            }
+        }
+    }
+    player.supply = supply;
+    Ok(())
+}
+
 fn buy_improvement(
     p: &mut Player,
     market: &mut Vec<Improvement>,
@@ -7958,6 +8043,7 @@ fn buy_improvement(
         options,
         None,
     )
+    .map(|_| ())
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -7970,7 +8056,7 @@ fn buy_improvement_on_space(
     item: Improvement,
     options: PurchaseArgs<'_>,
     active_space: Option<Space>,
-) -> Result<()> {
+) -> Result<ImprovementBuildReceipt> {
     let PurchaseArgs {
         instant_bake,
         allocation,
@@ -8002,6 +8088,7 @@ fn buy_improvement_on_space(
             Some(old)
         }
     };
+    let mut clay_paid = 0;
     let paid_supply = {
         let credit = crate::cards::payer_before_improvement_cost(card_defs, p)?;
         let mut supply = credit.supply.clone();
@@ -8016,6 +8103,9 @@ fn buy_improvement_on_space(
             )?;
             for (good, n) in costs {
                 supply.pay(good, n)?;
+                if good == Good::Clay {
+                    clay_paid = n;
+                }
             }
         }
         supply
@@ -8056,7 +8146,11 @@ fn buy_improvement_on_space(
     }
     grant_animals_after_major_improvement(p, card_defs)?;
     schedule_after_major_improvement(p, card_defs, round);
-    Ok(())
+    dispatch_paid_improvement_build(p, card_defs, clay_paid)?;
+    Ok(ImprovementBuildReceipt {
+        player: p.id,
+        clay_paid,
+    })
 }
 
 pub(crate) fn animal_plan_with_cooked_overflow(
@@ -8336,4 +8430,330 @@ pub(crate) fn action_accommodated_all_accumulated_animals(action: &Action) -> bo
                     + u32::from(plan.pet))
                     > 0
     )
+}
+
+#[cfg(test)]
+mod d080_paid_improvement_receipt_tests {
+    use super::*;
+
+    #[test]
+    fn d080_major_receipt_counts_payment_not_printed_cost() {
+        let mut player = Player::new(0, 0);
+        let watcher = crate::cards::CardDefinition {
+            id: "TEST_RECEIPT_WATCHER".into(),
+            kind: crate::cards::CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            use_limit: None,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+            effects: vec![crate::cards::CardEffect::AfterImprovementPaidClayGain {
+                minimum_clay_paid: 2,
+                good: Good::Stone,
+                amount: 1,
+            }],
+        };
+        player.played_cards.push(watcher.id.clone());
+        let definitions = [watcher];
+        let mut market = vec![
+            Improvement::Fireplace2,
+            Improvement::Hearth4,
+            Improvement::Pottery,
+        ];
+        let mut well = BTreeMap::new();
+        let mut well_schedule = BTreeMap::new();
+        let mut buy = |player: &mut Player, item, mode| {
+            buy_improvement_on_space(
+                player,
+                &mut market,
+                &mut well,
+                &mut well_schedule,
+                4,
+                item,
+                PurchaseArgs {
+                    instant_bake: 0,
+                    allocation: None,
+                    mode,
+                    substitution_plan: None,
+                    card_defs: &definitions,
+                    via_minor: false,
+                },
+                Some(Space::MajorImprovement),
+            )
+        };
+        player.supply.clay = 2;
+        let paid = buy(&mut player, Improvement::Fireplace2, PurchaseMode::Pay).unwrap();
+        assert!(paid.paid_at_least_clay(2));
+        assert_eq!(paid.clay_paid, 2);
+        assert_eq!(player.supply.clay, 0);
+        assert_eq!(player.supply.stone, 1);
+
+        let exchange = buy(
+            &mut player,
+            Improvement::Hearth4,
+            PurchaseMode::Exchange(Improvement::Fireplace2),
+        )
+        .unwrap();
+        assert_eq!(exchange.clay_paid, 0);
+        assert!(!exchange.paid_at_least_clay(2));
+        assert_eq!(player.supply.stone, 1);
+
+        let before = player.clone();
+        assert!(buy(&mut player, Improvement::Pottery, PurchaseMode::Pay).is_err());
+        assert_eq!(player, before);
+    }
+
+    #[test]
+    fn d080_minor_receipt_uses_the_chosen_clay_payment() {
+        use crate::cards::{
+            CardDefinition, CardEffect, CardKind, CardPlayContext, CardSet, PlayCostAtom,
+            PlayCostExpr, PlayValidatePayArgs, PostPlayDestination,
+        };
+        let choice = |good, amount| PlayCostExpr::Item {
+            item: PlayCostAtom::Good { good, amount },
+        };
+        let definition = |id: &str, cost, effects| CardDefinition {
+            id: id.into(),
+            kind: CardKind::MinorImprovement,
+            cost,
+            points: 0,
+            use_limit: None,
+            post_play: PostPlayDestination::PlayedArea,
+            effects,
+        };
+        let set = CardSet {
+            definitions: vec![
+                definition("TEST_FIXED", vec![(Good::Clay, 2)], vec![]),
+                definition(
+                    "TEST_CHOICE",
+                    vec![],
+                    vec![CardEffect::PlayCost {
+                        expr: PlayCostExpr::OneOf {
+                            options: vec![choice(Good::Clay, 2), choice(Good::Wood, 1)],
+                        },
+                    }],
+                ),
+            ],
+        };
+        for (id, option, expected) in [
+            ("TEST_FIXED", None, 2),
+            ("TEST_CHOICE", Some(0), 2),
+            ("TEST_CHOICE", Some(1), 0),
+        ] {
+            let mut player = Player::new(0, 0);
+            player.supply.clay = 2;
+            player.supply.wood = 1;
+            let mut hand = vec![id.to_string()];
+            let paid = crate::cards::play_validate_pay_with_plan(PlayValidatePayArgs {
+                set: &set,
+                hand: &mut hand,
+                player: &mut player,
+                id,
+                kind: CardKind::MinorImprovement,
+                context: CardPlayContext::with_worker_spaces(4, None),
+                extra_food: 0,
+                substitution_plan: None,
+                cost_option: option,
+            })
+            .unwrap();
+            assert_eq!(paid, expected);
+            assert_eq!(player.supply.clay, 2 - expected);
+        }
+    }
+
+    #[test]
+    fn d080_receipt_counts_legacy_late_cost_but_not_an_optional_exchange() {
+        use crate::cards::{CardDefinition, CardEffect, CardKind, PostPlayDestination};
+        let card = |effects| CardDefinition {
+            id: "TEST_LATE".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            use_limit: None,
+            post_play: PostPlayDestination::PlayedArea,
+            effects,
+        };
+        let mut p = Player::new(0, 0);
+        p.supply.clay = 2;
+        let construction = card(vec![CardEffect::OnPlayPayAlternativeCost {
+            options: vec![vec![(Good::Clay, 2)], vec![(Good::Stone, 1)]],
+        }]);
+        let before = p.clone();
+        assert!(crate::cards::apply_minor_choice(&[], &construction, &mut p, 1).is_err());
+        assert_eq!(p, before);
+        assert_eq!(
+            crate::cards::apply_minor_choice(&[], &construction, &mut p, 0).unwrap(),
+            2
+        );
+        assert_eq!(p.supply.clay, 0);
+        p.supply.clay = 2;
+        let exchange = card(vec![CardEffect::OnPlayExchangeUpTo {
+            give: Good::Clay,
+            receive: Good::Food,
+            max_amount: 2,
+        }]);
+        assert_eq!(
+            crate::cards::apply_minor_choice(&[], &exchange, &mut p, 2).unwrap(),
+            0
+        );
+        assert_eq!(p.supply.food, 2);
+    }
+
+    fn d080_receipt_game(granted: bool) -> Game {
+        use crate::cards::{card_set_for_game, CardEffect, CardKind};
+        let mut set = card_set_for_game(2, true);
+        let observer = set.definitions.iter_mut().find(|c| c.id == "A106").unwrap();
+        observer.cost.clear();
+        observer.effects = vec![
+            CardEffect::OnPlayGain {
+                good: Good::Wood,
+                amount: 1,
+            },
+            CardEffect::AfterImprovementPaidClayGain {
+                minimum_clay_paid: 2,
+                good: Good::Stone,
+                amount: 1,
+            },
+        ];
+        let purchase = set.definitions.iter_mut().find(|c| c.id == "A001").unwrap();
+        purchase.cost.clear();
+        purchase.effects = vec![CardEffect::OnPlayPayAlternativeCost {
+            options: vec![vec![(Good::Clay, 2)], vec![(Good::Wood, 1)]],
+        }];
+        if granted {
+            purchase.cost = vec![(Good::Clay, 2)];
+            purchase.effects.clear();
+        }
+        let mut occupations = set.definitions.iter().filter(|c| {
+            c.kind == CardKind::Occupation && c.id != "A106" && (!granted || c.id != "A095")
+        });
+        let mut minors = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::MinorImprovement && c.id != "A001");
+        let mut hands = vec![vec!["A106".into(), "A001".into()], vec![]];
+        if granted {
+            hands[0].push("A095".into());
+        }
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let need = 7 - usize::from(seat == 0);
+            hand.extend(
+                occupations
+                    .by_ref()
+                    .take(need - usize::from(granted && seat == 0))
+                    .map(|c| c.id.clone()),
+            );
+            hand.extend(minors.by_ref().take(need).map(|c| c.id.clone()));
+        }
+        Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 42,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn d080_legacy_minor_notification_replays_after_the_purchase() {
+        let mut game = d080_receipt_game(false);
+        let work = |game: &mut Game, space, detail| game.apply(Action { space, detail }).unwrap();
+        work(
+            &mut game,
+            Space::Lessons,
+            Detail::PlayOccupation {
+                card_id: "A106".into(),
+            },
+        );
+        work(&mut game, Space::Fishing, Detail::None);
+        work(&mut game, Space::ClayPit, Detail::None);
+        work(&mut game, Space::DayLaborer, Detail::None);
+        work(&mut game, Space::ClayPit, Detail::None);
+        work(&mut game, Space::ReedBank, Detail::None);
+        for (option, reward) in [(0, 1), (1, 0)] {
+            let mut branch = game.clone();
+            assert_eq!(branch.public.players[0].supply.stone, 0);
+            work(
+                &mut branch,
+                Space::MeetingPlace,
+                Detail::PlayMinorChoice {
+                    card_id: "A001".into(),
+                    option,
+                },
+            );
+            assert!(branch.public.players[0]
+                .played_cards
+                .iter()
+                .any(|id| id == "A001"));
+            assert_eq!(branch.public.players[0].supply.stone, reward);
+            assert_eq!(branch.public.players[1].supply.stone, 0);
+            let save = branch.save_json().unwrap();
+            assert_eq!(Game::load_json(&save).unwrap().save_json().unwrap(), save);
+        }
+    }
+
+    #[test]
+    fn d080_granted_minor_payment_notifies_once_after_a095_answer() {
+        use crate::pending::{MajorOrMinorOption, PendingKind, PendingResolution, Transition};
+        let mut game = d080_receipt_game(true);
+        let work = |game: &mut Game, space, detail| game.apply(Action { space, detail }).unwrap();
+        work(
+            &mut game,
+            Space::Lessons,
+            Detail::PlayOccupation {
+                card_id: "A106".into(),
+            },
+        );
+        work(&mut game, Space::Fishing, Detail::None);
+        work(&mut game, Space::ClayPit, Detail::None);
+        work(&mut game, Space::DayLaborer, Detail::None);
+        work(
+            &mut game,
+            Space::Lessons,
+            Detail::PlayOccupation {
+                card_id: "A095".into(),
+            },
+        );
+        work(&mut game, Space::Fishing, Detail::None);
+        work(&mut game, Space::ClayPit, Detail::None);
+        work(&mut game, Space::DayLaborer, Detail::None);
+        let transition = game
+            .apply_with_decisions(Action {
+                space: Space::Fishing,
+                detail: Detail::None,
+            })
+            .unwrap();
+        let Transition::Paused(pending) = transition else {
+            panic!("A095 should offer a purchase");
+        };
+        let PendingKind::MajorOrMinorImprovementAction { options, .. } = &pending.kind else {
+            panic!("wrong offer");
+        };
+        let option = options
+            .iter()
+            .position(
+                |o| matches!(o, MajorOrMinorOption::Minor { card_id, .. } if card_id == "A001"),
+            )
+            .unwrap();
+        let before = game.save_json().unwrap();
+        let mut branch = Game::load_json(&before).unwrap();
+        assert!(branch
+            .resolve_pending_and_resume(PendingResolution::MajorOrMinorImprovementAction {
+                option: None
+            })
+            .is_err());
+        assert_eq!(branch.save_json().unwrap(), before);
+        branch
+            .resolve_pending_and_resume(PendingResolution::MajorOrMinorImprovementAction {
+                option: Some(option),
+            })
+            .unwrap();
+        assert_eq!(branch.public.players[0].supply.stone, 1);
+        assert_eq!(branch.public.players[1].supply.stone, 0);
+        let saved = branch.save_json().unwrap();
+        assert_eq!(Game::load_json(&saved).unwrap().save_json().unwrap(), saved);
+    }
 }

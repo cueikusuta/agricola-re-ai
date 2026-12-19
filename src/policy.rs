@@ -904,6 +904,7 @@ fn card_priority(
                                 | CardEffect::PlayCost { .. }
                                 | CardEffect::AdditionalPlayCostInRounds { .. } | CardEffect::PlayCostPerFamilyMember { .. }
                                 | CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
+                                | CardEffect::AfterImprovementPaidClayGain { .. }
                                 | CardEffect::AfterImprovementGainAnimalIfMajor { .. }
                                 // This static estimate does not predict whether a player bakes.
                                 | CardEffect::AfterBakeBreadGainIfAnimal { .. }

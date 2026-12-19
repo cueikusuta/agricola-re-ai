@@ -1096,6 +1096,7 @@ pub(super) fn effect_condition_holds(
             trigger.site == EventKind::ClayConstruction
                 && trigger.improvement.is_some_and(is_fireplace_hearth_or_kiln)
         }
+        CardEffect::AfterImprovementPaidClayGain { .. } => false,
         CardEffect::AfterAnyImprovementPlaceOnCard { .. }
         | CardEffect::AfterImprovementGain { .. }
         | CardEffect::AfterImprovementChooseGain { .. } => {
