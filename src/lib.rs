@@ -16,6 +16,7 @@ pub mod breeding;
 pub mod bureaucrat_scoring_ops;
 pub mod card_animal_hold;
 pub mod card_counter_ops;
+pub mod card_effect_meta;
 pub mod card_effect_special_ops;
 pub mod card_events;
 pub mod card_field;
