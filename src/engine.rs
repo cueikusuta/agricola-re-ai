@@ -6249,15 +6249,6 @@ impl Game {
                                 self.public.players[id].supply.pay(gg, ga)?;
                                 self.public.players[id].supply.gain(rg, ra);
                             }
-                        } else if let Some(card) = self.card_set.definition(card_id).cloned() {
-                            if crate::cards::has_minor_choice(&card) {
-                                crate::cards::apply_minor_choice(
-                                    &self.card_set.definitions,
-                                    &card,
-                                    &mut self.public.players[id],
-                                    *option,
-                                )?;
-                            }
                         }
                         self.apply_on_play_turn_flow_effects(id, card_id)?;
                     }
@@ -7078,15 +7069,6 @@ impl Game {
                         if *option == 1 {
                             self.public.players[id].supply.pay(gg, ga)?;
                             self.public.players[id].supply.gain(rg, ra);
-                        }
-                    } else if let Some(card) = self.card_set.definition(card_id).cloned() {
-                        if crate::cards::has_minor_choice(&card) {
-                            crate::cards::apply_minor_choice(
-                                &self.card_set.definitions,
-                                &card,
-                                &mut self.public.players[id],
-                                *option,
-                            )?;
                         }
                     }
                     self.apply_on_play_turn_flow_effects(id, card_id)?;
