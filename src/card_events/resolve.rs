@@ -243,6 +243,19 @@ pub(super) fn resolve_effect(
         CardEffect::OnPlayBuildPasture { spaces } => {
             handle_on_play_build_pasture(ctx, player, *spaces)?
         }
+        // E136 畜産労働者: highest unstarted-rounds tier grants wood
+        // and free pasture fences.
+        CardEffect::OnPlayUnstartedRoundsWoodAndFence {
+            good,
+            thresholds,
+            fence_spaces,
+        } => handle_on_play_unstarted_rounds_wood_and_fence(
+            ctx,
+            player,
+            good,
+            thresholds,
+            *fence_spaces,
+        )?,
         CardEffect::OnPlayDrawPlayOrPassOccupation { food_cost } => {
             handle_on_play_draw_play_or_pass_occupation(ctx, player, *food_cost, player_count)?
         }
@@ -1326,6 +1339,11 @@ pub(super) fn resolve_effect(
         }
         CardEffect::EndGameBonus { .. } => {
             // Scoring is handled separately in evaluation; no runtime effect.
+            EffectResult::Resolved
+        }
+        CardEffect::AllPlayerEndGameBonus { .. } => {
+            // Scoring is handled separately in standings_with_cards; no
+            // runtime effect.
             EffectResult::Resolved
         }
         // Preserve the existing chosen-order executor's no-op cases.

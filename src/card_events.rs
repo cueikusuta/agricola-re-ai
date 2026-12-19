@@ -162,6 +162,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // play-time pause, so the printed choices use fixed engine policies
         // (documented on each handler).
         CardEffect::OnPlayBuildPasture { .. } => TriggerPhase::Before,
+        // E136 畜産労働者: on-play, instantaneous (Before phase).
+        CardEffect::OnPlayUnstartedRoundsWoodAndFence { .. } => TriggerPhase::Before,
         CardEffect::OnPlayDrawPlayOrPassOccupation { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainByHandOccupationCount { .. } => TriggerPhase::Before,
         CardEffect::OnPlayExchangeGain { .. } => TriggerPhase::Before,
@@ -312,6 +314,9 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         | CardEffect::AfterSowGainPerDistinctCropIncludingGrants { .. } => TriggerPhase::After,
         // End game scoring — After phase
         CardEffect::EndGameBonus { .. } => TriggerPhase::After,
+        // All-player end-game bonus (E136): scoring-time only, no Before/After
+        // event dispatch of its own — standalone in standings_with_cards.
+        CardEffect::AllPlayerEndGameBonus { .. } => TriggerPhase::After,
         // B149 屋外飼育人 (on play: stables, wood, two-space pasture).
         CardEffect::OpenAirFarmer => TriggerPhase::Before,
         // A040 陶工の中庭: place clay on unused farm spaces (on play).
