@@ -970,6 +970,7 @@ pub(crate) enum PostWorkMode<'a> {
         fireplace_choice: Option<usize>,
         site_manager_choice: Option<(usize, &'a [BakeAllocation])>,
         paid_plow: Option<&'a [usize]>,
+        granted_fence: Option<&'a crate::pending::PendingResolution>,
     },
 }
 
@@ -1513,14 +1514,26 @@ impl Game {
         previous_accumulations: &std::collections::BTreeMap<Space, u32>,
         previous_animal_accumulations: &std::collections::BTreeMap<Space, u32>,
     ) -> std::result::Result<(Transition, Option<crate::pending::ChainStep>), String> {
-        let (allow_pause, fireplace_choice, mut site_manager_choice, mut selected_plow) = match mode
-        {
-            PostWorkMode::Commit(allow_pause) => (allow_pause, None, None, None),
+        let (
+            allow_pause,
+            fireplace_choice,
+            mut site_manager_choice,
+            mut selected_plow,
+            mut granted_fence,
+        ) = match mode {
+            PostWorkMode::Commit(allow_pause) => (allow_pause, None, None, None, None),
             PostWorkMode::HarvestPreview {
                 fireplace_choice,
                 site_manager_choice,
                 paid_plow,
-            } => (false, fireplace_choice, site_manager_choice, paid_plow),
+                granted_fence,
+            } => (
+                false,
+                fireplace_choice,
+                site_manager_choice,
+                paid_plow,
+                granted_fence,
+            ),
         };
         // No cards means no card effects; skip the dispatch entirely so the
         // cardless hot path keeps its Step 2 cost.
@@ -1528,6 +1541,7 @@ impl Game {
             && fireplace_choice.is_none()
             && site_manager_choice.is_none()
             && selected_plow.is_none()
+            && granted_fence.is_none()
         {
             return Ok((Transition::Completed, None));
         }
@@ -1596,7 +1610,11 @@ impl Game {
                     // Manager purchase and OnPlayRenovate (A013, etc.).
                     else {
                         if let crate::cards::CardEffect::OnPlayOptionalFence { pricing } = effect {
-                            if matches!(mode, PostWorkMode::Commit(_)) {
+                            if let Some(crate::pending::PendingResolution::GrantedFence { plan }) =
+                                granted_fence.take()
+                            {
+                                pricing.settle(&mut self.public.players[player], plan.as_ref())?;
+                            } else if matches!(mode, PostWorkMode::Commit(_)) {
                                 let decision =
                                     crate::on_play_real_actions::granted_fence_after_play(
                                         player,
@@ -1769,6 +1787,9 @@ impl Game {
         }
         if site_manager_choice.is_some() {
             return Err("this work did not grant the Site Manager purchase".into());
+        }
+        if granted_fence.is_some() {
+            return Err("this work did not grant the requested fencing action".into());
         }
         if let Some(choice) = fireplace_choice {
             let options =
@@ -4297,6 +4318,13 @@ impl Game {
             }
             _ => None,
         };
+        let granted_fence = match construction {
+            Some(choice @ crate::pending::PendingResolution::GrantedFence { .. }) => {
+                construction = None;
+                Some(choice)
+            }
+            _ => None,
+        };
         let (transition, _) = next.apply_post_work_card_effects(
             id,
             action,
@@ -4305,6 +4333,7 @@ impl Game {
                 fireplace_choice,
                 site_manager_choice,
                 paid_plow,
+                granted_fence,
             },
             &self.public.accumulations,
             &self.public.animal_accumulations,
