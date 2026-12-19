@@ -647,6 +647,11 @@
       "tag": "anytime"
     },
     {
+      "variant": "AnytimeFreeAction",
+      "phase": "replace",
+      "tag": "anytime_free_action"
+    },
+    {
       "variant": "BeforeBakeBreadGainPerAccumulationWorker",
       "phase": "before",
       "tag": "before_bake_bread_gain_per_accumulation_worker"
@@ -727,6 +732,11 @@
       "tag": "card_threshold_trigger"
     },
     {
+      "variant": "ConsecutivePlacement",
+      "phase": "before",
+      "tag": "consecutive_placement"
+    },
+    {
       "variant": "EndGameBonus",
       "phase": "after",
       "tag": "end_game_bonus"
@@ -767,9 +777,19 @@
       "tag": "feeding_phase_gain_per_card_counter"
     },
     {
+      "variant": "ForbidAction",
+      "phase": "replace",
+      "tag": "forbid_action"
+    },
+    {
       "variant": "FreePlayRoundOneLaborStart",
       "phase": "before",
       "tag": "free_play_round_one_labor_start"
+    },
+    {
+      "variant": "GrantActionAfterSpace",
+      "phase": "after",
+      "tag": "grant_action_after_space"
     },
     {
       "variant": "GrowFamilyNoRoom",
@@ -1152,6 +1172,11 @@
       "tag": "on_play_occupation_gain_all_from_card"
     },
     {
+      "variant": "OnPlayOptionalExchange",
+      "phase": "before",
+      "tag": "on_play_optional_exchange"
+    },
+    {
       "variant": "OnPlayPayAlternativeCost",
       "phase": "before",
       "tag": "on_play_pay_alternative_cost"
@@ -1237,6 +1262,11 @@
       "tag": "on_play_site_manager_purchase"
     },
     {
+      "variant": "OnPlaySkipPhase",
+      "phase": "before",
+      "tag": "on_play_skip_phase"
+    },
+    {
       "variant": "OnPlaySowCrop",
       "phase": "before",
       "tag": "on_play_sow_crop"
@@ -1310,6 +1340,11 @@
       "variant": "Prerequisite",
       "phase": "replace",
       "tag": "prerequisite"
+    },
+    {
+      "variant": "ReplaceAction",
+      "phase": "replace",
+      "tag": "replace_action"
     },
     {
       "variant": "ReplantLastCropAfterHarvest",

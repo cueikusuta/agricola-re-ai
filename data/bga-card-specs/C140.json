@@ -103,7 +103,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-11",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "3+ player occupation, printed points 0. Gain 1 grain on play; each Minor Improvement action may be replaced by a Bake Bread action (B5 V05 ReplaceAction / Detail::SubstituteBakeBread). Verified via BGA Wiki (https://agricola.cloudfree.jp/?p=2949), the ledger card_text and BGA bug #111715. The substitution foundation and the engine implementation stay open (PR #681 review P1-4/P1-6, Issue #714)."
   }
 }

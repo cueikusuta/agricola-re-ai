@@ -1060,6 +1060,25 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             EffectMeta::new(TriggerPhase::After, "hard_cluster2_card")
         }
         CardEffect::SpendResource { .. } => EffectMeta::new(TriggerPhase::After, "spend_resource"),
+        CardEffect::AnytimeFreeAction { .. } => {
+            EffectMeta::new(TriggerPhase::Replace, "anytime_free_action")
+        }
+        CardEffect::ConsecutivePlacement { .. } => {
+            EffectMeta::new(TriggerPhase::Before, "consecutive_placement")
+        }
+        CardEffect::ReplaceAction { .. } => {
+            EffectMeta::new(TriggerPhase::Replace, "replace_action")
+        }
+        CardEffect::GrantActionAfterSpace { .. } => {
+            EffectMeta::new(TriggerPhase::After, "grant_action_after_space")
+        }
+        CardEffect::OnPlaySkipPhase { .. } => {
+            EffectMeta::new(TriggerPhase::Before, "on_play_skip_phase")
+        }
+        CardEffect::ForbidAction { .. } => EffectMeta::new(TriggerPhase::Replace, "forbid_action"),
+        CardEffect::OnPlayOptionalExchange { .. } => {
+            EffectMeta::new(TriggerPhase::Before, "on_play_optional_exchange")
+        }
         CardEffect::WorkPhaseStartOptionalExchange { .. } => {
             EffectMeta::new(TriggerPhase::After, "work_phase_start_optional_exchange")
         }

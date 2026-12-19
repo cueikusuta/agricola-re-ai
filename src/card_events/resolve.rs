@@ -688,6 +688,21 @@ pub(super) fn resolve_effect(
         CardEffect::AfterWorkerSpaceSowOneField { spaces } => {
             handle_after_worker_space_sow_one_field(ctx, spaces, trigger_data)?
         }
+        // V05 GrantActionAfterSpace (e.g., E115 Seed Servant)
+        CardEffect::GrantActionAfterSpace {
+            spaces,
+            action,
+            optional,
+        } => {
+            handle_grant_action_after_space(ctx, card_id, spaces, *action, *optional, trigger_data)?
+        }
+        // B5 declarative effects handled by engine play/free/work paths directly
+        CardEffect::AnytimeFreeAction { .. }
+        | CardEffect::ConsecutivePlacement { .. }
+        | CardEffect::ReplaceAction { .. }
+        | CardEffect::OnPlaySkipPhase { .. }
+        | CardEffect::ForbidAction { .. }
+        | CardEffect::OnPlayOptionalExchange { .. } => EffectResult::Resolved,
         // A149 塗装美術家: grant the discounted extra Build Rooms action.
         CardEffect::AfterWorkerSpaceBuildRooms {
             space,

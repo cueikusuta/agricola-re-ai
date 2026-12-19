@@ -465,6 +465,14 @@ pub enum PendingKind {
         options: Vec<crate::cards::ResolvedSpendOption>,
         optional: bool,
     },
+    /// V05 GrantActionAfterSpace (e.g. E115 Seed Servant): an additional
+    /// optional/mandatory action granted after using a matching action space.
+    GrantedAction {
+        source_card: String,
+        action: crate::turn_flow::GrantedActionKind,
+        trigger_space: crate::model::Space,
+        optional: bool,
+    },
 }
 
 /// A single gain option.
@@ -676,6 +684,11 @@ pub enum PendingResolution {
     /// `options[i]`; `None` declines when `optional == true`.
     SpendResource {
         option_index: Option<usize>,
+    },
+    /// Resolution for `PendingKind::GrantedAction`: `None` declines the
+    /// optional granted action, `Some(detail)` executes it.
+    GrantedAction {
+        detail: Option<crate::engine::Detail>,
     },
 }
 
@@ -1062,6 +1075,11 @@ impl PendingKind {
                 } else {
                     None
                 }
+            }
+            // V05 GrantActionAfterSpace: one-shot `Game::apply()` declines the
+            // optional granted action so headless runs never stall.
+            Self::GrantedAction { optional: true, .. } => {
+                Some(PendingResolution::GrantedAction { detail: None })
             }
             _ => None,
         }
@@ -1478,6 +1496,16 @@ impl PendingDecision {
                 Some(i) if *i < options.len() => Ok(()),
                 Some(_) => Err("invalid spend_resource option index".into()),
             },
+            (
+                PendingKind::GrantedAction { optional, .. },
+                PendingResolution::GrantedAction { detail },
+            ) => {
+                if detail.is_none() && !*optional {
+                    Err("mandatory granted action cannot be declined".into())
+                } else {
+                    Ok(())
+                }
+            }
             _ => Err("resolution kind does not match pending decision kind".into()),
         }
     }
