@@ -27,6 +27,7 @@ mod animals;
 pub(crate) use animals::cook_value as animal_cooking_food;
 pub use animals::place_animals;
 pub(crate) use animals::rearrange_animals;
+pub(crate) use animals::settle_one_animal_delivery;
 use animals::*;
 
 use crate::breeding::BreedingPlan;
@@ -1984,6 +1985,22 @@ impl Game {
                 }
             }
         }
+        if let Some(mut offer) = self.heath_keeper_offer(action.space)? {
+            if let PostWorkMode::Commit(order_is_interactive) = mode {
+                if !order_is_interactive {
+                    offer.context[crate::card_events::BYPASSED_TRIGGER_ORDER] =
+                        serde_json::Value::Bool(true);
+                }
+                return Ok((
+                    Transition::Paused(Box::new(offer)),
+                    Some(crate::pending::ChainStep::FinishPlacement),
+                ));
+            }
+            let default = offer
+                .headless_default_resolution()
+                .ok_or("missing C164 default")?;
+            self.settle_heath_keeper(&offer, &default)?;
+        }
         if let PostWorkMode::Commit(order_is_interactive) = mode {
             if let Some(mut offer) = self.stock_protector_offer(player, action.space, false) {
                 if !order_is_interactive {
@@ -1999,6 +2016,55 @@ impl Game {
             }
         }
         Ok((Transition::Completed, None))
+    }
+
+    pub(crate) fn heath_keeper_owner(&self) -> Option<usize> {
+        if !self.card_set.definition("C164").is_some_and(|card| {
+            card.effects.iter().any(|effect| {
+                matches!(
+                    effect,
+                    crate::cards::CardEffect::AfterAnyWorkerAnimalDelivery {
+                        space: Space::PigMarket,
+                        animal: Animal::Sheep,
+                    }
+                )
+            })
+        }) {
+            return None;
+        }
+        self.public
+            .players
+            .iter()
+            .position(|p| p.played_cards.iter().any(|id| id == "C164"))
+    }
+
+    pub(crate) fn heath_keeper_offer(
+        &mut self,
+        space: Space,
+    ) -> Result<Option<crate::pending::PendingDecision>> {
+        if space != Space::PigMarket {
+            return Ok(None);
+        }
+        let Some(owner) = self.heath_keeper_owner() else {
+            return Ok(None);
+        };
+        crate::card_events::consume_budget(&mut self.event_budget)?;
+        let placement = crate::future_delivery_ops::build_livestock_delivery_plan(
+            &self.public.players[owner],
+            Animal::Sheep,
+            1,
+            crate::future_delivery_ops::AnimalOverflowPolicy::CookIfPossibleThenDiscard,
+        )?;
+        Ok(Some(crate::pending::PendingDecision::new(
+            0,
+            owner,
+            crate::pending::PendingKind::Custom {
+                source_card: "C164".into(),
+                payload: serde_json::json!({"type":"c164_receipt"}),
+            },
+            String::new(),
+            serde_json::json!({"placement":placement,"phase":"After","card_index":0,"effect_index":0}),
+        )))
     }
 
     pub(crate) fn stock_protector_offer(

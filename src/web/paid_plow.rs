@@ -85,6 +85,15 @@ impl HarvestWork {
         match self {
             Self::Ordinary(_) => Ok(step),
             Self::Mushroom(work) => work.answer_cards(game, step, false),
+            Self::HeathKeeper {
+                answer,
+                order,
+                plow,
+                ..
+            } => {
+                super::Session::replay_heath_keeper_prior(game, order.as_ref(), plow.as_ref())?;
+                game.resolve_pending_and_resume((**answer).clone())
+            }
             Self::CattleSequence { answers, .. } => {
                 let mut step = step;
                 for answer in answers {

@@ -757,7 +757,18 @@ impl PendingDecision {
             if source_card == "B094" && payload["type"] == "b094_followup")
     }
 
+    pub(crate) fn is_heath_keeper_offer(&self) -> bool {
+        matches!(&self.kind, PendingKind::Custom { source_card, payload }
+            if source_card == "C164" && payload["type"] == "c164_receipt")
+    }
+
     pub(crate) fn headless_default_resolution(&self) -> Option<PendingResolution> {
+        if self.is_heath_keeper_offer() {
+            return Some(PendingResolution::Custom {
+                payload: serde_json::json!({"placement":self.context.get("placement")?}),
+            });
+        }
+
         if self.is_stock_protector_offer() {
             return Some(PendingResolution::Custom {
                 payload: serde_json::json!({"confirmed":false}),

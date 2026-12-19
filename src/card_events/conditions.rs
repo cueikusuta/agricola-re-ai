@@ -249,6 +249,8 @@ pub(super) fn effect_condition_holds(
     let used_spaces = ctx.used_spaces;
     let round = ctx.round;
     match effect {
+        // These observe the completed material collection/market directly.
+        CardEffect::AfterAnyWorkerAnimalDelivery { .. } => false,
         CardEffect::AfterWorkerGain { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }

@@ -315,6 +315,8 @@ pub fn apply_on_play_effects_legacy(
             // triggers run plan-driven in src/harvest.rs. Listed explicitly so
             // the legacy coverage guard sees the variant's disposition.
             CardEffect::SpendResource { .. } => {}
+            // C164 market receipt never run when simply playing a card.
+            crate::cards::CardEffect::AfterAnyWorkerAnimalDelivery { .. } => {}
             _ => {}
         }
     }

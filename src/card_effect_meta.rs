@@ -95,6 +95,9 @@ fn plow_phase(trigger: &PlowFieldTrigger) -> TriggerPhase {
 /// The single table: every [`CardEffect`] variant maps to its phase and tag.
 pub fn meta(effect: &CardEffect) -> EffectMeta {
     match effect {
+        CardEffect::AfterAnyWorkerAnimalDelivery { .. } => {
+            EffectMeta::new(TriggerPhase::After, "after_any_worker_animal_delivery")
+        }
         CardEffect::AdditionalPlayCostInRounds { .. } => {
             EffectMeta::new(TriggerPhase::Before, "additional_play_cost_in_rounds")
         }
