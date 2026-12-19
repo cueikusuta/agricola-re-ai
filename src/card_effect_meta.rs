@@ -1032,6 +1032,13 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             EffectMeta::new(TriggerPhase::Before, "on_play_pay_animal")
         }
         CardEffect::PlayCost { .. } => EffectMeta::new(TriggerPhase::Replace, "play_cost"),
+        CardEffect::AllPlayerEndGameBonus { .. } => {
+            EffectMeta::new(TriggerPhase::Before, "all_player_end_game_bonus")
+        }
+        CardEffect::OnPlayUnstartedRoundsWoodAndFence { .. } => EffectMeta::new(
+            TriggerPhase::Before,
+            "on_play_unstarted_rounds_wood_and_fence",
+        ),
         CardEffect::WorkPhaseStartOptionalExchange { .. } => {
             EffectMeta::new(TriggerPhase::After, "work_phase_start_optional_exchange")
         }

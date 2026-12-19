@@ -627,6 +627,11 @@
       "tag": "after_worker_unused_accumulation_at_least_gain"
     },
     {
+      "variant": "AllPlayerEndGameBonus",
+      "phase": "before",
+      "tag": "all_player_end_game_bonus"
+    },
+    {
       "variant": "AnimalHolding",
       "phase": "before",
       "tag": "animal_holding"
@@ -1220,6 +1225,11 @@
       "variant": "OnPlayTakeDistinctBuildingResourcesFromAccumulations",
       "phase": "before",
       "tag": "on_play_take_distinct_building_resources_from_accumulations"
+    },
+    {
+      "variant": "OnPlayUnstartedRoundsWoodAndFence",
+      "phase": "before",
+      "tag": "on_play_unstarted_rounds_wood_and_fence"
     },
     {
       "variant": "OnPlayUnstartedStageBonus",
