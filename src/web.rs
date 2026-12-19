@@ -2807,7 +2807,8 @@ fn fixture_card_set(pool: &DraftPool) -> CardSet {
     for id in &pool.minors {
         definitions.push(definition(id, crate::cards::CardKind::MinorImprovement));
     }
-    CardSet { definitions }
+    CardSet { definitions, ..Default::default() }
+..Default::default()
 }
 
 fn optional_string(value: Option<&Value>) -> Result<Option<String>, String> {
@@ -4029,7 +4030,7 @@ mod tests {
                 post_play: crate::cards::PostPlayDestination::PlayedArea,
             });
         }
-        let card_set = crate::cards::CardSet { definitions };
+        let card_set = crate::cards::CardSet { definitions, ..Default::default() };
         let occupations: Vec<_> = card_set
             .definitions
             .iter()

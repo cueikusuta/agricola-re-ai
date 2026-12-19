@@ -10,7 +10,7 @@ use serde_json::json;
 
 fn main() {
     let definitions = builtin_implemented_cards();
-    let set = CardSet { definitions };
+    let set = CardSet { definitions, ..Default::default() };
     let registry = builtin_review_registry();
 
     let per_players = [2usize, 3, 4]

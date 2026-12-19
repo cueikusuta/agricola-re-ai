@@ -572,7 +572,7 @@ fn p1_1_replay_poststate_hash_matches_after_save_load() {
                 post_play: crate::cards::PostPlayDestination::PlayedArea,
             });
         }
-        let set = CardSet { definitions };
+        let set = CardSet { definitions, ..Default::default() };
 
         let occ_ids: Vec<String> = (1..=13).map(|i| format!("OCC_{i}")).collect();
         let minor_ids: Vec<String> = (1..=14).map(|i| format!("MINOR_{i}")).collect();

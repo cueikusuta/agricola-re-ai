@@ -981,7 +981,7 @@ pub fn synergy_fixture_4p_card_set() -> Result<CardSet, String> {
             post_play: PostPlayDestination::PlayedArea,
         });
     }
-    let set = CardSet { definitions };
+    let set = CardSet { definitions, ..Default::default() };
     set.validate(4)?;
     Ok(set)
 }

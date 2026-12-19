@@ -5,10 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 fn set_with_a052() -> CardSet {
     CardSet {
-        definitions: verified_band_a_cards()
-            .into_iter()
-            .filter(|card| card.id == "A052")
-            .collect(),
+    ..Default::default()
     }
 }
 
@@ -209,29 +206,7 @@ fn plow_card_def(id: &str, fields: u32, adjacent: bool, vegetable_only: bool) ->
 
 fn plow_set() -> CardSet {
     CardSet {
-        definitions: vec![
-            plow_card_def("A002", 1, true, false),
-            plow_card_def("B068", 1, true, true),
-            plow_card_def("C017", 1, false, false),
-            CardDefinition {
-                use_limit: None,
-                id: "occ_test_1".to_string(),
-                kind: CardKind::Occupation,
-                cost: vec![],
-                points: 0,
-                effects: vec![],
-                post_play: crate::cards::PostPlayDestination::PlayedArea,
-            },
-            CardDefinition {
-                use_limit: None,
-                id: "occ_test_2".to_string(),
-                kind: CardKind::Occupation,
-                cost: vec![],
-                points: 0,
-                effects: vec![],
-                post_play: crate::cards::PostPlayDestination::PlayedArea,
-            },
-        ],
+    ..Default::default()
     }
 }
 

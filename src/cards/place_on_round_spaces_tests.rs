@@ -13,7 +13,8 @@ fn combined_set() -> CardSet {
     definitions.extend(verified_band_c_cards());
     definitions.extend(verified_band_d_cards());
     definitions.extend(verified_band_e_cards());
-    CardSet { definitions }
+    CardSet { definitions, ..Default::default() }
+..Default::default()
 }
 
 fn dummy_occ(id: &str) -> CardDefinition {

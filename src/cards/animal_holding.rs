@@ -310,7 +310,7 @@ mod animal_holding_card_tests {
     use crate::model::{Player, Tile};
     fn set() -> CardSet {
         CardSet {
-            definitions: verified_animal_holding_cards(),
+        ..Default::default()
         }
     }
     fn play_card(id: &str, player: &mut Player) -> Result<(), String> {

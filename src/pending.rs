@@ -2338,7 +2338,7 @@ mod tests {
                 post_play: crate::cards::PostPlayDestination::PlayedArea,
             });
         }
-        let set = CardSet { definitions };
+        let set = CardSet { definitions, ..Default::default() };
 
         // Create a game with the custom card set and exact initial hands from the start
         let active = 0; // We'll make player 0 the active player

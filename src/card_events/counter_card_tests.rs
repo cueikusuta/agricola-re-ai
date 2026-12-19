@@ -60,7 +60,8 @@ fn counter_set() -> CardSet {
         points: 0,
         effects: vec![],
     });
-    CardSet { definitions }
+    CardSet { definitions, ..Default::default() }
+..Default::default()
 }
 
 fn counter_ctx(played: &[&str]) -> CounterCtx {

@@ -1649,7 +1649,7 @@ mod verified_band_d_tests {
 
     fn set() -> CardSet {
         CardSet {
-            definitions: verified_band_d_cards(),
+        ..Default::default()
         }
     }
 
@@ -2568,7 +2568,7 @@ mod verified_band_d_tests {
         });
         definitions.sort_by(|a, b| a.id.cmp(&b.id));
         definitions.dedup_by(|a, b| a.id == b.id);
-        let set = CardSet { definitions };
+        let set = CardSet { definitions, ..Default::default() };
         // The raw catalog carries player-count guard runs (D035, C142, ...),
         // and `CardSet::validate` by design rejects an unprojected set
         // (PR #368: 人数投影を全ゲーム入口で固定). Every game entry projects
@@ -5184,7 +5184,7 @@ mod verified_band_d_tests {
 
     fn d162_set() -> CardSet {
         CardSet {
-            definitions: verified_band_d_three_plus_player_cards(),
+        ..Default::default()
         }
     }
 
@@ -5487,7 +5487,7 @@ mod verified_band_d_tests {
 
     fn d046_set() -> CardSet {
         CardSet {
-            definitions: verified_band_d_cards(),
+        ..Default::default()
         }
     }
 
@@ -5599,7 +5599,8 @@ mod verified_band_d_tests {
                 post_play: crate::cards::PostPlayDestination::PlayedArea,
             });
         }
-        CardSet { definitions }
+        CardSet { definitions, ..Default::default() }
+    ..Default::default()
     }
 
     /// Contract case D046-cost-prereq (data/bga-card-tests/D046.json):

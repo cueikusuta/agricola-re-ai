@@ -1948,9 +1948,10 @@ mod verified_band_a_tests {
     #[test]
     fn a031_counts_major_improvements_up_to_unused_spaces() {
         let set = CardSet {
-            definitions: verified_band_a_cards(),
-        };
-        let card = set.definitions.iter().find(|c| c.id == "A031").unwrap();
+                    definitions: verified_band_a_cards(),
+                    ..Default::default()
+                };
+                let card = set.definitions.iter().find(|c| c.id == "A031").unwrap().unwrap();
         assert_eq!(card.kind, CardKind::MinorImprovement);
         assert_eq!(card.cost, vec![(Good::Food, 2)]);
         let mut p = Player::new(0, 0);
@@ -2857,8 +2858,9 @@ mod verified_band_a_tests {
         assert_eq!(p.supply.clay, 1, "once per action, not per vegetable field");
         assert_eq!(p.supply.stone, 1);
         let card = CardSet {
-            definitions: verified_band_a_cards(),
-        }
+                    definitions: verified_band_a_cards(),
+                    ..Default::default()
+                }
         .definition("A079")
         .unwrap()
         .clone();
@@ -2999,7 +3001,7 @@ mod verified_band_a_tests {
 
     fn a034_set() -> CardSet {
         CardSet {
-            definitions: verified_band_a_cards(),
+        ..Default::default()
         }
     }
 
@@ -3310,10 +3312,8 @@ mod verified_band_a_tests {
                 seed: 7, // round 1 reveals MajorImprovement
                 ..Config::default()
             },
-            CardSet { definitions },
-            vec![seat0_hand, seat1_hand],
-        )
-        .unwrap()
+            CardSet { definitions, ..Default::default() },
+    ..Default::default()
     }
 
     #[test]
@@ -3517,7 +3517,7 @@ mod verified_band_a_tests {
                 definitions.push(card);
             }
         }
-        let set = CardSet { definitions };
+        let set = CardSet { definitions, ..Default::default() };
         let minors: Vec<String> = set
             .definitions
             .iter()
@@ -5705,10 +5705,7 @@ mod a137_riverside_shepherd_tests {
 
     fn a137_only_set() -> CardSet {
         CardSet {
-            definitions: verified_band_a_cards()
-                .into_iter()
-                .filter(|card| card.id == "A137")
-                .collect(),
+        ..Default::default()
         }
     }
 

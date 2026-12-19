@@ -14,7 +14,7 @@ use rand::{seq::SliceRandom, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
 mod after_worker_space;
@@ -4023,11 +4023,26 @@ pub struct CardDefinition {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CardSet {
     pub definitions: Vec<CardDefinition>,
+    /// Lazy-built index from card ID to index in definitions vector.
+    /// Not serialized to preserve serde/formats (content_hash, state_hash).
+    #[serde(skip)]
+    definition_index: std::cell::RefCell<Option<HashMap<String, usize>>>,
 }
 
 impl CardSet {
     pub fn definition(&self, id: &str) -> Option<&CardDefinition> {
-        self.definitions.iter().find(|card| card.id == id)
+        let index = self
+            .definition_index
+            .borrow_mut()
+            .get_or_insert_with(|| {
+                self.definitions
+                    .iter()
+                    .enumerate()
+                    .map(|(i, card)| (card.id.clone(), i))
+                    .collect()
+            });
+        
+        index.get(id).and_then(|&idx| self.definitions.get(idx))
     }
 
     pub fn enabled(&self) -> bool {
@@ -4802,7 +4817,7 @@ impl CardSet {
                 post_play: card.post_play,
             });
         }
-        Ok(CardSet { definitions })
+        Ok(CardSet { definitions, ..Default::default() })
     }
 }
 
@@ -7996,10 +8011,7 @@ mod card_prerequisite_tests {
         };
         (
             CardSet {
-                definitions: vec![card.clone()],
-            },
-            card,
-        )
+    ..Default::default()
     }
 
     #[test]
@@ -8923,7 +8935,7 @@ pub fn verified_basic_card_set(players: usize) -> Result<CardSet, String> {
             .into_iter()
             .filter(|c| c.id.starts_with('A') || c.id.starts_with('B')),
     );
-    let set = CardSet { definitions };
+    let set = CardSet { definitions, ..Default::default() };
     set.validate(players)?;
     Ok(set)
 }

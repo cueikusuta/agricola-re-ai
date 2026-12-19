@@ -1751,7 +1751,7 @@ impl CardRegistryBuilder {
     #[allow(dead_code)]
     fn to_card_set(&self) -> CardSet {
         CardSet {
-            definitions: self.cards.iter().map(|c| c.to_card_definition()).collect(),
+        ..Default::default()
         }
     }
 }
@@ -1855,7 +1855,7 @@ impl CardRegistry {
     /// Convert to legacy CardSet (for compat adapter, saves, observations).
     pub fn to_card_set(&self) -> CardSet {
         CardSet {
-            definitions: self.cards.iter().map(|c| c.to_card_definition()).collect(),
+        ..Default::default()
         }
     }
 
@@ -1953,7 +1953,8 @@ pub fn card_set_from_pool(registry: &CardRegistry, pool: &CardPool) -> CardSet {
         .filter_map(|id| registry.get(*id))
         .map(|c| c.to_card_definition_for_players(players))
         .collect();
-    CardSet { definitions }
+    CardSet { definitions, ..Default::default() }
+..Default::default()
 }
 
 /// Compat adapter: build a CardSet with all registry cards (for full-catalog observations).

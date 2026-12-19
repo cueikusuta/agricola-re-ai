@@ -1112,7 +1112,7 @@ mod verified_worker_bonus_tests {
         assert_eq!(card.kind, CardKind::Occupation);
         assert!(card.cost.is_empty());
         assert_eq!(card.points, 0);
-        let set = CardSet { definitions };
+        let set = CardSet { definitions, ..Default::default() };
         let player = Player::new(0, 0);
         assert!(can_play(&set, &card, &player, 1, 0));
     }
@@ -1156,7 +1156,7 @@ mod verified_worker_bonus_tests {
         assert_eq!(card.kind, CardKind::MinorImprovement);
         assert_eq!(card.cost, vec![(Good::Wood, 2)]);
         assert_eq!(card.points, 1);
-        let set = CardSet { definitions };
+        let set = CardSet { definitions, ..Default::default() };
         let mut player = Player::new(0, 0);
         assert!(!can_play(&set, &card, &player, 1, 0));
         player.supply.wood = 2;
@@ -1522,7 +1522,7 @@ mod round_and_harvest_card_tests {
     use super::super::*;
     fn set() -> CardSet {
         CardSet {
-            definitions: verified_round_and_harvest_cards(),
+        ..Default::default()
         }
     }
     #[test]
@@ -1649,7 +1649,7 @@ mod round_and_harvest_card_tests {
         use std::collections::BTreeMap;
 
         let definitions = verified_round_and_harvest_cards();
-        let set = CardSet { definitions };
+        let set = CardSet { definitions, ..Default::default() };
         let mut cards = CardState::default();
         let mut players = vec![Player::new(0, 0), Player::new(1, 1)];
         players[0].played_cards.push("C141".into());
@@ -1749,7 +1749,7 @@ mod round_and_harvest_card_tests {
         use std::collections::BTreeMap;
 
         let definitions = verified_round_and_harvest_cards();
-        let set = CardSet { definitions };
+        let set = CardSet { definitions, ..Default::default() };
         let mut cards = CardState::default();
         let mut players = vec![Player::new(0, 0), Player::new(1, 0), Player::new(2, 0)];
         players[0].played_cards.push("A050".into());
@@ -1854,7 +1854,7 @@ mod round_and_harvest_card_tests {
         use std::collections::BTreeMap;
 
         let definitions = verified_round_and_harvest_cards();
-        let set = CardSet { definitions };
+        let set = CardSet { definitions, ..Default::default() };
         let mut cards = CardState::default();
         let mut players = vec![Player::new(0, 0)];
         players[0].played_cards.push("D061".into());
@@ -1943,7 +1943,7 @@ mod round_and_harvest_card_tests {
         use std::collections::BTreeMap;
 
         let definitions = verified_round_and_harvest_cards();
-        let set = CardSet { definitions };
+        let set = CardSet { definitions, ..Default::default() };
         let mut cards = CardState::default();
         let mut players = vec![Player::new(0, 0)];
         players[0].played_cards.push("D061".into());
@@ -2413,7 +2413,7 @@ mod passive_cards_tests {
     fn activate(id: &str, p: &mut Player) {
         let mut definitions = verified_passive_cards();
         definitions.extend(new_mechanism_card_definitions(2));
-        let set = CardSet { definitions };
+        let set = CardSet { definitions, ..Default::default() };
         let mut hand = vec![id.into()];
         let kind = set.definition(id).unwrap().kind;
         play(&set, &mut hand, p, id, kind, 1, 0).unwrap();
@@ -2509,7 +2509,7 @@ mod passive_cards_tests {
         p.supply.wood = 5;
         let mut definitions = verified_passive_cards();
         definitions.extend(new_mechanism_card_definitions(4));
-        let set = CardSet { definitions };
+        let set = CardSet { definitions, ..Default::default() };
         play(
             &set,
             &mut vec!["C132".into()],

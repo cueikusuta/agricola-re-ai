@@ -178,7 +178,7 @@ fn dispatch_after_worker_triggers_gain() {
 fn sow_choose_trigger_order_pause_survives_serialization_round_trip() {
     let mut definitions = verified_band_a_cards();
     definitions.extend(crate::cards::verified_band_e_cards());
-    let set = CardSet { definitions };
+    let set = CardSet { definitions, ..Default::default() };
     let mut players = vec![Player::new(0, 0), Player::new(1, 0)];
     players[0].played_cards.push("A065".into());
     players[0].played_cards.push("E050".into());
@@ -438,75 +438,7 @@ fn equivalence_pool() -> CardSet {
         post_play: crate::cards::PostPlayDestination::PlayedArea,
     };
     CardSet {
-        definitions: vec![
-            // chain of three cards firing on the same worker trigger
-            chain(
-                "C1",
-                vec![CardEffect::AfterWorkerGain {
-                    space: Space::Forest,
-                    good: Good::Wood,
-                    amount: 1,
-                }],
-            ),
-            chain(
-                "C2",
-                vec![CardEffect::AfterWorkerGain {
-                    space: Space::Forest,
-                    good: Good::Clay,
-                    amount: 2,
-                }],
-            ),
-            chain(
-                "C3",
-                vec![CardEffect::AfterWorkerGainIfUsed {
-                    space: Space::Forest,
-                    required_space: Space::Lessons,
-                    good: Good::Reed,
-                    amount: 1,
-                }],
-            ),
-            chain("C4", vec![CardEffect::AfterHarvestBakeGain { amount: 3 }]),
-            chain(
-                "C5",
-                vec![CardEffect::HarvestFieldGain {
-                    rule: crate::cards::HarvestFieldRule::Animals {
-                        sheep_per: 2,
-                        cattle_per: 1,
-                    },
-                    good: Good::Food,
-                    amount: 1,
-                }],
-            ),
-            chain(
-                "C6",
-                vec![CardEffect::StartRoundGain {
-                    good: Good::Food,
-                    amount: 1,
-                    house: None,
-                    rooms: None,
-                }],
-            ),
-            chain(
-                "C7",
-                vec![CardEffect::AfterClayConstructionGain {
-                    good: Good::Food,
-                    amount: 2,
-                }],
-            ),
-            // minor with an on-play gain for the play-path equivalence
-            CardDefinition {
-                use_limit: None,
-                id: "M1".into(),
-                kind: CardKind::MinorImprovement,
-                cost: vec![],
-                points: 1,
-                effects: vec![CardEffect::OnPlayGain {
-                    good: Good::Grain,
-                    amount: 2,
-                }],
-                post_play: crate::cards::PostPlayDestination::PlayedArea,
-            },
-        ],
+    ..Default::default()
     }
 }
 
@@ -2153,7 +2085,7 @@ fn choose_trigger_order_e2e_engine_path_pause_resume() {
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         });
     }
-    let set = CardSet { definitions };
+    let set = CardSet { definitions, ..Default::default() };
 
     let occ_ids: Vec<String> = (1..=14).map(|i| format!("OCC_{i}")).collect();
     let minor_ids: Vec<String> = (1..=13).map(|i| format!("MINOR_{i}")).collect();
@@ -6791,10 +6723,7 @@ fn c066_grain_three_food_if_opt_in() {
 
 fn d111_set() -> CardSet {
     CardSet {
-        definitions: crate::cards::verified_band_d_cards()
-            .into_iter()
-            .filter(|card| card.id == "D111")
-            .collect(),
+    ..Default::default()
     }
 }
 

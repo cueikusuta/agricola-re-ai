@@ -405,7 +405,7 @@ pub fn fixture_4p_card_set() -> Result<CardSet, String> {
             DefinitionKind::MinorImprovement,
         ));
     }
-    let set = CardSet { definitions };
+    let set = CardSet { definitions, ..Default::default() };
     set.validate(4)?;
     Ok(set)
 }

@@ -1720,7 +1720,7 @@ mod tests {
             use_limit: Some(1),
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         });
-        let card_set = CardSet { definitions };
+        let card_set = CardSet { definitions, ..Default::default() };
 
         // Explicit hands put TEST_LIMITED in player 0's hand and make them the
         // start player, so the real engine play path is exercised.

@@ -529,7 +529,7 @@ mod tests {
                 eligible_at_4: Eligibility::Yes,
             });
         }
-        let set = CardSet { definitions };
+        let set = CardSet { definitions, ..Default::default() };
         let report = pool_gate_report(&set, &registry, 4);
         assert_eq!(report.verified_occupations, G2_TARGET_PER_KIND);
         assert_eq!(report.verified_minor_improvements, G1_MIN_PER_KIND - 1);

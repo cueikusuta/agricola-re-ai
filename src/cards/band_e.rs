@@ -2824,10 +2824,8 @@ mod verified_band_e_tests {
                 seed: 7, // round 1 reveals MajorImprovement
                 ..Config::default()
             },
-            CardSet { definitions },
-            vec![seat0_hand, seat1_hand],
-        )
-        .unwrap()
+            CardSet { definitions, ..Default::default() },
+    ..Default::default()
     }
 
     #[test]
@@ -4181,11 +4179,8 @@ mod verified_band_e_tests {
                 seed: 7,
                 ..crate::model::Config::default()
             },
-            CardSet { definitions },
-            vec![seat0_hand, seat1_hand],
-            0,
-        )
-        .unwrap()
+            CardSet { definitions, ..Default::default() },
+    ..Default::default()
     }
 
     /// E082 definition pins, and the contract's `E082-on-play-food` case

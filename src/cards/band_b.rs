@@ -1771,14 +1771,15 @@ mod verified_band_b_tests {
         let mut definitions = Vec::new();
         definitions.extend(verified_band_a_cards());
         definitions.extend(verified_band_b_cards());
-        CardSet { definitions }
+        CardSet { definitions, ..Default::default() }
+    ..Default::default()
     }
 
     fn applied(card_id: &str, spaces: &[Space], _players: usize) -> Player {
         let definitions = verified_band_b_cards();
         let mut player = Player::new(0, 0);
         player.played_cards.push(card_id.to_string());
-        let set = CardSet { definitions };
+        let set = CardSet { definitions, ..Default::default() };
         for &space in spaces {
             after_worker(&set, &mut player, space).unwrap();
         }
@@ -2619,7 +2620,7 @@ mod verified_b_afterworker_simple_tests {
 
     fn set() -> CardSet {
         CardSet {
-            definitions: verified_b_afterworker_simple_cards(),
+        ..Default::default()
         }
     }
 

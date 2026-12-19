@@ -1458,7 +1458,7 @@ mod verified_band_c_tests {
 
     fn set() -> CardSet {
         CardSet {
-            definitions: verified_band_c_cards(),
+        ..Default::default()
         }
     }
 
@@ -2794,19 +2794,7 @@ mod verified_band_c_tests {
         let mut game = Game::with_cards_and_hands(
             Config::default(),
             CardSet {
-                definitions: production_definitions(),
-            },
-            production_hands("C006"),
-        )
-        .unwrap();
-        game.public.players[0].supply.wood = 1; // wrong good
-        let action = Action {
-            space: Space::MajorImprovement,
-            detail: Detail::PlayMinor {
-                card_id: "C006".into(),
-            },
-        };
-        assert!(game.apply(action).is_err());
+    ..Default::default()
     }
 
     /// C059 end-game scoring: the 5th vegetable scores 1 point and the 6th
@@ -3072,14 +3060,8 @@ mod verified_band_c_tests {
                 seed: 7,
                 additional_action_space_enabled: false,
             },
-            CardSet { definitions },
-            vec![hand0, hand1],
-            0,
-        )
-        .expect("C020 game setup");
-
-        while g.public.round < 12 {
-            g.start_round().expect("advance round");
+            CardSet { definitions, ..Default::default() },
+        ..Default::default()
         }
         g.public.players[0].supply.wood = 3;
         g.public.players[0].supply.food = 1;
