@@ -1864,8 +1864,12 @@ impl Session {
     }
 
     /// Compact clock snapshot for the browser view: live remaining time per
-    /// player plus mode/policy, without leaking the event log.
+    /// player plus mode/policy, without leaking the event log. An unlimited
+    /// clock has no time to show, so only its mode is reported.
     fn clock_view(&self) -> Value {
+        if matches!(self.clock.mode, crate::game_clock::ClockMode::Unlimited) {
+            return json!({ "mode": self.clock.mode });
+        }
         let now = now_millis();
         let players: Vec<Value> = (0..self.clock.players.len())
             .map(|i| {
@@ -1905,24 +1909,23 @@ impl Session {
         let mut session = serde_json::Map::new();
         session.insert("mcts".into(), json!(self.mcts));
         session.insert("budget".into(), json!(self.budget));
-        // Always save the clock so its state (total_spent_ms, timeouts, etc.) is
-        // preserved across save/restore, even for Unlimited mode. A timed clock
-        // is saved paused, with the live turn banked up to now: the file holds
-        // no running wall-clock segment, and the restore resumes it later.
-        let mut clock = self.clock.clone();
-        if !matches!(clock.mode, crate::game_clock::ClockMode::Unlimited) {
-            clock.pause(now_millis().max(clock.last_timestamp_ms))?;
-        }
-        session.insert(
-            "clock".into(),
-            serde_json::to_value(&clock).map_err(|e| format!("clock serialize failed: {e}"))?,
-        );
-        Ok(json!({
+        let mut save = json!({
             "format": SAVE_FORMAT,
             "schema_version": SAVE_SCHEMA_VERSION,
             "session": Value::Object(session),
             "game": game,
-        }))
+        });
+        // An unlimited match has no time to preserve, so its save keeps the
+        // shape it always had. A timed clock sits beside `session` and is saved
+        // paused, with the live turn banked up to now: the file holds no running
+        // wall-clock segment, and the restore resumes the clock afterwards.
+        if !matches!(self.clock.mode, crate::game_clock::ClockMode::Unlimited) {
+            let mut clock = self.clock.clone();
+            clock.pause(now_millis().max(clock.last_timestamp_ms))?;
+            save["clock"] =
+                serde_json::to_value(&clock).map_err(|e| format!("clock serialize failed: {e}"))?;
+        }
+        Ok(save)
     }
 
     /// File name offered to the browser.
@@ -1998,7 +2001,7 @@ impl Session {
         // The saved timestamps are only moved forward when they lie ahead of
         // this server's clock (a save from a process whose time ran ahead);
         // otherwise the snapshot is kept byte-for-byte.
-        let restored = session
+        let restored = save
             .get("clock")
             .and_then(|c| serde_json::from_value::<crate::game_clock::GameClock>(c.clone()).ok());
         self.clock = match restored {
@@ -4404,7 +4407,10 @@ mod tests {
         .unwrap();
         // The clock starts when the human's turn begins, not at a later request.
         session.settle_match_clock_at(1_000).unwrap();
-        assert!(session.human_turn(), "a fresh match opens on the human's turn");
+        assert!(
+            session.human_turn(),
+            "a fresh match opens on the human's turn"
+        );
         assert_eq!(session.clock.active_player, Some(0));
         assert!(session.clock.events.is_empty());
 
