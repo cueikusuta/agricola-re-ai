@@ -833,6 +833,7 @@ impl CardRegistryBuilder {
                     ..
                 }
                 | crate::cards::CardEffect::AnimalHolding { .. } => continue,
+                crate::cards::CardEffect::WorkerMovementRule { .. } => EventKind::WorkerPlaced,
                 crate::cards::CardEffect::OnPlayGainChoice { .. }
                 | crate::cards::CardEffect::OnPlayPlowUpTo { .. } => EventKind::CardPlayed,
                 crate::cards::CardEffect::OnPlayPlaceOnCard { .. }
@@ -1085,6 +1086,7 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::HarvestFieldBonusExchange { .. }
                         | crate::cards::CardEffect::EndScoringGainVegetablesByCardSets
                         | crate::cards::CardEffect::HarvestFinalBonusExchange { .. } => 1,
+                        crate::cards::CardEffect::WorkerMovementRule { .. } => 1,
                         | crate::cards::CardEffect::OnPlayGainIfOnlyOwnerWithRooms { .. } => 1,
                         | crate::cards::CardEffect::AfterWorkerOptionalMultiExchange { .. }
                         | crate::cards::CardEffect::AfterWorkerOptionalPayForFoodPerPersonAndGood {

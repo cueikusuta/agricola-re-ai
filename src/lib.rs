@@ -145,6 +145,7 @@ pub mod vocab_ext_ops;
 pub mod web;
 pub mod work_phase_end_triggers;
 pub mod worker_movement_ops;
+pub mod worker_movement_t3_ops;
 pub mod worker_placement_ops;
 pub mod worker_placement_t3_ops;
 pub mod worker_relocation;

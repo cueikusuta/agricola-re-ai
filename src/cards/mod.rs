@@ -1837,6 +1837,11 @@ pub enum CardEffect {
     OtherPlayerReactionCard {
         kind: crate::other_player_reactions::OtherPlayerReactionCardKind,
     },
+    /// Tier-3 worker movement, reuse, pre-return recall, and dual-space rules
+    /// (Kanban `t_4a260a0c` / `worker_movement_t3_ops`).
+    WorkerMovementRule {
+        kind: crate::worker_movement_t3_ops::WorkerMovementCardKind,
+    },
     /// Tier-3 optional other-player action interrupts, trades, and reactions
     /// (Kanban `t_bcf3ae94` / `other_player_interrupt_t3_ops`).
     OtherPlayerInterruptCard {
@@ -3455,6 +3460,7 @@ impl CardEffect {
             CardEffect::AfterStableOrdinalGain { .. } => "after_stable_ordinal_gain",
             CardEffect::OnPlayGainPerRemainingRound { .. } => "on_play_gain_per_remaining_round",
             CardEffect::OtherPlayerReactionCard { .. } => "other_player_reaction_card",
+            CardEffect::WorkerMovementRule { .. } => "worker_movement_rule",
             CardEffect::OtherPlayerInterruptCard { .. } => "other_player_interrupt_card",
             CardEffect::AfterOccupationPlayOrderReward { .. } => {
                 "after_occupation_play_order_reward"
@@ -5033,6 +5039,7 @@ impl CardSet {
                             u32::from(rule.amount_per_field) * u32::from(rule.max_fields)
                         }
                         CardEffect::OtherPlayerReactionCard { .. } => 1,
+                        CardEffect::WorkerMovementRule { .. } => 1,
                         CardEffect::SkipNextHarvest
                         | CardEffect::ReplantLastCropAfterHarvest
                         | CardEffect::StableFertilizerExtraHarvest => 1,

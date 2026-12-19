@@ -1110,6 +1110,39 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        CardDefinition {
+            use_limit: None,
+            id: "B130".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::WorkerMovementRule {
+                kind: crate::worker_movement_t3_ops::WorkerMovementCardKind::B130GeneralFarmer,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "B150".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::WorkerMovementRule {
+                kind: crate::worker_movement_t3_ops::WorkerMovementCardKind::B150LargeScaleFarmer,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "B152".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::WorkerMovementRule {
+                kind: crate::worker_movement_t3_ops::WorkerMovementCardKind::B152BuddingPainter,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // B129 隣り合わせた人 (Seatmate): occupation, 0 points.
         // Ignore occupation on round 13 space if occupied by neighbors only.
         // Spec: data/bga-card-specs/B129.json.
