@@ -1075,6 +1075,17 @@ impl Session {
                 || self.game.public.finished
                 || self.game.public.active_player == 0
             {
+                if self.decision_pending() {
+                    match self.game.pending() {
+                        Some(p) => eprintln!(
+                            "DIAG-A108 advance_cpu stop: pending player={} kind={:?}",
+                            p.player, p.kind
+                        ),
+                        None => {
+                            eprintln!("DIAG-A108 advance_cpu stop: session-side pending")
+                        }
+                    }
+                }
                 return Ok(());
             }
             let clock = spec.resolve();
@@ -1108,7 +1119,15 @@ impl Session {
         if let Ok((action, outcome)) =
             resolve_decision_with_clock(&obs, &legal, &policies, &policies, &mut rng, Some(clock))
         {
-            if self.try_cpu_candidate(&action) {
+            let applied = self.try_cpu_candidate(&action);
+            eprintln!(
+                "DIAG-A108 cpu choice: round={} player={} space={:?} detail={:?} applied={applied}",
+                self.game.public.round,
+                self.game.public.active_player,
+                action.space,
+                action.detail
+            );
+            if applied {
                 return Ok(outcome.used_fallback());
             }
             attempted = Some(action);
@@ -1120,6 +1139,13 @@ impl Session {
         for space in self.game.available_spaces() {
             if let Some(action) = fallback_detail(&obs, space) {
                 if attempted.as_ref() != Some(&action) && self.try_cpu_candidate(&action) {
+                    eprintln!(
+                        "DIAG-A108 cpu fallback applied: round={} player={} space={:?} detail={:?}",
+                        self.game.public.round,
+                        self.game.public.active_player,
+                        action.space,
+                        action.detail
+                    );
                     return Ok(true);
                 }
             }
