@@ -4155,6 +4155,16 @@ pub enum ScoreBonusRule {
     /// own sheep (`sheep / 3`, truncated). Appended at the enum tail so
     /// existing serde variants and saved-game bytes are unchanged.
     SheepPerThree,
+    /// B031 製陶所の敷地 (Pottery Yard): at final scoring, +2 bonus points
+    /// when at least two unused farmyard spaces are orthogonally adjacent
+    /// (「隣接する未使用の農場スペースが2つ以上」). Unused follows the
+    /// canonical `farmyard_all_used` complement (`Tile::Empty` without a
+    /// stable) and the adjacency is the orthogonal farmyard neighbourhood
+    /// read through `farm_geometry::has_adjacent_unused_pair`. The regular
+    /// unused-space penalty still applies — the card only adds its 2 points.
+    /// Appended at the enum tail so existing serde variants and saved-game
+    /// bytes are unchanged.
+    UnusedFarmAdjacentPair,
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;
@@ -8067,6 +8077,21 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                     crate::end_scoring_c031_c033_ops::greening_plan_bonus_points(
                         crate::bonus_scoring_ops::empty_field_indices(player).len() as u32,
                     ) as i32
+                }
+                ScoreBonusRule::UnusedFarmAdjacentPair => {
+                    // B031 製陶所の敷地: +2 when at least two unused
+                    // farmyard spaces share an edge. "Unused" is the
+                    // `farmyard_all_used` complement (`Tile::Empty` without
+                    // a stable) and adjacency is the orthogonal farmyard
+                    // neighbourhood, both read through the shared
+                    // `farm_geometry::has_adjacent_unused_pair` helper. The
+                    // ordinary unused-space penalty is untouched; this arm
+                    // only adds the printed 2 points.
+                    if crate::farm_geometry::has_adjacent_unused_pair(player) {
+                        2
+                    } else {
+                        0
+                    }
                 }
             },
             _ => 0,
