@@ -913,7 +913,9 @@ fn card_priority(
                                 | CardEffect::OnPlayScheduleNonWoodHouse { .. }
                                 | CardEffect::Prerequisite { .. }
                                 | CardEffect::PlayCost { .. }
-                                | CardEffect::AdditionalPlayCostInRounds { .. } | CardEffect::PlayCostPerFamilyMember { .. }
+                                | CardEffect::AdditionalPlayCostInRounds { .. }
+                                | CardEffect::PlayCostPerFamilyMember { .. }
+                                | CardEffect::BeforeBakeBread { .. }
                                 | CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
                                 | CardEffect::AfterImprovementGainAnimalIfMajor { .. }
                                 // This static estimate does not predict whether a player bakes.

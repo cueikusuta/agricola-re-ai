@@ -59,7 +59,7 @@ UNHANDLED_ALLOWLIST = frozenset(
     "AfterWorkerOptionalMultiExchange", "AfterWorkerOptionalPayForFoodPerPersonAndGood", "AfterWorkerOptionalPayGoodGainAnimal", "AfterWorkerOptionalTakeOtherAccumulation", "AfterWorkerOrdinalAccumulationGain", "AfterWorkerPayToScheduleFood",
     "AfterWorkerPlaceOnCard", "AfterWorkerPlowExtraFromCard", "AfterWorkerRoundGatedGain", "AfterWorkerScheduleFood", "AfterWorkerSpaceBakeBread", "AfterWorkerSpaceBuildRooms",
     "AfterWorkerSpaceBuildStable", "AfterWorkerSpaceFamilyGrowth", "AfterWorkerSpaceIfOtherSpaceAccumulationGain", "AfterWorkerSpaceImprovementAction", "AfterWorkerSpacePlaceOnRoundSpaces", "AfterWorkerSpacePlowFields",
-    "AfterWorkerSpaceSowOneField", "AfterWorkerSpendAnimalExchange", "AfterWorkerSpendPlowField", "AfterWorkerUnusedAccumulationAtLeastGain", "Anytime", "BeforeBakeBreadGainPerAccumulationWorker",
+    "AfterWorkerSpaceSowOneField", "AfterWorkerSpendAnimalExchange", "AfterWorkerSpendPlowField", "AfterWorkerUnusedAccumulationAtLeastGain", "Anytime", "BeforeBakeBread", "BeforeBakeBreadGainPerAccumulationWorker",
     "BeforeBakeBreadOptionalExchange", "BeforeBakeGainPerAccumulationWorker", "BeforeBakeOptionalExchange", "BeforeCookingImprovementMoveFromCard", "BeforeFinalHarvestCollectAllBoardGoods", "BeforeWorkerChoiceAndGainIfMostRecentRoundCard",
     "BeforeWorkerGainIfAccumulatedWood", "BeforeWorkerGainIfMostRecentRoundCard", "BeforeWorkerGainIfRevealedInRounds", "BreedingPhaseStartGainAnimalIfUnfencedEmptyStable", "BuildFenceFreeFromCard", "CardEmptyTrigger",
     "CardThresholdTrigger", "EndGameBonus", "EndGameScoreFromCard", "EndOfWorkPhaseGainIfOwnerUsedSpaces", "EndOfWorkPhaseGainIfSpacesOccupied", "EndScoringGainVegetablesByCardSets",

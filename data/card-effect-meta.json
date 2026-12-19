@@ -647,6 +647,11 @@
       "tag": "anytime"
     },
     {
+      "variant": "BeforeBakeBread",
+      "phase": "before",
+      "tag": "before_bake_bread"
+    },
+    {
       "variant": "BeforeBakeBreadGainPerAccumulationWorker",
       "phase": "before",
       "tag": "before_bake_bread_gain_per_accumulation_worker"
