@@ -2016,6 +2016,7 @@ pub(super) fn resolve_effect(
         }
         CardEffect::OnPlayGainIfOnlyOwnerWithRooms { .. } => EffectResult::Resolved,
         CardEffect::HarvestStartBuyAnimalPerPasture { .. } => EffectResult::Resolved,
+        CardEffect::HarvestStartBasketCarrierPurchase { .. } => EffectResult::Resolved,
         // E138: queued by the engine's post-work AfterCardPlay scan; the
         // generic resolve path must not queue a second decision.
         CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => EffectResult::Resolved,
