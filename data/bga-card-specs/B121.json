@@ -140,7 +140,7 @@
     ],
     "checked_by": "AI source comparison vs Rust CardDefinition",
     "checked_on": "2026-12-04",
-    "implementation_status": "implemented",
-    "notes": "Verified against BGA wiki (?p=3136) and Rust CardDefinition: Forest / Reed Bank -> 1 clay; Clay Pit -> 1 clay in 3+ player games."
+    "implementation_status": "tested",
+    "notes": "Verified against BGA wiki (?p=3136) and Rust CardDefinition: Forest / Reed Bank -> 1 clay; Clay Pit -> 1 clay in 3+ player games. Owning tests exist on main (src/cards/presets.rs b121_uses_third_space_only_at_three_or_more_players, src/card_events/b062_b121_condition_boundary_tests.rs b121_forest_always_pays_and_claypit_does_not_at_two_players / b121_claypit_pays_clay1_at_three_players, tests/card_scenarios/band_b.rs b121_forest_reed_bank_and_clay_pit_player_count); implementation_status synced to tested 2026-12-19."
   }
 }

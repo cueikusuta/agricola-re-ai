@@ -34,6 +34,85 @@ fn is_unconditional_sow(detail: Option<&Detail>) -> bool {
 }
 
 // A068 アスパラガスの贈り物: the printed "build a number of fences" count is
+/// Number of fences newly placed during the triggering work action, computed as
+/// a pre-action snapshot difference (`D-1` / `D-7` in
+/// `docs/vocab-design/fence-stable-livestock-six-cards.md`).
+///
+/// Fails closed (`None`) when `trigger.site != EventKind::WorkerPlaced` or when
+/// `trigger.previous_player` is absent.
+pub fn fences_built_this_event(trigger: &PhaseTriggerData, player: &Player) -> Option<usize> {
+    if trigger.site != EventKind::WorkerPlaced {
+        return None;
+    }
+    let previous = trigger.previous_player.as_ref()?;
+    Some(player.fences.len().saturating_sub(previous.fences.len()))
+}
+
+/// Pastures newly created during the triggering work action (`D-2` in
+/// `docs/vocab-design/fence-stable-livestock-six-cards.md`).
+///
+/// A pasture is considered newly created iff none of its cells belonged to any
+/// pasture in `previous_player` (excluding splits and extensions of existing
+/// pastures). Fails closed (empty `Vec`) on non-`WorkerPlaced` sites or missing
+/// pre-action snapshots.
+pub fn new_pastures<'a>(
+    trigger: &PhaseTriggerData,
+    player: &'a Player,
+) -> Vec<&'a crate::model::Pasture> {
+    if trigger.site != EventKind::WorkerPlaced {
+        return Vec::new();
+    }
+    let Some(previous) = trigger.previous_player.as_ref() else {
+        return Vec::new();
+    };
+    let prev_cells: std::collections::BTreeSet<usize> = previous
+        .pastures
+        .iter()
+        .flat_map(|p| p.cells.iter().copied())
+        .collect();
+    player
+        .pastures
+        .iter()
+        .filter(|p| !p.cells.is_empty() && p.cells.iter().all(|cell| !prev_cells.contains(cell)))
+        .collect()
+}
+
+/// Predicate `new_pasture_created{min_spaces}` (`D-2` / `D-7`): returns `true`
+/// iff at least one newly created pasture spans at least `min_spaces` cells.
+pub fn new_pasture_created(trigger: &PhaseTriggerData, player: &Player, min_spaces: usize) -> bool {
+    new_pastures(trigger, player)
+        .into_iter()
+        .any(|pasture| pasture.cells.len() >= min_spaces)
+}
+
+/// Number of rooms newly built during the triggering work action (`D-3` / `D-7`).
+/// Fails closed (`0`) on non-`WorkerPlaced` sites or missing pre-action snapshots.
+pub fn rooms_built_this_turn(trigger: &PhaseTriggerData, player: &Player) -> usize {
+    if trigger.site != EventKind::WorkerPlaced {
+        return 0;
+    }
+    let Some(previous) = trigger.previous_player.as_ref() else {
+        return 0;
+    };
+    player.rooms().saturating_sub(previous.rooms())
+}
+
+/// Number of farm stables newly built during the triggering work action (`D-3` / `D-7`).
+/// Counts actual farm stables (`occupied_stables`), excluding future-round
+/// reservations. Fails closed (`0`) on non-`WorkerPlaced` sites or missing
+/// pre-action snapshots.
+pub fn stables_built_this_turn(trigger: &PhaseTriggerData, player: &Player) -> usize {
+    if trigger.site != EventKind::WorkerPlaced {
+        return 0;
+    }
+    let Some(previous) = trigger.previous_player.as_ref() else {
+        return 0;
+    };
+    player
+        .occupied_stables()
+        .saturating_sub(previous.occupied_stables())
+}
+
 // the number built by THIS fence-building action, not the standing fence
 // total. `PhaseTriggerData::previous_player` is the pre-action snapshot the
 // post-work dispatcher threads through the engine, so the built count is a
@@ -44,12 +123,9 @@ pub(super) fn a068_fence_count_reaches_round(
     player: &Player,
     round: u8,
 ) -> bool {
-    match trigger.previous_player.as_ref() {
-        Some(previous) => {
-            let built = player.fences.len().saturating_sub(previous.fences.len());
-            built > 0 && usize::from(round) <= built
-        }
-        None => usize::from(round) <= player.fences.len(),
+    match fences_built_this_event(trigger, player) {
+        Some(built) => built > 0 && usize::from(round) <= built,
+        None => false,
     }
 }
 
@@ -529,7 +605,8 @@ pub(super) fn effect_condition_holds(
         CardEffect::OnPlayUnstartedStageBonus => {
             trigger.site == EventKind::CardPlayed && crate::cards::unstarted_stage_bonus(round) > 0
         }
-        CardEffect::OnPlayGainPerCompletedRoundDiv { .. }
+        CardEffect::OnPlayPayAnimal { .. }
+        | CardEffect::OnPlayGainPerCompletedRoundDiv { .. }
         | CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { .. }
         | CardEffect::OnPlayGainPerOtherOccupationIfFirstOwn { .. } => {
             trigger.site == EventKind::CardPlayed
@@ -741,7 +818,7 @@ pub(super) fn effect_condition_holds(
             rule: crate::cards::PassiveRule::SpecialFoodFirstAccumulationLivestock,
         } => special_food_points(ctx, card_id, trigger) > 0,
         CardEffect::Passive { .. } => true,
-        CardEffect::Prerequisite { .. } => true,
+        CardEffect::Prerequisite { .. } | CardEffect::PlayCost { .. } => true,
         CardEffect::OpenAirFarmer => true,
         CardEffect::PlaceClayOnUnusedFarmyard => true,
         CardEffect::FreePlayRoundOneLaborStart => true,
@@ -805,6 +882,7 @@ pub(super) fn effect_condition_holds(
         // Dormant: harvest-feeding effects are executed by the engine's
         // harvest step (harvest.rs); never triggerable via the phase scan.
         CardEffect::HarvestFeedingGain { .. }
+        | CardEffect::HarvestFeedingGainIfHouse { .. }
         | CardEffect::HarvestFeedingOptionalExchange { .. } => false,
         // Dormant: E083 牧人の笛 is executed directly by the engine's harvest
         // step; never triggerable via the phase scan.
@@ -1004,8 +1082,9 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { .. } => {
             trigger.site == EventKind::ClayConstruction && trigger.improvement.is_some()
         }
-        CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { space, .. } => {
-            trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
+        CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { spaces, .. } => {
+            trigger.event_kind == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| spaces.contains(&s))
         }
         CardEffect::BeforeCookingImprovementMoveFromCard { .. } => {
             trigger.site == EventKind::ClayConstruction
@@ -1176,6 +1255,9 @@ pub(super) fn effect_condition_holds(
         CardEffect::OtherPlayerReactionCard { .. } => false,
         CardEffect::OtherPlayerInterruptCard { .. } => false,
         CardEffect::OnPlayGainPerRemainingRound { .. } => trigger.site == EventKind::CardPlayed,
+        CardEffect::OnPlayGainByMajorImprovementsThresholds { .. } => {
+            trigger.site == EventKind::CardPlayed
+        }
         CardEffect::AfterOccupationPlayOrderReward { .. } => false,
         CardEffect::OnPlayGainBySpace { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::HarvestStartBuyAnimalPerPasture { .. } => false,
@@ -1203,6 +1285,7 @@ pub(super) fn effect_condition_holds(
         // CardStackLoad (D126): created by the engine's play executor, so the
         // generic phase scan must never report it as triggerable.
         CardEffect::CardStackLoad { .. } => false,
+        CardEffect::HarvestStartBasketCarrierPurchase { .. } => false,
         // E140 荷馬車の運転手: only the owner's own placement counts, and only
         // on a building-resource accumulation space, during the round after
         // the round the card was played. The round window and the space set
