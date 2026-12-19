@@ -593,8 +593,8 @@ pub(super) fn handle_on_play_build_pasture(
     Ok(EffectResult::Resolved)
 }
 
-/// E136 畜産労働者 (Animal Husbandry Worker): on play, the unstarted-rounds
-/// table grants wood AND free pasture fences. `unstarted_rounds = 14 -
+/// C135/E136 shared unstarted-rounds table: on play, grant the highest
+/// resource tier and optionally free pasture fences. `unstarted_rounds = 14 -
 /// current_round` (the current round has already started, so it is not
 /// unstarted). The HIGHEST tier whose `min_unstarted_rounds` is at or below
 /// the unstarted count fires (non-cumulative; below all thresholds nothing is
