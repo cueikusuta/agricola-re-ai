@@ -2189,6 +2189,8 @@ pub enum CardEffect {
         amount: u32,
         rounds: u8,
     },
+    /// B082: the owner may purchase one building resource after each harvest.
+    PostHarvestBuildingResourcePurchase,
     /// Records the real play round; the final harvest stage offers the exchange.
     HarvestFinalBonusExchange {
         rule: crate::bonus_scoring_ops::HarvestBonusExchangeRule,
@@ -4325,6 +4327,7 @@ impl CardSet {
                         | CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { .. }
                         | CardEffect::OnPlayGainPerOtherOccupationIfFirstOwn { .. }
                         | CardEffect::HarvestFieldBonusExchange { .. }
+                        | CardEffect::PostHarvestBuildingResourcePurchase
                         | CardEffect::HarvestFinalBonusExchange { .. }
                         | CardEffect::OnPlayGainIfOnlyOwnerWithRooms { .. }
                         | CardEffect::AfterWorkerOptionalMultiExchange { .. }

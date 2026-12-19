@@ -65,7 +65,8 @@ pub fn apply_unloading_basket_trigger(
 }
 
 /// Single post-harvest building-resource purchase option for `B082` 資産価値 (Asset Value).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum AssetValuePurchase {
     /// 1 food -> 1 wood.
     Wood,
@@ -78,6 +79,12 @@ pub enum AssetValuePurchase {
 }
 
 impl AssetValuePurchase {
+    pub const ALL: [Self; 4] = [Self::Wood, Self::Clay, Self::Reed, Self::Stone];
+
+    pub fn is_affordable(self, supply: &Supply) -> bool {
+        supply.get(Good::Food) >= self.food_cost() && supply.get(self.good()) < u32::MAX
+    }
+
     /// Returns the food cost for this purchase option.
     pub fn food_cost(self) -> u32 {
         match self {
@@ -102,8 +109,11 @@ pub fn apply_asset_value_purchase(
     supply: &mut Supply,
     choice: AssetValuePurchase,
 ) -> Result<Good, String> {
-    supply.pay(Good::Food, choice.food_cost())?;
     let gained = choice.good();
+    if supply.get(gained) == u32::MAX {
+        return Err("building resource at capacity".into());
+    }
+    supply.pay(Good::Food, choice.food_cost())?;
     supply.gain(gained, 1);
     Ok(gained)
 }
@@ -165,14 +175,16 @@ impl PostHarvestPurchaseTrigger {
         if self.offered {
             return Err("post-harvest purchase may only be presented once per harvest".to_string());
         }
-        self.offered = true;
-        match choice {
+        let result = match choice {
             PostHarvestPurchaseChoice::Decline => Ok(None),
             PostHarvestPurchaseChoice::Buy(purchase) => {
-                let good = apply_asset_value_purchase(owner, purchase)?;
-                Ok(Some(good))
+                apply_asset_value_purchase(owner, purchase).map(Some)
             }
+        };
+        if result.is_ok() {
+            self.offered = true;
         }
+        result
     }
 }
 

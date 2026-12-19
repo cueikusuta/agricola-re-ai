@@ -91,6 +91,7 @@ pub enum HarvestFollowUpAction {
     /// A single resource-for-point exchange from the owner's played card.
     BonusPointExchange,
     FinalBonusPointExchange,
+    PurchaseBuildingResource(crate::harvest_and_trigger_ops::AssetValuePurchase),
 }
 
 /// An individual harvest-phase decision offer queued for a player.

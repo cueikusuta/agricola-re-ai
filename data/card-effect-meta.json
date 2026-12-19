@@ -1292,6 +1292,11 @@
       "tag": "plow_field"
     },
     {
+      "variant": "PostHarvestBuildingResourcePurchase",
+      "phase": "interrupt",
+      "tag": "post_harvest_building_resource_purchase"
+    },
+    {
       "variant": "PostPlayPassLeft",
       "phase": "before",
       "tag": "post_play_pass_left"

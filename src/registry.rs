@@ -925,6 +925,7 @@ impl CardRegistryBuilder {
                 }
                 crate::cards::CardEffect::OnPlayGainBySpace { .. }
                 | crate::cards::CardEffect::HarvestFinalBonusExchange { .. } => EventKind::CardPlayed,
+                crate::cards::CardEffect::PostHarvestBuildingResourcePurchase => EventKind::Harvest,
                 crate::cards::CardEffect::HarvestStartBuyAnimalPerPasture { .. }
                 | crate::cards::CardEffect::BeforeFinalHarvestCollectAllBoardGoods => {
                     EventKind::Harvest
@@ -1103,7 +1104,8 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::OnPlayGainPerOtherOccupationIfFirstOwn { .. }
                         | crate::cards::CardEffect::HarvestFieldBonusExchange { .. }
                         | crate::cards::CardEffect::EndScoringGainVegetablesByCardSets
-                        | crate::cards::CardEffect::HarvestFinalBonusExchange { .. } => 1,
+                        | crate::cards::CardEffect::HarvestFinalBonusExchange { .. }
+                        | crate::cards::CardEffect::PostHarvestBuildingResourcePurchase => 1,
                         | crate::cards::CardEffect::OnPlayGainIfOnlyOwnerWithRooms { .. } => 1,
                         | crate::cards::CardEffect::AfterWorkerOptionalMultiExchange { .. }
                         | crate::cards::CardEffect::AfterWorkerOptionalPayForFoodPerPersonAndGood {
