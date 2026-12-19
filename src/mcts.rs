@@ -994,6 +994,7 @@ mod tests {
                 .1
                 .simulations_completed
         };
+        // Use generous time budgets that work reliably even on slow CI runners.
         // Use generous budgets to avoid flakiness on loaded CI runners.
         // The test only asserts monotonicity (long >= short), not absolute counts.
         let short = measure(1000);

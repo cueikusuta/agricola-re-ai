@@ -54,7 +54,7 @@ UNHANDLED_ALLOWLIST = frozenset(
     "AfterWorkerAnimalMarketAdjacentGain", "AfterWorkerBonusPoints", "AfterWorkerBuildRoomAndStableGainAnimalByHouse", "AfterWorkerChoiceGain", "AfterWorkerGain", "AfterWorkerGainAnimal",
     "AfterWorkerGainAnimalIfHomeEmpty", "AfterWorkerGainBundle", "AfterWorkerGainByOtherAccumulation", "AfterWorkerGainFromCard", "AfterWorkerGainIfAnimalAccumulationAtLeast", "AfterWorkerGainIfFencesAtLeastRound",
     "AfterWorkerGainIfOwnsAnimal", "AfterWorkerGainIfPreHarvestRevealedCard", "AfterWorkerGainIfRevealedInRounds", "AfterWorkerGainIfSameGoodAccumulationUsed", "AfterWorkerGainIfStockAtMost", "AfterWorkerGainIfUsed",
-    "AfterWorkerGainInRounds", "AfterWorkerGainOtherAccumulationFood", "AfterWorkerGainPerAnimal", "AfterWorkerGainPerBakingImprovement", "AfterWorkerGainPerMarketAnimal", "AfterWorkerGainPerNewAnimal",
+    "AfterWorkerGainInRounds", "AfterWorkerGainOtherAccumulationFood", "AfterWorkerGainPerAnimal", "AfterWorkerGainPerBakingImprovement", "AfterWorkerGainPerMarketAnimal", "AfterWorkerGainPerNewAnimal", "AfterWorkerMatcherBakeBread",
     "AfterWorkerOptionalBundleGain", "AfterWorkerOptionalBuyAnimalFromTable", "AfterWorkerOptionalBuyBuildingResource", "AfterWorkerOptionalBuySpecificAnimal", "AfterWorkerOptionalExchange", "AfterWorkerOptionalFamilyGrowthForPenalty",
     "AfterWorkerOptionalMultiExchange", "AfterWorkerOptionalPayForFoodPerPersonAndGood", "AfterWorkerOptionalPayGoodGainAnimal", "AfterWorkerOptionalTakeOtherAccumulation", "AfterWorkerOrdinalAccumulationGain", "AfterWorkerPayToScheduleFood",
     "AfterWorkerPlaceOnCard", "AfterWorkerPlowExtraFromCard", "AfterWorkerRoundGatedGain", "AfterWorkerScheduleFood", "AfterWorkerSpaceBakeBread", "AfterWorkerSpaceBuildRooms",

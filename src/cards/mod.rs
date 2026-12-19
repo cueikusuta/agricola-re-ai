@@ -1774,6 +1774,12 @@ pub enum CardEffect {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cost: Option<(Good, u32)>,
     },
+    /// After the owner uses any space matched by `matcher`, grant an
+    /// additional Bake Bread action via `PendingKind::BakeBread` (e.g., C025
+    /// Steam Machine). Appended at the enum tail for serde compatibility.
+    AfterWorkerMatcherBakeBread {
+        matcher: AccumulationMatcher,
+    },
     /// A055 物置 (Junk Room): each time the owner plays or builds any
     /// improvement (minor or major; including this card itself when
     /// `include_self == true`), gain `amount` of `good`.
@@ -3499,6 +3505,7 @@ impl CardEffect {
                 "exchange_card_counter_for_boar_on_card"
             }
             CardEffect::PlowField { .. } => "plow_field",
+            CardEffect::AfterWorkerMatcherBakeBread { .. } => "after_worker_matcher_bake_bread",
             CardEffect::BeforeHarvestDiscardFieldGrainForBoars { .. } => {
                 "before_harvest_discard_field_grain_for_boars"
             }
@@ -3640,6 +3647,9 @@ pub enum AccumulationMatcher {
     Livestock,
     /// One named space; an animal market here reads the animal ledger.
     Space(Space),
+    /// Any goods accumulation space (`space.accumulation().is_some()`).
+    /// Appended at the enum tail for serde compatibility.
+    AnyGoods,
 }
 
 /// One worker-ordinal tier row: the pre-placement count the used space
@@ -5001,7 +5011,8 @@ impl CardSet {
                         // B132: no good-amount to validate (points only)
                         CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 1,
                         CardEffect::AfterWorkerSpaceImprovementAction { .. }
-                        | CardEffect::AfterWorkerSpaceBakeBread { .. } => 1,
+                        | CardEffect::AfterWorkerSpaceBakeBread { .. }
+                        | CardEffect::AfterWorkerMatcherBakeBread { .. } => 1,
                         CardEffect::AfterWorkerGainPerNewAnimal { amount, .. }
                         | CardEffect::AfterWorkerSpaceIfOtherSpaceAccumulationGain {
                             amount, ..

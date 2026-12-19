@@ -30,7 +30,7 @@
 //! explicitly excluded from incremental checks and is only validated by
 //! `check_full` (if at all) — documented here per review P1-A.
 
-use crate::engine::expected_active_player;
+use crate::engine::expected_active_player_with_deferred;
 use crate::model::{Game, Tile};
 
 /// Result of incremental validation.
@@ -184,17 +184,28 @@ pub fn check_incremental_resume_completion(post: &Game, pre: &Game) -> Verdict {
     check_incremental_impl(post, pre, RESUME_COMPLETION)
 }
 
+/// Incremental validation for a logical work move that also placed an
+/// additional quota-consuming worker (via `PendingKind::PlaceAdditionalWorker`):
+/// the actor places 2 workers across 1..=2 newly used spaces (1 when the
+/// additional worker shares an occupied/trigger space, 2 when both spaces were
+/// unused).
+pub fn check_incremental_additional_worker(post: &Game, pre: &Game) -> Verdict {
+    check_incremental_impl(post, pre, ADDITIONAL_WORKER_MOVE)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct DeltaExpectation {
     worker_delta: i32,
-    used_added: usize,
+    used_added_min: usize,
+    used_added_max: usize,
 }
 
 /// Delta expectations for a plain mid-round work move: the active player
 /// places exactly one worker on exactly one previously unused space.
 const PLAIN_MOVE: DeltaExpectation = DeltaExpectation {
     worker_delta: 1,
-    used_added: 1,
+    used_added_min: 1,
+    used_added_max: 1,
 };
 
 /// Delta expectations for the completion segment of a resumed work action:
@@ -203,7 +214,16 @@ const PLAIN_MOVE: DeltaExpectation = DeltaExpectation {
 /// other mid-round law is unchanged.
 const RESUME_COMPLETION: DeltaExpectation = DeltaExpectation {
     worker_delta: 0,
-    used_added: 0,
+    used_added_min: 0,
+    used_added_max: 0,
+};
+
+/// Delta expectations for a logical work move containing an additional
+/// quota-consuming worker placement (`PendingKind::PlaceAdditionalWorker`).
+const ADDITIONAL_WORKER_MOVE: DeltaExpectation = DeltaExpectation {
+    worker_delta: 2,
+    used_added_min: 1,
+    used_added_max: 2,
 };
 
 fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> Verdict {
@@ -219,6 +239,11 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
     }
     // 2. Mid-round only: a new round touches quota/deck/revealed everywhere.
     if post.public.round != pre.public.round || post.public.finished != pre.public.finished {
+        return Verdict::Unsure;
+    }
+    // Non-quota extra placements delegate to full validation so their
+    // occupancy/extra_placements invariants are checked authoritatively.
+    if post.public.extra_placements != pre.public.extra_placements {
         return Verdict::Unsure;
     }
     // 3. Revealed spaces and hidden deck are frozen mid-round.
@@ -237,15 +262,24 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
     if post.public.work_quota != pre.public.work_quota {
         return Verdict::Fail("work_quota changed mid-round".into());
     }
-    // 5. Exactly one worker placed by the pre-action active player.
+    // 5. Effective worker placement delta (normal quota + deferred placements).
     let n = pre.public.players.len();
     if pre.public.active_player >= n {
         return Verdict::Unsure;
     }
+    if !post.public.deferred_placements.is_empty() && post.public.deferred_placements.len() != n {
+        return Verdict::Fail("deferred placements array mismatch".into());
+    }
     let actor = pre.public.active_player;
     for i in 0..n {
-        let delta =
+        if post.public.deferred_for(i) > post.public.workers_placed[i] {
+            return Verdict::Fail("deferred placements exceed consumed worker turns".into());
+        }
+        let quota_delta =
             i32::from(post.public.workers_placed[i]) - i32::from(pre.public.workers_placed[i]);
+        let deferred_consumed =
+            i32::from(pre.public.deferred_for(i)) - i32::from(post.public.deferred_for(i));
+        let delta = quota_delta + deferred_consumed;
         if i == actor {
             if delta != expect.worker_delta {
                 return Verdict::Fail("active worker placement delta mismatch".into());
@@ -256,12 +290,13 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
     }
     // 5b. Verify post.active_player matches the expected next worker.
     // Round advancement is already excluded above (round == pre.round), so all
-    // players should not have placed their full quota yet. If they have, the
-    // round would advance and we would have returned Unsure.
-    let expected = expected_active_player(
+    // players should not have placed their full quota + deferred placements yet.
+    // If they have, the round would advance and we would have returned Unsure.
+    let expected = expected_active_player_with_deferred(
         pre.public.active_player,
         &post.public.workers_placed,
         &post.public.work_quota,
+        &post.public.deferred_placements,
     );
     if expected >= n {
         if matches!(
@@ -276,7 +311,7 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
     if post.public.active_player != expected {
         return Verdict::Fail("active_player does not match expected next worker".into());
     }
-    // 6. Exactly one newly used space; `used` may only grow mid-round. A
+    // 6. Newly used spaces; `used` may only grow mid-round. A
     //    previously used space disappearing is a definite violation (the
     //    full validator does not check monotonicity — this catches a class
     //    it would otherwise miss, e.g. tampering that shrinks `used`).
@@ -285,7 +320,9 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
         return Verdict::Fail("a used space disappeared mid-round".into());
     }
     let added: Vec<_> = post.public.used.difference(&pre.public.used).collect();
-    let used_added_ok = if added.len() == expect.used_added {
+    let used_added_ok = if added.len() >= expect.used_added_min
+        && added.len() <= expect.used_added_max
+    {
         true
     } else if added.is_empty() && expect.worker_delta == 1 {
         // A025 Bassinet / A026 Sleeping Corner re-entry: the actor enters an
@@ -306,25 +343,22 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
         false
     };
     if !used_added_ok {
-        return Verdict::Fail(if expect.used_added == 1 {
+        return Verdict::Fail(if expect.used_added_max == 0 {
+            "a resumed completion must not add a used space".into()
+        } else if expect.used_added_min == 1 && expect.used_added_max == 1 {
             "a work move must add exactly one used space".into()
         } else {
-            "a resumed completion must not add a used space".into()
+            "additional worker move added an unexpected number of used spaces".into()
         });
     }
-    if expect.used_added == 1 && added.len() == 1 {
-        let added_space = added[0];
-        // 6b. The added space must be available (same logic as full validation).
-        // Pre is assumed valid, so we only need to check the newly added space.
+    if expect.used_added_max > 0 && !added.is_empty() {
         let players = pre.config.players;
         let additional_enabled = pre.public.additional_action_space_enabled;
         let card_set_enabled = pre.card_set.enabled();
-        // 6b-i. Disabled additional space.
-        if !additional_enabled && added_space.additional_for(players) {
-            return Verdict::Fail("disabled additional space used".into());
-        }
+        let available = pre
+            .public
+            .available_spaces(players, additional_enabled, card_set_enabled);
         // 6b-ii. Multiple mutually-exclusive additional spaces.
-        // Count additional spaces in post.used; if > 1, reject.
         let additional_count = post
             .public
             .used
@@ -334,12 +368,15 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
         if additional_count > 1 {
             return Verdict::Fail("multiple mutually-exclusive additional spaces used".into());
         }
-        // 6b-iii. Space not in available set.
-        let available = pre
-            .public
-            .available_spaces(players, additional_enabled, card_set_enabled);
-        if !available.contains(added_space) {
-            return Verdict::Fail("a non-revealed action space was used".into());
+        for added_space in &added {
+            // 6b-i. Disabled additional space.
+            if !additional_enabled && added_space.additional_for(players) {
+                return Verdict::Fail("disabled additional space used".into());
+            }
+            // 6b-iii. Space not in available set.
+            if !available.contains(added_space) {
+                return Verdict::Fail("a non-revealed action space was used".into());
+            }
         }
     }
     // 7. Major improvements: the union across market + player tables must keep
@@ -663,7 +700,7 @@ pub(crate) fn check_stock_protector_followup(
     // Validate everything else against the ordinary rotation. This exception
     // is reachable only from the resolved, actor-owned B094 continuation.
     let mut ordinary = post.clone();
-    ordinary.public.active_player = expected_active_player(
+    ordinary.public.active_player = crate::engine::expected_active_player(
         actor,
         &ordinary.public.workers_placed,
         &ordinary.public.work_quota,
@@ -690,6 +727,17 @@ pub fn check_incremental_or_full(post: &Game, pre: &Game) -> Result<(), String> 
 /// mid-round law is enforced by [`check_incremental_resume_completion`].
 pub fn check_incremental_resume_completion_or_full(post: &Game, pre: &Game) -> Result<(), String> {
     match check_incremental_resume_completion(post, pre) {
+        Verdict::Pass => Ok(()),
+        Verdict::Fail(e) => Err(e),
+        Verdict::Unsure => check_full(post),
+    }
+}
+
+/// Incremental validation for a logical work move that also placed an
+/// additional quota-consuming worker, with automatic fallback to full
+/// validation.
+pub fn check_incremental_additional_worker_or_full(post: &Game, pre: &Game) -> Result<(), String> {
+    match check_incremental_additional_worker(post, pre) {
         Verdict::Pass => Ok(()),
         Verdict::Fail(e) => Err(e),
         Verdict::Unsure => check_full(post),

@@ -2102,6 +2102,17 @@ pub struct PublicState {
     /// JSON so pre-card_accumulations saves stay byte-identical (PR #327 pattern).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub card_accumulations: BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
+    /// Per-player deferred worker placements owed later in the current round
+    /// (e.g., D053 Tea House / D134 Oyster Eater). Consumed after normal quota
+    /// turns finish; cleared at `start_round`. Deliberately excluded from
+    /// `PublicStateHashMaterialV5` so v5 hashes stay 100% identical when unused.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub deferred_placements: Vec<u8>,
+    /// Count of non-quota extra worker placements made in the current round
+    /// (via `PendingKind::PlaceAdditionalWorker { consume_quota: false, .. }`).
+    /// Cleared at `start_round` and excluded from `PublicStateHashMaterialV5`.
+    #[serde(default, skip_serializing_if = "is_zero_u8")]
+    pub extra_placements: u8,
     /// Returning-home phase & round-end tracking ledger (Issues #633 & #685).
     /// Excluded from `PublicStateHashMaterialV5` so `LOG_VERSION=5` `state_hash`
     /// stays byte-identical while saves and `Observation` carry full fidelity.
@@ -2152,6 +2163,10 @@ pub struct PublicState {
     /// when empty.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub space_extra_goods: BTreeMap<Space, BTreeMap<Good, u32>>,
+}
+
+fn is_zero_u8(v: &u8) -> bool {
+    *v == 0
 }
 
 /// Cell as the LOG_VERSION=5 hash tuple serialized it (three fields).
@@ -2367,6 +2382,75 @@ impl PublicState {
             available.extend(Space::extra_for(players));
         }
         available
+    }
+
+    /// Number of deferred worker placements currently owed by `player` in this round.
+    pub fn deferred_for(&self, player: usize) -> u8 {
+        self.deferred_placements.get(player).copied().unwrap_or(0)
+    }
+
+    /// Sum of all deferred worker placements owed across all players this round.
+    pub fn total_deferred_placements(&self) -> usize {
+        self.deferred_placements
+            .iter()
+            .map(|&n| usize::from(n))
+            .sum()
+    }
+
+    /// Total remaining worker placements for `player` in the current round:
+    /// remaining normal quota plus any deferred placements.
+    pub fn remaining_placements(&self, player: usize) -> u8 {
+        let normal_remaining = self
+            .work_quota
+            .get(player)
+            .copied()
+            .unwrap_or(0)
+            .saturating_sub(self.workers_placed.get(player).copied().unwrap_or(0));
+        normal_remaining.saturating_add(self.deferred_for(player))
+    }
+
+    /// Whether every player has exhausted both normal quota and deferred placements.
+    pub fn all_placements_done(&self) -> bool {
+        (0..self.players.len()).all(|p| self.remaining_placements(p) == 0)
+    }
+
+    /// Defer one normal worker placement for `player` to the post-normal-turn
+    /// deferred phase of the current round (foundation for D053/D134).
+    ///
+    /// Consumes 1 normal turn slot (`workers_placed[player] += 1`), adds 1
+    /// deferred placement (`deferred_placements[player] += 1`), and advances
+    /// `active_player` if `player` was active.
+    pub fn defer_worker_placement(&mut self, player: usize) -> Result<(), String> {
+        let n = self.players.len();
+        if player >= n {
+            return Err("invalid player index for deferred placement".into());
+        }
+        if self.workers_placed.len() != n || self.work_quota.len() != n {
+            return Err("worker array mismatch".into());
+        }
+        if self.workers_placed[player] >= self.work_quota[player] {
+            return Err("no remaining normal worker quota to defer".into());
+        }
+        if self.deferred_placements.len() < n {
+            self.deferred_placements.resize(n, 0);
+        }
+        let next_deferred = self.deferred_placements[player]
+            .checked_add(1)
+            .ok_or("deferred placement overflow")?;
+        self.workers_placed[player] += 1;
+        self.deferred_placements[player] = next_deferred;
+        if self.active_player == player {
+            let next = crate::engine::expected_active_player_with_deferred(
+                player,
+                &self.workers_placed,
+                &self.work_quota,
+                &self.deferred_placements,
+            );
+            if next < n {
+                self.active_player = next;
+            }
+        }
+        Ok(())
     }
 }
 
@@ -2666,6 +2750,8 @@ impl Game {
             card_uses: BTreeMap::new(),
             card_uses_game: BTreeMap::new(),
             card_accumulations: BTreeMap::new(),
+            deferred_placements: Vec::new(),
+            extra_placements: 0,
             returning_home: Default::default(),
             card_storage: BTreeMap::new(),
             round_placement_history: crate::worker_relocation::RoundPlacementHistory::default(),
@@ -3534,6 +3620,8 @@ impl Game {
         self.public.active_player = self.public.start_player;
         self.public.workers_placed = vec![0; self.public.players.len()];
         self.public.work_quota = self.public.players.iter().map(|p| p.family).collect();
+        self.public.deferred_placements.clear();
+        self.public.extra_placements = 0;
         for p in &mut self.public.players {
             p.newborns = 0;
         }
@@ -3861,22 +3949,34 @@ impl Game {
         if !p.used.is_subset(&available) {
             return Err("a non-revealed action space was used".into());
         }
-        if p.finished && (p.round != 14 || p.workers_placed != p.work_quota) {
+        if !p.deferred_placements.is_empty() && p.deferred_placements.len() != p.players.len() {
+            return Err("deferred placements array mismatch".into());
+        }
+        for i in 0..p.players.len() {
+            if p.deferred_for(i) > p.workers_placed[i] {
+                return Err("deferred placements exceed consumed worker turns".into());
+            }
+        }
+        if p.finished && (p.round != 14 || !p.all_placements_done()) {
             return Err("game ended before all workers were placed".into());
         }
         // A025 Bassinet / A026 Sleeping Corner re-entry: two workers may
         // share one already-used space, so the placement total can exceed
         // `used.len()` by the shared entries recorded in `space_occupants`.
-        // The incremental validator proves exactly this case legal, and its
-        // soundness contract forbids `validate_full` from rejecting a state
-        // it passes. Saves written before the occupancy map existed carry
-        // none, so the strict count stands for them.
+        // Deferred placements consume a normal turn slot without placing a
+        // worker yet, while non-quota additional placements (`extra_placements`)
+        // place a worker without consuming quota.
         let placed: usize = p.workers_placed.iter().map(|&n| usize::from(n)).sum();
+        let deferred: usize = p.total_deferred_placements();
+        if deferred > placed {
+            return Err("deferred placements exceed total workers placed".into());
+        }
+        let physical_placed = placed - deferred + usize::from(p.extra_placements);
         let occupants: usize = p.space_occupants.values().map(|&n| usize::from(n)).sum();
         let placements_ok = if p.space_occupants.is_empty() {
-            p.used.len() == placed
+            p.used.len() == physical_placed
         } else {
-            occupants == placed && p.used.len() <= placed
+            occupants == physical_placed && p.used.len() <= physical_placed
         };
         if !placements_ok {
             return Err("worker placements do not match used spaces".into());
@@ -4480,8 +4580,8 @@ impl Game {
                 &completion.previous_player,
             );
         }
-        let will_harvest = next.public.workers_placed == next.public.work_quota
-            && HARVEST_ROUNDS.contains(&next.public.round);
+        let will_harvest =
+            next.public.all_placements_done() && HARVEST_ROUNDS.contains(&next.public.round);
 
         // P0-2: Re-run the remaining card-effect dispatchers from the pause point.
         // The dispatchers run in order: AfterHarvestBake -> AfterClayConstruction -> AfterWorker.
@@ -6820,6 +6920,82 @@ impl Game {
                 crate::bonus_scoring_ops::apply_harvest_bonus_exchange(player, rule, *count)?;
                 Ok(())
             }
+            (
+                PendingKind::PlaceAdditionalWorker {
+                    player,
+                    offered_spaces,
+                    allow_occupied,
+                    execute_space_action,
+                    consume_quota,
+                    ..
+                },
+                PendingResolution::PlaceAdditionalWorker { action },
+            ) => {
+                let Some(act) = action else {
+                    return Ok(());
+                };
+                if *player != pending.player || *player >= self.public.players.len() {
+                    return Err("additional worker player mismatch".into());
+                }
+                if !offered_spaces.contains(&act.space) {
+                    return Err(
+                        "chosen space was not offered by the additional worker decision".into(),
+                    );
+                }
+                let all_available = self.public.available_spaces(
+                    self.config.players,
+                    self.config.additional_action_space_enabled,
+                    self.card_set.enabled(),
+                );
+                if !all_available.contains(&act.space) {
+                    return Err(format!(
+                        "additional worker space {:?} is not available",
+                        act.space
+                    ));
+                }
+                if act.space.additional_for(self.config.players)
+                    && self
+                        .public
+                        .used
+                        .iter()
+                        .any(|s| *s != act.space && s.additional_for(self.config.players))
+                {
+                    return Err(
+                        "another mutually-exclusive additional space is already used".into(),
+                    );
+                }
+                if !*allow_occupied && self.public.used.contains(&act.space) {
+                    return Err(format!(
+                        "additional worker space {:?} is already occupied",
+                        act.space
+                    ));
+                }
+                if *consume_quota {
+                    let needed = if matches!(
+                        pending.continuation,
+                        crate::pending::Continuation::PostWork { resume, .. }
+                            if !resume.space_applied
+                    ) {
+                        2
+                    } else {
+                        1
+                    };
+                    if self.public.remaining_placements(*player) < needed {
+                        return Err(
+                            "player has no remaining worker quota for additional placement".into(),
+                        );
+                    }
+                }
+                if *execute_space_action {
+                    self.execute_work(*player, act)?;
+                }
+                if *consume_quota {
+                    self.commit_worker_placement(*player, act.space);
+                } else {
+                    self.commit_extra_worker_placement(*player, act.space);
+                }
+                Ok(())
+            }
             (PendingKind::HarvestFeedingPlans, PendingResolution::HarvestFeedingPlans { .. })
             | (PendingKind::HarvestBreedingPlans, PendingResolution::HarvestBreedingPlans { .. })
                 if matches!(
@@ -7225,23 +7401,38 @@ pub fn validate_search_public(
         validate_player_state(&public.work_quota, &public.workers_placed, i, player)?;
     }
 
+    if !public.deferred_placements.is_empty()
+        && public.deferred_placements.len() != public.players.len()
+    {
+        return Err("deferred placements array mismatch".into());
+    }
+    for i in 0..public.players.len() {
+        if public.deferred_for(i) > public.workers_placed[i] {
+            return Err("deferred placements exceed consumed worker turns".into());
+        }
+    }
+
     // Finished game checks
-    if public.finished && (public.round != 14 || public.workers_placed != public.work_quota) {
+    if public.finished && (public.round != 14 || !public.all_placements_done()) {
         return Err("game ended before all workers were placed".into());
     }
-    // Same shared-space rule as `Game::validate` (see the comment there):
-    // an occupancy record makes the placement count authoritative, while
-    // legacy states without one keep the strict `used.len()` count.
+    // Same shared-space, deferred-placement, and extra-placement rule as
+    // `Game::validate`.
     let placed: usize = public.workers_placed.iter().map(|&n| usize::from(n)).sum();
+    let deferred: usize = public.total_deferred_placements();
+    if deferred > placed {
+        return Err("deferred placements exceed total workers placed".into());
+    }
+    let physical_placed = placed - deferred + usize::from(public.extra_placements);
     let occupants: usize = public
         .space_occupants
         .values()
         .map(|&n| usize::from(n))
         .sum();
     let placements_ok = if public.space_occupants.is_empty() {
-        public.used.len() == placed
+        public.used.len() == physical_placed
     } else {
-        occupants == placed && public.used.len() <= placed
+        occupants == physical_placed && public.used.len() <= physical_placed
     };
     if !placements_ok {
         return Err("worker placements do not match used spaces".into());

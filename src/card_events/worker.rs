@@ -951,7 +951,7 @@ pub(super) fn handle_after_worker_gain_per_baking_improvement(
 // Whether the used worker-placement space is accepted by `matcher`.
 // `Space::MeetingPlace` is a start-player food pile, not an accumulation
 // space the printed cards mean, so the `Food` matcher skips it.
-fn accumulation_matcher_accepts(matcher: AccumulationMatcher, space: Space) -> bool {
+pub(super) fn accumulation_matcher_accepts(matcher: AccumulationMatcher, space: Space) -> bool {
     match matcher {
         AccumulationMatcher::BuildingMaterials => space.accumulation().is_some_and(|(good, _)| {
             matches!(good, Good::Wood | Good::Clay | Good::Reed | Good::Stone)
@@ -976,6 +976,7 @@ fn accumulation_matcher_accepts(matcher: AccumulationMatcher, space: Space) -> b
             Space::SheepMarket | Space::PigMarket | Space::CattleMarket
         ),
         AccumulationMatcher::Space(expected) => expected == space,
+        AccumulationMatcher::AnyGoods => space.accumulation().is_some(),
     }
 }
 
@@ -2177,23 +2178,14 @@ pub(super) fn handle_after_worker_space_improvement_action(
     Ok(EffectResult::Pending(Box::new(decision)))
 }
 
-// A024 脱穀板 (Threshing Board): after using Farmland or Cultivation,
-// grant an additional Bake Bread action.
-pub(super) fn handle_after_worker_space_bake_bread(
+// Shared pending builder for Bake Bread worker-placement triggers (A024
+// Threshing Board, C025 Steam Machine, etc.). Uses the triggering card's
+// actual `card_id` rather than a hardcoded card ID.
+fn build_after_worker_bake_bread_pending(
     ctx: &mut DispatchContext<'_>,
-    spaces: &[Space],
-    trigger: &PhaseTriggerData,
+    card_id: &str,
+    space: Space,
 ) -> Result<EffectResult, String> {
-    if trigger.event_kind != EventKind::WorkerPlaced {
-        return Ok(EffectResult::Resolved);
-    }
-    let Some(space) = trigger.space else {
-        return Ok(EffectResult::Resolved);
-    };
-    if !spaces.contains(&space) {
-        return Ok(EffectResult::Resolved);
-    }
-
     // Check if player has any baking improvements
     let has_baking = ctx.player.improvements.iter().any(|imp| {
         matches!(
@@ -2223,7 +2215,7 @@ pub(super) fn handle_after_worker_space_bake_bread(
     // to apply. The actual bake (grain -> food) is performed by the typed
     // `BakeBread` resolution in `Game::apply_pending_resolution`.
     let kind = crate::pending::PendingKind::BakeBread {
-        source_card: "A024".to_string(),
+        source_card: card_id.to_string(),
         trigger_space: space,
     };
     let decision = PendingDecision::new(
@@ -2231,9 +2223,49 @@ pub(super) fn handle_after_worker_space_bake_bread(
         ctx.card_owner,
         kind,
         String::new(),
-        serde_json::json!({ "card": "A024", "space": space }),
+        serde_json::json!({ "card": card_id, "space": space }),
     );
     Ok(EffectResult::Pending(Box::new(decision)))
+}
+
+// A024 脱穀板 (Threshing Board): after using Farmland or Cultivation,
+// grant an additional Bake Bread action.
+pub(super) fn handle_after_worker_space_bake_bread(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    spaces: &[Space],
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.event_kind != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !spaces.contains(&space) {
+        return Ok(EffectResult::Resolved);
+    }
+    build_after_worker_bake_bread_pending(ctx, card_id, space)
+}
+
+// Generic matcher-based Bake Bread trigger (e.g., C025 Steam Machine): after
+// using any space accepted by `matcher`, grant an additional Bake Bread action.
+pub(super) fn handle_after_worker_matcher_bake_bread(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    matcher: AccumulationMatcher,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.event_kind != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !accumulation_matcher_accepts(matcher, space) {
+        return Ok(EffectResult::Resolved);
+    }
+    build_after_worker_bake_bread_pending(ctx, card_id, space)
 }
 
 // A095 釣り師 (Angler): after the owner uses the Fishing space, if that space

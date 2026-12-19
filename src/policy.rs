@@ -1531,7 +1531,8 @@ fn card_priority(
                                     // Improvement action with stone requirement
                                     if *must_spend_stone { horizon * 8 } else { horizon * 5 }
                                 }
-                                CardEffect::AfterWorkerSpaceBakeBread { .. } => {
+                                CardEffect::AfterWorkerSpaceBakeBread { .. }
+                                | CardEffect::AfterWorkerMatcherBakeBread { .. } => {
                                     // Additional bake action; value depends on grain/improvements
                                     horizon * 6
                                 }

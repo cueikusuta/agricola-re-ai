@@ -2473,7 +2473,7 @@ impl Game {
     /// round's chronological first-non-accumulating-space record (A025), the
     /// occupant count (A025/A026) and the used set can never drift between
     /// paths.
-    pub(crate) fn commit_worker_placement(&mut self, player: usize, space: Space) {
+    fn commit_worker_space_bookkeeping(&mut self, player: usize, space: Space) {
         if self.public.first_non_accum_space_used.is_none()
             && space.accumulation_for(self.config.players).is_none()
         {
@@ -2528,10 +2528,42 @@ impl Game {
             .entry(space)
             .or_insert(player);
         *self.public.space_occupants.entry(space).or_default() += 1;
-        self.public.workers_placed[player] += 1;
+    }
+
+    /// Space/worker bookkeeping shared by every worker-placement commit site
+    /// (`apply_with_plans_impl`, `preview_harvest`, `resume_post_work`) so the
+    /// round's chronological first-non-accumulating-space record (A025), the
+    /// occupant count (A025/A026) and the used set can never drift between
+    /// paths. Consumes normal quota first, then deferred placements.
+    pub(crate) fn commit_worker_placement(&mut self, player: usize, space: Space) {
+        self.commit_worker_space_bookkeeping(player, space);
         self.public
             .round_placement_history
             .record_placement(player, space);
+        if self.public.workers_placed[player] < self.public.work_quota[player] {
+            self.public.workers_placed[player] += 1;
+        } else if self.public.deferred_for(player) > 0 {
+            self.public.deferred_placements[player] -= 1;
+            if self.public.deferred_placements.iter().all(|&d| d == 0) {
+                self.public.deferred_placements.clear();
+            }
+        } else {
+            self.public.workers_placed[player] += 1;
+        }
+        let allow_co_occupancy = self.public.space_occupancy_ledger.is_occupied(space);
+        let _ = self.public.space_occupancy_ledger.place_worker(
+            space,
+            player,
+            crate::worker_placement_ops::WorkerTokenKind::RegularFamily,
+            allow_co_occupancy,
+        );
+    }
+
+    /// Space bookkeeping for a non-quota extra worker placement (e.g.,
+    /// `PendingKind::PlaceAdditionalWorker { consume_quota: false, .. }`).
+    pub(crate) fn commit_extra_worker_placement(&mut self, player: usize, space: Space) {
+        self.commit_worker_space_bookkeeping(player, space);
+        self.public.extra_placements = self.public.extra_placements.saturating_add(1);
         let allow_co_occupancy = self.public.space_occupancy_ledger.is_occupied(space);
         let _ = self.public.space_occupancy_ledger.place_worker(
             space,
@@ -3485,8 +3517,8 @@ impl Game {
         next.consume_bassinet_share(player, action.space);
         next.commit_worker_placement(player, action.space);
         next.record_work_phase_commit(player, action.space, &self.public.players[player]);
-        let will_harvest = next.public.workers_placed == next.public.work_quota
-            && HARVEST_ROUNDS.contains(&next.public.round);
+        let will_harvest =
+            next.public.all_placements_done() && HARVEST_ROUNDS.contains(&next.public.round);
         if matches!(resolution, WorkResolution::ReplayComplete)
             && (forced.is_some() != will_harvest || forced_breeding.is_some() != will_harvest)
         {
@@ -3986,8 +4018,8 @@ impl Game {
         next.consume_bassinet_share(player, completion.action.space);
         next.commit_worker_placement(player, completion.action.space);
         next.record_work_phase_commit(player, completion.action.space, &pre_work_player);
-        let will_harvest = next.public.workers_placed == next.public.work_quota
-            && HARVEST_ROUNDS.contains(&next.public.round);
+        let will_harvest =
+            next.public.all_placements_done() && HARVEST_ROUNDS.contains(&next.public.round);
         let policy = crate::harvest::SimpleHarvestDetails;
         let harvest_plans = if will_harvest {
             let plans = if let Some(value) = completion.harvest_plans {
@@ -4083,8 +4115,18 @@ impl Game {
             return false;
         }
         let mut placed = self.public.workers_placed.clone();
-        placed[self.public.active_player] += 1;
-        placed == self.public.work_quota && HARVEST_ROUNDS.contains(&self.public.round)
+        let mut deferred = self.public.deferred_placements.clone();
+        let active = self.public.active_player;
+        if placed[active] < self.public.work_quota[active] {
+            placed[active] += 1;
+        } else if deferred.get(active).copied().unwrap_or(0) > 0 {
+            deferred[active] -= 1;
+        } else {
+            placed[active] += 1;
+        }
+        placed == self.public.work_quota
+            && deferred.iter().all(|&d| d == 0)
+            && HARVEST_ROUNDS.contains(&self.public.round)
     }
 
     /// Read-only harvest preview for an explicitly chosen final placement.
@@ -5051,7 +5093,25 @@ pub fn expected_active_player(
     workers_placed: &[u8],
     work_quota: &[u8],
 ) -> usize {
+    expected_active_player_with_deferred(start_player, workers_placed, work_quota, &[])
+}
+
+/// Generalized turn derivation supporting deferred worker placements
+/// (`PublicState::deferred_placements`). Normal quota turns run first in
+/// clockwise order; once every player's normal quota is exhausted, any player
+/// with remaining deferred placements takes turns clockwise before the round
+/// ends. Returns `n` (player count) only when both normal quota and deferred
+/// placements are exhausted for all players.
+pub fn expected_active_player_with_deferred(
+    start_player: usize,
+    workers_placed: &[u8],
+    work_quota: &[u8],
+    deferred_placements: &[u8],
+) -> usize {
     let n = workers_placed.len();
+    if n == 0 {
+        return 0;
+    }
     let mut next = start_player;
     for _ in 0..n {
         next = (next + 1) % n;
@@ -5059,7 +5119,14 @@ pub fn expected_active_player(
             return next;
         }
     }
-    n // all players have placed their quota
+    let mut next = start_player;
+    for _ in 0..n {
+        next = (next + 1) % n;
+        if deferred_placements.get(next).copied().unwrap_or(0) > 0 {
+            return next;
+        }
+    }
+    n // all players have placed both normal quota and deferred placements
 }
 
 impl Game {
@@ -5434,10 +5501,11 @@ impl Game {
         breeding: Option<&[BreedingPlan]>,
     ) -> Result<()> {
         let n = self.public.players.len();
-        let next = expected_active_player(
+        let next = expected_active_player_with_deferred(
             self.public.active_player,
             &self.public.workers_placed,
             &self.public.work_quota,
+            &self.public.deferred_placements,
         );
         if next < n {
             self.public.active_player = next;
