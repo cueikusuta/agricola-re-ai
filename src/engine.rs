@@ -4,12 +4,13 @@ pub(crate) use construction::{affordable_room_bundle, build_room_bundle};
 
 use construction::*;
 pub(crate) use construction::{
-    build_free_stable, build_room_with_payment, build_room_with_reed_discount,
-    build_room_with_reed_discount_for_batch, build_stable_with_clay, build_stable_with_wood,
-    can_build_room_with_reed_discount, can_pay_room_with_wood, can_renovate_with_cost,
-    check_wood_sites, default_room_build_sites, free_stable_site_candidates, renovate_with_cost,
-    renovation_offer, renovation_quote, renovation_target, room_build_candidates, room_quote,
-    settle_renovation_decision, stable_site_available, take_clay_from_cells, ConstructionQuote,
+    action_renovation_payment, build_free_stable, build_room_with_payment,
+    build_room_with_reed_discount, build_room_with_reed_discount_for_batch, build_stable_with_clay,
+    build_stable_with_wood, can_build_room_with_reed_discount, can_pay_room_with_wood,
+    can_renovate_with_cost, check_wood_sites, default_room_build_sites,
+    free_stable_site_candidates, renovate_for_action, renovate_with_cost, renovation_offer,
+    renovation_quote, room_build_candidates, room_quote, settle_renovation_decision,
+    stable_site_available, take_clay_from_cells, work_renovation_quotes, ConstructionQuote,
 };
 mod fencing;
 use fencing::*;
@@ -257,6 +258,28 @@ pub enum ConstructionPayment {
         wood_sites: Vec<usize>,
     },
     Renovation,
+    RenovationTo {
+        target: RenovationTarget,
+        #[serde(default)]
+        with_wood: bool,
+    },
+}
+
+/// Materials that may result from renovating: a wooden destination is invalid.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RenovationTarget {
+    Clay,
+    Stone,
+}
+
+impl RenovationTarget {
+    fn house(self) -> crate::model::House {
+        match self {
+            Self::Clay => crate::model::House::Clay,
+            Self::Stone => crate::model::House::Stone,
+        }
+    }
 }
 impl Detail {
     /// Preserve the explicit placement order for both work and reservations.
@@ -323,6 +346,8 @@ pub struct DetailHints {
     pub occupations: Vec<String>,
     pub minors: Vec<String>,
     pub improvements: Vec<Improvement>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub renovation_targets: Vec<RenovationTarget>,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum AnimalLocation {
@@ -2303,6 +2328,7 @@ impl Game {
                         Some(s),
                     );
                     can_renovate(&payer)
+                        || action_renovation_payment(&payer, None, Some(&self.card_set)).is_some()
                 }
                 _ => true,
             }
@@ -3120,9 +3146,30 @@ impl Game {
             Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth => {
                 hints.minors = playable(CardKind::MinorImprovement, 0);
             }
+            Space::HouseRedevelopment | Space::FarmRedevelopment => {
+                hints.renovation_targets = self
+                    .worker_renovation_quotes(space)
+                    .into_iter()
+                    .map(|quote| quote.target)
+                    .collect();
+            }
             _ => {}
         }
         hints
+    }
+
+    pub(crate) fn worker_renovation_quotes(&self, space: Space) -> Vec<RenovationTargetQuote> {
+        if !matches!(space, Space::HouseRedevelopment | Space::FarmRedevelopment) {
+            return vec![];
+        }
+        let player = &self.public.players[self.public.active_player];
+        let payer = placement_payer(
+            &self.card_set.definitions,
+            player,
+            &self.public,
+            Some(space),
+        );
+        work_renovation_quotes(&payer, &self.card_set)
     }
 
     /// Bounded, read-only fencing suggestions for the active player. It does
@@ -5607,7 +5654,7 @@ impl Game {
     ) -> Result<()> {
         // Keep the old 1:1 payment wrapper independent: on redevelopment it
         // pays only for the improvement/fences after the renovation.
-        let (detail, wood_sites, wood_renovation) = match detail {
+        let (detail, wood_sites, wood_renovation, renovation_target) = match detail {
             Detail::WithConstructionPayment { detail, payment } => {
                 match (space, detail.as_ref(), payment) {
                     (
@@ -5616,17 +5663,22 @@ impl Game {
                         ConstructionPayment::Rooms { wood_sites },
                     ) => {
                         check_wood_sites(rooms, wood_sites)?;
-                        (detail.as_ref(), wood_sites.as_slice(), false)
+                        (detail.as_ref(), wood_sites.as_slice(), false, None)
                     }
                     (
                         Space::HouseRedevelopment | Space::FarmRedevelopment,
                         Detail::Renovate { .. } | Detail::RenovateDetailed { .. },
                         ConstructionPayment::Renovation,
-                    ) => (detail.as_ref(), &[][..], true),
+                    ) => (detail.as_ref(), &[][..], true, None),
+                    (
+                        Space::HouseRedevelopment | Space::FarmRedevelopment,
+                        Detail::Renovate { .. } | Detail::RenovateDetailed { .. },
+                        ConstructionPayment::RenovationTo { target, with_wood },
+                    ) => (detail.as_ref(), &[][..], *with_wood, Some(*target)),
                     _ => return Err("construction payment is not valid for this action".into()),
                 }
             }
-            _ => (detail, &[][..], false),
+            _ => (detail, &[][..], false, None),
         };
         if matches!(detail, Detail::DayLaborerGain(_)) && space != Space::DayLaborer {
             return Err("worker gain requires Day Laborer".into());
@@ -6830,7 +6882,7 @@ impl Game {
                     if !pastures.is_empty() {
                         return Err("no fences on house redevelopment".into());
                     }
-                    renovate_for_action(p, &self.card_set, wood_renovation)?;
+                    renovate_for_action(p, &self.card_set, wood_renovation, renovation_target)?;
                     if let Some(i) = bonus_improvement {
                         if *instant_bake > 0 {
                             self.apply_before_bake_gains_for(id)?;
@@ -6867,7 +6919,7 @@ impl Game {
                     if !pastures.is_empty() || occupancy.is_some() {
                         return Err("fencing is not allowed on house redevelopment".into());
                     }
-                    renovate_for_action(p, &self.card_set, wood_renovation)?;
+                    renovate_for_action(p, &self.card_set, wood_renovation, renovation_target)?;
                     if let Some(improvement) = bonus_improvement {
                         if !instant_baking.is_empty() {
                             self.apply_before_bake_gains_for(id)?;
@@ -6907,7 +6959,7 @@ impl Game {
                     if bonus_improvement.is_some() || *instant_bake > 0 {
                         return Err("no improvement on farm redevelopment".into());
                     }
-                    renovate_for_action(p, &self.card_set, wood_renovation)?;
+                    renovate_for_action(p, &self.card_set, wood_renovation, renovation_target)?;
                     if !pastures.is_empty() {
                         build_pastures_with_plan_on_space(
                             p,
@@ -6932,7 +6984,7 @@ impl Game {
                     {
                         return Err("only fencing follows farm redevelopment".into());
                     }
-                    renovate_for_action(p, &self.card_set, wood_renovation)?;
+                    renovate_for_action(p, &self.card_set, wood_renovation, renovation_target)?;
                     if !pastures.is_empty() {
                         build_pastures_with_plan_on_space(
                             p,
