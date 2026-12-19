@@ -797,6 +797,18 @@ pub(super) fn effect_condition_holds(
             trigger.event_kind == EventKind::WorkerPlaced
                 && trigger.space.is_some_and(|s| spaces.contains(&s))
         }
+        // V05 GrantActionAfterSpace (e.g., E115 Seed Servant)
+        CardEffect::GrantActionAfterSpace { spaces, .. } => {
+            trigger.event_kind == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| spaces.contains(&s))
+        }
+        // B5 declarative effects handled by engine play/free/work paths directly
+        CardEffect::AnytimeFreeAction { .. }
+        | CardEffect::ConsecutivePlacement { .. }
+        | CardEffect::ReplaceAction { .. }
+        | CardEffect::OnPlaySkipPhase { .. }
+        | CardEffect::ForbidAction { .. }
+        | CardEffect::OnPlayOptionalExchange { .. } => false,
         // A066 餌皿: 市場使用後に同種の家畜を既に保有していれば grain 1
         CardEffect::AfterWorkerGainIfOwnsAnimal { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)

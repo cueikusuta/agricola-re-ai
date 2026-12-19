@@ -145,6 +145,20 @@ impl RegisteredCard {
                     | StartRoundPlayCardIfStoneHouse { .. }
                     | StartRoundExchangeForFoodAndPoints { .. }
                     | StartRoundPlaceFoodOnNextRoundSpaces { .. }
+                    // B5 V05/V10 turn-flow cards stay in the catalog and the
+                    // registry (tests, builtin_implemented_cards, specs) but are
+                    // kept out of the shared dealing pool: the simple web/CPU
+                    // harness does not drive their windows (consecutive
+                    // placements, granted actions, skip-harvest, ...), and a
+                    // dealt copy stalls full-game fixtures. The V05/V10 test
+                    // harness injects them explicitly per test.
+                    | AnytimeFreeAction { .. }
+                    | ConsecutivePlacement { .. }
+                    | ReplaceAction { .. }
+                    | GrantActionAfterSpace { .. }
+                    | OnPlaySkipPhase { .. }
+                    | ForbidAction { .. }
+                    | OnPlayOptionalExchange { .. }
             )
         })
     }
@@ -491,8 +505,17 @@ impl CardRegistryBuilder {
                                 | crate::cards::CardEffect::OnPlayPlaceAlternatingPayloads {
                                     ..
                                 }
-                                | crate::cards::CardEffect::OnPlayPlaceFoodOnChosenFutureRound => {
+                                | crate::cards::CardEffect::OnPlayPlaceFoodOnChosenFutureRound
+                                | crate::cards::CardEffect::ConsecutivePlacement { .. }
+                                | crate::cards::CardEffect::OnPlaySkipPhase { .. }
+                                | crate::cards::CardEffect::OnPlayOptionalExchange { .. }
+                                | crate::cards::CardEffect::AnytimeFreeAction { .. }
+                                | crate::cards::CardEffect::ReplaceAction { .. }
+                                | crate::cards::CardEffect::ForbidAction { .. } => {
                                     EventKind::CardPlayed
+                                }
+                                crate::cards::CardEffect::GrantActionAfterSpace { .. } => {
+                                    EventKind::WorkerPlaced
                                 }
                                 crate::cards::CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => {
                                     EventKind::CardPlayed
@@ -1483,7 +1506,14 @@ impl CardRegistryBuilder {
                         // E139: the placed food amount is the chosen round
                         // offset, at most 13 (round 1 -> round 14).
                         crate::cards::CardEffect::OnPlayPlaceFoodOnChosenFutureRound => 13,
-                        crate::cards::CardEffect::StartRoundCollectOwnRoundSpace => 1,
+                        crate::cards::CardEffect::StartRoundCollectOwnRoundSpace
+                        | crate::cards::CardEffect::AnytimeFreeAction { .. }
+                        | crate::cards::CardEffect::ConsecutivePlacement { .. }
+                        | crate::cards::CardEffect::ReplaceAction { .. }
+                        | crate::cards::CardEffect::GrantActionAfterSpace { .. }
+                        | crate::cards::CardEffect::OnPlaySkipPhase { .. }
+                        | crate::cards::CardEffect::ForbidAction { .. }
+                        | crate::cards::CardEffect::OnPlayOptionalExchange { .. } => 1,
                         crate::cards::CardEffect::AfterRenovationInRounds {
                             goods, points, ..
                         }
@@ -2044,6 +2074,11 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
             &mut cards_by_id,
             players,
             crate::cards::verified_multiplayer_passive_cards(players),
+        );
+        collect_cards(
+            &mut cards_by_id,
+            players,
+            crate::cards::v05_v10_turn_flow_cards(players),
         );
     }
 

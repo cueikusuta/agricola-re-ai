@@ -456,6 +456,14 @@ pub enum PendingKind {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         gain_per_stable: Option<(Good, u32)>,
     },
+    /// V05 GrantActionAfterSpace (e.g. E115 Seed Servant): an additional
+    /// optional/mandatory action granted after using a matching action space.
+    GrantedAction {
+        source_card: String,
+        action: crate::turn_flow::GrantedActionKind,
+        trigger_space: crate::model::Space,
+        optional: bool,
+    },
 }
 
 /// A single gain option.
@@ -662,6 +670,11 @@ pub enum PendingResolution {
     /// Optional return of built farm stables back to supply (D-4 / §5.5).
     ReturnStables {
         site_indices: Vec<usize>,
+    },
+    /// Resolution for `PendingKind::GrantedAction`: `None` declines the
+    /// optional granted action, `Some(detail)` executes it.
+    GrantedAction {
+        detail: Option<crate::engine::Detail>,
     },
 }
 
@@ -1033,6 +1046,11 @@ impl PendingKind {
             // A095/A023 precedent). An empty list never reaches this method
             // (the handler resolves it without pausing).
             Self::SowOneField { .. } => Some(PendingResolution::SowOneField { option: 0 }),
+            // V05 GrantActionAfterSpace: one-shot `Game::apply()` declines the
+            // optional granted action so headless runs never stall.
+            Self::GrantedAction { optional: true, .. } => {
+                Some(PendingResolution::GrantedAction { detail: None })
+            }
             _ => None,
         }
     }
@@ -1437,6 +1455,16 @@ impl PendingDecision {
                 PendingKind::AfterBakeBreadOptionalExchange { .. },
                 PendingResolution::AfterBakeBreadOptionalExchange { .. },
             ) => Ok(()),
+            (
+                PendingKind::GrantedAction { optional, .. },
+                PendingResolution::GrantedAction { detail },
+            ) => {
+                if detail.is_none() && !*optional {
+                    Err("mandatory granted action cannot be declined".into())
+                } else {
+                    Ok(())
+                }
+            }
             _ => Err("resolution kind does not match pending decision kind".into()),
         }
     }

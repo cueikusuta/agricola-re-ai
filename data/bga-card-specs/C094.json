@@ -93,7 +93,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-11",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Cost: none. Printed points: 0. Any-time free action: Build Stables without a person for 1 wood + 1 food per stable, up to 4 stables, on an empty or pasture cell. Verified via BGA Wiki (https://agricola.cloudfree.jp/?p=2995). The any-time window boundary and the engine implementation stay open (PR #681 review P1-3/P2-5/P2-6, Issue #714)."
   }
 }

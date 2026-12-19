@@ -105,7 +105,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-11",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Cost: 1 reed. Printed points: 0. Optional permanent ability on the owner's own turn: two placements on consecutive turns (not three), at least one on Sheep/Boar/Cattle Market; needs 2 remaining family members and an available livestock market. Stays in the played area (not a traveling card). Cross-checked against the Lookout appendix rule that only deck numbers 001-009 are traveling cards (PR #681 review P0-1, Issue #714). Rust implementation is not part of this PR."
   }
 }

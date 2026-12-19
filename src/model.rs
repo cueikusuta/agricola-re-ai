@@ -2152,6 +2152,14 @@ pub struct PublicState {
     /// when empty.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub space_extra_goods: BTreeMap<Space, BTreeMap<Good, u32>>,
+    /// B5 turn-flow and anytime free-action state (V05/V10).
+    /// Skipped when empty and excluded from `PublicStateHashMaterialV5` so
+    /// LOG_VERSION=5 `state_hash` values and pre-B5 saves stay compatible.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::turn_flow::TurnFlowState::is_empty"
+    )]
+    pub turn_flow: crate::turn_flow::TurnFlowState,
 }
 
 /// Cell as the LOG_VERSION=5 hash tuple serialized it (three fields).
@@ -2672,6 +2680,7 @@ impl Game {
             card_stacks: CardStackRegistry::new(),
             space_extra_goods: BTreeMap::new(),
             space_occupancy_ledger: crate::worker_placement_ops::SpaceOccupancyLedger::new(),
+            turn_flow: crate::turn_flow::TurnFlowState::default(),
         };
         let log = GameLog {
             log_version: LOG_VERSION,
@@ -3530,6 +3539,7 @@ impl Game {
         self.public.card_uses.clear();
         self.free_actions_this_turn = 0;
         self.card_uses_turn.clear();
+        self.public.turn_flow.on_round_start();
         self.public.start_player = self.public.start_player.min(self.public.players.len() - 1);
         self.public.active_player = self.public.start_player;
         self.public.workers_placed = vec![0; self.public.players.len()];
@@ -5649,6 +5659,10 @@ impl Game {
                 *bonus_points,
                 *confirmed,
             ),
+            (
+                PendingKind::GrantedAction { action, .. },
+                PendingResolution::GrantedAction { detail },
+            ) => self.execute_granted_action(pending.player, *action, detail.as_ref()),
             (PendingKind::ChooseGain { .. }, PendingResolution::ChooseGain { chosen }) => {
                 let player = &mut self.public.players[pending.player];
                 let next = player
