@@ -966,6 +966,16 @@ if(decision){
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,b094_continue:extra});
    $("actions").append(b);
   }
+ }else if(decision.type==="crop_reaction"){
+  const card=decision.source_card==="A142"?"紐編み":"リュート奏者";
+  $("notice").textContent=card+"：作物を選んでください。";
+  const choices=[[false,decision.source_card==="A142"?"小麦1を得る":"購入しない"]];
+  if(decision.can_buy_vegetable)choices.push([true,"食料2で野菜1を買う"]);
+  for(const [buy,label] of choices){
+   const b=document.createElement("button");b.type="button";b.textContent=label;
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,buy_vegetable:buy});
+   $("actions").append(b);
+  }
  }else if(decision.type==="a108_exchange"){
   $("notice").textContent="キノコ探し：この場所に木材1を戻し、食料2を受け取りますか？";
   for(const take of [true,false]){

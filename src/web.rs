@@ -878,6 +878,34 @@ fn web_furrows_decision(decision_id: u64, options: &[Plant]) -> Value {
     })
 }
 
+pub(crate) fn is_web_crop_reaction(pending: &crate::pending::PendingDecision) -> bool {
+    pending.player == 0
+        && matches!(&pending.kind,
+        PendingKind::Custom { source_card, payload }
+            if matches!(source_card.as_str(), "A142" | "A160")
+                && payload["type"] == "horticulture_reaction")
+}
+
+fn crop_reaction_view(pending: &crate::pending::PendingDecision) -> Option<Value> {
+    let PendingKind::Custom {
+        source_card,
+        payload,
+    } = &pending.kind
+    else {
+        return None;
+    };
+    if pending.player != 0
+        || !matches!(source_card.as_str(), "A142" | "A160")
+        || payload["type"] != "horticulture_reaction"
+    {
+        return None;
+    }
+    Some(json!({
+        "type":"crop_reaction","decision_id":pending.id,"source_card":source_card,
+        "can_buy_vegetable":payload["can_buy_vegetable"].as_bool()?,
+    }))
+}
+
 fn web_furrows_resolution(input: &Value, decision_id: u64) -> Result<Option<Plant>, String> {
     if input.get("decision_id").and_then(Value::as_u64) != Some(decision_id) {
         return Err("現在の種まき選択ではありません。画面を再表示してください。".into());
@@ -916,6 +944,14 @@ impl Session {
         Ok(session)
     }
     fn queue_or_apply(&mut self, action: Action) -> Result<(), String> {
+        if mushroom::owns_crop_reaction(&self.game, action.space) {
+            let (probe, _) = self.game.probe_action(&action)?;
+            if let Some(stage) = MushroomSequence::stage(&self.game, &action, &probe)? {
+                self.pending = Some(PendingHarvest::MushroomSequence(stage));
+                self.bind_stage_id();
+                return Ok(());
+            }
+        }
         if self.game.will_harvest_after_work() {
             self.queue_harvest(HarvestWork::Ordinary(action))
         } else {
@@ -1193,6 +1229,8 @@ impl Session {
                 "food_cost": cost.map(|(_, c)| c).unwrap_or(0),
             })),
             _ => self.game.pending().map(|pending| match &pending.kind {
+                PendingKind::Custom { .. } if crop_reaction_view(pending).is_some() =>
+                    crop_reaction_view(pending).expect("validated crop reaction"),
                 PendingKind::RoundSpace { .. } if d091_offer(&self.game).is_some() => {
                     let (id, _, cost, cells) = d091_offer(&self.game).unwrap();
                     json!({"type":"d091_plow","decision_id":id,"cost":cost,"cells":cells,"stables":d091_stable_offers(&self.game)})
@@ -2362,6 +2400,27 @@ impl Session {
     /// Resolve a supported card decision belonging to the human player.
     /// The engine remains the authority for legal choices and continuation.
     pub fn resolve_decision(&mut self, input: &Value) -> Result<(), String> {
+        if let Some(offer) = self.game.pending().and_then(crop_reaction_view) {
+            if input["decision_id"] != offer["decision_id"]
+                || input.as_object().is_none_or(|object| object.len() != 2)
+            {
+                return Err("現在の作物選択ではありません。画面を再表示してください。".into());
+            }
+            let buy = input["buy_vegetable"]
+                .as_bool()
+                .ok_or("作物を選んでください。")?;
+            if buy && offer["can_buy_vegetable"] != true {
+                return Err("野菜を購入する食料が不足しています。".into());
+            }
+            let mut next = self.clone();
+            next.game
+                .resolve_pending_and_resume(PendingResolution::Custom {
+                    payload: json!({"buy_vegetable":buy}),
+                })?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
         if let Some(value) = input.get("d091_stable_entry") {
             let pending = self
                 .game
