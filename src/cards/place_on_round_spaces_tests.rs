@@ -548,3 +548,329 @@ fn e104_spice_trader_places_3_veg_on_round_11_only_if_played_by_round_4() {
     play_card_in_round(&set, &mut p5, "E104", 5).unwrap();
     assert!(p5.round_space_deliveries.is_empty());
 }
+
+
+#[test]
+fn d147_trap_builder_definition_matches_printed_card() {
+    let set = combined_set();
+    let def = set.definition("D147").expect("D147 must exist");
+    // data/bga-card-specs/D147.json: occupation, no cost, no prerequisite,
+    // 0 printed points, 3-4 players only (MinimumPlayers(3) guard).
+    assert_eq!(def.kind, CardKind::Occupation);
+    assert!(def.cost.is_empty());
+    assert_eq!(def.points, 0);
+    assert!(def.effects.iter().any(|e| matches!(
+        e,
+        CardEffect::Prerequisite {
+            rule: CardRequirement::MinimumPlayers(3)
+        }
+    )));
+    // Printed body: food 1, food 1, boar 1 on the next 3 round spaces in that
+    // order (ledger card_text; spec effects[0] puts food at offsets 1/2 and
+    // the boar at offset 3).
+    let mut scheduled = None;
+    for effect in &def.effects {
+        if let CardEffect::AfterWorkerSpacePlaceOnRoundSpaces {
+            spaces,
+            targets,
+            payloads,
+        } = effect
+        {
+            scheduled = Some((spaces, targets, payloads));
+        }
+    }
+    let (spaces, targets, payloads) = scheduled.expect("Day Laborer schedule must exist");
+    assert_eq!(spaces, &vec![Space::DayLaborer]);
+    match targets {
+        RoundSpaceTargets::Offsets(offsets) => assert_eq!(offsets, &vec![1u8, 2, 3]),
+        other => panic!("D147 must use explicit offsets, found {other:?}"),
+    }
+    assert_eq!(payloads.len(), 3);
+    assert_eq!(
+        payloads[0],
+        RoundSpacePayload::Good {
+            good: Good::Food,
+            amount: 1,
+        }
+    );
+    assert_eq!(
+        payloads[1],
+        RoundSpacePayload::Good {
+            good: Good::Food,
+            amount: 1,
+        }
+    );
+    assert_eq!(
+        payloads[2],
+        RoundSpacePayload::Animal {
+            animal: Animal::Boar,
+            amount: 1,
+        }
+    );
+    // spec effects[1]: the owner collects the goods at those round starts.
+    assert!(def
+        .effects
+        .iter()
+        .any(|e| matches!(e, CardEffect::StartRoundCollectOwnRoundSpace)));
+}
+
+#[test]
+fn d147_day_laborer_places_food_food_boar_in_order_and_collects() {
+    let set = combined_set();
+    let mut p = Player::new(0, 0);
+    play_card_in_round(&set, &mut p, "D147", 1).unwrap();
+
+    // data/bga-card-tests/D147.json "D147-day-laborer-place-resources":
+    // Day Laborer in round 1 -> food on 2, food on 3, boar on 4.
+    worker_after(&set, &mut p, Space::DayLaborer, 1);
+    let rounds: Vec<u8> = p.round_space_deliveries.keys().copied().collect();
+    assert_eq!(rounds, vec![2, 3, 4]);
+    assert_eq!(
+        p.round_space_deliveries[&2][0].payload,
+        RoundSpacePayload::Good {
+            good: Good::Food,
+            amount: 1,
+        }
+    );
+    assert_eq!(
+        p.round_space_deliveries[&3][0].payload,
+        RoundSpacePayload::Good {
+            good: Good::Food,
+            amount: 1,
+        }
+    );
+    assert_eq!(
+        p.round_space_deliveries[&4][0].payload,
+        RoundSpacePayload::Animal {
+            animal: Animal::Boar,
+            amount: 1,
+        }
+    );
+
+    collect_round(&set, &mut p, 2);
+    assert_eq!(p.supply.food, 1);
+    collect_round(&set, &mut p, 3);
+    assert_eq!(p.supply.food, 2);
+    // The boar is placed through auto_animal_plan: with no pasture or stable
+    // the free pet slot keeps it.
+    collect_round(&set, &mut p, 4);
+    assert_eq!(p.supply.food, 2);
+    assert_eq!(p.animal_count(Animal::Boar), 1);
+    assert_eq!(p.pet, Some(Animal::Boar));
+    assert!(p.round_space_deliveries.is_empty());
+}
+
+#[test]
+fn d147_other_spaces_do_not_trigger_and_overflow_round_14_is_dropped() {
+    let set = combined_set();
+
+    // data/bga-card-tests/D147.json "D147-other-action-no-effect".
+    let mut p = Player::new(0, 0);
+    play_card_in_round(&set, &mut p, "D147", 1).unwrap();
+    worker_after(&set, &mut p, Space::Fishing, 1);
+    assert!(p.round_space_deliveries.is_empty());
+
+    // data/bga-card-tests/D147.json "D147-overflow-round-14": every target
+    // round (15, 16, 17) is past the 14-round board, so nothing is placed.
+    let mut p14 = Player::new(0, 0);
+    play_card_in_round(&set, &mut p14, "D147", 14).unwrap();
+    worker_after(&set, &mut p14, Space::DayLaborer, 14);
+    assert!(p14.round_space_deliveries.is_empty());
+
+    // Round 12 use: food on 13 and 14 survive; the boar at 15 is dropped.
+    let mut p12 = Player::new(0, 0);
+    play_card_in_round(&set, &mut p12, "D147", 12).unwrap();
+    worker_after(&set, &mut p12, Space::DayLaborer, 12);
+    let rounds12: Vec<u8> = p12.round_space_deliveries.keys().copied().collect();
+    assert_eq!(rounds12, vec![13, 14]);
+    assert_eq!(
+        p12.round_space_deliveries[&14][0].payload,
+        RoundSpacePayload::Good {
+            good: Good::Food,
+            amount: 1,
+        }
+    );
+
+    // Round 13 use: the printed order keeps the first food on 14; the second
+    // food and the boar fall past the board.
+    let mut p13 = Player::new(0, 0);
+    play_card_in_round(&set, &mut p13, "D147", 13).unwrap();
+    worker_after(&set, &mut p13, Space::DayLaborer, 13);
+    let rounds13: Vec<u8> = p13.round_space_deliveries.keys().copied().collect();
+    assert_eq!(rounds13, vec![14]);
+    assert_eq!(
+        p13.round_space_deliveries[&14][0].payload,
+        RoundSpacePayload::Good {
+            good: Good::Food,
+            amount: 1,
+        }
+    );
+}
+
+#[test]
+fn d147_stacks_across_uses_and_cross_round_overlap_keeps_order() {
+    let set = combined_set();
+
+    // data/bga-card-tests/D147.json "D147-stacking-multiple-uses": two uses in
+    // round 1 stack on every target round.
+    let mut p = Player::new(0, 0);
+    p.pastures.push(Pasture {
+        id: 1,
+        cells: vec![2, 3],
+        animal: None,
+        quantity: 0,
+    });
+    play_card_in_round(&set, &mut p, "D147", 1).unwrap();
+    worker_after(&set, &mut p, Space::DayLaborer, 1);
+    worker_after(&set, &mut p, Space::DayLaborer, 1);
+    assert_eq!(p.round_space_deliveries[&2].len(), 2);
+    assert_eq!(p.round_space_deliveries[&3].len(), 2);
+    assert_eq!(p.round_space_deliveries[&4].len(), 2);
+    collect_round(&set, &mut p, 2);
+    assert_eq!(p.supply.food, 2);
+    collect_round(&set, &mut p, 3);
+    assert_eq!(p.supply.food, 4);
+    collect_round(&set, &mut p, 4);
+    assert_eq!(p.supply.food, 4);
+    assert_eq!(p.animal_count(Animal::Boar), 2);
+
+    // Uses in rounds 2 and 3 overlap: round 4 holds the round-2 food and the
+    // round-3 food, round 5 holds the round-2 boar and the round-3 food
+    // (docs/vocab-design/future-round-deliveries.md).
+    let mut q = Player::new(0, 0);
+    q.pastures.push(Pasture {
+        id: 1,
+        cells: vec![2, 3],
+        animal: None,
+        quantity: 0,
+    });
+    play_card_in_round(&set, &mut q, "D147", 2).unwrap();
+    worker_after(&set, &mut q, Space::DayLaborer, 2);
+    worker_after(&set, &mut q, Space::DayLaborer, 3);
+    assert_eq!(q.round_space_deliveries[&3].len(), 1);
+    assert_eq!(q.round_space_deliveries[&4].len(), 2);
+    assert_eq!(q.round_space_deliveries[&5].len(), 2);
+    assert_eq!(q.round_space_deliveries[&6].len(), 1);
+    assert_eq!(
+        q.round_space_deliveries[&5][0].payload,
+        RoundSpacePayload::Animal {
+            animal: Animal::Boar,
+            amount: 1,
+        }
+    );
+    assert_eq!(
+        q.round_space_deliveries[&5][1].payload,
+        RoundSpacePayload::Good {
+            good: Good::Food,
+            amount: 1,
+        }
+    );
+}
+
+#[test]
+fn d147_engine_day_laborer_is_owner_only_and_round_starts_collect() {
+    use crate::engine::{Action, Detail};
+    use crate::model::Config;
+    use crate::Game;
+
+    // D147 is a 3-4 player card, so the game must run at 3 players: game
+    // entry projects player-guarded effects and rejects cards without active
+    // effects at the chosen count. Effect-free fillers deal 7+7 to each seat
+    // (the a121_extralessons.rs pattern) so exactly D147 can fire.
+    let set0 = combined_set();
+    let d147 = set0.definition("D147").expect("D147 must exist").clone();
+    let mut definitions = vec![d147];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let have = definitions.iter().filter(|c| c.kind == kind).count();
+        for index in have..21 {
+            definitions.push(CardDefinition {
+                use_limit: None,
+                id: format!("D147_FILLER_{}_{index}", kind as u8),
+                kind,
+                cost: vec![],
+                points: 0,
+                effects: vec![],
+                post_play: PostPlayDestination::PlayedArea,
+            });
+        }
+    }
+    let mut game = Game::with_cards(
+        Config {
+            players: 3,
+            seed: 0,
+            additional_action_space_enabled: false,
+        },
+        CardSet { definitions },
+    )
+    .unwrap();
+    // Put D147 into its holder's played area without the occupation-play
+    // action (the same clean setup the C045 engine regression uses).
+    let owner = game
+        .cards
+        .hands
+        .iter()
+        .position(|hand| hand.iter().any(|id| id == "D147"))
+        .expect("D147 must be dealt");
+    game.cards.hands[owner].retain(|id| id != "D147");
+    game.public.players[owner].played_cards.push("D147".into());
+    let others: Vec<usize> = (0..3).filter(|&seat| seat != owner).collect();
+
+    // Each player has 2 workers; the per-seat queues below pick each seat's
+    // spaces in any turn order and every round uses 6 distinct base-board
+    // spaces.
+    fn play_until_round(game: &mut Game, queues: &mut [Vec<Space>; 3], target: u8) {
+        let mut guard = 0;
+        while game.public.round < target {
+            let active = game.public.active_player;
+            let space = queues[active].remove(0);
+            game.apply(Action {
+                space,
+                detail: Detail::None,
+            })
+            .expect("base-board action applies");
+            guard += 1;
+            assert!(guard < 12, "round must advance within one round of actions");
+        }
+    }
+
+    // Round 1: the owner uses Day Laborer and schedules
+    // food@2 / food@3 / boar@4.
+    let mut queues: [Vec<Space>; 3] = Default::default();
+    queues[owner] = vec![Space::DayLaborer, Space::Forest];
+    queues[others[0]] = vec![Space::ClayPit, Space::ReedBank];
+    queues[others[1]] = vec![Space::Fishing, Space::GrainSeeds];
+    play_until_round(&mut game, &mut queues, 2);
+    assert_eq!(game.public.round, 2);
+    // 2 food from Day Laborer + 1 food collected at round 2 start.
+    assert_eq!(game.public.players[owner].supply.food, 3);
+
+    // Round 2: the first other seat uses Day Laborer. The card belongs to the
+    // owner, so that use must not schedule anything (after-worker scans run
+    // for the acting player's own played cards only).
+    let mut queues: [Vec<Space>; 3] = Default::default();
+    queues[owner] = vec![Space::Forest, Space::ClayPit];
+    queues[others[0]] = vec![Space::DayLaborer, Space::ReedBank];
+    queues[others[1]] = vec![Space::Fishing, Space::GrainSeeds];
+    play_until_round(&mut game, &mut queues, 3);
+    assert_eq!(game.public.round, 3);
+    // +1 food collected at round 3 start; no extra delivery was scheduled.
+    assert_eq!(game.public.players[owner].supply.food, 4);
+
+    // Round 3: the other seat uses Day Laborer — same owner-only rule.
+    // Round 4 starts by collecting the scheduled boar.
+    let mut queues: [Vec<Space>; 3] = Default::default();
+    queues[owner] = vec![Space::Forest, Space::GrainSeeds];
+    queues[others[0]] = vec![Space::ClayPit, Space::Fishing];
+    queues[others[1]] = vec![Space::ReedBank, Space::DayLaborer];
+    play_until_round(&mut game, &mut queues, 4);
+    assert_eq!(game.public.round, 4);
+    let seat0 = &game.public.players[owner];
+    assert_eq!(seat0.supply.food, 4);
+    assert_eq!(seat0.animal_count(Animal::Boar), 1);
+    assert_eq!(seat0.pet, Some(Animal::Boar));
+    assert!(seat0.round_space_deliveries.is_empty());
+    for seat in others {
+        assert_eq!(game.public.players[seat].animal_count(Animal::Boar), 0);
+        assert!(game.public.players[seat].round_space_deliveries.is_empty());
+    }
+}
