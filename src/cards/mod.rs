@@ -2810,6 +2810,14 @@ pub enum AllPlayerScoreBonusRule {
     /// Official Rules p.11, BGA #111957). Appended at the enum tail so
     /// existing serde variants stay unchanged.
     MostFieldVegetables(i32),
+    /// D136 家畜活動家 (Animal Activist): each player tied for the most
+    /// fenced stables (farm cells with a stable standing on a pasture tile)
+    /// gets `points` bonus points (D136 = 2). Ties award every tied player
+    /// and an all-zero tie awards `points` to all players, the same policy
+    /// as the sibling D135 `MostFieldVegetables` and E136 `MostPastures`
+    /// rules (docs/rule-decisions.md, Official Rules p.11, BGA #111957).
+    /// Appended at the enum tail so existing serde variants stay unchanged.
+    MostFencedStables(i32),
     /// A136 監督官 (Drudgery Reeve): all players holding at least 1/2/3 of
     /// EVERY building resource (wood, clay, reed, stone) get 1/3/5 bonus
     /// points. Only the highest reached tier scores (not cumulative); a
@@ -7625,6 +7633,7 @@ fn all_player_end_game_bonus_points(rule: AllPlayerScoreBonusRule) -> i32 {
     match rule {
         AllPlayerScoreBonusRule::MostPastures(points) => points,
         AllPlayerScoreBonusRule::MostFieldVegetables(points) => points,
+        AllPlayerScoreBonusRule::MostFencedStables(points) => points,
         // A136 監督官: the highest reached tier (1/2/3+ of each building
         // resource -> 1/3/5 points) bounds the effect sanity check.
         AllPlayerScoreBonusRule::AllBuildingResourcesThresholds => 5,
@@ -7698,6 +7707,19 @@ pub fn all_player_end_game_bonuses_for_definitions(
                         award_most_metric(players, points, false, |p| {
                             p.total_crop(Crop::Vegetable)
                                 .saturating_sub(p.supply.vegetable)
+                        })
+                    }
+                    // D136 家畜活動家: farm cells with a stable standing on a
+                    // pasture tile (same definition as the `fenced_stables`
+                    // scoring category in src/score.rs).
+                    AllPlayerScoreBonusRule::MostFencedStables(points) => {
+                        award_most_metric(players, points, false, |p| {
+                            p.farm
+                                .iter()
+                                .filter(|cell| {
+                                    cell.stable && matches!(cell.tile, Tile::Pasture { .. })
+                                })
+                                .count() as u32
                         })
                     }
                     AllPlayerScoreBonusRule::AllBuildingResourcesThresholds => players
