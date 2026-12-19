@@ -918,7 +918,9 @@ pub(crate) fn scheduled_claypipe_effects(
                     .supply
                     .work_material_receipts
                     .as_ref()
-                    .is_some_and(|receipts| receipts.iter().copied().sum::<u32>() >= 7)
+                    .is_some_and(|receipts| {
+                        receipts.iter().copied().fold(0, u32::saturating_add) >= 7
+                    })
         })
         .map(|(owner, _)| ScheduledHomeEffect {
             stage,

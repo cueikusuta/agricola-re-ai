@@ -259,3 +259,26 @@ fn a053_excludes_goods_from_explicit_preparation_reservation() {
         .preparation_receipts_baseline
         .is_empty());
 }
+
+#[test]
+fn a053_public_receipt_tracking_does_not_identify_hidden_hand() {
+    let game = claypipe_game(false);
+    assert!(game.cards.hands[0].iter().any(|id| id == "A053"));
+    assert!(!game.cards.hands[1].iter().any(|id| id == "A053"));
+    for seat in 0..2 {
+        let view = game.observation(seat).unwrap();
+        assert!(view
+            .public
+            .players
+            .iter()
+            .all(|p| p.supply.work_material_receipts == Some([0; 4])));
+    }
+    let no_cards = Game::new(game.config.clone());
+    assert!(no_cards
+        .observation(0)
+        .unwrap()
+        .public
+        .players
+        .iter()
+        .all(|p| p.supply.work_material_receipts.is_none()));
+}

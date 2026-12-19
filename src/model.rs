@@ -3678,14 +3678,11 @@ impl Game {
     }
 
     fn finish_round_opening(&mut self) -> Result<Transition, String> {
-        for (seat, player) in self.public.players.iter_mut().enumerate() {
-            let tracks_claypipe = player.played_cards.iter().any(|id| id == "A053")
-                || self
-                    .cards
-                    .hands
-                    .get(seat)
-                    .is_some_and(|hand| hand.iter().any(|id| id == "A053"));
-            player.supply.work_material_receipts = tracks_claypipe.then_some([0; 4]);
+        // Supply is public (including opponents' observations), so the
+        // tracking switch must depend only on the public ruleset, not a hand.
+        let tracks_material_receipts = self.card_set.definition("A053").is_some();
+        for player in &mut self.public.players {
+            player.supply.work_material_receipts = tracks_material_receipts.then_some([0; 4]);
         }
         if self.card_set.enabled() {
             // Work-phase-start triggers (A076 わら粘土「各労働フェイズのはじめに」):
