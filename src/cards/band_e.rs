@@ -4356,7 +4356,10 @@ mod verified_band_e_tests {
         assert_eq!(card.kind, CardKind::Occupation);
         assert!(card.cost.is_empty());
         assert_eq!(card.points, 0);
-        assert_eq!(card.post_play, crate::cards::PostPlayDestination::PlayedArea);
+        assert_eq!(
+            card.post_play,
+            crate::cards::PostPlayDestination::PlayedArea
+        );
         assert_eq!(card.effects.len(), 3, "prerequisite + renovation + fences");
         assert!(matches!(card.effects[1], CardEffect::OnPlayRenovate { .. }));
         assert!(matches!(card.effects[2], CardEffect::OnPlayBuildFences));

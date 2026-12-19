@@ -1374,13 +1374,21 @@ fn e094_play_renovates_at_normal_cost_then_builds_fences() {
     let p = &players[0];
     // 改築: wood house → clay house at the normal cost
     // (3 rooms → 3 clay + 1 reed).
-    assert_eq!(p.house, crate::model::House::Clay, "the mandatory renovation resolves");
+    assert_eq!(
+        p.house,
+        crate::model::House::Clay,
+        "the mandatory renovation resolves"
+    );
     assert_eq!(p.supply.get(Good::Clay), 0, "renovation pays 3 clay");
     assert_eq!(p.supply.get(Good::Reed), 0, "renovation pays 1 reed");
     // 柵の建設: farm[0], farm[2] and farm[5] are rooms, so the first legal
     // cell in farm order is farm[1]; a single cell fences its full
     // four-edge boundary at 1 wood per new segment.
-    assert_eq!(p.supply.get(Good::Wood), 1, "four new fence segments cost 4 wood");
+    assert_eq!(
+        p.supply.get(Good::Wood),
+        1,
+        "four new fence segments cost 4 wood"
+    );
     assert_eq!(p.pastures.len(), 1, "the cell becomes a pasture");
     assert_eq!(p.fences.len(), 4, "a single cell's full boundary");
     assert!(p.played_cards.iter().any(|id| id == "E094"));
@@ -1393,7 +1401,11 @@ fn e094_play_renovates_at_normal_cost_then_builds_fences() {
 fn e094_renovates_without_fences_when_the_budget_cannot_pay() {
     let players = dispatch_e094_for_test(&[(Good::Clay, 3), (Good::Reed, 1), (Good::Wood, 1)], 3);
     let p = &players[0];
-    assert_eq!(p.house, crate::model::House::Clay, "the mandatory half still resolves");
+    assert_eq!(
+        p.house,
+        crate::model::House::Clay,
+        "the mandatory half still resolves"
+    );
     assert_eq!(p.supply.get(Good::Wood), 1, "no fence was affordable");
     assert_eq!(p.pastures.len(), 0, "the fence half degrades to a no-op");
     assert!(p.fences.is_empty());
@@ -1407,7 +1419,11 @@ fn e094_renovates_without_fences_when_the_budget_cannot_pay() {
 fn e094_play_succeeds_when_the_renovation_is_unaffordable() {
     let players = dispatch_e094_for_test(&[], 3);
     let p = &players[0];
-    assert_eq!(p.house, crate::model::House::Wood, "no payment, no renovation");
+    assert_eq!(
+        p.house,
+        crate::model::House::Wood,
+        "no payment, no renovation"
+    );
     assert_eq!(p.supply.get(Good::Clay), 0);
     assert_eq!(p.supply.get(Good::Reed), 0);
     assert_eq!(p.pastures.len(), 0, "no fence half either");
