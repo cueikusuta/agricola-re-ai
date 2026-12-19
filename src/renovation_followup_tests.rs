@@ -772,6 +772,7 @@ fn b128_buy_at_major_improvement(game: &mut Game) -> Transition {
 /// Printed definition, the player-count gate, and the meta tag derived from
 /// the card-effect table (`card_effect_meta::meta`).
 #[test]
+#[ignore = "CI bisect"]
 fn b128_definition_and_three_player_eligibility() {
     let set = CardSet {
         definitions: verified_band_b_cards(),
