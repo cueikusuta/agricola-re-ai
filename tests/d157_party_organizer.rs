@@ -396,6 +396,6 @@ fn four_seat_experimental_only() {
         assert!(card_set_for_game(count, false).definition("D157").is_none());
     }
     let standard = verified_basic_card_set(2).unwrap();
-    assert_eq!(standard.definitions.len(), 59);
+    assert_eq!(standard.definitions.len(), 58);
     assert!(standard.definition("D157").is_none());
 }

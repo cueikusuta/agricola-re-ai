@@ -54,6 +54,27 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 rule: crate::bonus_scoring_ops::HarvestBonusExchangeRule::d099_earthenware_potter(),
             }],
         ),
+        // D052 Rolling Pin: the printed card requires 1 occupation and 1 wood.
+        // Its food is gained during returning home, before feeding.
+        card(
+            "D052",
+            CardKind::MinorImprovement,
+            vec![(Good::Wood, 1)],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(1),
+                },
+                CardEffect::ReturningHomeGainIf {
+                    condition:
+                        crate::returning_home::ReturningHomeGainCondition::OwnerSupplyExceeds {
+                            good: Good::Clay,
+                            than: Good::Wood,
+                        },
+                    good: Good::Food,
+                    amount: 1,
+                },
+            ],
+        ),
         // D057 卸売市場 (Wholesale Market): minor improvement, cost 1 wood + 2
         // vegetable, 3 pts, no prereq. Place 1 food on each remaining round
         // space; gain at those round starts. Source: agricola.cloudfree.jp ?p=2864.
@@ -405,28 +426,23 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 tiers: crate::vocab_ext_ops::AccumulationThresholdRule::d110_fish_farmer_rules(),
             }],
         ),
-        // D005 畑の粘土 (Clay from Fields): cost 1 food; on play gain 1 clay per
-        // sown field. Trigger/scope/cost match `data/bga-card-specs/D005.json`
-        // and the printed body; the contract is pinned by
-        // `d005_spec_json_contract_and_known_gaps_pinned`. Two known gaps are
-        // deliberately not forced here:
-        // - post_play: spec/body say left_neighbor_hand, but the protected
-        //   scenario contract (tests/card_scenarios/band_d.rs) asserts D005
-        //   stays in played_cards; stays on PlayedArea (audit F-03/U-3).
-        // - prerequisite 栽培中の畑1 (ledger prerequisite column; PR #411 adds
-        //   MinimumSownFields(1)): absent from both the spec
-        //   (`prerequisites: []`) and this definition. Landing it needs the
-        //   protected pins in tests/ch03_onplay_per_count.rs and
-        //   tests/card_scenarios/band_d.rs updated in one change — Issue #2175.
+        // D005 Field Clay: requires a cultivated field, costs 1 food, and
+        // gains 1 clay per cultivated field. This change leaves the existing
+        // post-play behavior alone (printed pass-left is a separate gap).
         card(
             "D005",
             CardKind::MinorImprovement,
             vec![(Good::Food, 1)],
-            vec![CardEffect::OnPlayGainPerCount {
-                count_kind: CountKind::SownFields,
-                good: Good::Clay,
-                amount: 1,
-            }],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumSownFields(1),
+                },
+                CardEffect::OnPlayGainPerCount {
+                    count_kind: CountKind::SownFields,
+                    good: Good::Clay,
+                    amount: 1,
+                },
+            ],
         ),
         // D032 木のくまで (Wood Rake): cost 1 wood; at scoring, +2 points if at least
         // 7 goods stood in fields before the final harvest.
@@ -1022,6 +1038,55 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                     },
                 }),
                 CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // D147 罠づくり (Trap Builder): occupation, no cost, no printed
+        // prerequisite, 0 printed points, 3-4 players only. Each time the
+        // owner uses the Day Laborer action space, place food 1, food 1,
+        // boar 1 on the next 3 round spaces in that order and gain each good
+        // when its round starts. Repeat uses stack on the same future rounds;
+        // placements past round 14 are dropped. Sources: BGA wiki
+        // agricola.cloudfree.jp ?p=2774, Unofficial Compendium v4.1 (both
+        // recorded in data/bga-card-specs/D147.json); the ledger `card_text`
+        // transcription reads 「アクションスペース「日雇い労働者」を使用するたび、以降の3ラウンドの
+        // スペースに食料1、食料1、猪1を順に置く。これらのラウンドのはじめに、その品物を
+        // 得る。」 (AGENTS §6 ledger exception). The paired payload list keeps
+        // the printed order per round, the E042 水路 pattern. Spec eligibility
+        // is 2:no (ledger eligible_2=no), so — like D141/D145 — the trailing
+        // player-count prerequisite restricts the whole card instead of
+        // hiding any gain. Round-start collection routes boar through
+        // auto_animal_plan/place_animals (pastures, stables, pet slot, then
+        // official discard), the B041 Hauberg / C166 牛使い path.
+        CardDefinition {
+            use_limit: None,
+            id: "D147".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::AfterWorkerSpacePlaceOnRoundSpaces {
+                    spaces: vec![Space::DayLaborer],
+                    targets: crate::cards::RoundSpaceTargets::Offsets(vec![1, 2, 3]),
+                    payloads: vec![
+                        crate::model::RoundSpacePayload::Good {
+                            good: Good::Food,
+                            amount: 1,
+                        },
+                        crate::model::RoundSpacePayload::Good {
+                            good: Good::Food,
+                            amount: 1,
+                        },
+                        crate::model::RoundSpacePayload::Animal {
+                            animal: Animal::Boar,
+                            amount: 1,
+                        },
+                    ],
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
@@ -1663,18 +1728,10 @@ mod verified_band_d_tests {
         p
     }
 
-    /// The definition must mirror the printed body recorded in
-    /// `data/bga-card-specs/D005.json` (cost 1 food, 0 points, on-play clay
-    /// equal to the owner's sown-field count). The spec JSON plus the ledger
-    /// card text are the source of truth (PR #411 D005 split: 印刷本文どおりに
-    /// 発動条件・対象範囲・コストを固定する). Two known divergences are pinned
-    /// instead of hidden: the spec's `left_neighbor_hand` post-play vs the
-    /// definition's `PlayedArea` (audit F-03/U-3, blocked by the protected
-    /// scenario contract), and the literature's prerequisite 栽培中の畑1 that
-    /// is absent from both sides (landing it needs the protected test pins
-    /// updated together — Issue #2175).
+    /// Verify the printed prerequisite, gain, and cost against the JSON.
+    /// The separately tracked pass-left divergence remains unchanged.
     #[test]
-    fn d005_spec_json_contract_and_known_gaps_pinned() {
+    fn d005_spec_matches_prerequisite_gain_and_cost() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
         let path = root.join("data").join("bga-card-specs").join("D005.json");
         let text = std::fs::read_to_string(&path).expect("read data/bga-card-specs/D005.json");
@@ -1686,11 +1743,12 @@ mod verified_band_d_tests {
         assert_eq!(spec["play"]["cost"][0]["amount"], 1);
         assert_eq!(spec["play"]["printed_points"], 0);
 
-        // 前提: 仕様・定義ともに無し。文献の栽培中の畑1は Issue #2175 で追跡。
         assert_eq!(
             spec["play"]["prerequisites"],
-            serde_json::json!([]),
-            "spec records no prerequisite today"
+            serde_json::json!([{
+                "predicate": "cultivated_fields_at_least",
+                "params": {"n": 1}
+            }])
         );
 
         // 発動条件・対象範囲: すぐに、自分の栽培中の畑の数だけレンガ1を得る。
@@ -1727,19 +1785,17 @@ mod verified_band_d_tests {
             )),
             "on play: 1 clay per own sown field"
         );
-        // The single effect above also means no Prerequisite effect is attached;
-        // the spec-side empty prerequisites list is pinned by ch03's
-        // spec_cost_prereq_parity_with_verified_cards.
-        assert_eq!(
-            card.effects.len(),
-            1,
-            "only the on-play gain, no prerequisite effect"
-        );
+        assert_eq!(card.effects.len(), 2);
+        assert!(card.effects.iter().any(|effect| matches!(
+            effect,
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumSownFields(1)
+            }
+        )));
         assert_eq!(
             card.post_play,
             crate::cards::PostPlayDestination::PlayedArea,
-            "KNOWN GAP: spec says left_neighbor_hand; the protected scenario \
-             contract pins the played area (audit F-03/U-3)"
+            "unchanged known gap (audit F-03/U-3): the printed card passes left"
         );
     }
 

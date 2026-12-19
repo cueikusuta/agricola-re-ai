@@ -1,10 +1,7 @@
 //! Tests for the B-band ch01 remaining effects (B054 after_sow / B117
-//! after_work_phase / B151 passive / B160 end_of_work_phase) — the follow-up
-//! to the merged on-play chapter. `tests/ch02_b_onplay_gain.rs` pins the
-//! on-play half of these four cards against
-//! `verified_b_onplay_simple_cards_extended`; this file pins the residual
-//! halves wired into `verified_band_b_cards()` (the definition set the
-//! registry and `card_set_for_game` actually use).
+//! after_work_phase / B151 passive / B160 end_of_work_phase). The
+//! on-play tests in `tests/ch02_b_onplay_gain.rs` use the same complete
+//! definitions as the registry and these production-path tests.
 //!
 //! Spec authorities: data/bga-card-specs/{B054,B117,B151,B160}.json and
 //! data/bga-card-tests/{B054,B117,B151,B160}.json (third-party BGA wiki card

@@ -630,7 +630,10 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::OnPlayRenovate { .. }
                 // A027 窯置き場: the granted fixed-cost oven build fires when
                 // its card is played (spec `play: [on_play]`).
-                | crate::cards::CardEffect::OnPlayBuildMajorImprovement { .. } => {
+                | crate::cards::CardEffect::OnPlayBuildMajorImprovement { .. }
+                // E094 預言者: the granted normal-cost fence action fires
+                // when its card is played (spec effect `order: 1`).
+                | crate::cards::CardEffect::OnPlayBuildFences => {
                     EventKind::CardPlayed
                 }
                 crate::cards::CardEffect::AfterWorkerGainAnimal { .. }
@@ -877,7 +880,17 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::MoveAllCardCounterToSupply { .. }
                 | crate::cards::CardEffect::ExchangeCardCounterForBoarOnCard { .. }
                 | crate::cards::CardEffect::BeforeBakeBreadGainPerAccumulationWorker { .. }
+                | crate::cards::CardEffect::ReturningHomeGainIf { .. }
                 | crate::cards::CardEffect::Anytime(_) => continue,
+                crate::cards::CardEffect::SpendResource { trigger, .. } => match trigger {
+                    crate::cards::SpendResourceTrigger::AfterWorkerSpaces { .. } => {
+                        EventKind::WorkerPlaced
+                    }
+                    crate::cards::SpendResourceTrigger::AfterBakeBread => EventKind::AfterBakeBread,
+                    crate::cards::SpendResourceTrigger::HarvestStart
+                    | crate::cards::SpendResourceTrigger::HarvestFieldPhase
+                    | crate::cards::SpendResourceTrigger::HarvestFeeding => continue,
+                },
                 crate::cards::CardEffect::PlowField { trigger, .. } => match trigger {
                     crate::cards::PlowFieldTrigger::OnPlay
                     | crate::cards::PlowFieldTrigger::AfterMinorFromHand => EventKind::CardPlayed,
@@ -897,6 +910,7 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::AfterFencePlaceSheepOnLargePasture { .. }
                 | crate::cards::CardEffect::AfterFenceNewPastureGain { .. }
                 | crate::cards::CardEffect::AfterStableBuiltGainFood { .. }
+                | crate::cards::CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { .. }
                 | crate::cards::CardEffect::AfterTurnMultipleStablesGainAnimal { .. }
                 | crate::cards::CardEffect::AfterStableOrdinalGain { .. } => {
                     EventKind::WorkerPlaced
@@ -1333,6 +1347,7 @@ impl CardRegistryBuilder {
                             amount,
                             ..
                         }
+                        | crate::cards::CardEffect::ReturningHomeGainIf { amount, .. }
                         | crate::cards::CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { amount, .. }
                         | crate::cards::CardEffect::EndOfWorkPhaseGainIfSpacesOccupied {
                             amount, ..
@@ -1638,6 +1653,7 @@ impl CardRegistryBuilder {
                         }
                         | crate::cards::CardEffect::AfterFenceNewPastureGain { amount, .. }
                         | crate::cards::CardEffect::AfterStableBuiltGainFood { amount, .. }
+                        | crate::cards::CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { amount, .. }
                         | crate::cards::CardEffect::AfterTurnMultipleStablesGainAnimal {
                             amount,
                             ..
@@ -1660,6 +1676,7 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::SowYieldDelta { delta } => delta.unsigned_abs(),
                         crate::cards::CardEffect::OtherPlayerInterruptCard { .. } => 1,
                         crate::cards::CardEffect::HardCluster2Card { .. } => 1,
+                        crate::cards::CardEffect::OnPlayBuildFences => 1,
                         crate::cards::CardEffect::OnPlayGainPerRemainingRound {
                             amount,
                             bonus_points,
@@ -1715,6 +1732,21 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::CardStackLoad { tokens } => {
                             tokens.len().max(1) as u32
                         }
+                        crate::cards::CardEffect::SpendResource { options, .. } => options
+                            .iter()
+                            .map(|opt| {
+                                let g = opt
+                                    .gain_goods
+                                    .iter()
+                                    .map(|(_, a)| a.max_static_hint())
+                                    .max()
+                                    .unwrap_or(0);
+                                let a = opt.gain_animal.map(|(_, n)| n).unwrap_or(0);
+                                let p = u32::try_from(opt.gain_points.max(0)).unwrap_or(0);
+                                g.max(a).max(p).max(1)
+                            })
+                            .max()
+                            .unwrap_or(1),
                     };
                     amount == 0 || amount > 30
                 })
