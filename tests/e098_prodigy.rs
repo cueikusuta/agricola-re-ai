@@ -241,7 +241,7 @@ fn e098_first_occupation_with_zero_improvements_and_exact_pool_boundary() {
             .definition(PRODIGY)
             .is_none());
     }
-    assert_eq!(verified_basic_card_set(2).unwrap().definitions.len(), 59);
+    assert_eq!(verified_basic_card_set(2).unwrap().definitions.len(), 58);
 }
 
 #[test]

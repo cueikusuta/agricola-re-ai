@@ -310,6 +310,14 @@ pub fn apply_on_play_effects_legacy(
                 | crate::cards::PassiveRule::ChimneySweep => {}
             },
             CardEffect::AnimalHolding { .. } | CardEffect::OnPlayGainAnimal { .. } => {}
+            // A043: this is a post-worker scheduling effect, not an on-play
+            // effect; the legacy play projection intentionally does nothing.
+            CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { .. } => {}
+            // `SpendResource` never resolves inside the legacy on-play loop:
+            // work-phase triggers pause through the dispatcher and harvest
+            // triggers run plan-driven in src/harvest.rs. Listed explicitly so
+            // the legacy coverage guard sees the variant's disposition.
+            CardEffect::SpendResource { .. } => {}
             _ => {}
         }
     }

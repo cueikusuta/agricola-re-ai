@@ -791,11 +791,22 @@ impl DetailPolicy for SimpleDetails {
                     card_play_detail(obs, space, card_id, false, 0)?
                 }
             }
-            Space::HouseRedevelopment | Space::FarmRedevelopment => Detail::Renovate {
-                bonus_improvement: None,
-                instant_bake: 0,
-                pastures: vec![],
-            },
+            Space::HouseRedevelopment | Space::FarmRedevelopment => {
+                let ordinary = Detail::Renovate {
+                    bonus_improvement: None,
+                    instant_bake: 0,
+                    pastures: vec![],
+                };
+                if crate::engine::action_renovation_payment(p, None, None).is_some() {
+                    ordinary
+                } else {
+                    crate::engine::action_renovation_payment(p, None, Some(&card_set))?;
+                    Detail::WithConstructionPayment {
+                        detail: Box::new(ordinary),
+                        payment: crate::engine::ConstructionPayment::Renovation,
+                    }
+                }
+            }
             Space::SheepMarket | Space::PigMarket | Space::CattleMarket => {
                 let species = match space {
                     Space::SheepMarket => Animal::Sheep,
@@ -1491,6 +1502,10 @@ fn card_priority(
                                                                                                                                     // Free 1-space pasture: ~1-2 wood value + animal capacity
                                                                                                                                     horizon * 3
                                                                                                                                 }
+                                                                                                                                // E094 預言者: normal-cost fence grant — one
+                                                                                                                                // cell's pasture value minus the wood paid for
+                                                                                                                                // its new segments (half of the free grant).
+                                                                                                                                CardEffect::OnPlayBuildFences => horizon * 2,
                                                                                                                                 CardEffect::OnPlayDrawPlayOrPassOccupation { food_cost } => {
                                                                                                                                     // Draw occupation, play for food_cost or pass left.
                                                                                                                                     // Heuristic: ~1 occupation value - food_cost
@@ -1710,6 +1725,7 @@ fn card_priority(
                                                                                                                                     ..
                                                                                                                                 } => card_good_value(*gain) * i64::from(*amount) * horizon / 2,
                                 CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { good, amount, .. } => card_good_value(*good) * i64::from(*amount) * horizon / 6,
+                                CardEffect::ReturningHomeGainIf { good, amount, .. } => card_good_value(*good) * i64::from(*amount) * horizon / 6,
                                 // B139 森林科学者: conditional return-home gain
                                 // (board wood empty); value the larger printed
                                 // tier per remaining round at the conditional
@@ -1888,6 +1904,29 @@ fn card_priority(
                                         / tokens.len().max(1) as i64;
                                     per_good * horizon / 2
                                 }
+                                CardEffect::SpendResource { options, .. } => {
+                                    let best_gain = options
+                                        .iter()
+                                        .map(|opt| {
+                                            let goods_val: i64 = opt
+                                                .gain_goods
+                                                .iter()
+                                                .map(|(g, a)| {
+                                                    card_good_value(*g)
+                                                        * i64::from(a.max_static_hint())
+                                                })
+                                                .sum();
+                                            let animal_val = opt
+                                                .gain_animal
+                                                .map(|(a, n)| card_animal_value(a) * i64::from(n))
+                                                .unwrap_or(0);
+                                            let pts_val = i64::from(opt.gain_points) * 4;
+                                            goods_val + animal_val + pts_val
+                                        })
+                                        .max()
+                                        .unwrap_or(0);
+                                    best_gain * horizon / 3
+                                }
                                 CardEffect::HarvestStartBasketCarrierPurchase { .. } => 0,
                                 CardEffect::AfterImprovementGain { good, amount, .. } => {
                                     card_good_value(*good) * i64::from(*amount) * horizon
@@ -1928,6 +1967,20 @@ fn card_priority(
                                 }
                                 CardEffect::AfterStableBuiltGainFood { amount, .. } => {
                                     card_good_value(Good::Food) * i64::from(*amount) * 2
+                                }
+                                // A043 堆肥: food placed on future round
+                                // spaces, gated on building a stable on the
+                                // owner's own turn; value the covered rounds
+                                // at the same conditional discount as the
+                                // other stable-build effects.
+                                CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces {
+                                    amount,
+                                    rounds,
+                                } => {
+                                    card_good_value(Good::Food)
+                                        * i64::from(*amount)
+                                        * i64::from(*rounds)
+                                        / 2
                                 }
                                 CardEffect::AfterTurnMultipleStablesGainAnimal {
                                     animal,

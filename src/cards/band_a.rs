@@ -1250,6 +1250,27 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A043 堆肥 (Farmyard Manure): minor improvement, no cost and no
+        // printed points. Whenever the owner builds at least one stable during
+        // their own turn, place 1 food on each of the next 3 round spaces and
+        // collect it at the start of those rounds. Several stables built by
+        // one action still constitute one trigger. Card text/spec:
+        // data/bga-card-specs/A043.json.
+        CardDefinition {
+            use_limit: None,
+            id: "A043".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces {
+                    amount: 1,
+                    rounds: 3,
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A044 池の小屋 (Pond Hut): minor improvement costing 1 wood, 1 printed
         // point, prerequisite 「ちょうど職業2」 (exactly 2 occupations). On play,
         // place 1 food on each of the next 3 round spaces and gain it when each
@@ -1889,6 +1910,30 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                 CardEffect::OnPlayBuildMajorImprovement {
                     options: vec![Improvement::ClayOven, Improvement::StoneOven],
                     cost: vec![(Good::Clay, 1), (Good::Stone, 1)],
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A141 Turnip Farmer: both listed spaces must be occupied when
+        // the workers are about to return home. No requirement that the
+        // owner used either space.
+        CardDefinition {
+            use_limit: None,
+            id: "A141".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::ReturningHomeGainIf {
+                    condition: crate::returning_home::ReturningHomeGainCondition::BothSpacesOccupied {
+                        first: Space::DayLaborer,
+                        second: Space::GrainSeeds,
+                    },
+                    good: Good::Vegetable,
+                    amount: 1,
                 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,

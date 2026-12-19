@@ -5246,7 +5246,7 @@ impl Game {
                 value
             } else {
                 let mut preview = next.clone();
-                preview.dispatch_owner_work_phase_end()?;
+                preview.prepare_pre_harvest()?;
                 preview.harvest_fields()?;
                 (0..preview.public.players.len())
                     .map(|id| policy.plan_feeding(&preview.observation(id).expect("valid player")))
@@ -5265,7 +5265,7 @@ impl Game {
         let breeding_plans = if will_harvest {
             let mut preview = next.clone();
             let feeding = harvest_plans.as_deref().expect("feeding plans");
-            preview.dispatch_owner_work_phase_end()?;
+            preview.prepare_pre_harvest()?;
             preview.apply_before_harvest_plans(feeding)?;
             preview.harvest_fields_with_plan(feeding)?;
             preview.feed_after_fields(feeding)?;
@@ -6913,6 +6913,24 @@ impl Game {
                 let player = &mut self.public.players[pending.player];
                 player.return_stables_to_supply(&cells, *gain_per_stable)?;
                 Ok(())
+            }
+            (
+                PendingKind::SpendResource {
+                    options, optional, ..
+                },
+                PendingResolution::SpendResource { option_index },
+            ) => {
+                let Some(idx) = option_index else {
+                    if *optional {
+                        return Ok(());
+                    }
+                    return Err("cannot decline mandatory spend_resource decision".into());
+                };
+                let option = options
+                    .get(*idx)
+                    .ok_or_else(|| "invalid spend_resource option index".to_string())?;
+                let player = &mut self.public.players[pending.player];
+                crate::card_events::apply_resolved_spend_option(player, option, &self.card_set)
             }
             _ => Err("resolution kind does not match pending decision kind".into()),
         }

@@ -1405,6 +1405,37 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E094 預言者 (Prophet): free occupation, 0 printed points, prereq
+        // 「木の家」 (Wood house). On play, immediately perform a Renovation
+        // action at the normal cost (mandatory: spec effect `order: 0`,
+        // `optional: false`), then a Build Fences action at the normal cost
+        // (optional: spec effect `order: 1`, `optional: true`,
+        // `decision_owner: owner`). The two spec steps carry no conditions
+        // and resolve independently in the play's Before chain: the
+        // renovation half degrades to a no-op when the normal-cost payment
+        // cannot be made (the play never fails), and the fence half picks
+        // the deterministic first legal cell in farm order
+        // (`CardEffect::OnPlayBuildFences`,
+        // data/bga-card-specs/E094.json).
+        CardDefinition {
+            use_limit: None,
+            id: "E094".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::HouseIs(crate::model::House::Wood),
+                },
+                CardEffect::OnPlayRenovate {
+                    cost: crate::cards::RenovateCost::Normal,
+                    optional: false,
+                    target_house: None,
+                },
+                CardEffect::OnPlayBuildFences,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
@@ -4299,5 +4330,32 @@ mod verified_band_e_tests {
             .is_err());
         assert_eq!(game.public.players[0].supply.clay, 0);
         assert_eq!(game.public.players[0].supply.wood, 1);
+    }
+
+    // E094 預言者 (Prophet): the definition matches the printed spec —
+    // free occupation, 0 points, played area, prereq + mandatory normal-
+    // cost renovation + optional normal-cost fence grant — and the card
+    // stays out of the A/B two-player preset.
+    #[test]
+    fn e094_definition_matches_the_printed_spec_and_stays_out_of_the_preset() {
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let card = set.definition("E094").unwrap();
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        assert_eq!(
+            card.post_play,
+            crate::cards::PostPlayDestination::PlayedArea
+        );
+        assert_eq!(card.effects.len(), 3, "prerequisite + renovation + fences");
+        assert!(matches!(card.effects[1], CardEffect::OnPlayRenovate { .. }));
+        assert!(matches!(card.effects[2], CardEffect::OnPlayBuildFences));
+        let preset = verified_basic_card_set(2).unwrap();
+        assert!(
+            preset.definition("E094").is_none(),
+            "E094 must stay out of the A/B two-player preset"
+        );
     }
 }

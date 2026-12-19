@@ -1342,8 +1342,9 @@ mod tests {
         // Updated (PR #671 merge): A040/B030/B038/B100 joined the two-player
         // verified preset via new_mechanism_card_definitions (55 -> 59 total);
         // digest re-measured on the merge tree.
+        // #2161 removes the 3+ C141 from the two-player preset (59 -> 58).
         assert_eq!(
-            digest, "d0863f6cb1cbf7ac0e0b008a3e7509743e8a2cacd00421c547d02914553f5f72",
+            digest, "afc3d7d5356802288076a9915d04be46e652edbcb386ceee1c0244491fa92a46",
             "sample_game distribution changed — update this test only if intentional"
         );
     }
