@@ -3289,7 +3289,7 @@ impl Game {
             value.as_object_mut().unwrap().remove("card_uses");
         }
 
-        let result: Self = serde_json::from_value(value).map_err(|e| e.to_string())?;
+        let mut result: Self = serde_json::from_value(value).map_err(|e| e.to_string())?;
         result.validate()?;
         if result.log.log_version != LOG_VERSION
             || result.log.rules_version != RULES_VERSION
@@ -3316,7 +3316,7 @@ impl Game {
             )?,
             (None, None) => Game::with_cards(result.config.clone(), (*result.card_set).clone())?,
             (None, Some(_)) => return Err("start player override requires draft hands".into()),
-        }?;
+        };
         // If the save was migrated (legacy SkimmerPlow -> SowFieldGoodsReduction),
         // the initial_state_hash in the log was computed with the old card set
         // serialization. Update it to match the migrated card set so the
