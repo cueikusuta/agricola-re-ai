@@ -2,15 +2,15 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 516,
-    "default_registry_cards": 504,
-    "code_definitions": 518,
+    "code_cards": 517,
+    "default_registry_cards": 505,
+    "code_definitions": 519,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 485,
+    "cards_with_findings": 486,
     "cards_with_hard_findings": 13,
-    "cards_with_informational_findings_only": 471,
+    "cards_with_informational_findings_only": 472,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 9,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 12,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 464,
+      "preliminary-says-unimplemented": 465,
       "spec-cost-not-comparable": 10
     },
     "hard_finding_counts": {

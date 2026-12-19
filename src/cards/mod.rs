@@ -4440,11 +4440,6 @@ impl CardSet {
                         | CardEffect::OnPlayFurrows
                         | CardEffect::OnPlayCarriageTrip
                         | CardEffect::OnPlayRenovate { .. } => 1,
-                        // A027: the fixed substitute-cost bundle bounds the
-                        // sanity check (twin of the registry's ceiling match).
-                        CardEffect::OnPlayBuildMajorImprovement { cost, .. } => {
-                            cost.iter().map(|(_, amount)| *amount).max().unwrap_or(1)
-                        }
                         CardEffect::OnPlayGainEachWithAtLeast { amount, .. } => *amount,
                         // A006 納屋: every matching pair grants one unit, so
                         // the per-effect ceiling is 1 (same convention as the
@@ -7414,13 +7409,6 @@ pub(crate) fn apply_on_play_effects_at_round(
             // played zone; the projection no-ops exactly like the other
             // game-state-dependent arms above.
             CardEffect::CardStackLoad { .. } => {}
-            // A027 窯置き場 (Oven Site): the granted oven build reads the
-            // improvement market, which this hand-less projection cannot
-            // reach (same family as the allowlisted OnPlayBuildFireplace /
-            // OnPlaySiteManagerPurchase arms). The dispatcher path
-            // (`card_events`) owns the purchase; the projection grants only
-            // the OnPlayGain wood above.
-            CardEffect::OnPlayBuildMajorImprovement { .. } => {}
             // E140 荷馬車の運転手 (Carter): no food moves at play time — the
             // window opens in the round AFTER the play and the food is paid by
             // the after-worker dispatcher

@@ -231,9 +231,6 @@ pub(super) fn resolve_effect(
             wood_cost,
             scope,
         } => handle_on_play_build_stable(ctx, player, *amount, *wood_cost, *scope)?,
-        CardEffect::OnPlayBuildMajorImprovement { options, cost } => {
-            handle_on_play_build_major_improvement(ctx, options, cost)?
-        }
         CardEffect::OnPlayBuildFireplace
         | CardEffect::OnPlaySiteManagerPurchase
         | CardEffect::OnPlayFurrows

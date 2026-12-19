@@ -554,38 +554,6 @@ pub(super) fn handle_on_play_build_stable(
     Ok(EffectResult::Resolved)
 }
 
-/// C095 カゴ編み (Basket Weaver): buy the first listed available major
-/// improvement that the owner can afford at the card's own fixed cost. This
-/// is a public-market acquisition, not an ordinary-cost Improvement action;
-/// the printed 1 stone + 1 reed therefore replaces Basketry's 2+2 cost. Check
-/// the entire bundle before paying so a missing resource cannot leave partial
-/// payment behind. If unavailable or unaffordable, the mandatory play still
-/// succeeds and only this build step resolves as a no-op.
-pub(super) fn handle_on_play_build_major_improvement(
-    ctx: &mut DispatchContext<'_>,
-    options: &[crate::model::Improvement],
-    cost: &[(Good, u32)],
-) -> Result<EffectResult, String> {
-    let Some(item) = options.iter().copied().find(|item| {
-        ctx.improvement_market.contains(item)
-            && crate::on_play_immediate_ops::can_afford_bundle(&ctx.player.supply, cost)
-    }) else {
-        return Ok(EffectResult::Resolved);
-    };
-    if !crate::on_play_immediate_ops::pay_bundle_atomic(&mut ctx.player.supply, cost) {
-        return Err("fixed major-improvement cost changed during payment".into());
-    }
-    let pos = ctx
-        .improvement_market
-        .iter()
-        .position(|&market_item| market_item == item)
-        .expect("market presence checked above");
-    ctx.improvement_market.remove(pos);
-    ctx.player.improvements.push(item);
-    crate::engine::grant_animals_after_major_improvement(ctx.player, &ctx.card_set.definitions)?;
-    Ok(EffectResult::Resolved)
-}
-
 // B002 小牧場 (Mini Pasture): on play, fence `spaces` empty farmyard cell(s)
 // into a pasture at no wood cost. The printed effect leaves the placement to
 // the player; the play executor cannot represent a play-time pause (Issue
