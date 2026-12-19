@@ -638,8 +638,8 @@ fn main() {
     };
 
     // C5 / Issue #2119: card-count scaling.  The 60-card point is the verified
-    // two-player preset (59 definitions) plus one catalog card; 120 and 280 are
-    // the preset plus appended catalog cards, so the shape of the growth curve
+    // two-player preset plus appended catalog cards, as are 120 and 280.
+    // The shape of the growth curve
     // is what is measured, not a comparison of identical decks.
     let cards_scale_60 = {
         let set = card_set_with_limit(60);
