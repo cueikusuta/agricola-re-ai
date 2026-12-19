@@ -3441,7 +3441,10 @@ mod tests {
         session
             .reset(&json!({"players":2,"seed":22,"preset":"verified"}))
             .unwrap();
-        assert_eq!(session.game.card_set.content_hash(), verified.content_hash());
+        assert_eq!(
+            session.game.card_set.content_hash(),
+            verified.content_hash()
+        );
         assert!(session.game.card_set.definition("E124").is_none());
 
         session
