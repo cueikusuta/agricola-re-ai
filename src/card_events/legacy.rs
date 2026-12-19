@@ -309,6 +309,9 @@ pub fn apply_on_play_effects_legacy(
                 | crate::cards::PassiveRule::ChimneySweep => {}
             },
             CardEffect::AnimalHolding { .. } | CardEffect::OnPlayGainAnimal { .. } => {}
+            // A043: this is a post-worker scheduling effect, not an on-play
+            // effect; the legacy play projection intentionally does nothing.
+            CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { .. } => {}
             _ => {}
         }
     }
