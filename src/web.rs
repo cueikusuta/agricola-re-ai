@@ -1447,9 +1447,12 @@ impl Session {
                     .as_ref()
                     .and_then(|draft| draft_json(draft, 0).ok())
                     .unwrap_or(Value::Null),
-                "clock": self.clock_view(),
             }
         );
+        // An unlimited match shows no clock, so its view keeps its shape.
+        if !matches!(self.clock.mode, crate::game_clock::ClockMode::Unlimited) {
+            view["clock"] = self.clock_view();
+        }
         if let Some(id) = self
             .pending
             .as_ref()
@@ -1787,6 +1790,10 @@ impl Session {
     /// Settles the human's match clock at `now`: starts the clock when the
     /// human's turn begins and commits it as soon as that turn ends.
     fn settle_match_clock_at(&mut self, now: u64) -> Result<(), String> {
+        if matches!(self.clock.mode, crate::game_clock::ClockMode::Unlimited) {
+            // Unlimited matches have no clock to run, so they stay exactly as before.
+            return Ok(());
+        }
         if self.clock.paused {
             // A restored save is paused until the server resumes it, so no
             // downtime between save and restore is charged to the player.
@@ -1864,12 +1871,8 @@ impl Session {
     }
 
     /// Compact clock snapshot for the browser view: live remaining time per
-    /// player plus mode/policy, without leaking the event log. An unlimited
-    /// clock has no time to show, so only its mode is reported.
+    /// player plus mode/policy, without leaking the event log.
     fn clock_view(&self) -> Value {
-        if matches!(self.clock.mode, crate::game_clock::ClockMode::Unlimited) {
-            return json!({ "mode": self.clock.mode });
-        }
         let now = now_millis();
         let players: Vec<Value> = (0..self.clock.players.len())
             .map(|i| {
