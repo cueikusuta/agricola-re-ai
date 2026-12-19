@@ -18,13 +18,13 @@ python3 scripts/card_impl_diff.py \
 |---|---:|
 | 台帳の行数 | 840 |
 | 一次台帳の行数 | 840 |
-| `src/cards/*.rs` が定義するカードID | 497 |
-| 同・定義の総数（人数別バリアントを含む） | 503 |
-| 既定レジストリに登録されたID | 485 |
+| `src/cards/*.rs` が定義するカードID | 498 |
+| 同・定義の総数（人数別バリアントを含む） | 504 |
+| 既定レジストリに登録されたID | 486 |
 | 一次台帳が「実装済み」と主張するID | 52 |
-| 差分が1件以上あるカード | 466 |
+| 差分が1件以上あるカード | 467 |
 | うち**重い差分**（下記3節） | 17 |
-| 情報提供の差分だけのカード | 448 |
+| 情報提供の差分だけのカード | 449 |
 | パーサ限界だけのカード（効果を判定していない） | 1 |
 
 定義数はコードにある `CardDefinition` を数える。**配布可能でも公式照合済みでもない。**
@@ -35,7 +35,7 @@ JSONの `implemented` は対局向けの既定レジストリへの接続を示�
 
 - コードにあり台帳に無いID: 0 件
 - 一次台帳が実装済みと主張してコードに無いID: 0 件
-- コードにあるが一次台帳が未実装と主張するID: 445 件
+- コードにあるが一次台帳が未実装と主張するID: 446 件
 - `build_default_registry()` に未接続のID: A036, B149, C016, C035, C117, C132, D009, D036, E016, E033, E036, E096
 - うち旧A/B固定回帰用のみ: B149
 
@@ -67,7 +67,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | `cost-differs-from-spec` | **重い** | 9 |
 | `cost-modelled-as-requirement` | 情報提供 | 2 |
 | `duplicate-id-across-builders` | **重い** | 4 |
-| `effect-hook-differs-from-spec` | 情報提供 | 167 |
+| `effect-hook-differs-from-spec` | 情報提供 | 168 |
 | `effect-hook-not-modelled-in-parser` | パーサ限界 | 1 |
 | `effect-hook-unresolved-in-code` | **重い** | 1 |
 | `effect-wired-outside-definition` | 情報提供 | 1 |
@@ -77,7 +77,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | `not-in-default-registry` | 情報提供 | 12 |
 | `player-count-variants` | 情報提供 | 1 |
 | `points-differ-from-spec` | **重い** | 4 |
-| `preliminary-says-unimplemented` | 情報提供 | 445 |
+| `preliminary-says-unimplemented` | 情報提供 | 446 |
 | `spec-cost-not-comparable` | 情報提供 | 8 |
 
 ### 3.1 重い差分の全件
@@ -546,6 +546,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | E016 | 茨の垣根 | Briar Hedge | minor_improvement/minor_improvement/minor_improvement | 0/0 | 0/0 | passive/passive | 未記録/未記録 | resolved | mod.rs; 未登録=new_mechanism_card_definitions | `preliminary-says-unimplemented`, `not-in-default-registry` |
 | E017 | 地ならし鋤 | Skimmer Plow | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 0/0 | other, passive, prerequisite/after_worker_space, before_sow | 未記録/2, 3, 4 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | E018 | 種子図鑑 | Seed Almanac | minor_improvement/minor_improvement/minor_improvement | reed1/reed1 | 0/0 | other, prerequisite/after_improvement | 未記録/2, 3, 4 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
+| E019 | 牛突き棒 | Ox Goad | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 1/1 | other, prerequisite/after_worker_space | 未記録/2, 3, 4 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | E021 | 羊皮の絨毯 | Sheep Rug | minor_improvement/minor_improvement/minor_improvement | 0/sheep1 | 1/1 | on_play, passive, prerequisite/passive | 未記録/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec`, `cost-differs-from-spec` |
 | E024 | 野心 | Ambition | minor_improvement/minor_improvement/minor_improvement | 0/0 | 0/0 | passive, prerequisite/passive | 未記録/未記録 | resolved | presets.rs; pool=verified_extra_simple_cards | `preliminary-says-unimplemented` |
 | E027 | 貯金箱 | Piggy Bank | minor_improvement/minor_improvement/minor_improvement | 0/0 | 0/0 | after_harvest, other/end_work_phase, passive | 未記録/未記録 | resolved | counter_cards.rs; pool=verified_band_e_counter_cards | `effect-hook-differs-from-spec` |
