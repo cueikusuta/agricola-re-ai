@@ -14,10 +14,9 @@
 //!   `cards::improvement_count_in_front` (the A117 木材調達人 precedent).
 //!   The spec notes say "major improvement owned"; this repo's canonical
 //!   `improvement` count covers all improvements in front (see PR body P2-8).
-//! - B007 bottom row = {Joinery, Pottery, Basketry}: the bottom row of the
-//!   major-improvement supply board (3 good-conversion improvements), pinned
-//!   by B007-normal (bottom row 2 -> food_delta 4). Composition is not
-//!   derivable from repo-internal spec data alone (see PR body).
+//! - B007 bottom row = {ClayOven, StoneOven, Joinery, Pottery, Basketry}: the bottom row of the
+//!   major-improvement supply board (5 major improvements per Official 2016 Rules PDF p.2), pinned
+//!   by B007-normal (bottom row 2 -> food_delta 4).
 
 use agricola_re_ai::card_events::dispatch_play;
 use agricola_re_ai::cards::{
