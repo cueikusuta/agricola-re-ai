@@ -1811,13 +1811,13 @@ impl Session {
         let mut session = serde_json::Map::new();
         session.insert("mcts".into(), json!(self.mcts));
         session.insert("budget".into(), json!(self.budget));
-        if self.clock.mode != crate::game_clock::ClockMode::Unlimited {
-            session.insert(
-                "clock".into(),
-                serde_json::to_value(&self.clock)
-                    .map_err(|e| format!("clock serialize failed: {e}"))?,
-            );
-        }
+        // Always save the clock so its state (total_spent_ms, timeouts, etc.) is
+        // preserved across save/restore, even for Unlimited mode.
+        session.insert(
+            "clock".into(),
+            serde_json::to_value(&self.clock)
+                .map_err(|e| format!("clock serialize failed: {e}"))?,
+        );
         Ok(json!({
             "format": SAVE_FORMAT,
             "schema_version": SAVE_SCHEMA_VERSION,
