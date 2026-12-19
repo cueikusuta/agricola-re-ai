@@ -5,6 +5,12 @@
 - 通常の文書変更ではRustのビルド・テスト・ベンチマークを省略する。コードが参照するファイルの例外は下表に示す。
 - CIが必須チェックに指定されてもドキュメントだけのPRを待機状態にしない。
 
+## 開発支援スクリプトの検証
+
+リポジトリ直下で `python scripts/run_script_tests.py` を実行する。GitHub Actions の Script test suites と同じ検査で、個別のテスト名は `-v` で表示できる。Python のテストは `tests/test_名前.py` に unittest 形式で置く。scripts 配下の test_*.py、tests のサブディレクトリに置いたテスト、収集件数がゼロのモジュール、全体で40件未満の場合はエラーになる。
+
+性能レポートの統合だけを確認する場合は `python -m unittest discover -s tests -p test_perf_merge.py -v` を使う。旧 scripts/test_perf_merge.py の検証はこのテストに統合した。
+
 ## 変更ファイルごとの判定
 
 | 変更対象（各行のパスのみの場合） | rustfmt | clippy | cargo test | M1/M2/M7ベンチマーク |
@@ -20,6 +26,8 @@
 PR時はPRのベースブランチとの差分、main/developへのpush時は直前コミットとの差分を判定する。PRとpushの重複実行を避けるため、`issue/**` へのpushではなくPRでCIを走らせる。未公開PRブランチの検査が必要なら手動実行する。
 
 実行条件の正本は [ci.yml](../.github/workflows/ci.yml) の `changes` と各ジョブの `if`。複数パスを含む場合は各行の対象を合わせ、通常テストが対象なら仕様限定実行を兼ねる。集約ジョブ `CI required` は変更判定と対象ジョブの成功を確認する。省略されたジョブは実行済みに数えない。
+
+`scripts/validate_bga_card_specs.py` は、台帳と仕様JSONの `implementation_status` がRust定義・専用テストと一致するか（`scripts/check_bga_card_status_consistency.py`）も同じ実行で検査する。台帳と仕様JSONは複数セッションが並行して更新するため、片側だけの更新をここで検出する。
 
 [Script test suites](../.github/workflows/script-tests.yml) は `scripts/**`、`tests/**`、`.github/workflows/**` の変更で `Python unittest discovery` を実行する。ローカルでは例として `python -m unittest discover -s tests -p test_pre_pr_gate.py` で対象を絞れる。
 

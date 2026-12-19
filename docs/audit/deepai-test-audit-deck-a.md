@@ -52,8 +52,8 @@
 
 | 判定 | 件数 | カード |
 |---|---|---|
-| ○ 十分 | 21 | A015 A018 A019 A021 A023 A024 A025 A047 A066 A068 A078 A087 A104 A109 A112 A117 A121 A134 A135 A140 A153 |
-| △ 概ね（軸の欠落あり） | 25 | A012 A026 A038 A042 A044 A049 A050 A051 A052 A063 A065 A075 A085 A088 A099 A101 A106 A107 A110 A116 A118 A119 A122 A143 A155 |
+| ○ 十分 | 20 | A015 A018 A019 A021 A023 A024 A025 A047 A066 A068 A078 A087 A104 A112 A117 A121 A134 A135 A140 A153 |
+| △ 概ね（軸の欠落あり） | 26 | A012 A026 A038 A042 A044 A049 A050 A051 A052 A063 A065 A075 A085 A088 A099 A101 A106 A107 A109 A110 A116 A118 A119 A122 A143 A155 |
 | × 不足 | 16 | A001 A002 A005 A008 A032 A036 A062 A067 A077 A080 A098 A125 A133 A145 A146 A163 |
 | ✕ 重大（無効・休眠） | 5 | A037 A090 A151 A152 A157 |
 | 合計 | 67 | |
@@ -146,7 +146,7 @@
 | A104 | band_a:55 職 `HarvestFieldGain` 木蓄2→木1/3+→食1 | 3 | 11 | ○ | 境界・非木スペース除外・所有者のみ・人数別engineまで検証 |
 | A106 | band_a:78 職 `HarvestFieldGain` 最後穀→食2/最後野菜→食1 | 3 | 3 | △ | 単体は残2では不発〜残1発動までよい。収穫フェーズ通しのengine検証は `card_events` 単体止まり |
 | A107 | band_a:489 職 `AfterWorkerOrdinalAccumulationGain` 1/2/3人目×5/4/3材 | 5 | 1 | △ | 1関数内に3段+境界+序数0/4の不発まで詰めている。未検証: 食料スペースでの不発（契約 food-space）、Grove/Hollow（仕様の列挙6スペース外だが matcher は材全般で受ける）、所有者以外 |
-| A109 | band_a:156 職 `AfterImprovementPlayedGain{食3}` | 3（normal/renovation-combined/not-triggered） | 10 | ○ | 主要経由・家族増員経由の不発・入手後しか発動しないことまで検証 |
+| A109 | band_a:156 職 `AfterImprovementPlayedGain{食3}` | 5（normal/renovation-combined/meeting-place-not-triggered/major-purchase-not-triggered/not-triggered） | 10 | △ | 主要経由・家族増員経由の不発・入手後しか発動しないことは検証済み。ただし**本番のエンジンは決定と不一致**（集会所 + `PlayMinor` が true、`PlayMinorChoice` が false、改築併用は手札の小進歩を出す経路が無い）。2026-12-12 に発火経路を決定（`docs/rule-decisions.md` の Issue #390 節）したが実装は未追随で、集会所・大進歩購入・付与アクションの Rust テストも無い |
 | A110 | presets:2487 職 `AfterClayConstructionGain{食3}` | 3（normal/not-triggered/renovate） | 1 | △ | 粘部屋・石改築・木部屋不発は旧経路で確認。本番dispatchは汎用等価のみ。同一行動で複数建てても1回、繰り返し発動可否、所有者以外は未検証 |
 | A112 | band_a:104 職 `OnPlayGain{穀1}`+`HarvestFieldGain{成長中穀畑}` | 3 | 11 | ○ | ゼロ畑・保存/再生の二重発動防止まで検証 |
 | A116 | presets:946 職 Forest/Copse/Grove→木1 | 2 | 1 | △ | 肯定3・否定1は旧経路で確認。本番dispatcher検証なし |

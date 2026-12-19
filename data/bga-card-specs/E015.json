@@ -44,8 +44,15 @@
   },
   "effects": [
     {
-      "trigger": "on_use_wood_accumulation",
-      "conditions": [],
+      "trigger": "after_worker_space",
+      "conditions": [
+        {
+          "predicate": "worker_space_used",
+          "params": {
+            "space": "any_wood_accumulation"
+          }
+        }
+      ],
       "steps": [
         {
           "operation": "spend_resource",
@@ -53,7 +60,7 @@
           "params": {
             "good": "stone",
             "amount": 1,
-            "destination": "used_space"
+            "return_to": "accumulation_space"
           }
         },
         {
@@ -65,11 +72,12 @@
         }
       ],
       "optional": true,
-      "frequency": "each_time",
+      "frequency": "every_use",
       "duration": "instant",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "owner"
+      "decision_owner": "owner",
+      "notes": "After using a wood accumulation space (Forest / Copse / Grove), the owner may put 1 stone from supply onto that space for the next player to take and take a Build Fences action."
     }
   ],
   "post_play": {
@@ -85,6 +93,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "After you use a wood accumulation space, you can place 1 stone from your supply on that space (for the next player to take) and take a Build Fences action."
+    "notes": "After you use a wood accumulation space, you can place 1 stone from your supply on that space (for the next player to take) and take a Build Fences action. The 2026-12-06 batch replaces the non-standard vocabulary: trigger on_use_wood_accumulation -> after_worker_space + worker_space_used space selector any_wood_accumulation (docs/bga-card-effect-vocabulary.md V03), and spend_resource destination: used_space -> return_to: accumulation_space (B017/A056/C036 family)."
   }
 }

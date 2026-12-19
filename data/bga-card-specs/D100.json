@@ -20,14 +20,26 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2821",
         "language": "ja",
-        "checked_on": "2026-11-20",
+        "checked_on": "2026-12-14",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-20",
+        "checked_on": "2026-12-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Unofficial Compendium v4.1 cross-check: +1 bonus point per scoring category at max 4 points, explicitly including 4 fenced stables"
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Official 2016 Lookout Appendix p.11 Scoring: defines the 7 max-4 scoring table categories (fields, pastures, grain, vegetables, sheep, boar, cattle) plus 1 pt per fenced stable (max 4 stables)"
       }
     ]
   },
@@ -48,9 +60,10 @@
           "target": "owner",
           "params": {
             "points": {
-              "op": "count",
+              "op": "custom",
               "args": [
-                "scoring_categories_at_max"
+                "count",
+                "max_scoring_categories_count"
               ]
             }
           }
@@ -59,14 +72,15 @@
       "optional": false,
       "frequency": "end_of_game",
       "duration": "instant",
-      "snapshot": "live_state",
+      "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "none"
+      "decision_owner": "none",
+      "notes": "Counts the 8 base scoring categories capped at 4 points: fields, pastures, grain, vegetables, sheep, boar, cattle, and fenced_stables. Excludes uncapped/negative categories (rooms, people, cards, unused_spaces, begging_markers) and bonus points from other cards. Because each of the 8 base categories has a hard maximum of 4 points, == 4 and >= 4 are equivalent."
     }
   ],
   "post_play": {
     "destination": "played_area",
-    "notes": "継続効果: 得点計算時に4点カテゴリごとに1点ボーナス（実装済: cards.rs）"
+    "notes": "継続効果: 得点計算時に4点カテゴリごとに1点ボーナス（実装済: src/cards/band_d.rs ScoreBonusRule::CategoriesAtMaxFour）"
   },
   "review": {
     "status": "bga_checked",
@@ -74,11 +88,12 @@
     "test_case_ids": [
       "D100-scoring-one-category-at-4",
       "D100-scoring-multiple-categories-at-4",
-      "D100-scoring-category-above-4"
+      "D100-scoring-3-point-boundary",
+      "D100-scoring-excludes-uncapped-categories"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-21",
+    "checked_on": "2026-12-14",
     "implementation_status": "implemented",
-    "notes": "Cost: none. Prereq: none. Points: 0. Effect: at scoring, +1 point per scoring category that has reached its maximum of 4 points. The engine reads the canonical scoring table (score.rs), whose eight bonus categories (fields, pastures, grain, vegetables, sheep, boar, cattle, fenced stables) each cap at 4, so 'reached 4' and 'exactly 4' are the same condition; the count is >= 4 per category. Resolved in audit chapter D."
+    "notes": "Resolved via Lookout 2016 Appendix p.11, Compendium v4.1, and BGA wiki (?p=2821). At end_scoring, gain 1 bonus point per base scoring category at the maximum of 4 points across the exact 8 max-4 categories (fields, pastures, grain, vegetables, sheep, boar, cattle, fenced_stables). Uncapped categories (rooms, people, cards) and bonus points from other cards do not count. Vocabulary (end_scoring + gain_points + custom count max_scoring_categories_count) and Rust implementation (ScoreBonusRule::CategoriesAtMaxFour in src/cards/mod.rs & src/cards/band_d.rs with unit tests) both match without approximation."
   }
 }

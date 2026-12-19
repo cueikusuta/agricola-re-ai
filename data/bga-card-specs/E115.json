@@ -63,7 +63,7 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "Each time you use the Grain Seeds action space, gain a Bake Bread action."
+      "notes": "After using Grain Seeds (not Grain Utilization), opens PendingKind::GrantedAction(BakeBread, optional: true); auto-declined in one-shot Game::apply()."
     },
     {
       "trigger": "after_worker_space",
@@ -90,7 +90,7 @@
       "snapshot": "after_event",
       "order": 1,
       "decision_owner": "owner",
-      "notes": "Each time you use the Vegetable Seeds action space, gain a Sow action."
+      "notes": "After using Vegetable Seeds, opens PendingKind::GrantedAction(Sow, optional: true); auto-declined in one-shot Game::apply()."
     }
   ],
   "post_play": {
@@ -99,8 +99,9 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects[0].steps[0].operation: 'grant_action' used; whether granted action is immediate additional action or a token for later use needs engine mapping",
-      "effects[1].steps[0].operation: same as above for Sow action"
+      "engine: GrantActionAfterSpace / PendingKind::GrantedAction duplicates the existing AfterWorkerSpaceBakeBread + PendingKind::BakeBread mechanics and cannot reach minor-improvement bake sources (PR #681 review P1-4, Issue #714)",
+      "engine: the granted Bake Bread / Sow resolution must also fire the after-bake-bread and after-sow hooks (PR #681 review P2-1)",
+      "engine: the V10 anytime free-action window and the B5 V05/V10 turn-flow foundation are not merged into the engine; only the spec contract is recorded here (PR #681 review P1-2/P1-3, Issue #714)"
     ],
     "test_case_ids": [
       "E115-grain-seeds-grants-bake",
@@ -108,8 +109,8 @@
       "E115-not-triggered-on-other-seed-spaces"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-24",
+    "checked_on": "2026-12-11",
     "implementation_status": "not_started",
-    "notes": "Grain Seeds -> Bake Bread action. Vegetable Seeds -> Sow action. Each use grants one additional action. Classified as Stage 4 (P9) in classification doc."
+    "notes": "Cost: none. Printed points: 0. After Grain Seeds -> optional Bake Bread; after Vegetable Seeds -> optional Sow; Grain Utilization does not trigger. Player eligibility stays unknown for deck E (docs/bga-card-eligibility.md). Verified via BGA Wiki (https://agricola.cloudfree.jp/?p=2638) and the ledger card_text. The engine implementation stays open (PR #681 review P1-4/P2-1, Issue #714)."
   }
 }

@@ -36,21 +36,21 @@
     "cost": null,
     "prerequisites": [],
     "printed_points": 1,
-    "alternative_cost_notes": "1 木,4 レンガ/2 石",
+    "alternative_cost_notes": null,
     "cost_expr": {
-      "type": "one_of",
-      "options": [
+      "type": "all_of",
+      "items": [
         {
-          "type": "all_of",
-          "items": [
-            {
-              "type": "item",
-              "item": {
-                "kind": "good",
-                "good": "wood",
-                "amount": 1
-              }
-            },
+          "type": "item",
+          "item": {
+            "kind": "good",
+            "good": "wood",
+            "amount": 1
+          }
+        },
+        {
+          "type": "one_of",
+          "options": [
             {
               "type": "item",
               "item": {
@@ -58,16 +58,16 @@
                 "good": "clay",
                 "amount": 4
               }
+            },
+            {
+              "type": "item",
+              "item": {
+                "kind": "good",
+                "good": "stone",
+                "amount": 2
+              }
             }
           ]
-        },
-        {
-          "type": "item",
-          "item": {
-            "kind": "good",
-            "good": "stone",
-            "amount": 2
-          }
         }
       ]
     }
@@ -115,9 +115,9 @@
       "A064-normal",
       "A064-zero"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "V08/V04 semantics are captured in this specification. This non-Rust-only change does not include engine code or executable card tests."
+    "checked_by": "primary source verification (agricola.cloudfree.jp)",
+    "checked_on": "2026-12-17",
+    "implementation_status": "tested",
+    "notes": "Printed cost line 「1 木,4 レンガ/2 石」 follows the wiki's comma/slash cost convention (A055 '1 木,1 レンガ' = wood 1 + clay 1; C044 '2 木/2 レンガ,1 葦' = 1 reed plus a choice of 2 wood or 2 clay), so the base resource cost IS stated: 1 wood plus a choice of 4 clay or 2 stone. Field phase: 1 food per grain field harvested (shared GrainFieldsGrowing count)."
   }
 }

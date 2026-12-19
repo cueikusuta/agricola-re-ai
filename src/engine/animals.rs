@@ -1,6 +1,6 @@
 use super::*;
 
-pub(super) fn cook_value(p: &Player, animal: Animal) -> Option<u32> {
+pub(crate) fn cook_value(p: &Player, animal: Animal) -> Option<u32> {
     if p.improvements
         .iter()
         .any(|i| matches!(i, Improvement::Hearth4 | Improvement::Hearth5))
@@ -58,16 +58,33 @@ pub(super) fn take_animals(
                 pasture.animal = None
             }
         }
+        AnimalLocation::Card(card_id) => {
+            let held = crate::card_animal_hold::holding(p, card_id)
+                .map(|h| h.animals.iter().filter(|a| **a == animal).count() as u32)
+                .unwrap_or(0);
+            if held < count {
+                return Err("card animal mismatch".into());
+            }
+            for _ in 0..count {
+                crate::card_animal_hold::remove_one(p, card_id, animal)?;
+            }
+        }
     }
     Ok(())
 }
 
-pub fn place_animals(p: &mut Player, plan: &AnimalPlan, n: u32) -> Result<()> {
+pub fn place_animals(
+    p: &mut Player,
+    plan: &AnimalPlan,
+    n: u32,
+    definitions: &[crate::cards::CardDefinition],
+) -> Result<()> {
     let assigned: u32 = plan.to_pastures.iter().map(|x| x.1).sum::<u32>()
         + plan.to_stables.len() as u32
         + u32::from(plan.pet)
         + plan.cook
-        + plan.discard;
+        + plan.discard
+        + plan.to_cards.iter().map(|x| x.quantity).sum::<u32>();
     if assigned != n {
         return Err("animal quantity mismatch".into());
     }
@@ -116,22 +133,40 @@ pub fn place_animals(p: &mut Player, plan: &AnimalPlan, n: u32) -> Result<()> {
         }
         p.pet = Some(plan.animal)
     }
+    // Card-holding placements: they must respect the slot's species rule and
+    // its dynamic capacity (see crate::card_animal_hold).
+    let mut seen_cards = BTreeSet::new();
+    for move_entry in &plan.to_cards {
+        if move_entry.quantity == 0 || !seen_cards.insert(move_entry.card_id.clone()) {
+            return Err("repeated/zero card assignment".into());
+        }
+        for _ in 0..move_entry.quantity {
+            crate::card_animal_hold::place(p, &move_entry.card_id, plan.animal, definitions)?;
+        }
+    }
     for past in &p.pastures {
         if past.quantity > p.pasture_capacity(past) {
             return Err("pasture overflow".into());
         }
     }
     if plan.cook > 0 {
-        p.supply.food += plan.cook * cook_value(p, plan.animal).expect("checked above")
+        p.supply.food += plan.cook * cook_value(p, plan.animal).expect("checked above");
+        // D056 屠畜場 (Fatstock Stretcher): cooking animals taken from a
+        // market or granted by a card is a cooking conversion too.
+        crate::d_round_and_cooking_ops::apply_slaughterhouse_bonus(p, plan.animal, plan.cook);
     }
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn rearrange_animals(
     p: &mut Player,
     pasture: &[(u8, Option<Animal>, u32)],
     stables: &[(usize, Animal)],
+    stable_extras: &[(usize, u32)],
     pet: Option<Animal>,
+    cards: &[CardAnimalState],
+    definitions: &[crate::cards::CardDefinition],
 ) -> Result<()> {
     let before = [Animal::Sheep, Animal::Boar, Animal::Cattle].map(|a| p.animal_count(a));
     if pasture.len() != p.pastures.len()
@@ -143,6 +178,16 @@ pub(crate) fn rearrange_animals(
             != pasture.len()
     {
         return Err("must name each pasture exactly once".into());
+    }
+    if cards.len() != p.card_animal_holdings.len()
+        || cards
+            .iter()
+            .map(|entry| entry.card_id.clone())
+            .collect::<BTreeSet<_>>()
+            .len()
+            != cards.len()
+    {
+        return Err("must name each card holding exactly once".into());
     }
     for old in &mut p.pastures {
         let (_, kind, n) = pasture
@@ -157,6 +202,7 @@ pub(crate) fn rearrange_animals(
     }
     for c in &mut p.farm {
         c.stable_animal = None;
+        c.stable_extra = 0;
     }
     let mut used = BTreeSet::new();
     for (i, kind) in stables {
@@ -168,6 +214,38 @@ pub(crate) fn rearrange_animals(
             return Err("bad unfenced stable".into());
         }
         p.farm[*i].stable_animal = Some(*kind);
+    }
+    for (i, extra) in stable_extras {
+        if *i >= FARM_CELLS
+            || !used.insert(*i)
+            || *extra == 0
+            || !p.farm[*i].stable
+            || !matches!(p.farm[*i].tile, Tile::Empty)
+            || p.farm[*i].stable_animal.is_none()
+            || *extra > p.unfenced_stable_capacity()
+        {
+            return Err("bad extra stable animal".into());
+        }
+        p.farm[*i].stable_extra = *extra;
+    }
+    // Card holdings are rewritten from the submitted final state; every
+    // species rule and dynamic capacity is re-checked here.
+    for entry in cards {
+        let index = p
+            .card_animal_holdings
+            .iter()
+            .position(|holding| holding.card_id == entry.card_id)
+            .ok_or("missing card holding id")?;
+        let accepted = crate::card_animal_hold::accepts_state(
+            p,
+            &p.card_animal_holdings[index],
+            &entry.animals,
+            definitions,
+        );
+        if !accepted {
+            return Err("card holding capacity exceeded".into());
+        }
+        p.card_animal_holdings[index].animals = entry.animals.clone();
     }
     p.pet = pet;
     let after = [Animal::Sheep, Animal::Boar, Animal::Cattle].map(|a| p.animal_count(a));

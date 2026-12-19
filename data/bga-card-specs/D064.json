@@ -45,22 +45,51 @@
     ],
     "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "returning_home_phase",
+      "conditions": [
+        {
+          "predicate": "round_has_no_harvest",
+          "params": {}
+        }
+      ],
+      "steps": [
+        {
+          "operation": "grant_action",
+          "target": "owner",
+          "params": {
+            "action": "bake_bread"
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "every_round",
+      "duration": "instant",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "owner",
+      "notes": "At the end of each round without harvest (R1,2,3,5,6,8,10,12) the owner may take one Bake Bread action. The granted action keeps the standard conversion rate (1 grain -> 2 food); this card does not modify the rate."
+    }
+  ],
   "post_play": {
-    "destination": "left_neighbor_hand"
+    "destination": "played_area",
+    "notes": "Not a traveling card: the official appendix allows the pass-left move only for the per-deck cards 001-009, so this card stays face-up in the owner's played area. Corrected from left_neighbor_hand on 2026-12-13 (Issue #715)."
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "whether it works in rounds without harvest only",
-      "exact definition of 'round without harvest'"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
-      "D064-cost-prereq"
+      "D064-cost-prereq",
+      "D064-granted-no-harvest",
+      "D064-bake-rate",
+      "D064-not-triggered-harvest",
+      "D064-declined",
+      "D064-no-grain"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "At the end of a round without harvest, you may take a 'Bake bread' action."
+    "notes": "At the end of a round without harvest, you may take a 'Bake bread' action. The granted action uses the standard rate 1 grain -> 2 food; the card itself does not change the rate. post_play.destination corrected from left_neighbor_hand to played_area (Issue #715, 2026-12-13): the pass-left move belongs only to the per-deck cards 001-009, so this card stays in front of its owner."
   }
 }

@@ -1,10 +1,7 @@
 //! Tests for the B-band ch01 remaining effects (B054 after_sow / B117
-//! after_work_phase / B151 passive / B160 end_of_work_phase) — the follow-up
-//! to the merged on-play chapter. `tests/ch02_b_onplay_gain.rs` pins the
-//! on-play half of these four cards against
-//! `verified_b_onplay_simple_cards_extended`; this file pins the residual
-//! halves wired into `verified_band_b_cards()` (the definition set the
-//! registry and `card_set_for_game` actually use).
+//! after_work_phase / B151 passive / B160 end_of_work_phase). The
+//! on-play tests in `tests/ch02_b_onplay_gain.rs` use the same complete
+//! definitions as the registry and these production-path tests.
 //!
 //! Spec authorities: data/bga-card-specs/{B054,B117,B151,B160}.json and
 //! data/bga-card-tests/{B054,B117,B151,B160}.json (third-party BGA wiki card
@@ -211,6 +208,7 @@ fn b054_sow_grants_one_food_per_stable() {
             plantings: vec![Plant {
                 cell: 1,
                 crop: Crop::Grain,
+                extra: false,
             }],
             bake: 0,
         },
@@ -251,6 +249,7 @@ fn b054_zero_stables_grants_nothing() {
             plantings: vec![Plant {
                 cell: 1,
                 crop: Crop::Grain,
+                extra: false,
             }],
             bake: 0,
         },
@@ -354,6 +353,7 @@ fn b054_cultivation_planting_fires_the_after_sow_gain() {
             plantings: vec![Plant {
                 cell: 1,
                 crop: Crop::Grain,
+                extra: false,
             }],
         },
     );
@@ -694,6 +694,7 @@ fn b151_and_b160_residual_effects_project_with_the_player_guard() {
 fn dispatch_after_sow_pays_exactly_amount_times_stables() {
     let set = card_set_for_game(2, true);
     let mut cards = agricola_re_ai::cards::CardState {
+        discarded: Default::default(),
         hands: vec![vec![], vec![]],
         undealt: vec![],
     };
@@ -742,6 +743,7 @@ fn dispatch_after_sow_pays_exactly_amount_times_stables() {
 fn dispatch_work_phase_end_applies_b117_and_b160_conditions() {
     let set = card_set_for_game(4, true);
     let mut cards = agricola_re_ai::cards::CardState {
+        discarded: Default::default(),
         hands: vec![vec![], vec![], vec![], vec![]],
         undealt: vec![],
     };

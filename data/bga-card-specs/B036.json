@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/wp-content/uploads/B036.jpg",
+        "language": "ja",
+        "checked_on": "2026-12-17",
+        "note": "Printed card face: four points and one clay plus one food per person."
       }
     ]
   },
@@ -63,31 +69,10 @@
       ]
     }
   },
-  "effects": [
-    {
-      "trigger": "on_play",
-      "conditions": [],
-      "steps": [
-        {
-          "operation": "other",
-          "target": "owner",
-          "params": {
-            "description": "Play by paying 1 clay + 1 food per family member. Cost scales with family size."
-          }
-        }
-      ],
-      "optional": false,
-      "frequency": "once_per_play",
-      "duration": "instant",
-      "snapshot": "after_event",
-      "order": 0,
-      "decision_owner": "owner",
-      "notes": "Variable cost: 1 clay + 1 food per family member at time of play"
-    }
-  ],
+  "effects": [],
   "post_play": {
     "destination": "played_area",
-    "notes": "Stays in played area (4 VP)."
+    "notes": "Not a traveling card: the official appendix allows the pass-left move only for the per-deck cards 001-009, so this card stays face-up in the owner's played area. Corrected from left_neighbor_hand on 2026-12-13 (Issue #715)."
   },
   "review": {
     "status": "bga_checked",
@@ -98,7 +83,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "V08/V04 semantics are captured in this specification. This non-Rust-only change does not include engine code or executable card tests."
+    "implementation_status": "tested",
+    "notes": "The variable cost is charged before the card enters the played area. Growth occurs before the purchase, so a newborn counts. No separate on-play effect."
   }
 }

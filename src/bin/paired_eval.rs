@@ -14,16 +14,24 @@
 //! `--cards` selects the card condition. M13 compares cardless and
 //! implemented-card conditions as separate experiments, so the condition, the
 //! deck size and the deck content hash are recorded on every row and the
-//! aggregator refuses to pool them. Only the built-in, two-player A/B pool is
-//! available; no unverified card can enter a deck here.
+//! aggregator refuses to pool them. Card-enabled games use the same implemented
+//! pool filtered for the requested player count as ordinary play.
+//!
+//! With `--draft 10_7 --cards verified` a block shares one simultaneous draft,
+//! including its publicly drawn start player, across both arms and all seats.
+//! The separate pick deadline replaces late picks, not whole games (#676).
 #![recursion_limit = "256"]
-use agricola_re_ai::cards::{verified_basic_card_set, CardSet};
+use agricola_re_ai::cards::{card_set_for_game, CardSet};
 use agricola_re_ai::decision_budget::{percentile_ms, DecisionBudgetSpec, DecisionTimings};
+use agricola_re_ai::draft::{Direction, DraftMode, DraftRuleset, DraftSetup};
+use agricola_re_ai::draft_ai::{decision_rng, DraftAiKind};
+use agricola_re_ai::draft_game::{card_catalog, pool_from_card_set, start_game_from_draft};
+use agricola_re_ai::draft_timeout_harness::{run_timed_10_7_draft, SeatPickDecision};
 use agricola_re_ai::evaluation::{EvaluationPolicy, EvaluationVariant, VariantEvaluationPolicy};
 // Shared with the design-aligned `eval_harness` binary: the seat-rotation
 // selector was moved to the library so the two binaries cannot drift apart.
 use agricola_re_ai::eval_harness::{
-    first_credit, puct_config_id, Ai, FocusOutcomes, SearchSettings, SeatSelector,
+    draft_policy_id, first_credit, puct_config_id, Ai, FocusOutcomes, SearchSettings, SeatSelector,
 };
 use agricola_re_ai::harvest::SimpleHarvestDetails;
 use agricola_re_ai::mcts::{MctsPolicy, SearchMode};
@@ -34,7 +42,7 @@ use agricola_re_ai::policy::{
 };
 use agricola_re_ai::score::{standings, standings_with_cards};
 use agricola_re_ai::{Config, Game};
-use serde_json::json;
+use serde_json::{json, Map, Value};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::fs::File;
@@ -65,7 +73,7 @@ impl Cards {
             "none" => Ok(Cards::None),
             // Both spellings are accepted so the GitHub Actions input can be
             // forwarded verbatim to this CLI and to the aggregation script.
-            "verified" | "verified_basic_2p" => Ok(Cards::Verified),
+            "implemented" | "verified" | "verified_basic_2p" => Ok(Cards::Verified),
             _ => Err(format!("unsupported card condition: {name}")),
         }
     }
@@ -90,6 +98,8 @@ struct Options {
     opponent: Ai,
     additional_action_space: bool,
     cards: Cards,
+    /// None keeps the historical random deal. Only 10-7 accepts a pick limit.
+    draft_pick_budget_ms: Option<u64>,
     decision_budget_ms: u64,
     /// Search window minus this is the search deadline; details get the rest.
     /// `None` derives it from the budget (#167 A).
@@ -125,18 +135,6 @@ fn option<'a>(values: &'a BTreeMap<String, String>, key: &str) -> Result<&'a str
         .get(key)
         .map(String::as_str)
         .ok_or_else(|| format!("missing --{key}"))
-}
-
-/// The built-in verified pool is two-player only, so enabling it in a
-/// three- or four-player experiment must fail before any game runs.
-fn check_card_condition(cards: Cards, players: usize) -> Result<(), String> {
-    if cards.is_enabled() && players != 2 {
-        return Err(
-            "the verified card pool currently supports two players only (see verified_basic_card_set)"
-                .into(),
-        );
-    }
-    Ok(())
 }
 
 fn optional_option<'a>(values: &'a BTreeMap<String, String>, key: &str) -> Option<&'a str> {
@@ -179,6 +177,8 @@ fn parse_options_from(args: impl Iterator<Item = String>) -> Result<Options, Str
             "opponent",
             "additional-action-space",
             "cards",
+            "draft",
+            "draft-pick-budget-ms",
             "decision-budget-ms",
             "detail-reserve-ms",
             "search-mode",
@@ -235,6 +235,30 @@ fn parse_options_from(args: impl Iterator<Item = String>) -> Result<Options, Str
         _ => return Err("additional-action-space must be true or false".into()),
     };
     let cards = Cards::parse(optional_option(&values, "cards").unwrap_or("none"))?;
+    let draft_pick_budget_ms = match optional_option(&values, "draft").unwrap_or("none") {
+        "none" => {
+            if values.contains_key("draft-pick-budget-ms") {
+                return Err("--draft-pick-budget-ms requires --draft 10_7".into());
+            }
+            None
+        }
+        "10_7" => {
+            if cards != Cards::Verified {
+                return Err("--draft 10_7 requires --cards verified".into());
+            }
+            let ms = parse_option_or(
+                &values,
+                "draft-pick-budget-ms",
+                DEFAULT_DECISION_BUDGET_MS,
+                "invalid draft-pick-budget-ms",
+            )?;
+            if !(1..=60_000).contains(&ms) {
+                return Err("draft-pick-budget-ms must be 1..=60000".into());
+            }
+            Some(ms)
+        }
+        other => return Err(format!("unsupported draft mode: {other}")),
+    };
     let decision_budget_ms = optional_option(&values, "decision-budget-ms")
         .map(|value| {
             value
@@ -530,7 +554,6 @@ fn parse_options_from(args: impl Iterator<Item = String>) -> Result<Options, Str
             return Err("--detail-reserve-ms must be at most half of --decision-budget-ms".into());
         }
     }
-    check_card_condition(cards, players)?;
     Ok(Options {
         players,
         seed_start,
@@ -541,6 +564,7 @@ fn parse_options_from(args: impl Iterator<Item = String>) -> Result<Options, Str
         opponent,
         additional_action_space,
         cards,
+        draft_pick_budget_ms,
         decision_budget_ms,
         detail_reserve_ms,
         search_mode,
@@ -565,6 +589,75 @@ fn parse_options_from(args: impl Iterator<Item = String>) -> Result<Options, Str
         baseline_puct_final_prior,
         output,
     })
+}
+
+/// Build exactly one immutable initial game per seed block. Draft policy is
+/// held fixed: the arms compare game policies, not drafting strength.
+fn prepare_block(
+    config: Config,
+    cards: &CardSet,
+    pick_budget_ms: Option<u64>,
+) -> Result<(Game, Map<String, Value>), String> {
+    let Some(limit_ms) = pick_budget_ms else {
+        return Ok((Game::with_cards(config, cards.clone())?, Map::new()));
+    };
+    let mut ruleset = DraftRuleset::explicit(
+        format!("paired-{}p-10-7-right-v1", config.players),
+        Direction::Right,
+        Direction::Right,
+        true,
+    );
+    ruleset.decision_time_limit_ms = Some(limit_ms);
+    let setup = DraftSetup {
+        mode: DraftMode::Draft10_7Simultaneous,
+        ruleset,
+        pool: pool_from_card_set(cards),
+        player_count: config.players,
+        seed: config.seed,
+        deck_version: cards.content_hash(),
+    };
+    let ai = DraftAiKind::CardValue;
+    let (state, _) = run_timed_10_7_draft(&setup, &card_catalog(cards), |obs| {
+        let started = Instant::now();
+        let pick = ai.decide_pick(
+            obs,
+            &mut decision_rng(setup.seed, obs.viewer, obs.request_token, ai),
+        );
+        // Round up: even 1 ns beyond the limit must not be accepted.
+        let elapsed_ms = started
+            .elapsed()
+            .as_nanos()
+            .div_ceil(1_000_000)
+            .min(u128::from(u64::MAX)) as u64;
+        let pick = match pick {
+            Err(_) if elapsed_ms > limit_ms => {
+                return Ok(SeatPickDecision::TimedOut { elapsed_ms })
+            }
+            result => result?,
+        };
+        Ok(SeatPickDecision::Normal {
+            occupation: pick.occupation,
+            minor: pick.minor,
+            elapsed_ms,
+        })
+    })?;
+    let game = start_game_from_draft(&state, cards.clone(), config)?;
+    let timeouts: Vec<_> = state.timeouts().collect();
+    // No packet, private discard, individual pick or hand is exported.
+    let fields = json!({
+        "draft": "10_7",
+        "draft_ruleset_id": state.ruleset.id,
+        "draft_policy_id": draft_policy_id(ai),
+        "draft_pick_budget_ms": limit_ms,
+        "draft_start_player": state.start_player,
+        "draft_state_hash": state.state_hash(),
+        "draft_replay_hash": state.log_hash(),
+        "draft_replay_verified": true,
+        "draft_initial_game_hash": game.log.initial_state_hash,
+        "draft_timeout_count": timeouts.len(),
+        "draft_timeouts": timeouts,
+    });
+    Ok((game, fields.as_object().expect("draft metadata").clone()))
 }
 
 fn run(options: &Options) -> Result<(), String> {
@@ -655,10 +748,7 @@ fn run(options: &Options) -> Result<(), String> {
     // actually resolved, so a record cannot claim a reserve that did not run.
     // The deck is built once and validated by the same gate the game uses, so
     // every arm and seat of an experiment provably shares one pool.
-    let card_set = match options.cards {
-        Cards::None => CardSet::default(),
-        Cards::Verified => verified_basic_card_set(options.players)?,
-    };
+    let card_set = card_set_for_game(options.players, options.cards.is_enabled());
     let card_set_hash = card_set.content_hash();
     let card_set_count = card_set.definitions.len();
     let card_details = CardChoiceDetails;
@@ -671,18 +761,20 @@ fn run(options: &Options) -> Result<(), String> {
     for relative_block in 0..options.blocks {
         let block_index = options.block_start + relative_block;
         let seed = options.seed_start + block_index as u64;
+        let config = Config {
+            players: options.players,
+            seed,
+            additional_action_space_enabled: options.additional_action_space,
+        };
+        let (initial, draft_fields) =
+            prepare_block(config.clone(), &card_set, options.draft_pick_budget_ms)
+                .map_err(|error| format!("seed {seed}: {error}"))?;
         for (arm_id, focus_ai) in [
             ("candidate", options.candidate),
             ("baseline", options.baseline),
         ] {
             for seat in 0..options.players {
-                let config = Config {
-                    players: options.players,
-                    seed,
-                    additional_action_space_enabled: options.additional_action_space,
-                };
-                let mut game = Game::with_cards(config.clone(), card_set.clone())
-                    .map_err(|error| format!("seed {seed}: {error}"))?;
+                let mut game = initial.clone();
                 // The focus seat plays the arm's own PUCT configuration; the
                 // fixed simulation count must therefore follow the same policy
                 // (otherwise the recorded cap would disagree with what ran).
@@ -743,10 +835,14 @@ fn run(options: &Options) -> Result<(), String> {
                     standings(&game.public.players)
                 };
                 let hash = game.state_hash();
-                let replay = Game::replay_with_cards(config, card_set.clone(), &game.log.events)
-                    .map_err(|error| {
-                        format!("seed {seed} arm {arm_id} seat {seat} replay: {error}")
-                    })?;
+                let replay = Game::replay_with_setup_and_start_player(
+                    config.clone(),
+                    card_set.clone(),
+                    initial.log.initial_hands.clone(),
+                    initial.log.initial_start_player_override,
+                    &game.log.events,
+                )
+                .map_err(|error| format!("seed {seed} arm {arm_id} seat {seat} replay: {error}"))?;
                 if replay.state_hash() != hash {
                     return Err(format!(
                         "seed {seed} arm {arm_id} seat {seat}: replay mismatch"
@@ -875,6 +971,10 @@ fn run(options: &Options) -> Result<(), String> {
                     "replay_verified": true,
                 });
                 let mut record = record;
+                record
+                    .as_object_mut()
+                    .expect("game row")
+                    .extend(draft_fields.clone());
                 record["puct_config_id"] = serde_json::json!(puct_config_id(&puct.config));
                 record["candidate_puct_config_id"] =
                     serde_json::json!(puct_config_id(&puct.config));
@@ -972,20 +1072,6 @@ mod tests {
         let legacy = Game::new(config.clone());
         let explicit = Game::with_cards(config, CardSet::default()).unwrap();
         assert_eq!(legacy.state_hash(), explicit.state_hash());
-    }
-
-    #[test]
-    fn verified_cards_are_rejected_outside_two_players() {
-        for players in [2, 3, 4] {
-            assert!(check_card_condition(Cards::None, players).is_ok());
-        }
-        assert!(check_card_condition(Cards::Verified, 2).is_ok());
-        for players in [3, 4] {
-            assert!(
-                check_card_condition(Cards::Verified, players).is_err(),
-                "an unverifiable pool must fail closed at {players} players"
-            );
-        }
     }
 
     fn settings(mode: SearchMode, mcts: usize, puct: usize) -> SearchSettings {

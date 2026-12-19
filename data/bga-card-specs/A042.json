@@ -107,12 +107,13 @@
     "test_case_ids": [
       "A042-fishing",
       "A042-forest",
-      "A042-not-triggered",
-      "A042-copse-not-triggered"
+      "A042-copse-not-triggered",
+      "A042-grove-not-triggered",
+      "A042-not-triggered"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "Fishing gives 1 extra wood; the Forest space (not the other wood accumulation spaces) gives 1 extra food."
+    "implementation_status": "tested",
+    "notes": "Fishing gives 1 extra wood; Forest gives 1 extra food; Copse and Grove do not."
   }
 }

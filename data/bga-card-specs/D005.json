@@ -41,7 +41,7 @@
     ],
     "prerequisites": [
       {
-        "predicate": "sown_field_count",
+        "predicate": "cultivated_fields_at_least",
         "params": {
           "n": 1
         }
@@ -95,6 +95,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "tested",
-    "notes": "Prerequisite: at least 1 planted field. Gain 1 clay per planted field; pass left."
+    "notes": "Requires at least 1 cultivated field; gain 1 clay per cultivated field. The printed card passes left; the existing implementation's separate destination gap is unchanged."
   }
 }

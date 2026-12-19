@@ -14,7 +14,8 @@
       },
       "expected": {
         "food_delta": 3
-      }
+      },
+      "notes": "Played as owner's first occupation with 3 other occupations in play across all players."
     },
     {
       "id": "E157-cap",
@@ -28,7 +29,8 @@
       },
       "expected": {
         "food_delta": 7
-      }
+      },
+      "notes": "Food gain is capped at 7 even when more than 7 other occupations are in play."
     },
     {
       "id": "E157-not-first",
@@ -42,7 +44,23 @@
       },
       "expected": {
         "food_delta": 0
-      }
+      },
+      "notes": "Card can still be played when not the owner's first occupation, but grants 0 food."
+    },
+    {
+      "id": "E157-zero-others",
+      "scope": "effect_only",
+      "setup": {
+        "own_occupations_before": 0,
+        "occupations_in_play_by_all": 0
+      },
+      "action": {
+        "play": "E157"
+      },
+      "expected": {
+        "food_delta": 0
+      },
+      "notes": "Played as first occupation when no other occupations are in play yields 0 food."
     }
   ]
 }

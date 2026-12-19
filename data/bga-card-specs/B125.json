@@ -225,7 +225,7 @@
   ],
   "checked_by": "BGA wiki cross-check (JA and EN pages)",
   "checked_on": "2026-11-14",
-  "implementation_status": "not_started",
-  "notes": "Place wood/clay/reed/stone on the next 4 round spaces in order (offsets 1-4). The round-start pickup follows the round-space rule (cf. C064/C065 notes). Third-party BGA wiki check only; not official Lookout verification."
+  "implementation_status": "tested",
+  "notes": "Place wood/clay/reed/stone on the next 4 round spaces in order (offsets 1-4). The round-start pickup follows the round-space rule (cf. C064/C065 notes). Printed B125 card plus Lookout Revised Edition Appendix section 5, page 3: when fewer round spaces remain, place only the ordered goods for those actual remaining spaces. A round-13 play therefore reserves wood, not stone, for R14."
  }
 }

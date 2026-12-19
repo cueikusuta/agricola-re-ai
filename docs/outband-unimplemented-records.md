@@ -23,7 +23,7 @@
 - **種別**: 職業
 - **デッキ**: A
 - **難易度**: 3 (`docs/card-catalog-ae-preliminary.csv` の列)
-- **仕様JSON**: あり (`data/bga-card-specs/A109.json`, `review.status = bga_checked`, `implementation_status = not_started`)
+- **仕様JSON**: あり (`data/bga-card-specs/A109.json`, `review.status = bga_checked`)。`implementation_status` は 2026-12-12 に `not_started` → `implemented` へ更新（Issue #390 の決定記録 PR）
 
 ### PR #376 での分類・扱い
 - **段階**: 段階外（単一サイト: 進歩 / 獲得）
@@ -51,7 +51,7 @@
 | `verified_band_a_cards()` への A109 定義追加 | **済 (本 PR)** | Band A プールに登録 |
 
 ### 次の一手
-**本 PR で実装完了**。`A109.json` の `implementation_status` を `not_started` → `implemented` に更新するのは補完2 (`t_28256d65`, PR #370 付録A) の担当。本 PR では spec の更新は行わない（Issue #390 で人間の決定待ち）。
+**実装は完了済み**。`A109.json` の `implementation_status` は 2026-12-12 に `implemented` へ更新した（Issue #390 の決定記録 PR）。以後の更新は不要。発火経路の決定と実装の残差は `docs/rule-decisions.md` の Issue #390 節を参照（集会所 + `PlayMinor` のフラグ、`PlayMinorChoice` のフラグ、改築併用の詳細形が未追随）。
 
 ---
 

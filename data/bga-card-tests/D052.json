@@ -3,6 +3,40 @@
   "card_id": "D052",
   "cases": [
     {
+      "id": "D052-prerequisite",
+      "scope": "legal_play",
+      "setup": {
+        "occupations": 0,
+        "wood": 1
+      },
+      "action": {
+        "play": "D052"
+      },
+      "expected": {
+        "can_play": false,
+        "error": "prerequisite_not_met"
+      }
+    },
+    {
+      "id": "D052-feed-same-harvest",
+      "scope": "effect_only",
+      "setup": {
+        "round": 4,
+        "clay": 3,
+        "wood": 2,
+        "food": 3
+      },
+      "action": {
+        "final_worker": true,
+        "run_harvest": true
+      },
+      "expected": {
+        "preview_food": 4,
+        "food_after_feeding": 0,
+        "begging_cards": 0
+      }
+    },
+    {
       "id": "D052-normal",
       "scope": "effect_only",
       "setup": {

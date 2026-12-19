@@ -20,14 +20,20 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2751",
         "language": "ja",
-        "checked_on": "2026-11-14",
-        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+        "checked_on": "2026-12-14",
+        "note": "third-party BGA wiki card page; cost (3 clay + 1 reed), prerequisite (wood house), 0 VP, effect, pass left"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Agricola Revised Edition Unofficial Compendium v4.1; confirms printed cost 3C+1R, Req Wooden House, free renovation to clay, pass left"
       }
     ]
   },
@@ -52,7 +58,28 @@
       }
     ],
     "printed_points": 0,
-    "alternative_cost_notes": "3 レンガ, 1_葦"
+    "alternative_cost_notes": null,
+    "cost_expr": {
+      "type": "all_of",
+      "items": [
+        {
+          "type": "item",
+          "item": {
+            "kind": "good",
+            "good": "clay",
+            "amount": 3
+          }
+        },
+        {
+          "type": "item",
+          "item": {
+            "kind": "good",
+            "good": "reed",
+            "amount": 1
+          }
+        }
+      ]
+    }
   },
   "effects": [
     {
@@ -74,7 +101,7 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "Renovate from a wood house to a clay house paying no renovation resources."
+      "notes": "Renovate from a wood house to a clay house paying no renovation resources (the card play cost of 3 clay + 1 reed is still paid)."
     }
   ],
   "post_play": {
@@ -85,11 +112,13 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "E002-normal",
-      "E002-rejected"
+      "E002-rejected",
+      "E002-insufficient-cost",
+      "E002-four-rooms-free-renovation"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "V08/V04 semantics are captured in this specification. This non-Rust-only change does not include engine code or executable card tests."
+    "notes": "Cost confirmed as fixed 3 clay + 1 reed (base ledger had unknown due to formatting of '3 レンガ, 1_葦', not an alternative cost). Prereq: wood house. Immediately renovate to a clay house at no renovation cost regardless of room count; pass left. Verified against BGA wiki (?p=2751) and Compendium v4.1."
   }
 }

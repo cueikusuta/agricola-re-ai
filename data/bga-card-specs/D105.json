@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-20",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-03",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -114,8 +120,8 @@
       "D105-other-accumulation-no-effect"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-21",
+    "checked_on": "2026-11-20",
     "implementation_status": "implemented",
-    "notes": "Cost: none. Prereq: none. Points: 0. Effect: clay accumulation spaces (clay pit, hollow) grant 1 food per use; stone accumulation spaces (western/eastern quarry) grant 1 grain per use. Space identification resolved to the explicit space lists used by B122/B144 (audit chapter D)."
+    "notes": "Cost: none. Using any clay accumulation space (Clay Pit / Hollow) grants +1 food; using any stone accumulation space (Western Quarry / Eastern Quarry) grants +1 grain. Fixed effects[0] so stone spaces do not also grant food. Implemented in cards.rs; verified against Compendium v4.1."
   }
 }
