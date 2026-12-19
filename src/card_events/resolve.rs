@@ -966,12 +966,6 @@ pub(super) fn resolve_effect(
             good,
             amount,
             rounds,
-        }
-        | CardEffect::AfterWorkerSpacePlaceOnRoundSpaces {
-            good,
-            amount,
-            rounds,
-            ..
         } => {
             let current = ctx.round;
             for offset in 1..=*rounds {
@@ -986,6 +980,18 @@ pub(super) fn resolve_effect(
             }
             EffectResult::Resolved
         }
+        CardEffect::AfterWorkerSpacePlaceOnRoundSpaces {
+            spaces,
+            targets,
+            payloads,
+        } => handle_after_worker_space_place_on_round_spaces(
+            ctx,
+            card_id,
+            spaces,
+            targets,
+            payloads,
+            trigger_data,
+        )?,
         CardEffect::AfterRenovationInRounds {
             rounds,
             house,

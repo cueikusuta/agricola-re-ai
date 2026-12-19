@@ -34,7 +34,14 @@
   "play": {
     "action": "minor_improvement",
     "cost": [],
-    "prerequisites": [],
+    "prerequisites": [
+      {
+        "predicate": "at_least_fields",
+        "params": {
+          "n": 3
+        }
+      }
+    ],
     "printed_points": 1
   },
   "effects": [
