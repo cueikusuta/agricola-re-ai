@@ -2552,6 +2552,12 @@ pub enum CardEffect {
     AllPlayerEndGameBonus {
         rule: AllPlayerScoreBonusRule,
     },
+    /// Priority 4 cluster 2 cards (A039/A100/B085/B093/B096/B119/E028/E090): explicitly
+    /// isolated in `cluster_two_cards()`; not in the default pool. Implementation
+    /// incomplete: some effects are no-op placeholders pending future wiring.
+    HardCluster2Card {
+        kind: crate::hard_cluster_2_ops::HardCluster2CardKind,
+    },
     /// A027 窯置き場 (Oven Site): on play, immediately build one of `options`
     /// (Clay Oven / Stone Oven) taken from the improvement market at the
     /// card-fixed `cost` (1 clay + 1 stone for either oven) instead of the
@@ -2564,6 +2570,7 @@ pub enum CardEffect {
     OnPlayBuildMajorImprovement {
         options: Vec<Improvement>,
         cost: Vec<(Good, u32)>,
+    },
     },
 }
 /// Atomic play-cost item in [`PlayCostExpr`].
@@ -4153,6 +4160,7 @@ impl CardSet {
                         | CardEffect::AfterWorkerBonusPoints { .. }
                         | CardEffect::OpenAirFarmer
                         | CardEffect::OnPlayGainByMajorImprovementsThresholds { .. }
+                        | CardEffect::HardCluster2Card { .. }
                         | CardEffect::AfterWorkerScheduleFood { .. }
                         | CardEffect::HarvestBreedingOptionalBuy { .. }
                         | CardEffect::AfterWorkerOptionalBuyBuildingResource { .. }

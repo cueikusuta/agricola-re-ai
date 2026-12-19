@@ -252,6 +252,7 @@ pub mod card_action_space_ops;
 pub mod cd_special_and_renovate_ops;
 pub mod end_scoring_c031_c033_ops;
 pub mod future_round_goods_ops;
+pub mod hard_cluster_2_ops;
 pub mod hard_cluster_4_ops;
 pub mod hard_cluster_5_ops;
 pub mod hard_cluster_6_ops;
