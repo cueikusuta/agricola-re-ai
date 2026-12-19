@@ -362,6 +362,9 @@ fn card_play_detail(
         .card_definitions
         .iter()
         .find(|card| card.id == card_id)?;
+    let card_set = crate::cards::CardSet {
+        definitions: obs.card_definitions.clone(),
+    };
     let payer = crate::engine::placement_payer(
         &obs.card_definitions,
         &obs.public.players[obs.player_id],

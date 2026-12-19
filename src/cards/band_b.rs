@@ -2647,8 +2647,8 @@ mod verified_band_b_tests {
         assert!(b147_after_worker_decision(Space::ClayPit, 2).is_none());
     }
 
-    fn b123_game(food: u32) -> crate::engine::Game {
-        let mut game = crate::engine::Game::with_cards_and_hands_with_start_player(
+    fn b123_game(food: u32) -> crate::model::Game {
+        let mut game = crate::model::Game::with_cards_and_hands_with_start_player(
             crate::model::Config::default(),
             band_b_test_card_set(),
             vec![vec!["B123".to_owned()], vec![]],
