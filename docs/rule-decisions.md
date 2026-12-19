@@ -2841,3 +2841,13 @@ Issue #155 の未決定4点が2026-12-18に本人決定された。パス方向�
 - `DraftRuleset::default()` / `DraftRuleset::project_default()` が確定値（右回り・右回り・職業先行・`draft-10-7-clockwise`）を返す。方向・フェーズ順の明示入力がなくてもドラフトを開始でき、#104残件の「明示入力がない場合の開始拒否」をエンジン層で解消した。カスタム慣行は `DraftRuleset::explicit` で明示する。
 - 時間切れ補完は canonical ruleset ではドラフトseed由来の乱数で各席の提示束から1枚ずつ選び、記録アクションだけで完全再演できる。旧ID・独自 `ruleset_id` は従来の辞書順フォールバックを維持し、過去の再演結果を変えない（保存形式の互換は変更しない）。
 - ブラウザUIは確定値を既定表示（職業先行チェックボックス既定ON、受渡方向は右回りのみ）。`/api/draft/new` が `draft_7_7` の `occupation_phase_first` 明示を要求する契約は#104の「設定として明示」仕様に基づく現行のままとした。詳細は `docs/draft-protocol-m11.md` §13。
+
+## 2026-12-19 B039 機織り機（Loom）— コスト2 woodの確定と実装（#778 切り分け移植）
+
+- **確定した解釈（印刷本文どおり）**: コストは**木2**。前提は**職業2**、1勝利点。各収穫の畑フェイズに、羊が1/4/7頭以上いれば食料1/2/3（最高段のみ1回）。得点計算で**羊3頭につきボーナス1点**（端数切り捨て）。発動条件・対象範囲・コストは PR #778 の B039 定義を移植し、正は印刷本文（`data/bga-card-specs/B039.json`・台帳カード本文）とする。
+- **コストの根拠**: BGA バグ [#42953](https://boardgamearena.com/bug?id=42953)「B039 Loom has wrong cost — Cost should be 2 wood, it displays and executes as 1 wood」（2021-06-15 Fixed、Tisaac 報告）。main 台帳・旧 spec の `wood:1` と [agricola.cloudfree.jp のコスト表「1 木」](https://agricola.cloudfree.jp/?p=3218)はいずれも修正前の値であり、現行印刷コストの根拠に使わない。PR #778 の review 記録では Lookout Rules/Appendix PDFs と Compendium v4.1 でも 2 wood を確認と記録されている（当該 PDF は本移植では直接参照せず、上記バグページを2026-12-19に直接確認して裏付けた）。
+- **実装**: `HarvestFieldRule::SheepThresholds`（羊1/4/7頭→食料1/2/3）と `ScoreBonusRule::SheepPerThree`（羊/3）を enum tail に追加し、D038 搾乳台（`CattleThresholds`/`CattlePerTwo`）と同型で解決4箇所（ディスパッチャ、legacy ヘルパ2種、`end_game_bonus_for_definitions`）を配線。新 CardEffect variant・EventKind・保存フィールドは追加しない。定義は `src/cards/band_b.rs` の `verified_band_b_cards()`（2-4人プール、2人プリセット・M6 digest 不影響）。
+- **出典**:
+  - BGA バグ #42953（コスト2 wood、Fixed 2021-06-15）: https://boardgamearena.com/bug?id=42953
+  - BGA アグリコラカード情報 wiki（B039 機織り機）: https://agricola.cloudfree.jp/?p=3218 （コスト表記「1 木」は修正前レフ）
+  - PR #778（B039 切り分け元、review.notes に Lookout 付録PDF・Compendium v4.1 の照合記録）
