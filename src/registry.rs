@@ -1193,7 +1193,6 @@ impl CardRegistryBuilder {
                                                                         | crate::cards::CardEffect::AfterRenovationGain { amount, .. }
                                                                         | crate::cards::CardEffect::AfterRoomBuildPlaceOnRoundSpaces { amount, .. }
                                                                         | crate::cards::CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { amount, .. }
-                                                                        | crate::cards::CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { amount, .. }
                                                                         | crate::cards::CardEffect::AfterRenovationPlaceOnRoundSpaces { amount, .. }
                                                                         | crate::cards::CardEffect::AfterRenovationPlaceOnRoundSpacesRepeating { amount, .. }
                                                                         | crate::cards::CardEffect::AfterHarvestBakeGain { amount }
@@ -1443,7 +1442,11 @@ impl CardRegistryBuilder {
                             amount(first).max(amount(second))
                         },
                         crate::cards::CardEffect::OnPlayScheduleNonWoodHouse { amount, .. } => *amount,
-                        crate::cards::CardEffect::OnPlayPlaceOnRoundSpaces { payloads, .. } => {
+                        crate::cards::CardEffect::OnPlayPlaceOnRoundSpaces { payloads, .. }
+                        | crate::cards::CardEffect::AfterWorkerSpacePlaceOnRoundSpaces {
+                            payloads,
+                            ..
+                        } => {
                             payloads
                                 .iter()
                                 .map(|payload| match payload {
