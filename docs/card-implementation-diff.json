@@ -64,6 +64,7 @@
       "A024",
       "A025",
       "A026",
+      "A027",
       "A028",
       "A030",
       "A031",
@@ -1965,6 +1966,61 @@
       "implemented": true,
       "files": [
         "src/cards/presets.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "A027",
+      "name_ja": "窯置き場",
+      "name_en": "Oven Site",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "on_play",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "on_play"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [
+        "HasFireplaceAndCookingHearth"
+      ],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_a_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_a.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",

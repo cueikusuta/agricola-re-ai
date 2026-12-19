@@ -1199,6 +1199,198 @@ fn equivalence_play_path_matches_legacy_cards_play() {
     assert_eq!(legacy[0].card_points, players[0].card_points);
 }
 
+/// Drive A027 through the canonical engine play path (validate-pay →
+/// zone move → `dispatch_play`) with the fixed-cost goods granted up front
+/// and the given improvement market; returns `(players, market)`.
+fn dispatch_a027_for_test(
+    goods: &[(Good, u32)],
+    mut market: Vec<Improvement>,
+) -> (Vec<Player>, Vec<Improvement>) {
+    let card = verified_band_a_cards()
+        .into_iter()
+        .find(|card| card.id == "A027")
+        .expect("A027 definition");
+    let set = CardSet {
+        definitions: vec![card],
+    };
+    let mut cards = crate::cards::CardState {
+        discarded: Default::default(),
+        hands: vec![vec!["A027".to_string()]],
+        undealt: vec![],
+    };
+    let mut players = vec![Player::new(0, 0)];
+    // 窯置き場's prerequisite 「かまどと調理場両方」.
+    players[0].improvements.push(Improvement::Fireplace2);
+    players[0].improvements.push(Improvement::Hearth4);
+    for &(good, amount) in goods {
+        players[0].supply.gain(good, amount);
+    }
+    let mut well = BTreeMap::new();
+    let mut uses = BTreeMap::new();
+    let limits = BTreeMap::new();
+    let mut budget = 64u32;
+    let mut pending = None;
+    {
+        let mut ctx = crate::card_zones::CardMoveCtx {
+            cards: &mut cards,
+            players: &mut players,
+            improvement_market: &mut market,
+        };
+        crate::cards::play_validate_pay(
+            &set,
+            &mut ctx.cards.hands[0],
+            &mut ctx.players[0],
+            "A027",
+            CardKind::MinorImprovement,
+            1,
+            0,
+        )
+        .expect("A027 prerequisites hold and the card is free");
+        crate::card_zones::play_from_hand(&mut ctx, 0, "A027").unwrap();
+        dispatch_play(
+            &set,
+            0,
+            "A027",
+            0,
+            ctx.cards,
+            ctx.players,
+            ctx.improvement_market,
+            &mut well,
+            1,
+            &std::collections::BTreeSet::new(),
+            &mut budget,
+            &mut uses,
+            &limits,
+            &mut pending,
+            false, // test: not post-work chain
+        )
+        .unwrap();
+    }
+    (players, market)
+}
+
+// A027 窯置き場 (Oven Site): on play, gain 2 wood and immediately build the
+// FIRST option that stands in the improvement market and whose fixed cost
+// (1 clay + 1 stone for either oven) the supply can pay — option order
+// decides, not market order (spec A027-normal).
+#[test]
+fn a027_play_builds_first_payable_market_option_for_fixed_cost() {
+    let (players, market) = dispatch_a027_for_test(
+        &[(Good::Clay, 1), (Good::Stone, 1)],
+        vec![Improvement::StoneOven, Improvement::ClayOven],
+    );
+    let p = &players[0];
+    assert_eq!(p.supply.get(Good::Wood), 2, "printed on-play gain: 2 wood");
+    assert_eq!(p.supply.get(Good::Clay), 0, "fixed cost pays 1 clay");
+    assert_eq!(p.supply.get(Good::Stone), 0, "fixed cost pays 1 stone");
+    assert!(
+        p.improvements.contains(&Improvement::ClayOven),
+        "the first payable option is built for the owner"
+    );
+    assert!(
+        !market.contains(&Improvement::ClayOven),
+        "the built oven leaves the improvement market"
+    );
+    assert!(
+        market.contains(&Improvement::StoneOven),
+        "the unbuilt option stays on sale"
+    );
+    assert!(p.played_cards.iter().any(|id| id == "A027"));
+}
+
+// Market branch: with neither option on sale the build is a no-op, even
+// though the fixed-cost goods are in supply (spec A027-declined).
+#[test]
+fn a027_build_skips_when_the_market_lacks_the_options() {
+    let (players, market) = dispatch_a027_for_test(
+        &[(Good::Clay, 1), (Good::Stone, 1)],
+        vec![Improvement::Well],
+    );
+    let p = &players[0];
+    assert_eq!(p.supply.get(Good::Wood), 2, "the wood gain still resolves");
+    assert_eq!(p.supply.get(Good::Clay), 1, "no purchase happened");
+    assert_eq!(p.supply.get(Good::Stone), 1, "no purchase happened");
+    assert!(!p.improvements.contains(&Improvement::ClayOven));
+    assert!(!p.improvements.contains(&Improvement::StoneOven));
+    assert_eq!(market, vec![Improvement::Well], "market untouched");
+}
+
+// Cost branch: without the fixed-cost goods the build is declined and the
+// play resolves wood-only, a clean no-op (spec A027-declined).
+#[test]
+fn a027_declined_build_still_grants_the_wood_gain() {
+    let (players, market) = dispatch_a027_for_test(&[], vec![Improvement::ClayOven]);
+    let p = &players[0];
+    assert_eq!(
+        p.supply.get(Good::Wood),
+        2,
+        "wood gain resolves even when the build is declined"
+    );
+    assert_eq!(p.supply.get(Good::Clay), 0);
+    assert_eq!(p.supply.get(Good::Stone), 0);
+    assert!(!p.improvements.contains(&Improvement::ClayOven));
+    assert!(
+        market.contains(&Improvement::ClayOven),
+        "market untouched when nothing is affordable"
+    );
+}
+
+// Prerequisite 「かまどと調理場両方」: BOTH a Fireplace (かまど) and a Cooking
+// Hearth (調理場) are required — neither half alone admits the play.
+#[test]
+fn a027_requires_fireplace_and_cooking_hearth() {
+    let card = verified_band_a_cards()
+        .into_iter()
+        .find(|card| card.id == "A027")
+        .expect("A027 definition");
+    let set = CardSet {
+        definitions: vec![card],
+    };
+    let mut hand = vec!["A027".to_string()];
+    let mut p = Player::new(0, 0);
+    let no_house = crate::cards::play_validate_pay(
+        &set,
+        &mut hand,
+        &mut p,
+        "A027",
+        CardKind::MinorImprovement,
+        1,
+        0,
+    );
+    assert!(
+        no_house.is_err(),
+        "neither half of the prerequisite is enough"
+    );
+    p.improvements.push(Improvement::Fireplace2);
+    let fireplace_only = crate::cards::play_validate_pay(
+        &set,
+        &mut hand,
+        &mut p,
+        "A027",
+        CardKind::MinorImprovement,
+        1,
+        0,
+    );
+    assert!(
+        fireplace_only.is_err(),
+        "Fireplace alone does not satisfy 「かまどと調理場両方」"
+    );
+    p.improvements.push(Improvement::Hearth4);
+    let both_halves = crate::cards::play_validate_pay(
+        &set,
+        &mut hand,
+        &mut p,
+        "A027",
+        CardKind::MinorImprovement,
+        1,
+        0,
+    );
+    assert!(
+        both_halves.is_ok(),
+        "Fireplace + Cooking Hearth satisfy the prerequisite"
+    );
+}
+
 // The Interrupt phase must be reachable: a handler that needs a decision
 // sets a PendingDecision and pauses the chain. With a single decision-requiring
 // card in play, the chain pauses on that card's effect.

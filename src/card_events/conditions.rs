@@ -657,6 +657,13 @@ pub(super) fn effect_condition_holds(
             trigger.site == EventKind::CardPlayed
         }
         CardEffect::OnPlayReturnStablesForGood { .. } => true,
+        // A027 窯置き場: the granted build reads the improvement market and
+        // the owner's supply inside the handler, so the scan reports it
+        // triggerable only for the play event itself; a missing market entry
+        // or an unpayable fixed cost resolves as a no-op there.
+        CardEffect::OnPlayBuildMajorImprovement { .. } => {
+            trigger.site == EventKind::CardPlayed
+        }
         // Only the committed worker-play path has an improvement decision
         // continuation; the direct play dispatcher must not buy here.
         CardEffect::OnPlayBuildFireplace
