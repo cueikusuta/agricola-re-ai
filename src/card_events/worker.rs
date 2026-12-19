@@ -2725,7 +2725,7 @@ pub(super) fn handle_spend_resource(
         String::new(),
         serde_json::json!({ "card": card_id, "space": trigger.space }),
     );
-    Ok(EffectResult::Pending(decision))
+    Ok(EffectResult::Pending(Box::new(decision)))
 }
 
 /// Atomically apply a resolved [`crate::cards::ResolvedSpendOption`] to
