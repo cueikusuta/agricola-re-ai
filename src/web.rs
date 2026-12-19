@@ -3469,6 +3469,21 @@ mod tests {
                 }
             }
         }
+        // Engine-level decision windows (PendingDecision) are surfaced to the
+        // real Web client as dialogs, but this headless fixture must resolve
+        // them itself. Use the engine's headless defaults — the same choices
+        // the AI and CLI paths take — so a card offer (e.g. B094's followup)
+        // never stalls the turn loop.
+        for _ in 0..32 {
+            let Some(pending) = session.game.pending() else {
+                break;
+            };
+            let default = pending
+                .headless_default_resolution()
+                .unwrap_or_else(|| panic!("no headless default for {:?}", pending.kind));
+            session.game.resolve_pending_and_resume(default).unwrap();
+            session.advance_cpu().unwrap();
+        }
     }
 
     #[test]

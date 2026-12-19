@@ -2565,6 +2565,54 @@ mod verified_band_b_tests {
             crate::pending::PendingResolution::Custom { .. }
         ));
     }
+
+    /// Issue #2346: paying grain after using a wood accumulation space
+    /// resolves the optional effect (1 grain -> 1 boar) and the dispatch
+    /// completes (space use is not blocked).
+    #[test]
+    fn b147_pays_wheat_after_wood_space_resolves() {
+        use std::collections::BTreeMap;
+        let decision = b147_after_worker_decision(Space::Grove, 2)
+            .expect("an affordable owner pauses on the pay decision");
+        let mut p = Player::new(0, 0);
+        p.supply.grain = 2;
+        crate::card_events::apply_after_worker_optional_decision(
+            &decision,
+            &mut p,
+            &mut BTreeMap::new(),
+            &mut BTreeMap::new(),
+            None,
+            5,
+            true,
+        )
+        .expect("optional decision resolution applies");
+        assert_eq!(p.supply.grain, 1, "exactly 1 grain is paid");
+        assert_eq!(p.animal_count(Animal::Boar), 1, "exactly 1 boar is gained");
+    }
+
+    /// Issue #2346: when the owner has zero grain, no decision is offered
+    /// (the optional effect does not trigger), and the after-worker
+    /// dispatch completes without pausing — the space use itself is not
+    /// blocked by the card.
+    #[test]
+    fn b147_no_trigger_when_wheat_is_zero_and_space_use_still_completes() {
+        // No pending decision is created when grain is zero.
+        assert!(
+            b147_after_worker_decision(Space::Grove, 0).is_none(),
+            "no decision when grain is zero"
+        );
+        assert!(
+            b147_after_worker_decision(Space::Forest, 0).is_none(),
+            "no decision when grain is zero on Forest"
+        );
+        assert!(
+            b147_after_worker_decision(Space::Copse, 0).is_none(),
+            "no decision when grain is zero on Copse"
+        );
+        // Non-wood spaces never trigger the effect regardless of grain.
+        assert!(b147_after_worker_decision(Space::Fishing, 2).is_none());
+        assert!(b147_after_worker_decision(Space::ClayPit, 2).is_none());
+    }
 }
 
 /// Test module for verified_b_afterworker_simple_cards (B017, B047, B051, B060, B063).

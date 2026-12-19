@@ -234,6 +234,7 @@ PREREQ = {
         "C050": [cond("stable_count", n=3), cond("pasture_count", n=3)],
         "C052": [cond("has_improvement", kind="cooking_improvement")],
         "C058": [cond("occupation_count", n=1)],
+    "D005": [cond("cultivated_fields_at_least", n=1)],
     "D070": [cond("field_count", n=2)],
     "A013": [cond("house_is", house="wood"), cond("room_count", n=2)],
     "A027": [cond("has_improvement", kind="fireplace"),
@@ -2153,11 +2154,12 @@ CARDS = {
     "D005": {
         "post": "left_neighbor_hand",
         "effects": [effect("on_play", [gain("clay", per(count("sown_field"), 1))])],
-        "notes": "Gain 1 clay per planted field; pass left.",
+        "notes": "Requires at least 1 cultivated field; gain 1 clay per cultivated field. The printed card passes left; the existing implementation's separate destination gap is unchanged.",
         "implementation_status": "tested",
         "tests": [
             case("D005-normal", {"sown_fields": 2}, {"play": "D005"}, {"clay_delta": 2}),
-            case("D005-zero", {"sown_fields": 0}, {"play": "D005"}, {"clay_delta": 0}),
+            case("D005-prerequisite", {"sown_fields": 0}, {"play": "D005"},
+                 {"play_rejected": True, "clay_delta": 0, "food_delta": 0}),
         ],
     },
     "D006": {
@@ -4276,7 +4278,8 @@ CARDS = {
                    [special("place_on_round_spaces", good="food", amount=1, rounds=3)],
                    freq="every_use", dur="permanent"),
         ],
-        "notes": "Each turn building at least 1 stable places 1 food on each of the next 3 round spaces.",
+        "notes": "Whenever the owner builds at least 1 stable during their own turn, place 1 food on each of the next 3 round spaces; collect each food at the start of its round. Several stables built in one action trigger only once.",
+        "implementation_status": "implemented",
         "tests": [
             case("A043-normal", {"stables_built": 1}, {"end_turn": True},
                  {"rounds_with_food": 3}),
