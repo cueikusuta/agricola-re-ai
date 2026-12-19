@@ -473,7 +473,14 @@ pub(crate) fn build_room_bundle(
     collect_clay: bool,
 ) -> Result<()> {
     let original = settle_room_bundle(
-        p, sites, wood_sites, reed_discount_per_room, set, round, collect_clay, false,
+        p,
+        sites,
+        wood_sites,
+        reed_discount_per_room,
+        set,
+        round,
+        collect_clay,
+        false,
     );
     if original.is_ok()
         || !p.frame_builder_substitution
@@ -482,7 +489,14 @@ pub(crate) fn build_room_bundle(
         return original;
     }
     settle_room_bundle(
-        p, sites, wood_sites, reed_discount_per_room, set, round, collect_clay, true,
+        p,
+        sites,
+        wood_sites,
+        reed_discount_per_room,
+        set,
+        round,
+        collect_clay,
+        true,
     )
 }
 
@@ -1118,12 +1132,27 @@ mod a014_bundle_tests {
             p.supply.wood = 2;
             p.supply.reed = reed;
             let sites = adjacent_room_prefix(&p, 2);
-            assert_eq!(can_build_room_with_reed_discount(&p, discount), discount == 0);
-            assert_eq!(affordable_room_bundle(&p, discount, Some(8)), Some(sites.clone()));
+            assert_eq!(
+                can_build_room_with_reed_discount(&p, discount),
+                discount == 0
+            );
+            assert_eq!(
+                affordable_room_bundle(&p, discount, Some(8)),
+                Some(sites.clone())
+            );
             let mut insufficient = p.clone();
             insufficient.supply.wood = 1;
             let before = serde_json::to_vec(&insufficient).unwrap();
-            assert!(build_room_bundle(&mut insufficient, &sites, &[], discount, None, Some(8), false).is_err());
+            assert!(build_room_bundle(
+                &mut insufficient,
+                &sites,
+                &[],
+                discount,
+                None,
+                Some(8),
+                false
+            )
+            .is_err());
             assert_eq!(serde_json::to_vec(&insufficient).unwrap(), before);
             build_room_bundle(&mut p, &sites, &[], discount, None, Some(8), false).unwrap();
             assert_eq!(p.rooms(), 4);
