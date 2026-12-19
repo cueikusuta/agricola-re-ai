@@ -4731,39 +4731,57 @@ mod verified_band_c_tests {
     /// harvest whose breeding phase the owner skips with C108 居候: the
     /// printed C124 condition is the breeding phase of the 1st-6th harvest,
     /// and a C108-skipped harvest has no breeding phase for that player.
+    ///
+    /// The skip flag is armed directly here; the play-path arming of C108 is
+    /// covered by `tests/t_62a1e802_field_crop_batch3.rs`. The scenario is
+    /// otherwise the same as `c124_stone_importer_offers_breeding_phase_stone_buy_by_harvest_cost`
+    /// (which pauses on the offer when the skip is not armed).
     #[test]
     fn c124_stone_importer_offer_suppressed_during_c108_skipped_harvest() {
         use crate::engine::{Action, Detail};
         use crate::harvest::SimpleHarvestDetails;
         use crate::model::{Config, Game};
 
-        // C124/C108 are band-C cards outside the built-in 2-player pool:
-        // add their definitions and deal both to player 0 (same setup shape
-        // as tests/t_62a1e802_field_crop_batch3.rs::setup_game).
         let mut set = verified_basic_card_set(2).unwrap();
-        for def in verified_band_c_cards() {
-            if matches!(def.id.as_str(), "C124" | "C108") && set.definition(&def.id).is_none() {
-                set.definitions.push(def);
-            }
-        }
-        let mut hands = vec![Vec::new(); 2];
-        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
-            let mut cards = set
-                .definitions
-                .iter()
-                .filter(|c| c.kind == kind && c.id != "C124" && c.id != "C108")
-                .map(|c| c.id.clone());
-            for hand in &mut hands {
-                for _ in 0..7 {
-                    if let Some(card) = cards.next() {
-                        hand.push(card);
-                    }
-                }
-            }
-        }
-        hands[0][0] = "C108".to_owned();
-        hands[0][1] = "C124".to_owned();
-
+        let c124 = verified_band_c_cards()
+            .into_iter()
+            .find(|c| c.id == "C124")
+            .unwrap();
+        let replace_idx = set
+            .definitions
+            .iter()
+            .position(|c| c.kind == CardKind::Occupation)
+            .unwrap();
+        set.definitions[replace_idx] = c124;
+        let minors: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::MinorImprovement)
+            .map(|c| c.id.clone())
+            .collect();
+        let occs: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation)
+            .map(|c| c.id.clone())
+            .collect();
+        let mut p0_occs: Vec<String> = vec!["C124".into()];
+        p0_occs.extend(
+            occs.iter()
+                .filter(|id| id.as_str() != "C124")
+                .take(6)
+                .cloned(),
+        );
+        let p1_occs: Vec<String> = occs
+            .iter()
+            .filter(|id| !p0_occs.contains(id))
+            .take(7)
+            .cloned()
+            .collect();
+        let mut p0_hand = minors[..7].to_vec();
+        p0_hand.extend(p0_occs);
+        let mut p1_hand = minors[7..14].to_vec();
+        p1_hand.extend(p1_occs);
         let mut game = Game::with_cards_and_hands(
             Config {
                 players: 2,
@@ -4771,33 +4789,19 @@ mod verified_band_c_tests {
                 ..Config::default()
             },
             set,
-            hands,
+            vec![p0_hand, p1_hand],
         )
         .unwrap();
         game.public.start_player = 0;
         game.public.active_player = 0;
-
-        // Round 1: player 0 plays C108, arming the one-shot next-harvest skip.
-        game.apply(Action {
-            space: Space::Lessons,
-            detail: Detail::PlayOccupation {
-                card_id: "C108".into(),
-            },
-        })
-        .expect("playing C108 succeeds");
-        assert!(game.public.players[0].c108_next_harvest_skip.armed);
-
-        // Jump to the round-4 harvest (rounds 2-3 are skipped) with the state
-        // a fresh round 4 would have, then let player 0 play C124 there.
+        // C108 居候's on-play effect (skip the owner's next harvest) without
+        // spending actions on the second occupation.
+        game.public.players[0].c108_next_harvest_skip.arm();
         game.public.round = 4;
-        while game.public.revealed.len() < 4 {
-            let card = game.hidden_round_deck.remove(0);
-            game.public.revealed.push(card);
+        for _ in 0..3 {
+            let sp = game.hidden_round_deck.remove(0);
+            game.public.revealed.push(sp);
         }
-        game.public.used.clear();
-        game.public.used_by_player.clear();
-        game.public.workers_placed = vec![1, 1];
-        game.public.active_player = 0;
         for p in &mut game.public.players {
             p.supply.set(Good::Food, 10);
         }
@@ -4808,19 +4812,23 @@ mod verified_band_c_tests {
             },
         })
         .expect("playing C124 succeeds");
-
-        // Player 1 places the last worker of round 4: the harvest runs with
-        // player 0's breeding phase skipped, so no C124 buy offer may pause.
+        for sp in [Space::Forest, Space::ClayPit] {
+            game.apply(Action {
+                space: sp,
+                detail: Detail::None,
+            })
+            .unwrap();
+        }
         game.apply_with_plans(
             Action {
-                space: Space::DayLaborer,
+                space: Space::Fishing,
                 detail: Detail::None,
             },
             None,
             None,
             &SimpleHarvestDetails,
         )
-        .expect("round-4 harvest completes without a C124 breeding offer");
+        .expect("harvest completes without a C124 breeding offer");
 
         assert!(
             game.pending.is_none(),
