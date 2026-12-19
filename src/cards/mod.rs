@@ -3589,6 +3589,11 @@ pub enum PassiveRule {
     /// or renovating to clay/stone (once per action), replace 2 clay or 2 stone
     /// with 1 wood. Appended at the enum tail for serde stability.
     FrameBuilderRoomAndRenovationSubstitution,
+    /// E159 老いた守銭奴 (Old Miser): each family member requires `n` fewer
+    /// food in the feeding phase (adults 2→1, newborn 1→0 at `n = 1`),
+    /// accumulated on `Player::feeding_discount_per_person`. Appended at
+    /// the enum tail for serde stability.
+    FeedingDiscountPerPerson(u32),
 }
 
 /// Single shared constant for the major improvements on the bottom row of the
@@ -4147,6 +4152,13 @@ pub enum ScoreBonusRule {
     /// own sheep (`sheep / 3`, truncated). Appended at the enum tail so
     /// existing serde variants and saved-game bytes are unchanged.
     SheepPerThree,
+    /// E159 老いた守銭奴 (Old Miser): family members are worth 2 points each
+    /// instead of 3. Applied as the `-family` delta in
+    /// `end_game_bonus_for_definitions` (a `card_bonus` adjustment, never a
+    /// negative-points category, so C135's zero-negative-points test does
+    /// not see it). Appended at the enum tail so existing serde variants
+    /// and saved-game bytes are unchanged.
+    FamilyWorthTwoInsteadOfThree,
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;
@@ -7198,6 +7210,10 @@ pub(crate) fn apply_on_play_effects_at_round(
                 }
                 PassiveRule::StoneDiscount(n) => player.stone_cost_discount += n,
                 PassiveRule::HousingSpace(n) => player.extra_housing += n,
+                PassiveRule::FeedingDiscountPerPerson(n) => {
+                    player.feeding_discount_per_person =
+                        player.feeding_discount_per_person.saturating_add(*n)
+                }
                 PassiveRule::AllowMajorViaMinor { .. }
                 | PassiveRule::AllowMajorViaMinorScoped { .. }
                 | PassiveRule::ScopedMajorDiscount { .. }
@@ -8045,6 +8061,13 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                     crate::end_scoring_c031_c033_ops::greening_plan_bonus_points(
                         crate::bonus_scoring_ops::empty_field_indices(player).len() as u32,
                     ) as i32
+                }
+                ScoreBonusRule::FamilyWorthTwoInsteadOfThree => {
+                    // E159 老いた守銭奴 (Old Miser): family members score 2
+                    // points each instead of 3. The `-family` delta lands in
+                    // `card_bonus`; it is never a negative-points category,
+                    // so C135's zero-negative-points test is unaffected.
+                    -(player.family as i32)
                 }
             },
             _ => 0,

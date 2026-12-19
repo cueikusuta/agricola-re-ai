@@ -1335,6 +1335,9 @@ fn handle_passive(
         }
         crate::cards::PassiveRule::StoneDiscount(n) => p.stone_cost_discount += n,
         crate::cards::PassiveRule::HousingSpace(n) => p.extra_housing += n,
+        crate::cards::PassiveRule::FeedingDiscountPerPerson(n) => {
+            p.feeding_discount_per_person = p.feeding_discount_per_person.saturating_add(*n)
+        }
         crate::cards::PassiveRule::FutureBuildingSite => p.future_building_site = true,
         crate::cards::PassiveRule::FrameBuilderRoomAndRenovationSubstitution => {
             p.frame_builder_substitution = true
