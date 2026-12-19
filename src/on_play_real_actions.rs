@@ -178,6 +178,13 @@ pub(crate) fn settle_granted_fence_after_play(
 /// after the outer action finished its ordinary AfterCardPlay scan. Preserve
 /// that outer continuation while an immediate effect of the bought card runs.
 fn angler_work_cursor(game: &Game, pending: &crate::pending::PendingDecision) -> Option<usize> {
+    if !matches!(
+        &pending.kind,
+        PendingKind::MajorOrMinorImprovementAction { source_card, .. } if source_card == "A095"
+    ) && !matches!(pending.kind, PendingKind::NestedGrantedFence { .. })
+    {
+        return None;
+    }
     let Continuation::PostWork {
         player,
         resume,
@@ -193,18 +200,36 @@ fn angler_work_cursor(game: &Game, pending: &crate::pending::PendingDecision) ->
     {
         return None;
     }
-    let before = &completion.previous_player;
-    let source = before.played_cards.get(resume.after.card_index)?;
-    let effect = game
-        .card_set
-        .definition(source)?
-        .effects
-        .get(resume.after.effect_index)?;
-    (source == "A095"
-        && matches!(
+    let angler_at = completion
+        .previous_player
+        .played_cards
+        .iter()
+        .position(|id| id == "A095")?;
+    let card = game.card_set.definition("A095")?;
+    let angler_effect = |effect: &CardEffect| {
+        matches!(
             effect,
             CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction { .. }
-        ))
+        )
+    };
+    if resume.after.card_index == angler_at
+        && card
+            .effects
+            .get(resume.after.effect_index)
+            .is_some_and(angler_effect)
+    {
+        return Some(*player);
+    }
+    // The normal resume of a chosen effect group points after its last
+    // effect, even if A095 is the child that paused the middle of it.
+    let tail = pending.context.get("ordered_effects")?;
+    let actor = tail.get("card_owner").and_then(serde_json::Value::as_u64)?;
+    let trigger: crate::card_events::PhaseTriggerData =
+        serde_json::from_value(tail.get("trigger_data")?.clone()).ok()?;
+    (actor == *player as u64
+        && trigger.space == Some(crate::model::Space::Fishing)
+        && trigger.site == crate::registry::EventKind::WorkerPlaced
+        && card.effects.iter().any(angler_effect))
     .then_some(*player)
 }
 

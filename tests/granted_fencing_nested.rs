@@ -8,6 +8,10 @@ use agricola_re_ai::pending::{MajorOrMinorOption, PendingKind, PendingResolution
 const MINOR: &str = "TESTFENCENESTED";
 
 fn fixture() -> Game {
+    fixture_with_portmonger(false)
+}
+
+fn fixture_with_portmonger(with_portmonger: bool) -> Game {
     let mut definitions = vec![
         verified_band_a_cards()
             .into_iter()
@@ -32,9 +36,20 @@ fn fixture() -> Game {
         },
     ];
     let mut hands = vec![vec!["A095".to_string(), MINOR.to_string()], Vec::new()];
+    if with_portmonger {
+        definitions.push(
+            verified_band_a_cards()
+                .into_iter()
+                .find(|card| card.id == "A103")
+                .unwrap(),
+        );
+        hands[0].push("A103".into());
+    }
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
         for (seat, hand) in hands.iter_mut().enumerate() {
-            for index in 0..if seat == 0 { 6 } else { 7 } {
+            let filled = usize::from(seat == 0)
+                + usize::from(seat == 0 && kind == CardKind::Occupation && with_portmonger);
+            for index in 0..7 - filled {
                 let id = format!("FILL_{kind:?}_{seat}_{index}");
                 hand.push(id.clone());
                 definitions.push(CardDefinition {
@@ -169,5 +184,210 @@ fn angler_buys_once_and_preserves_the_nested_granted_fence_decision() {
             Game::load_json(&finished).unwrap().save_json().unwrap(),
             finished
         );
+    }
+}
+
+fn round_four_final_fishing() -> Game {
+    let mut game = fixture();
+    for (space, detail) in [
+        (Space::Forest, Detail::None),
+        (Space::Fishing, Detail::None),
+        // R2: keep Fishing fresh and give the human sufficient food.
+        (Space::Farmland, Detail::Plow { cell: 2 }),
+        (Space::Forest, Detail::None),
+        (Space::DayLaborer, Detail::None),
+        (Space::Fishing, Detail::None),
+        // R3: pass the start-player marker to the other seat.
+        (Space::Forest, Detail::None),
+        (Space::MeetingPlace, Detail::None),
+        (Space::DayLaborer, Detail::None),
+        (Space::Fishing, Detail::None),
+        // R4: leave the last worker and the eligible pile to A095's owner.
+        (Space::GrainSeeds, Detail::None),
+        (Space::DayLaborer, Detail::None),
+        (Space::Forest, Detail::None),
+    ] {
+        game.apply(Action { space, detail }).unwrap();
+    }
+    assert_eq!(game.public.round, 4);
+    assert_eq!(game.public.active_player, 0);
+    assert_eq!(game.public.accumulations[&Space::Fishing], 1);
+    assert!(game.will_harvest_after_work());
+    game
+}
+
+#[test]
+fn angler_last_worker_resolves_child_before_harvest_once() {
+    let mut game = round_four_final_fishing();
+    let before_stock = game.public.players[0].supply.wood;
+    let Transition::Paused(angler) = game
+        .apply_with_decisions(Action {
+            space: Space::Fishing,
+            detail: Detail::None,
+        })
+        .unwrap()
+    else {
+        panic!("the final worker should present A095 before harvest");
+    };
+    let PendingKind::MajorOrMinorImprovementAction { options, .. } = &angler.kind else {
+        panic!("not the outer A095 offer");
+    };
+    let option = options
+        .iter()
+        .position(|o| {
+            matches!(
+                o, MajorOrMinorOption::Minor { card_id, .. } if card_id == MINOR
+            )
+        })
+        .expect("the payable minor");
+    let Transition::Paused(fence) = game
+        .resolve_pending_and_resume(PendingResolution::MajorOrMinorImprovementAction {
+            option: Some(option),
+        })
+        .unwrap()
+    else {
+        panic!("the purchased card should produce its own choice before harvest");
+    };
+    assert!(matches!(fence.kind, PendingKind::NestedGrantedFence { .. }));
+    assert_eq!(game.public.round, 4);
+    assert_eq!(game.public.players[0].supply.wood, before_stock + 4);
+    let paused = game.save_json().unwrap();
+    for build in [false, true] {
+        let mut from_save = Game::load_json(&paused).unwrap();
+        let plan = build.then(|| GrantedFencePlan {
+            pastures: vec![vec![1]],
+            occupancy: None,
+            substitution: None,
+        });
+        assert_eq!(
+            from_save
+                .resolve_pending_and_resume(PendingResolution::GrantedFence { plan })
+                .unwrap(),
+            Transition::Completed,
+        );
+        assert_eq!(from_save.public.round, 5);
+        assert_eq!(
+            from_save.public.players[0].supply.wood,
+            before_stock + if build { 0 } else { 4 }
+        );
+        assert_eq!(
+            from_save.public.players[0].fences.len(),
+            if build { 4 } else { 0 }
+        );
+        assert_eq!(
+            from_save.public.players[0]
+                .played_cards
+                .iter()
+                .filter(|id| *id == MINOR)
+                .count(),
+            1
+        );
+        let finished = from_save.save_json().unwrap();
+        assert_eq!(
+            Game::load_json(&finished).unwrap().save_json().unwrap(),
+            finished
+        );
+    }
+}
+
+fn both_fishing_triggers() -> Game {
+    let mut game = fixture_with_portmonger(true);
+    for (space, detail) in [
+        (Space::DayLaborer, Detail::None),
+        (Space::Fishing, Detail::None),
+        (
+            Space::Lessons,
+            Detail::PlayOccupation {
+                card_id: "A103".into(),
+            },
+        ),
+        (Space::Forest, Detail::None),
+    ] {
+        game.apply(Action { space, detail }).unwrap();
+    }
+    assert_eq!(game.public.round, 2);
+    assert_eq!(game.public.active_player, 0);
+    assert_eq!(game.public.accumulations[&Space::Fishing], 1);
+    game
+}
+
+#[test]
+fn angler_nested_choice_does_not_skip_or_repeat_portmonger_in_either_order() {
+    let mut game = both_fishing_triggers();
+    let before_vegetable = game.public.players[0].supply.vegetable;
+    let Transition::Paused(order) = game
+        .apply_with_decisions(Action {
+            space: Space::Fishing,
+            detail: Detail::None,
+        })
+        .unwrap()
+    else {
+        panic!("the real combined A095/A103 work must ask for order");
+    };
+    let PendingKind::ChooseTriggerOrder { triggers, .. } = &order.kind else {
+        panic!("not the shared order decision");
+    };
+    assert_eq!(triggers.len(), 2);
+    let ang = triggers.iter().position(|(id, _, _)| id == "A095").unwrap();
+    let por = triggers.iter().position(|(id, _, _)| id == "A103").unwrap();
+    let start = game.save_json().unwrap();
+    for order in [vec![ang, por], vec![por, ang]] {
+        for build in [false, true] {
+            let mut game = Game::load_json(&start).unwrap();
+            let angler_first = order[0] == ang;
+            let Transition::Paused(angler) = game
+                .resolve_pending_and_resume(PendingResolution::ChooseTriggerOrder {
+                    chosen_order: order.clone(),
+                })
+                .unwrap()
+            else {
+                panic!("the grant must be interactive in both orders");
+            };
+            let expected_in_flight = before_vegetable + u32::from(!angler_first);
+            assert_eq!(game.public.players[0].supply.vegetable, expected_in_flight);
+            let PendingKind::MajorOrMinorImprovementAction { options, .. } = &angler.kind else {
+                panic!("the prompt must be the actual A095 action");
+            };
+            let candidate = options
+                .iter()
+                .position(|o| {
+                    matches!(
+                        o, MajorOrMinorOption::Minor { card_id, .. } if card_id == MINOR
+                    )
+                })
+                .unwrap();
+            let Transition::Paused(child) = game
+                .resolve_pending_and_resume(PendingResolution::MajorOrMinorImprovementAction {
+                    option: Some(candidate),
+                })
+                .unwrap()
+            else {
+                panic!("the nested fence choice must precede the remaining ordered effects");
+            };
+            assert!(matches!(child.kind, PendingKind::NestedGrantedFence { .. }));
+            assert_eq!(game.public.players[0].supply.vegetable, expected_in_flight);
+            let paused = game.save_json().unwrap();
+            let mut game = Game::load_json(&paused).unwrap();
+            let plan = build.then(|| GrantedFencePlan {
+                pastures: vec![vec![2]],
+                occupancy: None,
+                substitution: None,
+            });
+            assert_eq!(
+                game.resolve_pending_and_resume(PendingResolution::GrantedFence { plan })
+                    .unwrap(),
+                Transition::Completed,
+            );
+            assert_eq!(
+                game.public.players[0].supply.vegetable,
+                before_vegetable + 1
+            );
+            assert_eq!(
+                game.public.players[0].fences.len(),
+                if build { 4 } else { 0 }
+            );
+            let done = game.save_json().unwrap();
+            assert_eq!(Game::load_json(&done).unwrap().save_json().unwrap(), done);
+        }
     }
 }
