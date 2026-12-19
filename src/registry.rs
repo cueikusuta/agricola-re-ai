@@ -630,7 +630,10 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::OnPlayRenovate { .. }
                 // A027 窯置き場: the granted fixed-cost oven build fires when
                 // its card is played (spec `play: [on_play]`).
-                | crate::cards::CardEffect::OnPlayBuildMajorImprovement { .. } => {
+                | crate::cards::CardEffect::OnPlayBuildMajorImprovement { .. }
+                // E094 預言者: the granted normal-cost fence action fires
+                // when its card is played (spec effect `order: 1`).
+                | crate::cards::CardEffect::OnPlayBuildFences => {
                     EventKind::CardPlayed
                 }
                 crate::cards::CardEffect::AfterWorkerGainAnimal { .. }
@@ -909,6 +912,7 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::AfterFencePlaceSheepOnLargePasture { .. }
                 | crate::cards::CardEffect::AfterFenceNewPastureGain { .. }
                 | crate::cards::CardEffect::AfterStableBuiltGainFood { .. }
+                | crate::cards::CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { .. }
                 | crate::cards::CardEffect::AfterTurnMultipleStablesGainAnimal { .. }
                 | crate::cards::CardEffect::AfterStableOrdinalGain { .. } => {
                     EventKind::WorkerPlaced
@@ -1649,6 +1653,7 @@ impl CardRegistryBuilder {
                         }
                         | crate::cards::CardEffect::AfterFenceNewPastureGain { amount, .. }
                         | crate::cards::CardEffect::AfterStableBuiltGainFood { amount, .. }
+                        | crate::cards::CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { amount, .. }
                         | crate::cards::CardEffect::AfterTurnMultipleStablesGainAnimal {
                             amount,
                             ..
@@ -1671,6 +1676,7 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::SowYieldDelta { delta } => delta.unsigned_abs(),
                         crate::cards::CardEffect::OtherPlayerInterruptCard { .. } => 1,
                         crate::cards::CardEffect::HardCluster2Card { .. } => 1,
+                        crate::cards::CardEffect::OnPlayBuildFences => 1,
                         crate::cards::CardEffect::OnPlayGainPerRemainingRound {
                             amount,
                             bonus_points,
