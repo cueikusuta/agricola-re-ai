@@ -4634,7 +4634,6 @@ impl CardSet {
                         CardEffect::AfterFencePlaceSheepOnLargePasture { amount, .. }
                         | CardEffect::AfterFenceNewPastureGain { amount, .. }
                         | CardEffect::AfterStableBuiltGainFood { amount, .. }
-                        | CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { amount, .. }
                         | CardEffect::AfterTurnMultipleStablesGainAnimal { amount, .. } => *amount,
                         CardEffect::AfterFenceBuildExchange {
                             food_amount,
