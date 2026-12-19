@@ -1887,6 +1887,7 @@ fn card_priority(
                                 // harvests, so value one building-resource good
                                 // per remaining round at the conditional
                                 // half-weight the sibling conditional arms use.
+                                CardEffect::CardMultisetLoad { .. } => 0,
                                 CardEffect::CardStackLoad { tokens } => {
                                     let per_good = tokens
                                         .iter()

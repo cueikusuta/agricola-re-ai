@@ -1300,7 +1300,7 @@ pub(super) fn effect_condition_holds(
         CardEffect::BeforeHarvestDiscardFieldGrainForBoars { .. } => false,
         // CardStackLoad (D126): created by the engine's play executor, so the
         // generic phase scan must never report it as triggerable.
-        CardEffect::CardStackLoad { .. } => false,
+        CardEffect::CardStackLoad { .. } | CardEffect::CardMultisetLoad { .. } => false,
         CardEffect::SpendResource { trigger: spec, .. } => match spec {
             crate::cards::SpendResourceTrigger::AfterWorkerSpaces { spaces, .. } => {
                 trigger.site == EventKind::WorkerPlaced

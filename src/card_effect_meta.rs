@@ -1027,6 +1027,9 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             TriggerPhase::After,
             "after_worker_gain_per_building_resource_taken",
         ),
+        CardEffect::CardMultisetLoad { .. } => {
+            EffectMeta::new(TriggerPhase::Before, "card_multiset_load")
+        }
         CardEffect::CardStackLoad { .. } => {
             EffectMeta::new(TriggerPhase::Before, "card_stack_load")
         }
