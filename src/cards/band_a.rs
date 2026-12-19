@@ -4559,6 +4559,55 @@ mod verified_band_a_tests {
     }
 
     #[test]
+    fn a046_definition_matches_printed_contract() {
+        let a046 = verified_band_a_cards()
+            .into_iter()
+            .find(|card| card.id == "A046")
+            .expect("A046 definition");
+
+        assert_eq!(a046.kind, CardKind::MinorImprovement);
+        assert_eq!(a046.cost, vec![(Good::Wood, 1)]);
+        assert_eq!(a046.points, 0);
+        assert_eq!(a046.use_limit, None);
+        assert_eq!(
+            a046.post_play,
+            crate::cards::PostPlayDestination::PlayedArea
+        );
+        assert_eq!(a046.effects.len(), 3);
+        assert!(matches!(
+            &a046.effects[0],
+            CardEffect::Prerequisite {
+                rule: CardRequirement::ExactPastureCount(1)
+            }
+        ));
+
+        let CardEffect::AfterWorkerSpacePlaceOnRoundSpaces {
+            spaces,
+            targets,
+            payloads,
+        } = &a046.effects[1]
+        else {
+            panic!("A046 must trigger after the owner's worker uses Sheep Market");
+        };
+        assert_eq!(spaces.as_slice(), &[Space::SheepMarket]);
+        assert_eq!(
+            targets,
+            &crate::cards::RoundSpaceTargets::Offsets(vec![1, 2])
+        );
+        assert_eq!(
+            payloads.as_slice(),
+            &[crate::model::RoundSpacePayload::Good {
+                good: Good::Food,
+                amount: 1,
+            }]
+        );
+        assert!(matches!(
+            &a046.effects[2],
+            CardEffect::StartRoundCollectOwnRoundSpace
+        ));
+    }
+
+    #[test]
     fn a046_hoof_knife_schedules_food_on_next_two_rounds_after_sheep_market() {
         use crate::engine::{Action, Detail};
         use crate::model::{Config, Game, RoundCard};
@@ -4621,6 +4670,11 @@ mod verified_band_a_tests {
             detail: Detail::None,
         })
         .unwrap();
+        assert!(game.public.players[0]
+            .round_space_deliveries
+            .values()
+            .flatten()
+            .all(|delivery| delivery.card_id != "A046"));
         if !game.public.revealed.contains(&RoundCard::SheepMarket) {
             game.public.revealed.push(RoundCard::SheepMarket);
         }
@@ -4640,14 +4694,35 @@ mod verified_band_a_tests {
             }),
         })
         .expect("SheepMarket triggers A046 food schedule");
-        assert!(game.public.players[0]
+        let scheduled: Vec<_> = game.public.players[0]
             .round_space_deliveries
-            .get(&2)
-            .is_some_and(|v| v.iter().any(|d| d.card_id == "A046")));
-        assert!(game.public.players[0]
-            .round_space_deliveries
-            .get(&3)
-            .is_some_and(|v| v.iter().any(|d| d.card_id == "A046")));
+            .iter()
+            .flat_map(|(round, deliveries)| {
+                deliveries
+                    .iter()
+                    .filter(|delivery| delivery.card_id == "A046")
+                    .map(move |delivery| (*round, delivery.payload.clone()))
+            })
+            .collect();
+        assert_eq!(
+            scheduled,
+            vec![
+                (
+                    2,
+                    crate::model::RoundSpacePayload::Good {
+                        good: Good::Food,
+                        amount: 1,
+                    }
+                ),
+                (
+                    3,
+                    crate::model::RoundSpacePayload::Good {
+                        good: Good::Food,
+                        amount: 1,
+                    }
+                ),
+            ]
+        );
     }
 
     #[test]
