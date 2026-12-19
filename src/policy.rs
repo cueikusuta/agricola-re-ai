@@ -791,11 +791,22 @@ impl DetailPolicy for SimpleDetails {
                     card_play_detail(obs, space, card_id, false, 0)?
                 }
             }
-            Space::HouseRedevelopment | Space::FarmRedevelopment => Detail::Renovate {
-                bonus_improvement: None,
-                instant_bake: 0,
-                pastures: vec![],
-            },
+            Space::HouseRedevelopment | Space::FarmRedevelopment => {
+                let ordinary = Detail::Renovate {
+                    bonus_improvement: None,
+                    instant_bake: 0,
+                    pastures: vec![],
+                };
+                if crate::engine::action_renovation_payment(p, None, None).is_some() {
+                    ordinary
+                } else {
+                    crate::engine::action_renovation_payment(p, None, Some(&card_set))?;
+                    Detail::WithConstructionPayment {
+                        detail: Box::new(ordinary),
+                        payment: crate::engine::ConstructionPayment::Renovation,
+                    }
+                }
+            }
             Space::SheepMarket | Space::PigMarket | Space::CattleMarket => {
                 let species = match space {
                     Space::SheepMarket => Animal::Sheep,
