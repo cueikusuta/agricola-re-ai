@@ -744,10 +744,9 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             TriggerPhase::Before,
             "on_play_gain_by_hand_occupation_count",
         ),
-        CardEffect::OnPlayGainByRemainingRounds { .. } => EffectMeta::new(
-            TriggerPhase::Before,
-            "on_play_gain_by_remaining_rounds",
-        ),
+        CardEffect::OnPlayGainByRemainingRounds { .. } => {
+            EffectMeta::new(TriggerPhase::Before, "on_play_gain_by_remaining_rounds")
+        }
         CardEffect::OnPlayGainBySpace { .. } => {
             EffectMeta::new(TriggerPhase::Before, "on_play_gain_by_space")
         }
