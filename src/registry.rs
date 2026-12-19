@@ -875,6 +875,15 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::ExchangeCardCounterForBoarOnCard { .. }
                 | crate::cards::CardEffect::BeforeBakeBreadGainPerAccumulationWorker { .. }
                 | crate::cards::CardEffect::Anytime(_) => continue,
+                crate::cards::CardEffect::SpendResource { trigger, .. } => match trigger {
+                    crate::cards::SpendResourceTrigger::AfterWorkerSpaces { .. } => {
+                        EventKind::WorkerPlaced
+                    }
+                    crate::cards::SpendResourceTrigger::AfterBakeBread => EventKind::AfterBakeBread,
+                    crate::cards::SpendResourceTrigger::HarvestStart
+                    | crate::cards::SpendResourceTrigger::HarvestFieldPhase
+                    | crate::cards::SpendResourceTrigger::HarvestFeeding => continue,
+                },
                 crate::cards::CardEffect::PlowField { trigger, .. } => match trigger {
                     crate::cards::PlowFieldTrigger::OnPlay
                     | crate::cards::PlowFieldTrigger::AfterMinorFromHand => EventKind::CardPlayed,
@@ -1708,6 +1717,21 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::CardStackLoad { tokens } => {
                             tokens.len().max(1) as u32
                         }
+                        crate::cards::CardEffect::SpendResource { options, .. } => options
+                            .iter()
+                            .map(|opt| {
+                                let g = opt
+                                    .gain_goods
+                                    .iter()
+                                    .map(|(_, a)| a.max_static_hint())
+                                    .max()
+                                    .unwrap_or(0);
+                                let a = opt.gain_animal.map(|(_, n)| n).unwrap_or(0);
+                                let p = u32::try_from(opt.gain_points.max(0)).unwrap_or(0);
+                                g.max(a).max(p).max(1)
+                            })
+                            .max()
+                            .unwrap_or(1),
                     };
                     amount == 0 || amount > 30
                 })

@@ -1760,6 +1760,11 @@ pub(super) fn resolve_effect(
         CardEffect::GrowFamilyNoRoom
         | CardEffect::MoveAllCardCounterToSupply { .. }
         | CardEffect::ExchangeCardCounterForBoarOnCard { .. } => EffectResult::Resolved,
+        CardEffect::SpendResource {
+            trigger: spec,
+            options,
+            optional,
+        } => handle_spend_resource(ctx, card_id, spec, options, *optional, trigger_data)?,
         CardEffect::AfterMajorImprovementPlaceOnCard { good, amount } => {
             handle_after_major_improvement_place_on_card(
                 ctx,

@@ -1337,6 +1337,11 @@
       "tag": "special_breed"
     },
     {
+      "variant": "SpendResource",
+      "phase": "after",
+      "tag": "spend_resource"
+    },
+    {
       "variant": "StableFertilizerExtraHarvest",
       "phase": "interrupt",
       "tag": "stable_fertilizer_extra_harvest"
