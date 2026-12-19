@@ -999,7 +999,9 @@ pub(super) fn effect_condition_holds(
         }
         // B160 飲み屋の亭主: end of each work phase, every listed space
         // occupied (present in the round's used set).
-        CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. } => false,
+        // Returning-home gains are resolved by their own pre-harvest queue.
+        CardEffect::ReturningHomeGainIf { .. }
+        | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. } => false,
         CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { spaces, .. } => {
             trigger.site == EventKind::WorkPhaseEnd
                 && spaces.iter().all(|space| used_spaces.contains(space))
@@ -1090,9 +1092,8 @@ pub(super) fn effect_condition_holds(
                 && trigger.space == Some(Space::FarmExpansion)
                 && room_count_in_detail(trigger.sow_detail.as_ref()) > 0
         }
-        CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { .. } => {
-            trigger.site == EventKind::ClayConstruction && trigger.improvement.is_some()
-        }
+        // Major builds are handled at their acquisition boundary, not this scan.
+        CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { .. } => false,
         CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { spaces, .. } => {
             trigger.event_kind == EventKind::WorkerPlaced
                 && trigger.space.is_some_and(|s| spaces.contains(&s))
@@ -1297,6 +1298,19 @@ pub(super) fn effect_condition_holds(
         // CardStackLoad (D126): created by the engine's play executor, so the
         // generic phase scan must never report it as triggerable.
         CardEffect::CardStackLoad { .. } => false,
+        CardEffect::SpendResource { trigger: spec, .. } => match spec {
+            crate::cards::SpendResourceTrigger::AfterWorkerSpaces { spaces, .. } => {
+                trigger.site == EventKind::WorkerPlaced
+                    && trigger.space.is_some_and(|s| spaces.contains(&s))
+            }
+            crate::cards::SpendResourceTrigger::AfterBakeBread => {
+                trigger.site == EventKind::AfterBakeBread && trigger.baked
+            }
+            // Harvest triggers are executed plan-driven in src/harvest.rs.
+            crate::cards::SpendResourceTrigger::HarvestStart
+            | crate::cards::SpendResourceTrigger::HarvestFieldPhase
+            | crate::cards::SpendResourceTrigger::HarvestFeeding => false,
+        },
         CardEffect::HarvestStartBasketCarrierPurchase { .. } => false,
         // E140 荷馬車の運転手: only the owner's own placement counts, and only
         // on a building-resource accumulation space, during the round after

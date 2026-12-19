@@ -108,6 +108,74 @@ pub fn apply_asset_value_purchase(
     Ok(gained)
 }
 
+/// Owner's selection for the post-harvest optional purchase trigger: either buy
+/// exactly one building resource or decline the choice entirely.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PostHarvestPurchaseChoice {
+    /// Buy exactly one building resource with the printed food cost.
+    Buy(AssetValuePurchase),
+    /// Decline the purchase window entirely: nothing is spent and nothing is
+    /// gained, and the trigger does not stop or error.
+    Decline,
+}
+
+/// Presents the optional post-harvest purchase of `B082` 資産価値 (Asset Value)
+/// exactly once per harvest. The trigger is reset per harvest (a fresh
+/// `PostHarvestPurchaseTrigger` per harvest), so each harvest offers at most
+/// one decision; a second `offer` in the same harvest returns an error instead
+/// of silently granting a second purchase.
+///
+/// 参考OSS資料の確認（2026-12-19、有志OSS実装・公式資料一覧）:
+/// - open-agricola（Apache-2.0、`https://github.com/titanxxh/open-agricola`）:
+///   公式資料の確認は省略せず、カード契約（Card contract）と収穫の任意選択の
+///   分離（収穫後の任意購入は専用トリガーとして提示され、購入しない選択は
+///   異常終了させず単に何も起きない）に倣った。
+/// - Lehi-Innovation boardgame-rules（`https://lehi-innovation.github.io/boardgame-rules/rules/agricola/`）:
+///   収穫の3相（Field/Feeding/Breeding）を分離して記述し、後収穫の任意選択は
+///   各フェーズの評価とは独立に提示される点を参考にした。
+/// - 取り入れる点: 1回だけ提示、購入しない選択は正常完了（`Ok(None)`）、収穫ごとに
+///   新しいトリガーを用意する。
+/// - 取り入れない点: 購入不可時の最適解探索や支払い不足時の部分処理は本語彙の
+///   責任外（購入不能は `apply_asset_value_purchase` がエラーとして返す）とし、
+///   この触る範囲（収穫後配布経路とそのテスト）では B082 のカード定義登録や他カードは扱わない。
+#[derive(Debug, Clone, Default)]
+pub struct PostHarvestPurchaseTrigger {
+    offered: bool,
+}
+
+impl PostHarvestPurchaseTrigger {
+    /// Fresh trigger for one harvest.
+    pub fn new() -> Self {
+        Self { offered: false }
+    }
+
+    /// `true` after the single per-harvest presentation has been consumed.
+    pub fn is_offered(&self) -> bool {
+        self.offered
+    }
+
+    /// Present the optional purchase choice exactly once. A decline resolves
+    /// to `Ok(None)` without touching the supply; a purchase resolves to
+    /// `Ok(Some(good))`. A second call in the same harvest returns an error.
+    pub fn offer(
+        &mut self,
+        owner: &mut Supply,
+        choice: PostHarvestPurchaseChoice,
+    ) -> Result<Option<Good>, String> {
+        if self.offered {
+            return Err("post-harvest purchase may only be presented once per harvest".to_string());
+        }
+        self.offered = true;
+        match choice {
+            PostHarvestPurchaseChoice::Decline => Ok(None),
+            PostHarvestPurchaseChoice::Buy(purchase) => {
+                let good = apply_asset_value_purchase(owner, purchase)?;
+                Ok(Some(good))
+            }
+        }
+    }
+}
+
 /// Room construction or renovation event checked by `B111` 純朴な人 (Simpleton).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RoomBuildEvent {
@@ -139,5 +207,96 @@ pub fn apply_simpleton_room_build(
     SimpletonReward {
         food_gained,
         bonus_points: rooms_count,
+    }
+}
+
+#[cfg(test)]
+mod post_harvest_purchase_trigger_tests {
+    use super::*;
+
+    #[test]
+    fn decline_choice_does_not_stop_or_change_supply() {
+        let mut supply = Supply::default();
+        supply.set(Good::Food, 4);
+        let mut trigger = PostHarvestPurchaseTrigger::new();
+
+        let result = trigger.offer(&mut supply, PostHarvestPurchaseChoice::Decline);
+
+        assert_eq!(result.expect("decline resolves without error"), None);
+        assert!(trigger.is_offered());
+        assert_eq!(supply.get(Good::Food), 4);
+        assert_eq!(supply.get(Good::Wood), 0);
+        assert_eq!(supply.get(Good::Clay), 0);
+        assert_eq!(supply.get(Good::Reed), 0);
+        assert_eq!(supply.get(Good::Stone), 0);
+    }
+
+    #[test]
+    fn each_buy_option_grants_one_resource_and_marks_trigger_offered() {
+        for (choice, food_cost, good) in [
+            (AssetValuePurchase::Wood, 1u32, Good::Wood),
+            (AssetValuePurchase::Clay, 1u32, Good::Clay),
+            (AssetValuePurchase::Reed, 2u32, Good::Reed),
+            (AssetValuePurchase::Stone, 2u32, Good::Stone),
+        ] {
+            let mut supply = Supply::default();
+            supply.set(Good::Food, 6);
+            let mut trigger = PostHarvestPurchaseTrigger::new();
+
+            let result = trigger.offer(&mut supply, PostHarvestPurchaseChoice::Buy(choice));
+
+            assert_eq!(result.expect("purchase resolves"), Some(good));
+            assert!(trigger.is_offered());
+            assert_eq!(supply.get(Good::Food), 6 - food_cost);
+            assert_eq!(supply.get(good), 1);
+        }
+    }
+
+    #[test]
+    fn trigger_presents_choice_only_once_per_harvest() {
+        let mut supply = Supply::default();
+        supply.set(Good::Food, 6);
+        let mut trigger = PostHarvestPurchaseTrigger::new();
+
+        trigger
+            .offer(
+                &mut supply,
+                PostHarvestPurchaseChoice::Buy(AssetValuePurchase::Wood),
+            )
+            .expect("first offer resolves");
+
+        let second = trigger.offer(
+            &mut supply,
+            PostHarvestPurchaseChoice::Buy(AssetValuePurchase::Clay),
+        );
+        assert!(second.is_err());
+        assert_eq!(supply.get(Good::Clay), 0);
+
+        let mut fresh = PostHarvestPurchaseTrigger::new();
+        fresh
+            .offer(&mut supply, PostHarvestPurchaseChoice::Decline)
+            .expect("decline resolves");
+        let second_decline = fresh.offer(&mut supply, PostHarvestPurchaseChoice::Decline);
+        assert!(second_decline.is_err());
+    }
+
+    #[test]
+    fn decline_before_any_buy_keeps_purchase_possible_on_a_new_harvest() {
+        let mut supply = Supply::default();
+        supply.set(Good::Food, 6);
+        let mut first_harvest = PostHarvestPurchaseTrigger::new();
+        first_harvest
+            .offer(&mut supply, PostHarvestPurchaseChoice::Decline)
+            .expect("decline resolves");
+
+        let mut second_harvest = PostHarvestPurchaseTrigger::new();
+        let result = second_harvest.offer(
+            &mut supply,
+            PostHarvestPurchaseChoice::Buy(AssetValuePurchase::Reed),
+        );
+
+        assert_eq!(result.expect("second harvest may buy"), Some(Good::Reed));
+        assert_eq!(supply.get(Good::Reed), 1);
+        assert_eq!(supply.get(Good::Food), 4);
     }
 }

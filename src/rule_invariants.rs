@@ -253,13 +253,7 @@ fn check_player_invariants(
         ));
     }
 
-    let field_cells: BTreeSet<usize> = player
-        .farm
-        .iter()
-        .enumerate()
-        .filter_map(|(idx, cell)| matches!(cell.tile, Tile::Field { .. }).then_some(idx))
-        .collect();
-    if !is_orthogonally_connected(&field_cells) {
+    if !crate::farm_geometry::field_connectivity_is_legal(player) {
         out.push(InvariantViolation::new(
             "FIELDS_DISCONNECTED",
             "RE2016-FARMYARD-ROOMS",

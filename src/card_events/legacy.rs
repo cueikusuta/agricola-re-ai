@@ -222,6 +222,7 @@ pub fn apply_on_play_effects_legacy(
                 | crate::cards::PassiveRule::IgnoreOccupationDayLaborerNonAccumulatingR1To9
                 | crate::cards::PassiveRule::IgnoreOccupationStoneAndBuildingResource
                 | crate::cards::PassiveRule::ConstructionReedForWood
+                | crate::cards::PassiveRule::OrderedPlowPair
                 | crate::cards::PassiveRule::CarpentersHammer
                 | crate::cards::PassiveRule::SpecialFoodFirstAccumulationLivestock => {}
                 crate::cards::PassiveRule::HardworkingManPersonalSpace => {}
@@ -309,6 +310,11 @@ pub fn apply_on_play_effects_legacy(
                 | crate::cards::PassiveRule::ChimneySweep => {}
             },
             CardEffect::AnimalHolding { .. } | CardEffect::OnPlayGainAnimal { .. } => {}
+            // `SpendResource` never resolves inside the legacy on-play loop:
+            // work-phase triggers pause through the dispatcher and harvest
+            // triggers run plan-driven in src/harvest.rs. Listed explicitly so
+            // the legacy coverage guard sees the variant's disposition.
+            CardEffect::SpendResource { .. } => {}
             _ => {}
         }
     }
