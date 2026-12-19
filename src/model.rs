@@ -6462,16 +6462,102 @@ impl Game {
             (
                 PendingKind::ImprovementAction {
                     available_improvements,
+                    available_minors,
                     must_spend_stone,
                     ..
                 },
                 PendingResolution::ImprovementAction { improvement_index },
-            ) => self.buy_offered_major_improvement(
-                pending.player,
-                available_improvements,
-                *improvement_index,
-                *must_spend_stone,
-            ),
+            ) => {
+                if *improvement_index < available_improvements.len() {
+                    self.buy_offered_major_improvement(
+                        pending.player,
+                        available_improvements,
+                        *improvement_index,
+                        *must_spend_stone,
+                    )
+                } else {
+                    let minor_index = *improvement_index - available_improvements.len();
+                    let option = available_minors
+                        .get(minor_index)
+                        .ok_or("invalid improvement index")?;
+                    if *must_spend_stone && option.cost.get(&Good::Stone).copied().unwrap_or(0) == 0
+                    {
+                        return Err("chosen improvement must cost at least 1 stone".into());
+                    }
+                    let card_id = &option.card_id;
+                    let card = self
+                        .card_set
+                        .definition(card_id)
+                        .ok_or("unknown minor improvement in decision")?;
+                    if card.kind != crate::cards::CardKind::MinorImprovement {
+                        return Err("chosen card is not a minor improvement".into());
+                    }
+                    let live_cost = crate::cards::payable_costs(
+                        card,
+                        &self.public.players[pending.player],
+                        0,
+                        Some(self.public.round),
+                    )
+                    .ok_or("minor improvement cost overflow")?;
+                    if *must_spend_stone && live_cost.get(&Good::Stone).copied().unwrap_or(0) == 0 {
+                        return Err("chosen improvement must cost at least 1 stone".into());
+                    }
+                    if live_cost != option.cost {
+                        return Err("minor improvement cost changed".into());
+                    }
+                    crate::cards::play_validate_pay(
+                        &self.card_set,
+                        &mut self.cards.hands[pending.player],
+                        &mut self.public.players[pending.player],
+                        card_id,
+                        crate::cards::CardKind::MinorImprovement,
+                        self.public.round,
+                        0,
+                    )?;
+                    let mut ctx = crate::card_zones::CardMoveCtx {
+                        cards: &mut self.cards,
+                        players: &mut self.public.players,
+                        improvement_market: &mut self.public.improvement_market,
+                    };
+                    crate::card_zones::play_from_hand(&mut ctx, pending.player, card_id)
+                        .map_err(|e| e.to_string())?;
+                    self.load_played_card_stacks(pending.player, card_id);
+                    crate::card_events::dispatch_play_with_accumulations_and_space(
+                        &self.card_set,
+                        pending.player,
+                        card_id,
+                        0,
+                        &mut self.cards,
+                        &mut self.public.players,
+                        &mut self.public.card_accumulations,
+                        &mut self.public.improvement_market,
+                        &mut self.delayed_well,
+                        self.public.round,
+                        &self.public.used,
+                        &mut self.event_budget,
+                        &mut self.public.card_uses,
+                        &self.card_use_limits,
+                        &mut self.pending,
+                        true,
+                        None,
+                    )?;
+                    let num_players = self.public.players.len();
+                    let card_set = self.card_set.clone();
+                    let mut ctx = crate::card_zones::CardMoveCtx {
+                        cards: &mut self.cards,
+                        players: &mut self.public.players,
+                        improvement_market: &mut self.public.improvement_market,
+                    };
+                    crate::card_zones::handle_post_play_destination(
+                        &mut ctx,
+                        &card_set,
+                        pending.player,
+                        card_id,
+                        num_players,
+                    )
+                    .map_err(|e| e.to_string())
+                }
+            }
             (
                 PendingKind::MajorOrMinorImprovementAction { options, .. },
                 PendingResolution::MajorOrMinorImprovementAction { option },

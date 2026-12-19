@@ -251,6 +251,10 @@ enum ConstructionOffer {
         options: Vec<crate::engine::AnimalPlan>,
     },
     Fireplace(Vec<crate::pending::ImprovementOption>),
+    StoneCompany {
+        majors: Vec<crate::pending::ImprovementOption>,
+        minors: Vec<crate::pending::MinorImprovementOption>,
+    },
     SiteManager(Vec<crate::pending::SiteManagerOption>),
     Renovation(Option<crate::engine::ConstructionQuote>),
     Rooms {
@@ -274,6 +278,16 @@ impl ConstructionOffer {
                 "options": options.iter().map(|o| json!({
                     "improvement_id":o.improvement_id, "cost":o.cost,
                 })).collect::<Vec<_>>(),
+            }),
+            Self::StoneCompany { majors, minors } => json!({
+                "type":"a023_improvement_action", "player":0,"source_card":"A023",
+                "decision_id":id,
+                "must_spend_stone":true,
+                "options": majors.iter().map(|o| json!({
+                    "kind":"major", "id":o.improvement_id, "cost":o.cost,
+                })).chain(minors.iter().map(|o| json!({
+                    "kind":"minor", "id":o.card_id, "cost":o.cost,
+                }))).collect::<Vec<_>>(),
             }),
             Self::SiteManager(options) => json!({
                 "type":"site_manager_purchase", "player":0,"source_card":"D095",
@@ -308,7 +322,12 @@ impl ConstructionOffer {
     }
     fn resolve(&self, input: &Value, id: u64) -> Result<PendingResolution, String> {
         check_construction_id(input, id)?;
-        if input.get("improvement_id").is_some() && !matches!(self, Self::Fireplace(_)) {
+        if input.get("improvement_id").is_some()
+            && !matches!(self, Self::Fireplace(_) | Self::StoneCompany { .. })
+        {
+            return Err("現在の建築・改築選択ではありません。".into());
+        }
+        if input.get("card_id").is_some() && !matches!(self, Self::StoneCompany { .. }) {
             return Err("現在の建築・改築選択ではありません。".into());
         }
         match self {
@@ -350,6 +369,35 @@ impl ConstructionOffer {
                     .iter()
                     .position(|o| o.improvement_id == id)
                     .ok_or("このかまどは選べません。")?;
+                Ok(PendingResolution::ImprovementAction { improvement_index })
+            }
+            Self::StoneCompany { majors, minors } => {
+                if input.as_object().is_none_or(|object| object.len() != 3) {
+                    return Err("石切り場後の進歩を一つ選んでください。".into());
+                }
+                let kind = input
+                    .get("kind")
+                    .and_then(Value::as_str)
+                    .ok_or("進歩の種類を指定してください。")?;
+                let candidate_id = input
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .ok_or("提示された進歩を選んでください。")?;
+                let improvement_index = match kind {
+                    "major" => majors
+                        .iter()
+                        .position(|option| option.improvement_id == candidate_id)
+                        .ok_or("この大進歩は選べません。")?,
+                    "minor" => {
+                        majors.len()
+                            + minors
+                                .iter()
+                                .position(|option| option.card_id == candidate_id)
+                                .ok_or("この小進歩は選べません。")?
+                    }
+
+                    _ => return Err("提示された進歩を選んでください。".into()),
+                };
                 Ok(PendingResolution::ImprovementAction { improvement_index })
             }
             Self::SiteManager(options) => {
@@ -1949,6 +1997,20 @@ impl Session {
                 (pending.player == 0).then_some(ConstructionOffer::CattlePurchase { cost, options })
             } else if let PendingKind::SiteManagerPurchase { options } = &pending.kind {
                 (pending.player == 0).then(|| ConstructionOffer::SiteManager(options.clone()))
+            } else if let PendingKind::ImprovementAction {
+                source_card,
+                available_improvements,
+                available_minors,
+                must_spend_stone: true,
+                ..
+            } = &pending.kind
+            {
+                (pending.player == 0 && source_card == "A023").then(|| {
+                    ConstructionOffer::StoneCompany {
+                        majors: available_improvements.clone(),
+                        minors: available_minors.clone(),
+                    }
+                })
             } else if let Some(options) =
                 crate::on_play_real_actions::hollow_warden_work_options(&projection, 0)
             {
@@ -4414,6 +4476,45 @@ mod tests {
             hash,
             "a rejected save changes nothing"
         );
+    }
+
+    #[test]
+    fn a023_web_offer_includes_major_and_minor_choices_and_maps_the_minor_index() {
+        use std::collections::BTreeMap;
+
+        let cost = BTreeMap::from([(crate::model::Good::Stone, 1)]);
+        let offer = ConstructionOffer::StoneCompany {
+            majors: vec![crate::pending::ImprovementOption {
+                index: 0,
+                improvement_id: "Well".to_owned(),
+                cost: cost.clone(),
+                costs_stone: true,
+            }],
+            minors: vec![crate::pending::MinorImprovementOption {
+                card_id: "A023_TEST_STONE_MINOR".to_owned(),
+                cost,
+            }],
+        };
+        let decision = offer.decision(23);
+        assert_eq!(decision["type"], "a023_improvement_action");
+        assert_eq!(decision["options"].as_array().unwrap().len(), 2);
+        assert_eq!(decision["options"][0]["kind"], "major");
+        assert_eq!(decision["options"][1]["kind"], "minor");
+        assert_eq!(
+            offer.resolve(
+                &json!({"decision_id":23,"kind":"minor","id":"A023_TEST_STONE_MINOR"}),
+                23,
+            ),
+            Ok(PendingResolution::ImprovementAction {
+                improvement_index: 1
+            })
+        );
+        assert!(offer
+            .resolve(
+                &json!({"decision_id":23,"kind":"minor","id":"NOT_OFFERED"}),
+                23,
+            )
+            .is_err());
     }
 
     #[test]
