@@ -1717,8 +1717,13 @@ pub enum CardEffect {
     BeforeCookingImprovementMoveFromCard {
         max: u32,
     },
-    /// E031 室内装飾品 (Upholstery): each time the owner plays or builds an
-    /// improvement, place `amount` of `good` on this card.
+    /// Notify after a successful build using clay actually paid.
+    AfterImprovementPaidClayGain {
+        minimum_clay_paid: u32,
+        good: Good,
+        amount: u32,
+    },
+    /// E031 Upholstery: place the specified good on this card after building an improvement.
     AfterAnyImprovementPlaceOnCard {
         good: Good,
         amount: u32,
@@ -4618,6 +4623,7 @@ impl CardSet {
                         }
                         | CardEffect::AfterRoomBuildPlaceOnCard { amount, .. }
                         | CardEffect::BeforeCookingImprovementMoveFromCard { max: amount }
+                        | CardEffect::AfterImprovementPaidClayGain { amount, .. }
                         | CardEffect::AfterAnyImprovementPlaceOnCard { amount, .. }
                         | CardEffect::PlowField { amount, .. }
                         | CardEffect::AfterImprovementGain { amount, .. }
@@ -5659,6 +5665,18 @@ pub(crate) fn projected_card_supply(
     context: CardPlayContext<'_>,
     plan: Option<&crate::model::CostSubstitutionPlan>,
 ) -> Result<crate::model::Supply, String> {
+    projected_card_supply_with_paid_clay(definitions, card, player, extra_food, context, plan)
+        .map(|(supply, _)| supply)
+}
+
+fn projected_card_supply_with_paid_clay(
+    definitions: &[CardDefinition],
+    card: &CardDefinition,
+    player: &Player,
+    extra_food: u32,
+    context: CardPlayContext<'_>,
+    plan: Option<&crate::model::CostSubstitutionPlan>,
+) -> Result<(crate::model::Supply, u32), String> {
     let payer = match card.kind {
         CardKind::MinorImprovement => payer_before_improvement_cost(definitions, player)?,
         CardKind::Occupation => {
@@ -5682,10 +5700,14 @@ pub(crate) fn projected_card_supply(
         }
     }
     let mut supply = payer.supply.clone();
+    let mut clay_paid = 0;
     for (good, amount) in
         payable_costs_with_plan(card, &payer, extra_food, Some(context.round()), plan)?
     {
         supply.pay(good, amount)?;
+        if good == Good::Clay {
+            clay_paid = amount;
+        }
     }
     for effect in &card.effects {
         if let CardEffect::OnPlayPayAlternativeCost { options } = effect {
@@ -5698,7 +5720,7 @@ pub(crate) fn projected_card_supply(
             }
         }
     }
-    Ok(supply)
+    Ok((supply, clay_paid))
 }
 
 pub(crate) fn remove_animals_any(
@@ -5911,17 +5933,23 @@ pub(crate) fn apply_minor_choice(
     card: &CardDefinition,
     player: &mut Player,
     option: usize,
-) -> Result<(), String> {
+) -> Result<u32, String> {
     for effect in &card.effects {
         match effect {
             CardEffect::OnPlayPayAlternativeCost { options } => {
                 let opt = options
                     .get(option)
                     .ok_or_else(|| "on-play choice index out of range".to_string())?;
+                let mut supply = player.supply.clone();
+                let mut clay_paid = 0u32;
                 for (good, amount) in opt {
-                    player.supply.pay(*good, *amount)?;
+                    supply.pay(*good, *amount)?;
+                    if *good == Good::Clay {
+                        clay_paid = clay_paid.saturating_add(*amount);
+                    }
                 }
-                return Ok(());
+                player.supply = supply;
+                return Ok(clay_paid);
             }
             CardEffect::OnPlayBuyAnimalWithFood { options } => {
                 if option > 0 {
@@ -5929,7 +5957,7 @@ pub(crate) fn apply_minor_choice(
                     player.supply.pay(Good::Food, food_cost)?;
                     auto_place_animals_with_capacity(player, animal, 1, definitions)?;
                 }
-                return Ok(());
+                return Ok(0);
             }
             CardEffect::OnPlayExchangeUpTo {
                 give,
@@ -5939,7 +5967,7 @@ pub(crate) fn apply_minor_choice(
                 let n = (option as u32).min(*max_amount);
                 player.supply.pay(*give, n)?;
                 safe_gain(player, *receive, n)?;
-                return Ok(());
+                return Ok(0);
             }
             CardEffect::OnPlayBarterBuildingResourcesForAnimals { max_exchanges } => {
                 let trades = decode_barter_option(option, *max_exchanges)
@@ -5948,12 +5976,12 @@ pub(crate) fn apply_minor_choice(
                     pay_building_resources(&mut player.supply, cost)?;
                     auto_place_animals_with_capacity(player, animal, 1, definitions)?;
                 }
-                return Ok(());
+                return Ok(0);
             }
             _ => {}
         }
     }
-    Ok(())
+    Ok(0)
 }
 
 pub(crate) fn occupation_count(set: &CardSet, player: &Player) -> usize {
@@ -6482,6 +6510,7 @@ pub(crate) struct PlayValidatePayArgs<'a> {
 }
 
 /// Boardless low-level helper for card-effect fixtures.
+#[cfg(test)]
 pub(crate) fn play_validate_pay(
     set: &CardSet,
     hand: &mut [String],
@@ -6502,10 +6531,11 @@ pub(crate) fn play_validate_pay(
         substitution_plan: None,
         cost_option: None,
     })
+    .map(|_| ())
 }
 
 /// Validate and pay only. The engine handles effects, zone movement, and rollback.
-pub(crate) fn play_validate_pay_with_plan(args: PlayValidatePayArgs<'_>) -> Result<(), String> {
+pub(crate) fn play_validate_pay_with_plan(args: PlayValidatePayArgs<'_>) -> Result<u32, String> {
     let PlayValidatePayArgs {
         set,
         hand,
@@ -6530,7 +6560,7 @@ pub(crate) fn play_validate_pay_with_plan(args: PlayValidatePayArgs<'_>) -> Resu
                 return Err("play cost option index out of range".into());
             }
         }
-        player.supply = projected_card_supply(
+        let (supply, clay_paid) = projected_card_supply_with_paid_clay(
             &set.definitions,
             card,
             player,
@@ -6538,6 +6568,7 @@ pub(crate) fn play_validate_pay_with_plan(args: PlayValidatePayArgs<'_>) -> Resu
             context,
             substitution_plan,
         )?;
+        player.supply = supply;
         if card.id == "D082" {
             let animal_cost = crate::field_sow_occ_ops::AnimalPlayCost::d082_hunting_trophy();
             let mode = if crate::field_sow_occ_ops::can_pay_animal_play_cost(
@@ -6551,7 +6582,7 @@ pub(crate) fn play_validate_pay_with_plan(args: PlayValidatePayArgs<'_>) -> Resu
             };
             crate::field_sow_occ_ops::pay_animal_play_cost(player, &animal_cost, mode)?;
         }
-        return Ok(());
+        return Ok(clay_paid);
     }
     let raw_options = raw_card_cost_options(card, context.round());
     if raw_options.is_empty() {
@@ -6569,7 +6600,8 @@ pub(crate) fn play_validate_pay_with_plan(args: PlayValidatePayArgs<'_>) -> Resu
             .find_map(|raw| resolve_single_option_for_player(card, player, extra_food, raw))
             .ok_or("cannot pay card costs or prerequisites are unmet")?
     };
-    pay_resolved_cost_option(player, &chosen)
+    pay_resolved_cost_option(player, &chosen)?;
+    Ok(chosen.goods.get(&Good::Clay).copied().unwrap_or(0))
 }
 
 /// Compute bonus vegetables gained at end scoring (e.g. B133 村の農婦).

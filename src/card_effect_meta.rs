@@ -105,6 +105,9 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             TriggerPhase::After,
             "after_animal_market_optional_buy_same_animal",
         ),
+        CardEffect::AfterImprovementPaidClayGain { .. } => {
+            EffectMeta::new(TriggerPhase::After, "after_improvement_paid_clay_gain")
+        }
         CardEffect::AfterAnyImprovementPlaceOnCard { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_any_improvement_place_on_card")
         }

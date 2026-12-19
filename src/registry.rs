@@ -497,7 +497,8 @@ impl CardRegistryBuilder {
                                 crate::cards::CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => {
                                     EventKind::CardPlayed
                                 }
-                                crate::cards::CardEffect::AfterImprovementPlayedGain { .. } => {
+                                crate::cards::CardEffect::AfterImprovementPaidClayGain { .. }
+                                | crate::cards::CardEffect::AfterImprovementPlayedGain { .. } => {
                     EventKind::ImprovementPlayed
                 }
                 crate::cards::CardEffect::StartRoundGain { .. } => EventKind::RoundStart,
@@ -1612,6 +1613,7 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::BeforeCookingImprovementMoveFromCard {
                             max: amount,
                         }
+                        | crate::cards::CardEffect::AfterImprovementPaidClayGain { amount, .. }
                         | crate::cards::CardEffect::AfterAnyImprovementPlaceOnCard {
                             amount, ..
                         }
