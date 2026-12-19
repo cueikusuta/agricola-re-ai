@@ -46,7 +46,8 @@
           "params": {
             "spaces": [
               "forest",
-              "copse"
+              "copse",
+              "grove"
             ]
           }
         }
@@ -74,7 +75,7 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "Wood accumulation spaces; comparable additional wood spaces count when enabled."
+      "notes": "Wood accumulation spaces (Forest / Copse / Grove — the same set A015/A052 use for 木材の累積スペース; Grove exists only on the 3/4-player boards, so a 2-player game can never trigger it). The 3 food is paid only when the owner accepts the offered plow."
     }
   ],
   "post_play": {
@@ -86,11 +87,13 @@
     "test_case_ids": [
       "A091-normal",
       "A091-not-triggered",
-      "A091-boundary"
+      "A091-boundary",
+      "A091-decline",
+      "A091-no-site"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "Use a wood accumulation space, then optionally pay 3 food to plow 1 field."
+    "implementation_status": "tested",
+    "notes": "Use a wood accumulation space, then optionally pay 3 food to plow 1 field. Re-checked 2026-12-17 against agricola.cloudfree.jp/?p=3334 and the base ledger card_text (issue #1790): the printed wording matches the ledger, no cost/prerequisite, printed points 0; the effect row adds grove to the wood-accumulation space set. Implemented through the shared CardEffect::PlowField + PendingKind::PlowFields route with cost food 3 (lib tests a091_*)."
   }
 }

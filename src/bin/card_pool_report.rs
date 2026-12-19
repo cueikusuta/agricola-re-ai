@@ -31,6 +31,10 @@ fn main() {
             "schema_version": 1,
             "source": "src/card_pool.rs",
             "implemented_card_count": set.definitions.len(),
+            // C4 / Issue #2116: the exact runtime definition list, so the static
+            // reachability audit can be diffed against the registry instead of
+            // counting every "A123" string literal in the source.
+            "defined_card_ids": set.definitions.iter().map(|card| card.id.clone()).collect::<Vec<_>>(),
             "registry_entry_count": registry.len(),
             "registry_status_counts": {
                 "unverified": by_status(ReviewStatus::Unverified),

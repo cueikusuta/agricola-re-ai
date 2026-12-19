@@ -12,9 +12,9 @@
     "ban_status": "none",
     "base_2016": "no",
     "eligibility": {
-      "2": "unknown",
-      "3": "unknown",
-      "4": "unknown"
+      "2": "no",
+      "3": "yes",
+      "4": "yes"
     },
     "references": [
       {
@@ -34,6 +34,12 @@
         "language": "en",
         "checked_on": "2026-12-08",
         "note": "Agricola Revised Edition Unofficial Compendium v4.1 (Ephipparius E147)"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/wp-content/uploads/E147.jpg",
+        "language": "ja",
+        "checked_on": "2026-12-17",
+        "note": "Printed card: 3+ player symbol and fenced-stable animal tiers."
       }
     ]
   },
@@ -79,7 +85,7 @@
             ],
             "cumulative": false
           },
-          "notes": "Non-cumulative: 1 fenced stable -> 1 sheep; 2 fenced stables -> 1 wild boar; 3 or more fenced stables -> 1 cattle."
+          "notes": "Non-cumulative: 1 fenced stable -> 1 sheep; 2 fenced stables -> 1 boar; 3 or more fenced stables -> 1 cattle."
         }
       ],
       "optional": false,
@@ -97,11 +103,12 @@
     "status": "bga_checked",
     "unresolved_fields": [],
     "test_case_ids": [
-      "E147-play"
+      "E147-play",
+      "E147-printed-eligibility"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-08",
-    "implementation_status": "not_started",
-    "notes": "Resolved from Revised Edition Compendium v4.1 and BGA wiki hints. At the start of each harvest, having 1/2/3+ fenced stables grants 1 sheep/wild boar/cattle respectively (non-cumulative). Stays in played area."
+    "implementation_status": "tested",
+    "notes": "Resolved from Revised Edition Compendium v4.1 and BGA wiki hints. At the start of each harvest, having 1/2/3+ fenced stables grants 1 sheep/wild boar/cattle respectively (non-cumulative). Stays in played area. Printed card confirms 3+ eligibility. Existing harvest tier logic retained and tested with the allowed pool."
   }
 }

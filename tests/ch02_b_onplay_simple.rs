@@ -10,7 +10,8 @@ use agricola_re_ai::card_events::dispatch_play;
 use agricola_re_ai::cards::{
     apply_on_play_effects, CardDefinition, CardEffect, CardKind, CardSet, PostPlayDestination,
 };
-use agricola_re_ai::model::{neighbors, Animal, Game, Good, Pasture, Player};
+use agricola_re_ai::engine::{Action, Detail};
+use agricola_re_ai::model::{neighbors, Animal, Config, Game, Good, Pasture, Player, Space};
 use agricola_re_ai::registry::build_default_registry;
 
 fn new_set(defs: Vec<CardDefinition>) -> CardSet {
@@ -508,58 +509,81 @@ fn b005_8_occupations_grants_nothing() {
 
 // ---------------- B008 露店 (Market Stall) ----------------
 
+fn b008_game(players: usize) -> Game {
+    let set = agricola_re_ai::cards::card_set_for_game(players, true);
+    let mut hands = vec![Vec::new(); players];
+    hands[0].push("B008".to_owned());
+    for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
+        let mut choices = set
+            .definitions
+            .iter()
+            .filter(|def| def.kind == kind && def.id != "B008");
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let count = if seat == 0 && kind == CardKind::MinorImprovement {
+                6
+            } else {
+                7
+            };
+            hand.extend(choices.by_ref().take(count).map(|def| def.id.clone()));
+        }
+    }
+    let config = Config {
+        players,
+        seed: 23,
+        ..Config::default()
+    };
+    Game::with_cards_and_hands_with_start_player(config, set, hands, 0).unwrap()
+}
+
+fn play_b008(game: &mut Game) -> Result<(), String> {
+    assert_eq!(game.public.active_player, 0);
+    game.apply(Action {
+        space: Space::MeetingPlace,
+        detail: Detail::PlayMinor {
+            card_id: "B008".to_owned(),
+        },
+    })
+}
+
 #[test]
 fn b008_normal_exchange_grain_for_vegetable() {
-    let set = new_set(vec![CardDefinition {
-        use_limit: None,
-        id: "B008".to_owned(),
-        kind: CardKind::MinorImprovement,
-        cost: vec![(Good::Grain, 1)],
-        points: 0,
-        effects: vec![CardEffect::OnPlayExchangeGain {
-            give: Good::Grain,
-            give_amount: 1,
-            receive: Good::Vegetable,
-            receive_amount: 1,
-        }],
-        post_play: PostPlayDestination::LeftNeighborHand,
-    }]);
-    let mut player = Player::new(0, 0);
-    player.supply.grain = 2; // 1 for cost, 1 for exchange
-                             // Pay the card cost first (apply_on_play_effects doesn't pay costs)
-    player.supply.pay(Good::Grain, 1).unwrap();
-    apply_on_play_effects(&set, &mut player, "B008").expect("apply B008");
-    assert_eq!(
-        player.supply.grain, 0,
-        "1 grain paid for cost, 1 for exchange -> 0 left"
-    );
-    assert_eq!(player.supply.vegetable, 1, "received 1 vegetable");
+    for players in 2..=4 {
+        for reserve in 0..=1 {
+            let mut game = b008_game(players);
+            game.public.players[0].supply.grain = reserve;
+            game.apply(Action {
+                space: Space::GrainSeeds,
+                detail: Detail::None,
+            })
+            .unwrap();
+            for space in [Space::DayLaborer, Space::Forest, Space::ReedBank]
+                .into_iter()
+                .take(players - 1)
+            {
+                game.apply(Action {
+                    space,
+                    detail: Detail::None,
+                })
+                .unwrap();
+            }
+            assert_eq!(game.public.players[0].supply.grain, reserve + 1);
+            play_b008(&mut game).unwrap();
+            let player = &game.public.players[0];
+            assert_eq!(player.supply.grain, reserve);
+            assert_eq!(player.supply.vegetable, 1);
+            assert!(!player.played_cards.iter().any(|id| id == "B008"));
+            assert!(!game.cards.hands[0].iter().any(|id| id == "B008"));
+            assert!(game.cards.hands[1].iter().any(|id| id == "B008"));
+        }
+    }
 }
 
 #[test]
 fn b008_not_triggered_when_no_grain() {
-    let set = new_set(vec![CardDefinition {
-        use_limit: None,
-        id: "B008".to_owned(),
-        kind: CardKind::MinorImprovement,
-        cost: vec![(Good::Grain, 1)],
-        points: 0,
-        effects: vec![CardEffect::OnPlayExchangeGain {
-            give: Good::Grain,
-            give_amount: 1,
-            receive: Good::Vegetable,
-            receive_amount: 1,
-        }],
-        post_play: PostPlayDestination::LeftNeighborHand,
-    }]);
-    let mut player = Player::new(0, 0);
-    player.supply.grain = 1; // Only enough for cost
-                             // Pay the card cost first (apply_on_play_effects doesn't pay costs)
-    player.supply.pay(Good::Grain, 1).unwrap();
-    apply_on_play_effects(&set, &mut player, "B008").expect("apply B008");
-    // Exchange doesn't fire (no grain left after paying cost)
-    assert_eq!(player.supply.grain, 0, "grain paid for cost");
-    assert_eq!(player.supply.vegetable, 0, "no exchange -> no vegetable");
+    let mut game = b008_game(2);
+    let before = game.save_json().unwrap();
+    assert!(play_b008(&mut game).is_err());
+    assert_eq!(game.save_json().unwrap(), before);
 }
 
 // ---------------- B009 むち (Beating Rod) ----------------
@@ -1093,4 +1117,96 @@ fn pass_left_via_engine_nonzero_points_balance() {
     );
     // Card partition invariant (state consistency, §14)
     game.validate().expect("game state must remain valid");
+}
+
+#[test]
+fn pass_left_both_encodings_preserve_scores_in_three_and_four_player_games() {
+    const CARD: &str = "TEST_PASS_LEFT";
+    for players in 3..=4 {
+        for owner in 0..players {
+            for printed_points in [-2, 2] {
+                // Also test a definition with both markers: no double transfer or deduction.
+                for (structured, legacy) in [(true, false), (false, true), (true, true)] {
+                    let mut traveler = minor_def(CARD);
+                    traveler.points = printed_points;
+                    traveler
+                        .effects
+                        .push(CardEffect::OnPlayGainPerRemainingRound {
+                            good: Good::Wood,
+                            amount: 0,
+                            bonus_points: 1,
+                        });
+                    if structured {
+                        traveler.post_play = PostPlayDestination::LeftNeighborHand;
+                    }
+                    if legacy {
+                        traveler.effects.push(CardEffect::PostPlayPassLeft);
+                    }
+                    let mut definitions = vec![traveler];
+                    let mut hands = vec![vec![]; players];
+                    for (seat, hand) in hands.iter_mut().enumerate() {
+                        if seat == owner {
+                            hand.push(CARD.to_owned());
+                        }
+                        for n in 0..(7 - usize::from(seat == owner)) {
+                            let id = format!("minor_{seat}_{n}");
+                            definitions.push(minor_def(&id));
+                            hand.push(id);
+                        }
+                        for n in 0..7 {
+                            let id = format!("occupation_{seat}_{n}");
+                            definitions.push(occ_def(&id));
+                            hand.push(id);
+                        }
+                    }
+                    let mut game = Game::with_cards_and_hands_with_start_player(
+                        Config {
+                            players,
+                            ..Config::default()
+                        },
+                        new_set(definitions),
+                        hands,
+                        owner,
+                    )
+                    .unwrap();
+                    assert_eq!(game.public.round, 1);
+                    assert_eq!(game.public.active_player, owner);
+                    game.apply(Action {
+                        space: Space::MeetingPlace,
+                        detail: Detail::PlayMinor {
+                            card_id: CARD.to_owned(),
+                        },
+                    })
+                    .unwrap();
+
+                    // Compare with ordinary next-seat arithmetic, not the transfer helper.
+                    let left = (owner + 1) % players;
+                    assert_eq!(game.public.active_player, left);
+                    for (seat, player) in game.public.players.iter().enumerate() {
+                        assert_eq!(
+                            game.cards.hands[seat]
+                                .iter()
+                                .filter(|id| id.as_str() == CARD)
+                                .count(),
+                            usize::from(seat == left)
+                        );
+                        assert!(!player.played_cards.iter().any(|card| card == CARD));
+                        let score = agricola_re_ai::score::score(player);
+                        assert_eq!(
+                            score.categories["cards"], 0,
+                            "printed points for seat {seat}"
+                        );
+                        assert_eq!(
+                            score.categories["bonus_points"],
+                            if seat == owner { 13 } else { 0 },
+                            "the earned on-play bonus belongs only to seat {owner}"
+                        );
+                    }
+                    game.validate().unwrap();
+                    let save = game.save_json().unwrap();
+                    assert_eq!(Game::load_json(&save).unwrap().save_json().unwrap(), save);
+                }
+            }
+        }
+    }
 }

@@ -14,10 +14,9 @@
 //!   `cards::improvement_count_in_front` (the A117 木材調達人 precedent).
 //!   The spec notes say "major improvement owned"; this repo's canonical
 //!   `improvement` count covers all improvements in front (see PR body P2-8).
-//! - B007 bottom row = {Joinery, Pottery, Basketry}: the bottom row of the
-//!   major-improvement supply board (3 good-conversion improvements), pinned
-//!   by B007-normal (bottom row 2 -> food_delta 4). Composition is not
-//!   derivable from repo-internal spec data alone (see PR body).
+//! - B007 bottom row = {ClayOven, StoneOven, Joinery, Pottery, Basketry}: the bottom row of the
+//!   major-improvement supply board (5 major improvements per Official 2016 Rules PDF p.2), pinned
+//!   by B007-normal (bottom row 2 -> food_delta 4).
 
 use agricola_re_ai::card_events::dispatch_play;
 use agricola_re_ai::cards::{
@@ -155,10 +154,10 @@ fn ch03_cards_reachable_via_default_registry() {
         "B037 must carry OnPlayGain {{ food, 1 }}"
     );
 
-    // B004 must NOT be registered (held as needs_resolution).
+    // B004 is now registered after pass-left implementation.
     assert!(
-        registry.card_id("B004").is_none(),
-        "B004 must not be registered"
+        registry.card_id("B004").is_some(),
+        "B004 must be registered"
     );
 }
 
@@ -1121,11 +1120,11 @@ fn spec_cost_prereq_parity_with_verified_cards() {
 }
 
 #[test]
-fn b004_absent_from_verified_cards_and_spec_held_needs_resolution() {
+fn b004_present_in_verified_cards_after_pass_left_implementation() {
     let defs = real_defs();
     assert!(
-        defs.iter().all(|d| d.id != "B004"),
-        "B004 must not be in the verified band cards (needs_resolution)"
+        defs.iter().any(|d| d.id == "B004"),
+        "B004 must be in the verified band cards"
     );
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("data")
@@ -1133,7 +1132,12 @@ fn b004_absent_from_verified_cards_and_spec_held_needs_resolution() {
         .join("B004.json");
     let text = std::fs::read_to_string(&path).unwrap();
     let spec: serde_json::Value = serde_json::from_str(&text).unwrap();
-    assert!(spec["effects"].is_null(), "B004 spec effects must be null");
+    // Effects are now defined (spec resolved), but implementation is blocked on
+    // DispatchContext exposing person_on_accumulation_space counts (Issue #347).
+    assert!(
+        spec["effects"].is_array(),
+        "B004 spec effects should be an array"
+    );
     assert_eq!(
         spec["review"]["status"].as_str().unwrap(),
         "needs_resolution"
