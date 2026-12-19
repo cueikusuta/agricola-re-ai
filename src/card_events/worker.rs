@@ -2647,7 +2647,7 @@ pub(super) fn handle_grant_action_after_space(
         String::new(),
         serde_json::json!({ "card": card_id, "space": space, "action": action }),
     );
-    Ok(EffectResult::Pending(decision))
+    Ok(EffectResult::Pending(Box::new(decision)))
 }
 /// D089 厩番 (Stablehand): after building 1 or more fences in a single action,
 /// the owner may optionally build 1 stable without paying wood (or paying `wood_cost`).
