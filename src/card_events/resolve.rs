@@ -247,6 +247,9 @@ pub(super) fn resolve_effect(
         CardEffect::OnPlayBuildPasture { spaces } => {
             handle_on_play_build_pasture(ctx, player, *spaces)?
         }
+        // E094 預言者: the granted normal-cost fence action; no legal or
+        // affordable site resolves as a clean no-op.
+        CardEffect::OnPlayBuildFences => handle_on_play_build_fences(ctx)?,
         // E136 畜産労働者: highest unstarted-rounds tier grants wood
         // and free pasture fences.
         CardEffect::OnPlayUnstartedRoundsWoodAndFence {

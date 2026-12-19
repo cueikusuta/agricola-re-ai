@@ -689,6 +689,10 @@ pub(super) fn effect_condition_holds(
         // and resource conditions are checked inside the handlers so the scan
         // always reports them triggerable.
         CardEffect::OnPlayBuildPasture { .. } => true,
+        // E094 預言者: the granted fence action reads the farmyard and the
+        // fence budget inside the handler, so the scan always reports the
+        // effect triggerable; an unaffordable site resolves as a no-op.
+        CardEffect::OnPlayBuildFences => true,
         // E136 畜産労働者: on CardPlayed; the tier check (unstarted rounds vs
         // thresholds) happens in the handler, so the scan always reports the
         // effect triggerable.
