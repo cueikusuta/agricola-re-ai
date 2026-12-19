@@ -4177,6 +4177,7 @@ impl CardSet {
                         | CardEffect::OpenAirFarmer
                         | CardEffect::OnPlayGainByMajorImprovementsThresholds { .. }
                         | CardEffect::HardCluster2Card { .. }
+                        | CardEffect::OnPlayBuildFences
                         | CardEffect::AfterWorkerScheduleFood { .. }
                         | CardEffect::HarvestBreedingOptionalBuy { .. }
                         | CardEffect::AfterWorkerOptionalBuyBuildingResource { .. }
