@@ -679,8 +679,13 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterWorkerOptionalPayGoodGainAnimal { .. } => {
                     EventKind::WorkerPlaced
                 }
+                crate::cards::CardEffect::AfterWorkerAccumulationPairBuyPoints { .. } => {
+                    EventKind::WorkerPlaced
+                }
                 crate::cards::CardEffect::AfterOwnFamilyGrowthGain { .. }
-                | crate::cards::CardEffect::AfterOtherPlayerFifthPersonGain { .. } => EventKind::AfterFamilyGrowth,
+                | crate::cards::CardEffect::AfterOtherPlayerFifthPersonGain { .. } => {
+                    EventKind::AfterFamilyGrowth
+                }
                 crate::cards::CardEffect::AfterOtherPlayerRenovationGain { .. }
                 | crate::cards::CardEffect::AfterRoomBuildPerRoomFoodPoints { .. }
                 | crate::cards::CardEffect::AfterAnyWoodRoomBuildGain { .. } => EventKind::ClayConstruction,
@@ -1070,6 +1075,12 @@ impl CardRegistryBuilder {
                         }
                         | crate::cards::CardEffect::AfterWorkerOptionalPayGoodGainAnimal {
                             amount,
+                            ..
+                        }
+                        // C154: the bought bonus-point amount (printed 1)
+                        // is the sanity unit for this offer.
+                        | crate::cards::CardEffect::AfterWorkerAccumulationPairBuyPoints {
+                            points: amount,
                             ..
                         } => *amount,
                         crate::cards::CardEffect::OnPlayGainAmountEqualRound { .. } => 1,
@@ -2044,6 +2055,13 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
             &mut cards_by_id,
             players,
             crate::cards::verified_multiplayer_passive_cards(players),
+        );
+        // C154: the 4+ player C-deck occupation, gated by table size the
+        // same way (MinimumPlayers(4) projects to a dead card below 4).
+        collect_cards(
+            &mut cards_by_id,
+            players,
+            crate::cards::verified_band_c_high_count_cards(players),
         );
     }
 

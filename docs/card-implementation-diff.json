@@ -2,12 +2,12 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 512,
-    "default_registry_cards": 500,
-    "code_definitions": 518,
+    "code_cards": 513,
+    "default_registry_cards": 501,
+    "code_definitions": 519,
     "ledger_rows": 840,
     "preliminary_rows": 840,
-    "declared_implemented_by_preliminary": 52,
+    "declared_implemented_by_preliminary": 53,
     "cards_with_findings": 481,
     "cards_with_hard_findings": 17,
     "cards_with_informational_findings_only": 463,
@@ -19659,6 +19659,57 @@
       }
     },
     {
+      "card_id": "C154",
+      "name_ja": "双子の研究者",
+      "name_en": "Twin Researcher",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "after_worker_space",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_worker_space"
+      ],
+      "players_code": [
+        4
+      ],
+      "players_spec": [
+        4
+      ],
+      "requirements": [
+        "MinimumPlayers"
+      ],
+      "registered_pools": [
+        "verified_band_c_high_count_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_c_high_count_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_c.rs"
+      ],
+      "definitions": 1,
+      "declared": "コード内に定義あり・2人戦プリセット外",
+      "review_status": "unverified",
+      "findings": [],
+      "finding_class": {
+        "hard": [],
+        "informational": [],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "C158",
       "name_ja": "森林活動家",
       "name_en": "Forest Campaigner",
@@ -19690,10 +19741,10 @@
         "MinimumPlayers"
       ],
       "registered_pools": [
-        "verified_band_c_cards"
+        "verified_band_c_high_count_cards"
       ],
       "enclosing_functions": [
-        "verified_band_c_cards"
+        "verified_band_c_high_count_cards"
       ],
       "implemented": true,
       "files": [
@@ -19745,10 +19796,10 @@
         "MinimumPlayers"
       ],
       "registered_pools": [
-        "verified_band_c_cards"
+        "verified_band_c_high_count_cards"
       ],
       "enclosing_functions": [
-        "verified_band_c_cards"
+        "verified_band_c_high_count_cards"
       ],
       "implemented": true,
       "files": [
@@ -25990,7 +26041,6 @@
       "points_code": 0,
       "points_spec": 0,
       "hooks_code": [
-        "other",
         "passive",
         "prerequisite"
       ],
@@ -30083,6 +30133,7 @@
       "verified_band_b_counter_cards",
       "verified_band_c_cards",
       "verified_band_c_counter_cards",
+      "verified_band_c_high_count_cards",
       "verified_band_d_cards",
       "verified_band_d_counter_cards",
       "verified_band_d_three_plus_player_cards",
@@ -30117,6 +30168,7 @@
       "verified_band_b_counter_cards",
       "verified_band_c_cards",
       "verified_band_c_counter_cards",
+      "verified_band_c_high_count_cards",
       "verified_band_d_cards",
       "verified_band_d_counter_cards",
       "verified_band_d_three_plus_player_cards",

@@ -460,6 +460,19 @@ pub enum CardEffect {
         receive: Good,
         receive_amount: u32,
     },
+    /// C154 双子の研究者 (Twin Researcher): each time the owner uses one of
+    /// the two accumulation spaces for the same type of good that hold
+    /// exactly the same number of goods, the owner may pay `cost` to buy
+    /// `points` bonus points. The pair comparison reads the pre-take count
+    /// (`DispatchContext::previous_accumulations`), so a take that empties
+    /// the space still compares against the count before it.
+    AfterWorkerAccumulationPairBuyPoints {
+        /// Payment charged only when the owner accepts, e.g.
+        /// `(Good::Food, 1)`; declining pays nothing.
+        cost: (Good, u32),
+        /// Bonus points bought per accepted use (printed: 1).
+        points: u32,
+    },
     /// B002 小牧場 (Mini Pasture): on play, fence `spaces` empty farmyard
     /// cell(s) into a pasture at no wood cost. The engine picks the cell
     /// deterministically (adjacent to an existing pasture when one exists);
@@ -4150,6 +4163,9 @@ impl CardSet {
                         | CardEffect::AfterWorkerOptionalPayGoodGainAnimal { amount, .. } => {
                             *amount
                         }
+                        // C154: the bought bonus-point amount (printed 1)
+                        // is the sanity unit for this offer.
+                        | CardEffect::AfterWorkerAccumulationPairBuyPoints { points: amount, .. } => *amount,
                         CardEffect::AfterWorkerOptionalBuySpecificAnimal { food_cost, .. } => {
                             *food_cost
                         }
@@ -9551,6 +9567,8 @@ mod p1_2_repro_tests {
             insert_cards(players, &verified_worker_bonus_cards(players));
             insert_cards(players, &verified_simple_occupations(players));
             insert_cards(players, &verified_multiplayer_passive_cards(players));
+            // C154: the 4+ player C-deck occupation (empty below 4).
+            insert_cards(players, &verified_band_c_high_count_cards(players));
         }
         let count_independent: [Vec<CardDefinition>; 21] = [
             verified_immediate_resource_cards(),
