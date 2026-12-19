@@ -3567,7 +3567,8 @@ impl Game {
             } else {
                 let mut preview = next.clone();
                 preview.prepare_pre_harvest()?;
-                preview.harvest_fields()?;
+                let harvested = preview.harvest_fields()?;
+                preview.project_a059_harvest_exchanges(&harvested)?;
                 (0..preview.public.players.len())
                     .map(|id| policy.plan_feeding(&preview.observation(id).expect("valid player")))
                     .collect::<Vec<_>>()
@@ -3587,7 +3588,8 @@ impl Game {
             preview.prepare_pre_harvest()?;
             let feeding = harvest_plans.as_deref().expect("feeding plans");
             preview.apply_before_harvest_plans(feeding)?;
-            preview.harvest_fields_with_plan(feeding)?;
+            let harvested = preview.harvest_fields_with_plan(feeding)?;
+            preview.project_a059_harvest_exchanges(&harvested)?;
             preview.feed_after_fields(feeding)?;
             let plans = if let Some(value) = forced_breeding {
                 value
@@ -4059,7 +4061,8 @@ impl Game {
             } else {
                 let mut preview = next.clone();
                 preview.prepare_pre_harvest()?;
-                preview.harvest_fields()?;
+                let harvested = preview.harvest_fields()?;
+                preview.project_a059_harvest_exchanges(&harvested)?;
                 (0..preview.public.players.len())
                     .map(|id| policy.plan_feeding(&preview.observation(id).expect("valid player")))
                     .collect::<Vec<_>>()
@@ -4079,7 +4082,8 @@ impl Game {
             let feeding = harvest_plans.as_deref().expect("feeding plans");
             preview.prepare_pre_harvest()?;
             preview.apply_before_harvest_plans(feeding)?;
-            preview.harvest_fields_with_plan(feeding)?;
+            let harvested = preview.harvest_fields_with_plan(feeding)?;
+            preview.project_a059_harvest_exchanges(&harvested)?;
             preview.feed_after_fields(feeding)?;
             let plans = if let Some(value) = completion.breeding_plans {
                 value
@@ -4356,10 +4360,12 @@ impl Game {
         self.prepare_pre_harvest()?;
         if let Some(plans) = feeding {
             self.apply_before_harvest_plans(plans)?;
-            self.harvest_fields_with_plan(plans)?;
+            let harvested = self.harvest_fields_with_plan(plans)?;
+            self.project_a059_harvest_exchanges(&harvested)?;
             self.feed_after_fields(plans)?;
         } else {
-            self.harvest_fields()?;
+            let harvested = self.harvest_fields()?;
+            self.project_a059_harvest_exchanges(&harvested)?;
         }
         Ok(self.public)
     }

@@ -5247,7 +5247,8 @@ impl Game {
             } else {
                 let mut preview = next.clone();
                 preview.prepare_pre_harvest()?;
-                preview.harvest_fields()?;
+                let harvested = preview.harvest_fields()?;
+                preview.project_a059_harvest_exchanges(&harvested)?;
                 (0..preview.public.players.len())
                     .map(|id| policy.plan_feeding(&preview.observation(id).expect("valid player")))
                     .collect::<Vec<_>>()
@@ -5267,7 +5268,8 @@ impl Game {
             let feeding = harvest_plans.as_deref().expect("feeding plans");
             preview.prepare_pre_harvest()?;
             preview.apply_before_harvest_plans(feeding)?;
-            preview.harvest_fields_with_plan(feeding)?;
+            let harvested = preview.harvest_fields_with_plan(feeding)?;
+            preview.project_a059_harvest_exchanges(&harvested)?;
             preview.feed_after_fields(feeding)?;
             let plans = if let Some(value) = completion.breeding_plans {
                 value
@@ -6780,6 +6782,37 @@ impl Game {
                     return Err("Furrows requires a normal play by the active player".into());
                 }
                 crate::on_play_real_actions::finish_furrows(self, pending.player, planting.as_ref())
+            }
+            (
+                PendingKind::HarvestDecisionWindow(payload),
+                PendingResolution::HarvestDecisionWindow { choice, sites, .. },
+            ) if payload
+                .offer
+                .follow_up
+                .as_ref()
+                .is_some_and(crate::harvest::is_a059_harvest_action) =>
+            {
+                use crate::harvest_window_and_adjacency::{HarvestDecisionChoice, HarvestSubStage};
+                if payload.offer.card_id != "A059"
+                    || payload.offer.player != pending.player
+                    || payload.offer.stage != HarvestSubStage::FieldPhaseAfterFields
+                    || !sites.is_empty()
+                    || !matches!(&pending.continuation, crate::pending::Continuation::HarvestWindow(window)
+                        if window.round == self.public.round && window.paused_stage == HarvestSubStage::FieldPhaseAfterFields)
+                    || self.card_set.definition("A059").is_none()
+                    || !self.public.players[pending.player]
+                        .played_cards
+                        .iter()
+                        .any(|id| id == "A059")
+                {
+                    return Err("invalid A059 field harvest decision".into());
+                }
+                if *choice == HarvestDecisionChoice::Accept {
+                    crate::harvest::apply_a059_harvest_exchange(
+                        &mut self.public.players[pending.player],
+                    )?;
+                }
+                Ok(())
             }
             (
                 PendingKind::HarvestDecisionWindow(payload),

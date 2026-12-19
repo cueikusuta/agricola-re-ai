@@ -456,7 +456,7 @@ impl Game {
 
     /// Pre-field payments must see the same supply and standing crops in
     /// committed play, replay, and any preview with an explicit feeding plan.
-    pub(crate) fn harvest_fields_with_plan(&mut self, plans: &[FeedingPlan]) -> Result<()> {
+    pub(crate) fn harvest_fields_with_plan(&mut self, plans: &[FeedingPlan]) -> Result<Vec<u32>> {
         use crate::field_crop_batch3_ops::{apply_d070_straw_fertilizer, STRAW_FERTILIZER};
 
         if plans.len() != self.public.players.len() {
@@ -478,8 +478,8 @@ impl Game {
             }
             apply_d070_straw_fertilizer(&mut player.farm, &mut player.supply, &plan.d070_fields)?;
         }
-        self.harvest_fields()?;
-        for (player, plan) in self.public.players.iter_mut().zip(plans) {
+        let mut vegetables = self.harvest_fields()?;
+        for (seat, (player, plan)) in self.public.players.iter_mut().zip(plans).enumerate() {
             if player.c108_next_harvest_skip.armed {
                 continue;
             }
@@ -492,12 +492,16 @@ impl Game {
                 {
                     return Err("D072 extra harvest requires D072 Stable Fertilizer".into());
                 }
-                crate::field_crop_batch3_ops::apply_d072_stable_fertilizer(
+                let crops = crate::field_crop_batch3_ops::apply_d072_stable_fertilizer(
                     &mut player.farm,
                     &mut player.supply,
                     &plan.d072_extra_harvest_fields,
                     crate::field_crop_batch3_ops::D072TargetPolicy::DistinctFieldsOnly,
                 )?;
+                vegetables[seat] += crops
+                    .iter()
+                    .filter(|&&crop| crop == Crop::Vegetable)
+                    .count() as u32;
             }
             if !plan.d071_replants.is_empty() {
                 if !player.played_cards.iter().any(|id| id == "D071")
@@ -520,12 +524,13 @@ impl Game {
                 }
             }
         }
-        Ok(())
+        Ok(vegetables)
     }
 
     /// Only an internal preview copy is used to query policies at the
     /// beginning of the harvest. The real field phase happens in harvest().
-    pub(crate) fn harvest_fields(&mut self) -> Result<()> {
+    pub(crate) fn harvest_fields(&mut self) -> Result<Vec<u32>> {
+        let mut vegetables = vec![0; self.public.players.len()];
         // Cardless games have no harvest effects at all, so skip the dispatch
         // entirely: this is the hot path for the cardless baseline.
         let carded = self.card_set.enabled();
@@ -597,6 +602,7 @@ impl Game {
                             Good::Vegetable
                         };
                         p.supply.gain(good, 1);
+                        vegetables[seat] += u32::from(good == Good::Vegetable);
                         // D126 畑の耕作者 (Field Cultivator): each time the
                         // owner harvests from a field tile, take the top good
                         // stacked on this card (LIFO: the last good pushed is
@@ -635,9 +641,14 @@ impl Game {
             // `cards::harvest_field_rewards` via
             // [`crate::cards::harvest_field_stones`].
             crate::cards::harvest_field_stones(&self.card_set, p)?;
-            let _card_field_events = crate::card_field::harvest_card_fields(p);
+            let card_field_events = crate::card_field::harvest_card_fields(p);
+            vegetables[seat] += card_field_events
+                .iter()
+                .filter(|event| event.good == Good::Vegetable)
+                .map(|event| event.amount)
+                .sum::<u32>();
         }
-        Ok(())
+        Ok(vegetables)
     }
     /// Apply the canonical feeding phase after the field is settled.
     fn finish_harvest_feeding(
@@ -710,12 +721,55 @@ impl Game {
         )
     }
 
+    // Feeding and breeding estimates must see mandatory exchanges, without
+    // exposing or consuming the optional decision on a projection.
+    pub(crate) fn project_a059_harvest_exchanges(&mut self, harvested: &[u32]) -> Result<()> {
+        self.a059_harvest_offers(harvested).map(|_| ())
+    }
+
+    fn a059_harvest_offers(
+        &mut self,
+        harvested_vegetables: &[u32],
+    ) -> Result<Vec<crate::harvest_window_and_adjacency::QueuedHarvestOffer>> {
+        use crate::harvest_conversion_ops::{evaluate_a059_potato_ridger, PotatoRidgerDecision};
+        use crate::harvest_window_and_adjacency::{
+            HarvestDecisionOffer, HarvestFollowUpAction, HarvestSubStage, QueuedHarvestOffer,
+        };
+        if self.card_set.definition("A059").is_none() {
+            return Ok(Vec::new());
+        }
+        let mut offers = Vec::new();
+        for (player, &harvested) in self.public.players.iter_mut().zip(harvested_vegetables) {
+            if !player.played_cards.iter().any(|id| id == "A059") {
+                continue;
+            }
+            match evaluate_a059_potato_ridger(harvested, player.supply.get(Good::Vegetable)) {
+                PotatoRidgerDecision::NotEligible => {}
+                PotatoRidgerDecision::Mandatory { .. } => apply_a059_harvest_exchange(player)?,
+                PotatoRidgerDecision::Optional { .. } => offers.push(QueuedHarvestOffer {
+                    offer: HarvestDecisionOffer {
+                        offer_id: format!("A059:{}:{}", self.public.round, player.id),
+                        card_id: "A059".to_owned(),
+                        player: player.id,
+                        stage: HarvestSubStage::FieldPhaseAfterFields,
+                        discard_down_to: Vec::new(),
+                        follow_up: Some(HarvestFollowUpAction::Custom("a059_potato_ridger".into())),
+                        optional: true,
+                    },
+                    follow_up_choices: Vec::new(),
+                }),
+            }
+        }
+        Ok(offers)
+    }
+
     fn maybe_pause_harvest_window(
         &mut self,
         stage: crate::harvest_window_and_adjacency::HarvestSubStage,
         feeding: &[FeedingPlan],
         breeding: &[BreedingPlan],
         c063_field_cell: &[Option<usize>],
+        harvested_offers: Vec<crate::harvest_window_and_adjacency::QueuedHarvestOffer>,
     ) -> Result<bool> {
         let mut due = Vec::new();
         let mut rest = Vec::new();
@@ -815,6 +869,17 @@ impl Game {
                 }
             }
         }
+        if due.iter().any(|queued| {
+            queued
+                .offer
+                .follow_up
+                .as_ref()
+                .is_some_and(is_a059_harvest_action)
+                || queued.follow_up_choices.iter().any(is_a059_harvest_action)
+        }) {
+            return Err("A059 harvest offers must come from witnessed crops".into());
+        }
+        due.extend(harvested_offers);
         if due.is_empty() {
             return Ok(false);
         }
@@ -866,6 +931,7 @@ impl Game {
 
         let mut c063_field_cell =
             existing_c063.unwrap_or_else(|| vec![None; self.public.players.len()]);
+        let mut harvested_offers = Vec::new();
 
         if start_stage <= HarvestSubStage::FieldPhase {
             if !(skip_window_at_start && start_stage == HarvestSubStage::FieldPhase)
@@ -874,6 +940,7 @@ impl Game {
                     feeding,
                     breeding,
                     &c063_field_cell,
+                    Vec::new(),
                 )?
             {
                 return Ok(());
@@ -1049,7 +1116,8 @@ impl Game {
                     c063_field_cell[id] = Some(cell_idx);
                 }
             }
-            self.harvest_fields_with_plan(feeding)?;
+            let harvested_vegetables = self.harvest_fields_with_plan(feeding)?;
+            harvested_offers = self.a059_harvest_offers(&harvested_vegetables)?;
             // Reusable harvest-field-phase `SpendResource` cards run after the
             // fields yield and before the A118 exchanges.
             if self.card_set.enabled() {
@@ -1086,6 +1154,7 @@ impl Game {
                 feeding,
                 breeding,
                 &c063_field_cell,
+                harvested_offers,
             )?
         {
             return Ok(());
@@ -1098,6 +1167,7 @@ impl Game {
                     feeding,
                     breeding,
                     &c063_field_cell,
+                    Vec::new(),
                 )?
             {
                 return Ok(());
@@ -1117,6 +1187,7 @@ impl Game {
                     feeding,
                     breeding,
                     &c063_field_cell,
+                    Vec::new(),
                 )?
             {
                 return Ok(());
@@ -1166,6 +1237,7 @@ impl Game {
                     feeding,
                     breeding,
                     &c063_field_cell,
+                    Vec::new(),
                 )?
             {
                 return Ok(());
@@ -1224,6 +1296,7 @@ impl Game {
                 feeding,
                 breeding,
                 &c063_field_cell,
+                Vec::new(),
             )?
         {
             return Ok(());
@@ -1807,6 +1880,24 @@ fn execute_harvest_feeding_exchanges(
 /// decline (best-effort like the sibling plan-driven harvest exchanges), and a
 /// card whose option became unaffordable between plan construction and
 /// execution declines instead of failing the harvest.
+pub(crate) fn is_a059_harvest_action(
+    action: &crate::harvest_window_and_adjacency::HarvestFollowUpAction,
+) -> bool {
+    matches!(action, crate::harvest_window_and_adjacency::HarvestFollowUpAction::Custom(name)
+        if name == "a059_potato_ridger")
+}
+
+pub(crate) fn apply_a059_harvest_exchange(player: &mut crate::model::Player) -> Result<()> {
+    let food = player
+        .supply
+        .get(Good::Food)
+        .checked_add(6)
+        .ok_or("A059 food overflow")?;
+    player.supply.pay(Good::Vegetable, 1)?;
+    player.supply.set(Good::Food, food);
+    Ok(())
+}
+
 fn execute_harvest_spend_resources(
     players: &mut [Player],
     plans: &[FeedingPlan],
