@@ -460,10 +460,23 @@ fn ismcts_hand_exclusions_allow_the_only_possible_discard_cards() {
 
 #[test]
 fn ismcts_empty_discard_preserves_fixed_worlds_and_rng_position() {
-    let current = game();
-    // The sampler goldens include the card-definition hash. Recreate the
-    // historical set instead of replacing six goldens when printed effects
-    // change; the new set is checked below with the same observation seed.
+    // Keep this sampler fixture's exact historical pool and ordering. This
+    // test pins empty-discard and RNG behavior, not current 2p eligibility.
+    // C141 was next to A050 in that pool before #2161 excluded it.
+    let mut replay_set = verified_basic_card_set(2).unwrap();
+    let c141 = agricola_re_ai::cards::verified_round_and_harvest_cards()
+        .into_iter()
+        .find(|card| card.id == "C141")
+        .expect("historical C141 definition");
+    let next = replay_set
+        .definitions
+        .iter()
+        .position(|card| card.id == "A050")
+        .expect("historical C141 position");
+    replay_set.definitions.insert(next, c141);
+    let current = game_with_set(replay_set);
+    // The sampler goldens also include the card-definition hash. Restore the
+    // historical A042/A077 effects for the reference side only.
     let mut legacy_set = (*current.card_set).clone();
     let hut = legacy_set
         .definitions
