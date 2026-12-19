@@ -310,6 +310,8 @@ pub fn apply_on_play_effects_legacy(
                 | crate::cards::PassiveRule::ChimneySweep => {}
             },
             CardEffect::AnimalHolding { .. } | CardEffect::OnPlayGainAnimal { .. } => {}
+            // This gain belongs to RoundEnd; playing the card never grants it.
+            crate::cards::CardEffect::RoundEndGainFromVegetables { .. } => {}
             _ => {}
         }
     }

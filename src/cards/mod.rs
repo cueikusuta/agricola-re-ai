@@ -2573,7 +2573,9 @@ pub enum CardEffect {
     },
     /// At the specified round ends, gain one stone per planted vegetable
     /// field and one wood per vegetable in the owner's supply.
-    RoundEndGainFromVegetables { rounds: RoundFilter },
+    RoundEndGainFromVegetables {
+        rounds: RoundFilter,
+    },
 }
 /// Atomic play-cost item in [`PlayCostExpr`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
