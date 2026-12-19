@@ -279,8 +279,6 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // E041 泥水 (Muddy Water): alternate 1 food and 1 clay on each remaining
-        // even-numbered round space (starting with food).
         // E104 スパイス商人 (Spice Trader): occupation, no cost, 0 pts. If
         // played in round 4 or earlier, place 3 vegetables on round 11 space;
         // gain them at the start of round 11. Played in round 5+, no placement.
