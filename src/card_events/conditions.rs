@@ -839,6 +839,9 @@ pub(super) fn effect_condition_holds(
         }
         // On-play effects always trigger when played — condition holds immediately.
         CardEffect::OnPlayChoiceGain { .. } => true,
+        // B141 畑の世話人: the card-as-field tile registers on the play that
+        // created it; no further condition.
+        CardEffect::OnPlayCreateCardField { .. } => true,
         CardEffect::OnPlayRebuildPasturesWithFreeFences { .. }
         | CardEffect::OnPlayAddGoodToSingleRemainingFields
         | CardEffect::OnPlayPlowZigzagField

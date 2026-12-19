@@ -1121,11 +1121,13 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                         good: Good::Clay,
                         amount: 1,
                         per_animal: None,
+                        cost: vec![],
                     },
                     crate::cards::ChoiceGainOption {
                         good: Good::Grain,
                         amount: 1,
                         per_animal: None,
+                        cost: vec![],
                     },
                 ],
             }],
@@ -1331,6 +1333,58 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                     }],
                 },
                 CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B141 畑の世話人 (Field Caretaker): occupation, no cost, 0 VP.
+        // On play: the owner may optionally exchange 0/1/3 clay for 1/2/3
+        // grain (printed 「レンガ0/1/3を小麦1/2/3に交換できる」 — 〜できる makes
+        // the exchange optional, so declining is a legal choice; spec
+        // `optional: true`, `decision_owner: owner`). The card itself counts
+        // as 1 field (printed 「このカードは畑1となる」), registered through
+        // `OnPlayCreateCardField`; it is never a farmyard tile and scores no
+        // field-tile VP (V14). Only available at 3+ players.
+        // Spec: data/bga-card-specs/B141.json; frozen contract:
+        // data/bga-card-tests/B141.json (B141-normal / B141-free /
+        // B141-not-triggered).
+        CardDefinition {
+            use_limit: None,
+            id: "B141".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::OnPlayChoiceGain {
+                    options: vec![
+                        crate::cards::ChoiceGainOption {
+                            good: Good::Grain,
+                            amount: 1,
+                            per_animal: None,
+                            cost: vec![(Good::Clay, 0)],
+                        },
+                        crate::cards::ChoiceGainOption {
+                            good: Good::Grain,
+                            amount: 2,
+                            per_animal: None,
+                            cost: vec![(Good::Clay, 1)],
+                        },
+                        crate::cards::ChoiceGainOption {
+                            good: Good::Grain,
+                            amount: 3,
+                            per_animal: None,
+                            cost: vec![(Good::Clay, 3)],
+                        },
+                    ],
+                },
+                CardEffect::OnPlayCreateCardField {
+                    allowed_crops: vec![
+                        crate::model::Crop::Grain,
+                        crate::model::Crop::Vegetable,
+                    ],
+                },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
@@ -2612,6 +2666,263 @@ mod verified_band_b_tests {
         // Non-wood spaces never trigger the effect regardless of grain.
         assert!(b147_after_worker_decision(Space::Fishing, 2).is_none());
         assert!(b147_after_worker_decision(Space::ClayPit, 2).is_none());
+    }
+
+    // ---- B141 畑の世話人 (Field Caretaker) ----
+
+    /// Three-player fixture whose start player holds B141 and begins with
+    /// `clay` in supply. B141 enters the default 3-player pool with the
+    /// band; it is moved into the start player's hand by swapping it with
+    /// one of that seat's other occupations so every hand keeps its seven
+    /// occupations and seven minor improvements.
+    fn b141_test_game(clay: u32) -> (crate::model::Game, usize) {
+        use crate::model::{Config, Game};
+        // The production 3-player set: `Game::new` would deal from an empty
+        // `CardSet::default()`, and the raw band pool cannot project at 3
+        // players (its MinimumPlayers(4) cards would fail
+        // `projected_for_players`). `card_set_for_game(3, true)` is exactly
+        // what a real 3-player game deals from, B141 included.
+        let mut game = Game::with_cards(
+            Config {
+                seed: 7,
+                additional_action_space_enabled: false,
+                players: 3,
+            },
+            crate::cards::card_set_for_game(3, true),
+        )
+        .expect("the default 3-player card set projects and validates");
+        let owner = game.public.start_player;
+        let (from, pos) = game
+            .cards
+            .hands
+            .iter()
+            .enumerate()
+            .find_map(|(i, hand)| hand.iter().position(|id| id == "B141").map(|p| (i, p)))
+            .or_else(|| {
+                game.cards
+                    .undealt
+                    .iter()
+                    .position(|id| id == "B141")
+                    .map(|p| (usize::MAX, p))
+            })
+            .expect("B141 is dealt or undealt in the default 3-player pool");
+        if from != owner {
+            let occ = game.cards.hands[owner]
+                .iter()
+                .position(|id| {
+                    game.card_set
+                        .definition(id)
+                        .is_some_and(|c| c.kind == CardKind::Occupation && id != "B141")
+                })
+                .expect("the owner holds another occupation to swap");
+            let swapped = game.cards.hands[owner][occ].clone();
+            game.cards.hands[owner][occ] = "B141".to_owned();
+            if from == usize::MAX {
+                game.cards.undealt[pos] = swapped;
+            } else {
+                game.cards.hands[from][pos] = swapped;
+            }
+        }
+        game.public.players[owner].supply.set(Good::Clay, clay);
+        (game, owner)
+    }
+
+    #[test]
+    fn b141_card_definition_matches_printed_text() {
+        let set = band_b_test_card_set();
+        let card = set.definition("B141").expect("B141 is registered");
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty(), "printed cost: none");
+        assert_eq!(card.points, 0, "printed victory points: none");
+        assert!(
+            matches!(
+                card.effects.first(),
+                Some(CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3)
+                })
+            ),
+            "eligibility 3+/4+ rides the leading MinimumPlayers(3) guard"
+        );
+        let options = card
+            .effects
+            .iter()
+            .find_map(|e| match e {
+                CardEffect::OnPlayChoiceGain { options } => Some(options),
+                _ => None,
+            })
+            .expect("the optional exchange rides OnPlayChoiceGain");
+        let rates: Vec<_> = options
+            .iter()
+            .map(|o| (o.cost.clone(), o.good, o.amount))
+            .collect();
+        assert_eq!(
+            rates,
+            vec![
+                (vec![(Good::Clay, 0)], Good::Grain, 1),
+                (vec![(Good::Clay, 1)], Good::Grain, 2),
+                (vec![(Good::Clay, 3)], Good::Grain, 3),
+            ],
+            "printed rates: 0/1/3 clay -> 1/2/3 grain"
+        );
+        assert!(
+            card.effects.iter().any(|e| matches!(
+                e,
+                CardEffect::OnPlayCreateCardField { allowed_crops }
+                    if allowed_crops
+                        == &vec![crate::model::Crop::Grain, crate::model::Crop::Vegetable]
+            )),
+            "the card counts as one grain/vegetable field"
+        );
+    }
+
+    #[test]
+    fn b141_normal_exchange_via_lessons() {
+        use crate::engine::{Action, Detail};
+        let (mut game, owner) = b141_test_game(3);
+        let fields_before = game.public.players[owner].fields();
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupationChoice {
+                card_id: "B141".to_owned(),
+                option: 2,
+            },
+        })
+        .expect("3 clay buys the 3-grain exchange");
+        let p = &game.public.players[owner];
+        assert_eq!(p.supply.clay, 0, "3 clay is paid");
+        assert_eq!(p.supply.grain, 3, "3 grain is received");
+        assert_eq!(p.fields(), fields_before + 1, "the card counts as 1 field");
+        assert!(
+            p.played_cards.iter().any(|id| id == "B141"),
+            "the occupation moved to the played area"
+        );
+    }
+
+    #[test]
+    fn b141_free_exchange_via_lessons() {
+        use crate::engine::{Action, Detail};
+        let (mut game, owner) = b141_test_game(0);
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupationChoice {
+                card_id: "B141".to_owned(),
+                option: 0,
+            },
+        })
+        .expect("the 0-clay exchange is always affordable");
+        let p = &game.public.players[owner];
+        assert_eq!(p.supply.clay, 0, "nothing is paid");
+        assert_eq!(p.supply.grain, 1, "1 grain is received");
+        assert_eq!(p.fields(), 1, "the card counts as 1 field");
+    }
+
+    #[test]
+    fn b141_declined_exchange_via_lessons() {
+        use crate::engine::{Action, Detail};
+        let (mut game, owner) = b141_test_game(3);
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupationChoice {
+                card_id: "B141".to_owned(),
+                option: 3,
+            },
+        })
+        .expect("declining the optional exchange is legal");
+        let p = &game.public.players[owner];
+        assert_eq!(p.supply.clay, 3, "no clay is paid");
+        assert_eq!(p.supply.grain, 0, "no grain is received");
+        assert_eq!(p.fields(), 1, "the field counts even when declined");
+    }
+
+    #[test]
+    fn b141_plain_play_is_rejected() {
+        use crate::engine::{Action, Detail};
+        let (mut game, owner) = b141_test_game(3);
+        let err = game
+            .apply(Action {
+                space: Space::Lessons,
+                detail: Detail::PlayOccupation {
+                    card_id: "B141".to_owned(),
+                },
+            })
+            .expect_err("a choice-gated occupation cannot resolve through plain PlayOccupation");
+        assert!(
+            err.contains("requires a choice"),
+            "fail closed with the choice message, got: {err}"
+        );
+        let p = &game.public.players[owner];
+        assert_eq!(p.supply.clay, 3, "the aborted play rolled back");
+        assert_eq!(p.fields(), 0, "no field was registered");
+        assert!(
+            !p.played_cards.iter().any(|id| id == "B141"),
+            "B141 stays in hand"
+        );
+    }
+
+    #[test]
+    fn b141_unpayable_exchange_is_rejected() {
+        use crate::engine::{Action, Detail};
+        let (mut game, owner) = b141_test_game(1);
+        let err = game
+            .apply(Action {
+                space: Space::Lessons,
+                detail: Detail::PlayOccupationChoice {
+                    card_id: "B141".to_owned(),
+                    option: 2,
+                },
+            })
+            .expect_err("3 clay cannot be paid from a supply of 1");
+        assert!(
+            err.contains("cannot pay"),
+            "fail closed on the unpayable cost, got: {err}"
+        );
+        let p = &game.public.players[owner];
+        assert_eq!(p.supply.clay, 1, "the aborted play rolled back");
+        assert_eq!(p.supply.grain, 0, "no grain was granted");
+        assert_eq!(p.fields(), 0, "no field was registered");
+    }
+
+    #[test]
+    fn b141_out_of_range_option_is_rejected() {
+        use crate::engine::{Action, Detail};
+        let (mut game, owner) = b141_test_game(3);
+        let err = game
+            .apply(Action {
+                space: Space::Lessons,
+                detail: Detail::PlayOccupationChoice {
+                    card_id: "B141".to_owned(),
+                    option: 4,
+                },
+            })
+            .expect_err("only the three printed options (and decline) exist");
+        assert!(
+            err.contains("out of range"),
+            "fail closed on the index, got: {err}"
+        );
+        let p = &game.public.players[owner];
+        assert_eq!(p.supply.clay, 3, "the aborted play rolled back");
+        assert_eq!(p.fields(), 0, "no field was registered");
+    }
+
+    #[test]
+    fn b141_projection_grants_field_and_default_exchange() {
+        let set = band_b_test_card_set();
+        let mut player = Player::new(0, 0);
+        player.supply.set(Good::Clay, 0);
+        let mut hand = vec!["B141".to_owned()];
+        crate::cards::play(
+            &set,
+            &mut hand,
+            &mut player,
+            "B141",
+            CardKind::Occupation,
+            1,
+            0,
+        )
+        .expect("projection play succeeds");
+        assert_eq!(player.supply.grain, 1, "default picks the free exchange");
+        assert_eq!(player.fields(), 1, "the projection grants the field too");
+        assert!(hand.is_empty(), "the card left the hand");
     }
 }
 

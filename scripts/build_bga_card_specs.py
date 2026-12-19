@@ -1389,6 +1389,7 @@ CARDS = {
                    freq="always", dur="permanent", snap="live_state", order=1),
         ],
         "notes": "Exchange 0/1/3 clay for 1/2/3 grain; the card itself counts as 1 field.",
+        "implementation_status": "tested",
         "tests": [
             case("B141-normal",
                  {"clay": 3, "trigger": "on_play", "frequency": "once_per_play",

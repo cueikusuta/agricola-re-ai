@@ -2622,6 +2622,15 @@ pub enum CardEffect {
     /// no-op — the play itself never fails. Appended at the enum tail so
     /// existing serde variants and saved-game bytes stay unchanged.
     OnPlayBuildFences,
+    /// B141 畑の世話人 (Field Caretaker): the card itself counts as one field
+    /// once it hits the table (`CardFieldSpec::standard`, plants grain or
+    /// vegetable). The engine registers it through `card_field::
+    /// register_card_field` in the card-play dispatcher; the field is never a
+    /// farmyard tile and scores no field-tile VP (V14). Appended at the enum
+    /// tail so existing serde variants and saved-game bytes stay unchanged.
+    OnPlayCreateCardField {
+        allowed_crops: Vec<crate::model::Crop>,
+    },
 }
 
 fn is_zero_i32(v: &i32) -> bool {
@@ -3354,12 +3363,19 @@ pub enum CountKind {
 /// A single option for an on-play choice gain (e.g. C007 刈り鋏 / Blade Shears:
 /// "gain 3 food" or "1 food per sheep"). When `per_animal` is `Some`, the gained
 /// amount is `amount * player.animal_count(per_animal)` rather than a fixed
-/// `amount`.
+/// `amount`. `cost` is the fixed payment the picker must own before the gain
+/// resolves (B141 畑の世話人: 0/1/3 clay → 1/2/3 grain); gain-only options
+/// leave it empty.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ChoiceGainOption {
     pub good: Good,
     pub amount: u32,
     pub per_animal: Option<Animal>,
+    /// Fixed good payment required to pick this option. Empty for the
+    /// gain-only options shipped before B141; `skip_serializing_if` keeps
+    /// those options' serde bytes (and `CardSet::content_hash`) unchanged.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cost: Vec<(Good, u32)>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -4701,6 +4717,9 @@ impl CardSet {
                             (*wood).max(*vegetable)
                         }
                         CardEffect::OnPlayPlowField { .. } => 1,
+                        // B141 畑の世話人: the created card field carries no
+                        // good amount; report the neutral unit like A095.
+                        CardEffect::OnPlayCreateCardField { .. } => 1,
                         // B132: no good-amount to validate (points only)
                         CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 1,
                         CardEffect::AfterWorkerSpaceImprovementAction { .. }
@@ -7361,11 +7380,16 @@ pub(crate) fn apply_on_play_effects_at_round(
             }
             CardEffect::OnPlayChoiceGain { options } => {
                 if let Some(opt) = options.first() {
-                    let amount = match opt.per_animal {
-                        Some(animal) => opt.amount.saturating_mul(player.animal_count(animal)),
-                        None => opt.amount,
-                    };
-                    safe_gain(player, opt.good, amount)?;
+                    // The projection's deterministic default is option 0;
+                    // it only resolves when the printed cost (B141 clay) is
+                    // payable, otherwise the optional exchange declines.
+                    if opt
+                        .cost
+                        .iter()
+                        .all(|(good, amount)| player.supply.get(*good) >= *amount)
+                    {
+                        apply_choice_gain(player, options, 0)?;
+                    }
                 }
             }
             // A006 納屋 (Storage Barn): gain 1 of the paired good for each
@@ -7489,6 +7513,16 @@ pub(crate) fn apply_on_play_effects_at_round(
                 if let Some(round) = round.filter(|round| (1..=14).contains(round)) {
                     crate::bonus_scoring_ops::record_card_play_round(player, id, round);
                 }
+            }
+            // B141 畑の世話人: the card becomes one field the moment it is
+            // played. Production resolves this through the card-play
+            // dispatcher (`card_events::resolve`); the projection grants the
+            // same tile so `cards::play` and the engine agree on `fields()`.
+            CardEffect::OnPlayCreateCardField { .. } => {
+                crate::card_field::register_card_field(
+                    player,
+                    crate::card_field::CardFieldSpec::standard(id),
+                )?;
             }
             _ => {}
         }
@@ -8733,8 +8767,10 @@ pub fn harvest_field_rewards(set: &CardSet, player: &mut Player) -> Result<(), S
 
 /// Apply one gain option of an `OnPlayChoiceGain` effect (C007 刈り鋏):
 /// the option at `chosen` is resolved against the player's current state.
-/// `None` (out of range) fails closed. This is the single resolution point
-/// shared by the engine's `PlayMinorChoice` arm and tests.
+/// The option's printed cost (B141 畑の世話人 clay→grain) is paid first and
+/// must be fully payable, so a partial payment can never land. `None`
+/// (out of range) fails closed. This is the single resolution point shared
+/// by the engine's `PlayMinorChoice` / occupation-choice arms and tests.
 pub fn apply_choice_gain(
     player: &mut Player,
     options: &[ChoiceGainOption],
@@ -8743,6 +8779,20 @@ pub fn apply_choice_gain(
     let opt = options
         .get(chosen)
         .ok_or("choice index out of range for OnPlayChoiceGain")?;
+    // Validate every cost entry before moving any good (fail closed on a
+    // partial payment), then pay the printed exchange.
+    if let Some((good, amount)) = opt
+        .cost
+        .iter()
+        .find(|(good, amount)| player.supply.get(*good) < *amount)
+    {
+        return Err(format!(
+            "cannot pay {amount} {good:?} for the chosen on-play gain"
+        ));
+    }
+    for (good, amount) in &opt.cost {
+        player.supply.pay(*good, *amount)?;
+    }
     let amount = match opt.per_animal {
         Some(animal) => opt.amount.saturating_mul(player.animal_count(animal)),
         None => opt.amount,
