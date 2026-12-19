@@ -654,6 +654,13 @@ pub(super) fn effect_condition_holds(
         // reports the effect triggerable.
         CardEffect::OnPlayBuildStable { .. } => true,
         CardEffect::OnPlayReturnStablesForGood { .. } => true,
+        // A027 窯置き場: the granted build reads the improvement market and
+        // the owner's supply inside the handler, so the scan reports it
+        // triggerable only for the play event itself; a missing market entry
+        // or an unpayable fixed cost resolves as a no-op there.
+        CardEffect::OnPlayBuildMajorImprovement { .. } => {
+            trigger.site == EventKind::CardPlayed
+        }
         // Only the committed worker-play path has an improvement decision
         // continuation; the direct play dispatcher must not buy here.
         CardEffect::OnPlayBuildFireplace
@@ -1082,9 +1089,8 @@ pub(super) fn effect_condition_holds(
                 && trigger.space == Some(Space::FarmExpansion)
                 && room_count_in_detail(trigger.sow_detail.as_ref()) > 0
         }
-        CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { .. } => {
-            trigger.site == EventKind::ClayConstruction && trigger.improvement.is_some()
-        }
+        // Major builds are handled at their acquisition boundary, not this scan.
+        CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { .. } => false,
         CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { spaces, .. } => {
             trigger.event_kind == EventKind::WorkerPlaced
                 && trigger.space.is_some_and(|s| spaces.contains(&s))

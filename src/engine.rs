@@ -7283,6 +7283,11 @@ impl Game {
                 }
                 self.public.improvement_market.remove(market_pos);
                 self.public.players[id].improvements.push(imp);
+                schedule_after_major_improvement(
+                    &mut self.public.players[id],
+                    &self.card_set.definitions,
+                    self.public.round,
+                );
                 grant_animals_after_major_improvement(
                     &mut self.public.players[id],
                     &self.card_set.definitions,
@@ -7580,12 +7585,15 @@ fn require_none(d: &Detail) -> Result<()> {
         Ok(())
     }
 }
-// E017's ordered double plow now rides the generic
-// `CardEffect::PlowField { trigger: AfterWorkerSpaces }` on the card
-// definition (PR #900 supersedes #1740's engine-specific path), so no
-// definition enables the `PlowTwo`/`CultivateTwo` details anymore.
-pub(crate) fn may_plow_two(_p: &Player, _defs: &[crate::cards::CardDefinition]) -> bool {
-    false
+pub(crate) fn may_plow_two(p: &Player, defs: &[crate::cards::CardDefinition]) -> bool {
+    use crate::cards::{CardEffect, PassiveRule};
+    p.played_cards.iter().any(|id| {
+        defs.iter().find(|def| &def.id == id).is_some_and(|def| {
+            def.effects.contains(&CardEffect::Passive {
+                rule: PassiveRule::OrderedPlowPair,
+            })
+        })
+    })
 }
 
 pub(crate) fn skimmer_plow_pairs(p: &Player) -> impl Iterator<Item = [usize; 2]> + '_ {
@@ -8060,7 +8068,9 @@ fn buy_improvement_on_space(
     } else {
         bake_bread(p, instant_bake)?;
     }
-    grant_animals_after_major_improvement(p, card_defs)
+    grant_animals_after_major_improvement(p, card_defs)?;
+    schedule_after_major_improvement(p, card_defs, round);
+    Ok(())
 }
 
 pub(crate) fn animal_plan_with_cooked_overflow(
@@ -8074,6 +8084,36 @@ pub(crate) fn animal_plan_with_cooked_overflow(
         plan.cook = std::mem::take(&mut plan.discard);
     }
     plan
+}
+
+/// Schedule deliveries for each major improvement actually built, including
+/// exchanges and builds outside the worker action's post-work scan.
+pub(crate) fn schedule_after_major_improvement(
+    player: &mut Player,
+    definitions: &[crate::cards::CardDefinition],
+    round: u8,
+) {
+    for id in player.played_cards.clone() {
+        let Some(card) = definitions.iter().find(|card| card.id == id) else {
+            continue;
+        };
+        for effect in &card.effects {
+            if let crate::cards::CardEffect::AfterMajorImprovementPlaceOnRoundSpaces {
+                good,
+                amount,
+                rounds,
+            } = *effect
+            {
+                for offset in 1..=rounds {
+                    player.schedule_round_space_delivery(
+                        round.saturating_add(offset),
+                        &id,
+                        crate::model::RoundSpacePayload::Good { good, amount },
+                    );
+                }
+            }
+        }
+    }
 }
 
 pub(crate) fn grant_animals_after_major_improvement(

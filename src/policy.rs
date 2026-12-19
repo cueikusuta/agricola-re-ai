@@ -920,7 +920,10 @@ fn card_priority(
                                 | CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard { .. }
                                 | CardEffect::AfterWorkerGainIfRevealedInRounds { .. }
                                 | CardEffect::AfterWorkerRoundGatedGain { .. }
-                                | CardEffect::AfterWorkerChoiceGain { .. } => 0,
+                                | CardEffect::AfterWorkerChoiceGain { .. }
+                                // A027: the granted build is an immediate Before
+                                // effect like its on-play siblings — value 0.
+                                | CardEffect::OnPlayBuildMajorImprovement { .. } => 0,
                 | CardEffect::PlaceClayOnUnusedFarmyard
                 | CardEffect::FreePlayRoundOneLaborStart
                 | CardEffect::AfterWorkerBonusPoints { .. }
