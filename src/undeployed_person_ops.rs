@@ -74,6 +74,10 @@ pub fn deploy_undeployed_person(
 
     // Commit worker placement (updates occupancy, used spaces, worker count)
     game.commit_worker_placement(player, space);
+    // Record the placement in the returning-home ledger (placement origin,
+    // newborns, positive supply gains, played-card rounds), mirroring the
+    // normal commit path so `WorkerReturning` consumers see these too.
+    game.record_work_phase_commit(player, space, &before_player);
 
     // Run post-work card effects (after-worker triggers, etc.)
     // We use a mode that doesn't allow pausing since this is an immediate deployment
