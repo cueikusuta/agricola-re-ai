@@ -65,9 +65,9 @@ fn hands_with_pan_baker(deck: &CardSet, players: usize) -> Vec<Vec<String>> {
         .iter()
         .filter(|card| card.kind == CardKind::Occupation && card.id != ID)
         .map(|card| card.id.clone());
-    for seat in 0..players {
+    for (seat, hand) in hands.iter_mut().enumerate() {
         let needed = if seat == 0 { 6 } else { 7 };
-        hands[seat].extend(occupations.by_ref().take(needed));
+        hand.extend(occupations.by_ref().take(needed));
     }
 
     let mut minors = deck
