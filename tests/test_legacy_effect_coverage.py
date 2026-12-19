@@ -65,6 +65,7 @@ UNHANDLED_ALLOWLIST = frozenset(
     "CardThresholdTrigger", "EndGameBonus", "EndGameScoreFromCard", "EndOfWorkPhaseGainIfOwnerUsedSpaces", "EndOfWorkPhaseGainIfSpacesOccupied", "EndScoringGainVegetablesByCardSets",
     "ExchangeCardCounterForBoarOnCard", "FeedingPhaseGainFromCard", "FeedingPhaseGainPerCardCounter", "FreePlayRoundOneLaborStart", "GrowFamilyNoRoom", "HarvestBreedingOptionalBuy",
     "HarvestFeedingGain",
+    "HarvestFeedingGainIfHouse",
     "AllPlayerEndGameBonus", "ExchangeCardCounterForBoarOnCard", "FeedingPhaseGainFromCard", "FeedingPhaseGainPerCardCounter", "FreePlayRoundOneLaborStart", "GrowFamilyNoRoom", "HardCluster2Card", "HarvestBreedingOptionalBuy", "HarvestFeedingGain", "HarvestFeedingGainIfHouse", "HarvestFeedingOptionalExchange", "HarvestFieldBonusExchange", "HarvestFieldGainIfGrainHarvestedAtLeast", "HarvestFieldGainIfNoMinorPlayed", "HarvestFieldGainPointsIfFarmyardFull", "OnPlayUnstartedRoundsWoodAndFence",
     "HarvestFieldOptionalAddCrop", "HarvestFieldOptionalExchange", "HarvestStartBuyAnimalPerPasture", "HarvestStartGain", "HarvestStartGainAnimalByFencedStables", "HarvestStartGainIfFields",
     "MajorImprovementFreeFromCard", "MoveAllCardCounterToSupply", "NonHarvestRoundEndBakeBread", "NonHarvestRoundEndChooseExchange", "NonHarvestRoundEndFoodDebt", "OnAnyPlayerBuildingResourceConverterPlayed",
