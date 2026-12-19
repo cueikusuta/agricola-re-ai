@@ -2924,6 +2924,142 @@ mod verified_band_b_tests {
         assert_eq!(player.fields(), 1, "the projection grants the field too");
         assert!(hand.is_empty(), "the card left the hand");
     }
+
+    /// Reserve a free-occupation marker for the next round and advance into
+    /// it, so the owner resolves B141 through the free occupation action
+    /// instead of the Lessons path. Mirrors the round-space fixtures used by
+    /// the engine reservation tests.
+    fn b141_free_occupation_game(clay: u32) -> (crate::model::Game, usize) {
+        use crate::model::{RoundSpaceAction, RoundSpaceGrantedAction, RoundSpacePayload};
+        let (mut game, owner) = b141_test_game(clay);
+        let round = game.public.round;
+        game.public.players[owner]
+            .reserve_round_space_action(
+                round,
+                round + 1,
+                "b141-fixture",
+                RoundSpacePayload::Marker,
+                RoundSpaceAction::ChooseAction {
+                    options: vec![RoundSpaceGrantedAction::FreeOccupation],
+                },
+            )
+            .expect("the free-occupation reservation is legal");
+        game.start_round().expect("the reservation round starts");
+        assert!(
+            game.pending().is_some(),
+            "the marker queues a round-space decision at round start"
+        );
+        (game, owner)
+    }
+
+    fn b141_resolve_free_occupation(
+        game: &mut crate::model::Game,
+        option: usize,
+    ) -> Result<crate::pending::Transition, String> {
+        use crate::pending::PendingResolution;
+        game.resolve_pending_and_resume(PendingResolution::RoundSpace {
+            entry: 0,
+            detail: Some(crate::engine::Detail::PlayOccupationChoice {
+                card_id: "B141".to_owned(),
+                option,
+            }),
+        })
+    }
+
+    #[test]
+    fn b141_free_occupation_action_applies_exchange() {
+        let (mut game, owner) = b141_free_occupation_game(3);
+        let fields_before = game.public.players[owner].fields();
+        b141_resolve_free_occupation(&mut game, 2).expect("3 clay buys the 3-grain exchange");
+        let p = &game.public.players[owner];
+        assert_eq!(p.supply.clay, 0, "3 clay is paid via the free action");
+        assert_eq!(p.supply.grain, 3, "3 grain is received");
+        assert_eq!(p.fields(), fields_before + 1, "the card counts as 1 field");
+        assert!(
+            p.played_cards.iter().any(|id| id == "B141"),
+            "the occupation moved to the played area"
+        );
+    }
+
+    #[test]
+    fn b141_free_occupation_declined_exchange() {
+        let (mut game, owner) = b141_free_occupation_game(3);
+        b141_resolve_free_occupation(&mut game, 3).expect("declining is legal");
+        let p = &game.public.players[owner];
+        assert_eq!(p.supply.clay, 3, "no clay is paid");
+        assert_eq!(p.supply.grain, 0, "no grain is received");
+        assert_eq!(p.fields(), 1, "the field counts even when declined");
+    }
+
+    #[test]
+    fn b141_free_occupation_unpayable_choice_is_rejected_without_state_change() {
+        let (mut game, owner) = b141_free_occupation_game(1);
+        let before = game.save_json().expect("state serializes");
+        let err = b141_resolve_free_occupation(&mut game, 2)
+            .expect_err("3 clay cannot be paid from a supply of 1");
+        assert!(
+            err.contains("cannot pay"),
+            "fail closed on the unpayable cost, got: {err}"
+        );
+        assert_eq!(
+            game.save_json().expect("state serializes"),
+            before,
+            "a rejected free occupation leaves the state untouched"
+        );
+        assert_eq!(game.public.players[owner].supply.clay, 1);
+        assert_eq!(game.public.players[owner].supply.grain, 0);
+        assert_eq!(game.public.players[owner].fields(), 0);
+        assert!(
+            !game.public.players[owner]
+                .played_cards
+                .iter()
+                .any(|id| id == "B141"),
+            "B141 stays in hand"
+        );
+    }
+
+    #[test]
+    fn b141_free_occupation_out_of_range_option_is_rejected_without_state_change() {
+        let (mut game, owner) = b141_free_occupation_game(3);
+        let before = game.save_json().expect("state serializes");
+        let err = b141_resolve_free_occupation(&mut game, 4)
+            .expect_err("only the three printed options (and decline) exist");
+        assert!(
+            err.contains("out of range"),
+            "fail closed on the index, got: {err}"
+        );
+        assert_eq!(
+            game.save_json().expect("state serializes"),
+            before,
+            "a rejected free occupation leaves the state untouched"
+        );
+    }
+
+    #[test]
+    fn b141_free_occupation_plain_play_is_rejected_without_state_change() {
+        use crate::pending::PendingResolution;
+        let (mut game, owner) = b141_free_occupation_game(3);
+        let before = game.save_json().expect("state serializes");
+        let err = game
+            .resolve_pending_and_resume(PendingResolution::RoundSpace {
+                entry: 0,
+                detail: Some(crate::engine::Detail::PlayOccupation {
+                    card_id: "B141".to_owned(),
+                }),
+            })
+            .expect_err("a choice-gated occupation cannot slip through the free path");
+        assert!(
+            err.contains("requires a choice"),
+            "fail closed with the choice message, got: {err}"
+        );
+        assert_eq!(
+            game.save_json().expect("state serializes"),
+            before,
+            "a rejected free occupation leaves the state untouched"
+        );
+        assert_eq!(game.public.players[owner].supply.clay, 3);
+        assert_eq!(game.public.players[owner].fields(), 0);
+    }
 }
 
 /// Test module for verified_b_afterworker_simple_cards (B017, B047, B051, B060, B063).
