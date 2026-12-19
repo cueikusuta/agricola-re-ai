@@ -2673,8 +2673,11 @@ impl Game {
         }
         for seat in 0..self.public.players.len() {
             let player = &mut self.public.players[seat];
-            let due = player.future_delivery_windows.take_harvest_start_growth(round);
-            if !due || player.c108_next_harvest_skip.armed
+            let due = player
+                .future_delivery_windows
+                .take_harvest_start_growth(round);
+            if !due
+                || player.c108_next_harvest_skip.armed
                 || !crate::persistent_effects::can_grow_family_with_room(player, round)
             {
                 continue;

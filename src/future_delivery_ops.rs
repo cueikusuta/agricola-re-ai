@@ -87,13 +87,14 @@ impl FutureDeliveryWindowState {
     }
 
     pub(crate) fn schedule_harvest_start_growth(&mut self, round: u8) {
-        self.harvest_start_growth = Some(
-            crate::harvest_breeding_and_extra_actions::NextHarvestOneShot::new(round),
-        );
+        self.harvest_start_growth =
+            Some(crate::harvest_breeding_and_extra_actions::NextHarvestOneShot::new(round));
     }
 
     pub(crate) fn take_harvest_start_growth(&mut self, round: u8) -> bool {
-        self.harvest_start_growth.as_mut().is_some_and(|growth| growth.try_trigger(round))
+        self.harvest_start_growth
+            .as_mut()
+            .is_some_and(|growth| growth.try_trigger(round))
     }
 
     pub fn uses_in_round(&self, card_id: &str, round: u8) -> u32 {

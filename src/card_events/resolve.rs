@@ -2037,7 +2037,9 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterOccupationPlayOptionalPayForFoodPerOccupation { .. }
         | CardEffect::EndScoringGainVegetablesByCardSets => EffectResult::Resolved,
         CardEffect::ScheduleNextHarvestGrowth => {
-            ctx.player.future_delivery_windows.schedule_harvest_start_growth(round_now);
+            ctx.player
+                .future_delivery_windows
+                .schedule_harvest_start_growth(round_now);
             EffectResult::Resolved
         }
         CardEffect::SkipNextHarvest => {
