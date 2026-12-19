@@ -333,12 +333,12 @@ fn discard_privacy_check(game: &Game) -> Result<(), String> {
         .map(|p| game.cards.discarded_for(p).to_vec())
         .collect();
     let actual_counts: Vec<usize> = game.cards.discard_counts();
-    
+
     // Verify observation count matches players
     if observations.len() != hands.len() {
         return Err("observation count differs from the number of hands".into());
     }
-    
+
     for (viewer, observation) in observations.iter().enumerate() {
         // Verify player_id matches viewer
         if observation.player_id != viewer {
@@ -347,7 +347,7 @@ fn discard_privacy_check(game: &Game) -> Result<(), String> {
                 viewer
             ));
         }
-        
+
         // Verify own_discarded contains only viewer's actual discards (in order)
         if observation.own_discarded != actual_discards[viewer] {
             return Err(format!(
@@ -355,7 +355,7 @@ fn discard_privacy_check(game: &Game) -> Result<(), String> {
                 viewer, actual_discards[viewer], observation.own_discarded
             ));
         }
-        
+
         // Verify each card in own_discarded is not in any hand
         for card in &observation.own_discarded {
             for (seat, hand) in hands.iter().enumerate() {
@@ -374,7 +374,7 @@ fn discard_privacy_check(game: &Game) -> Result<(), String> {
                 ));
             }
         }
-        
+
         // Verify discard_counts matches actual counts
         if observation.discard_counts != actual_counts {
             return Err(format!(
@@ -382,7 +382,7 @@ fn discard_privacy_check(game: &Game) -> Result<(), String> {
                 viewer, actual_counts, observation.discard_counts
             ));
         }
-        
+
         // Verify no other player's discard IDs are visible
         for (other_seat, other_discards) in actual_discards.iter().enumerate() {
             if other_seat == viewer {
@@ -401,7 +401,7 @@ fn discard_privacy_check(game: &Game) -> Result<(), String> {
             }
         }
     }
-    
+
     Ok(())
 }
 
@@ -547,9 +547,10 @@ mod tests {
         assert!(seed_range(0, 0).is_err());
     }
 
-    /// Verify discard privacy: each player's own_discarded contains only their
-    /// own discards, and discard_counts matches actual per-seat counts.
+    /// Verify discard_privacy_check function directly.
     /// This is the verification test for Issue #2325 (B146 Illusionist successor).
+    /// Tests that opponent's discarded IDs do not leak into observations and
+    /// that public discard counts match actual counts.
     #[test]
     fn discard_privacy_check_works_with_card_mode_fixture() {
         let config = Config {
@@ -559,11 +560,11 @@ mod tests {
         };
         let card_set = crate::cards::verified_basic_card_set(2).unwrap();
         let mut game = Game::with_cards(config, card_set).unwrap();
-        
+
         // First, discard some cards from each seat to exercise the check
         let discard_ids_0: Vec<String> = game.cards.hands[0][0..2].to_vec();
         let discard_ids_1: Vec<String> = game.cards.hands[1][0..3].to_vec();
-        
+
         // Discard 2 cards from seat 0
         for id in &discard_ids_0 {
             let _ = crate::card_zones::move_card(
@@ -577,7 +578,7 @@ mod tests {
                 crate::card_zones::CardZone::Discard { player: 0 },
             );
         }
-        
+
         // Discard 3 cards from seat 1
         for id in &discard_ids_1 {
             let _ = crate::card_zones::move_card(
@@ -591,45 +592,75 @@ mod tests {
                 crate::card_zones::CardZone::Discard { player: 1 },
             );
         }
-        
-        // Now check discard privacy
-        let hands_after: Vec<Vec<String>> = game.cards.hands.iter().map(|h| h.clone()).collect();
+
+        // Call discard_privacy_check directly - this should pass
+        discard_privacy_check(&game).unwrap();
+
+        // Now verify the observations match expected values
         let observations = (0..2)
             .map(|viewer| game.observation(viewer).unwrap())
             .collect::<Vec<_>>();
-        
+
         // Verify each viewer sees correct own_discarded
-        assert_eq!(observations[0].own_discarded, discard_ids_0, "viewer 0 should see their own discards");
-        assert_eq!(observations[1].own_discarded, discard_ids_1, "viewer 1 should see their own discards");
-        
+        assert_eq!(
+            observations[0].own_discarded, discard_ids_0,
+            "viewer 0 should see their own discards"
+        );
+        assert_eq!(
+            observations[1].own_discarded, discard_ids_1,
+            "viewer 1 should see their own discards"
+        );
+
         // Verify own_discarded for viewer 0 doesn't contain viewer 1's discards
         assert!(
-            !observations[0].own_discarded.iter().any(|id| discard_ids_1.contains(id)),
+            !observations[0]
+                .own_discarded
+                .iter()
+                .any(|id| discard_ids_1.contains(id)),
             "viewer 0 should not see viewer 1's discards"
         );
-        
+
         // Verify own_discarded for viewer 1 doesn't contain viewer 0's discards
         assert!(
-            !observations[1].own_discarded.iter().any(|id| discard_ids_0.contains(id)),
+            !observations[1]
+                .own_discarded
+                .iter()
+                .any(|id| discard_ids_0.contains(id)),
             "viewer 1 should not see viewer 0's discards"
         );
-        
+
         // Verify discard_counts matches actual counts
         let actual_counts = game.cards.discard_counts();
         assert_eq!(observations[0].discard_counts, actual_counts, "discard_counts should be public");
         assert_eq!(observations[1].discard_counts, actual_counts, "discard_counts should be public");
-        
+
         // Verify the counts are correct (2 for seat 0, 3 for seat 1)
         assert_eq!(actual_counts, vec![2, 3], "discard counts should be [2, 3]");
-        
+
         // Verify remaining hands don't contain discarded cards
         for id in &discard_ids_0 {
-            assert!(!hands_after[0].contains(id), "discarded card {} should not be in seat 0's hand", id);
-            assert!(!hands_after[1].contains(id), "discarded card {} should not be in seat 1's hand", id);
+            assert!(
+                !game.cards.hands[0].contains(id),
+                "discarded card {} should not be in seat 0's hand",
+                id
+            );
+            assert!(
+                !game.cards.hands[1].contains(id),
+                "discarded card {} should not be in seat 1's hand",
+                id
+            );
         }
         for id in &discard_ids_1 {
-            assert!(!hands_after[0].contains(id), "discarded card {} should not be in seat 0's hand", id);
-            assert!(!hands_after[1].contains(id), "discarded card {} should not be in seat 1's hand", id);
+            assert!(
+                !game.cards.hands[0].contains(id),
+                "discarded card {} should not be in seat 0's hand",
+                id
+            );
+            assert!(
+                !game.cards.hands[1].contains(id),
+                "discarded card {} should not be in seat 1's hand",
+                id
+            );
         }
     }
 
