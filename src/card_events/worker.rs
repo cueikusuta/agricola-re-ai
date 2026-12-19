@@ -1442,7 +1442,7 @@ pub(super) fn handle_after_worker_accumulation_pair_buy_points(
         String::new(),
         serde_json::json!({}),
     );
-    Ok(EffectResult::Pending(decision))
+    Ok(EffectResult::Pending(Box::new(decision)))
 }
 
 pub(super) fn handle_after_worker_optional_multi_exchange(
