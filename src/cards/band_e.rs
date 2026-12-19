@@ -1210,14 +1210,8 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
                 CardEffect::Prerequisite {
                     rule: CardRequirement::MinimumOccupations(2),
                 },
-                CardEffect::PlowField {
-                    trigger: crate::cards::PlowFieldTrigger::AfterWorkerSpaces {
-                        spaces: vec![Space::Farmland, Space::Cultivation],
-                    },
-                    amount: 1,
-                    optional: true,
-                    once_per_game: false,
-                    cost: None,
+                CardEffect::Passive {
+                    rule: PassiveRule::OrderedPlowPair,
                 },
                 CardEffect::Passive {
                     rule: PassiveRule::SowFieldGoodsReduction { per_field: 1 },
