@@ -911,7 +911,15 @@ impl PendingKind {
                     payload.get("type").and_then(serde_json::Value::as_str)
                 ),
                 (
-                    "B017" | "B060" | "B063" | "B147" | "A108" | "A056",
+                    "B017"
+                        | "B060"
+                        | "B063"
+                        | "B147"
+                        | "A108"
+                        | "A056"
+                        | "A034"
+                        | "C082"
+                        | "A138",
                     Some("after_worker_optional")
                 ) | ("D092", Some("optional_family_growth_penalty"))
                     | ("A093", Some("optional_family_growth_after_room"))
@@ -919,11 +927,8 @@ impl PendingKind {
                     // DECLINED on the one-shot headless path, matching the
                     // B017/B060 "may pay" family above.
                     | ("A164", Some("after_worker_optional_animal_exchange"))
-                    // C082 道具交換 (Day Laborer exchange): the printed 「may」
-                    // pays 2 food for the four building resources, so the
-                    // one-shot headless path declines it with the same
-                    // `confirmed: false` contract as the B017 family.
-                    | ("C082", Some("after_worker_optional"))
+                    | ("D125", Some("buy_building_resource"))
+                    | ("A168" | "A147", Some("optional_buy_animal"))
             ) =>
             {
                 Some(PendingResolution::Custom {
