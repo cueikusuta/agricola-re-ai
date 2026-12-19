@@ -26,12 +26,4 @@ jobs:
         with:
           python-version: '3.12'
       - name: Run Python tests and check collection
-        shell: bash
-        run: |
-          set +e
-          python3 scripts/run_script_tests.py -v 2>&1 | tee /tmp/pytest.log
-          status=${PIPESTATUS[0]}
-          if [ "$status" -ne 0 ]; then
-            grep -E "^(FAIL|ERROR):" /tmp/pytest.log | tail -20 | sed 's/^/::error::/' || true
-          fi
-          exit "$status"
+        run: python3 scripts/run_script_tests.py -v
