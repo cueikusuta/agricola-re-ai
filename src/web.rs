@@ -3635,10 +3635,12 @@ mod tests {
             } else {
                 EvaluationPolicy.select(&obs, &legal, &mut rng).unwrap_or_else(|| {
                     panic!(
-                        "select-none turn={turn} round={} finished={} has_pending={} legal={legal:?} played={:?}",
+                        "select-none turn={turn} round={} finished={} active={} game_pending={:?} web_pending={} legal={legal:?} played={:?}",
                         session.game.public.round,
                         session.game.public.finished,
-                        session.game.pending().is_some(),
+                        session.game.public.active_player,
+                        session.game.pending().map(|p| format!("{:?}", p.kind)),
+                        session.pending.is_some(),
                         session
                             .game
                             .public
