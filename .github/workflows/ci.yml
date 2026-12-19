@@ -126,7 +126,18 @@ jobs:
             echo "Cargo offline cache incomplete; retaining online fallback"
             cat /tmp/cargo-offline-probe.log
           fi
-      - run: cargo clippy --locked --all-targets --all-features -- -D warnings
+      # TEMPORARY diagnostics (reverted before merge): surface the clippy
+      # output as an annotation, same pattern as the rustfmt job.
+      - name: Run cargo clippy --locked --all-targets --all-features
+        shell: bash
+        run: |
+          set +e
+          cargo clippy --locked --all-targets --all-features -- -D warnings 2>&1 | tee "$RUNNER_TEMP/clippy.log"
+          st=${PIPESTATUS[0]}
+          if (( st != 0 )); then
+            python3 -c "import sys; from pathlib import Path; text=Path(sys.argv[1]).read_text(); head=text[:10000]; tail=text[-10000:] if len(text)>10000 else ''; out=(head+('\n... [middle truncated] ...\n'+tail if tail else '')).replace('%','%25').replace(chr(13),'%0D').replace(chr(10),'%0A'); print('::error title=clippy output::'+out)" "$RUNNER_TEMP/clippy.log"
+          fi
+          exit "$st"
 
   test:
     name: cargo test
@@ -174,9 +185,19 @@ jobs:
       # Run all library, integration, and test-bearing / CARGO_BIN_EXE binary targets
       # using the fast ci-test profile (opt-level=1 workspace, opt-level=3 deps).
       # All remaining src/bin/*.rs targets are verified by clippy --all-targets.
+      # TEMPORARY diagnostics (reverted before merge): surface the nextest
+      # output as an annotation, same pattern as the rustfmt job.
       - name: Run full Rust test suite (nextest ci-test)
         if: ${{ needs.changes.outputs.rust == 'true' }}
-        run: cargo nextest run --cargo-profile ci-test --locked --lib --tests --bin agricola-re-ai --bin ai_diagnostics --bin eval_harness --bin paired_eval
+        shell: bash
+        run: |
+          set +e
+          cargo nextest run --cargo-profile ci-test --locked --lib --tests --bin agricola-re-ai --bin ai_diagnostics --bin eval_harness --bin paired_eval 2>&1 | tee "$RUNNER_TEMP/nextest.log"
+          st=${PIPESTATUS[0]}
+          if (( st != 0 )); then
+            python3 -c "import sys; from pathlib import Path; text=Path(sys.argv[1]).read_text(); head=text[:10000]; tail=text[-10000:] if len(text)>10000 else ''; out=(head+('\n... [middle truncated] ...\n'+tail if tail else '')).replace('%','%25').replace(chr(13),'%0D').replace(chr(10),'%0A'); print('::error title=nextest output::'+out)" "$RUNNER_TEMP/nextest.log"
+          fi
+          exit "$st"
         env:
           RUSTC_WRAPPER: sccache
           SCCACHE_GHA_ENABLED: "true"
