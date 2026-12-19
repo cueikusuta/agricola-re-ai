@@ -117,7 +117,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "Gain 2 wood; may immediately build Clay Oven or Stone Oven for 1 clay and 1 stone."
   }
 }

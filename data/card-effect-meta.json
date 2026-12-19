@@ -932,6 +932,11 @@
       "tag": "on_play_build_fireplace"
     },
     {
+      "variant": "OnPlayBuildMajorImprovement",
+      "phase": "before",
+      "tag": "on_play_build_major_improvement"
+    },
+    {
       "variant": "OnPlayBuildPasture",
       "phase": "before",
       "tag": "on_play_build_pasture"

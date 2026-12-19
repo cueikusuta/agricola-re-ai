@@ -1165,6 +1165,7 @@ CARDS = {
         ],
     },
     "A027": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("on_play", [gain("wood", 2)]),
