@@ -15,7 +15,7 @@
     "finding_counts": {
       "cost-differs-from-spec": 9,
       "cost-modelled-as-requirement": 2,
-      "effect-hook-differs-from-spec": 181,
+      "effect-hook-differs-from-spec": 182,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 1,
       "effect-wired-outside-definition": 1,
