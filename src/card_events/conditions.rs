@@ -439,6 +439,9 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterRenovationGain { .. } | CardEffect::AfterRenovationBuildStable { .. } => {
             renovation_qualifies(player, trigger)
         }
+        CardEffect::AfterRenovationGainPerWorkerPlaced { .. } => {
+            renovation_qualifies(player, trigger) && ctx.worker_ordinal > 0
+        }
         CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
             min_round,
             max_round,
