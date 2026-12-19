@@ -2892,6 +2892,13 @@ pub enum AnytimeActionKind {
         fields_to_clear: u8,
         plow_amount: u8,
     },
+    /// Pay one farm animal to deliver goods on each of the next N rounds,
+    /// with N selected by the paid species and truncated at round 14.
+    FarmAnimalForFutureRounds {
+        rounds_by_species: crate::future_delivery_ops::SpeciesOffsetSchedule,
+        good: Good,
+        amount: u32,
+    },
 }
 
 /// V10 anytime free-action specification attached to a card via

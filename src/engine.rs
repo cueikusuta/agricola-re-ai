@@ -439,6 +439,10 @@ pub enum AnytimePayload {
         clear_field: usize,
         plow_cell: usize,
     },
+    PayFarmAnimal {
+        source: crate::future_delivery_ops::FarmAnimalSource,
+        animal: Animal,
+    },
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RecordedAction {
@@ -4404,6 +4408,34 @@ impl Game {
                     continue;
                 }
                 match &spec.action {
+                    crate::cards::AnytimeActionKind::FarmAnimalForFutureRounds {
+                        rounds_by_species,
+                        amount,
+                        ..
+                    } => {
+                        if *amount == 0 {
+                            continue;
+                        }
+                        for slot in crate::future_delivery_ops::list_farm_animal_sources(p, None) {
+                            let count = rounds_by_species.offset_for(slot.animal);
+                            if crate::future_delivery_ops::remaining_rounds_for_animal_delivery(
+                                self.public.round,
+                                count,
+                            )
+                            .next()
+                            .is_some()
+                            {
+                                out.push(FreeAction::CardAnytime {
+                                    card_id: card_id.clone(),
+                                    effect_index,
+                                    payload: AnytimePayload::PayFarmAnimal {
+                                        source: slot.source,
+                                        animal: slot.animal,
+                                    },
+                                });
+                            }
+                        }
+                    }
                     crate::cards::AnytimeActionKind::ExchangeFarmAnimal(rule) => {
                         if rule.card_id == *card_id {
                             for choice in rule.legal_choices(p, &self.card_set.definitions) {
@@ -7113,6 +7145,27 @@ impl Game {
         }
 
         match &spec.action {
+            crate::cards::AnytimeActionKind::FarmAnimalForFutureRounds {
+                rounds_by_species,
+                good,
+                amount,
+            } => {
+                let AnytimePayload::PayFarmAnimal { source, animal } = payload else {
+                    return Err("expected a specific animal and farm location".into());
+                };
+                crate::future_delivery_ops::pay_farm_animal_for_each_future_round(
+                    &mut self.public.players[id],
+                    self.public.round,
+                    card_id,
+                    *source,
+                    *animal,
+                    rounds_by_species.offset_for(*animal),
+                    crate::model::RoundSpacePayload::Good {
+                        good: *good,
+                        amount: *amount,
+                    },
+                )?;
+            }
             crate::cards::AnytimeActionKind::ExchangeFarmAnimal(rule) => {
                 let AnytimePayload::FarmAnimalExchange(choice) = payload else {
                     return Err("expected farm animal exchange choice".into());

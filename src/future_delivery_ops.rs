@@ -646,6 +646,42 @@ pub fn pay_farm_animal_and_schedule(
     Ok(receipt)
 }
 
+/// The contiguous future range, truncated to spaces still in this game.
+pub(crate) fn remaining_rounds_for_animal_delivery(
+    current_round: u8,
+    count: u8,
+) -> impl Iterator<Item = u8> {
+    let first = current_round.saturating_add(1);
+    let last = current_round.saturating_add(count).min(MAX_ROUND);
+    (first..=last).filter(move |_| current_round != 0)
+}
+
+/// Pay one explicitly located farm animal and add a delivery to each valid
+/// future space. This differs from the older single-offset animal helper.
+/// Validate the whole request before changing either holdings or reservations.
+pub(crate) fn pay_farm_animal_for_each_future_round(
+    player: &mut Player,
+    current_round: u8,
+    card_id: &str,
+    source: FarmAnimalSource,
+    animal: Animal,
+    count: u8,
+    payload: RoundSpacePayload,
+) -> Result<(), String> {
+    if card_id.is_empty() || !matches!(payload, RoundSpacePayload::Good { amount: 1.., .. }) {
+        return Err("expected a card ID and positive goods delivery".into());
+    }
+    let mut rounds = remaining_rounds_for_animal_delivery(current_round, count).peekable();
+    if rounds.peek().is_none() {
+        return Err("no remaining future round spaces to place on".into());
+    }
+    remove_one_farm_animal(player, source, animal)?;
+    for round in rounds {
+        player.schedule_round_space_delivery(round, card_id, payload);
+    }
+    Ok(())
+}
+
 /// Validate an owner-chosen future round within `[min_offset, max_offset]`
 /// (capped at round 14) and delegate atomically to `Player::reserve_round_space_action`
 /// or `Player::reserve_round_space_delivery` (e.g. B093).
@@ -1086,5 +1122,46 @@ mod tests {
         assert!(active_json.contains("future_delivery_windows"));
         let decoded: Player = serde_json::from_str(&active_json).expect("deserialize player");
         assert_eq!(decoded.future_delivery_windows.uses_in_round("C064", 4), 1);
+    }
+}
+
+#[cfg(test)]
+mod contiguous_animal_delivery_tests {
+    use super::*;
+
+    #[test]
+    fn species_lengths_and_round_boundary_remain_contiguous() {
+        let schedule = SpeciesOffsetSchedule {
+            sheep_offset: 3,
+            boar_offset: 5,
+            cattle_offset: 7,
+        };
+        for (animal, count) in [(Animal::Sheep, 3), (Animal::Boar, 5), (Animal::Cattle, 7)] {
+            let mut p = Player::new(0, 0);
+            p.pet = Some(animal);
+            pay_farm_animal_for_each_future_round(
+                &mut p,
+                1,
+                "fixture",
+                FarmAnimalSource::Pet,
+                animal,
+                schedule.offset_for(animal),
+                RoundSpacePayload::Good {
+                    good: crate::model::Good::Food,
+                    amount: 1,
+                },
+            )
+            .unwrap();
+            assert_eq!(p.pet, None);
+            assert_eq!(
+                p.round_space_deliveries.keys().copied().collect::<Vec<_>>(),
+                (2..=count + 1).collect::<Vec<_>>()
+            );
+        }
+        assert_eq!(
+            remaining_rounds_for_animal_delivery(13, 7).collect::<Vec<_>>(),
+            [14]
+        );
+        assert!(remaining_rounds_for_animal_delivery(14, 7).next().is_none());
     }
 }
