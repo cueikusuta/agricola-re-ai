@@ -693,29 +693,53 @@ pub(crate) fn scheduled_gains(game: &Game, stage: ReturningHomeStage) -> Vec<Sch
                 continue;
             };
             for (order, effect) in card.effects.iter().enumerate() {
-                let CardEffect::ReturningHomeGainIf {
-                    condition,
-                    good,
-                    amount,
-                } = effect
-                else {
-                    continue;
+                let op = match effect {
+                    CardEffect::ReturningHomeGainIf {
+                        condition,
+                        good,
+                        amount,
+                    } if condition.stage() == stage => ReturningHomeOp::GainIf {
+                        condition: *condition,
+                        good: *good,
+                        amount: *amount,
+                    },
+                    CardEffect::ReturningHomePointsPerNewbornIfWorkerReturns {
+                        space,
+                        points_per_newborn,
+                    } if stage == ReturningHomeStage::DuringReturningHome
+                        && game
+                            .public
+                            .space_occupancy_ledger
+                            .occupants_of(*space)
+                            .iter()
+                            .any(|worker| worker.player == owner) =>
+                    {
+                        // Fishing is the adult worker's actual return space.
+                        // The owner's newborns may come from any placement.
+                        let context = ReturningHomeContext::from_game(game, stage, None);
+                        let newborns = context.newborns_returned_by(owner);
+                        if newborns == 0 {
+                            continue;
+                        }
+                        let points =
+                            i32::try_from(newborns.saturating_mul(*points_per_newborn as usize))
+                                .unwrap_or(i32::MAX);
+                        ReturningHomeOp::Gain {
+                            goods: BTreeMap::new(),
+                            points,
+                        }
+                    }
+                    _ => continue,
                 };
-                if condition.stage() == stage {
-                    effects.push(ScheduledHomeEffect {
-                        stage,
-                        owner,
-                        card_id: card_id.clone(),
-                        effect_order: order as u16,
-                        max_per_round: None,
-                        worker_index: None,
-                        op: ReturningHomeOp::GainIf {
-                            condition: *condition,
-                            good: *good,
-                            amount: *amount,
-                        },
-                    });
-                }
+                effects.push(ScheduledHomeEffect {
+                    stage,
+                    owner,
+                    card_id: card_id.clone(),
+                    effect_order: order as u16,
+                    max_per_round: None,
+                    worker_index: None,
+                    op,
+                });
             }
         }
     }

@@ -3243,7 +3243,11 @@ impl Game {
             value.as_object_mut().unwrap().remove("card_uses");
         }
 
-        let result: Self = serde_json::from_value(value).map_err(|e| e.to_string())?;
+        // Both records predate A035, but older saves may omit them. If the
+        // new effect needs them, only replay (never user input) rebuilds them.
+        let had_home_ledger = value["public"].get("returning_home").is_some();
+        let had_space_ledger = value["public"].get("space_occupancy_ledger").is_some();
+        let mut result: Self = serde_json::from_value(value).map_err(|e| e.to_string())?;
         result.validate()?;
         if result.log.log_version != LOG_VERSION
             || result.log.rules_version != RULES_VERSION
@@ -3387,7 +3391,30 @@ impl Game {
         {
             return Err("saved play rounds differ from logged action replay".into());
         }
-        let replay_bonus = field_bonus_enabled
+        let a035_enabled = effects().any(|effect| {
+            matches!(
+                effect,
+                CardEffect::ReturningHomePointsPerNewbornIfWorkerReturns { .. }
+            )
+        });
+        if a035_enabled {
+            if !had_home_ledger {
+                result.public.returning_home = replayed.public.returning_home.clone();
+            }
+            if !had_space_ledger {
+                result.public.space_occupancy_ledger =
+                    replayed.public.space_occupancy_ledger.clone();
+            }
+            if result.public.returning_home.placements != replayed.public.returning_home.placements
+                || result.public.space_occupancy_ledger != replayed.public.space_occupancy_ledger
+            {
+                return Err(
+                    "saved worker and newborn placements differ from logged action replay".into(),
+                );
+            }
+        }
+        let replay_bonus = a035_enabled
+            || field_bonus_enabled
             || final_bonus_enabled
             || fence_exchange_enabled
             || effects().any(|effect| {

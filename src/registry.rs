@@ -873,6 +873,7 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::ExchangeCardCounterForBoarOnCard { .. }
                 | crate::cards::CardEffect::BeforeBakeBreadGainPerAccumulationWorker { .. }
                 | crate::cards::CardEffect::ReturningHomeGainIf { .. }
+                | crate::cards::CardEffect::ReturningHomePointsPerNewbornIfWorkerReturns { .. }
                 | crate::cards::CardEffect::Anytime(_) => continue,
                 crate::cards::CardEffect::SpendResource { trigger, .. } => match trigger {
                     crate::cards::SpendResourceTrigger::AfterWorkerSpaces { .. } => {
@@ -1332,6 +1333,7 @@ impl CardRegistryBuilder {
                             amount,
                             ..
                         }
+                        | crate::cards::CardEffect::ReturningHomePointsPerNewbornIfWorkerReturns { points_per_newborn: amount, .. }
                         | crate::cards::CardEffect::ReturningHomeGainIf { amount, .. }
                         | crate::cards::CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { amount, .. }
                         | crate::cards::CardEffect::EndOfWorkPhaseGainIfSpacesOccupied {

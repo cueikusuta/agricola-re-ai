@@ -997,6 +997,7 @@ pub(super) fn effect_condition_holds(
         // occupied (present in the round's used set).
         // Returning-home gains are resolved by their own pre-harvest queue.
         CardEffect::ReturningHomeGainIf { .. }
+        | CardEffect::ReturningHomePointsPerNewbornIfWorkerReturns { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. } => false,
         CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { spaces, .. } => {
             trigger.site == EventKind::WorkPhaseEnd

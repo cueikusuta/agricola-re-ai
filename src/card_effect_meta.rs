@@ -582,6 +582,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             TriggerPhase::After,
             "end_scoring_gain_vegetables_by_card_sets",
         ),
+        CardEffect::ReturningHomePointsPerNewbornIfWorkerReturns { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "returning_home_points_per_newborn_if_worker_returns",
+        ),
         CardEffect::ReturningHomeGainIf { .. } => {
             EffectMeta::new(TriggerPhase::After, "returning_home_gain_if")
         }
