@@ -154,6 +154,21 @@ pub fn place_animals(
         // D056 屠畜場 (Fatstock Stretcher): cooking animals taken from a
         // market or granted by a card is a cooking conversion too.
         crate::d_round_and_cooking_ops::apply_slaughterhouse_bonus(p, plan.animal, plan.cook);
+        // C053 三つ足やかん (Gypsy's Crock): 「鍋進歩を使って品物2つを同時に
+        // 食料に変えるたび、追加で食料1を得る。」 Cooking several animals of
+        // one market acquisition in the same plan is one simultaneous
+        // conversion batch on the cooking improvement (BGA bug #168989:
+        // newly acquired animals count).
+        if plan.cook >= crate::c053_gypsys_crock_ops::GOODS_PER_BATCH
+            && crate::c053_gypsys_crock_ops::player_has_gypsys_crock(p)
+        {
+            let bonus = crate::c053_gypsys_crock_ops::gypsys_crock_bonus_food(plan.cook);
+            p.supply.food = p
+                .supply
+                .food
+                .checked_add(bonus)
+                .ok_or("food count overflow")?;
+        }
     }
     Ok(())
 }
@@ -259,4 +274,62 @@ pub(crate) fn rearrange_animals(
         return Err("pasture overflow".into());
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod c053_gypsys_crock_tests {
+    use super::*;
+
+    #[test]
+    fn c053_grants_bonus_food_when_two_market_animals_are_cooked() {
+        let mut p = Player::new(0, 0);
+        p.improvements.push(Improvement::Fireplace2);
+        p.played_cards.push("C053".into());
+        let plan = AnimalPlan {
+            animal: Animal::Sheep,
+            to_pastures: vec![],
+            to_stables: vec![],
+            pet: false,
+            cook: 2,
+            discard: 0,
+            to_cards: vec![],
+        };
+        place_animals(&mut p, &plan, 2, &[]).unwrap();
+        // 2 sheep cooked at the fireplace (2 food each) plus the C053 batch
+        // bonus of 1: newly acquired animals count (BGA bug #168989).
+        assert_eq!(p.supply.food, 5);
+    }
+
+    #[test]
+    fn c053_needs_the_card_and_a_full_batch_when_cooking_market_animals() {
+        let mut without_card = Player::new(0, 0);
+        without_card.improvements.push(Improvement::Fireplace2);
+        let plan = AnimalPlan {
+            animal: Animal::Sheep,
+            to_pastures: vec![],
+            to_stables: vec![],
+            pet: false,
+            cook: 2,
+            discard: 0,
+            to_cards: vec![],
+        };
+        place_animals(&mut without_card, &plan, 2, &[]).unwrap();
+        assert_eq!(without_card.supply.food, 4);
+
+        let mut single = Player::new(0, 0);
+        single.improvements.push(Improvement::Fireplace2);
+        single.played_cards.push("C053".into());
+        let one = AnimalPlan {
+            animal: Animal::Sheep,
+            to_pastures: vec![],
+            to_stables: vec![],
+            pet: false,
+            cook: 1,
+            discard: 0,
+            to_cards: vec![],
+        };
+        place_animals(&mut single, &one, 1, &[]).unwrap();
+        // One cooked animal alone grants no bonus (C053-one-good).
+        assert_eq!(single.supply.food, 2);
+    }
 }

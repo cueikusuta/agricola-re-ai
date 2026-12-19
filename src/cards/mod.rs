@@ -114,6 +114,7 @@ pub enum CardEffect {
         amount: u32,
     },
     Passive {
+        #[serde(deserialize_with = "deserialize_passive_rule")]
         rule: PassiveRule,
     },
     AfterClayConstructionGain {
@@ -2406,6 +2407,21 @@ pub enum CardEffect {
         animal: Animal,
         amount: u32,
     },
+    /// C053 三つ足やかん (Gypsy's Crock): each time a cooking improvement
+    /// (bowl icon; the same `Improvement::is_cooking()` family the C052
+    /// prerequisite reads) converts `goods` goods into food simultaneously,
+    /// gain `amount` additional food. The engine pays this bonus directly at
+    /// the cooking-conversion sites (harvest feeding phase, Bake Bread on
+    /// cooking improvements, market-time AnimalPlan cook groups, and
+    /// CookAnimal free actions); the generic event dispatcher scan stays
+    /// dormant for this variant (see `effect_phase`, `effect_condition_holds`,
+    /// and `resolve_effect`). Appended at the enum tail so existing serde
+    /// variants, saved-game bytes, and `CardSet::content_hash` stay
+    /// byte-identical.
+    AfterCookingConversionBatchGain {
+        goods: u32,
+        amount: u32,
+    },
     /// B147 緑衣の狩人 (Green Huntsman): after the owner uses `space` (a wood
     /// accumulation space — Forest / Copse / Grove), optionally pay `pay_amount`
     /// of `pay_good` (1 grain) to gain `amount` of `animal` (1 boar). The
@@ -3558,6 +3574,31 @@ pub enum PassiveRule {
     FrameBuilderRoomAndRenovationSubstitution,
 }
 
+/// Deserialize a [`PassiveRule`], accepting the pre-E017-rework unit variant
+/// `"skimmer_plow"` found in saved games as `SowFieldGoodsReduction {
+/// per_field: 1 }`. All other inputs use the current externally tagged
+/// representation unchanged.
+fn deserialize_passive_rule<'de, D>(deserializer: D) -> Result<PassiveRule, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum PassiveRuleRepr {
+        Current(PassiveRule),
+        Legacy(String),
+    }
+    match PassiveRuleRepr::deserialize(deserializer)? {
+        PassiveRuleRepr::Current(rule) => Ok(rule),
+        PassiveRuleRepr::Legacy(name) => match name.as_str() {
+            "skimmer_plow" => Ok(PassiveRule::SowFieldGoodsReduction { per_field: 1 }),
+            other => Err(serde::de::Error::custom(format!(
+                "unknown passive rule `{other}`"
+            ))),
+        },
+    }
+}
+
 /// Single shared constant for the major improvements on the bottom row of the
 /// supply board (shared between `MajorViaMinorScope::SupplyBoardBottomRow` and
 /// bottom-row counting).
@@ -4672,6 +4713,11 @@ impl CardSet {
                         // upgrade; the larger printed amount bounds the check.
                         CardEffect::AfterFireplaceUpgradeGain { wood, vegetable } => {
                             (*wood).max(*vegetable)
+                        }
+                        // C053 三つ足やかん: the printed bonus is the food
+                        // granted per conversion batch; bound it by `amount`.
+                        CardEffect::AfterCookingConversionBatchGain { amount, .. } => {
+                            *amount
                         }
                         CardEffect::OnPlayPlowField { .. } => 1,
                         // B132: no good-amount to validate (points only)
@@ -7384,6 +7430,10 @@ pub(crate) fn apply_on_play_effects_at_round(
             CardEffect::OnPlaySowCrop { crop, max_fields } => {
                 sow_first_empty_field(player, *crop, *max_fields)?;
             }
+            // C053 三つ足やかん: engine-fired at the cooking-conversion sites
+            // (harvest feeding / Bake Bread / CookAnimal), not on play; the
+            // legacy on-play projection intentionally grants nothing.
+            CardEffect::AfterCookingConversionBatchGain { .. } => {}
             CardEffect::OnPlayBarterBuildingResourcesForAnimals { max_exchanges } => {
                 for _ in 0..*max_exchanges {
                     let mut traded = false;
