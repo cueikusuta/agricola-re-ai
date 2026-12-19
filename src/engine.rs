@@ -5153,18 +5153,29 @@ impl Game {
             return;
         };
         for effect in &card.effects {
-            if let crate::cards::CardEffect::CardStackLoad { tokens } = effect {
-                if tokens.is_empty() {
-                    continue;
+            use crate::cards::CardEffect;
+            let stack = match effect {
+                CardEffect::CardStackLoad { tokens } if !tokens.is_empty() => {
+                    CardStack::new_stack(tokens.clone())
                 }
-                let key = CardStackKey {
-                    player,
-                    card_id: card_id.to_string(),
-                };
-                self.public
-                    .card_stacks
-                    .insert(key, CardStack::new_stack(tokens.clone()));
-            }
+                CardEffect::CardMultisetLoad { goods, .. } if goods.iter().any(|(_, n)| *n > 0) => {
+                    let mut counts = BTreeMap::new();
+                    for &(good, n) in goods {
+                        if n != 0 {
+                            let token = crate::card_stack::CardStackToken::Good(good);
+                            let count = counts.entry(token).or_insert(0u32);
+                            *count = count.saturating_add(n);
+                        }
+                    }
+                    CardStack::new_multiset(counts)
+                }
+                _ => continue,
+            };
+            let key = CardStackKey {
+                player,
+                card_id: card_id.to_string(),
+            };
+            self.public.card_stacks.insert(key, stack);
         }
     }
     pub(crate) fn execute_round_space_delivery(
@@ -5830,6 +5841,7 @@ impl Game {
                     .accumulation_for(self.config.players)
                     .ok_or("not an accumulation space")?;
                 p.supply.gain(kind, n);
+                self.grant_card_multiset_from_base_take(kind, n)?;
             }
             Space::MeetingPlace => {
                 // Handle card play first (before borrowing p for the rest).
@@ -7010,6 +7022,49 @@ impl Game {
         );
         Ok(())
     }
+    fn grant_card_multiset_from_base_take(&mut self, good: Good, amount: u32) -> Result<()> {
+        use crate::card_stack::CardStackToken;
+
+        if amount == 0 || self.public.card_stacks.is_empty() {
+            return Ok(());
+        }
+        let token = CardStackToken::Good(good);
+        let eligible: Vec<_> = self
+            .public
+            .card_stacks
+            .iter()
+            .filter(|(key, pile)| {
+                pile.count(&token) > 0
+                    && self.card_set.definition(&key.card_id).is_some_and(|card| {
+                        card.effects.iter().any(|effect| {
+                            matches!(effect,
+                                crate::cards::CardEffect::CardMultisetLoad { on_base_take, .. }
+                                if on_base_take.iter().any(|(target, min)| {
+                                    *target == good && *min > 0 && amount >= *min
+                                })
+                            )
+                        })
+                    })
+            })
+            .map(|(key, _)| key.clone())
+            .collect();
+        for key in eligible {
+            let pile = self
+                .public
+                .card_stacks
+                .get_mut(&key)
+                .ok_or("card material pile missing")?;
+            let supply = &mut self.public.players[key.player].supply;
+            let new_count = supply.get(good).checked_add(1).ok_or("resource overflow")?;
+            pile.remove(&token, 1)?;
+            supply.set(good, new_count);
+            if pile.is_empty() {
+                self.public.card_stacks.remove(&key);
+            }
+        }
+        Ok(())
+    }
+
     fn execute_free(&mut self, id: usize, act: &FreeAction) -> Result<()> {
         let p = &mut self.public.players[id];
         match act {

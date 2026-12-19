@@ -957,7 +957,8 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::BeforeHarvestDiscardFieldGrainForBoars { .. } => continue,
                 // D126 畑の耕作者: the stack is created when the card is
                 // played, so the event index treats it as a CardPlayed entry.
-                crate::cards::CardEffect::CardStackLoad { .. } => EventKind::CardPlayed,
+                crate::cards::CardEffect::CardStackLoad { .. }
+                | crate::cards::CardEffect::CardMultisetLoad { .. } => EventKind::CardPlayed,
                 crate::cards::CardEffect::HarvestStartBasketCarrierPurchase { .. } => continue,
                 // E140 荷馬車の運転手: an after-worker trigger on the owner's
                 // own building-resource accumulation space use.
@@ -1714,6 +1715,7 @@ impl CardRegistryBuilder {
                         // D126 畑の耕作者: the effect places tokens on the card
                         // instead of granting them; the token count bounds the
                         // sanity check (the CardSet::validate twin).
+                        crate::cards::CardEffect::CardMultisetLoad { goods, .. } => goods.iter().map(|(_, n)| *n).max().unwrap_or(1),
                         crate::cards::CardEffect::CardStackLoad { tokens } => {
                             tokens.len().max(1) as u32
                         }

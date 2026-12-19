@@ -1228,6 +1228,9 @@ fn handle_prerequisite(
         crate::cards::CardRequirement::WorkerOnSpace(_) => true,
         crate::cards::CardRequirement::ExactFieldCount(n) => p.farm_fields() == usize::from(*n),
         crate::cards::CardRequirement::MaxGood { good, max } => p.supply.get(*good) <= *max,
+        crate::cards::CardRequirement::MinimumGood { good, amount } => {
+            p.supply.get(*good) >= *amount
+        }
         crate::cards::CardRequirement::MinimumFields(min) => p.fields() >= usize::from(*min),
         crate::cards::CardRequirement::MinimumUnusedFarmSpaces(min) => {
             crate::cards::unused_farm_spaces(p) >= usize::from(*min)

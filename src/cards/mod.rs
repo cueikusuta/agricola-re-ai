@@ -2605,6 +2605,15 @@ pub enum CardEffect {
         amount: u32,
         rounds: u8,
     },
+    /// On play, load an unordered card multiset. Played-card stack loading
+    /// handles the state transition; no resources move into player supply.
+    CardMultisetLoad {
+        goods: Vec<(Good, u32)>,
+        /// Award one matching token on a single ordinary main-pile collection.
+        /// Does not include heterogeneous bonus goods or unrelated receipts.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        on_base_take: Vec<(Good, u32)>,
+    },
 }
 
 fn is_zero_i32(v: &i32) -> bool {
@@ -3943,6 +3952,10 @@ pub enum CardRequirement {
     /// enum tail so existing variants' serialized representation is
     /// unaffected.
     HasFireplaceAndCookingHearth,
+    MinimumGood {
+        good: Good,
+        amount: u32,
+    },
 }
 
 /// How a card-triggered `operation: renovate` pays for the renovation.
@@ -4850,6 +4863,7 @@ impl CardSet {
                         // CardStackLoad places tokens on the card instead of
                         // granting them; the token count bounds the sanity
                         // check the same way a grant amount would.
+                        CardEffect::CardMultisetLoad { goods, .. } => goods.iter().map(|(_, n)| *n).max().unwrap_or(1),
                         CardEffect::CardStackLoad { tokens } => tokens.len().max(1) as u32,
                         CardEffect::SpendResource { options, .. } => options
                             .iter()
@@ -6484,6 +6498,7 @@ fn prerequisites_met_in_context(
             }
             CardRequirement::ExactFieldCount(n) => player.farm_fields() == usize::from(*n),
             CardRequirement::MaxGood { good, max } => player.supply.get(*good) <= *max,
+            CardRequirement::MinimumGood { good, amount } => player.supply.get(*good) >= *amount,
             CardRequirement::MinimumFields(min) => player.fields() >= usize::from(*min),
             CardRequirement::HasLShapedFields(_) => {
                 crate::pass_left_special_ops::has_l_shaped_three_fields(player)
@@ -7422,7 +7437,7 @@ pub(crate) fn apply_on_play_effects_at_round(
             // The engine's play executor creates it once the card is in the
             // played zone; the projection no-ops exactly like the other
             // game-state-dependent arms above.
-            CardEffect::CardStackLoad { .. } => {}
+            CardEffect::CardStackLoad { .. } | CardEffect::CardMultisetLoad { .. } => {}
             // A027 窯置き場 (Oven Site): the granted oven build reads the
             // improvement market, which this hand-less projection cannot
             // reach (same family as the allowlisted OnPlayBuildFireplace /
