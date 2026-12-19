@@ -1,8 +1,8 @@
 //! A-deck band card definitions.
 use super::{
-    AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
-    CardRequirement, CountKind, FeedingExchangeOption, HarvestFieldRule, PassiveRule, RenovateCost,
-    RoundFilter, ScoreBonusRule,
+    AccumulationCountMode, AccumulationMatcher, AllPlayerScoreBonusRule, CardDefinition,
+    CardEffect, CardKind, CardRequirement, CountKind, FeedingExchangeOption, HarvestFieldRule,
+    PassiveRule, RenovateCost, RoundFilter, ScoreBonusRule,
 };
 use crate::model::{Animal, CostSubstitutionScope, Crop, Good, House, Improvement, Space};
 
@@ -585,6 +585,32 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                 },
                 CardEffect::EndGameBonus {
                     rule: ScoreBonusRule::AllAnimalThresholds,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A136 監督官 (Drudgery Reeve): on play, gain wood for the highest
+        // unstarted-rounds tier (3/6/9 -> 2/3/4, cumulative "at least" tiers,
+        // nothing below 3); at scoring, EACH player with 1+/2+/3+ of every
+        // building resource (wood, clay, reed, stone) gets 1/3/5 bonus points
+        // (highest reached tier only). Only available at 3+ players
+        // (MinimumPlayers(3) guard).
+        CardDefinition {
+            use_limit: None,
+            id: "A136".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::OnPlayGainByRemainingRounds {
+                    good: Good::Wood,
+                    rows: vec![(3, 2), (6, 3), (9, 4)],
+                },
+                CardEffect::AllPlayerEndGameBonus {
+                    rule: AllPlayerScoreBonusRule::AllBuildingResourcesThresholds,
                 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
@@ -6515,5 +6541,193 @@ mod a091_shifting_cultivator_tests {
             assert_eq!(p.supply.food, 5, "{space:?} must not charge food");
             assert_eq!(p.fields(), 0, "{space:?} must not plow");
         }
+    }
+}
+
+/// A136 監督官 (Drudgery Reeve): on-play unstarted-rounds wood tiers
+/// (contract A136-normal) and the all-player building-resource threshold
+/// bonus (contract A136-score), from `data/bga-card-specs/A136.json`.
+#[cfg(test)]
+mod a136_drudgery_reeve_tests {
+    use super::super::*;
+    use crate::card_events::dispatch_play;
+    use std::collections::{BTreeMap, BTreeSet};
+
+    fn a136_card() -> CardDefinition {
+        verified_band_a_cards()
+            .into_iter()
+            .find(|card| card.id == "A136")
+            .expect("A136 must be defined in verified_band_a_cards")
+    }
+
+    #[test]
+    fn a136_definition_matches_the_printed_text() {
+        let card = a136_card();
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty(), "A136 has no play cost");
+        assert_eq!(card.points, 0, "A136 has no printed points");
+        // 3+ players only (ledger `eligible_2=no`, printed 3+ prerequisite).
+        assert!(matches!(
+            card.effects.first(),
+            Some(CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(3)
+            })
+        ));
+        // On play: 3/6/9 unstarted rounds -> 2/3/4 wood (cumulative tiers).
+        assert!(
+            card.effects.iter().any(|effect| matches!(
+                effect,
+                CardEffect::OnPlayGainByRemainingRounds {
+                    good: Good::Wood,
+                    rows
+                } if *rows == vec![(3, 2), (6, 3), (9, 4)]
+            )),
+            "A136 carries the unstarted-rounds wood tier table"
+        );
+        // At scoring: each player with 1+/2+/3+ of every building resource
+        // gets 1/3/5 bonus points (all players, single tier).
+        assert!(card.effects.iter().any(|effect| matches!(
+            effect,
+            CardEffect::AllPlayerEndGameBonus {
+                rule: AllPlayerScoreBonusRule::AllBuildingResourcesThresholds
+            }
+        )));
+        // Band A stays out of the A/B two-player preset.
+        let preset = verified_basic_card_set(2).expect("verified 2-player set");
+        assert!(preset.definition("A136").is_none());
+    }
+
+    fn dispatch_a136_play(set: &CardSet, player: &mut Player, round: u8) {
+        let mut cards = CardState {
+            hands: vec![vec!["A136".to_owned()], vec![]],
+            ..Default::default()
+        };
+        let mut players = vec![player.clone(), Player::new(1, 0)];
+        // dispatch_play runs after the card enters the played area.
+        players[0].played_cards.push("A136".to_owned());
+        let mut market = vec![];
+        let mut well = BTreeMap::new();
+        let mut budget = 64u32;
+        let mut uses = BTreeMap::new();
+        let limits = BTreeMap::new();
+        let mut pending = None;
+        dispatch_play(
+            set,
+            0,
+            "A136",
+            0,
+            &mut cards,
+            &mut players,
+            &mut market,
+            &mut well,
+            round,
+            &BTreeSet::new(),
+            &mut budget,
+            &mut uses,
+            &limits,
+            &mut pending,
+            true,
+        )
+        .unwrap_or_else(|error| panic!("dispatch_play A136: {error}"));
+        assert!(pending.is_none(), "A136 must not create a pending decision");
+        *player = players[0].clone();
+    }
+
+    #[test]
+    fn a136_on_play_grants_the_highest_unstarted_rounds_tier() {
+        let set = CardSet {
+            definitions: verified_band_a_cards(),
+        };
+        // Contract A136-normal: remaining_rounds 9 (round 5) -> 4 wood.
+        // Unstarted = 14 - round, cumulative "at least" tiers, nothing
+        // below 3 remaining rounds; no other good moves.
+        for (round, expected_wood) in [(1, 4), (5, 4), (8, 3), (11, 2), (12, 0), (14, 0)] {
+            let mut player = Player::new(0, 0);
+            dispatch_a136_play(&set, &mut player, round);
+            assert_eq!(player.supply.wood, expected_wood, "round {round}");
+            for good in [
+                Good::Clay,
+                Good::Reed,
+                Good::Stone,
+                Good::Food,
+                Good::Grain,
+                Good::Vegetable,
+            ] {
+                assert_eq!(player.supply.get(good), 0, "round {round} good {good:?}");
+            }
+        }
+    }
+
+    fn a136_player_with_resources(
+        id: usize,
+        wood: u32,
+        clay: u32,
+        reed: u32,
+        stone: u32,
+    ) -> Player {
+        let mut player = Player::new(id, 0);
+        player.supply.wood = wood;
+        player.supply.clay = clay;
+        player.supply.reed = reed;
+        player.supply.stone = stone;
+        player
+    }
+
+    #[test]
+    fn a136_score_contract_tiers_every_player_independently() {
+        let set = CardSet {
+            definitions: verified_band_a_cards(),
+        };
+        // Contract A136-score: 3/3/3/3 -> +5. Highest reached tier only
+        // (1/2/3+ -> 1/3/5); a missing building resource scores nothing,
+        // and qualifying players score even when they do not hold A136.
+        let mut owner = a136_player_with_resources(0, 3, 3, 3, 3);
+        owner.played_cards.push("A136".to_owned());
+        let players = vec![
+            owner,
+            a136_player_with_resources(1, 2, 2, 2, 2),
+            a136_player_with_resources(2, 1, 1, 1, 1),
+            a136_player_with_resources(3, 3, 3, 3, 0),
+        ];
+        assert_eq!(
+            all_player_end_game_bonuses(&set, &players),
+            vec![5, 3, 1, 0],
+            "each player scores their own highest reached tier"
+        );
+
+        // The holder's own resources do not gate the other players: a
+        // non-holder at 3/3/3/3 still receives the 5-point tier.
+        let mut broke_holder = a136_player_with_resources(0, 0, 0, 0, 0);
+        broke_holder.played_cards.push("A136".to_owned());
+        let rich_non_holder = a136_player_with_resources(1, 3, 3, 3, 3);
+        assert_eq!(
+            all_player_end_game_bonuses(&set, &[broke_holder, rich_non_holder]),
+            vec![0, 5],
+            "the bonus is awarded to every qualifying player, not the holder"
+        );
+
+        // The shared bonuses fold into `card_bonus` in the standings.
+        let mut holder = a136_player_with_resources(0, 3, 3, 3, 3);
+        holder.played_cards.push("A136".to_owned());
+        let players = vec![holder, a136_player_with_resources(1, 1, 1, 1, 1)];
+        let standings = crate::score::standings_with_cards(&players, &set);
+        assert_eq!(standings.scores[0].categories.get("card_bonus"), Some(&5));
+        assert_eq!(standings.scores[1].categories.get("card_bonus"), Some(&1));
+    }
+
+    #[test]
+    fn a136_reachable_via_default_registry() {
+        let registry = crate::registry::build_default_registry().expect("default registry builds");
+        let card_id = registry.card_id("A136").expect("A136 has a CardId");
+        let card = registry.get(card_id).expect("A136 is retrievable");
+        assert_eq!(card.external_id, "A136");
+        assert!(card
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, CardEffect::OnPlayGainByRemainingRounds { .. })));
+        assert!(card
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, CardEffect::AllPlayerEndGameBonus { .. })));
     }
 }
