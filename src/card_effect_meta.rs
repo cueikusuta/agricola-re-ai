@@ -676,6 +676,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::OnPlayBuildFireplace => {
             EffectMeta::new(TriggerPhase::After, "on_play_build_fireplace")
         }
+        // A027 窯置き場: the granted fixed-cost oven build resolves inside
+        // the play's Before chain, after the card's resource gains.
+        CardEffect::OnPlayBuildMajorImprovement { .. } => {
+            EffectMeta::new(TriggerPhase::Before, "on_play_build_major_improvement")
+        }
         CardEffect::OnPlayBuildPasture { .. } => {
             EffectMeta::new(TriggerPhase::Before, "on_play_build_pasture")
         }

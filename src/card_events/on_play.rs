@@ -16,6 +16,44 @@ pub(super) fn handle_on_play_gain(
     Ok(EffectResult::Resolved)
 }
 
+// A027 窯置き場 (Oven Site): the granted immediate major-improvement build.
+// The FIRST option that stands in the improvement market and whose card-fixed
+// cost the supply can pay is bought (deterministic policy, same family as the
+// B003/A073 headless choices); anything else — market empty of the options,
+// unpayable cost — resolves as a no-op so the play itself always succeeds.
+// The fixed cost replaces the market price (1 clay + 1 stone for either oven,
+// ledger card_text: 「このときの建設コストはどちらを建設してもレンガ1と石材1だけ」).
+pub(super) fn handle_on_play_build_major_improvement(
+    ctx: &mut DispatchContext<'_>,
+    options: &[crate::model::Improvement],
+    cost: &[(Good, u32)],
+) -> Result<EffectResult, String> {
+    let chosen = options.iter().copied().find(|item| {
+        ctx.improvement_market.contains(item)
+            && cost
+                .iter()
+                .all(|(good, amount)| ctx.player.supply.get(*good) >= *amount)
+    });
+    if let Some(item) = chosen {
+        for &(good, amount) in cost {
+            ctx.player.supply.pay(good, amount)?;
+        }
+        let pos = ctx
+            .improvement_market
+            .iter()
+            .position(|&x| x == item)
+            .expect("market presence checked above");
+        ctx.improvement_market.remove(pos);
+        ctx.player.improvements.push(item);
+        crate::engine::schedule_after_major_improvement(
+            ctx.player,
+            &ctx.card_set.definitions,
+            ctx.round,
+        );
+    }
+    Ok(EffectResult::Resolved)
+}
+
 // C006 石取り作業 (Stone Clearing): on play, place `amount` stones on each
 // of the owner's EMPTY fields. The stones are collected at the next field
 // phase (`cards::harvest_field_stones`); until then those fields count as

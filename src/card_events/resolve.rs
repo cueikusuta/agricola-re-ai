@@ -117,6 +117,11 @@ pub(super) fn resolve_effect(
         }
         CardEffect::PlayCost { .. } => EffectResult::Resolved,
         CardEffect::OnPlayGain { good, amount } => handle_on_play_gain(ctx, player, good, *amount)?,
+        // A027 窯置き場: the granted fixed-cost build from the improvement
+        // market; no market entry / unpayable cost is a clean no-op.
+        CardEffect::OnPlayBuildMajorImprovement { options, cost } => {
+            handle_on_play_build_major_improvement(ctx, options, cost)?
+        }
         CardEffect::OnPlayGainChoice { options } => {
             if let Some((good, amount)) = options.first() {
                 handle_on_play_gain(ctx, player, good, *amount)?;
