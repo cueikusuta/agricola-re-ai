@@ -1307,6 +1307,7 @@ pub(super) fn resolve_effect(
         // Dormant: harvest-feeding effects are executed by the engine's
         // harvest step (harvest.rs), not via the phase scan.
         CardEffect::HarvestFeedingGain { .. }
+        | CardEffect::HarvestFeedingGainIfHouse { .. }
         | CardEffect::HarvestFeedingOptionalExchange { .. } => EffectResult::Resolved,
         // Dormant: E083 牧人の笛 is executed directly by the engine's
         // harvest step, not via the phase scan.

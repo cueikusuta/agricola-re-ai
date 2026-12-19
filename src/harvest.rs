@@ -1519,6 +1519,19 @@ fn apply_automatic_feeding_gains(player: &mut Player, definitions: &[CardDefinit
             {
                 player.supply.gain(*good, *amount);
             }
+            if let CardEffect::HarvestFeedingGainIfHouse {
+                good,
+                clay_amount,
+                stone_amount,
+            } = effect
+            {
+                let amount = match player.house {
+                    House::Clay => *clay_amount,
+                    House::Stone => *stone_amount,
+                    House::Wood => 0,
+                };
+                player.supply.gain(*good, amount);
+            }
         }
     }
 }
