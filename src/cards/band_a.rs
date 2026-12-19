@@ -1664,18 +1664,30 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // A046 蹄ナイフ (Hoof Knife): cost 1 wood; after using Sheep Market,
-        // place 1 food on each of the next 2 round spaces.
+        // A046 蹄ナイフ (Claw Knife): minor improvement, cost 1 wood, prereq
+        // exactly 1 pasture, 0 points. Each time you use Sheep Market, place 1
+        // food on each of the next 2 round spaces and collect it at the start
+        // of those rounds. Source: agricola.cloudfree.jp ?p=3379.
         CardDefinition {
             use_limit: None,
             id: "A046".to_owned(),
             kind: CardKind::MinorImprovement,
             cost: vec![(Good::Wood, 1)],
             points: 0,
-            effects: vec![CardEffect::AfterWorkerScheduleFood {
-                space: Space::SheepMarket,
-                rounds: 2,
-            }],
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::ExactPastureCount(1),
+                },
+                CardEffect::AfterWorkerSpacePlaceOnRoundSpaces {
+                    spaces: vec![Space::SheepMarket],
+                    targets: crate::cards::RoundSpaceTargets::Offsets(vec![1, 2]),
+                    payloads: vec![crate::model::RoundSpacePayload::Good {
+                        good: Good::Food,
+                        amount: 1,
+                    }],
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // A138 もり打ち (Harpooner): after using Fishing, may pay 1 wood to
@@ -4557,6 +4569,16 @@ mod verified_band_a_tests {
         )
         .unwrap();
         game.public.players[0].supply.set(Good::Wood, 1);
+        game.public.players[0].farm[2].tile = crate::model::Tile::Pasture { id: 1 };
+        game.public.players[0]
+            .fences
+            .extend(crate::model::pasture_border(&[2]));
+        game.public.players[0].pastures.push(crate::model::Pasture {
+            id: 1,
+            cells: vec![2],
+            animal: None,
+            quantity: 0,
+        });
         game.apply(Action {
             space: Space::MeetingPlace,
             detail: Detail::PlayMinor {
@@ -4588,16 +4610,14 @@ mod verified_band_a_tests {
             }),
         })
         .expect("SheepMarket triggers A046 food schedule");
-        assert!(game
-            .public
-            .well_food_schedule
+        assert!(game.public.players[0]
+            .round_space_deliveries
             .get(&2)
-            .is_some_and(|v| v.contains(&0)));
-        assert!(game
-            .public
-            .well_food_schedule
+            .is_some_and(|v| v.iter().any(|d| d.card_id == "A046")));
+        assert!(game.public.players[0]
+            .round_space_deliveries
             .get(&3)
-            .is_some_and(|v| v.contains(&0)));
+            .is_some_and(|v| v.iter().any(|d| d.card_id == "A046")));
     }
 
     #[test]
