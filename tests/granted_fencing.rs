@@ -64,15 +64,15 @@ fn granted_fence_keeps_owner_selected_shapes_and_normal_cost_substitutions() {
     p.supply.wood = 5;
     p.supply.clay = 2;
     p.cost_substitutions
-        .push(crate::model::CostSubstitutionRule {
-            scope: crate::model::CostSubstitutionScope::FenceBuilding,
+        .push(agricola_re_ai::model::CostSubstitutionRule {
+            scope: agricola_re_ai::model::CostSubstitutionScope::FenceBuilding,
             material_from: Good::Wood,
             material_to: Good::Clay,
             max_per_action: None,
         });
     let mut two = plan(vec![vec![1, 2], vec![3]]);
-    two.substitution = Some(crate::model::CostSubstitutionPlan::new(vec![
-        crate::model::CostSubstitutionEntry {
+    two.substitution = Some(agricola_re_ai::model::CostSubstitutionPlan::new(vec![
+        agricola_re_ai::model::CostSubstitutionEntry {
             material_from: Good::Wood,
             material_to: Good::Clay,
             amount: 2,
