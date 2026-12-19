@@ -24,7 +24,7 @@ fn combined_set() -> CardSet {
 /// extension local leaves the shared `combined_set` harness untouched for
 /// the existing A/C/D/E tests.
 fn b043_set() -> CardSet {
-    let mut definitions = combined_set();
+    let mut definitions = combined_set().definitions;
     definitions.extend(verified_band_b_cards());
     CardSet { definitions }
 }
@@ -347,7 +347,11 @@ fn b043_vegetable_seeds_marks_next_two_round_spaces() {
     worker_after(&set, &mut p, Space::VegetableSeeds, 5);
     let mut marked: Vec<u8> = p.round_space_deliveries.keys().copied().collect();
     marked.sort_unstable();
-    assert_eq!(marked, vec![6, 7], "Vegetable Seeds marks exactly the next 2 round spaces");
+    assert_eq!(
+        marked,
+        vec![6, 7],
+        "Vegetable Seeds marks exactly the next 2 round spaces"
+    );
 
     collect_round(&set, &mut p, 6);
     collect_round(&set, &mut p, 7);
@@ -366,7 +370,10 @@ fn b043_alternative_cost_is_2_wood_or_2_clay() {
     assert!(!can_play(&set, card, &p, 1, 0), "no resources at all");
     p.supply.wood = 1;
     p.supply.clay = 1;
-    assert!(!can_play(&set, card, &p, 1, 0), "1 wood + 1 clay covers neither branch");
+    assert!(
+        !can_play(&set, card, &p, 1, 0),
+        "1 wood + 1 clay covers neither branch"
+    );
     p.supply.wood = 2;
     p.supply.clay = 0;
     assert!(can_play(&set, card, &p, 1, 0), "2 wood pays option 0");
