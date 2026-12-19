@@ -312,6 +312,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterStableBuiltGainFood { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_stable_built_gain_food")
         }
+        CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "after_stable_build_place_food_on_round_spaces",
+        ),
         CardEffect::AfterStableOrdinalGain { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_stable_ordinal_gain")
         }
@@ -676,6 +680,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             TriggerPhase::Before,
             "on_play_barter_building_resources_for_animals",
         ),
+        // E094 預言者: the granted fence action resolves inside the play's
+        // Before chain, after the card's mandatory renovation half.
+        CardEffect::OnPlayBuildFences => {
+            EffectMeta::new(TriggerPhase::Before, "on_play_build_fences")
+        }
         CardEffect::OnPlayBuildFireplace => {
             EffectMeta::new(TriggerPhase::After, "on_play_build_fireplace")
         }

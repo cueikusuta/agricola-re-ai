@@ -426,28 +426,23 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 tiers: crate::vocab_ext_ops::AccumulationThresholdRule::d110_fish_farmer_rules(),
             }],
         ),
-        // D005 畑の粘土 (Clay from Fields): cost 1 food; on play gain 1 clay per
-        // sown field. Trigger/scope/cost match `data/bga-card-specs/D005.json`
-        // and the printed body; the contract is pinned by
-        // `d005_spec_json_contract_and_known_gaps_pinned`. Two known gaps are
-        // deliberately not forced here:
-        // - post_play: spec/body say left_neighbor_hand, but the protected
-        //   scenario contract (tests/card_scenarios/band_d.rs) asserts D005
-        //   stays in played_cards; stays on PlayedArea (audit F-03/U-3).
-        // - prerequisite 栽培中の畑1 (ledger prerequisite column; PR #411 adds
-        //   MinimumSownFields(1)): absent from both the spec
-        //   (`prerequisites: []`) and this definition. Landing it needs the
-        //   protected pins in tests/ch03_onplay_per_count.rs and
-        //   tests/card_scenarios/band_d.rs updated in one change — Issue #2175.
+        // D005 Field Clay: requires a cultivated field, costs 1 food, and
+        // gains 1 clay per cultivated field. This change leaves the existing
+        // post-play behavior alone (printed pass-left is a separate gap).
         card(
             "D005",
             CardKind::MinorImprovement,
             vec![(Good::Food, 1)],
-            vec![CardEffect::OnPlayGainPerCount {
-                count_kind: CountKind::SownFields,
-                good: Good::Clay,
-                amount: 1,
-            }],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumSownFields(1),
+                },
+                CardEffect::OnPlayGainPerCount {
+                    count_kind: CountKind::SownFields,
+                    good: Good::Clay,
+                    amount: 1,
+                },
+            ],
         ),
         // D032 木のくまで (Wood Rake): cost 1 wood; at scoring, +2 points if at least
         // 7 goods stood in fields before the final harvest.
@@ -1774,18 +1769,10 @@ mod verified_band_d_tests {
         p
     }
 
-    /// The definition must mirror the printed body recorded in
-    /// `data/bga-card-specs/D005.json` (cost 1 food, 0 points, on-play clay
-    /// equal to the owner's sown-field count). The spec JSON plus the ledger
-    /// card text are the source of truth (PR #411 D005 split: 印刷本文どおりに
-    /// 発動条件・対象範囲・コストを固定する). Two known divergences are pinned
-    /// instead of hidden: the spec's `left_neighbor_hand` post-play vs the
-    /// definition's `PlayedArea` (audit F-03/U-3, blocked by the protected
-    /// scenario contract), and the literature's prerequisite 栽培中の畑1 that
-    /// is absent from both sides (landing it needs the protected test pins
-    /// updated together — Issue #2175).
+    /// Verify the printed prerequisite, gain, and cost against the JSON.
+    /// The separately tracked pass-left divergence remains unchanged.
     #[test]
-    fn d005_spec_json_contract_and_known_gaps_pinned() {
+    fn d005_spec_matches_prerequisite_gain_and_cost() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
         let path = root.join("data").join("bga-card-specs").join("D005.json");
         let text = std::fs::read_to_string(&path).expect("read data/bga-card-specs/D005.json");
@@ -1797,11 +1784,12 @@ mod verified_band_d_tests {
         assert_eq!(spec["play"]["cost"][0]["amount"], 1);
         assert_eq!(spec["play"]["printed_points"], 0);
 
-        // 前提: 仕様・定義ともに無し。文献の栽培中の畑1は Issue #2175 で追跡。
         assert_eq!(
             spec["play"]["prerequisites"],
-            serde_json::json!([]),
-            "spec records no prerequisite today"
+            serde_json::json!([{
+                "predicate": "cultivated_fields_at_least",
+                "params": {"n": 1}
+            }])
         );
 
         // 発動条件・対象範囲: すぐに、自分の栽培中の畑の数だけレンガ1を得る。
@@ -1838,19 +1826,17 @@ mod verified_band_d_tests {
             )),
             "on play: 1 clay per own sown field"
         );
-        // The single effect above also means no Prerequisite effect is attached;
-        // the spec-side empty prerequisites list is pinned by ch03's
-        // spec_cost_prereq_parity_with_verified_cards.
-        assert_eq!(
-            card.effects.len(),
-            1,
-            "only the on-play gain, no prerequisite effect"
-        );
+        assert_eq!(card.effects.len(), 2);
+        assert!(card.effects.iter().any(|effect| matches!(
+            effect,
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumSownFields(1)
+            }
+        )));
         assert_eq!(
             card.post_play,
             crate::cards::PostPlayDestination::PlayedArea,
-            "KNOWN GAP: spec says left_neighbor_hand; the protected scenario \
-             contract pins the played area (audit F-03/U-3)"
+            "unchanged known gap (audit F-03/U-3): the printed card passes left"
         );
     }
 

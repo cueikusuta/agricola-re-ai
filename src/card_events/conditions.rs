@@ -685,6 +685,10 @@ pub(super) fn effect_condition_holds(
         // and resource conditions are checked inside the handlers so the scan
         // always reports them triggerable.
         CardEffect::OnPlayBuildPasture { .. } => true,
+        // E094 預言者: the granted fence action reads the farmyard and the
+        // fence budget inside the handler, so the scan always reports the
+        // effect triggerable; an unaffordable site resolves as a no-op.
+        CardEffect::OnPlayBuildFences => true,
         // E136 畜産労働者: on CardPlayed; the tier check (unstarted rounds vs
         // thresholds) happens in the handler, so the scan always reports the
         // effect triggerable.
@@ -1209,6 +1213,13 @@ pub(super) fn effect_condition_holds(
                 && trigger.previous_player.as_ref().is_some_and(|prev| {
                     prev.played_cards.iter().any(|id| id == card_id)
                         && player.stables_committed() > prev.stables_committed()
+                })
+        }
+        CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.previous_player.as_ref().is_some_and(|prev| {
+                    prev.played_cards.iter().any(|id| id == card_id)
+                        && player.occupied_stables() > prev.occupied_stables()
                 })
         }
         CardEffect::AfterTurnMultipleStablesGainAnimal {
