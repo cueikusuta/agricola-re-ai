@@ -2555,14 +2555,13 @@ pub enum CardEffect {
         clay_amount: u32,
         stone_amount: u32,
     },
-    /// E136 畜産労働者 (Animal Husbandry Worker): on play, the unstarted-rounds
-    /// table grants wood AND free "Build Fences" actions. `unstarted_rounds =
-    /// 14 - current_round`; the highest tier whose `min_unstarted_rounds` is
-    /// at or below it fires (non-cumulative, same table shape as the sibling
-    /// A135/E135 cards; below all thresholds nothing is granted). The
-    /// triggered tier grants `amount` of `good` and `fence_spaces` free
-    /// pasture fences using the B002 小牧場 mechanism (empty farmyard cells
-    /// become pastures at no wood cost; cell choice is deterministic).
+    /// Bureaucrat/overseer-family on-play table (C135/E136):
+    /// `unstarted_rounds = 14 - current_round`; the highest tier whose
+    /// `min_unstarted_rounds` is at or below it fires (non-cumulative; below
+    /// all thresholds nothing is granted). The triggered tier grants `amount`
+    /// of `good`. When `fence_spaces` is positive (E136), it also builds that
+    /// many free pasture fences through the B002 小牧場 mechanism; zero
+    /// (C135) means that only the printed resource is granted.
     /// Appended at the enum tail so existing serde variants and saved-game
     /// bytes stay unchanged.
     OnPlayUnstartedRoundsWoodAndFence {
@@ -2787,6 +2786,15 @@ pub enum AllPlayerScoreBonusRule {
     /// bonus points (E136 = 2). An all-zero tie awards `points` to all
     /// players, matching the sibling E135/D135/D136 "most" rules.
     MostPastures(i32),
+    /// D135 園芸事務長 (Gardening Head Official): each player tied for the
+    /// most vegetables standing on fields (planted vegetable tokens on farm
+    /// field tiles and card-held fields; vegetables in supply never count)
+    /// gets `points` bonus points (D135 = 2). Ties award every tied player
+    /// and an all-zero tie awards `points` to all players, the same policy
+    /// as the sibling E136 `MostPastures` rule (docs/rule-decisions.md,
+    /// Official Rules p.11, BGA #111957). Appended at the enum tail so
+    /// existing serde variants stay unchanged.
+    MostFieldVegetables(i32),
 }
 
 /// The action spaces that both accumulate a building resource and hand out
@@ -3830,6 +3838,12 @@ pub enum HarvestFieldRule {
     /// Appended at the enum tail so existing variants' serialized
     /// representation and saved-game bytes are unchanged.
     CattleThresholds,
+    /// B039 機織り機 (Loom): in each harvest's field phase, gain
+    /// 1/2/3 food when owning at least 1/4/7 sheep (0 sheep -> 0,
+    /// single highest tier only). Appended at the enum tail so existing
+    /// variants' serialized representation and saved-game bytes are
+    /// unchanged.
+    SheepThresholds,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -4080,9 +4094,9 @@ pub enum ScoreBonusRule {
     /// Appended at the enum tail so existing serde variants and saved-game
     /// bytes are unchanged.
     MostTotalVegetables,
-    /// C135 村長 (Mayor): at end-game scoring, 3 bonus points to all players
-    /// who have never had negative points. Appended at the enum tail so
-    /// existing variants' serialized representation and saved-game bytes are
+    /// C135 村長 (Constable): at end-game scoring, 3 bonus points to all
+    /// players who have no negative points at scoring. Appended at the enum
+    /// tail so existing variants' serialized representation and saved-game bytes are
     /// unchanged.
     NoNegativePoints,
     /// C136 牧場長 (Ranch Provost): at final scoring, 3 bonus points to every
@@ -4125,6 +4139,10 @@ pub enum ScoreBonusRule {
     /// the enum tail so existing serde variants and saved-game bytes are
     /// unchanged.
     EmptyFieldsTiered,
+    /// B039 機織り機 (Loom): at end-game scoring, 1 bonus point per 3
+    /// own sheep (`sheep / 3`, truncated). Appended at the enum tail so
+    /// existing serde variants and saved-game bytes are unchanged.
+    SheepPerThree,
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;
@@ -4583,9 +4601,8 @@ impl CardSet {
                         CardEffect::AfterWorkerOptionalBundleGain { owner_goods, .. } => {
                             owner_goods.iter().map(|(_, amount)| *amount).sum::<u32>()
                         }
-                        // E136 reports its highest wood tier (the fence half
-                        // reports the neutral unit like other non-resource
-                        // effects).
+                        // C135/E136 report the highest resource tier; the
+                        // optional fence half is non-resource metadata.
                         CardEffect::OnPlayUnstartedRoundsWoodAndFence { thresholds, .. } => {
                             thresholds.iter().map(|(_, amt)| *amt).max().unwrap_or(0)
                         }
@@ -7567,6 +7584,7 @@ pub fn end_game_bonus(set: &CardSet, player: &Player) -> i32 {
 fn all_player_end_game_bonus_points(rule: AllPlayerScoreBonusRule) -> i32 {
     match rule {
         AllPlayerScoreBonusRule::MostPastures(points) => points,
+        AllPlayerScoreBonusRule::MostFieldVegetables(points) => points,
     }
 }
 
@@ -7627,6 +7645,17 @@ pub fn all_player_end_game_bonuses_for_definitions(
                 let delta: Vec<i32> = match *rule {
                     AllPlayerScoreBonusRule::MostPastures(points) => {
                         award_most_metric(players, points, false, |p| p.pastures.len() as u32)
+                    }
+                    // D135 園芸事務長: vegetables standing on fields only.
+                    // `total_crop` sums supply + farm-field tokens + card-held
+                    // field tokens, so subtracting the supply leaves exactly
+                    // the planted vegetables ("野菜が畑の上にある" in the
+                    // printed body; supply vegetables never count).
+                    AllPlayerScoreBonusRule::MostFieldVegetables(points) => {
+                        award_most_metric(players, points, false, |p| {
+                            p.total_crop(Crop::Vegetable)
+                                .saturating_sub(p.supply.vegetable)
+                        })
                     }
                 };
                 for (slot, add) in totals.iter_mut().zip(delta) {
@@ -7930,11 +7959,10 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                 // Only standings have all seats available; do not also score locally.
                 ScoreBonusRule::MostTotalVegetables | ScoreBonusRule::SoleFivePeople => 0,
                 ScoreBonusRule::NoNegativePoints => {
-                    // C135 村長: at end-game scoring, 3 bonus points to all players
-                    // who have never had negative points. This is computed
-                    // cross-player when all player states are available.
-                    // Currently 0 as this hand-less function only accesses
-                    // the owner's state; cross-player scoring is pending.
+                    // C135 村長: the all-player award is computed by
+                    // `compute_cross_player_end_game_bonuses`, where every
+                    // player's scoring components are available. Do not also
+                    // score it in this owner-only projection.
                     0
                 }
                 ScoreBonusRule::HighestAnimalCapacity => {
@@ -7947,6 +7975,7 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                     0
                 }
                 ScoreBonusRule::CattlePerTwo => (player.animal_count(Animal::Cattle) / 2) as i32,
+                ScoreBonusRule::SheepPerThree => (player.animal_count(Animal::Sheep) / 3) as i32,
                 ScoreBonusRule::OffsetNegativePoints => {
                     let printed_points = player
                         .played_cards
@@ -8050,8 +8079,53 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
     base + stone_house_bonus
 }
 
+/// C135 qualification on the effective scoring state.
+///
+/// `player` is expected to include start-of-scoring gains (notably B133's
+/// vegetables). A player is disqualified by any negative base category,
+/// begging-card penalty, negative printed card value, or active owner-scoped
+/// negative card bonus. Positive points never cancel one of those negative
+/// components for this predicate. A family-value replacement such as E159 is
+/// not itself a negative point.
+fn player_has_no_negative_points(definitions: &[CardDefinition], player: &Player) -> bool {
+    if crate::score::score(player)
+        .categories
+        .values()
+        .any(|&points| points < 0)
+    {
+        return false;
+    }
+
+    let definition = |id: &String| definitions.iter().find(|card| &card.id == id);
+    if player
+        .played_cards
+        .iter()
+        .filter_map(definition)
+        .any(|card| card.points < 0)
+    {
+        return false;
+    }
+
+    // C035's hand-card penalty is the currently implemented owner-scoped
+    // negative end-game bonus. Check the component itself so a positive bonus
+    // from another card cannot conceal it in the summed `card_bonus` value.
+    !player
+        .played_cards
+        .iter()
+        .filter_map(definition)
+        .flat_map(|card| card.effects.iter())
+        .any(|effect| {
+            matches!(
+                effect,
+                CardEffect::EndGameBonus {
+                    rule: ScoreBonusRule::MinusPerHandCard
+                }
+            ) && player.hand_size > 0
+        })
+}
+
 /// Computes cross-player end-game bonuses for all players.
-/// D157 compares all seats, while E135 compares only card holders.
+/// C135 and D157 compare all seats, while E135 compares only card holders.
 pub fn compute_cross_player_end_game_bonuses(
     players: &[Player],
     definitions: &[CardDefinition],
@@ -8064,6 +8138,19 @@ pub fn compute_cross_player_end_game_bonuses(
             })
         })
     };
+
+    // C135 村長 (Constable): if any player has the card in play, every
+    // player with no negative scoring component receives 3 bonus points.
+    if players
+        .iter()
+        .any(|player| holds(player, ScoreBonusRule::NoNegativePoints))
+    {
+        for (bonus, player) in bonuses.iter_mut().zip(players) {
+            if player_has_no_negative_points(definitions, player) {
+                *bonus += 3;
+            }
+        }
+    }
 
     // D157: +3 VP if the player is the sole owner of 5 family members.
     let mut five = players.iter().enumerate().filter(|(_, p)| p.family == 5);
@@ -8666,6 +8753,12 @@ pub fn harvest_field_rewards(set: &CardSet, player: &mut Player) -> Result<(), S
                         0 => 0,
                         1..=2 => 1,
                         3..=4 => 2,
+                        _ => 3,
+                    },
+                    HarvestFieldRule::SheepThresholds => match player.animal_count(Animal::Sheep) {
+                        0 => 0,
+                        1..=3 => 1,
+                        4..=6 => 2,
                         _ => 3,
                     },
                 };
