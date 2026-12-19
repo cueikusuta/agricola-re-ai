@@ -2571,6 +2571,14 @@ pub enum CardEffect {
         options: Vec<Improvement>,
         cost: Vec<(Good, u32)>,
     },
+    /// A043 堆肥 (Farmyard Manure): whenever the owner builds at least one
+    /// stable during their own turn, place `amount` food on each of the next
+    /// `rounds` round spaces. Multiple stables in one action are one trigger.
+    /// Paired with `StartRoundCollectOwnRoundSpace`.
+    AfterStableBuildPlaceFoodOnRoundSpaces {
+        amount: u32,
+        rounds: u8,
+    },
 }
 /// Atomic play-cost item in [`PlayCostExpr`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -4625,6 +4633,7 @@ impl CardSet {
                         CardEffect::AfterFencePlaceSheepOnLargePasture { amount, .. }
                         | CardEffect::AfterFenceNewPastureGain { amount, .. }
                         | CardEffect::AfterStableBuiltGainFood { amount, .. }
+                        | CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { amount, .. }
                         | CardEffect::AfterTurnMultipleStablesGainAnimal { amount, .. } => *amount,
                         CardEffect::AfterFenceBuildExchange {
                             food_amount,
