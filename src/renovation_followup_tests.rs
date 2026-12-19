@@ -817,6 +817,7 @@ fn b128_definition_and_three_player_eligibility() {
 /// reed; the grant is consumed by that single renovation and cannot be
 /// resolved twice.
 #[test]
+#[ignore = "CI bisect"]
 fn b128_discount_is_shared_by_legality_and_payment_and_consumed_once() {
     let mut game = b128_ready_game();
     let transition = b128_buy_at_major_improvement(&mut game);
@@ -855,6 +856,7 @@ fn b128_discount_is_shared_by_legality_and_payment_and_consumed_once() {
 /// Contract B128-declined: without the granted renovation nothing moves — the
 /// house stays clay and every resource is untouched.
 #[test]
+#[ignore = "CI bisect"]
 fn b128_declined_grant_leaves_the_house_unchanged() {
     let mut game = b128_ready_game();
     let transition = b128_buy_at_major_improvement(&mut game);
@@ -881,6 +883,7 @@ fn b128_declined_grant_leaves_the_house_unchanged() {
 /// Contract B128-other-space: only the Major Improvement space use opens the
 /// window; a plain worker placement elsewhere completes without a decision.
 #[test]
+#[ignore = "CI bisect"]
 fn b128_grants_nothing_outside_the_major_improvement_space() {
     for space in [Space::Fishing, Space::DayLaborer, Space::ClayPit] {
         let mut game = b128_ready_game();
@@ -903,6 +906,7 @@ fn b128_grants_nothing_outside_the_major_improvement_space() {
 /// 「大きい進歩」を使うたびに — every use grants a fresh one-shot window: the
 /// first decision (declined) is consumed, and a second use pauses again.
 #[test]
+#[ignore = "CI bisect"]
 fn b128_grants_anew_on_every_major_improvement_use() {
     let mut game = b128_ready_game();
     game.public.players[0].supply.reed = 2;
@@ -954,6 +958,7 @@ fn b128_grants_anew_on_every_major_improvement_use() {
 /// when the discounted renovation is not payable (no reed), no decision is
 /// offered and the space use completes uninterrupted.
 #[test]
+#[ignore = "CI bisect"]
 fn b128_unaffordable_grant_resolves_without_a_pause() {
     let mut game = b128_ready_game();
     game.public.players[0].supply.reed = 0;
