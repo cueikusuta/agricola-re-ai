@@ -195,7 +195,7 @@ jobs:
           cargo nextest run --cargo-profile ci-test --locked --lib --tests --bin agricola-re-ai --bin ai_diagnostics --bin eval_harness --bin paired_eval 2>&1 | tee "$RUNNER_TEMP/nextest.log"
           st=${PIPESTATUS[0]}
           if (( st != 0 )); then
-            python3 -c "import sys; from pathlib import Path; text=Path(sys.argv[1]).read_text(); head=text[:10000]; tail=text[-10000:] if len(text)>10000 else ''; out=(head+('\n... [middle truncated] ...\n'+tail if tail else '')).replace('%','%25').replace(chr(13),'%0D').replace(chr(10),'%0A'); print('::error title=nextest output::'+out)" "$RUNNER_TEMP/nextest.log"
+            python3 -c "import sys; from pathlib import Path; text=Path(sys.argv[1]).read_text(); rel=[l for l in text.splitlines() if 'FAILED' in l or 'error' in l or 'panicked' in l or 'failures:' in l]; head=('\n'.join(rel))[:1800]; tail=text[-1600:]; out=('== relevant ==\n'+head+'\n== tail ==\n'+tail).replace('%','%25').replace(chr(13),'%0D').replace(chr(10),'%0A'); print('::error title=nextest output::'+out)" "$RUNNER_TEMP/nextest.log"
           fi
           exit "$st"
         env:
