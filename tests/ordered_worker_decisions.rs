@@ -15,7 +15,7 @@ fn simple(space: Space) -> Action {
 fn ready(players: usize, played: [&str; 2], target: u8, cards: CardSet) -> Game {
     // Find a real 7+7 hand containing the two occupations. Nothing is added
     // to a running game, and every work action is replayable.
-    let (seed, hands) = (0..4_096)
+    let (seed, hands) = (1..=200_000)
         .find_map(|seed| {
             let deal = CardState::deal(&cards, seed, players);
             played
