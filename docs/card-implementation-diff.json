@@ -4,18 +4,17 @@
   "counts": {
     "code_cards": 517,
     "default_registry_cards": 505,
-    "code_definitions": 523,
+    "code_definitions": 519,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
     "cards_with_findings": 486,
-    "cards_with_hard_findings": 17,
-    "cards_with_informational_findings_only": 468,
+    "cards_with_hard_findings": 13,
+    "cards_with_informational_findings_only": 472,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 9,
       "cost-modelled-as-requirement": 2,
-      "duplicate-id-across-builders": 4,
       "effect-hook-differs-from-spec": 179,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 1,
@@ -31,7 +30,6 @@
     },
     "hard_finding_counts": {
       "cost-differs-from-spec": 9,
-      "duplicate-id-across-builders": 4,
       "effect-hook-unresolved-in-code": 1,
       "kind-differs-from-audit-ledger": 1,
       "kind-differs-from-preliminary-ledger": 1,
@@ -10430,17 +10428,14 @@
       "files": [
         "src/cards/band_b.rs"
       ],
-      "definitions": 2,
+      "definitions": 1,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
-        "preliminary-says-unimplemented",
-        "duplicate-id-across-builders"
+        "preliminary-says-unimplemented"
       ],
       "finding_class": {
-        "hard": [
-          "duplicate-id-across-builders"
-        ],
+        "hard": [],
         "informational": [
           "preliminary-says-unimplemented"
         ],
@@ -12825,18 +12820,15 @@
       "files": [
         "src/cards/band_b.rs"
       ],
-      "definitions": 2,
+      "definitions": 1,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
         "preliminary-says-unimplemented",
-        "duplicate-id-across-builders",
         "effect-hook-differs-from-spec"
       ],
       "finding_class": {
-        "hard": [
-          "duplicate-id-across-builders"
-        ],
+        "hard": [],
         "informational": [
           "preliminary-says-unimplemented",
           "effect-hook-differs-from-spec"
@@ -13910,17 +13902,14 @@
       "files": [
         "src/cards/band_b.rs"
       ],
-      "definitions": 2,
+      "definitions": 1,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
-        "preliminary-says-unimplemented",
-        "duplicate-id-across-builders"
+        "preliminary-says-unimplemented"
       ],
       "finding_class": {
-        "hard": [
-          "duplicate-id-across-builders"
-        ],
+        "hard": [],
         "informational": [
           "preliminary-says-unimplemented"
         ],
@@ -14245,17 +14234,14 @@
       "files": [
         "src/cards/band_b.rs"
       ],
-      "definitions": 2,
+      "definitions": 1,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
-        "preliminary-says-unimplemented",
-        "duplicate-id-across-builders"
+        "preliminary-says-unimplemented"
       ],
       "finding_class": {
-        "hard": [
-          "duplicate-id-across-builders"
-        ],
+        "hard": [],
         "informational": [
           "preliminary-says-unimplemented"
         ],
