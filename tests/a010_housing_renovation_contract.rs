@@ -199,7 +199,11 @@ fn a010_normal_room_building_does_not_change_card_latch_capacity() {
     .expect("building a wooden room must succeed after the A010-like card");
 
     let player = &game.public.players[0];
-    assert_eq!(player.rooms(), 3, "room count must increase by the built room");
+    assert_eq!(
+        player.rooms(),
+        3,
+        "room count must increase by the built room"
+    );
     assert_eq!(
         player.housing_capacity(),
         4,
