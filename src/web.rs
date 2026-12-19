@@ -118,6 +118,20 @@ pub struct Session {
     budget: usize,
     pending: Option<PendingHarvest>,
     draft: Option<DraftWeb>,
+    clock: crate::game_clock::GameClock,
+}
+
+/// Server time for the match clock. Wall-clock time can step backwards (for
+/// example after an NTP adjustment), so the value never decreases within this
+/// process; the clock's own monotonic check then never sees a regression.
+fn now_millis() -> u64 {
+    static LATEST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let wall = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or(std::time::Duration::ZERO)
+        .as_millis() as u64;
+    LATEST.fetch_max(wall, std::sync::atomic::Ordering::Relaxed);
+    LATEST.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 /// A server-owned draft session. The authoritative state stays on the server;
@@ -905,12 +919,19 @@ impl HarvestDetailPolicy for ManualHarvest {
 }
 impl Session {
     pub fn new(config: Config) -> Result<Self, String> {
+        let clock = crate::game_clock::GameClock::from_preset(
+            config.players,
+            crate::game_clock::ClockPreset::Unlimited,
+            crate::game_clock::TimeoutPolicy::default(),
+            now_millis(),
+        )?;
         let mut session = Self {
             game: Game::new(config),
             mcts: false,
             budget: 8,
             pending: None,
             draft: None,
+            clock,
         };
         session.advance_cpu()?;
         Ok(session)
@@ -1030,6 +1051,16 @@ impl Session {
     }
 
     fn advance_cpu_with_budget(&mut self, spec: DecisionBudgetSpec) -> Result<(), String> {
+        // The human's turn may have ended with the last action: commit it before
+        // any CPU work, so CPU thinking time is never charged to the human.
+        // Once the CPU has moved, the next human turn starts.
+        self.settle_match_clock_at(now_millis())?;
+        let result = self.advance_cpu_turns(spec);
+        self.settle_match_clock_at(now_millis())?;
+        result
+    }
+
+    fn advance_cpu_turns(&mut self, spec: DecisionBudgetSpec) -> Result<(), String> {
         let details: &dyn DetailPolicy = if self.game.card_set.enabled() {
             &CardChoiceDetails
         } else {
@@ -1097,7 +1128,11 @@ impl Session {
         detail: &dyn DetailPolicy,
         clock: DecisionBudget,
     ) -> Result<bool, String> {
-        let obs = self.game.observation(self.game.public.active_player)?;
+        // CPU turns are not charged to the match clock. The human's clock is
+        // settled around them (see `advance_cpu_with_budget`), so CPU thinking
+        // time never counts against the human.
+        let player = self.game.public.active_player;
+        let obs = self.game.observation(player)?;
         let legal = self.game.legal_spaces();
         let event_index = self.game.log.events.len() as u64;
         let mut rng = ChaCha8Rng::seed_from_u64(
@@ -1297,10 +1332,6 @@ impl Session {
                         if let Some(quote) = quote {
                             value["payment"] = json!(quote);
                         }
-                        if matches!(space, Space::HouseRedevelopment | Space::FarmRedevelopment) {
-                            value["renovation_payments"] =
-                                json!(self.game.worker_renovation_quotes(space));
-                        }
                         if let Some(wood) = self.wood_expert_hints(space) {
                             value["wood_expert"] = wood;
                         }
@@ -1386,36 +1417,39 @@ impl Session {
                 .unwrap_or(Value::Null),
             _ => Value::Null,
         };
-        let mut view = json!({
-            "harvest": harvest,
-            "decision": decision,
-            "hand": &self.game.cards.hands[0],
-            "card_definitions": &self.game.card_set.definitions,
-            "card_enabled": self.game.card_set.enabled(),
-            "public": &self.game.public,
-            "legal": if human_turn { self.game.legal_spaces() } else { vec![] },
-            "available": if human_turn { self.game.available_spaces() } else { vec![] },
-            "detail_hints": detail_hints,
-            "free_action_hints": free_action_hints,
-            "fence_hints": fence_hints,
-            "farm_redevelopment_fence_hints": farm_redevelopment_fence_hints,
-            "feeding_hints": feeding_hints,
-            "breeding_hints": breeding_hints,
-            "standings": standings_with_cards(&self.game.public.players, &self.game.card_set),
-            "last_actions": self.game.log.events.iter().rev().take(5).map(|e| json!({
-                "player": e.player,
-                "kind": &e.kind,
-                "space": e.payload.get("Work").and_then(|w| w.get("action"))
-                    .and_then(|a| a.get("space")),
-            })).collect::<Vec<_>>(),
-            "mcts": self.mcts,
-            "seed": self.game.config.seed,
-            "draft": self
-                .draft
-                .as_ref()
-                .and_then(|draft| draft_json(draft, 0).ok())
-                .unwrap_or(Value::Null),
-        });
+        let mut view = json!(
+            {
+                "harvest": harvest,
+                "decision": decision,
+                "hand": &self.game.cards.hands[0],
+                "card_definitions": &self.game.card_set.definitions,
+                "card_enabled": self.game.card_set.enabled(),
+                "public": &self.game.public,
+                "legal": if human_turn { self.game.legal_spaces() } else { vec![] },
+                "available": if human_turn { self.game.available_spaces() } else { vec![] },
+                "detail_hints": detail_hints,
+                "free_action_hints": free_action_hints,
+                "fence_hints": fence_hints,
+                "farm_redevelopment_fence_hints": farm_redevelopment_fence_hints,
+                "feeding_hints": feeding_hints,
+                "breeding_hints": breeding_hints,
+                "standings": standings_with_cards(&self.game.public.players, &self.game.card_set),
+                "last_actions": self.game.log.events.iter().rev().take(5).map(|e| json!({
+                    "player": e.player,
+                    "kind": &e.kind,
+                    "space": e.payload.get("Work").and_then(|w| w.get("action"))
+                        .and_then(|a| a.get("space")),
+                })).collect::<Vec<_>>(),
+                "mcts": self.mcts,
+                "seed": self.game.config.seed,
+                "draft": self
+                    .draft
+                    .as_ref()
+                    .and_then(|draft| draft_json(draft, 0).ok())
+                    .unwrap_or(Value::Null),
+                "clock": self.clock_view(),
+            }
+        );
         if let Some(id) = self
             .pending
             .as_ref()
@@ -1744,6 +1778,115 @@ impl Session {
         None
     }
 
+    /// Whether the human is the player to move and the match is live. The
+    /// human's clock runs exactly while this holds (pending choices included).
+    fn human_owns_clock_turn(&self) -> bool {
+        !self.drafting() && !self.game.public.finished && self.game.public.active_player == 0
+    }
+
+    /// Settles the human's match clock at `now`: starts the clock when the
+    /// human's turn begins and commits it as soon as that turn ends.
+    fn settle_match_clock_at(&mut self, now: u64) -> Result<(), String> {
+        if self.clock.paused {
+            // A restored save is paused until the server resumes it, so no
+            // downtime between save and restore is charged to the player.
+            self.clock.resume(now)?;
+        }
+        match (self.clock.active_player, self.human_owns_clock_turn()) {
+            (Some(0), false) => {
+                self.clock.commit_turn(0, now)?;
+            }
+            (None, true) => self.clock.start_turn(0, now)?,
+            _ => {}
+        }
+        Ok(())
+    }
+
+    /// Settles the clock at the current server time (used per request).
+    pub fn settle_match_clock(&mut self) -> Result<(), String> {
+        self.settle_match_clock_at(now_millis())
+    }
+
+    /// Applies the #217 timeout rule to the human's open turn.
+    ///
+    /// When the bank runs out, the expiry instant is charged (so the timeout is
+    /// recorded), and with the default policy a provisional legal move is
+    /// played for the human. A pending card or harvest choice cannot be played
+    /// on the player's behalf, so it stays overdue until the player answers.
+    fn enforce_match_clock_at(&mut self, now: u64) -> Result<(), String> {
+        if self.clock.active_player != Some(0) || self.clock.paused {
+            return Ok(());
+        }
+        if matches!(self.clock.mode, crate::game_clock::ClockMode::Unlimited) {
+            return Ok(());
+        }
+        let Some(started) = self.clock.turn_started_ms else {
+            return Ok(());
+        };
+        let bank = self.clock.players[0].remaining_ms;
+        let expiry = started.saturating_add(bank.saturating_sub(self.clock.accumulated_turn_ms));
+        if now <= expiry || self.decision_pending() || !self.human_owns_clock_turn() {
+            return Ok(());
+        }
+        // One millisecond past the bank, so the overrun is recorded as a timeout.
+        let charged_at = (expiry + 1).min(now).max(self.clock.last_timestamp_ms);
+        self.clock.commit_turn(0, charged_at)?;
+        let policy = self.clock.timeout_policy;
+        if policy == crate::game_clock::TimeoutPolicy::ProvisionalAutoLegalMove {
+            self.auto_play_timed_out_turn()?;
+        }
+        // `advance_cpu` settles the clock around the CPU moves at server time.
+        self.advance_cpu()
+    }
+
+    /// Plays one provisional legal move for the human (same policy as the CPU).
+    fn auto_play_timed_out_turn(&mut self) -> Result<(), String> {
+        let details: &dyn DetailPolicy = if self.game.card_set.enabled() {
+            &CardChoiceDetails
+        } else {
+            &SimpleDetails
+        };
+        let evaluation = DetailAwareEvaluationPolicy {
+            weights: WeightedEvaluationPolicy {
+                prior_weight: 0.5,
+                state_weight: 2.0,
+            },
+            details,
+        };
+        let space: &dyn SpacePolicy = &evaluation;
+        let clock = DecisionBudgetSpec::new(WEB_CPU_DECISION_LIMIT).resolve();
+        self.take_cpu_turn(space, details, clock).map(|_| ())
+    }
+
+    /// Applies any expired human turn at the current server time.
+    pub fn enforce_match_clock(&mut self) -> Result<(), String> {
+        self.enforce_match_clock_at(now_millis())
+    }
+
+    /// Compact clock snapshot for the browser view: live remaining time per
+    /// player plus mode/policy, without leaking the event log.
+    fn clock_view(&self) -> Value {
+        let now = now_millis();
+        let players: Vec<Value> = (0..self.clock.players.len())
+            .map(|i| {
+                let remaining = self.clock.remaining_ms_at(i, now).ok().flatten();
+                json!({
+                    "remaining_ms": remaining,
+                    "total_spent_ms": self.clock.players[i].total_spent_ms,
+                    "timeouts": self.clock.players[i].timeouts,
+                    "expired": self.clock.players[i].expired,
+                })
+            })
+            .collect();
+        json!({
+            "mode": self.clock.mode,
+            "timeout_policy": self.clock.timeout_policy,
+            "active_player": self.clock.active_player,
+            "paused": self.clock.paused,
+            "players": players,
+        })
+    }
+
     /// A self-contained save of the match, written by the browser.
     ///
     /// The payload embeds the engine's own save (`Game::save_json` shape) so a
@@ -1759,10 +1902,25 @@ impl Session {
         // rather than copying a possibly stale stamp from the imported log.
         let game: Value =
             serde_json::from_str(&self.game.save_json()?).map_err(|error| error.to_string())?;
+        let mut session = serde_json::Map::new();
+        session.insert("mcts".into(), json!(self.mcts));
+        session.insert("budget".into(), json!(self.budget));
+        // Always save the clock so its state (total_spent_ms, timeouts, etc.) is
+        // preserved across save/restore, even for Unlimited mode. A timed clock
+        // is saved paused, with the live turn banked up to now: the file holds
+        // no running wall-clock segment, and the restore resumes it later.
+        let mut clock = self.clock.clone();
+        if !matches!(clock.mode, crate::game_clock::ClockMode::Unlimited) {
+            clock.pause(now_millis().max(clock.last_timestamp_ms))?;
+        }
+        session.insert(
+            "clock".into(),
+            serde_json::to_value(&clock).map_err(|e| format!("clock serialize failed: {e}"))?,
+        );
         Ok(json!({
             "format": SAVE_FORMAT,
             "schema_version": SAVE_SCHEMA_VERSION,
-            "session": { "mcts": self.mcts, "budget": self.budget },
+            "session": Value::Object(session),
             "game": game,
         }))
     }
@@ -1831,6 +1989,31 @@ impl Session {
         self.game = game;
         self.mcts = mcts;
         self.budget = budget as usize;
+        // Restore the saved clock when present. A legacy save without a
+        // clock gets a fresh unlimited clock pinned to the epoch so that
+        // re-saving a reloaded game is byte-identical to the original save.
+        // The saved timestamps are only moved forward when they lie ahead of
+        // this server's clock (a save from a process whose time ran ahead);
+        // otherwise the snapshot is kept byte-for-byte.
+        let restored = session
+            .get("clock")
+            .and_then(|c| serde_json::from_value::<crate::game_clock::GameClock>(c.clone()).ok());
+        self.clock = match restored {
+            Some(mut clock) => {
+                let now = now_millis();
+                if clock.last_timestamp_ms > now {
+                    clock.rebase_after_restore(now);
+                }
+                clock
+            }
+            None => crate::game_clock::GameClock::from_preset(
+                self.game.public.players.len(),
+                crate::game_clock::ClockPreset::Unlimited,
+                crate::game_clock::TimeoutPolicy::default(),
+                0,
+            )
+            .expect("default clock is valid"),
+        };
         // Recreate only a real, committed engine choice, never a Web preview.
         self.pending = None;
         self.bind_stage_id();
@@ -1846,6 +2029,15 @@ impl Session {
         if !(1..=256).contains(&budget) {
             return Err("MCTS simulations must be 1..=256".into());
         }
+        let clock_preset: crate::game_clock::ClockPreset =
+            match input.get("clock_preset").and_then(Value::as_str) {
+                Some("unlimited") => crate::game_clock::ClockPreset::Unlimited,
+                Some("fast") => crate::game_clock::ClockPreset::Fast,
+                Some("standard") => crate::game_clock::ClockPreset::Standard,
+                Some("relaxed") => crate::game_clock::ClockPreset::Relaxed,
+                None => crate::game_clock::ClockPreset::Unlimited,
+                Some(other) => return Err(format!("unknown clock preset: {other}")),
+            };
         let config = Config {
             players: players as usize,
             seed: input.get("seed").and_then(Value::as_u64).unwrap_or(42),
@@ -1864,6 +2056,12 @@ impl Session {
                 None => CardSet::default(),
             },
         };
+        let clock = crate::game_clock::GameClock::from_preset(
+            players as usize,
+            clock_preset,
+            crate::game_clock::TimeoutPolicy::default(),
+            now_millis(),
+        )?;
         let mut next = Self {
             game: Game::with_cards(config, card_set)?,
             mcts: input.get("ai").and_then(Value::as_str) == Some("mcts"),
@@ -1872,6 +2070,7 @@ impl Session {
             // A fresh game resets the draft setup; the draft is a distinct
             // pre-game phase and must not leak into a new match.
             draft: None,
+            clock,
         };
         next.advance_cpu()?;
         *self = next;
@@ -2971,6 +3170,12 @@ fn handle(
     if method == "GET" && path == "/" {
         return response(&mut stream, "200 OK", "text/html; charset=utf-8", INDEX);
     }
+    // Every request first applies a turn whose time has run out, so an
+    // overdue human turn is auto-played even when no move is sent. The clock is
+    // settled again after the request, which starts the next human turn.
+    if let Err(error) = session.enforce_match_clock() {
+        eprintln!("match clock timeout: {error}");
+    }
     let result: Result<Value, String> = (|| match (method, path) {
         ("GET", "/api/state") => Ok(web_view(session, store)),
         ("POST", "/api/preview") => {
@@ -3048,6 +3253,9 @@ fn handle(
         }
         _ => Err("endpoint not found".into()),
     })();
+    if let Err(error) = session.settle_match_clock() {
+        eprintln!("match clock settle: {error}");
+    }
     match result {
         Ok(value) => response(
             &mut stream,
@@ -3120,6 +3328,13 @@ mod tests {
             budget: 8,
             pending: None,
             draft: None,
+            clock: crate::game_clock::GameClock::from_preset(
+                2,
+                crate::game_clock::ClockPreset::Unlimited,
+                crate::game_clock::TimeoutPolicy::default(),
+                now_millis(),
+            )
+            .unwrap(),
         };
         session.game.public.start_player = 0;
         let owner = &mut session.game.public.players[0];
@@ -3468,21 +3683,6 @@ mod tests {
                     session.harvest(&json!({"breeding": choice})).unwrap();
                 }
             }
-        }
-        // Engine-level decision windows (PendingDecision) are surfaced to the
-        // real Web client as dialogs, but this headless fixture must resolve
-        // them itself. Use the engine's headless defaults — the same choices
-        // the AI and CLI paths take — so a card offer (e.g. B094's followup)
-        // never stalls the turn loop.
-        for _ in 0..32 {
-            let Some(pending) = session.game.pending() else {
-                break;
-            };
-            let default = pending
-                .headless_default_resolution()
-                .unwrap_or_else(|| panic!("no headless default for {:?}", pending.kind));
-            session.game.resolve_pending_and_resume(default).unwrap();
-            session.advance_cpu().unwrap();
         }
     }
 
@@ -4117,12 +4317,20 @@ mod tests {
             game.apply(Action { space, detail })
                 .expect("advance the fixture to the human seat");
         }
+        let players = game.config.players;
         Session {
             game,
             mcts: false,
             budget: 8,
             pending: None,
             draft: None,
+            clock: crate::game_clock::GameClock::from_preset(
+                players,
+                crate::game_clock::ClockPreset::Unlimited,
+                crate::game_clock::TimeoutPolicy::default(),
+                now_millis(),
+            )
+            .unwrap(),
         }
     }
 
@@ -4174,6 +4382,43 @@ mod tests {
             additional_action_space_enabled: false,
         })
         .unwrap()
+    }
+
+    #[test]
+    fn human_clock_runs_on_the_human_turn_and_an_expired_turn_auto_plays() {
+        use crate::game_clock::{ClockMode, GameClock, TimeoutPolicy};
+        let mut session = seeded_session(44);
+        session.clock = GameClock::new(
+            2,
+            ClockMode::FischerIncrement {
+                initial_ms: 60_000,
+                increment_ms: 15_000,
+                max_ms: None,
+            },
+            TimeoutPolicy::ProvisionalAutoLegalMove,
+            0,
+        )
+        .unwrap();
+        // The clock starts when the human's turn begins, not at a later request.
+        session.settle_match_clock_at(1_000).unwrap();
+        assert!(session.human_turn(), "a fresh match opens on the human's turn");
+        assert_eq!(session.clock.active_player, Some(0));
+        assert!(session.clock.events.is_empty());
+
+        // Before the bank runs out nothing is recorded.
+        session.enforce_match_clock_at(60_000).unwrap();
+        assert!(session.clock.events.is_empty());
+
+        // After expiry the timeout is recorded and a legal move is played.
+        let before = session.game.log.events.len();
+        session.enforce_match_clock_at(62_000).unwrap();
+        assert_eq!(session.clock.events.len(), 1);
+        assert!(session.clock.events[0].timed_out);
+        assert_eq!(session.clock.players[0].timeouts, 1);
+        assert!(
+            session.game.log.events.len() > before,
+            "a provisional legal move was played for the human"
+        );
     }
 
     #[test]
