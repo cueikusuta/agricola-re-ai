@@ -467,6 +467,7 @@ impl CardRegistryBuilder {
 | crate::cards::CardEffect::OnPlayExchange { .. }
                                 // B-deck on-play chapter 1
                                 | crate::cards::CardEffect::OnPlayBuildPasture { .. }
+                                | crate::cards::CardEffect::OnPlayUnstartedRoundsWoodAndFence { .. }
                                 | crate::cards::CardEffect::OnPlayDrawPlayOrPassOccupation { .. }
                                 | crate::cards::CardEffect::OnPlayGainByHandOccupationCount { .. }
                                 | crate::cards::CardEffect::OnPlayExchangeGain { .. }
@@ -849,6 +850,7 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::PlayCost { .. }
                 | crate::cards::CardEffect::AdditionalPlayCostInRounds { .. } | crate::cards::CardEffect::PlayCostPerFamilyMember { .. }
                 | crate::cards::CardEffect::EndGameBonus { .. }
+                | crate::cards::CardEffect::AllPlayerEndGameBonus { .. }
                 | crate::cards::CardEffect::HarvestFeedingGain { .. }
                 | crate::cards::CardEffect::HarvestFeedingGainIfHouse { .. }
                 | crate::cards::CardEffect::HarvestFeedingOptionalExchange { .. }
@@ -1089,6 +1091,7 @@ impl CardRegistryBuilder {
                         } => *amount,
                         crate::cards::CardEffect::OnPlayGainAmountEqualRound { .. } => 1,
                         crate::cards::CardEffect::EndGameBonus { .. }
+                        | crate::cards::CardEffect::AllPlayerEndGameBonus { .. }
                         | crate::cards::CardEffect::Prerequisite { .. }
                         | crate::cards::CardEffect::PlayCost { .. }
                         | crate::cards::CardEffect::AdditionalPlayCostInRounds { .. } | crate::cards::CardEffect::PlayCostPerFamilyMember { .. }
@@ -1352,6 +1355,11 @@ impl CardRegistryBuilder {
                         }
                         crate::cards::CardEffect::OnPlayPlowField { fields, .. } => *fields,
                         crate::cards::CardEffect::OnPlayBuildPasture { .. } => 1,
+                        // E136: highest wood tier amount (the fence half is
+                        // non-resource metadata).
+                        crate::cards::CardEffect::OnPlayUnstartedRoundsWoodAndFence {
+                            thresholds, ..
+                        } => thresholds.iter().map(|(_, amt)| *amt).max().unwrap_or(0),
                         crate::cards::CardEffect::OnPlayDrawPlayOrPassOccupation { food_cost } => {
                             *food_cost
                         }
