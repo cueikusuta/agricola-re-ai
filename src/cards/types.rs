@@ -1547,6 +1547,10 @@ pub enum ScoreBonusRule {
     /// tracked as unresolved in the card spec because this engine has no
     /// voluntary goods-discard action to intercept.
     WoodStoneSupplyPenalty,
+    /// E037 牛の頭骨 (Ox Skull): at end-game scoring, 3 bonus points if the
+    /// owner has no cattle. Appended at the enum tail so existing serde
+    /// variants and saved-game bytes are unchanged.
+    NoCattle,
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;
