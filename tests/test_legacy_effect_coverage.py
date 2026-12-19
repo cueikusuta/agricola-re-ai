@@ -64,7 +64,8 @@ UNHANDLED_ALLOWLIST = frozenset(
     "BeforeWorkerGainIfAccumulatedWood", "BeforeWorkerGainIfMostRecentRoundCard", "BeforeWorkerGainIfRevealedInRounds", "BreedingPhaseStartGainAnimalIfUnfencedEmptyStable", "BuildFenceFreeFromCard", "CardEmptyTrigger",
     "CardThresholdTrigger", "EndGameBonus", "EndGameScoreFromCard", "EndOfWorkPhaseGainIfOwnerUsedSpaces", "EndOfWorkPhaseGainIfSpacesOccupied", "EndScoringGainVegetablesByCardSets",
     "ExchangeCardCounterForBoarOnCard", "FeedingPhaseGainFromCard", "FeedingPhaseGainPerCardCounter", "FreePlayRoundOneLaborStart", "GrowFamilyNoRoom", "HarvestBreedingOptionalBuy",
-    "HarvestFeedingGain", "HarvestFeedingOptionalExchange", "HarvestFieldBonusExchange", "HarvestFieldGainIfGrainHarvestedAtLeast", "HarvestFieldGainIfNoMinorPlayed", "HarvestFieldGainPointsIfFarmyardFull",
+    "HarvestFeedingGain",
+    "HarvestFeedingGainIfHouse", "HarvestFeedingOptionalExchange", "HarvestFieldBonusExchange", "HarvestFieldGainIfGrainHarvestedAtLeast", "HarvestFieldGainIfNoMinorPlayed", "HarvestFieldGainPointsIfFarmyardFull",
     "HarvestFieldOptionalAddCrop", "HarvestFieldOptionalExchange", "HarvestStartBuyAnimalPerPasture", "HarvestStartGain", "HarvestStartGainAnimalByFencedStables", "HarvestStartGainIfFields",
     "MajorImprovementFreeFromCard", "MoveAllCardCounterToSupply", "NonHarvestRoundEndBakeBread", "NonHarvestRoundEndChooseExchange", "NonHarvestRoundEndFoodDebt", "OnAnyPlayerBuildingResourceConverterPlayed",
     "OnPlayBuildFireplace", "OnPlayCarriageTrip", "OnPlayDrawPlayOrPassOccupation", "OnPlayFurrows", "OnPlayGainByHandOccupationCount", "OnPlayGainBySpace",
@@ -79,6 +80,10 @@ UNHANDLED_ALLOWLIST = frozenset(
     "StartRoundGainIfGoodsOnRoundSpaces", "StartRoundGainIfLessonsOccupants", "StartRoundGainIfNoHarvestAndAnimals", "StartRoundGainIfNoMinorPlayed", "StartRoundGainIfReedBedReceivedReed", "StartRoundGainIfStoneSpaceRevealed",
     "StartRoundGainIfStoneStock", "StartRoundGainInRounds", "StartRoundPlaceFoodOnNextRoundSpaces", "StartRoundPlayCardIfStoneHouse", "StartRoundPlayOccupationIfLessonsUnderused", "StartRoundPlowFieldIfHouse",
     "StockProtectorFencing", "WorkPhaseStartGain", "WorkPhaseStartGainPointsIfResources", "WorkPhaseStartOptionalExchange",
+    "BeforeHarvestDiscardFieldGrainForBoars",
+    "HarvestStartBasketCarrierPurchase",
+    "PlayCost",
+    "OnPlayGainByMajorImprovementsThresholds",
     }
 )
 

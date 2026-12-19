@@ -1110,6 +1110,20 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B129 隣り合わせた人 (Seatmate): occupation, 0 points.
+        // Ignore occupation on round 13 space if occupied by neighbors only.
+        // Spec: data/bga-card-specs/B129.json.
+        CardDefinition {
+            use_limit: None,
+            id: "B129".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::Passive {
+                rule: crate::cards::PassiveRule::IgnoreOccupationNeighborRound13,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // B001 裕福な生活 (Upscale Lifestyle): cost 3 wood; gain 5 clay + optional paid renovation; pass left.
         CardDefinition {
             use_limit: None,
@@ -1232,6 +1246,27 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                     (Good::Stone, 1),
                 ],
             }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B165 獲物調達人 (Game Provider): occupation, no cost, 0 printed
+        // points, 4 players only (148-168 rule -> MinimumPlayers(4)).
+        // Immediately before each harvest: discard 1/3/4 grain from separate
+        // standing grain fields (1 grain per field) to gain 1/2/3 wild boars.
+        // Executed plan-driven via `FeedingPlan::b165_grain_fields`.
+        CardDefinition {
+            use_limit: None,
+            id: "B165".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::BeforeHarvestDiscardFieldGrainForBoars {
+                    tiers: vec![(1, 1), (3, 2), (4, 3)],
+                },
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
     ]

@@ -14,6 +14,10 @@ mod resolve;
 use resolve::{resolve_effect, ResolutionRoute};
 mod conditions;
 use conditions::*;
+pub use conditions::{
+    fences_built_this_event, new_pasture_created, new_pastures, rooms_built_this_turn,
+    stables_built_this_turn,
+};
 mod on_play;
 pub use on_play::handle_moonshine;
 use on_play::*;
@@ -99,7 +103,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::BeforeBakeBreadOptionalExchange { .. }
         | CardEffect::AfterBakeBreadOptionalExchange { .. } => TriggerPhase::Interrupt,
         // Prerequisite blocks play — Replace phase (can prevent the play)
-        CardEffect::Prerequisite { .. } => TriggerPhase::Replace,
+        CardEffect::Prerequisite { .. } | CardEffect::PlayCost { .. } => TriggerPhase::Replace,
         CardEffect::AdditionalPlayCostInRounds { .. } | CardEffect::PlayCostPerFamilyMember { .. } | CardEffect::OnPlayPlowUpTo { .. } => TriggerPhase::Before,
         // On-play gains are instantaneous at play time — Before phase
         CardEffect::OnPlayGain { .. } => TriggerPhase::Before,
@@ -123,6 +127,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::OnPlayGainPerImprovementPlayed { .. }
         | CardEffect::OnPlayFirstOccupationImprovementBonus
         | CardEffect::OnPlayUnstartedStageBonus
+        | CardEffect::OnPlayPayAnimal { .. }
         | CardEffect::OnPlayGainPerCompletedRoundDiv { .. }
         | CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { .. }
         | CardEffect::OnPlayGainPerOtherOccupationIfFirstOwn { .. } => TriggerPhase::Before,
@@ -360,6 +365,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // D062, D084) are executed plan-free/plan-driven by the engine's
         // harvest step (harvest.rs), not via the phase scan.
         CardEffect::HarvestFeedingGain { .. }
+        | CardEffect::HarvestFeedingGainIfHouse { .. }
         | CardEffect::HarvestFeedingOptionalExchange { .. } => TriggerPhase::After,
         // Dormant: E083 牧人の笛 is executed directly by the engine's harvest
         // step (breeding_phase_start_grants / apply_breeding_phase_start_grants
@@ -472,15 +478,19 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::OnPlayGainPerRemainingRound { .. } => TriggerPhase::Before,
         CardEffect::OtherPlayerReactionCard { .. } => TriggerPhase::After,
         CardEffect::OtherPlayerInterruptCard { .. } => TriggerPhase::After,
+        CardEffect::OnPlayGainByMajorImprovementsThresholds { .. } => TriggerPhase::Before,
         CardEffect::AfterOccupationPlayOrderReward { .. } => TriggerPhase::After, // fired by the dedicated after-play scan
-CardEffect::Anytime(_) => TriggerPhase::After,
+        CardEffect::Anytime(_) => TriggerPhase::After,
         CardEffect::OnPlayGainBySpace { .. } => TriggerPhase::Before,
-        CardEffect::HarvestStartBuyAnimalPerPasture { .. } => TriggerPhase::After,
+        CardEffect::HarvestStartBuyAnimalPerPasture { .. } | CardEffect::HarvestStartBasketCarrierPurchase { .. } => TriggerPhase::After,
         CardEffect::AfterClaySpacePlaceClayToPlow
         | CardEffect::AfterReedBankExchangeReedForVegetable
         | CardEffect::BeforeFinalHarvestCollectAllBoardGoods
         | CardEffect::AfterGrainUtilizationPlaceFoodForBonusPoint => TriggerPhase::After,
         CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse { .. } => TriggerPhase::After,
+        // E140 荷馬車の運転手: the food follows the building resources the
+        // worker's space use handed out, so it resolves in the After phase.
+        CardEffect::AfterWorkerGainPerBuildingResourceTaken { .. } => TriggerPhase::After,
         CardEffect::HarvestFieldOptionalAddCrop { .. }
         | CardEffect::HarvestFieldBonusExchange { .. } => TriggerPhase::Interrupt,
         CardEffect::EndScoringGainVegetablesByCardSets => TriggerPhase::After,
@@ -499,6 +509,10 @@ CardEffect::Anytime(_) => TriggerPhase::After,
         // scan (the play executor cannot pause, Issue #268); the phase only
         // documents that it fires on the play turn itself.
         CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => TriggerPhase::Before,
+        CardEffect::BeforeHarvestDiscardFieldGrainForBoars { .. } => TriggerPhase::Before,
+        // D126 畑の耕作者: the stack is created by the engine's play executor,
+        // so the phase scan only records the play-time trigger.
+        CardEffect::CardStackLoad { .. } => TriggerPhase::Before,
     }
 }
 
@@ -589,7 +603,7 @@ pub enum EffectResult {
     // Effect resolved normally.
     Resolved,
     // Effect produced a pending decision; execution paused.
-    Pending(PendingDecision),
+    Pending(Box<PendingDecision>),
     // Effect was replaced/cancelled (Replace phase only).
     Replaced,
 }
@@ -1205,8 +1219,8 @@ fn resolve_phase_scan(
                 } else {
                     pending.context = resume_pos;
                 }
-                *ctx.pending = Some(pending.clone());
-                return Ok(Transition::Paused(Box::new(pending)));
+                *ctx.pending = Some(pending.as_ref().clone());
+                return Ok(Transition::Paused(pending));
             }
             effect_index += 1;
         }
@@ -1514,7 +1528,7 @@ pub(crate) fn execute_ordered_effects<'a>(
             } else {
                 pending.context = resume_pos;
             }
-            return Ok(Some((position + 1, pending)));
+            return Ok(Some((position + 1, *pending)));
         }
     }
 
@@ -1563,7 +1577,7 @@ fn handle_pending_probe(
         String::new(),
         serde_json::json!({ "card": card_id }),
     );
-    Ok(EffectResult::Pending(decision))
+    Ok(EffectResult::Pending(Box::new(decision)))
 }
 
 fn handle_prerequisite(
@@ -1672,6 +1686,23 @@ fn handle_prerequisite(
                 >= usize::from(*min)
         }
         crate::cards::CardRequirement::MaximumPlayers(_) => true, // Validated at card set level
+        crate::cards::CardRequirement::ExactPastureCount(n) => p.pastures.len() == usize::from(*n),
+        crate::cards::CardRequirement::MinimumStables(min) => {
+            p.occupied_stables() >= usize::from(*min)
+        }
+        crate::cards::CardRequirement::HasImprovement(imp) => p.improvements.contains(imp),
+        crate::cards::CardRequirement::MinimumCardsInFront(min) => {
+            let occ_count = p
+                .played_cards
+                .iter()
+                .filter(|id| {
+                    ctx.card_set
+                        .definition(id)
+                        .is_some_and(|c| c.kind == crate::cards::CardKind::Occupation)
+                })
+                .count() as u32;
+            occ_count + crate::cards::improvement_count_in_front(ctx.card_set, p) >= u32::from(*min)
+        }
         crate::cards::CardRequirement::FarmyardAllUsed => p
             .farm
             .iter()
@@ -1725,6 +1756,9 @@ fn handle_passive(
         crate::cards::PassiveRule::StoneDiscount(n) => p.stone_cost_discount += n,
         crate::cards::PassiveRule::HousingSpace(n) => p.extra_housing += n,
         crate::cards::PassiveRule::FutureBuildingSite => p.future_building_site = true,
+        crate::cards::PassiveRule::FrameBuilderRoomAndRenovationSubstitution => {
+            p.frame_builder_substitution = true
+        }
         crate::cards::PassiveRule::PalisadePerimeterFences => p.palisade_perimeter_fences = true,
         crate::cards::PassiveRule::FreeOuterEdgeFences => p.free_outer_edge_fences = true,
         crate::cards::PassiveRule::FreeFieldFencesOnce => p.free_field_fences_once = true,
@@ -1789,13 +1823,28 @@ fn handle_passive(
         | crate::cards::PassiveRule::BeforeOccupationCostCopyFoodCounter
         | crate::cards::PassiveRule::BeforeImprovementCostGain { .. }
         | crate::cards::PassiveRule::ForbidOccupationPlay
+        | crate::cards::PassiveRule::IgnoreOccupationLessons
+        | crate::cards::PassiveRule::IgnoreOccupationNeighborRound13
+        | crate::cards::PassiveRule::IgnoreOccupationUrgentWishFirstPerson
+        | crate::cards::PassiveRule::IgnoreOccupationWishForChildren
+        | crate::cards::PassiveRule::IgnoreOccupationDayLaborerNonAccumulatingR1To9
+        | crate::cards::PassiveRule::IgnoreOccupationStoneAndBuildingResource
         | crate::cards::PassiveRule::ConstructionReedForWood
         | crate::cards::PassiveRule::CarpentersHammer
         | crate::cards::PassiveRule::SpecialFoodFirstAccumulationLivestock => {}
         crate::cards::PassiveRule::HardworkingManPersonalSpace => {}
+        crate::cards::PassiveRule::StoneRoomDiscount(n) => {
+            p.stone_room_cost_discount += n;
+        }
         // D081 屋根梯子: each renovation pays `n` less reed. The engine's
         // renovation gate and payment consult the accumulated field.
         crate::cards::PassiveRule::RenovationReedDiscount(n) => p.renovation_reed_discount += n,
+        // E017 地ならし鋤: sown field stacks start `per_field` goods lower.
+        // Consulted by `engine::sow` through `Player::sow_yield_delta`; the
+        // 1-good sowing payment is unchanged.
+        crate::cards::PassiveRule::SowFieldGoodsReduction { per_field } => {
+            p.sow_yield_delta = p.sow_yield_delta.saturating_sub(*per_field as i32);
+        }
         crate::cards::PassiveRule::PastureWithoutStableBonus(n) => {
             p.pasture_without_stable_bonus += n
         }
@@ -1804,7 +1853,6 @@ fn handle_passive(
         crate::cards::PassiveRule::PastureWithStableBonus(n) => p.pasture_with_stable_bonus += n,
         crate::cards::PassiveRule::BuildStableAlternateCost { .. } => {}
         crate::cards::PassiveRule::ExtraSowCropPerField(n) => p.extra_sow_crop_per_field += n,
-        crate::cards::PassiveRule::SkimmerPlow => p.sow_yield_delta -= 1,
         crate::cards::PassiveRule::SheepBreedingRequirement(n) => {
             p.sheep_breeding_requirement = Some(*n)
         }
@@ -2918,7 +2966,7 @@ fn handle_after_renovation_build_stable(
         String::new(), // stamped by the engine
         serde_json::json!({ "card": source_card }),
     );
-    Ok(EffectResult::Pending(decision))
+    Ok(EffectResult::Pending(Box::new(decision)))
 }
 
 // E111 世捨て人: shared gain logic for its round-start and harvest-start
