@@ -823,11 +823,8 @@ fn b128_discount_is_shared_by_legality_and_payment_and_consumed_once() {
     let Transition::Paused(pending) = transition else {
         panic!("B128 must pause the chain for the discounted renovation, got {transition:?}")
     };
-    let PendingKind::RenovationPayment {
-        source_card,
-        cost,
-        ordinary,
-        ..
+    let PendingKind::Renovate {
+        source_card, cost, ..
     } = &pending.kind
     else {
         panic!("unexpected pending kind: {:?}", pending.kind)
@@ -837,10 +834,6 @@ fn b128_discount_is_shared_by_legality_and_payment_and_consumed_once() {
         *cost,
         RenovateCost::MaterialDiscount { amount: 2 },
         "the granted renovation carries the printed 2-material discount"
-    );
-    assert!(
-        *ordinary,
-        "the discounted quote (0 stone + 1 reed) is payable"
     );
     let outcome = game
         .resolve_pending_and_resume(PendingResolution::Renovate { confirmed: true })
@@ -936,10 +929,7 @@ fn b128_grants_anew_on_every_major_improvement_use() {
     let Transition::Paused(pending) = transition else {
         panic!("every major-improvement use grants the window, got {transition:?}")
     };
-    assert!(matches!(
-        pending.kind,
-        PendingKind::RenovationPayment { .. }
-    ));
+    assert!(matches!(pending.kind, PendingKind::Renovate { .. }));
     let outcome = game
         .resolve_pending_and_resume(PendingResolution::Renovate { confirmed: false })
         .expect("second decline resolves");
