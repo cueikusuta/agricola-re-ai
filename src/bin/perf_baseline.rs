@@ -33,7 +33,7 @@
 //! `scripts/perf_display.py` (console) and `scripts/perf_summary.py`
 //! (GitHub step summary).
 
-use agricola_re_ai::cards::verified_basic_card_set;
+use agricola_re_ai::cards::{card_set_full_catalog, verified_basic_card_set, CardSet};
 use agricola_re_ai::mcts::{self, MctsPolicy, SearchLimit};
 use agricola_re_ai::mcts_puct::PuctPolicy;
 use agricola_re_ai::model::{Config, Game};
@@ -43,6 +43,7 @@ use agricola_re_ai::policy::{
 use rand::SeedableRng;
 use rand_chacha::ChaCha8Rng;
 use serde_json::{json, Value};
+use std::collections::BTreeSet;
 use std::hint::black_box;
 use std::time::{Duration, Instant};
 
@@ -285,6 +286,13 @@ fn scenario_metrics(name: &str, game: &Game, use_cards: bool, advance_info: Valu
             .validate(&game.card_set, &game.public.players)
             .expect("CardState::validate must succeed");
     });
+    // C5: how much of the card overhead is the definition vector alone?  The
+    // archived baselines imply it is not the dominant term; measuring it here
+    // keeps that assumption honest without touching the search path.
+    let card_definitions_clone_stats = batched_stats(repeats, || {
+        let copy = game.card_set.definitions.clone();
+        black_box(&copy);
+    });
     let observation_stats = batched_stats(repeats, || {
         let o = game.observation(active).expect("observation");
         black_box(&o);
@@ -412,6 +420,7 @@ fn scenario_metrics(name: &str, game: &Game, use_cards: bool, advance_info: Valu
         "clone_allocated_bytes": clone_bytes,
         "state_hash": stats_json(&state_hash_stats),
         "cardset_validate": stats_json(&cardset_validate_stats),
+        "card_definitions_clone": stats_json(&card_definitions_clone_stats),
         "cardstate_validate": stats_json(&cardstate_validate_stats),
         "definition_lookup_mean_us": definition_lookup_total_us,
         "definition_lookup_worst_us": definition_lookup_worst_us,
@@ -546,6 +555,50 @@ fn budgeted_search(name: &str, game: &Game, puct: bool, budget_ms: u64) -> Value
     })
 }
 
+/// C5 / Issue #2119: a deterministic card set of a requested size for the
+/// card-count scaling scenarios.
+///
+/// The 30-card point is the existing verified two-player preset, so the shape of
+/// the growth curve is measured from a deck the engine already ships.  Larger
+/// sizes append cards from the full catalog in registry order, skipping ids that
+/// are already present and cards whose effects project away at two players
+/// (`projected_for_players` rejects those, so appending them would fail the
+/// whole harness rather than measure anything).
+fn card_set_with_limit(limit: usize) -> CardSet {
+    let mut set = verified_basic_card_set(2).expect("verified two-player preset");
+    if limit <= set.definitions.len() {
+        // The preset already deals; truncating it would drop below the
+        // seven-cards-per-kind-per-player minimum that `with_cards` enforces.
+        return set;
+    }
+    {
+        let mut seen: BTreeSet<String> = set.definitions.iter().map(|c| c.id.clone()).collect();
+        for card in card_set_full_catalog().definitions {
+            if set.definitions.len() >= limit {
+                break;
+            }
+            if !seen.insert(card.id.clone()) {
+                continue;
+            }
+            // Validate the whole deck with the candidate appended, exactly as
+            // `Game::with_cards` will: a single-card set fails the
+            // seven-cards-per-kind minimum, and a whole-card player-count guard
+            // only surfaces through `validate`.
+            let mut trial = set.clone();
+            trial.definitions.push(card);
+            if trial
+                .projected_for_players(2)
+                .and_then(|p| p.validate(2))
+                .is_err()
+            {
+                continue;
+            }
+            set = trial;
+        }
+    }
+    set
+}
+
 fn cardless_config(players: usize, additional: bool) -> Config {
     Config {
         seed: 0x23E0_0000_0000_0BA5,
@@ -584,6 +637,23 @@ fn main() {
         game
     };
 
+    // C5 / Issue #2119: card-count scaling.  The 60-card point is the verified
+    // two-player preset (59 definitions) plus one catalog card; 120 and 280 are
+    // the preset plus appended catalog cards, so the shape of the growth curve
+    // is what is measured, not a comparison of identical decks.
+    let cards_scale_60 = {
+        let set = card_set_with_limit(60);
+        Game::with_cards(cardless_config(2, false), set).expect("60-card scaling game")
+    };
+    let cards_scale_120 = {
+        let set = card_set_with_limit(120);
+        Game::with_cards(cardless_config(2, false), set).expect("120-card scaling game")
+    };
+    let cards_scale_280 = {
+        let set = card_set_with_limit(280);
+        Game::with_cards(cardless_config(2, false), set).expect("280-card scaling game")
+    };
+
     // Phase positions: early/mid/late per condition (review P2).
     let mut scenario_entries: Vec<(String, Game, bool, Value)> = Vec::new();
     for (name, game, use_cards) in [
@@ -611,6 +681,26 @@ fn main() {
             let uses = use_cards && phase_game.card_set.enabled();
             scenario_entries.push((format!("{name}{suffix}"), phase_game, uses, advance_info));
         }
+    }
+
+    // Opening position only.  Advancing a 120/280-card deck with the fixed
+    // detail policy is not guaranteed to produce a legal action for every
+    // appended card, and the archived baselines already show that the card
+    // overhead is fixed across early/mid/late; the opening position is the
+    // position every deck is guaranteed to reach.
+    for (name, game) in [
+        ("cards_scale_60_2p_off", &cards_scale_60),
+        ("cards_scale_120_2p_off", &cards_scale_120),
+        ("cards_scale_280_2p_off", &cards_scale_280),
+    ] {
+        let uses = game.card_set.enabled();
+        let advance_info = json!({
+            "seed": 0x23E0_0000_0000_0BA5u64,
+            "method": "initial",
+            "moves": 0,
+            "state_hash": game.state_hash(),
+        });
+        scenario_entries.push((format!("{name}_early"), game.clone(), uses, advance_info));
     }
 
     let scenarios: Vec<Value> = scenario_entries
