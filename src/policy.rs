@@ -1300,11 +1300,20 @@ fn card_priority(
                                 // shared bonus can also go to opponents; scored like
                                 // the owner-only end-game bonuses.
                                 CardEffect::AllPlayerEndGameBonus { .. } => 12,
-                                // E136: highest unstarted-rounds wood tier + one free
-                                // pasture (≈ 1-2 wood value + animal capacity).
-                                CardEffect::OnPlayUnstartedRoundsWoodAndFence { good, thresholds, .. } => {
-                                    let top = thresholds.iter().map(|(_, amt)| *amt).max().unwrap_or(0);
-                                    card_good_value(*good) * i64::from(top) + horizon * 3
+                                // C135/E136: highest unstarted-rounds resource tier;
+                                // only positive `fence_spaces` add free-pasture value.
+                                CardEffect::OnPlayUnstartedRoundsWoodAndFence {
+                                    good,
+                                    thresholds,
+                                    fence_spaces,
+                                } => {
+                                    let top = thresholds
+                                        .iter()
+                                        .map(|(_, amount)| *amount)
+                                        .max()
+                                        .unwrap_or(0);
+                                    card_good_value(*good) * i64::from(top)
+                                        + horizon * 3 * i64::from(*fence_spaces)
                                 }
                                 CardEffect::AfterHarvestBakeGain { amount } => i64::from(*amount) * horizon,
                                                                 CardEffect::AfterHarvestGain { good, amount, .. }
