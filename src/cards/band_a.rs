@@ -7187,6 +7187,9 @@ mod a004_baseboards_tests {
             game.cards.hands[1].iter().any(|id| id == "A004"),
             "card stays with the left neighbor"
         );
+    }
+}
+
 /// A031 担保 (Debt Security) のシナリオテスト。
 ///
 /// 印刷本文（`data/bga-card-specs/A031.json` とカード本文）は「得点計算時に、
