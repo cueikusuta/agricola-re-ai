@@ -300,9 +300,7 @@ pub(crate) fn game_ready_for_a168_d092_lessons() -> Game {
         take_plain(&mut game, offset + 1, space);
     }
     assert_eq!(game.public.round, 5);
-    let Transition::Paused(pending) = game
-        .apply_with_decisions(work(Space::DayLaborer))
-        .unwrap()
+    let Transition::Paused(pending) = game.apply_with_decisions(work(Space::DayLaborer)).unwrap()
     else {
         panic!("D092 offers growth in round 5 with a free room");
     };
