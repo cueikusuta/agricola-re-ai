@@ -284,6 +284,7 @@ fn a128_skips_stable_and_pasture_blocked_sites_and_still_builds() {
     // the second (cell 6) sits inside a pasture, so the room lands on cell 10
     // below the starting room.
     let mut owner = shore_owner();
+    owner.house = House::Clay;
     owner.farm[1].stable = true;
     owner.pastures.push(Pasture {
         id: 0,
