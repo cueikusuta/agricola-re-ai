@@ -79,18 +79,15 @@ fn a096_on_play_grants_the_player_one_wood_with_no_cost_and_no_fee() {
     play_a096(&mut game);
 
     assert_eq!(
-        game.public.players[0].supply.wood,
-        1,
+        game.public.players[0].supply.wood, 1,
         "the on-play effect grants exactly 1 wood"
     );
     assert_eq!(
-        game.public.players[0].supply.food,
-        0,
+        game.public.players[0].supply.food, 0,
         "an empty card cost plus the free first occupation charges no food"
     );
     assert_eq!(
-        game.public.players[1].supply.wood,
-        opponent_wood,
+        game.public.players[1].supply.wood, opponent_wood,
         "only the player who played A096 gains wood"
     );
     assert!(
@@ -138,13 +135,11 @@ fn a096_on_play_grants_wood_even_when_the_lessons_fee_is_paid() {
     play_a096(&mut game);
 
     assert_eq!(
-        game.public.players[0].supply.food,
-        0,
+        game.public.players[0].supply.food, 0,
         "the second occupation pays the 1-food Lessons fee"
     );
     assert_eq!(
-        game.public.players[0].supply.wood,
-        1,
+        game.public.players[0].supply.wood, 1,
         "the on-play wood lands independently of the fee"
     );
     assert!(
@@ -187,8 +182,7 @@ fn a096_grants_only_after_play_and_only_to_the_owner_across_quarry_rounds() {
         "round 2 reveals the Western Quarry"
     );
     assert_eq!(
-        game.public.players[0].supply.wood,
-        0,
+        game.public.players[0].supply.wood, 0,
         "a quarry before the card is played grants nothing"
     );
 
@@ -196,8 +190,7 @@ fn a096_grants_only_after_play_and_only_to_the_owner_across_quarry_rounds() {
     // already-revealed quarry must not grant a second time.
     play_a096(&mut game);
     assert_eq!(
-        game.public.players[0].supply.wood,
-        1,
+        game.public.players[0].supply.wood, 1,
         "playing in a quarry round grants only the on-play wood"
     );
 
@@ -209,8 +202,7 @@ fn a096_grants_only_after_play_and_only_to_the_owner_across_quarry_rounds() {
         "round 3 reveals Fencing"
     );
     assert_eq!(
-        game.public.players[0].supply.wood,
-        1,
+        game.public.players[0].supply.wood, 1,
         "a fence round grants no wood"
     );
 
@@ -222,15 +214,14 @@ fn a096_grants_only_after_play_and_only_to_the_owner_across_quarry_rounds() {
         "round 4 reveals the Eastern Quarry"
     );
     assert_eq!(
-        game.public.players[0].supply.wood,
-        2,
+        game.public.players[0].supply.wood, 2,
         "a quarry after the play grants exactly 1 more wood"
     );
     assert_eq!(
-        game.public.players[1].supply.wood,
-        opponent_wood,
+        game.public.players[1].supply.wood, opponent_wood,
         "the non-owner never gains, even as the start player"
     );
     assert!(game.pending.is_none(), "A096 raises no decision");
-    game.validate().expect("the game must stay valid across rounds");
+    game.validate()
+        .expect("the game must stay valid across rounds");
 }
