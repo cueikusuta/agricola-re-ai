@@ -369,6 +369,12 @@ A109 の判定は `dispatch_play` の `is_improvement_action` 引数（`src/card
 
 A帯で `review.status: needs_resolution` となっていたカード（対象外 A060 を除く10枚）を精査し、解釈の問題（A）に該当する5枚について英語原文（Unofficial Agricola Revised Edition Compendium v4.1）、Lookout 公式ルールブック・公式付録、BGA バグレポートを照合した。`AGENTS.md` §6 に従い、カード原文・公式PDFの抜粋は収録せず、要点と出典URLのみを残す。残る5枚（A004/A009/A020/A064/A071）は語彙・基盤不足（B）のため `needs_resolution` を維持する。
 
+### A009 子供の動物市場（Young Animal Market、小進歩）
+
+- **シナリオ契約の解釈**：印刷本文の記録（`data/bga-card-base-ledger.csv` の A009 行）は、プレイ時に羊1を牛1へ交換し、その後カードを左隣の手札へ渡す内容である。羊1は交換の入力として一度だけ消費する。`play.cost_expr` はその同じ羊1の代替支払いを記録するメタデータであり、交換ステップに加えて別途もう1頭を請求する意味ではない。交換対象は所有者自身で、効果はプレイ時に一度だけ解決する。
+- **仕様・契約の修正**：A009 の仕様に羊1以上の実行要件と効果条件を明記し、`play.cost_expr` の羊1は交換の同じ支払いを指すと注記した。基本の印刷プレイコストは台帳で `unknown` のままのため、`review.status: needs_resolution` として保持する。これは公式照合済みへの昇格を意味しない。
+- **根拠と出典の区別**：Lookout / Asmodee の『Agricola: Consul Dirigens』カード資料（台帳の `consul_dirigens_rule` 出典欄: https://shop.asmodee.ca/img/product/description/EN-AGRICOLA-CONSUL_DIRIGENS-RULES.pdf）を印刷本文の出典として扱う。A009 の BGA Wiki ページ（https://agricola.cloudfree.jp/?p=3416）は二次資料であり、羊1を二重に消費する根拠には用いない。資料のページ番号は確認できていないため記載しない。
+
 ### A089 厩設計士（Stable Planner、職業）
 
 - **確定した解釈**：現在ラウンドに +3/+6/+9 を足した値が 14 を超える場合、対応するラウンドスペースが存在しないためマーカーは置かない（14以下のみ配置する）。また、ラウンド開始時に建てる厩は自分の手番の行動ではないため、手番中の厩建設トリガー（A074 等）を発火しない。
