@@ -1158,16 +1158,23 @@ mod a076_cob_tests;
 #[cfg(test)]
 mod b062_b121_condition_boundary_tests;
 
+// A063 オランダ式風車 (Dutch Windmill): printed text / spec / dispatcher
+// scenario coverage (trigger window, boundary rounds, per-bake repeat,
+// owner-only, play cost, and play-vs-bake ordering).
+#[cfg(test)]
+mod a063_dutch_windmill_tests;
+
 // A067 穀物スコップ (Corn Scoop) scenario tests: the card is played from hand
 // through the real placement path (wood 1 cost, rejection without wood), then
 // the owner's and other players' Grain Seeds / non-listed space uses are checked.
 #[cfg(test)]
 mod a067_corn_scoop_tests;
 
+#[cfg(test)]
+mod a103_portmonger_tests;
 // A095 釣り師 (Angler) scenario tests: the granted Major-or-Minor action pays
 // a cost-bearing hand minor's printed cost (the dedicated suite in
 // `tests/a095_angler.rs` uses a free minor), the Fishing food is already
 // collected when that decision pauses, and an unpayable hand minor is not
 // offered while a payable major is.
-#[cfg(test)]
 mod a095_angler_scenario_tests;

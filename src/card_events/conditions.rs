@@ -73,7 +73,13 @@ pub fn new_pastures<'a>(
     player
         .pastures
         .iter()
-        .filter(|p| !p.cells.is_empty() && p.cells.iter().all(|cell| !prev_cells.contains(cell)))
+        .filter(|pasture| {
+            crate::fence_and_stable_triggers::is_newly_created_pasture(
+                &pasture.cells,
+                &prev_cells,
+                1,
+            )
+        })
         .collect()
 }
 
@@ -1557,9 +1563,12 @@ fn farm_and_other_condition_holds(
                         .iter()
                         .flat_map(|p| p.cells.iter().copied())
                         .collect();
-                    player.pastures.iter().any(|p| {
-                        p.cells.len() >= *min_spaces as usize
-                            && p.cells.iter().any(|c| !prev_cells.contains(c))
+                    player.pastures.iter().any(|pasture| {
+                        crate::fence_and_stable_triggers::is_newly_created_pasture(
+                            &pasture.cells,
+                            &prev_cells,
+                            *min_spaces as usize,
+                        )
                     })
                 })
         }
