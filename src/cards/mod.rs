@@ -2555,13 +2555,14 @@ pub enum CardEffect {
         clay_amount: u32,
         stone_amount: u32,
     },
-    /// Bureaucrat/overseer-family on-play table (C135/E136):
-    /// `unstarted_rounds = 14 - current_round`; the highest tier whose
-    /// `min_unstarted_rounds` is at or below it fires (non-cumulative; below
-    /// all thresholds nothing is granted). The triggered tier grants `amount`
-    /// of `good`. When `fence_spaces` is positive (E136), it also builds that
-    /// many free pasture fences through the B002 小牧場 mechanism; zero
-    /// (C135) means that only the printed resource is granted.
+    /// E136 畜産労働者 (Animal Husbandry Worker): on play, the unstarted-rounds
+    /// table grants wood AND free "Build Fences" actions. `unstarted_rounds =
+    /// 14 - current_round`; the highest tier whose `min_unstarted_rounds` is
+    /// at or below it fires (non-cumulative, same table shape as the sibling
+    /// A135/E135 cards; below all thresholds nothing is granted). The
+    /// triggered tier grants `amount` of `good` and `fence_spaces` free
+    /// pasture fences using the B002 小牧場 mechanism (empty farmyard cells
+    /// become pastures at no wood cost; cell choice is deterministic).
     /// Appended at the enum tail so existing serde variants and saved-game
     /// bytes stay unchanged.
     OnPlayUnstartedRoundsWoodAndFence {
@@ -2631,6 +2632,17 @@ pub enum CardEffect {
     /// `CardSet::content_hash` stay unchanged.
     OnPlayPickAndPlayOccupation {
         sample_size: u32,
+    },
+    /// A136 監督官 (Drudgery Reeve): on play, gain `good` × the amount for the
+    /// highest `(min_remaining, amount)` row with `min_remaining <=` the
+    /// unstarted-rounds count (`14 - round`; printed 3/6/9 -> 2/3/4 wood).
+    /// Printed tiers are cumulative ("at least"), non-stacking, and grant `0`
+    /// when below every threshold (e.g. round 14 -> 0 remaining). Appended at
+    /// the enum tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical for unaffected cards.
+    OnPlayGainByRemainingRounds {
+        good: Good,
+        rows: Vec<(u8, u32)>,
     },
 }
 
@@ -2818,6 +2830,12 @@ pub enum AllPlayerScoreBonusRule {
     /// rules (docs/rule-decisions.md, Official Rules p.11, BGA #111957).
     /// Appended at the enum tail so existing serde variants stay unchanged.
     MostFencedStables(i32),
+    /// A136 監督官 (Drudgery Reeve): all players holding at least 1/2/3 of
+    /// EVERY building resource (wood, clay, reed, stone) get 1/3/5 bonus
+    /// points. Only the highest reached tier scores (not cumulative); a
+    /// player missing any building resource scores nothing. Appended at the
+    /// enum tail so existing serde variants stay unchanged.
+    AllBuildingResourcesThresholds,
 }
 
 /// The action spaces that both accumulate a building resource and hand out
@@ -4107,19 +4125,21 @@ pub enum ScoreBonusRule {
     /// 2 at 6+). Appended at the enum tail so existing serde variants and
     /// saved-game bytes are unchanged.
     VegetablesFifthSixth,
-    /// E135 ピクルス作り (Pickler): at end scoring, 3 bonus points to every
-    /// player tied for most total vegetables (vegetable tokens on fields +
-    /// vegetable in supply). Cross-player comparison; 0 vegetables counts as
-    /// a valid score (if all holders have 0, all tied holders gain 3). The
-    /// per-player computation in `end_game_bonus_for_definitions` returns 0
-    /// for this rule; the actual award is made by
-    /// `compute_cross_player_end_game_bonuses` from `standings_with_cards`.
+    /// E135 ピクルス作り (Pickler): when at least one copy is in play, every
+    /// player tied for most total vegetables receives 3 bonus points. All seats
+    /// participate and may score, whether or not they hold E135. The metric is
+    /// `Player::total_crop(Crop::Vegetable)` (planted crop and supply, counted
+    /// once); an all-zero tie still awards every tied player. The per-player
+    /// computation in `end_game_bonus_for_definitions` returns 0 for this rule;
+    /// `standings_with_cards` uses `compute_cross_player_end_game_bonuses` for
+    /// all awards and separates the non-holder portion with
+    /// `compute_e135_non_holder_end_game_bonuses` in its score breakdown.
     /// Appended at the enum tail so existing serde variants and saved-game
     /// bytes are unchanged.
     MostTotalVegetables,
-    /// C135 村長 (Constable): at end-game scoring, 3 bonus points to all
-    /// players who have no negative points at scoring. Appended at the enum
-    /// tail so existing variants' serialized representation and saved-game bytes are
+    /// C135 村長 (Mayor): at end-game scoring, 3 bonus points to all players
+    /// who have never had negative points. Appended at the enum tail so
+    /// existing variants' serialized representation and saved-game bytes are
     /// unchanged.
     NoNegativePoints,
     /// C136 牧場長 (Ranch Provost): at final scoring, 3 bonus points to every
@@ -4166,6 +4186,16 @@ pub enum ScoreBonusRule {
     /// own sheep (`sheep / 3`, truncated). Appended at the enum tail so
     /// existing serde variants and saved-game bytes are unchanged.
     SheepPerThree,
+    /// B031 製陶所の敷地 (Pottery Yard): at final scoring, +2 bonus points
+    /// when at least two unused farmyard spaces are orthogonally adjacent
+    /// (「隣接する未使用の農場スペースが2つ以上」). Unused follows the
+    /// canonical `farmyard_all_used` complement (`Tile::Empty` without a
+    /// stable) and the adjacency is the orthogonal farmyard neighbourhood
+    /// read through `farm_geometry::has_adjacent_unused_pair`. The regular
+    /// unused-space penalty still applies — the card only adds its 2 points.
+    /// Appended at the enum tail so existing serde variants and saved-game
+    /// bytes are unchanged.
+    UnusedFarmAdjacentPair,
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;
@@ -4497,6 +4527,17 @@ impl CardSet {
                                 tiers.iter().map(|(_, a)| *a).max().unwrap_or(0)
                             }
                         }
+                        // On-play cumulative remaining-round tier table (A136
+                        // 監督官): the largest row amount bounds the sanity
+                        // check; empty tables and zero-amount rows report 0
+                        // so the `amount == 0` bound rejects them.
+                        CardEffect::OnPlayGainByRemainingRounds { rows, .. } => {
+                            if rows.is_empty() || rows.iter().any(|(_, amount)| *amount == 0) {
+                                0
+                            } else {
+                                rows.iter().map(|(_, amount)| *amount).max().unwrap_or(0)
+                            }
+                        }
                         CardEffect::OnPlayBuildStable { amount, .. } => *amount,
                         CardEffect::AfterOccupationBuildStableAtCounts { counts, .. } => {
                             counts.len().max(1) as u32
@@ -4624,8 +4665,9 @@ impl CardSet {
                         CardEffect::AfterWorkerOptionalBundleGain { owner_goods, .. } => {
                             owner_goods.iter().map(|(_, amount)| *amount).sum::<u32>()
                         }
-                        // C135/E136 report the highest resource tier; the
-                        // optional fence half is non-resource metadata.
+                        // E136 reports its highest wood tier (the fence half
+                        // reports the neutral unit like other non-resource
+                        // effects).
                         CardEffect::OnPlayUnstartedRoundsWoodAndFence { thresholds, .. } => {
                             thresholds.iter().map(|(_, amt)| *amt).max().unwrap_or(0)
                         }
@@ -7613,6 +7655,9 @@ fn all_player_end_game_bonus_points(rule: AllPlayerScoreBonusRule) -> i32 {
         AllPlayerScoreBonusRule::MostPastures(points) => points,
         AllPlayerScoreBonusRule::MostFieldVegetables(points) => points,
         AllPlayerScoreBonusRule::MostFencedStables(points) => points,
+        // A136 監督官: the highest reached tier (1/2/3+ of each building
+        // resource -> 1/3/5 points) bounds the effect sanity check.
+        AllPlayerScoreBonusRule::AllBuildingResourcesThresholds => 5,
     }
 }
 
@@ -7698,6 +7743,27 @@ pub fn all_player_end_game_bonuses_for_definitions(
                                 .count() as u32
                         })
                     }
+                    AllPlayerScoreBonusRule::AllBuildingResourcesThresholds => players
+                        .iter()
+                        .map(|p| {
+                            // A136 監督官: each player with at least 1/2/3 of
+                            // EVERY building resource (wood, clay, reed,
+                            // stone) gets 1/3/5 bonus points. Only the highest
+                            // reached tier scores (not cumulative); a missing
+                            // building resource scores nothing.
+                            let min_building = [Good::Wood, Good::Clay, Good::Reed, Good::Stone]
+                                .iter()
+                                .map(|&good| p.supply.get(good))
+                                .min()
+                                .unwrap_or(0);
+                            match min_building {
+                                0 => 0,
+                                1 => 1,
+                                2 => 3,
+                                _ => 5,
+                            }
+                        })
+                        .collect(),
                 };
                 for (slot, add) in totals.iter_mut().zip(delta) {
                     *slot += add;
@@ -8000,10 +8066,11 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                 // Only standings have all seats available; do not also score locally.
                 ScoreBonusRule::MostTotalVegetables | ScoreBonusRule::SoleFivePeople => 0,
                 ScoreBonusRule::NoNegativePoints => {
-                    // C135 村長: the all-player award is computed by
-                    // `compute_cross_player_end_game_bonuses`, where every
-                    // player's scoring components are available. Do not also
-                    // score it in this owner-only projection.
+                    // C135 村長: at end-game scoring, 3 bonus points to all players
+                    // who have never had negative points. This is computed
+                    // cross-player when all player states are available.
+                    // Currently 0 as this hand-less function only accesses
+                    // the owner's state; cross-player scoring is pending.
                     0
                 }
                 ScoreBonusRule::HighestAnimalCapacity => {
@@ -8074,6 +8141,21 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                     crate::end_scoring_c031_c033_ops::greening_plan_bonus_points(
                         crate::bonus_scoring_ops::empty_field_indices(player).len() as u32,
                     ) as i32
+                }
+                ScoreBonusRule::UnusedFarmAdjacentPair => {
+                    // B031 製陶所の敷地: +2 when at least two unused
+                    // farmyard spaces share an edge. "Unused" is the
+                    // `farmyard_all_used` complement (`Tile::Empty` without
+                    // a stable) and adjacency is the orthogonal farmyard
+                    // neighbourhood, both read through the shared
+                    // `farm_geometry::has_adjacent_unused_pair` helper. The
+                    // ordinary unused-space penalty is untouched; this arm
+                    // only adds the printed 2 points.
+                    if crate::farm_geometry::has_adjacent_unused_pair(player) {
+                        2
+                    } else {
+                        0
+                    }
                 }
             },
             _ => 0,
@@ -8165,27 +8247,54 @@ fn player_has_no_negative_points(definitions: &[CardDefinition], player: &Player
         })
 }
 
+fn player_holds_end_game_bonus(
+    player: &Player,
+    definitions: &[CardDefinition],
+    rule: ScoreBonusRule,
+) -> bool {
+    player.played_cards.iter().any(|card_id| {
+        definitions.iter().any(|def| {
+            &def.id == card_id && def.effects.contains(&CardEffect::EndGameBonus { rule })
+        })
+    })
+}
+
+/// Returns a flag for each seat tied for the most total vegetables when E135
+/// is in play. The total includes supply, farm fields, and card fields once.
+fn e135_most_vegetable_winners(players: &[Player], definitions: &[CardDefinition]) -> Vec<bool> {
+    if !players.iter().any(|player| {
+        player_holds_end_game_bonus(player, definitions, ScoreBonusRule::MostTotalVegetables)
+    }) {
+        return vec![false; players.len()];
+    }
+
+    let veg_counts: Vec<u32> = players
+        .iter()
+        .map(|player| player.total_crop(Crop::Vegetable))
+        .collect();
+    let Some(&max_vegetables) = veg_counts.iter().max() else {
+        return vec![false; players.len()];
+    };
+    veg_counts
+        .into_iter()
+        .map(|count| count == max_vegetables)
+        .collect()
+}
+
 /// Computes cross-player end-game bonuses for all players.
-/// C135 and D157 compare all seats, while E135 compares only card holders.
+/// C135 compares every seat; E135 compares every seat and awards all tied
+/// leaders, separating non-holder awards into the general `card_bonus` category.
 pub fn compute_cross_player_end_game_bonuses(
     players: &[Player],
     definitions: &[CardDefinition],
 ) -> Vec<i32> {
     let mut bonuses = vec![0; players.len()];
-    let holds = |p: &Player, rule: ScoreBonusRule| {
-        p.played_cards.iter().any(|card_id| {
-            definitions.iter().any(|def| {
-                &def.id == card_id && def.effects.contains(&CardEffect::EndGameBonus { rule })
-            })
-        })
-    };
 
     // C135 村長 (Constable): if any player has the card in play, every
     // player with no negative scoring component receives 3 bonus points.
-    if players
-        .iter()
-        .any(|player| holds(player, ScoreBonusRule::NoNegativePoints))
-    {
+    if players.iter().any(|player| {
+        player_holds_end_game_bonus(player, definitions, ScoreBonusRule::NoNegativePoints)
+    }) {
         for (bonus, player) in bonuses.iter_mut().zip(players) {
             if player_has_no_negative_points(definitions, player) {
                 *bonus += 3;
@@ -8196,40 +8305,18 @@ pub fn compute_cross_player_end_game_bonuses(
     // D157: +3 VP if the player is the sole owner of 5 family members.
     let mut five = players.iter().enumerate().filter(|(_, p)| p.family == 5);
     if let Some((i, owner)) = five.next() {
-        if five.next().is_none() && holds(owner, ScoreBonusRule::SoleFivePeople) {
+        if five.next().is_none()
+            && player_holds_end_game_bonus(owner, definitions, ScoreBonusRule::SoleFivePeople)
+        {
             bonuses[i] += 3;
         }
     }
 
-    // MostTotalVegetables: +3 VP to each card holder tied for most total vegetables.
-    let has_card: Vec<bool> = players
-        .iter()
-        .map(|p| holds(p, ScoreBonusRule::MostTotalVegetables))
-        .collect();
-    if has_card.iter().any(|&x| x) {
-        // Compute total vegetables for each player (field vegetables + supply vegetables).
-        let veg_counts: Vec<u32> = players
-            .iter()
-            .map(|p| {
-                p.total_crop(Crop::Vegetable)
-                    .saturating_add(p.supply.vegetable)
-            })
-            .collect();
-
-        // Find the maximum vegetable count only among players who have the card.
-        let max_veg = veg_counts
-            .iter()
-            .enumerate()
-            .filter(|(i, _)| has_card[*i])
-            .map(|(_, &count)| count)
-            .max()
-            .unwrap_or(0);
-
-        // Award 3 points to all players with the card who are tied for maximum.
-        for (i, (&count, &has)) in veg_counts.iter().zip(has_card.iter()).enumerate() {
-            if has && count == max_veg {
-                bonuses[i] += 3;
-            }
+    // Every tied global leader earns E135's 3 points, including non-holders.
+    let e135_winners = e135_most_vegetable_winners(players, definitions);
+    for (i, is_winner) in e135_winners.into_iter().enumerate() {
+        if is_winner {
+            bonuses[i] += 3;
         }
     }
 
@@ -8251,6 +8338,33 @@ pub fn compute_cross_player_end_game_bonuses(
     }
 
     bonuses
+}
+
+/// Returns E135's 3-point awards to tied global vegetable leaders who do not
+/// hold the card. These awards are folded into `card_bonus`, while awards to a
+/// card holder remain in `cross_player_card_bonus` for score breakdown stability.
+pub(crate) fn compute_e135_non_holder_end_game_bonuses(
+    players: &[Player],
+    definitions: &[CardDefinition],
+) -> Vec<i32> {
+    let e135_winners = e135_most_vegetable_winners(players, definitions);
+    players
+        .iter()
+        .zip(e135_winners)
+        .map(|(player, is_winner)| {
+            if is_winner
+                && !player_holds_end_game_bonus(
+                    player,
+                    definitions,
+                    ScoreBonusRule::MostTotalVegetables,
+                )
+            {
+                3
+            } else {
+                0
+            }
+        })
+        .collect()
 }
 
 /// Highest livestock capacity of any ONE of the player's fenced pastures
