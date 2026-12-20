@@ -4294,6 +4294,10 @@ mod verified_band_a_tests {
         // The next harvest (round 7) allows one more purchase, paid from its own food.
         game.public.round = 7;
         game.public.players[0].supply.food = 8;
+        // The other seats ate their 4 food in the first harvest; refill it for the second.
+        for player in game.public.players.iter_mut().skip(1) {
+            player.supply.food = 4;
+        }
         let feeding = a166_feeding(Some(a166_plan(Animal::Cattle, vec![], vec![2])));
         game.harvest(&feeding, &breeding).expect("second harvest");
         assert_eq!(game.public.players[0].animal_count(Animal::Cattle), 2);
