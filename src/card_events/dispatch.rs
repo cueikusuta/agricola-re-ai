@@ -575,6 +575,7 @@ pub fn dispatch_play_with_accumulations_and_space(
 ) -> Result<(), String> {
     // Clone players for all_players parameter to avoid borrow checker issues
     let all_players = players.to_vec();
+    let improvement_count_before = players[player].improvements.len();
     // B109 Paper Maker: whenever an occupation is played while B109 is already
     // in play, offer paying 1 wood to gain 1 food per occupation already in play.
     if pending.is_none()
@@ -1159,6 +1160,31 @@ pub fn dispatch_play_with_accumulations_and_space(
                 new_card_id,
                 num_players,
             )?;
+        }
+    }
+    // C095's on-play effect itself acquires a Major Improvement rather than
+    // using the normal market action path. Preserve the existing Wares
+    // Salesman trigger for acquisitions that convert a building resource to
+    // food (notably Basketry converts reed), for every player at the table.
+    let builds_major_on_play = card_set.definition(new_card_id).is_some_and(|card| {
+        card.effects
+            .iter()
+            .any(|effect| matches!(effect, CardEffect::OnPlayBuildMajorImprovement { .. }))
+    });
+    if builds_major_on_play {
+        let acquired: Vec<_> = players[player]
+            .improvements
+            .iter()
+            .skip(improvement_count_before)
+            .copied()
+            .collect();
+        for improvement in acquired {
+            trigger_wares_salesman_for_building_resources(
+                players,
+                card_set,
+                building_resources_converted_to_food_by_improvement(improvement),
+                None,
+            );
         }
     }
     Ok(())
