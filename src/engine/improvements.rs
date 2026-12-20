@@ -176,12 +176,12 @@ pub(crate) fn affordable(p: &Player, i: Improvement) -> bool {
 }
 
 pub(super) struct PurchaseArgs<'a> {
-    instant_bake: u32,
-    allocation: Option<&'a [BakeAllocation]>,
-    mode: PurchaseMode,
-    substitution_plan: Option<&'a crate::model::CostSubstitutionPlan>,
-    card_defs: &'a [crate::cards::CardDefinition],
-    via_minor: bool,
+    pub(super) instant_bake: u32,
+    pub(super) allocation: Option<&'a [BakeAllocation]>,
+    pub(super) mode: PurchaseMode,
+    pub(super) substitution_plan: Option<&'a crate::model::CostSubstitutionPlan>,
+    pub(super) card_defs: &'a [crate::cards::CardDefinition],
+    pub(super) via_minor: bool,
 }
 
 impl Game {
