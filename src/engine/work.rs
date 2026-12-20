@@ -163,7 +163,7 @@ impl Game {
                             &mut self.public.card_uses,
                             &self.card_use_limits,
                             &mut self.pending,
-                            true,
+                            false, // is_improvement_action: Minor-only grant, not Major or Minor
                             None,
                         )?;
                         return Ok(());
@@ -305,12 +305,13 @@ impl Game {
                 if required == RoundSpaceGrantedAction::Sow {
                     self.dispatch_granted_sow_effects(player, detail, true)?;
                 }
-                self.execute_work(
+                self.execute_work_with_action_flag(
                     player,
                     &Action {
                         space,
                         detail: detail.clone(),
                     },
+                    required != RoundSpaceGrantedAction::MinorImprovement,
                 )?;
                 if required == RoundSpaceGrantedAction::Sow {
                     self.dispatch_granted_sow_effects(player, detail, false)?;
@@ -454,6 +455,15 @@ impl Game {
     }
 
     pub(crate) fn execute_work(&mut self, id: usize, act: &Action) -> Result<()> {
+        self.execute_work_with_action_flag(id, act, true)
+    }
+
+    fn execute_work_with_action_flag(
+        &mut self,
+        id: usize,
+        act: &Action,
+        major_or_minor_action: bool,
+    ) -> Result<()> {
         let space = act.space;
         let detail = &act.detail;
         if let Detail::WithCostSubstitution {
@@ -464,9 +474,15 @@ impl Game {
             if matches!(inner.as_ref(), Detail::WithCostSubstitution { .. }) {
                 return Err("nested cost substitution details are not allowed".into());
             }
-            return self.execute_work_with_substitution(id, space, inner, Some(plan));
+            return self.execute_work_with_substitution(
+                id,
+                space,
+                inner,
+                Some(plan),
+                major_or_minor_action,
+            );
         }
-        self.execute_work_with_substitution(id, space, detail, None)
+        self.execute_work_with_substitution(id, space, detail, None, major_or_minor_action)
     }
 
     fn pay_for_card_play(
@@ -520,6 +536,7 @@ impl Game {
         space: Space,
         detail: &Detail,
         substitution_plan: Option<&crate::model::CostSubstitutionPlan>,
+        major_or_minor_action: bool,
     ) -> Result<()> {
         // Keep the old 1:1 payment wrapper independent: on redevelopment it
         // pays only for the improvement/fences after the renovation.
@@ -583,8 +600,13 @@ impl Game {
             }
             *chosen = Some(cells.clone());
             let original = std::mem::replace(&mut self.card_set, std::sync::Arc::new(temporary));
-            let result =
-                self.execute_work_with_substitution(id, space, &ordinary, substitution_plan);
+            let result = self.execute_work_with_substitution(
+                id,
+                space,
+                &ordinary,
+                substitution_plan,
+                major_or_minor_action,
+            );
             self.card_set = original;
             return result;
         }
@@ -602,8 +624,13 @@ impl Game {
             let ordinary = Detail::PlayMinor {
                 card_id: card_id.clone(),
             };
-            let result =
-                self.execute_work_with_substitution(id, space, &ordinary, substitution_plan);
+            let result = self.execute_work_with_substitution(
+                id,
+                space,
+                &ordinary,
+                substitution_plan,
+                major_or_minor_action,
+            );
             self.card_set = original;
             return result;
         }
@@ -630,8 +657,13 @@ impl Game {
             let temporary =
                 selected_round_space_card_set(&self.card_set, card_id, self.public.round, rounds)?;
             let original = std::mem::replace(&mut self.card_set, std::sync::Arc::new(temporary));
-            let result =
-                self.execute_work_with_substitution(id, space, &ordinary, substitution_plan);
+            let result = self.execute_work_with_substitution(
+                id,
+                space,
+                &ordinary,
+                substitution_plan,
+                major_or_minor_action,
+            );
             self.card_set = original;
             return result;
         }
@@ -768,7 +800,9 @@ impl Game {
                         play_from_hand_in_round(&mut ctx, id, card_id, self.public.round)?;
                         self.load_played_card_stacks(id, card_id);
                         // Dispatch Replace/Before phases for the new card only
-                        // MeetingPlace + PlayMinor is a "Minor Improvement" action → improvement action path
+                        // MeetingPlace grants "Minor Improvement" only (not
+                        // "Major or Minor Improvement"), so A109 does not fire
+                        // (Issue #390 decision in docs/rule-decisions.md).
                         dispatch_play_with_accumulations_and_space(
                             &self.card_set,
                             id,
@@ -785,7 +819,7 @@ impl Game {
                             &mut self.public.card_uses,
                             &self.card_use_limits,
                             &mut self.pending,
-                            true, // is_improvement_action
+                            false, // is_improvement_action
                             Some(space),
                         )?;
                         self.apply_post_play_engine_effects(id, card_id)?;
@@ -1506,7 +1540,8 @@ impl Game {
                     play_from_hand_in_round(&mut ctx, id, card_id, self.public.round)?;
                     self.load_played_card_stacks(id, card_id);
                     // Dispatch Replace/Before phases
-                    // MajorImprovement + PlayMinor is a "Minor Improvement" action (on Major Improvement space) → improvement action path
+                    // MajorImprovement space is a "Major or Minor Improvement"
+                    // action; delegated Minor-only grants pass false.
                     dispatch_play_with_accumulations_and_space(
                         &self.card_set,
                         id,
@@ -1523,7 +1558,7 @@ impl Game {
                         &mut self.public.card_uses,
                         &self.card_use_limits,
                         &mut self.pending,
-                        true, // is_improvement_action
+                        major_or_minor_action, // is_improvement_action
                         Some(space),
                     )?;
                     self.apply_post_play_engine_effects(id, card_id)?;
@@ -1595,6 +1630,8 @@ impl Game {
                     play_from_hand_in_round(&mut ctx, id, card_id, self.public.round)?;
                     self.load_played_card_stacks(id, card_id);
                     // Dispatch Replace/Before phases
+                    // MajorImprovement + PlayMinorChoice is a "Major or Minor
+                    // Improvement" action; delegated Minor-only grants pass false.
                     dispatch_play_with_accumulations_and_space(
                         &self.card_set,
                         id,
@@ -1611,7 +1648,7 @@ impl Game {
                         &mut self.public.card_uses,
                         &self.card_use_limits,
                         &mut self.pending,
-                        false,
+                        major_or_minor_action, // is_improvement_action
                         Some(space),
                     )?;
                     // Apply the chosen on-play gain or stable-return option
