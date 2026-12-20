@@ -44,6 +44,13 @@
         "predicate": "occupation_count",
         "params": {
           "n": 2,
+          "min": 2
+        }
+      },
+      {
+        "predicate": "occupation_count",
+        "params": {
+          "n": 2,
           "max": 2
         }
       }
@@ -81,6 +88,10 @@
     "status": "bga_checked",
     "unresolved_fields": [],
     "test_case_ids": [
+      "A044-exactly-two",
+      "A044-too-few",
+      "A044-too-many",
+      "A044-cost",
       "A044-normal",
       "A044-late"
     ],
