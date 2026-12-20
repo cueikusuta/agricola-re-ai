@@ -67,6 +67,43 @@ fn bool_is_false(value: &bool) -> bool {
 fn used_by_player_is_empty(sets: &[BTreeSet<Space>]) -> bool {
     sets.iter().all(BTreeSet::is_empty)
 }
+/// The action spaces `player` has already placed on in the current round
+/// (`PublicState::used_by_player`, cleared by `Game::start_round`).
+///
+/// Unlike the occupancy ledger, this set does not retain worker multiplicity.
+pub(crate) fn owned_used_spaces(
+    used_by_player: &[BTreeSet<Space>],
+    player: usize,
+) -> &BTreeSet<Space> {
+    static EMPTY: BTreeSet<Space> = BTreeSet::new();
+    used_by_player.get(player).unwrap_or(&EMPTY)
+}
+
+pub(crate) fn owned_card_play_spaces<'a>(
+    used_by_player: &'a [BTreeSet<Space>],
+    occupancy: &crate::worker_placement_ops::SpaceOccupancyLedger,
+    player: usize,
+    card_id: &str,
+    in_flight: Option<Space>,
+) -> crate::card_events::CardPlaySpaces<'a> {
+    let used = owned_used_spaces(used_by_player, player);
+    if card_id != "B004" {
+        return used.into();
+    }
+    let is_accumulation = crate::bonus_scoring_ops::is_accumulation_space;
+    let committed = if occupancy.is_empty() {
+        // Compatibility for older states that only recorded used spaces.
+        used.iter().filter(|&&space| is_accumulation(space)).count()
+    } else {
+        occupancy.count_player_workers_on(player, is_accumulation)
+    };
+    let in_flight = usize::from(in_flight.is_some_and(is_accumulation));
+    crate::card_events::CardPlaySpaces::with_accumulation_people(
+        used,
+        (committed + in_flight) as u32,
+    )
+}
+
 impl Default for Config {
     fn default() -> Self {
         Self {
