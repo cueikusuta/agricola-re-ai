@@ -1237,3 +1237,10 @@ mod a163_building_expert_scenario_tests;
 // reward ordering, every-use repeats, sow belongs to A132).
 #[cfg(test)]
 mod a154_paymaster_scenario_tests;
+
+// B041 ハウベルグ (Hauberg) scenario tests: the real play path for the printed
+// prerequisite and food-3 cost (met and unmet), the exact payment boundary,
+// the four-round delivery window at rounds 10/11, and the round-start-only
+// timing (no instant grant, once-only collection, owner-only scope).
+#[cfg(test)]
+mod b041_hauberg_scenario_tests;
