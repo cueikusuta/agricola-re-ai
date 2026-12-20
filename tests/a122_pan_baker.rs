@@ -60,7 +60,7 @@ fn pan_baker_rewards_sowing_baking_or_both_once_on_its_printed_space() {
         assert_eq!(card.kind, CardKind::Occupation);
         assert!(card.cost.is_empty());
         assert_eq!(card.points, 0);
-        let start = (0..100_000)
+        let start = (0..512)
             .find_map(|seed| {
                 let game = Game::with_cards(
                     Config {

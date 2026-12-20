@@ -133,3 +133,17 @@
   - `git diff --check` → PASS
 - Rust は指示どおりローカルで導入・実行しない。本 PR の Rust 検証（rustfmt / clippy / cargo nextest /
   性能確認 / `CI required`）は GitHub Actions の `Rust CI` で確認し、PR 本文に結論と run URL を記録する。
+
+## 訂正記録（2026-12-20）
+
+- 独立レビューの指摘（P2）に対応。中間 attempt（`5c83e2ef9`）で
+  `tests/a122_pan_baker.rs` の seed 探索範囲を `0..512` → `0..100_000` に広げ
+  cargo test を green にしたが、本 PR は `tests/` を保護対象として変更しない方針に
+  反するため、この hunk を revert した。`tests/a122_pan_baker.rs` は
+  マージベース（`8a848c00`）と同一の状態に戻っており、本 PR の差分に `tests/` は含まれない。
+- `tests/a122_pan_baker.rs` の seed 探索失敗（「a normal deal for seat 0 with an
+  early major-improvement market」で panic）は main 由来の既存不具合であり、
+  本 PR の差分（監査記録と `src/cards/band_c.rs` のテスト2件）とは無関係。
+  修正は PR #2462（A122 を配札乱数から分離、2026-12-20 時点で OPEN）に委ねる。
+  したがって本 PR の `cargo test` が同一箇所で失敗する場合は main 起因であり、
+  本 PR の merge-ref でも同一条件で失敗する。
