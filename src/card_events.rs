@@ -1223,3 +1223,10 @@ mod a125_priest_scenario_tests;
 // and the free-card / no-cost boundary.
 #[cfg(test)]
 mod a163_building_expert_scenario_tests;
+
+// A154 主計官 (Paymaster) scenario tests: printed definition vs spec, the two
+// food accumulation spaces vs every other action space, the 1-grain cost
+// (decline / unpayable / offer seam), and after-space-use timing (post-event
+// reward ordering, every-use repeats, sow belongs to A132).
+#[cfg(test)]
+mod a154_paymaster_scenario_tests;
