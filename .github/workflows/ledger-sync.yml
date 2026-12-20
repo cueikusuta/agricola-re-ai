@@ -1,0 +1,72 @@
+name: Ledger Sync
+
+# main へカード実装が入るたびに台帳の implementation_status を
+# コードの実態へ機械同期し、差分があれば同期PRを出す。
+# 台帳の手作業更新は不要（scripts/sync_card_ledger.py が正本）。
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'tests/**'
+      - 'data/bga-card-base-ledger.csv'
+      - 'scripts/sync_card_ledger.py'
+      - 'scripts/card_impl_diff.py'
+      - 'scripts/analyze_card_unlocks.py'
+      - '.github/workflows/ledger-sync.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: ledger-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Sync ledger from code state
+        id: sync
+        run: |
+          python3 scripts/sync_card_ledger.py | tee "$RUNNER_TEMP/ledger-sync-report.txt"
+          if git diff --quiet -- data/bga-card-base-ledger.csv; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Open or update sync PR
+        if: steps.sync.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          branch="ledger-sync/auto"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$branch"
+          git add data/bga-card-base-ledger.csv
+          git commit -m "chore(ledger): 台帳の implementation_status をコード実態へ機械同期"
+          git push --force origin "$branch"
+          {
+            echo "台帳（data/bga-card-base-ledger.csv）の implementation_status を、main のコード実態（定義・登録・配線・シナリオテスト証拠）から機械同期したPRです。生成は scripts/sync_card_ledger.py、起動は .github/workflows/ledger-sync.yml です。"
+            echo ""
+            echo '```'
+            cat "$RUNNER_TEMP/ledger-sync-report.txt"
+            echo '```'
+          } > "$RUNNER_TEMP/ledger-sync-pr-body.md"
+          if [ "$(gh pr list --head "$branch" --state open --json number --jq 'length')" = "0" ]; then
+            gh pr create --head "$branch" --base main \
+              --title "台帳機械同期: implementation_status をコード実態へ合わせる" \
+              --body-file "$RUNNER_TEMP/ledger-sync-pr-body.md"
+          else
+            gh pr edit "$branch" --body-file "$RUNNER_TEMP/ledger-sync-pr-body.md"
+          fi
