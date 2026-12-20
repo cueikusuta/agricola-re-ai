@@ -4584,18 +4584,12 @@ mod tests {
             });
         }
         let card_set = crate::cards::CardSet { definitions };
-        let hands = vec![
-            vec![
-                "A023".to_owned(),
-                "WEB_A023_MINOR_0".to_owned(),
-                "WEB_A023_MINOR_1".to_owned(),
-            ],
-            vec![
-                "WEB_A023_OCC_0".to_owned(),
-                "WEB_A023_MINOR_2".to_owned(),
-                "WEB_A023_MINOR_3".to_owned(),
-            ],
-        ];
+        let mut seat0_hand = vec!["A023".to_owned()];
+        seat0_hand.extend((0..6).map(|i| format!("WEB_A023_MINOR_{i}")));
+        seat0_hand.extend((0..7).map(|i| format!("WEB_A023_OCC_{i}")));
+        let mut seat1_hand: Vec<String> = (6..13).map(|i| format!("WEB_A023_MINOR_{i}")).collect();
+        seat1_hand.extend((7..14).map(|i| format!("WEB_A023_OCC_{i}")));
+        let hands = vec![seat0_hand, seat1_hand];
         let mut game = Game::with_cards_and_hands_with_start_player(
             Config {
                 players: 2,
