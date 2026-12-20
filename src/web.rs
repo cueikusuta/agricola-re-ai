@@ -16,7 +16,7 @@ use crate::harvest_window_and_adjacency::{
 
 use crate::evaluation::{DetailAwareEvaluationPolicy, WeightedEvaluationPolicy};
 use crate::mcts::MctsPolicy;
-use crate::model::{Config, Game, Good, Observation, PublicState, Space};
+use crate::model::{Animal, Config, Game, Good, Observation, PublicState, Space};
 use crate::pending::OwnerPlowSource;
 use crate::pending::{PendingKind, PendingResolution, Transition};
 use crate::policy::{
@@ -570,8 +570,8 @@ impl HarvestWork {
                 game.preview_harvest_with_furrows(action, feeding, planting.as_ref())
             }
             Self::CattleSequence { action, answers } => {
-                if !game.will_harvest_after_work() || action.space != Space::GrainSeeds {
-                    return Err("収穫前の小麦の種を再現できません。".into());
+                if !game.will_harvest_after_work() || !animal_purchase_work_space(action.space) {
+                    return Err("収穫前の家畜の購入を再現できません。".into());
                 }
                 let mut projected = game.search_clone();
                 let mut step = projected.apply_with_decisions(action.clone())?;
@@ -581,7 +581,11 @@ impl HarvestWork {
                     {
                         return Err("収穫前のカード選択を再現できません。".into());
                     }
-                    step = projected.preview_resume_grain_sequence(answer.clone())?;
+                    step = preview_resume_animal_purchase(
+                        &mut projected,
+                        action.space,
+                        answer.clone(),
+                    )?;
                 }
                 if !matches!(step, Transition::Completed) {
                     return Err("先にカードの選択を確定してください。".into());
@@ -705,19 +709,113 @@ fn stock_protector_order<'a>(
     .then_some((triggers.as_slice(), decision.id))
 }
 
+fn animal_purchase_work_space(space: Space) -> bool {
+    space == Space::GrainSeeds || crate::space_use_extra_action_ops::is_lessons_space(space)
+}
+
+fn preview_resume_animal_purchase(
+    game: &mut Game,
+    space: Space,
+    resolution: PendingResolution,
+) -> Result<Transition, String> {
+    if space == Space::GrainSeeds {
+        game.preview_resume_grain_sequence(resolution)
+    } else {
+        game.preview_resume_lesson_animal_purchase(resolution, space)
+    }
+}
+
+fn animal_teacher_offer(game: &Game, id: u64) -> Option<Value> {
+    let pending = game.pending().filter(|decision| decision.player == 0)?;
+    let PendingKind::Custom {
+        source_card,
+        payload,
+    } = &pending.kind
+    else {
+        return None;
+    };
+    if source_card != "A168"
+        || payload["type"] != "optional_buy_animal"
+        || payload["mode"] != "table"
+    {
+        return None;
+    }
+    let player = &game.public.players[pending.player];
+    let choices = [
+        ("sheep", Animal::Sheep, "sheep_food"),
+        ("boar", Animal::Boar, "boar_food"),
+        ("cattle", Animal::Cattle, "cattle_food"),
+    ];
+    let mut options = Vec::new();
+    for (name, animal, key) in choices {
+        let cost = u32::try_from(payload[key].as_u64()?).ok()?;
+        for plan in
+            crate::card_events::fixed_animal_purchase_options(player, animal, cost, &game.card_set)
+        {
+            options.push(json!({"animal":name,"cost":cost,"plan":plan}));
+        }
+    }
+    Some(json!({
+        "type":"a168_animal_purchase", "player":0, "source_card":"A168", "decision_id":id,
+        "options":options,
+    }))
+}
+
 /// Show the engine's complete order whenever B166 shares the Grain Seeds
 /// window. Mandatory effects need no separate response; unsupported later
 /// prompts are never silently answered.
 fn cattle_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     let decision = game.pending().filter(|decision| decision.player == 0)?;
+    if let Some(offer) = animal_teacher_offer(game, id) {
+        return Some(offer);
+    }
     if let Some((cost, options)) = decision.b166_purchase() {
         let mut offer = ConstructionOffer::CattlePurchase { cost, options }.decision(id);
         offer["cancellable"] = json!(true);
         return Some(offer);
     }
+    let a168_lessons = matches!(
+        &decision.continuation,
+        crate::pending::Continuation::PostWork { completion, .. }
+            if crate::space_use_extra_action_ops::is_lessons_space(completion.action.space)
+    ) && game.public.players[0]
+        .played_cards
+        .iter()
+        .any(|card| card == "A168");
     match &decision.kind {
+        PendingKind::Custom {
+            source_card,
+            payload,
+        } if a168_lessons
+            && source_card == "D092"
+            && payload["type"] == "optional_family_growth_penalty" =>
+        {
+            Some(json!({
+                "type":"a168_d092_growth", "player":0, "source_card":"D092",
+                "decision_id":id, "bonus_point_delta":payload["bonus_point_delta"],
+            }))
+        }
+        PendingKind::Custom {
+            source_card,
+            payload,
+        } if source_card == "B063"
+            && payload["type"] == "after_worker_optional"
+            && payload["action"] == "optional_exchange"
+            && payload["space"] == json!(Space::Lessons)
+            && game.public.players[0]
+                .played_cards
+                .iter()
+                .any(|card| card == "A168") =>
+        {
+            Some(json!({
+                "type":"a168_b063_exchange", "player":0, "source_card":"B063",
+                "decision_id":id, "grain":payload["cost_amount"], "food":payload["receive_amount"],
+            }))
+        }
         PendingKind::ChooseTriggerOrder { triggers, .. }
-            if triggers.iter().any(|(source, _, _)| source == "B166") =>
+            if triggers
+                .iter()
+                .any(|(source, _, _)| source == "B166" || source == "A168") =>
         {
             Some(json!({ "type":"b166_trigger_order", "decision_id":id,
                 "cards":triggers.iter().map(|(source, _, _)| source).collect::<Vec<_>>() }))
@@ -775,6 +873,32 @@ impl Session {
                     payload: json!({"confirmed":confirmed}),
                 }
             }
+            Some("a168_b063_exchange" | "a168_d092_growth") => {
+                let confirmed = input["confirmed"]
+                    .as_bool()
+                    .ok_or("追加効果を受諾するか辞退してください。")?;
+                PendingResolution::Custom {
+                    payload: json!({"confirmed":confirmed}),
+                }
+            }
+            Some("a168_animal_purchase") => {
+                let payload = match input.get("option") {
+                    Some(Value::Null) => json!({"confirmed":false}),
+                    Some(option) => {
+                        let index = option
+                            .as_u64()
+                            .and_then(|number| usize::try_from(number).ok())
+                            .ok_or("買う家畜と置き先を選んでください。")?;
+                        offer["options"]
+                            .as_array()
+                            .and_then(|options| options.get(index))
+                            .cloned()
+                            .ok_or("現在選べる家畜の購入ではありません。")?
+                    }
+                    None => return Err("家畜を買うか辞退してください。".into()),
+                };
+                PendingResolution::Custom { payload }
+            }
             Some("b166_cattle_purchase") => {
                 let (cost, options) = game
                     .pending()
@@ -787,7 +911,7 @@ impl Session {
         let mut trial = (**game).clone();
         let harvesting = self.game.will_harvest_after_work();
         let step = if harvesting {
-            trial.preview_resume_grain_sequence(choice.clone())?
+            preview_resume_animal_purchase(&mut trial, action.space, choice.clone())?
         } else {
             trial.resolve_pending_and_resume(choice.clone())?
         };
@@ -1419,6 +1543,23 @@ impl Session {
                 .collect();
             if !exchanges.is_empty() {
                 hints["exchanges"] = json!(exchanges);
+            }
+            let crop_moves: Vec<_> = self
+                .game
+                .legal_anytime_actions(0)
+                .into_iter()
+                .filter(|action| {
+                    matches!(
+                        action,
+                        FreeAction::CardAnytime {
+                            payload: crate::engine::AnytimePayload::MoveCrop { .. },
+                            ..
+                        }
+                    )
+                })
+                .collect();
+            if !crop_moves.is_empty() {
+                hints["crop_moves"] = json!(crop_moves);
             }
             hints
         } else {
@@ -2205,9 +2346,18 @@ impl Session {
             self.pending = Some(PendingHarvest::MushroomSequence(stage));
             return Ok(());
         }
-        if space == Space::GrainSeeds
-            && cattle_sequence_offer(&projection, 0)
-                .is_some_and(|value| value["type"] == "b166_trigger_order")
+        if animal_purchase_work_space(space)
+            && cattle_sequence_offer(&projection, 0).is_some_and(|value| {
+                matches!(
+                    value["type"].as_str(),
+                    Some(
+                        "b166_trigger_order"
+                            | "a168_animal_purchase"
+                            | "a168_b063_exchange"
+                            | "a168_d092_growth"
+                    )
+                )
+            })
         {
             // The probe omits events for previews; rebuild the staged
             // action on a full clone so a committed chain preserves replay.
@@ -4529,6 +4679,254 @@ mod tests {
         assert_eq!(player.supply.reed, 0);
         assert!(!session.game.has_pending());
         assert!(session.view()["decision"].is_null());
+    }
+
+    #[test]
+    fn a168_web_lesson_purchase_and_decline_replay() {
+        let mut session = Session::new(Config {
+            players: 4,
+            seed: 168,
+            additional_action_space_enabled: false,
+        })
+        .unwrap();
+        session.game = crate::card_events::a168_animal_teacher_scenario_tests::new_game();
+        let occupation = |card_id: &str| Detail::PlayOccupation {
+            card_id: card_id.to_owned(),
+        };
+        session
+            .stage_human_work(&json!({"space":Space::Lessons,"detail":occupation("A168")}))
+            .unwrap();
+        assert!(session.view()["decision"].is_null());
+        for space in [Space::Forest, Space::ClayPit, Space::ReedBank] {
+            session
+                .game
+                .apply_with_decisions(Action {
+                    space,
+                    detail: Detail::None,
+                })
+                .unwrap();
+        }
+        let before = session.game.public.players[0].supply.food;
+        session
+            .play(&json!({"space":Space::ExtraLessons,"detail":occupation("A168_SCEN_OCC_0")}))
+            .unwrap();
+        let decision = session.view()["decision"].clone();
+        assert_eq!(decision["type"], "a168_animal_purchase");
+        let id = decision["decision_id"].as_u64().unwrap();
+        let options = decision["options"].as_array().unwrap();
+        let sheep = options
+            .iter()
+            .position(|option| option["animal"] == "sheep" && option["plan"]["pet"] == true)
+            .unwrap();
+        assert_eq!(options[sheep]["cost"], 0);
+        let original_hash = session.game.state_hash();
+        assert!(session
+            .resolve_decision(&json!({"decision_id":id,"option":options.len()}))
+            .is_err());
+        assert_eq!(session.game.state_hash(), original_hash);
+        assert_eq!(session.view()["decision"], decision);
+
+        for buy in [true, false] {
+            let mut trial = session.clone();
+            let choice = if buy { json!(sheep) } else { Value::Null };
+            trial
+                .resolve_decision(&json!({"decision_id":id,"option":choice}))
+                .unwrap();
+            assert_eq!(
+                trial.game.public.players[0].animal_count(Animal::Sheep),
+                u32::from(buy)
+            );
+            assert_eq!(trial.game.public.players[0].supply.food, before - 1);
+            let mut restored = session.clone();
+            restored.import_save(&trial.export_save().unwrap()).unwrap();
+            assert_eq!(restored.game.state_hash(), trial.game.state_hash());
+            assert_eq!(
+                restored.game.public.players[0].animal_count(Animal::Sheep),
+                u32::from(buy)
+            );
+        }
+    }
+
+    #[test]
+    fn a168_and_b063_web_both_orders_replay() {
+        for final_worker in [false, true] {
+            check_a168_and_b063_web_both_orders(final_worker);
+        }
+    }
+
+    fn check_a168_and_b063_web_both_orders(final_worker: bool) {
+        let mut session = Session::new(Config {
+            players: 4,
+            seed: 168,
+            additional_action_space_enabled: false,
+        })
+        .unwrap();
+        use crate::card_events::a168_animal_teacher_scenario_tests::game_ready_for_a168_b063_lessons;
+        session.game = game_ready_for_a168_b063_lessons(final_worker);
+        session
+            .play(&json!({
+                "space":Space::Lessons,
+                "detail":Detail::PlayOccupation { card_id:"A168_SCEN_OCC_0".into() }
+            }))
+            .unwrap();
+        let order = session.view()["decision"].clone();
+        assert_eq!(order["type"], "b166_trigger_order");
+        let cards = order["cards"].as_array().unwrap();
+        assert_eq!(cards.len(), 2);
+
+        let mut food_after = [None; 2];
+        for (take, final_food) in food_after.iter_mut().enumerate() {
+            for first in ["A168", "B063"] {
+                let mut trial = session.clone();
+                let idx = cards.iter().position(|card| card == first).unwrap();
+                trial
+                    .resolve_decision(&json!({
+                        "decision_id":order["decision_id"],"order":[idx,1-idx],
+                    }))
+                    .unwrap();
+                let mut previous_id = order["decision_id"].clone();
+                for source in [first, if first == "A168" { "B063" } else { "A168" }] {
+                    let decision = trial.view()["decision"].clone();
+                    assert_eq!(decision["source_card"], source);
+                    let mut answer = if source == "B063" {
+                        assert_eq!(decision["type"], "a168_b063_exchange");
+                        json!({"confirmed":take != 0})
+                    } else {
+                        let options = decision["options"].as_array().unwrap();
+                        let sheep = options
+                            .iter()
+                            .position(|option| option["animal"] == "sheep")
+                            .unwrap();
+                        json!({"option":(take != 0).then_some(sheep)})
+                    };
+                    answer["decision_id"] = previous_id;
+                    assert!(trial.resolve_decision(&answer).is_err());
+                    assert_eq!(trial.view()["decision"], decision);
+                    answer["decision_id"] = decision["decision_id"].clone();
+                    trial.resolve_decision(&answer).unwrap();
+                    previous_id = answer["decision_id"].clone();
+                }
+                let settled = if final_worker {
+                    let Some(PendingHarvest::Feeding(work)) = &trial.pending else {
+                        panic!("card choices must lead to feeding");
+                    };
+                    work.preview(&trial.game, None).unwrap()
+                } else {
+                    trial.game.public.clone()
+                };
+                let owner = &settled.players[0];
+                let take = u32::try_from(take).unwrap();
+                assert_eq!(owner.supply.grain, 1 - take);
+                assert_eq!(owner.animal_count(Animal::Sheep), take);
+                if let Some(expected) = *final_food {
+                    assert_eq!(owner.supply.food, expected);
+                } else {
+                    *final_food = Some(owner.supply.food);
+                }
+                if final_worker {
+                    trial
+                        .harvest(&json!({"feeding": FeedingPlan::default()}))
+                        .unwrap();
+                    let Some(PendingHarvest::Breeding(work, feeding)) = &trial.pending else {
+                        panic!("feeding must lead to breeding");
+                    };
+                    let after_feeding = work.preview(&trial.game, Some(feeding)).unwrap();
+                    let breeding = BreedingPlan::simple(&after_feeding.players[0]);
+                    trial.harvest(&json!({"breeding":breeding})).unwrap();
+                    assert_eq!(trial.game.public.round, 5);
+                }
+                let mut restored = session.clone();
+                restored.import_save(&trial.export_save().unwrap()).unwrap();
+                assert_eq!(restored.game.state_hash(), trial.game.state_hash());
+            }
+        }
+        assert_eq!(food_after[1].unwrap(), food_after[0].unwrap() + 4);
+    }
+
+    #[test]
+    fn a168_and_d092_web_resume_both_lessons_orders() {
+        use crate::card_events::a168_animal_teacher_scenario_tests::game_ready_for_a168_d092_lessons;
+        let mut session = Session::new(Config {
+            players: 4,
+            seed: 168,
+            additional_action_space_enabled: false,
+        })
+        .unwrap();
+        session.game = game_ready_for_a168_d092_lessons();
+        session
+            .play(&json!({
+                "space":Space::Lessons,
+                "detail":Detail::PlayOccupation { card_id:"A168_SCEN_OCC_0".into() }
+            }))
+            .unwrap();
+        let order = session.view()["decision"].clone();
+        let cards = order["cards"].as_array().unwrap();
+        assert_eq!(cards.len(), 2);
+        for first in ["A168", "D092"] {
+            let i = cards.iter().position(|id| id == first).unwrap();
+            for accept in [true, false] {
+                let mut trial = session.clone();
+                trial
+                    .resolve_decision(&json!({
+                        "decision_id":order["decision_id"],"order":[i,1-i],
+                    }))
+                    .unwrap();
+                for card in [first, if first == "A168" { "D092" } else { "A168" }] {
+                    let decision = trial.view()["decision"].clone();
+                    assert_eq!(decision["source_card"], card);
+                    let id = decision["decision_id"].clone();
+                    let answer = if card == "D092" {
+                        assert_eq!(decision["type"], "a168_d092_growth");
+                        assert_eq!(decision["bonus_point_delta"], -2);
+                        json!({"decision_id":id,"confirmed":accept})
+                    } else {
+                        let sheep = decision["options"]
+                            .as_array()
+                            .unwrap()
+                            .iter()
+                            .position(|opt| opt["animal"] == "sheep")
+                            .unwrap();
+                        json!({"decision_id":id,"option":accept.then_some(sheep)})
+                    };
+                    trial.resolve_decision(&answer).unwrap();
+                }
+                let owner = &trial.game.public.players[0];
+                assert_eq!(trial.game.public.round, 5);
+                assert_eq!(owner.family, 2 + u8::from(accept));
+                assert_eq!(owner.newborns, u8::from(accept));
+                assert_eq!(owner.bonus_points, if accept { -2 } else { 0 });
+                assert_eq!(owner.animal_count(Animal::Sheep), u32::from(accept));
+                let newborns = |game: &Game| {
+                    game.public
+                        .returning_home
+                        .placements
+                        .iter()
+                        .filter(|record| record.owner == 0 && record.is_newborn)
+                        .map(|record| record.space)
+                        .collect::<Vec<_>>()
+                };
+                assert_eq!(
+                    newborns(&trial.game),
+                    if accept { vec![Space::Lessons] } else { vec![] }
+                );
+                let mut restored = session.clone();
+                restored.import_save(&trial.export_save().unwrap()).unwrap();
+                assert_eq!(restored.game.state_hash(), trial.game.state_hash());
+                assert_eq!(restored.game.public.players[0].newborns, u8::from(accept));
+                assert_eq!(newborns(&restored.game), newborns(&trial.game));
+
+                // Run the same feeding function as harvest on the saved birth
+                // state with enough food to measure the required payment.
+                let mut fed = restored.game.clone();
+                let feeding = vec![FeedingPlan::default(); fed.public.players.len()];
+                fed.public.players[0].supply.food = 6;
+                fed.feed_after_fields(&feeding).unwrap();
+                assert_eq!(
+                    fed.public.players[0].supply.food,
+                    if accept { 1 } else { 2 }
+                );
+            }
+        }
     }
 
     fn seeded_session(seed: u64) -> Session {
