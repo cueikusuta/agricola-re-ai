@@ -6319,7 +6319,7 @@ mod a138_scenario_tests {
 /// 使うタイミングを確認する。
 #[cfg(test)]
 mod a031_debt_security_tests {
-    use super::super::*;
+    use super::super::super::*;
     use crate::engine::{Action, Detail};
     use crate::model::{Config, Game, Improvement, Player, Space, Tile};
     use crate::score::score_with_cards;
