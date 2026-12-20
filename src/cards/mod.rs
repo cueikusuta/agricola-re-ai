@@ -4193,6 +4193,13 @@ pub enum ScoreBonusRule {
     /// Appended at the enum tail so existing serde variants and saved-game
     /// bytes are unchanged.
     UnusedFarmAdjacentPair,
+    /// E124 市長候補者 (Mayor Candidate): at final scoring, subtract one
+    /// point for each wood and each stone remaining in the owner's supply.
+    /// The value is read from the live final supply; other goods are not
+    /// included. The printed prohibition on voluntary wood/stone discards is
+    /// tracked as unresolved in the card spec because this engine has no
+    /// voluntary goods-discard action to intercept.
+    WoodStoneSupplyPenalty,
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;
@@ -8081,6 +8088,15 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                 }
                 ScoreBonusRule::CattlePerTwo => (player.animal_count(Animal::Cattle) / 2) as i32,
                 ScoreBonusRule::SheepPerThree => (player.animal_count(Animal::Sheep) / 3) as i32,
+                ScoreBonusRule::WoodStoneSupplyPenalty => {
+                    // E124: -1 per wood and per stone still in supply at
+                    // scoring. Reed, clay, food, grain and vegetables are
+                    // never penalized. Saturate the resource sum and the
+                    // conversion so malformed/extreme state cannot overflow
+                    // the signed score representation.
+                    let goods = player.supply.wood.saturating_add(player.supply.stone);
+                    -i32::try_from(goods).unwrap_or(i32::MAX)
+                }
                 ScoreBonusRule::OffsetNegativePoints => {
                     let printed_points = player
                         .played_cards
