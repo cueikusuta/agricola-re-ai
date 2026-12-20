@@ -33,7 +33,7 @@
 use crate::cards::{
     verified_band_a_cards, CardDefinition, CardEffect, CardKind, PostPlayDestination,
 };
-use crate::model::{FARM_CELLS, Good, Player, Space, Tile};
+use crate::model::{Good, Player, Space, Tile, FARM_CELLS};
 use crate::other_player_interrupt_t3_ops::{
     a150_on_other_traveling_players, A150ActionChoice, OtherPlayerInterruptCardKind,
 };
@@ -59,7 +59,11 @@ fn stable_count(player: &Player) -> usize {
 }
 
 fn room_count(player: &Player) -> usize {
-    player.farm.iter().filter(|cell| cell.tile == Tile::Room).count()
+    player
+        .farm
+        .iter()
+        .filter(|cell| cell.tile == Tile::Room)
+        .count()
 }
 
 /// Runs the A150 handler for a trigger by `actor` (the owner sits at seat 0).
@@ -102,11 +106,13 @@ fn a150_definition_matches_the_structured_spec() {
     assert_eq!(spec["post_play"]["destination"], "played_area");
     assert_eq!(spec["effects"][0]["trigger"], "after_worker_space");
     assert_eq!(
-        spec["effects"][0]["conditions"][0]["params"]["space"],
-        "traveling_players",
+        spec["effects"][0]["conditions"][0]["params"]["space"], "traveling_players",
         "the printed trigger is the small-theater accumulation space, not farmland"
     );
-    assert_eq!(spec["effects"][0]["conditions"][1]["predicate"], "other_player_only");
+    assert_eq!(
+        spec["effects"][0]["conditions"][1]["predicate"],
+        "other_player_only"
+    );
     assert_eq!(
         spec["effects"][0]["steps"][0]["params"]["options"],
         serde_json::json!([
@@ -193,8 +199,8 @@ fn a150_grants_the_fencing_and_room_options_without_a_state_change() {
         let mut owner = stagehand_owner();
         owner.supply.set(Good::Wood, 2);
 
-        let granted = trigger(&mut owner, choice)
-            .expect("both printed action choices must be grantable");
+        let granted =
+            trigger(&mut owner, choice).expect("both printed action choices must be grantable");
         assert_eq!(granted, choice, "the chosen action comes back granted");
         assert_eq!(owner.supply.get(Good::Wood), 2, "no payment for a grant");
         assert_eq!(stable_count(&owner), 0, "no stable appeared");
@@ -225,7 +231,11 @@ fn a150_rejects_invalid_stable_targets_without_payment() {
         "a cell that already carries a stable is invalid"
     );
 
-    assert_eq!(stable_count(&owner), 1, "only the pre-placed stable remains");
+    assert_eq!(
+        stable_count(&owner),
+        1,
+        "only the pre-placed stable remains"
+    );
     assert_eq!(owner.supply.get(Good::Wood), 2, "no payment was taken");
 }
 
@@ -266,7 +276,11 @@ fn a150_fires_on_each_later_use_paying_at_that_moment() {
 
     trigger(&mut owner, A150ActionChoice::BuildStable(2))
         .expect("the second use builds another stable");
-    assert_eq!(owner.supply.get(Good::Wood), 0, "the second use paid 2 wood");
+    assert_eq!(
+        owner.supply.get(Good::Wood),
+        0,
+        "the second use paid 2 wood"
+    );
     assert_eq!(stable_count(&owner), 2, "each use adds exactly one stable");
 }
 
