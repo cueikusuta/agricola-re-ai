@@ -535,7 +535,10 @@ impl Game {
         // rule's double use.
         let sleeping_corner_space = |space: Space| {
             me.has_sleeping_corner
-                && matches!(space, Space::FamilyGrowthWithRoom | Space::FamilyGrowthNoRoom)
+                && matches!(
+                    space,
+                    Space::FamilyGrowthWithRoom | Space::FamilyGrowthNoRoom
+                )
                 && self
                     .public
                     .space_occupants
@@ -543,11 +546,7 @@ impl Game {
                     .copied()
                     .unwrap_or(0)
                     == 1
-                && self
-                    .public
-                    .space_occupant_owner
-                    .get(&space)
-                    .copied()
+                && self.public.space_occupant_owner.get(&space).copied()
                     != Some(self.public.active_player)
         };
         // C129 二人目の配偶者 (Second Spouse): the owner may enter the Urgent
@@ -559,8 +558,8 @@ impl Game {
             .then_some(Space::FamilyGrowthNoRoom);
         let sleeping_fgwr = sleeping_corner_space(Space::FamilyGrowthWithRoom)
             .then_some(Space::FamilyGrowthWithRoom);
-        let sleeping_fgno = sleeping_corner_space(Space::FamilyGrowthNoRoom)
-            .then_some(Space::FamilyGrowthNoRoom);
+        let sleeping_fgno =
+            sleeping_corner_space(Space::FamilyGrowthNoRoom).then_some(Space::FamilyGrowthNoRoom);
         // Already-used spaces this player may still enter this round via
         // A025/A026/C129.
         for target in [bassinet_target, sleeping_fgwr, sleeping_fgno, c129_target]
@@ -1201,7 +1200,10 @@ impl Game {
         // Urgent) with exactly one occupant — the owner check above already
         // rejects a self-share (occupied_by_others: true).
         if me.has_sleeping_corner
-            && matches!(space, Space::FamilyGrowthWithRoom | Space::FamilyGrowthNoRoom)
+            && matches!(
+                space,
+                Space::FamilyGrowthWithRoom | Space::FamilyGrowthNoRoom
+            )
         {
             return true;
         }
