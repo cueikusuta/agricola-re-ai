@@ -1315,6 +1315,10 @@ mod b003_moonshine_scenario_tests;
 // card or event-budget change) and the registry-only deal-pool exclusion.
 #[cfg(test)]
 mod a152_night_school_student_scenario_tests;
+// A153 豚持ち scenarios: four-player eligibility, no-cost occupation play,
+// and acquisition timing immediately before/after the card enters play.
+#[cfg(test)]
+mod a153_scenario_tests;
 // B004 薪の山 (Wood Pile) scenario tests: the three contract cases through
 // real four-player games — per-own-person accumulation count (including the
 // opponents'-never-count scope boundary), the costless play plus the
