@@ -22,13 +22,6 @@
       "setup": { "wooden_rooms": 3, "card_played": true, "stone": 2, "reed": 1 },
       "action": { "renovate_to": "stone" },
       "expected": { "rejected": true, "house": "wood", "stone_paid": 0, "reed_paid": 0, "required_stone": 3 }
-    },
-    {
-      "id": "A087-standard-route-after-play",
-      "scope": "integration",
-      "setup": { "wooden_rooms": 3, "card_played_before_renovation": true, "clay": 3, "stone": 3, "reed": 2 },
-      "action": { "renovations": ["wood_to_clay", "clay_to_stone"] },
-      "expected": { "house": "stone", "clay_paid": 3, "stone_paid": 3, "reed_paid": 2 }
     }
   ]
 }

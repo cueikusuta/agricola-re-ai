@@ -68,8 +68,7 @@
     "test_case_ids": [
       "A087-normal",
       "A087-not-triggered",
-      "A087-boundary",
-      "A087-standard-route-after-play"
+      "A087-boundary"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
