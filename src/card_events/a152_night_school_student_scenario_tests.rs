@@ -95,17 +95,24 @@ fn game_set_4p() -> CardSet {
     set
 }
 
-/// Starting hands over [`game_set_4p`]: A152 replaces the first occupation of
-/// seat 0, each seat holds seven of each kind, and every minor improvement is
-/// dealt.
+/// Starting hands over [`game_set_4p`]: A152 fills one of seat 0's seven
+/// occupations, the 27 occupation fillers cover the other 27 occupation
+/// slots, and the 28 minor fillers are all dealt. Every card is dealt once.
 fn game_hands_4p() -> Vec<Vec<String>> {
     let mut hands = Vec::new();
     for seat in 0..4 {
+        let mut hand: Vec<String> = if seat == 0 {
+            // A152 takes one of seat 0's seven occupations, so seat 0 needs
+            // only six occupation fillers.
+            let mut occs = vec![CARD.to_string()];
+            occs.extend((0..6).map(|index| occ_filler(index).id));
+            occs
+        } else {
+            (seat * 7 - 1..seat * 7 + 6)
+                .map(|index| occ_filler(index).id)
+                .collect()
+        };
         let range = (seat * 7)..(seat * 7 + 7);
-        let mut hand: Vec<String> = range.clone().map(|index| occ_filler(index).id).collect();
-        if seat == 0 {
-            hand[0] = CARD.to_string();
-        }
         hand.extend(range.map(|index| min_filler(index).id));
         assert_eq!(hand.len(), 14, "seat {seat} deals seven of each kind");
         hands.push(hand);
