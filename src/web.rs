@@ -2294,7 +2294,8 @@ impl Session {
                         action, projection,
                     )));
                 } else {
-                    let Transition::Paused(committed) = self.game.apply_with_decisions(action)? else {
+                    let Transition::Paused(committed) = self.game.apply_with_decisions(action)?
+                    else {
                         return Err("小作農の選択を再現できません。".into());
                     };
                     if cottar_decision(&self.game, &committed, committed.id, false).is_none() {
@@ -4153,7 +4154,9 @@ mod tests {
             assert_eq!(session.view()["decision"], cottar);
             assert_eq!(session.game.save_json().unwrap(), before);
             session
-                .resolve_decision(&json!({"decision_id": cottar["decision_id"], "gain_index": choice}))
+                .resolve_decision(
+                    &json!({"decision_id": cottar["decision_id"], "gain_index": choice}),
+                )
                 .unwrap();
             let offer = session.view()["decision"].clone();
             assert_eq!(offer["type"], "shelter_stable");
@@ -4168,7 +4171,9 @@ mod tests {
                 assert_eq!(session.view()["decision"], offer);
             }
             session
-                .resolve_decision(&json!({"decision_id": offer["decision_id"], "site_index": stable}))
+                .resolve_decision(
+                    &json!({"decision_id": offer["decision_id"], "site_index": stable}),
+                )
                 .unwrap();
             let expect_wood = initial.wood + u32::from(choice == 0);
             let expect_clay = initial.clay + u32::from(choice == 1);

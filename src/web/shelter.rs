@@ -162,8 +162,7 @@ impl ShelterSequence {
         match transition {
             Transition::Completed => Ok(SequenceAnswer::Ready(next.work)),
             Transition::Paused(pending)
-                if pending.player == 0
-                    && shelter_pending_sites(&next.game, &pending).is_some() =>
+                if pending.player == 0 && shelter_pending_sites(&next.game, &pending).is_some() =>
             {
                 next.id = None;
                 Ok(SequenceAnswer::Awaiting(next))
