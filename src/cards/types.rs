@@ -319,6 +319,11 @@ pub enum AnytimeActionKind {
         fields_to_clear: u8,
         plow_amount: u8,
     },
+    /// A071 掘り返しシャベル (Clearing Spade): move 1 crop token from a field
+    /// holding at least `min_source_crops` crops onto an empty field. Appended
+    /// at the enum tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay identical.
+    MoveCropBetweenFields { min_source_crops: u8 },
 }
 
 /// V10 anytime free-action specification attached to a card via

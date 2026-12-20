@@ -421,6 +421,12 @@ pub enum AnytimePayload {
         clear_field: usize,
         plow_cell: usize,
     },
+    /// A071 掘り返しシャベル (Clearing Spade): source field cell and empty
+    /// destination field cell for the single-crop move.
+    MoveCrop {
+        from_field: usize,
+        to_field: usize,
+    },
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RecordedAction {

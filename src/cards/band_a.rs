@@ -841,6 +841,35 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A071 掘り返しシャベル (Clearing Spade): minor improvement, cost 1
+        // wood, 0 printed points. Anytime free action (V10): move 1 crop from
+        // a field with at least 2 crops onto an empty field (the move counts
+        // as neither sowing nor harvesting). Kept out of
+        // `verified_basic_card_set` like the other band cards. Current engine
+        // windows expose this only in the active player's pre-work window;
+        // the printed anytime timing remains unresolved in the spec until the
+        // shared window model supports other turns and harvest phases.
+        // Spec: data/bga-card-specs/A071.json; BGA wiki
+        // agricola.cloudfree.jp ?p=3354; ledger printed text: いつでも、
+        // 農作物が2つ以上ある畑から農作物を1つ、空いている畑に移すことが
+        // できる（これは種まきや収穫とはみなさない）。
+        CardDefinition {
+            use_limit: None,
+            id: "A071".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![CardEffect::Anytime(crate::cards::AnytimeSpec {
+                allowed_windows: vec![crate::cards::AnytimeWindowKind::OwnTurnBeforeWork],
+                frequency: crate::cards::AnytimeFrequency::Unlimited,
+                commit_boundary: crate::cards::CommitBoundary::HardCommitImmediate,
+                triggers_downstream: false,
+                action: crate::cards::AnytimeActionKind::MoveCropBetweenFields {
+                    min_source_crops: 2,
+                },
+            })],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A034 剪定ばさみ (Loppers): cost 1 wood, 0 printed points, prerequisite
         // 2 occupations (ledger condition column 「職業2」; spec
         // data/bga-card-specs/A034.json — `play.prerequisites` corrected to

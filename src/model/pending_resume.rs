@@ -2030,10 +2030,11 @@ impl Game {
                             // delta. A later pause must record the birth here
                             // because placement will not be committed again.
                             if let crate::pending::Continuation::PostWork {
-                                resume: crate::pending::PostWorkResume {
-                                    space_applied: true,
-                                    ..
-                                },
+                                resume:
+                                    crate::pending::PostWorkResume {
+                                        space_applied: true,
+                                        ..
+                                    },
                                 completion,
                                 ..
                             } = &pending.continuation

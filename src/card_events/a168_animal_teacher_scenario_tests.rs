@@ -224,6 +224,10 @@ pub(crate) fn game_ready_for_a168_b063_lessons(final_worker: bool) -> Game {
 }
 
 pub(crate) fn game_ready_for_a168_d092_lessons() -> Game {
+    game_ready_for_d092(false)
+}
+
+fn game_ready_for_d092(e122_first: bool) -> Game {
     let mut set = game_set();
     let mut hands = game_hands();
     let d092 = card_set_for_game(4, true)
@@ -236,6 +240,21 @@ pub(crate) fn game_ready_for_a168_d092_lessons() -> Game {
         .find(|card| card.id == replaced)
         .unwrap() = d092;
     hands[0][6] = "D092".into();
+    let first_occupation = if e122_first {
+        let e122 = card_set_for_game(4, true)
+            .definition("E122")
+            .unwrap()
+            .clone();
+        let replaced = occ_filler(4);
+        *set.definitions
+            .iter_mut()
+            .find(|card| card.id == replaced)
+            .unwrap() = e122;
+        hands[0][5] = "E122".into();
+        "E122"
+    } else {
+        CARD
+    };
     let mut game = Game::with_cards_and_hands_with_start_player(
         Config {
             players: 4,
@@ -276,22 +295,25 @@ pub(crate) fn game_ready_for_a168_d092_lessons() -> Game {
         take_plain(&mut game, offset + 1, space);
     }
     assert!(matches!(
-        game.apply_with_decisions(play_occ(Space::Lessons, CARD))
+        game.apply_with_decisions(play_occ(Space::Lessons, first_occupation))
             .unwrap(),
         Transition::Completed
     ));
     for (offset, space) in opposing_second.into_iter().enumerate() {
         take_plain(&mut game, offset + 1, space);
     }
-    assert_a168_offer(
-        &game
-            .apply_with_decisions(play_occ(Space::Lessons, "D092"))
-            .unwrap(),
-    );
-    game.resolve_pending_and_resume(PendingResolution::Custom {
-        payload: serde_json::json!({"confirmed":false}),
-    })
-    .unwrap();
+    let d092_work = game
+        .apply_with_decisions(play_occ(Space::Lessons, "D092"))
+        .unwrap();
+    if e122_first {
+        assert!(matches!(d092_work, Transition::Completed));
+    } else {
+        assert_a168_offer(&d092_work);
+        game.resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({"confirmed":false}),
+        })
+        .unwrap();
+    }
     for (offset, space) in opposing_first.into_iter().enumerate() {
         take_plain(&mut game, offset + 1, space);
     }
@@ -306,6 +328,88 @@ pub(crate) fn game_ready_for_a168_d092_lessons() -> Game {
     assert_eq!(game.public.active_player, 0);
     assert_eq!(game.public.players[0].rooms(), 3);
     game
+}
+
+/// E122 pauses before the worker placement; the D092 offer arrived only
+/// after answering that improvement choice and committing the same work.
+#[test]
+fn d092_after_a_committed_meeting_place_records_one_newborn_and_replays() {
+    let mut game = game_ready_for_d092(true);
+    let actor = 0;
+    let space = Space::MeetingPlace;
+    let before = game.public.workers_placed[actor];
+    let Transition::Paused(e122) = game
+        .apply_with_decisions(Action {
+            space,
+            detail: Detail::PlayMinor {
+                card_id: min_filler(0),
+            },
+        })
+        .unwrap()
+    else {
+        panic!("E122 must follow the ordinary minor improvement");
+    };
+    let PendingKind::ChooseGain {
+        source_card,
+        options,
+    } = &e122.kind
+    else {
+        panic!("expected E122's resource choice");
+    };
+    assert_eq!(source_card, "E122");
+    let chosen = options
+        .iter()
+        .find(|option| option.good == Good::Wood)
+        .unwrap()
+        .clone();
+    let Transition::Paused(d092) = game
+        .resolve_pending_and_resume(PendingResolution::ChooseGain { chosen })
+        .unwrap()
+    else {
+        panic!("D092 must follow the E122 choice");
+    };
+    assert!(matches!(
+        &d092.kind,
+        PendingKind::Custom { source_card, .. } if source_card == "D092"
+    ));
+    let crate::pending::Continuation::PostWork {
+        resume, completion, ..
+    } = &d092.continuation
+    else {
+        panic!("D092 must resume the same work");
+    };
+    assert!(resume.space_applied);
+    assert_eq!(completion.action.space, space);
+    assert_eq!(game.public.workers_placed[actor], before + 1);
+
+    let births = |g: &Game| {
+        g.public
+            .returning_home
+            .placements
+            .iter()
+            .filter(|record| record.owner == actor && record.is_newborn)
+            .map(|record| record.space)
+            .collect::<Vec<_>>()
+    };
+    assert!(births(&game).is_empty());
+    for accept in [true, false] {
+        let mut after = game.clone();
+        assert!(matches!(
+            after
+                .resolve_pending_and_resume(PendingResolution::Custom {
+                    payload: serde_json::json!({"confirmed":accept}),
+                })
+                .unwrap(),
+            Transition::Completed
+        ));
+        assert_eq!(after.public.workers_placed[actor], before + 1);
+        assert_eq!(after.public.players[actor].family, 2 + u8::from(accept));
+        assert_eq!(after.public.players[actor].newborns, u8::from(accept));
+        assert_eq!(births(&after), if accept { vec![space] } else { vec![] });
+        let restored = Game::load_json(&after.save_json().unwrap()).unwrap();
+        assert_eq!(restored.state_hash(), after.state_hash());
+        assert_eq!(births(&restored), births(&after));
+    }
 }
 
 fn assert_a168_offer(tr: &Transition) {
