@@ -2010,6 +2010,22 @@ impl Game {
             }
         }
         if let PostWorkMode::Commit(order_is_interactive) = mode {
+            if let Some(mut offer) = crate::card_events::wares_salesman_work_offer(
+                &self.card_set,
+                &self.public.players,
+                player,
+                previous,
+                action,
+            ) {
+                if !order_is_interactive {
+                    offer.context[crate::card_events::BYPASSED_TRIGGER_ORDER] =
+                        serde_json::Value::Bool(true);
+                }
+                return Ok((
+                    Transition::Paused(Box::new(offer)),
+                    Some(crate::pending::ChainStep::FinishPlacement),
+                ));
+            }
             if let Some(mut offer) = self.stock_protector_offer(player, action.space, false) {
                 if !order_is_interactive {
                     // This offer follows the entire After phase. Preserve the
@@ -3466,7 +3482,11 @@ impl Game {
             next.defer_last_work_occupation_offer(player, card_transition, pause_step);
         match card_transition {
             Transition::Completed => {}
-            Transition::Paused(pending) if !allow_pause => {
+            Transition::Paused(pending)
+                if !allow_pause
+                    && !(matches!(resolution, WorkResolution::LiveWebRoundBoundary)
+                        && pending.wares_salesman_options().is_some()) =>
+            {
                 // R2-P0-2 / PR #392 headless contract: `apply` /
                 // `apply_with_harvest_policy` cannot represent a paused state.
                 // A decision with a deterministic, legal default (the A-deck

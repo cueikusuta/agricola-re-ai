@@ -85,6 +85,12 @@ impl HarvestWork {
         match self {
             Self::Ordinary(_) => Ok(step),
             Self::Mushroom(work) => work.answer_cards(game, step, false),
+            Self::WaresSalesman { answer, .. } => {
+                if !matches!(&step, Transition::Paused(pending) if pending.wares_salesman_options().is_some()) {
+                    return Err("Wares Salesman harvest choice did not recur".into());
+                }
+                game.resolve_pending_and_resume(answer.clone())
+            }
             Self::CattleSequence { answers, .. } => {
                 let mut step = step;
                 for answer in answers {
