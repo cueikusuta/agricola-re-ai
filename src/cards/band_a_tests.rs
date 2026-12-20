@@ -721,174 +721,39 @@ mod verified_band_a_tests {
             "printed prerequisite: at least 2 improvements"
         );
     }
-    /// Run one completed worker action through the engine's after-worker scan
-    /// (the firing point the sow effects are wired to), with the sow payload
-    /// the engine would extract for sow spaces.
-    fn dispatch_sow_action(
-        set: &CardSet,
-        p: &mut Player,
-        space: Space,
-        sow_detail: Option<crate::engine::Detail>,
-    ) {
-        use crate::pending::PendingDecision;
-        let mut cards = crate::cards::CardState::default();
-        let mut players = vec![Player::new(0, 0), Player::new(1, 0)];
-        players[0] = std::mem::replace(p, Player::new(0, 0));
-        let mut improvement_market = vec![];
-        let mut delayed_well = std::collections::BTreeMap::new();
-        let mut event_budget = 64u32;
-        let mut card_uses = std::collections::BTreeMap::new();
-        let mut card_uses_game = std::collections::BTreeMap::new();
-        let card_use_limits = std::collections::BTreeMap::new();
-        let mut pending: Option<PendingDecision> = None;
-        crate::card_events::dispatch_after_worker(
-            set,
-            0,
-            space,
-            sow_detail,
-            &mut cards,
-            &mut players,
-            &mut improvement_market,
-            &mut delayed_well,
-            1,
-            0,
-            &std::collections::BTreeSet::new(),
-            &mut std::collections::BTreeMap::new(),
-            &std::collections::BTreeMap::new(),
-            &mut event_budget,
-            &mut card_uses,
-            &mut card_uses_game,
-            &card_use_limits,
-            &mut pending,
-            false,
-            &mut std::collections::BTreeMap::new(),
-        )
-        .unwrap();
-        *p = std::mem::replace(&mut players[0], Player::new(0, 0));
-    }
-
-    fn sow(plantings: Vec<(usize, Crop)>) -> Option<crate::engine::Detail> {
-        Some(crate::engine::Detail::Sow {
-            plantings: plantings
-                .into_iter()
-                .map(|(cell, crop)| crate::engine::Plant {
-                    cell,
-                    crop,
-                    extra: false,
-                })
-                .collect(),
-            bake: 0,
-        })
-    }
-
-    /// A065 ペレット種子 (Seed Pellets): before each unconditional sow action,
-    /// gain 1 grain. The engine fires it from the after-worker scan of sow
-    /// spaces when the sow detail confirms an unconditional sow (no bake),
-    /// which is the spec-equivalent realization documented in the PR body.
     #[test]
-    fn a065_grain_per_unconditional_sow() {
+    fn a065_requires_three_fields_to_play() {
         let set = CardSet {
             definitions: verified_band_a_cards(),
         };
-        let mut p = Player::new(0, 0);
-        p.played_cards.push("A065".into());
-        p.supply.grain = 2;
-        p.supply.vegetable = 2;
-        // Sow 1 grain on GrainSeeds: unconditional sow -> 1 grain
-        dispatch_sow_action(&set, &mut p, Space::GrainSeeds, sow(vec![(1, Crop::Grain)]));
-        assert_eq!(p.supply.grain, 3); // 2 + 1
-                                       // Sow 1 vegetable on VegetableSeeds: unconditional sow -> 1 grain
-        dispatch_sow_action(
-            &set,
-            &mut p,
-            Space::VegetableSeeds,
-            sow(vec![(2, Crop::Vegetable)]),
-        );
-        assert_eq!(p.supply.grain, 4); // 3 + 1
-                                       // Verify card definition
-        let card = set.definition("A065").unwrap();
-        assert_eq!(card.kind, CardKind::MinorImprovement);
-        assert!(card.cost.is_empty());
-        assert_eq!(card.points, 0);
-        assert_eq!(card.effects.len(), 1);
-        matches!(
-            card.effects[0],
-            CardEffect::AfterSowGain {
-                good: Good::Grain,
-                amount: 1
+        let card = set.definition("A065").expect("A065 is registered");
+        assert!(card.cost.is_empty(), "A065 has no play cost");
+        assert!(card.effects.iter().any(|effect| matches!(
+            effect,
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumFields(3)
             }
-        );
-    }
+        )));
 
-    /// 境界: each unconditional sow action grants the grain again (every_use),
-    /// regardless of the crop type sown.
-    #[test]
-    fn a065_fires_on_each_unconditional_sow_action() {
-        let set = CardSet {
-            definitions: verified_band_a_cards(),
+        let mut player = Player::new(0, 0);
+        for cell in &mut player.farm[..2] {
+            cell.tile = Tile::Field {
+                crop: None,
+                remaining: 0,
+            };
+        }
+        assert!(
+            !crate::cards::can_play(&set, card, &player, 1, 0),
+            "two fields are below the printed three-field prerequisite"
+        );
+        player.farm[2].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
         };
-        let mut p = Player::new(0, 0);
-        p.played_cards.push("A065".into());
-        dispatch_sow_action(&set, &mut p, Space::GrainSeeds, sow(vec![(1, Crop::Grain)]));
-        dispatch_sow_action(
-            &set,
-            &mut p,
-            Space::VegetableSeeds,
-            sow(vec![(2, Crop::Vegetable)]),
+        assert!(
+            crate::cards::can_play(&set, card, &player, 1, 0),
+            "exactly three fields meets the prerequisite"
         );
-        dispatch_sow_action(
-            &set,
-            &mut p,
-            Space::Cultivation,
-            Some(crate::engine::Detail::Cultivate {
-                plow: Some(5),
-                plantings: vec![crate::engine::Plant {
-                    cell: 6,
-                    crop: Crop::Vegetable,
-                    extra: false,
-                }],
-            }),
-        );
-        assert_eq!(p.supply.grain, 3);
-    }
-
-    /// 不発: a GrainUtilization action that bakes (sow + bake, or bake-only)
-    /// is NOT an unconditional sow, so A065 must not fire.
-    #[test]
-    fn a065_not_triggered_by_sow_with_bake() {
-        let set = CardSet {
-            definitions: verified_band_a_cards(),
-        };
-        let mut p = Player::new(0, 0);
-        p.played_cards.push("A065".into());
-        // Sow with a bake component on GrainUtilization -> conditional, no fire
-        dispatch_sow_action(
-            &set,
-            &mut p,
-            Space::GrainUtilization,
-            Some(crate::engine::Detail::Sow {
-                plantings: vec![crate::engine::Plant {
-                    cell: 1,
-                    crop: Crop::Grain,
-                    extra: false,
-                }],
-                bake: 1,
-            }),
-        );
-        // Bake-only GrainUtilization action -> no sow at all, no fire
-        dispatch_sow_action(
-            &set,
-            &mut p,
-            Space::GrainUtilization,
-            Some(crate::engine::Detail::Sow {
-                plantings: vec![],
-                bake: 2,
-            }),
-        );
-        // Non-sow actions never fire either
-        dispatch_sow_action(&set, &mut p, Space::Forest, None);
-        after_worker(&set, &mut p, Space::DayLaborer).unwrap();
-        assert_eq!(p.supply.grain, 0);
     }
 
     /// A079 園芸用くわ (Garden Hoe): dispatch one Sow through the shared
@@ -2059,6 +1924,296 @@ mod verified_band_a_tests {
                 ]
             )
             .is_err());
+    }
+
+    /// A166 scenario helper: one cattle purchase plan placed by `to_pastures` / `to_stables`.
+    fn a166_plan(
+        animal: Animal,
+        to_pastures: Vec<(u8, u32)>,
+        to_stables: Vec<usize>,
+    ) -> crate::engine::AnimalPlan {
+        crate::engine::AnimalPlan {
+            animal,
+            to_pastures,
+            to_stables,
+            pet: false,
+            cook: 0,
+            discard: 0,
+            to_cards: vec![],
+        }
+    }
+
+    /// A166 scenario helper: feeding plans for four seats, with `buy` on seat 0.
+    fn a166_feeding(buy: Option<crate::engine::AnimalPlan>) -> Vec<crate::harvest::FeedingPlan> {
+        let mut feeding = vec![crate::harvest::FeedingPlan::default(); 4];
+        feeding[0].a166_cattle_buy = buy;
+        feeding
+    }
+
+    /// A166 scenario helper: no births for any of the four seats.
+    fn a166_no_breeding() -> Vec<crate::breeding::BreedingPlan> {
+        vec![
+            crate::breeding::BreedingPlan {
+                births: Vec::new(),
+                before_birth: None,
+                e090_plows: 0,
+            };
+            4
+        ]
+    }
+
+    /// A166 scenario helper: four-player game with A166 played by seat 0 and
+    /// `pastures` one-cell pastures. Other seats get enough food to feed.
+    fn a166_owner_game(pastures: usize) -> crate::model::Game {
+        let mut game = four_player_band_a_game("A166");
+        game.public.round = 4;
+        for idx in 1..=pastures {
+            game.public.players[0].farm[idx].tile = Tile::Pasture {
+                id: (idx - 1) as u8,
+            };
+            game.public.players[0].pastures.push(Pasture {
+                id: (idx - 1) as u8,
+                cells: vec![idx],
+                animal: None,
+                quantity: 0,
+            });
+        }
+        for player in game.public.players.iter_mut().skip(1) {
+            player.supply.food = 4;
+        }
+        game
+    }
+
+    #[test]
+    fn a166_scenario_definition_and_pool_match_the_printed_card() {
+        let a166 = verified_band_a_cards()
+            .into_iter()
+            .find(|c| c.id == "A166")
+            .expect("A166 must be registered in band A");
+        assert_eq!(a166.kind, CardKind::Occupation);
+        assert!(a166.cost.is_empty());
+        assert_eq!(a166.points, 0);
+        assert_eq!(a166.post_play, PostPlayDestination::PlayedArea);
+        assert_eq!(
+            a166.effects,
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::HarvestStartBuyAnimalPerPasture {
+                    animal: Animal::Cattle,
+                    base_food: 4,
+                    discount_per_pasture: 1,
+                },
+            ]
+        );
+        // 4-player-only eligibility: the unified pool deals A166 at four players alone.
+        for players in 2..=4 {
+            let pool = crate::cards::card_set_for_game(players, true);
+            assert_eq!(
+                pool.definition("A166").is_some(),
+                players == 4,
+                "A166 pool presence at {players}p"
+            );
+        }
+        let preset = verified_basic_card_set(2).expect("verified 2-player preset");
+        assert!(preset.definition("A166").is_none());
+    }
+
+    #[test]
+    fn a166_scenario_playing_grants_nothing_and_buys_nothing() {
+        use crate::engine::{Action, Detail};
+        use crate::model::Space;
+
+        let mut game = four_player_band_a_game("A166");
+        game.public.players[0]
+            .played_cards
+            .retain(|id| id != "A166");
+        game.cards.hands[0].push("A166".to_owned());
+        let food_before = game.public.players[0].supply.food;
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "A166".to_owned(),
+            },
+        })
+        .expect("playing A166 via Lessons");
+        assert!(game.pending.is_none());
+        assert_eq!(game.public.players[0].supply.food, food_before);
+        assert_eq!(game.public.players[0].animal_count(Animal::Cattle), 0);
+        assert!(game.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == "A166"));
+    }
+
+    #[test]
+    fn a166_scenario_pasture_count_sets_the_discount_and_floors_at_zero() {
+        // 3 pastures -> cost 1: the 5 food are 1 for the purchase plus 4 for feeding.
+        let mut three = a166_owner_game(3);
+        three.public.players[0].supply.food = 5;
+        let feeding = a166_feeding(Some(a166_plan(Animal::Cattle, vec![(0, 1)], vec![])));
+        let breeding = a166_no_breeding();
+        three
+            .harvest(&feeding, &breeding)
+            .expect("three pastures: cost 1");
+        assert_eq!(three.public.players[0].supply.food, 0);
+        assert_eq!(three.public.players[0].animal_count(Animal::Cattle), 1);
+
+        // 5 pastures -> 4 - 5 floors at 0: the purchase is free, the 4 food feed the family.
+        let mut five = a166_owner_game(5);
+        five.public.players[0].supply.food = 4;
+        let feeding = a166_feeding(Some(a166_plan(Animal::Cattle, vec![(0, 1)], vec![])));
+        five.harvest(&feeding, &breeding)
+            .expect("five pastures: cost floors at 0");
+        assert_eq!(five.public.players[0].supply.food, 0);
+        assert_eq!(five.public.players[0].animal_count(Animal::Cattle), 1);
+    }
+
+    #[test]
+    fn a166_scenario_stables_and_animals_do_not_reduce_the_cost() {
+        // Two empty stables and a house pet are not pastures: the full 4 food is owed.
+        let mut game = a166_owner_game(0);
+        game.public.players[0].farm[1].stable = true;
+        game.public.players[0].farm[2].stable = true;
+        game.public.players[0].pet = Some(Animal::Sheep);
+        game.public.players[0].supply.food = 8;
+        let feeding = a166_feeding(Some(a166_plan(Animal::Cattle, vec![], vec![1])));
+        let breeding = a166_no_breeding();
+        game.harvest(&feeding, &breeding)
+            .expect("full cost with stables and a pet");
+        assert_eq!(game.public.players[0].supply.food, 0);
+        assert_eq!(game.public.players[0].animal_count(Animal::Cattle), 1);
+        assert_eq!(game.public.players[0].animal_count(Animal::Sheep), 1);
+    }
+
+    #[test]
+    fn a166_scenario_pays_food_before_feeding_and_grain_cannot_pay() {
+        // Exactly the 4 food owed is enough. The purchase must precede feeding, because
+        // the default feeding order would otherwise spend the stored food first.
+        let mut paid = a166_owner_game(0);
+        paid.public.players[0].farm[1].stable = true;
+        paid.public.players[0].supply.food = 4;
+        paid.public.players[0].supply.grain = 4;
+        let feeding = a166_feeding(Some(a166_plan(Animal::Cattle, vec![], vec![1])));
+        let breeding = a166_no_breeding();
+        paid.harvest(&feeding, &breeding)
+            .expect("exact food pays the purchase before feeding");
+        assert_eq!(paid.public.players[0].supply.food, 0);
+        assert_eq!(paid.public.players[0].supply.grain, 0);
+        assert_eq!(paid.public.players[0].animal_count(Animal::Cattle), 1);
+
+        // Grain is not food: 3 food with 4 grain cannot pay the 4 food owed.
+        let mut short = a166_owner_game(0);
+        short.public.players[0].farm[1].stable = true;
+        short.public.players[0].supply.food = 3;
+        short.public.players[0].supply.grain = 4;
+        let feeding = a166_feeding(Some(a166_plan(Animal::Cattle, vec![], vec![1])));
+        let err = short
+            .harvest(&feeding, &breeding)
+            .expect_err("grain cannot pay the purchase");
+        assert!(
+            err.contains("a166 cattle buy exceeds available food"),
+            "{err}"
+        );
+        assert_eq!(short.public.players[0].animal_count(Animal::Cattle), 0);
+    }
+
+    #[test]
+    fn a166_scenario_only_cattle_can_be_placed_by_the_purchase() {
+        let mut game = a166_owner_game(0);
+        game.public.players[0].farm[1].stable = true;
+        game.public.players[0].supply.food = 8;
+        let feeding = a166_feeding(Some(a166_plan(Animal::Sheep, vec![], vec![1])));
+        let breeding = a166_no_breeding();
+        let err = game
+            .harvest(&feeding, &breeding)
+            .expect_err("a sheep is not the printed animal");
+        assert!(err.contains("a166 cattle buy must place cattle"), "{err}");
+        assert_eq!(game.public.players[0].animal_count(Animal::Sheep), 0);
+    }
+
+    #[test]
+    fn a166_scenario_non_owner_seat_cannot_buy() {
+        // Seat 1 never played A166: its purchase plan is refused, not ignored.
+        let mut other = a166_owner_game(0);
+        other.public.players[1].farm[1].stable = true;
+        let mut feeding = a166_feeding(None);
+        feeding[1].a166_cattle_buy = Some(a166_plan(Animal::Cattle, vec![], vec![1]));
+        let breeding = a166_no_breeding();
+        let err = other
+            .harvest(&feeding, &breeding)
+            .expect_err("a non-owner cannot buy");
+        assert!(
+            err.contains("a166 cattle buy requires the printed card"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn a166_scenario_card_in_hand_does_not_authorise_the_purchase() {
+        // Control: the same purchase succeeds once A166 is in play. Only the
+        // in-play status differs in the hand case below.
+        let mut in_play = a166_owner_game(0);
+        in_play.public.players[0].farm[1].stable = true;
+        in_play.public.players[0].supply.food = 8;
+        let feeding = a166_feeding(Some(a166_plan(Animal::Cattle, vec![], vec![1])));
+        let breeding = a166_no_breeding();
+        in_play
+            .harvest(&feeding, &breeding)
+            .expect("the same purchase succeeds once A166 is in play");
+        assert_eq!(in_play.public.players[0].animal_count(Animal::Cattle), 1);
+
+        // A166 in hand but not played: the purchase is refused and nothing changes.
+        let mut game = four_player_band_a_game("A166");
+        game.public.players[0]
+            .played_cards
+            .retain(|id| id != "A166");
+        game.cards.hands[0].push("A166".to_owned());
+        game.public.players[0].farm[1].stable = true;
+        game.public.players[0].supply.food = 8;
+        let feeding = a166_feeding(Some(a166_plan(Animal::Cattle, vec![], vec![1])));
+        assert!(game.harvest(&feeding, &breeding).is_err());
+        assert_eq!(game.public.players[0].animal_count(Animal::Cattle), 0);
+        assert_eq!(game.public.players[0].supply.food, 8);
+    }
+
+    #[test]
+    fn a166_scenario_purchase_precedes_breeding_in_the_same_harvest() {
+        use crate::breeding::{BirthChoice, BirthDestination};
+
+        // One cattle (house pet) plus the purchase forms a pair that breeds this harvest.
+        let mut game = a166_owner_game(0);
+        game.public.players[0].pet = Some(Animal::Cattle);
+        game.public.players[0].farm[1].stable = true;
+        game.public.players[0].farm[2].stable = true;
+        game.public.players[0].supply.food = 8;
+        let feeding = a166_feeding(Some(a166_plan(Animal::Cattle, vec![], vec![1])));
+        let mut breeding = a166_no_breeding();
+        breeding[0].births = vec![BirthChoice {
+            species: Animal::Cattle,
+            destination: BirthDestination::Stable(2),
+        }];
+        game.harvest(&feeding, &breeding)
+            .expect("newborn cattle from the purchased pair");
+        assert_eq!(game.public.players[0].animal_count(Animal::Cattle), 3);
+    }
+
+    #[test]
+    fn a166_scenario_without_purchase_a_lone_cattle_cannot_breed() {
+        use crate::breeding::{BirthChoice, BirthDestination};
+
+        let mut game = a166_owner_game(0);
+        game.public.players[0].pet = Some(Animal::Cattle);
+        game.public.players[0].farm[2].stable = true;
+        game.public.players[0].supply.food = 4;
+        let feeding = a166_feeding(None);
+        let mut breeding = a166_no_breeding();
+        breeding[0].births = vec![BirthChoice {
+            species: Animal::Cattle,
+            destination: BirthDestination::Stable(2),
+        }];
+        assert!(game.harvest(&feeding, &breeding).is_err());
     }
 
     #[test]

@@ -516,18 +516,25 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // A065 ペレット種子 (Seed Pellets): before each unconditional sow action,
-        // gain 1 grain. Minor improvement, 0 points.
+        // A065 ペレット種子 (Seed Pellets): minor improvement, no cost,
+        // 0 points, and a prerequisite of at least 3 fields (ledger prerequisite
+        // column; printed effect is transcribed in the card-text column). Before
+        // each unconditional Sow, gain 1 grain so it can pay for that same action.
         CardDefinition {
             use_limit: None,
             id: "A065".to_owned(),
             kind: CardKind::MinorImprovement,
             cost: vec![],
             points: 0,
-            effects: vec![CardEffect::AfterSowGain {
-                good: Good::Grain,
-                amount: 1,
-            }],
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumFields(3),
+                },
+                CardEffect::AfterSowGain {
+                    good: Good::Grain,
+                    amount: 1,
+                },
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // A079 園芸用くわ (Garden Hoe): cost 1 wood, no prerequisites,

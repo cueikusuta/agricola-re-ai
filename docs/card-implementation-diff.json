@@ -9,11 +9,11 @@
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
     "cards_with_findings": 496,
-    "cards_with_hard_findings": 13,
-    "cards_with_informational_findings_only": 482,
+    "cards_with_hard_findings": 12,
+    "cards_with_informational_findings_only": 483,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
-      "cost-differs-from-spec": 9,
+      "cost-differs-from-spec": 8,
       "cost-modelled-as-requirement": 2,
       "effect-hook-differs-from-spec": 184,
       "effect-hook-not-modelled-in-parser": 1,
@@ -29,7 +29,7 @@
       "spec-cost-not-comparable": 10
     },
     "hard_finding_counts": {
-      "cost-differs-from-spec": 9,
+      "cost-differs-from-spec": 8,
       "effect-hook-unresolved-in-code": 1,
       "kind-differs-from-audit-ledger": 1,
       "kind-differs-from-preliminary-ledger": 1,
@@ -549,7 +549,7 @@
       "A011",
       "A001",
       "B010",
-      "B021",
+      "B048",
       "B011",
       "B001",
       "B121",
@@ -567,7 +567,7 @@
       "A037",
       "B001",
       "B011",
-      "B021",
+      "B048",
       "B121",
       "C001",
       "C011",
@@ -9391,12 +9391,8 @@
       "kind_spec": "minor_improvement",
       "cost_code": [
         {
-          "good": "reed",
-          "amount": 1
-        },
-        {
           "good": "wood",
-          "amount": 2
+          "amount": 3
         }
       ],
       "cost_spec": [
@@ -9441,13 +9437,10 @@
       "declared": "コード内に定義あり（配布対象要照合）",
       "review_status": "unverified",
       "findings": [
-        "effect-hook-differs-from-spec",
-        "cost-differs-from-spec"
+        "effect-hook-differs-from-spec"
       ],
       "finding_class": {
-        "hard": [
-          "cost-differs-from-spec"
-        ],
+        "hard": [],
         "informational": [
           "effect-hook-differs-from-spec"
         ],
