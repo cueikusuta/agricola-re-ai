@@ -7189,3 +7189,68 @@ mod a004_baseboards_tests {
         );
     }
 }
+
+#[cfg(test)]
+mod a045_scenarios {
+    use super::{verified_band_a_cards, CardKind};
+    use crate::cards::verified_basic_card_set;
+    use crate::engine::{Action, Detail};
+    use crate::model::{Config, Game, House, Space};
+
+    const POND: &str = "A045";
+
+    fn game_with_pond() -> Game {
+        let mut set = verified_basic_card_set(2).unwrap();
+        if set.definition(POND).is_none() {
+            set.definitions.push(
+                verified_band_a_cards()
+                    .into_iter()
+                    .find(|card| card.id == POND)
+                    .unwrap(),
+            );
+        }
+        let mut hands = vec![vec![POND.to_owned()], vec![]];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut cards = set
+                .definitions
+                .iter()
+                .filter(|card| card.kind == kind && card.id != POND);
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                let count = 7 - usize::from(seat == 0 && kind == CardKind::MinorImprovement);
+                hand.extend(cards.by_ref().take(count).map(|card| card.id.clone()));
+            }
+        }
+        Game::with_cards_and_hands_with_start_player(Config::default(), set, hands, 0).unwrap()
+    }
+
+    #[test]
+    fn a045_must_pay_before_collecting_food_from_meeting_place() {
+        let mut game = game_with_pond();
+        let space = Space::MeetingPlace;
+        let play = Action {
+            space,
+            detail: Detail::PlayMinor {
+                card_id: POND.to_owned(),
+            },
+        };
+        assert!(game.available_spaces().contains(&space));
+        assert_eq!(game.public.players[0].house, House::Wood);
+        game.public.accumulations.insert(space, 2);
+        game.public.players[0].supply.food = 0;
+
+        let before = game.save_json().unwrap();
+        assert!(game.apply(play.clone()).is_err());
+        assert_eq!(game.save_json().unwrap(), before);
+
+        // Exactly one food on hand suffices. The two food on the space is
+        // collected only after the printed cost has been paid.
+        game.public.players[0].supply.food = 1;
+        game.apply(play).unwrap();
+        let owner = &game.public.players[0];
+        assert_eq!(owner.supply.food, 2);
+        assert!(!game.public.accumulations.contains_key(&space));
+        assert!(!game.cards.hands[0].iter().any(|id| id == POND));
+        assert!(owner.played_cards.iter().any(|id| id == POND));
+        assert!(owner.round_space_deliveries.is_empty());
+    }
+}

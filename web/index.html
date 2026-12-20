@@ -462,6 +462,7 @@ footer{font-size:10px;padding:0 4px}
 @keyframes supplyChangeHighlight{0%{background:#b4deb0}100%{background:#d8e6c9}}
 #actionFeedback.changed{animation:supplyChangeHighlight .42s ease-out}
 @media(prefers-reduced-motion:reduce){#actionFeedback.changed{animation:none}}
+.matchClock{font-weight:700;font-variant-numeric:tabular-nums;padding:2px 0}.matchClock.warning{color:#b3261e}
 </style></head>
 <body><div class="screen">
 <header class="tableHeader">
@@ -475,6 +476,7 @@ footer{font-size:10px;padding:0 4px}
 </header>
 <section class="panel tableHud" id="turnBar" aria-live="polite">
 <div class="turnInfo"><span id="turnWorkers" class="workerBadge"></span><span id="turnActions" class="minor"></span><span id="turnView" class="minor"></span></div>
+<div id="matchClock" class="matchClock minor" role="timer" aria-label="持ち時間" aria-live="off" hidden></div>
 <div id="alert" class="alert" role="alert" hidden></div>
 </section>
 <section class="panel status statusStrip"><strong id="turn">読み込み中...</strong><span id="summary" class="minor"></span><span id="actionFeedback" role="status" aria-live="polite"></span></section>
@@ -519,6 +521,7 @@ footer{font-size:10px;padding:0 4px}
 <label>対戦AI <select id="ai"><option value="eval">評価関数</option><option value="mcts">MCTS</option></select></label>
 <label title="現行Rust Web APIのCPU MCTSシミュレーション回数（1〜256）です。秒数の上限ではありません。">MCTS探索回数 <select id="aiBudget"><option value="8">8（標準）</option><option value="16">16</option><option value="32">32</option><option value="64">64</option><option value="128">128</option><option value="256">256</option></select></label>
 <label>乱数シード <input id="seed" type="number" value="42" min="0" step="1"></label>
+<label title="既定は無制限です。時間切れになると警告のうえ、合法手が自動で指されます。">持ち時間 <select id="clockPreset"><option value="unlimited">無制限（既定）</option><option value="fast">速い（5分＋15秒）</option><option value="standard">標準（10分＋30秒）</option><option value="relaxed">ゆったり（20分＋60秒）</option></select></label>
 <button id="new">新しい対戦</button>
 <button id="saveGame" title="現在の対戦をファイルに保存します">対戦を保存</button>
 <label class="minor">対戦を読込<input id="loadGame" type="file" accept="application/json,.json"></label>
@@ -1797,7 +1800,10 @@ try{const opts=rawBody!==undefined?{method:"POST",headers:{"Content-Type":"appli
 const response=await fetch(path,opts),result=await response.json();if(!response.ok)throw Error(result.error||"通信エラー");
 const first=state===null;
 const oldSupply=state?.public?.players?.[0]?.supply||null;
-state=result;
+const prevTimeouts=state?.clock?.players?.[0]?.timeouts??null;
+state=result;clockSeen=performance.now();
+const newTimeouts=state?.clock?.players?.[0]?.timeouts;
+const timedOut=prevTimeouts!=null&&newTimeouts!=null&&newTimeouts>prevTimeouts;
 if(["/api/play","/api/free","/api/harvest","/api/decision"].includes(path)){
  const newSupply=state?.public?.players?.[0]?.supply||{};
  const diff=oldSupply?Object.entries(goods).map(([key,label])=>{
@@ -1810,7 +1816,7 @@ if(["/api/play","/api/free","/api/harvest","/api/decision"].includes(path)){
  $("actionFeedback").classList.add("changed");
 }else if(path==="/api/new")$("actionFeedback").textContent="新しい対戦を開始";
 if(first){$("players").value=String(state.public.players.length);$("extra").checked=state.public.additional_action_space_enabled;$("ai").value=state.mcts?"mcts":"eval";$("seed").value=String(state.seed);}
-viewPlayer=Math.min(viewPlayer,state.public.players.length-1);if(path!=="/api/state")actionPage=0;refreshed=true;clearAlert();return true;
+viewPlayer=Math.min(viewPlayer,state.public.players.length-1);if(path!=="/api/state")actionPage=0;refreshed=true;clearAlert();if(timedOut)showAlert("時間切れ: 持ち時間を使い切ったため、合法手が自動で指されました。");return true;
 }catch(e){$("notice").textContent=e.message;$("editorHint").textContent=e.message;showAlert(e.message);return false;
 }finally{busy=false;$("new").disabled=false;$("confirm").disabled=false;if(refreshed)render();restoreEditorFocus();}
 }
@@ -1824,6 +1830,25 @@ $("turnWorkers").textContent=p.finished?"対戦終了":"残りワーカー "+Mat
 const available=harvest||decision?0:(state.available||[]).length;
 $("turnActions").textContent=p.finished?"":decision?"追加アクションの選択を指定してください":harvest?"収穫の詳細を指定してください":"使用可能アクション "+available+"件";
 $("turnView").textContent="表示中: "+(viewPlayer+1)+"P"+(viewPlayer===0?"（あなた）":"（公開情報のみ）");
+renderClock();
+}
+// Match clock (Issue #217). The server is authoritative: remaining time is the
+// server's value at `clockSeen`, counted down locally only as a short interpolation.
+// While a timed match is live the client re-syncs from `/api/state` every 5s so
+// local drift stays bounded; overdue turns are re-read from the server, which
+// applies the timeout rule (provisional legal move) on that request.
+let clockSeen=0,clockRefreshAt=0,clockSyncAt=0;
+function clockText(ms){const s=Math.max(0,Math.ceil(ms/1000));return Math.floor(s/60)+":"+String(s%60).padStart(2,"0");}
+function clockRemaining(i){const c=state.clock,p=c.players[i];if(p.remaining_ms==null)return null;const live=c.active_player===i&&!c.paused?performance.now()-clockSeen:0;return Math.max(0,p.remaining_ms-live);}
+function renderClock(){
+const el=$("matchClock"),c=state?.clock;
+if(!c||!c.players||c.mode==="unlimited"||state.public.finished){el.hidden=true;return;}
+el.hidden=false;
+el.textContent="持ち時間 "+c.players.map((p,i)=>(i+1)+"P "+clockText(clockRemaining(i)??0)).join("  ");
+const mine=clockRemaining(0);
+el.classList.toggle("warning",c.active_player===0&&mine!=null&&mine<30000);
+if(c.active_player===0&&mine===0&&performance.now()-clockRefreshAt>3000){clockRefreshAt=performance.now();request("/api/state");}
+else if(performance.now()-clockSyncAt>5000){clockSyncAt=performance.now();request("/api/state");}
 }
 $("detailForm").onsubmit=async e=>{e.preventDefault();try{const payload=editorPayload();
 const path=mode==="work"?"/api/play":mode==="free"?"/api/free":["build_rooms","furrows_sow","dwelling_plan_renovation","hollow_warden_fireplace","site_manager_purchase","paid_plow"].includes(mode)?"/api/decision":"/api/harvest";if(await request(path,payload))$("editor").close();}catch(err){$("editorHint").textContent=err.message;}};
@@ -1831,7 +1856,7 @@ $("cancel").onclick=()=>$("editor").close();
 $("free").onclick=openFree;
 $("new").onclick=async()=>{viewPlayer=0;let card_set;const cards=val("cards");
 try{if(cards==="json"){card_set=JSON.parse($("cardJson").value);}}catch(e){$("notice").textContent="カード定義JSONが不正です: "+e.message;return;}
-await request("/api/new",{players:Number($("players").value),extra:$("extra").checked,ai:$("ai").value,seed:Number($("seed").value),budget:Number(val("aiBudget")),...(cards==="implemented"?{preset:"implemented"}:cards==="json"?{card_set}: {})});};
+await request("/api/new",{players:Number($("players").value),extra:$("extra").checked,ai:$("ai").value,seed:Number($("seed").value),budget:Number(val("aiBudget")),clock_preset:val("clockPreset"),...(cards==="implemented"?{preset:"implemented"}:cards==="json"?{card_set}: {})});};
 // Issue #92: a real save file the player owns. The server returns the full
 // state (including hidden information), so the download is explicit and the
 // warning stays visible next to the controls.
@@ -1864,6 +1889,7 @@ else $("saveStatus").textContent="読み込めませんでした";
 }catch(err){$("saveStatus").textContent="読み込めません: "+err.message;showAlert(err.message);}
 };
 request("/api/state");
+setInterval(()=>{if(state)renderClock();},1000);
 let draftSel={occupation:new Set(),minor:new Set()},draftSelToken=null;
 function draftCardLabel(id){return cardNames[id]?cardLabel(id):id;}
 function resetDraftSel(){draftSel={occupation:new Set(),minor:new Set()};draftSelToken=null;}

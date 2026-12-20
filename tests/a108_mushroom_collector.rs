@@ -570,6 +570,17 @@ fn web_session_for(game: &Game) -> agricola_re_ai::web::Session {
     session
 }
 
+/// Restore a web session from a full save (including session/clock state).
+/// Used for save/load roundtrip tests.
+fn web_session_from_save(save: &serde_json::Value) -> agricola_re_ai::web::Session {
+    let mut session = agricola_re_ai::web::Session::new(
+        serde_json::from_value(save["game"]["config"].clone()).unwrap(),
+    )
+    .unwrap();
+    session.import_save(save).unwrap();
+    session
+}
+
 /// A production card, played through Lessons, stops the normal Web turn
 /// before the optional exchange instead of silently declining it.
 #[test]
@@ -641,7 +652,7 @@ fn web_a108_owner_choices_are_not_defaulted_and_replay() {
                 .unwrap_or(0),
             3 + u32::from(accept)
         );
-        assert_eq!(web_session_for(&resumed).export_save().unwrap(), saved);
+        assert_eq!(web_session_from_save(&saved).export_save().unwrap(), saved);
     }
 }
 
@@ -719,7 +730,7 @@ fn web_a108_final_worker_exchanges_before_manual_feeding() {
         let saved = session.export_save().unwrap();
         let resumed = Game::load_json(&saved["game"].to_string()).unwrap();
         assert_eq!(resumed.public.round, 5);
-        assert_eq!(web_session_for(&resumed).export_save().unwrap(), saved);
+        assert_eq!(web_session_from_save(&saved).export_save().unwrap(), saved);
     }
     assert_eq!(controls[0].0, controls[1].0 + 1);
     assert_eq!(controls[0].1 + 2, controls[1].1);
@@ -791,7 +802,7 @@ fn web_a108_does_not_skip_a115_mandatory_sow_in_either_order() {
                 remaining: 3
             }
         ));
-        assert_eq!(web_session_for(&resumed).export_save().unwrap(), save);
+        assert_eq!(web_session_from_save(&save).export_save().unwrap(), save);
     }
 }
 
@@ -868,7 +879,7 @@ fn web_a108_keeps_a091_paid_plow_optional_in_the_same_work() {
                 owner.supply.food,
                 game.public.players[0].supply.food + 2 - 3 * u32::from(plow)
             );
-            assert_eq!(web_session_for(&resumed).export_save().unwrap(), saved);
+            assert_eq!(web_session_from_save(&saved).export_save().unwrap(), saved);
         }
     }
 }
