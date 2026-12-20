@@ -16,21 +16,59 @@ fn at_least(n: u32, threshold: &[u32]) -> i32 {
         threshold.iter().filter(|&&x| n >= x).count() as i32
     }
 }
-fn craft_bonus(p: &Player) -> i32 {
-    let mut bonus = 0;
-    if p.improvements.contains(&Improvement::Joinery) {
-        bonus += at_least_bonus(p.supply.wood, &[3, 5, 7])
-    }
-    if p.improvements.contains(&Improvement::Pottery) {
-        bonus += at_least_bonus(p.supply.clay, &[3, 5, 7])
-    }
-    if p.improvements.contains(&Improvement::Basketry) {
-        bonus += at_least_bonus(p.supply.reed, &[2, 4, 5])
-    }
-    bonus
+const CRAFT_SCORING: [(Improvement, Good, [u32; 3]); 3] = [
+    (Improvement::Joinery, Good::Wood, [3, 5, 7]),
+    (Improvement::Pottery, Good::Clay, [3, 5, 7]),
+    (Improvement::Basketry, Good::Reed, [2, 4, 5]),
+];
+
+fn craft_tier(available: u32, thresholds: &[u32]) -> (i32, u32) {
+    let levels = thresholds.partition_point(|&amount| available >= amount);
+    (
+        levels as i32,
+        levels.checked_sub(1).map_or(0, |index| thresholds[index]),
+    )
 }
-fn at_least_bonus(n: u32, threshold: &[u32]) -> i32 {
-    threshold.iter().filter(|&&x| n >= x).count() as i32
+
+fn craft_bonus(p: &Player) -> i32 {
+    CRAFT_SCORING
+        .iter()
+        .filter(|(improvement, _, _)| p.improvements.contains(improvement))
+        .map(|(_, good, thresholds)| craft_tier(p.supply.get(*good), thresholds).0)
+        .sum()
+}
+
+fn a136_craft_allocation(p: &Player, reserve: u32) -> (i32, i32) {
+    let mut craft = 0;
+    let mut remaining = p.supply.stone;
+    for (improvement, good, thresholds) in &CRAFT_SCORING {
+        let owned = p.supply.get(*good);
+        let (points, spent) = if p.improvements.contains(improvement) {
+            craft_tier(owned.saturating_sub(reserve), thresholds)
+        } else {
+            (0, 0)
+        };
+        craft += points;
+        remaining = remaining.min(owned - spent);
+    }
+    let reeve = match remaining {
+        0 => 0,
+        1 => 1,
+        2 => 3,
+        _ => 5,
+    };
+    (craft, reeve)
+}
+
+/// Each A136 tier needs the same reserve of every resource. For each reserve
+/// 0..=3, buy the best affordable bonus at each craft building independently.
+/// This includes declining any craft payment and covers every possible
+/// A136 tier without allocating or changing the player's supply.
+pub(crate) fn a136_craft_and_card_bonus(p: &Player) -> (i32, i32) {
+    (0..=3)
+        .map(|reserve| a136_craft_allocation(p, reserve))
+        .max_by_key(|&(craft, reeve)| (craft + reeve, craft))
+        .unwrap_or_default()
 }
 pub fn score(p: &Player) -> Score {
     let mut c = BTreeMap::new();
@@ -204,12 +242,20 @@ pub fn standings_with_cards(players: &[Player], cards: &crate::cards::CardSet) -
         *slot += shared;
     }
 
+    let a136_in_play = crate::cards::a136_building_resource_bonus_in_play(cards, players);
+
     // First compute base scores for all players
     let mut scores = players
         .iter()
         .zip(cross_player_bonuses)
         .map(|(p, cross_player_bonus)| {
             let mut result = score_with_cards(p, cards);
+            if a136_in_play {
+                let (craft, _) = a136_craft_and_card_bonus(p);
+                if let Some(previous) = result.categories.insert("craft_bonus".to_owned(), craft) {
+                    result.total += craft - previous;
+                }
+            }
             if cross_player_bonus != 0 {
                 if let Some(card_bonus) = result.categories.get_mut("card_bonus") {
                     *card_bonus += cross_player_bonus;
@@ -263,4 +309,61 @@ pub fn standings_with_cards(players: &[Player], cards: &crate::cards::CardSet) -
             .count();
     }
     Standings { scores, rank }
+}
+
+#[cfg(test)]
+mod a136_tests {
+    use super::*;
+
+    fn staffed_farm(id: usize, amount: u32) -> Player {
+        let mut player = Player::new(id, 0);
+        for good in [Good::Wood, Good::Clay, Good::Reed, Good::Stone] {
+            player.supply.set(good, amount);
+        }
+        player
+    }
+
+    #[test]
+    fn a136_preserves_the_option_not_to_spend_at_pottery() {
+        let cards = crate::cards::card_set_for_game(3, true);
+        let mut owner = staffed_farm(0, 3);
+        owner.played_cards.push("A136".to_owned());
+        let mut potter = staffed_farm(1, 3);
+        potter.improvements.push(Improvement::Pottery);
+        assert_eq!(a136_craft_allocation(&potter, 0), (1, 0));
+        assert_eq!(a136_craft_allocation(&potter, 3), (0, 5));
+        let mut rich_crafter = staffed_farm(2, 10);
+        rich_crafter.improvements.extend([
+            Improvement::Joinery,
+            Improvement::Pottery,
+            Improvement::Basketry,
+        ]);
+        let players = vec![owner, potter, rich_crafter];
+        let result = standings_with_cards(&players, &cards);
+        assert_eq!(result.scores[1].categories["craft_bonus"], 0);
+        assert_eq!(result.scores[1].categories["card_bonus"], 5);
+        assert_eq!(result.scores[1].tiebreak_resources, 12);
+        assert_eq!(result.scores[2].categories["craft_bonus"], 9);
+        assert_eq!(result.scores[2].categories["card_bonus"], 5);
+        assert_eq!(players[1].supply.clay, 3);
+
+        let mut without_reeve = players.clone();
+        without_reeve[0].played_cards.clear();
+        let result = standings_with_cards(&without_reeve, &cards);
+        assert_eq!(result.scores[1].categories["craft_bonus"], 1);
+        assert_eq!(result.scores[1].categories["card_bonus"], 0);
+        assert_eq!(result.scores[1].tiebreak_resources, 12);
+    }
+
+    #[test]
+    fn a136_can_pay_a_lower_craft_tier_without_reusing_resources() {
+        let mut player = staffed_farm(0, 3);
+        player.supply.clay = 5;
+        player.improvements.push(Improvement::Pottery);
+        assert_eq!(a136_craft_allocation(&player, 0), (2, 0));
+        assert_eq!(a136_craft_allocation(&player, 2), (1, 3));
+        assert_eq!(a136_craft_and_card_bonus(&player), (0, 5));
+        player.supply.clay = 6;
+        assert_eq!(a136_craft_and_card_bonus(&player), (1, 5));
+    }
 }

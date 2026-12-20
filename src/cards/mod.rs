@@ -7656,6 +7656,18 @@ where
     )
 }
 
+pub(crate) fn a136_building_resource_bonus_in_play(cards: &CardSet, players: &[Player]) -> bool {
+    players.iter().any(|player| {
+        player.played_cards.iter().any(|id| {
+            cards.definition(id).is_some_and(|card| {
+                card.effects.contains(&CardEffect::AllPlayerEndGameBonus {
+                    rule: AllPlayerScoreBonusRule::AllBuildingResourcesThresholds,
+                })
+            })
+        })
+    })
+}
+
 /// Compute per-player end-game bonuses from all `CardEffect::AllPlayerEndGameBonus`
 /// cards played by ANY player in `players` (owner and opponents alike). Each
 /// in-play card's rule is evaluated independently and summed.
@@ -7712,24 +7724,7 @@ pub fn all_player_end_game_bonuses_for_definitions(
                     }
                     AllPlayerScoreBonusRule::AllBuildingResourcesThresholds => players
                         .iter()
-                        .map(|p| {
-                            // A136 監督官: each player with at least 1/2/3 of
-                            // EVERY building resource (wood, clay, reed,
-                            // stone) gets 1/3/5 bonus points. Only the highest
-                            // reached tier scores (not cumulative); a missing
-                            // building resource scores nothing.
-                            let min_building = [Good::Wood, Good::Clay, Good::Reed, Good::Stone]
-                                .iter()
-                                .map(|&good| p.supply.get(good))
-                                .min()
-                                .unwrap_or(0);
-                            match min_building {
-                                0 => 0,
-                                1 => 1,
-                                2 => 3,
-                                _ => 5,
-                            }
-                        })
+                        .map(|p| crate::score::a136_craft_and_card_bonus(p).1)
                         .collect(),
                 };
                 for (slot, add) in totals.iter_mut().zip(delta) {
