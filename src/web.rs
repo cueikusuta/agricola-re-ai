@@ -3647,6 +3647,97 @@ mod tests {
         assert_eq!(replay.state_hash(), session.game.state_hash());
     }
 
+
+    #[test]
+    fn shelter_web_recovers_the_owned_unanswered_choice_from_save() {
+        use crate::on_play_real_actions::tests::{fenced_shelter_game, shelter_action};
+        let mut session = Session {
+            game: fenced_shelter_game(false),
+            mcts: false,
+            budget: 8,
+            pending: None,
+            draft: None,
+        };
+        session
+            .play(&serde_json::to_value(shelter_action()).unwrap())
+            .unwrap();
+        let decision = session.view()["decision"].clone();
+        assert_eq!(decision["type"], "shelter_stable");
+        assert_eq!(decision["cancellable"], false);
+        let id = decision["decision_id"].as_u64().unwrap();
+        let save = session.export_save().unwrap();
+        session.import_save(&save).unwrap();
+        assert_eq!(session.view()["decision"], decision);
+        assert!(session
+            .resolve_decision(&json!({"decision_id": id + 1, "site_index": 0}))
+            .is_err());
+        assert_eq!(session.export_save().unwrap(), save);
+        session
+            .resolve_decision(&json!({"decision_id": id, "site_index": 1}))
+            .unwrap();
+        assert!(!session.game.public.players[0].farm[2].stable);
+        assert!(session.game.public.players[0].farm[3].stable);
+        let save = session.export_save().unwrap();
+        session.import_save(&save).unwrap();
+        assert!(session.game.public.players[0].farm[3].stable);
+    }
+
+    #[test]
+    fn shelter_final_worker_preserves_manual_harvest_and_replays_at_zero_wood() {
+        use crate::on_play_real_actions::tests::{fenced_shelter_game, shelter_action};
+        let mut session = Session {
+            game: fenced_shelter_game(true),
+            mcts: false,
+            budget: 8,
+            pending: None,
+            draft: None,
+        };
+        let work = serde_json::to_value(shelter_action()).unwrap();
+        session.play(&work).unwrap();
+        let offer = &session.view()["decision"];
+        assert_eq!(offer["type"], "shelter_stable");
+        assert_eq!(offer["valid_sites"], json!([2, 3]));
+        let id = offer["decision_id"].as_u64().unwrap();
+        let before = session.game.save_json().unwrap();
+        assert!(session
+            .resolve_decision(&json!({"decision_id": id, "site_index": 2}))
+            .is_err());
+        assert_eq!(session.game.save_json().unwrap(), before);
+        for (site_index, accepted) in [(Some(1), true), (None, false)] {
+            let mut branch = session.clone();
+            branch
+                .resolve_decision(&json!({"decision_id": id, "site_index": site_index}))
+                .unwrap();
+            assert_eq!(branch.view()["harvest"]["phase"], "feeding");
+            assert_eq!(
+                branch.view()["harvest"]["preview"]["players"][0]["farm"][3]["stable"],
+                accepted
+            );
+            branch
+                .harvest(&json!({"feeding": FeedingPlan::default()}))
+                .unwrap();
+            assert_eq!(branch.view()["harvest"]["phase"], "breeding");
+            let plans = match &branch.pending {
+                Some(PendingHarvest::Breeding(work, feeding)) => {
+                    let preview = work.preview(&branch.game, Some(feeding)).unwrap();
+                    BreedingPlan::simple(&preview.players[0])
+                }
+                _ => panic!("manual breeding stage expected"),
+            };
+            branch.harvest(&json!({"breeding": plans})).unwrap();
+            assert_eq!(branch.game.public.round, 5);
+            let owner = &branch.game.public.players[0];
+            assert!(!owner.farm[2].stable);
+            assert_eq!(owner.farm[3].stable, accepted);
+            assert_eq!(owner.stables_budget_used(), if accepted { 2 } else { 1 });
+            assert_eq!(owner.supply.wood, 0);
+            assert_eq!(
+                Game::load_json(&branch.game.save_json().unwrap()).unwrap().state_hash(),
+                branch.game.state_hash()
+            );
+        }
+    }
+
     #[test]
     fn harvest_decisions_require_human_and_replay() {
         let mut session = Session::new(Config {

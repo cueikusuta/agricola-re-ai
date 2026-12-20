@@ -1541,14 +1541,19 @@ impl Game {
         // triggers (D081, B016, B134, A120, etc.).
         let mut preview_fireplaces = None;
         let mut preview_site_manager_baked = false;
-        if previous.played_cards.len() < self.public.players[player].played_cards.len() {
+        // A traveling minor that has already passed is still a played improvement.
+        let shelter_played = crate::on_play_real_actions::shelter_work_play(&self.card_set, action);
+        if previous.played_cards.len() < self.public.players[player].played_cards.len()
+            || shelter_played
+        {
             let prev_len = previous.played_cards.len();
             let played = self.public.players[player].played_cards.clone();
-            let played_minor_improvement = played.iter().skip(prev_len).any(|card_id| {
-                self.card_set
-                    .definition(card_id)
-                    .is_some_and(|card| card.kind == crate::cards::CardKind::MinorImprovement)
-            });
+            let played_minor_improvement = shelter_played
+                || played.iter().skip(prev_len).any(|card_id| {
+                    self.card_set
+                        .definition(card_id)
+                        .is_some_and(|card| card.kind == crate::cards::CardKind::MinorImprovement)
+                });
             'new_cards: for (card_index, card_id) in played.iter().enumerate() {
                 let Some(card) = self.card_set.definition(card_id) else {
                     continue;
