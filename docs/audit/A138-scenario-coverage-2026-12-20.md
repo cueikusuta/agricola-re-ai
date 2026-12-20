@@ -36,6 +36,8 @@
 - A138以外の定義・エンジン挙動は変更しない。
 - A138の台帳・仕様の実装状態を同時に `tested` へ更新。既存builderのA138エントリにも同じ状態を記録して再生成を一致させる。公式照合状態や適格性の根拠は昇格させない。
 - 保護対象 `.github/workflows/`、`Cargo.toml`、`tests/` は変更しない。新しいartifactや検証基盤は追加しない。
-- ローカルでは `git diff --check`、`python scripts/check_bga_card_status_consistency.py`、`python scripts/validate_bga_card_specs.py` を実行。Rustツールチェーンの導入、cargo/rustcの実行は行わない。
+- ローカルでは `git diff --check`、`python scripts/check_bga_card_status_consistency.py`、`python scripts/validate_bga_card_specs.py`、builderのPython unittest（3件）を実行。Rustツールチェーンの導入、cargo/rustcの実行は行わない。
+- Actionsの生ログ配信先へ接続できないため、A138の7シナリオに限ってpanicメッセージをChecksのannotationにも出力する小さな診断ヘルパーを付けた。プロセス全体のpanic hookは変更せず、元のpanicを再送出してテスト失敗を保持し、artifactも作らない。
+- 初回CIのrustfmt差分、builder再生成の `A138: committed spec differs from the builder output` を修正。停止中の配置カウンタはエンジンの完了経路を確認して0・再開後1へ修正した。その後の `cargo test` のannotation `no entry found for key` に基づき、空の漁累積がマップから削除されることを考慮して、キー欠落を0として検証するよう修正した（効果のない正常動作をテスト失敗にしない）。
 - Rust検証はPR作成後のGitHub Actions `Rust CI` で実施し、対象HEAD・実ジョブの結論・run URLをPR本文に追記する。既存の変更パス判定でbandファイルのみのRust変更は性能ジョブが省略されるため、性能確認は既存workflowの手動実行で補完する。
 - 本変更はテストと検証台帳の更新のみ。独立レビューは未実施であり、CI/自己レビューで代替したとは扱わない。PRはマージせず提出する。
