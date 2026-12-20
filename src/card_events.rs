@@ -1187,3 +1187,9 @@ mod a095_angler_scenario_tests;
 // market-purchase / Lessons boundaries.
 #[cfg(test)]
 mod a109_small_trader_scenario_tests;
+
+// A152 夜学生 (Night-School Student) scenario tests: pins the four-player
+// guard, the intentional round-start dormancy (no pending decision, no state,
+// card or event-budget change) and the registry-only deal-pool exclusion.
+#[cfg(test)]
+mod a152_night_school_student_scenario_tests;
