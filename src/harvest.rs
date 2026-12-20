@@ -2277,7 +2277,10 @@ mod harvest_feeding_tests {
     fn a062_two_grain_exchange_pays_one_point_during_feeding() {
         let mut player = make_player_with_cards(&["A062"]);
         player.supply.grain = 2;
-        let plan = FeedingPlan { a062_grain: 2, ..Default::default() };
+        let plan = FeedingPlan {
+            a062_grain: 2,
+            ..Default::default()
+        };
         let mut players = [player];
         execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &card_defs()).unwrap();
         let p = &players[0];
