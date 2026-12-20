@@ -3,7 +3,8 @@
 
 use super::*;
 
-/// Handle AfterSowGain: gain `amount` of `good` after an unconditional sow action.
+/// Handle the legacy A065 gain effect when called by a sow-timing adapter.
+/// Normal engine work now applies it before sow payment in `sow_hooks`.
 pub(super) fn handle_after_sow_gain(
     ctx: &mut DispatchContext<'_>,
     _player: usize,

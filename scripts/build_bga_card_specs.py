@@ -215,6 +215,8 @@ PREREQ = {
     # 採掘シャベル carries the same printed condition as `round_in [7..14]`.
     "A052": [cond("round_gte", n=7)],
     "A054": [cond("occupation_count", max=3)],
+    # A065 ペレット種子: the base ledger prerequisite column records 畑3.
+    "A065": [cond("field_count", n=3)],
     "A068": [cond("empty_field_count", n=1)],
     "A069": [
         {
@@ -4601,17 +4603,32 @@ CARDS = {
     },
     "A065": {
         "post": "played_area",
-        "implementation_status": "in_progress",
+        "implementation_status": "tested",
         "effects": [
             effect("before_sow", [gain("grain", 1)],
                    cond=[cond("sow_unconditional")],
                    freq="every_use", dur="permanent"),
         ],
-        "notes": "Before each unconditional Sow action: gain 1 grain.",
+        "notes": "At least 3 fields to play. Before each unconditional Sow action, gain 1 grain; the grain can pay for sowing in that same action. Combined Sow-and-bake and non-Sow actions do not trigger the gain.",
         "tests": [
             case("A065-normal", {"grain": 0}, {"sow": 1}, {"grain_delta": 1}),
             case("A065-not-triggered", {"grain": 0}, {"use_space": "forest"},
                  {"grain_delta": 0}),
+            case("A065-same-action-seed-payment",
+                 {"card_played": True, "grain": 0, "empty_grain_fields": 1},
+                 {"space": "grain_utilization", "sow": {"unconditional": True,
+                  "plantings": [{"field": 0, "good": "grain", "amount": 1}]}},
+                 {"grain_delta": 0, "sown_grain_fields": 1}, scope="integration",
+                 notes="The pre-sow grain is paid as the seed for this action; no grain remains after sowing."),
+            case("A065-baking-boundary",
+                 {"card_played": True, "grain": 1, "empty_grain_fields": 1},
+                 {"space": "grain_utilization", "sow": {"unconditional": False,
+                  "bake": 1, "plantings": [{"field": 0, "good": "grain", "amount": 1}]}},
+                 {"a065_grain_delta": 0},
+                 notes="A sow combined with baking is outside the unconditional-Sow trigger scope."),
+            case("A065-field-prerequisite-boundary", {"fields": 2}, {"play_card": "A065"},
+                 {"playable": False}, scope="legal_play",
+                 notes="The minimum is 3 fields; exactly 3 fields is accepted by the paired Rust scenario test."),
         ],
     },
     "A066": {

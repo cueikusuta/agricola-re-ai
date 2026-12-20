@@ -289,7 +289,7 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             TriggerPhase::After,
             "after_sow_extra_crop_on_pasture_adjacent",
         ),
-        CardEffect::AfterSowGain { .. } => EffectMeta::new(TriggerPhase::After, "after_sow_gain"),
+        CardEffect::AfterSowGain { .. } => EffectMeta::new(TriggerPhase::Before, "before_sow_gain"),
         CardEffect::AfterSowGainIfSownAtLeast { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_sow_gain_if_sown_at_least")
         }

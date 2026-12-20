@@ -1016,7 +1016,7 @@ pub enum CardEffect {
         points: i32,
         food: u32,
     },
-    /// A065 ペレット種子: after an unconditional sow action, gain `amount` of `good`.
+    /// A065 ペレット種子: before an unconditional sow action, gain `amount` of `good`.
     /// Fired from the after-worker scan when the action space is a sow space and
     /// the action detail confirms a sow occurred (not bake-only).
     /// `trigger: before_bake_bread`: immediately before the owner executes a

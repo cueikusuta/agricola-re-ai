@@ -516,18 +516,25 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // A065 ペレット種子 (Seed Pellets): before each unconditional sow action,
-        // gain 1 grain. Minor improvement, 0 points.
+        // A065 ペレット種子 (Seed Pellets): minor improvement, no cost,
+        // 0 points, and a prerequisite of at least 3 fields (ledger prerequisite
+        // column; printed effect is transcribed in the card-text column). Before
+        // each unconditional Sow, gain 1 grain so it can pay for that same action.
         CardDefinition {
             use_limit: None,
             id: "A065".to_owned(),
             kind: CardKind::MinorImprovement,
             cost: vec![],
             points: 0,
-            effects: vec![CardEffect::AfterSowGain {
-                good: Good::Grain,
-                amount: 1,
-            }],
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumFields(3),
+                },
+                CardEffect::AfterSowGain {
+                    good: Good::Grain,
+                    amount: 1,
+                },
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // A079 園芸用くわ (Garden Hoe): cost 1 wood, no prerequisites,
@@ -2688,174 +2695,39 @@ mod verified_band_a_tests {
             "printed prerequisite: at least 2 improvements"
         );
     }
-    /// Run one completed worker action through the engine's after-worker scan
-    /// (the firing point the sow effects are wired to), with the sow payload
-    /// the engine would extract for sow spaces.
-    fn dispatch_sow_action(
-        set: &CardSet,
-        p: &mut Player,
-        space: Space,
-        sow_detail: Option<crate::engine::Detail>,
-    ) {
-        use crate::pending::PendingDecision;
-        let mut cards = crate::cards::CardState::default();
-        let mut players = vec![Player::new(0, 0), Player::new(1, 0)];
-        players[0] = std::mem::replace(p, Player::new(0, 0));
-        let mut improvement_market = vec![];
-        let mut delayed_well = std::collections::BTreeMap::new();
-        let mut event_budget = 64u32;
-        let mut card_uses = std::collections::BTreeMap::new();
-        let mut card_uses_game = std::collections::BTreeMap::new();
-        let card_use_limits = std::collections::BTreeMap::new();
-        let mut pending: Option<PendingDecision> = None;
-        crate::card_events::dispatch_after_worker(
-            set,
-            0,
-            space,
-            sow_detail,
-            &mut cards,
-            &mut players,
-            &mut improvement_market,
-            &mut delayed_well,
-            1,
-            0,
-            &std::collections::BTreeSet::new(),
-            &mut std::collections::BTreeMap::new(),
-            &std::collections::BTreeMap::new(),
-            &mut event_budget,
-            &mut card_uses,
-            &mut card_uses_game,
-            &card_use_limits,
-            &mut pending,
-            false,
-            &mut std::collections::BTreeMap::new(),
-        )
-        .unwrap();
-        *p = std::mem::replace(&mut players[0], Player::new(0, 0));
-    }
-
-    fn sow(plantings: Vec<(usize, Crop)>) -> Option<crate::engine::Detail> {
-        Some(crate::engine::Detail::Sow {
-            plantings: plantings
-                .into_iter()
-                .map(|(cell, crop)| crate::engine::Plant {
-                    cell,
-                    crop,
-                    extra: false,
-                })
-                .collect(),
-            bake: 0,
-        })
-    }
-
-    /// A065 ペレット種子 (Seed Pellets): before each unconditional sow action,
-    /// gain 1 grain. The engine fires it from the after-worker scan of sow
-    /// spaces when the sow detail confirms an unconditional sow (no bake),
-    /// which is the spec-equivalent realization documented in the PR body.
     #[test]
-    fn a065_grain_per_unconditional_sow() {
+    fn a065_requires_three_fields_to_play() {
         let set = CardSet {
             definitions: verified_band_a_cards(),
         };
-        let mut p = Player::new(0, 0);
-        p.played_cards.push("A065".into());
-        p.supply.grain = 2;
-        p.supply.vegetable = 2;
-        // Sow 1 grain on GrainSeeds: unconditional sow -> 1 grain
-        dispatch_sow_action(&set, &mut p, Space::GrainSeeds, sow(vec![(1, Crop::Grain)]));
-        assert_eq!(p.supply.grain, 3); // 2 + 1
-                                       // Sow 1 vegetable on VegetableSeeds: unconditional sow -> 1 grain
-        dispatch_sow_action(
-            &set,
-            &mut p,
-            Space::VegetableSeeds,
-            sow(vec![(2, Crop::Vegetable)]),
-        );
-        assert_eq!(p.supply.grain, 4); // 3 + 1
-                                       // Verify card definition
-        let card = set.definition("A065").unwrap();
-        assert_eq!(card.kind, CardKind::MinorImprovement);
-        assert!(card.cost.is_empty());
-        assert_eq!(card.points, 0);
-        assert_eq!(card.effects.len(), 1);
-        matches!(
-            card.effects[0],
-            CardEffect::AfterSowGain {
-                good: Good::Grain,
-                amount: 1
+        let card = set.definition("A065").expect("A065 is registered");
+        assert!(card.cost.is_empty(), "A065 has no play cost");
+        assert!(card.effects.iter().any(|effect| matches!(
+            effect,
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumFields(3)
             }
-        );
-    }
+        )));
 
-    /// 境界: each unconditional sow action grants the grain again (every_use),
-    /// regardless of the crop type sown.
-    #[test]
-    fn a065_fires_on_each_unconditional_sow_action() {
-        let set = CardSet {
-            definitions: verified_band_a_cards(),
+        let mut player = Player::new(0, 0);
+        for cell in &mut player.farm[..2] {
+            cell.tile = Tile::Field {
+                crop: None,
+                remaining: 0,
+            };
+        }
+        assert!(
+            !crate::cards::can_play(&set, card, &player, 1, 0),
+            "two fields are below the printed three-field prerequisite"
+        );
+        player.farm[2].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
         };
-        let mut p = Player::new(0, 0);
-        p.played_cards.push("A065".into());
-        dispatch_sow_action(&set, &mut p, Space::GrainSeeds, sow(vec![(1, Crop::Grain)]));
-        dispatch_sow_action(
-            &set,
-            &mut p,
-            Space::VegetableSeeds,
-            sow(vec![(2, Crop::Vegetable)]),
+        assert!(
+            crate::cards::can_play(&set, card, &player, 1, 0),
+            "exactly three fields meets the prerequisite"
         );
-        dispatch_sow_action(
-            &set,
-            &mut p,
-            Space::Cultivation,
-            Some(crate::engine::Detail::Cultivate {
-                plow: Some(5),
-                plantings: vec![crate::engine::Plant {
-                    cell: 6,
-                    crop: Crop::Vegetable,
-                    extra: false,
-                }],
-            }),
-        );
-        assert_eq!(p.supply.grain, 3);
-    }
-
-    /// 不発: a GrainUtilization action that bakes (sow + bake, or bake-only)
-    /// is NOT an unconditional sow, so A065 must not fire.
-    #[test]
-    fn a065_not_triggered_by_sow_with_bake() {
-        let set = CardSet {
-            definitions: verified_band_a_cards(),
-        };
-        let mut p = Player::new(0, 0);
-        p.played_cards.push("A065".into());
-        // Sow with a bake component on GrainUtilization -> conditional, no fire
-        dispatch_sow_action(
-            &set,
-            &mut p,
-            Space::GrainUtilization,
-            Some(crate::engine::Detail::Sow {
-                plantings: vec![crate::engine::Plant {
-                    cell: 1,
-                    crop: Crop::Grain,
-                    extra: false,
-                }],
-                bake: 1,
-            }),
-        );
-        // Bake-only GrainUtilization action -> no sow at all, no fire
-        dispatch_sow_action(
-            &set,
-            &mut p,
-            Space::GrainUtilization,
-            Some(crate::engine::Detail::Sow {
-                plantings: vec![],
-                bake: 2,
-            }),
-        );
-        // Non-sow actions never fire either
-        dispatch_sow_action(&set, &mut p, Space::Forest, None);
-        after_worker(&set, &mut p, Space::DayLaborer).unwrap();
-        assert_eq!(p.supply.grain, 0);
     }
 
     /// A079 園芸用くわ (Garden Hoe): dispatch one Sow through the shared

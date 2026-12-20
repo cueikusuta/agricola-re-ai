@@ -27,6 +27,74 @@
       "expected": {
         "grain_delta": 0
       }
+    },
+    {
+      "id": "A065-same-action-seed-payment",
+      "scope": "integration",
+      "setup": {
+        "card_played": true,
+        "grain": 0,
+        "empty_grain_fields": 1
+      },
+      "action": {
+        "space": "grain_utilization",
+        "sow": {
+          "unconditional": true,
+          "plantings": [
+            {
+              "field": 0,
+              "good": "grain",
+              "amount": 1
+            }
+          ]
+        }
+      },
+      "expected": {
+        "grain_delta": 0,
+        "sown_grain_fields": 1
+      },
+      "notes": "The pre-sow grain is paid as the seed for this action; no grain remains after sowing."
+    },
+    {
+      "id": "A065-baking-boundary",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "grain": 1,
+        "empty_grain_fields": 1
+      },
+      "action": {
+        "space": "grain_utilization",
+        "sow": {
+          "unconditional": false,
+          "bake": 1,
+          "plantings": [
+            {
+              "field": 0,
+              "good": "grain",
+              "amount": 1
+            }
+          ]
+        }
+      },
+      "expected": {
+        "a065_grain_delta": 0
+      },
+      "notes": "A sow combined with baking is outside the unconditional-Sow trigger scope."
+    },
+    {
+      "id": "A065-field-prerequisite-boundary",
+      "scope": "legal_play",
+      "setup": {
+        "fields": 2
+      },
+      "action": {
+        "play_card": "A065"
+      },
+      "expected": {
+        "playable": false
+      },
+      "notes": "The minimum is 3 fields; exactly 3 fields is accepted by the paired Rust scenario test."
     }
   ]
 }

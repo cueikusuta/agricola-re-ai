@@ -814,7 +814,9 @@ impl CardRegistryBuilder {
                                 }
                                 // Paid in the canonical bake settlement, including granted bakes.
                                 crate::cards::CardEffect::AfterBakeBreadGainIfAnimal { .. } => continue,
-                crate::cards::CardEffect::AfterSowGain { .. } => EventKind::WorkerPlaced,
+                // A065 is applied directly before the Sow payment; it is not
+                // an after-worker event despite the legacy variant name.
+                crate::cards::CardEffect::AfterSowGain { .. } => continue,
                 crate::cards::CardEffect::AfterSowGainPerDistinctCrop { .. } => {
                     EventKind::WorkerPlaced
                 }
