@@ -315,7 +315,7 @@ fn sow_choose_trigger_order_pause_survives_serialization_round_trip() {
     let transition = dispatch_after_worker(
         &set,
         0,
-        Space::GrainSeeds,
+        Space::GrainUtilization,
         sow_detail,
         &mut cards,
         &mut players,
