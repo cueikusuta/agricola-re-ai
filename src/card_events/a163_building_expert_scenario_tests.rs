@@ -6,17 +6,14 @@
 
 use super::dispatch_after_worker_with_previous;
 use crate::cards::{
-    verified_band_a_cards, AccumulationMatcher, CardEffect, CardSet, CardState,
-    PostPlayDestination,
+    verified_band_a_cards, AccumulationMatcher, CardEffect, CardSet, CardState, PostPlayDestination,
 };
 use crate::model::{Good, Player, Space};
 use crate::pending::Transition;
 use std::collections::{BTreeMap, BTreeSet};
 
 fn players_with_card(player_count: usize, card_owner: Option<usize>) -> Vec<Player> {
-    let mut players: Vec<Player> = (0..player_count)
-        .map(|seat| Player::new(seat, 0))
-        .collect();
+    let mut players: Vec<Player> = (0..player_count).map(|seat| Player::new(seat, 0)).collect();
     if let Some(owner) = card_owner {
         players[owner].played_cards.push("A163".to_owned());
     }
@@ -140,7 +137,10 @@ fn a163_wrong_space_missing_card_and_out_of_range_ordinal_do_not_trigger() {
 
     let mut players = players_with_card(1, Some(0));
     after_worker(&mut players, 0, Space::ResourceMarket, 0);
-    assert_eq!(players[0].supply.wood, 0, "ordinal zero has no printed tier");
+    assert_eq!(
+        players[0].supply.wood, 0,
+        "ordinal zero has no printed tier"
+    );
 }
 
 #[test]
@@ -148,17 +148,26 @@ fn a163_triggers_only_for_its_owner_and_only_after_it_is_played() {
     let mut players = players_with_card(2, Some(1));
     after_worker(&mut players, 0, Space::ResourceMarket, 1);
     assert_eq!(players[0].supply.wood, 0);
-    assert_eq!(players[1].supply.wood, 0, "another player's action is not owned");
+    assert_eq!(
+        players[1].supply.wood, 0,
+        "another player's action is not owned"
+    );
 
     after_worker(&mut players, 1, Space::ResourceMarket, 2);
-    assert_eq!(players[1].supply.clay, 1, "the owner gets the 2nd-person tier");
+    assert_eq!(
+        players[1].supply.clay, 1,
+        "the owner gets the 2nd-person tier"
+    );
 
     let mut players = players_with_card(1, None);
     after_worker(&mut players, 0, Space::ResourceMarket, 1);
     assert_eq!(players[0].supply.wood, 0, "no reward before the card is played");
     players[0].played_cards.push("A163".to_owned());
     after_worker(&mut players, 0, Space::ResourceMarket, 2);
-    assert_eq!(players[0].supply.wood, 0, "the earlier action is not replayed");
+    assert_eq!(
+        players[0].supply.wood, 0,
+        "the earlier action is not replayed"
+    );
     assert_eq!(players[0].supply.clay, 1, "later qualifying use triggers");
 }
 
