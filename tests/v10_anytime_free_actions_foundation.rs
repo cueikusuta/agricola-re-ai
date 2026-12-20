@@ -4,9 +4,11 @@ use agricola_re_ai::cards::{
     RoundSpaceTargets,
 };
 use agricola_re_ai::engine::{
-    ActionWindow, AnytimePayload, Detail, FreeAction, MAX_FREE_ACTIONS_PER_TURN,
+    Action, ActionWindow, AnytimePayload, Detail, FreeAction, MAX_FREE_ACTIONS_PER_TURN,
 };
-use agricola_re_ai::model::{Config, Game, Good, House, Improvement, RoundSpacePayload};
+use agricola_re_ai::model::{
+    Config, Game, Good, House, Improvement, RoundCard, RoundSpacePayload, Space,
+};
 use agricola_re_ai::pending::Transition;
 
 fn make_card(id: &str, effects: Vec<CardEffect>) -> CardDefinition {
@@ -586,4 +588,74 @@ fn e124_blocks_only_its_owners_voluntary_discard_not_exchange() {
     }
     assert_eq!(game.public.players[other].supply.wood, 2);
     assert_eq!(game.public.players[other].supply.stone, 2);
+}
+
+#[test]
+fn e124_normal_lessons_joinery_payment_and_save_replay() {
+    let e124 = agricola_re_ai::cards::verified_band_e_cards()
+        .into_iter()
+        .find(|card| card.id == "E124")
+        .expect("E124 definition");
+    let fixture = game_with_cards(124, 2, vec![e124]);
+    let mut hands = fixture.cards.hands.clone();
+    let occupation = hands[0]
+        .iter_mut()
+        .find(|id| id.as_str() == "PAD_OCC_0")
+        .expect("seat 0 has its first filler occupation");
+    *occupation = "E124".to_owned();
+    let mut game = (1..=32)
+        .map(|seed| {
+            Game::with_cards_and_hands_with_start_player(
+                Config {
+                    players: 2,
+                    seed,
+                    additional_action_space_enabled: false,
+                },
+                fixture.card_set.as_ref().clone(),
+                hands.clone(),
+                0,
+            )
+            .expect("legal initial hands with E124")
+        })
+        .find(|game| game.public.revealed.contains(&RoundCard::MajorImprovement))
+        .expect("Major Improvement is revealed in at least one first round");
+
+    game.apply(Action {
+        space: Space::Lessons,
+        detail: Detail::PlayOccupation {
+            card_id: "E124".to_owned(),
+        },
+    })
+    .expect("E124 can be played through ordinary Lessons");
+    assert_eq!(game.public.players[0].supply.wood, 2);
+    assert_eq!(game.public.players[0].supply.stone, 2);
+    let discard = FreeAction::DiscardGood {
+        good: Good::Stone,
+        quantity: 1,
+    };
+    assert!(game.apply_free(0, discard).is_err());
+
+    game.apply(Action {
+        space: Space::DayLaborer,
+        detail: Detail::None,
+    })
+    .expect("the other seat takes a normal action");
+    game.apply(Action {
+        space: Space::MajorImprovement,
+        detail: Detail::Buy {
+            improvement: Improvement::Joinery,
+            instant_bake: 0,
+        },
+    })
+    .expect("Joinery can still be bought with 2 wood and 2 stone");
+    let player = &game.public.players[0];
+    assert_eq!(player.supply.wood, 0);
+    assert_eq!(player.supply.stone, 0);
+    assert!(player.improvements.contains(&Improvement::Joinery));
+
+    let restored = Game::load_json(&game.save_json().unwrap()).unwrap();
+    assert_eq!(restored.state_hash(), game.state_hash());
+    assert!(restored.public.players[0]
+        .improvements
+        .contains(&Improvement::Joinery));
 }
