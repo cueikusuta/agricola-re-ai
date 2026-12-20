@@ -3889,17 +3889,41 @@ CARDS = {
             },
             "A004": {
         "post": "left_neighbor_hand",
+        # Printed text (ledger card_text): gain 1 wood per room immediately;
+        # only the +1 extra is gated on rooms > people. The previous single
+        # effect put `rooms_exceed_people` on BOTH steps, which contradicted
+        # the printed text, the notes, and the A004-no-bonus contract.
         "effects": [
-            effect("on_play", [gain("wood", per(count("room"), 1)),
-                               gain("wood", 1)],
-                   cond=[cond("rooms_exceed_people")], order=1),
+            effect("on_play", [gain("wood", per(count("room"), 1))], order=1),
+            effect("on_play", [gain("wood", 1)],
+                   cond=[cond("rooms_exceed_people")], order=2),
         ],
         "notes": "Gain 1 wood per room; if rooms exceed people, gain 1 extra wood; pass left.",
+        "implementation_status": "tested",
         "tests": [
             case("A004-normal", {"rooms": 3, "people": 2}, {"play": "A004"},
                  {"wood_delta": 4}),
             case("A004-no-bonus", {"rooms": 2, "people": 3}, {"play": "A004"},
                  {"wood_delta": 2}),
+            case("A004-boundary", {"rooms": 2, "people": 2}, {"play": "A004"},
+                 {"wood_delta": 2}, "effect_only",
+                 "rooms == people is not rooms_exceed_people; the per-room base still applies without the extra wood."),
+            case("A004-cost-food", {"rooms": 2, "people": 2, "food": 2, "grain": 0},
+                 {"play": "A004", "cost_option": 0},
+                 {"food_delta": -2, "wood_delta": 2}, "legal_play",
+                 "Alternative cost option 0 pays exactly 2 food before the on-play wood gain."),
+            case("A004-cost-grain", {"rooms": 2, "people": 2, "food": 0, "grain": 1},
+                 {"play": "A004", "cost_option": 1},
+                 {"grain_delta": -1, "wood_delta": 2}, "legal_play",
+                 "Alternative cost option 1 pays exactly 1 grain before the on-play wood gain."),
+            case("A004-cost-insufficient-food", {"rooms": 2, "people": 2, "food": 1, "grain": 0},
+                 {"play": "A004", "cost_option": 0},
+                 {"play_rejected": True, "wood_delta": 0}, "legal_play",
+                 "Only 1 food in stock: the 2-food option cannot be paid and the play fails closed with no wood gain."),
+            case("A004-cost-insufficient-grain", {"rooms": 2, "people": 2, "food": 0, "grain": 0},
+                 {"play": "A004", "cost_option": 1},
+                 {"play_rejected": True, "wood_delta": 0}, "legal_play",
+                 "No grain in stock: the grain option cannot be paid and the play fails closed."),
         ],
         "status": "needs_resolution",
         "unresolved": [
