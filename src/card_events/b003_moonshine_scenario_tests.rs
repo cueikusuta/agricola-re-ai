@@ -81,7 +81,10 @@ fn occ_grain(id: &str, points: i32) -> CardDefinition {
         kind: CardKind::Occupation,
         cost: vec![],
         points,
-        effects: vec![CardEffect::OnPlayGain { good: Good::Grain, amount: 1 }],
+        effects: vec![CardEffect::OnPlayGain {
+            good: Good::Grain,
+            amount: 1,
+        }],
         post_play: PostPlayDestination::PlayedArea,
     }
 }
@@ -95,7 +98,9 @@ fn forbid() -> CardDefinition {
         kind: CardKind::Occupation,
         cost: vec![],
         points: 0,
-        effects: vec![CardEffect::Passive { rule: PassiveRule::ForbidOccupationPlay }],
+        effects: vec![CardEffect::Passive {
+            rule: PassiveRule::ForbidOccupationPlay,
+        }],
         post_play: PostPlayDestination::PlayedArea,
     }
 }
@@ -511,7 +516,8 @@ fn b003_passes_left_from_the_last_seat_wrapping_to_seat_zero() {
     assert_points(owner, 0);
     assert_hand_has(&game.cards, 0, CARD);
     assert_hand_lacks(&game.cards, 3, CARD);
-    game.validate().expect("state stays valid after the wrapped play");
+    game.validate()
+        .expect("state stays valid after the wrapped play");
 }
 
 // ---------------- real-engine helpers ----------------
@@ -556,7 +562,8 @@ fn engine_game(players: usize, b003_seat: usize) -> Game {
         }
     }
     let set = CardSet { definitions };
-    set.validate(players).expect("the scenario set must validate");
+    set.validate(players)
+        .expect("the scenario set must validate");
     Game::with_cards_and_hands_with_start_player(
         Config {
             players,
