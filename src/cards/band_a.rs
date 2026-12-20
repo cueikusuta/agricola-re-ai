@@ -7518,7 +7518,15 @@ mod a069_scenarios {
         start_dispatch_round(&set, &mut players, 10);
         assert_eq!(players[0].supply.vegetable, 2);
         assert_eq!(players[0].supply.food, 1);
-        assert!(scheduled_rounds(&players[0], "A044").is_empty());
+        assert_eq!(
+            scheduled_rounds(&players[0], "A044"),
+            vec![7],
+            "round 10 clears only round 10; uncollected round 7 A044 delivery remains"
+        );
+        assert!(
+            !players[0].round_space_deliveries.contains_key(&10),
+            "round 10 entry must be removed once both cards collect"
+        );
         assert_eq!(scheduled_rounds(&players[0], A069), vec![12]);
         assert_eq!(players[1].supply.vegetable, 0);
     }
