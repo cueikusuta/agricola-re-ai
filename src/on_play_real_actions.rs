@@ -241,6 +241,136 @@ impl OnPlaySowGrant {
     }
 }
 
+const SHELTER_SCOPE: crate::cards::StablePlacementScope =
+    crate::cards::StablePlacementScope::OneCellPasture { pasture_size: 1 };
+
+pub(crate) fn is_shelter(card: &CardDefinition) -> bool {
+    card.id == "A001"
+        && card.post_play == PostPlayDestination::LeftNeighborHand
+        && matches!(
+            card.effects.as_slice(),
+            [CardEffect::OnPlayBuildStable {
+                amount: 1,
+                wood_cost: 0,
+                scope: crate::cards::StablePlacementScope::OneCellPasture { pasture_size: 1 },
+            }]
+        )
+}
+
+pub(crate) fn shelter_work_space(space: crate::model::Space) -> bool {
+    use crate::model::Space;
+    matches!(
+        space,
+        Space::MeetingPlace
+            | Space::MajorImprovement
+            | Space::FamilyGrowthWithRoom
+            | Space::ModestFamilyGrowth
+    )
+}
+
+pub(crate) fn shelter_work_offer(card: &CardDefinition, player: &Player) -> Option<Vec<usize>> {
+    if !is_shelter(card) {
+        return None;
+    }
+    let sites = crate::engine::free_stable_site_candidates(player, SHELTER_SCOPE);
+    (!sites.is_empty()).then_some(sites)
+}
+
+pub(crate) fn shelter_pending_offer(
+    card: &CardDefinition,
+    owner: &Player,
+    space: crate::model::Space,
+    card_index: usize,
+    effect_index: usize,
+) -> Option<crate::pending::PendingDecision> {
+    if !shelter_work_space(space) || effect_index != 0 {
+        return None;
+    }
+    let valid_sites = shelter_work_offer(card, owner)?;
+    Some(crate::pending::PendingDecision::new(
+        0,
+        owner.id,
+        PendingKind::BuildStable {
+            source_card: card.id.clone(),
+            valid_sites,
+            wood_cost: 0,
+            trigger_space: space,
+        },
+        String::new(),
+        serde_json::json!({"card_index":card_index,"effect_index":effect_index,"phase":"After"}),
+    ))
+}
+
+pub(crate) fn shelter_pending_sites<'a>(
+    game: &Game,
+    pending: &'a crate::pending::PendingDecision,
+) -> Option<&'a [usize]> {
+    let PendingKind::BuildStable { source_card, valid_sites, wood_cost: 0, trigger_space } =
+        &pending.kind
+    else {
+        return None;
+    };
+    let Continuation::PostWork { player, resume, completion } = &pending.continuation else {
+        return None;
+    };
+    let owner = game.public.players.get(*player)?;
+    // On a second pause the next active seat may already have been selected.
+    // The recorded worker, not the display's active seat, owns this decision.
+    use crate::engine::Detail;
+    let detail = match &completion.action.detail {
+        Detail::WithCostSubstitution { detail, .. } => detail.as_ref(),
+        detail => detail,
+    };
+    let plays_shelter = matches!(
+        detail,
+        Detail::PlayMinor { card_id }
+            | Detail::PlayMinorCostOption { card_id, .. }
+            | Detail::GrowWithMinor { card_id }
+            if card_id == "A001"
+    );
+    if source_card != "A001"
+        || *player != pending.player
+        || resume.step != ChainStep::AfterCardPlay
+        || completion.action.space != *trigger_space
+        || !shelter_work_space(*trigger_space)
+        || !plays_shelter
+        || resume.after.effect_index != 0
+        || resume.after.card_index < completion.previous_player.played_cards.len()
+        || owner.played_cards.get(resume.after.card_index) != Some(source_card)
+        || !game.card_set.definition("A001").is_some_and(is_shelter)
+    {
+        return None;
+    }
+    Some(valid_sites)
+}
+
+pub(crate) fn finish_shelter(
+    game: &mut Game,
+    player: usize,
+    expected_sites: &[usize],
+    choice: Option<usize>,
+) -> Result<(), String> {
+    let owner = &mut game.public.players[player];
+    let current_sites = crate::engine::free_stable_site_candidates(owner, SHELTER_SCOPE);
+    if current_sites.as_slice() != expected_sites {
+        return Err("Shelter site list changed before resolution".into());
+    }
+    if let Some(choice) = choice {
+        let &cell = expected_sites.get(choice).ok_or("invalid Shelter site index")?;
+        crate::engine::build_free_stable(owner, cell, 0)?;
+    }
+    let mut ctx = CardMoveCtx {
+        cards: &mut game.cards,
+        players: &mut game.public.players,
+        improvement_market: &mut game.public.improvement_market,
+    };
+    crate::post_play_destination::resolve_post_play_destination(
+        &mut ctx, &game.card_set, player, "A001", game.public.round, None,
+    )
+    .map(|_| ())
+    .map_err(|err| err.to_string())
+}
+
 pub(crate) fn is_furrows(card: &CardDefinition) -> bool {
     card.id == "D003"
         && card.post_play == PostPlayDestination::LeftNeighborHand
@@ -1033,4 +1163,142 @@ mod tests {
             outcome
         );
     }
+
+    fn shelter_game() -> Game {
+        use crate::cards::{card_set_for_game, verified_build_stable_cards, CardKind};
+        let mut set = card_set_for_game(3, true);
+        if set.definition("A001").is_none() {
+            set.definitions.extend(
+                verified_build_stable_cards()
+                    .into_iter()
+                    .filter(|card| card.id == "A001"),
+            );
+        }
+        let mut hands = vec![vec!["A001".to_owned()], Vec::new(), Vec::new()];
+        let mut minors = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == CardKind::MinorImprovement && card.id != "A001");
+        let mut occupations = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == CardKind::Occupation);
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let minor_count = if seat == 0 { 6 } else { 7 };
+            hand.extend(minors.by_ref().take(minor_count).map(|card| card.id.clone()));
+            hand.extend(occupations.by_ref().take(7).map(|card| card.id.clone()));
+            assert_eq!(hand.len(), 14);
+        }
+        (0..16)
+            .map(|seed| {
+                Game::with_cards_and_hands_with_start_player(
+                    Config { seed, players: 3, additional_action_space_enabled: false },
+                    set.clone(),
+                    hands.clone(),
+                    0,
+                )
+                .unwrap()
+            })
+            .find(|game| game.available_spaces().contains(&crate::model::Space::Fencing))
+            .expect("a valid R1 Fencing seed")
+    }
+
+    fn fill_shelter_round(game: &mut Game) {
+        use crate::engine::{Action, Detail};
+        use crate::model::Space;
+        let available = game.available_spaces();
+        let space = [
+            Space::DayLaborer,
+            Space::ClayPit,
+            Space::ReedBank,
+            Space::Fishing,
+            Space::GrainSeeds,
+            Space::Forest,
+        ]
+        .into_iter()
+        .find(|space| available.contains(space))
+        .expect("six ordinary resource spaces for three seats");
+        game.apply(Action { space, detail: Detail::None }).unwrap();
+    }
+
+    fn shelter_action() -> crate::engine::Action {
+        crate::engine::Action {
+            space: crate::model::Space::MeetingPlace,
+            detail: crate::engine::Detail::PlayMinor { card_id: "A001".to_owned() },
+        }
+    }
+
+    #[test]
+    fn shelter_normal_without_a_legal_site_passes_left_without_pausing() {
+        let mut game = shelter_game();
+        assert!(matches!(
+            game.apply_with_decisions(shelter_action()).unwrap(),
+            crate::pending::Transition::Completed
+        ));
+        assert!(game.cards.hands[1].iter().any(|id| id == "A001"));
+        assert!(!game.cards.hands[2].iter().any(|id| id == "A001"));
+        assert_eq!(game.public.players[0].stables_budget_used(), 0);
+        assert_eq!(Game::load_json(&game.save_json().unwrap()).unwrap().state_hash(), game.state_hash());
+    }
+
+    #[test]
+    fn shelter_normal_fenced_sites_owner_choice_and_decline_replay() {
+        use crate::engine::{Action, Detail};
+        use crate::model::Space;
+        use crate::pending::Transition;
+        let mut game = shelter_game();
+        for round in 1..=3 {
+            assert_eq!(game.public.round, round);
+            assert_eq!(game.public.active_player, 0);
+            game.apply(Action { space: Space::Forest, detail: Detail::None }).unwrap();
+            if round == 3 {
+                while game.public.active_player != 0 {
+                    fill_shelter_round(&mut game);
+                }
+                game.apply(Action {
+                    space: Space::Fencing,
+                    detail: Detail::Fence { pastures: vec![vec![2], vec![3]] },
+                })
+                .unwrap();
+            }
+            while game.public.round == round {
+                fill_shelter_round(&mut game);
+            }
+        }
+        let wood = game.public.players[0].supply.wood;
+        assert!(wood > 0);
+        let Transition::Paused(offer) = game.apply_with_decisions(shelter_action()).unwrap() else {
+            panic!("the normal worker must offer both matching pastures");
+        };
+        assert_eq!(offer.player, 0);
+        assert_eq!(shelter_pending_sites(&game, &offer), Some(&[2, 3][..]));
+        assert!(game.public.players[0].played_cards.iter().any(|id| id == "A001"));
+        assert!(game.cards.hands.iter().all(|hand| !hand.iter().any(|id| id == "A001")));
+        assert_eq!(game.public.players[0].stables_budget_used(), 0);
+
+        let save = game.save_json().unwrap();
+        let mut reloaded = Game::load_json(&save).unwrap();
+        assert_eq!(reloaded.state_hash(), game.state_hash());
+        let reloaded_save = reloaded.save_json().unwrap();
+        assert!(reloaded
+            .resolve_pending_and_resume(PendingResolution::BuildStable { site_index: Some(2) })
+            .is_err());
+        assert_eq!(reloaded.save_json().unwrap(), reloaded_save);
+        for site_index in [Some(1), None] {
+            let mut branch = reloaded.clone();
+            branch
+                .resolve_pending_and_resume(PendingResolution::BuildStable { site_index })
+                .unwrap();
+            let owner = &branch.public.players[0];
+            assert!(!owner.farm[2].stable);
+            assert_eq!(owner.farm[3].stable, site_index.is_some());
+            assert_eq!(owner.supply.wood, wood);
+            assert!(owner.played_cards.iter().all(|id| id != "A001"));
+            assert_eq!(branch.cards.hands[1].iter().filter(|id| id.as_str() == "A001").count(), 1);
+            assert!(branch.cards.hands[2].iter().all(|id| id != "A001"));
+            assert!(!branch.has_pending());
+            assert_eq!(Game::load_json(&branch.save_json().unwrap()).unwrap().state_hash(), branch.state_hash());
+        }
+    }
+
 }

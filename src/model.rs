@@ -4658,6 +4658,30 @@ impl Game {
                                         return Ok(Transition::Paused(Box::new(dec)));
                                     }
                                 }
+                                if card_index >= prev_len {
+                                    if let Some(mut dec) =
+                                        crate::on_play_real_actions::shelter_pending_offer(
+                                            card,
+                                            &players[player],
+                                            completion.action.space,
+                                            card_index,
+                                            effect_index,
+                                        )
+                                    {
+                                        dec.id = next.next_decision_id;
+                                        next.next_decision_id =
+                                            dec.id.checked_add(1).ok_or("decision ID overflow")?;
+                                        next.cards = cards;
+                                        next.public.players = players;
+                                        next.improvement_market = improvement_market;
+                                        next.delayed_well = delayed_well;
+                                        next.public.well_food_schedule = well_food_schedule;
+                                        next.event_budget = event_budget;
+                                        next.public.card_uses = card_uses;
+                                        next.public.card_uses_game = card_uses_game;
+                                        return self.commit_second_pause(next, &dec, player, step, &completion);
+                                    }
+                                }
                                 if let crate::cards::CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost {
                                     max_round,
                                 } = effect
@@ -6401,12 +6425,20 @@ impl Game {
             }
             (
                 PendingKind::BuildStable {
+                    source_card,
                     valid_sites,
                     wood_cost,
                     ..
                 },
                 PendingResolution::BuildStable { site_index },
             ) => {
+                if source_card == "A001" {
+                    let sites = crate::on_play_real_actions::shelter_pending_sites(self, pending)
+                        .ok_or("Shelter requires its normal on-play continuation")?;
+                    return crate::on_play_real_actions::finish_shelter(
+                        self, pending.player, sites, *site_index,
+                    );
+                }
                 // `None` declines the optional effect (spec A015 is
                 // `optional: true`): nothing is built and nothing is paid.
                 let Some(&position) = site_index.as_ref() else {

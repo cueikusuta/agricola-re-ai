@@ -253,6 +253,7 @@ enum ConstructionOffer {
     Fireplace(Vec<crate::pending::ImprovementOption>),
     SiteManager(Vec<crate::pending::SiteManagerOption>),
     Renovation(Option<crate::engine::ConstructionQuote>),
+    Shelter(Vec<usize>),
     Rooms {
         valid_sites: Vec<usize>,
         default_sites: Vec<usize>,
@@ -286,6 +287,7 @@ impl ConstructionOffer {
                     },
                 })).collect::<Vec<_>>(),
             }),
+            Self::Shelter(sites) => web_shelter_decision(id, sites, true),
             Self::Renovation(quote) => {
                 let mut value = web_dwelling_plan_decision(id);
                 if let Some(quote) = quote {
@@ -312,6 +314,7 @@ impl ConstructionOffer {
             return Err("現在の建築・改築選択ではありません。".into());
         }
         match self {
+            Self::Shelter(sites) => web_shelter_resolution(input, id, sites),
             Self::CattlePurchase { options, .. } => {
                 let choice = input
                     .get("option")
@@ -759,6 +762,33 @@ impl Session {
     }
 }
 
+fn web_shelter_decision(decision_id: u64, sites: &[usize], cancellable: bool) -> Value {
+    json!({"type":"shelter_stable","player":0,"source_card":"A001",
+        "decision_id":decision_id,"valid_sites":sites,"cancellable":cancellable})
+}
+
+fn web_shelter_resolution(
+    input: &Value,
+    id: u64,
+    sites: &[usize],
+) -> Result<PendingResolution, String> {
+    check_construction_id(input, id)?;
+    if !input.as_object().is_some_and(|input| input.len() == 2) {
+        return Err("現在の雨除けの選択ではありません。".into());
+    }
+    let site_index: Option<usize> = serde_json::from_value(
+        input
+            .get("site_index")
+            .cloned()
+            .ok_or("厩の建設場所か辞退を指定してください。")?,
+    )
+    .map_err(|_| "提示された建設場所を選んでください。")?;
+    if site_index.is_some_and(|i| i >= sites.len()) {
+        return Err("提示された建設場所を選んでください。".into());
+    }
+    Ok(PendingResolution::BuildStable { site_index })
+}
+
 fn web_dwelling_plan_decision(decision_id: u64) -> Value {
     json!({
         "type": "dwelling_plan_renovation",
@@ -791,6 +821,8 @@ fn resolve_web_construction(
                 crate::on_play_real_actions::hollow_warden_work_options(game, 0).is_some(),
             PendingResolution::SiteManagerPurchase { .. } =>
                 matches!(&p.kind, PendingKind::SiteManagerPurchase { .. }),
+            PendingResolution::BuildStable { .. } =>
+                crate::on_play_real_actions::shelter_pending_sites(game, p).is_some(),
             PendingResolution::Custom { .. } if p.b166_purchase().is_some() => true,
             _=>crate::on_play_real_actions::is_dwelling_plan_pending(game, p, 0),
         }
@@ -1231,6 +1263,11 @@ impl Session {
                     "reed_discount_per_room": reed_discount_per_room,
                     "trigger_space": trigger_space,
                 }),
+                PendingKind::BuildStable { .. } if pending.player == 0 =>
+                    crate::on_play_real_actions::shelter_pending_sites(&self.game, pending)
+                        .map_or_else(|| json!({"type":"unsupported"}), |sites| {
+                            web_shelter_decision(pending.id, sites, false)
+                        }),
                 PendingKind::FurrowsSow { options }
                     if crate::on_play_real_actions::is_furrows_pending(&self.game, pending, 0) =>
                 {
@@ -1952,7 +1989,16 @@ impl Session {
                 return Ok(());
             }
             let player = &projection.public.players[0];
-            let offer = if let Some((cost, options)) = pending.b166_purchase() {
+            let shelter_sites =
+                crate::on_play_real_actions::shelter_pending_sites(&projection, &pending)
+                    .filter(|_| pending.player == 0);
+            let offer = if let Some(sites) = shelter_sites {
+                if !self.game.will_harvest_after_work() {
+                    self.game.apply_with_decisions(action)?;
+                    return Ok(());
+                }
+                Some(ConstructionOffer::Shelter(sites.to_vec()))
+            } else if let Some((cost, options)) = pending.b166_purchase() {
                 (pending.player == 0).then_some(ConstructionOffer::CattlePurchase { cost, options })
             } else if let PendingKind::SiteManagerPurchase { options } = &pending.kind {
                 (pending.player == 0).then(|| ConstructionOffer::SiteManager(options.clone()))
@@ -2504,6 +2550,7 @@ impl Session {
                     "sites",
                     "wood_sites",
                     "improvement_id",
+                    "site_index",
                 ]
                 .iter()
                 .any(|key| input.get(*key).is_some())
@@ -2611,6 +2658,24 @@ impl Session {
                     payload: serde_json::to_value(choice).map_err(|err| err.to_string())?,
                 })?;
             next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if let Some(sites) =
+            crate::on_play_real_actions::shelter_pending_sites(&self.game, pending)
+        {
+            if pending.player != 0 {
+                return Err("the pending decision does not belong to the human player".into());
+            }
+            let choice = web_shelter_resolution(input, pending.id, sites)?;
+            let mut next = self.clone();
+            next.game.resolve_pending_and_resume(choice)?;
+            finish_cpu_final_bonus(&mut next.game)?;
+            if next.game.has_pending() {
+                next.bind_stage_id();
+            } else {
+                next.advance_cpu()?;
+            }
             *self = next;
             return Ok(());
         }

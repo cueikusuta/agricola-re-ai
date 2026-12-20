@@ -1594,6 +1594,18 @@ impl Game {
                     // OnPlayBuildFireplace (A139 Hollow Warden), the D095 Site
                     // Manager purchase and OnPlayRenovate (A013, etc.).
                     else {
+                        if let Some(decision) = crate::on_play_real_actions::shelter_pending_offer(
+                            card,
+                            &self.public.players[player],
+                            action.space,
+                            card_index,
+                            effect_index,
+                        ) {
+                            return Ok((
+                                Transition::Paused(Box::new(decision)),
+                                Some(crate::pending::ChainStep::AfterCardPlay),
+                            ));
+                        }
                         if matches!(effect, crate::cards::CardEffect::OnPlayFurrows)
                             && crate::on_play_real_actions::is_furrows(card)
                         {
@@ -4241,6 +4253,33 @@ impl Game {
             )
         ) {
             return Err("this work action did not grant the Dwelling Plan renovation".into());
+        }
+        let previous = &self.public.players[id];
+        let owner = &next.public.players[id];
+        let shelter_sites = next.card_set.definition("A001").and_then(|card| {
+            if crate::on_play_real_actions::shelter_work_space(action.space)
+                && !previous.played_cards.iter().any(|id| id == "A001")
+                && owner.played_cards.iter().any(|id| id == "A001")
+            {
+                crate::on_play_real_actions::shelter_work_offer(card, owner)
+            } else {
+                None
+            }
+        });
+        if let Some(sites) = shelter_sites {
+            let choice = match construction {
+                Some(crate::pending::PendingResolution::BuildStable { site_index }) => {
+                    construction = None;
+                    *site_index
+                }
+                _ => None,
+            };
+            crate::on_play_real_actions::finish_shelter(&mut next, id, &sites, choice)?;
+        } else if matches!(
+            construction,
+            Some(crate::pending::PendingResolution::BuildStable { .. })
+        ) {
+            return Err("this work action did not grant the Shelter stable".into());
         }
         // A preview never chooses a field or seed. It can project a given
         // Furrows choice only when this action produced that exact grant.
