@@ -1164,6 +1164,12 @@ mod b062_b121_condition_boundary_tests;
 #[cfg(test)]
 mod a063_dutch_windmill_tests;
 
+// A135 家畜官 (Animal Reeve): close exact remaining-round boundaries, verify
+// the zero-cost play leaves the owner's other resources intact, and separate
+// its immediate wood grant from the live-state end-game animal bonus.
+#[cfg(test)]
+mod a135_animal_reeve_scenario_tests;
+
 // A067 穀物スコップ (Corn Scoop) scenario tests: the card is played from hand
 // through the real placement path (wood 1 cost, rejection without wood), then
 // the owner's and other players' Grain Seeds / non-listed space uses are checked.
@@ -1172,3 +1178,35 @@ mod a067_corn_scoop_tests;
 
 #[cfg(test)]
 mod a103_portmonger_tests;
+
+// A146 倉庫管理係 (Storehouse Steward): exact food-accumulation tiers,
+// source-space boundary, costless play, and before/after timing scenarios.
+#[cfg(test)]
+mod a146_storehouse_steward_tests;
+// A095 釣り師 (Angler) scenario tests: the granted Major-or-Minor action pays
+// a cost-bearing hand minor's printed cost (the dedicated suite in
+// `tests/a095_angler.rs` uses a free minor), the Fishing food is already
+// collected when that decision pauses, and an unpayable hand minor is not
+// offered while a payable major is.
+#[cfg(test)]
+mod a095_angler_scenario_tests;
+
+// A109 小商人 (Small Trader) scenario tests: covers the Issue #390 engine
+// fixes (MeetingPlace and granted Minor-only paths do not fire A109,
+// MajorImprovement + PlayMinorChoice does fire A109, and B049 stays decoupled),
+// plus cost-before-gain, play ordering, multiple uses, owner-only, and
+// market-purchase / Lessons boundaries.
+#[cfg(test)]
+mod a109_small_trader_scenario_tests;
+// A084 穀物飼料 (Silage): returning-home breeding gates, grain payment source/order,
+// one-species priority and repeat firing across non-harvest rounds.
+#[cfg(test)]
+mod a084_silage_scenario_tests;
+
+// A125 聖職者 (Priest) scenario tests: the free occupation's on-play gain is
+// pinned against both sides of each printed boundary (clay house / wood /
+// stone, exactly 2 rooms vs 1 or 3), the owner-only scope, the "pays
+// nothing" cost contract, and the play-time-only evaluation (no delayed,
+// repeated or retroactive grant).
+#[cfg(test)]
+mod a125_priest_scenario_tests;

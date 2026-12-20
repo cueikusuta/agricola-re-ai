@@ -77,7 +77,10 @@ pub struct FeedingHints {
 
 /// Feeding options for one player, computed after the field phase.
 pub fn feeding_hints(p: &Player) -> FeedingHints {
-    let owed = u32::from(p.family - p.newborns) * 2 + u32::from(p.newborns);
+    let discount = p.feeding_discount_per_person;
+    let adult_cost = 2u32.saturating_sub(discount);
+    let newborn_cost = 1u32.saturating_sub(discount);
+    let owed = u32::from(p.family - p.newborns) * adult_cost + u32::from(p.newborns) * newborn_cost;
     let mut options = vec![FeedOptionHint {
         source: FeedSource::StoredFood,
         available: p.supply.food,
