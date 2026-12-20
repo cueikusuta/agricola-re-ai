@@ -193,6 +193,7 @@ def case(cid, setup, act, expected, scope="effect_only", notes=None):
 # --- prerequisite structures --------------------------------------------
 PREREQ = {
     "A008": [cond("occupation_count", n=2), cond("improvement_count", n=2)],
+    "A009": [cond("animal_count_at_least", animal="sheep", n=1)],
     "A013": [cond("house_is", house="wood"), cond("room_count", n=2)],
     "A018": [cond("occupation_count", n=2)],
     "A020": [cond("round_in", values=[1, 2, 3, 4, 5])],
@@ -3911,18 +3912,54 @@ CARDS = {
             effect("on_play",
                    [exchange(give=[{"good": "sheep", "amount": 1}],
                              receive=[{"good": "cattle", "amount": 1}])],
+                   cond=[cond("animal_count_at_least", animal="sheep", n=1)],
                    freq="once_per_play"),
         ],
-        "notes": "Exchange 1 sheep for 1 cattle; pass left.",
+        "notes": "On play, exchange exactly 1 sheep for 1 cattle, then pass the card left; the sheep is the exchange input, not a second independent play cost.",
         "tests": [
             case("A009-normal", {"sheep": 1}, {"play": "A009"},
-                 {"sheep_delta": -1, "cattle_delta": 1}),
-            case("A009-not-triggered", {"sheep": 0}, {"play": "A009"},
-                 {"sheep_delta": 0, "cattle_delta": 0}),
+                 {"sheep_delta": -1, "cattle_delta": 1,
+                  "post_play": "left_neighbor_hand"},
+                 notes="The exchange resolves immediately on play, before the card is passed left."),
+            case("A009-not-triggered", {"sheep": 0},
+                 {"kind": "resolve_on_play_effect", "card_id": "A009"},
+                 {"sheep_delta": 0, "cattle_delta": 0, "effect_triggered": False},
+                 notes="Without a sheep the exchange condition is unmet; a legal play also requires at least one sheep."),
+            case("A009-scope-boundary", {
+                "players": 2, "owner": 0, "owner_sheep": 1, "owner_cattle": 0,
+                "left_neighbor_sheep": 1, "left_neighbor_cattle": 0,
+            }, {"play": "A009"}, {
+                "owner_sheep_delta": -1, "owner_cattle_delta": 1,
+                "left_neighbor_sheep_delta": 0, "left_neighbor_cattle_delta": 0,
+                "post_play": "left_neighbor_hand",
+            }, notes="The exchange targets only the owner; the left neighbor receives the card, not the owner's animals."),
+            case("A009-exchange-cost-boundary", {"sheep": 2}, {"play": "A009"},
+                 {"sheep_delta": -1, "sheep_remaining": 1,
+                  "cattle_delta": 1, "exchange_count": 1},
+                 notes="Exactly one sheep is consumed in the printed sheep-for-cattle exchange; no separate second sheep is paid."),
+            case("A009-not-before-play", {
+                "sheep": 1,
+                "card_location": {"card_id": "A009", "player": 0, "zone": "hand"},
+            }, {"kind": "observe_before_play", "card_id": "A009"}, {
+                "sheep_delta": 0, "cattle_delta": 0,
+                "card_location": {"card_id": "A009", "player": 0, "zone": "hand"},
+            }, notes="The on-play exchange does not occur while A009 is still only in hand."),
+            case("A009-no-repeat-after-transfer", {
+                "players": 2, "owner": 0, "owner_sheep": 0, "owner_cattle": 1,
+                "recipient_sheep": 1, "recipient_cattle": 0,
+                "card_location": {"card_id": "A009", "player": 1, "zone": "hand"},
+            }, {"kind": "observe_after_transfer", "card_id": "A009"}, {
+                "owner_sheep_delta": 0, "owner_cattle_delta": 0,
+                "recipient_sheep_delta": 0, "recipient_cattle_delta": 0,
+                "card_location": {"card_id": "A009", "player": 1, "zone": "hand"},
+            }, notes="After the original owner's exchange and leftward transfer, merely holding A009 does not trigger the effect again; it waits for a later play."),
+            case("A009-insufficient-sheep-illegal", {"sheep": 0}, {"play": "A009"},
+                 {"play_allowed": False, "sheep_delta": 0, "cattle_delta": 0}, scope="legal_play",
+                 notes="A009 cannot be legally played without the sheep required by its exchange."),
         ],
         "status": "needs_resolution",
         "unresolved": [
-            "play.cost: the wiki shows only the alternative cost (1 sheep); the base resource cost is not stated"
+            "play.cost: the base resource cost is not stated; the printed text identifies 1 sheep as the exchange input, not as a second independent play cost"
         ],
     },
     "A010": {
@@ -6126,12 +6163,6 @@ update_cost_spec(
     "if rooms exceed people, gain 1 extra wood; pass left.",
 )
 update_cost_spec(
-    "A009",
-    good_cost("sheep", 1),
-    unresolved=[UNRESOLVED_ALT_COST],
-    notes="Cost: 1 sheep (alternative, from the third-party wiki list). Exchange 1 sheep for 1 cattle; pass left.",
-)
-update_cost_spec(
     "A020",
     {
         "type": "by_round",
@@ -6263,7 +6294,9 @@ def build_spec(row: dict) -> dict:
         "prerequisites": PREREQ.get(card_id, []),
         "printed_points": None if row["printed_points"] == "unknown" else int(row["printed_points"]),
     }
-    if row["cost_alternative"] not in ("none", "", "unknown"):
+    if row["cost_alternative"] not in ("none", "", "unknown") and card_id != "A009":
+        # A009's printed body defines the sheep as the exchange input, not as
+        # an independent alternative play cost in addition to that exchange.
         play["alternative_cost_notes"] = row["cost_alternative"]
     if "cost" in entry:
         # The base ledger keeps cost=unknown for V08 cards; play.cost stays null there.
