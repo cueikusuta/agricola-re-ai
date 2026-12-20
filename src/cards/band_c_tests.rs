@@ -1888,6 +1888,203 @@ mod verified_band_c_tests {
     }
 
     #[test]
+    fn c026_extra_baking_keeps_the_normal_baking_gate_and_payment() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Improvement};
+        use crate::pending::{PendingKind, PendingResolution, Transition};
+        use crate::Game;
+
+        fn work(space: Space, detail: Detail) -> Action {
+            Action { space, detail }
+        }
+
+        fn do_work(game: &mut Game, space: Space) {
+            assert!(matches!(
+                game.apply_with_decisions(work(space, Detail::None))
+                    .unwrap(),
+                Transition::Completed
+            ));
+        }
+
+        fn plow(game: &mut Game, space: Space) -> Transition {
+            let (next, transition) = (0..crate::model::FARM_CELLS)
+                .find_map(|cell| {
+                    let mut next = game.clone();
+                    let detail = match space {
+                        Space::Farmland => Detail::Plow { cell },
+                        Space::Cultivation => Detail::Cultivate {
+                            plow: Some(cell),
+                            plantings: vec![],
+                        },
+                        _ => unreachable!(),
+                    };
+                    let applied = next.apply_with_decisions(work(space, detail)).ok()?;
+                    Some((next, applied))
+                })
+                .expect("a normal plow is legal");
+            *game = next;
+            transition
+        }
+
+        fn buy_fireplace(game: &mut Game) {
+            assert!(matches!(
+                game.apply_with_decisions(work(
+                    Space::MajorImprovement,
+                    Detail::Buy {
+                        improvement: Improvement::Fireplace2,
+                        instant_bake: 0,
+                    },
+                ))
+                .unwrap(),
+                Transition::Completed
+            ));
+        }
+
+        fn verify_bake_options(game: &Game, space: Space) -> Game {
+            let before_food = game.public.players[0].supply.food;
+            assert_eq!(game.public.players[0].supply.grain, 1);
+            let mut staged = game.clone();
+            let Transition::Paused(pending) = plow(&mut staged, space) else {
+                panic!("C026 must offer baking after {space:?}");
+            };
+            assert_eq!(pending.player, 0);
+            assert!(matches!(
+                pending.kind,
+                PendingKind::BakeBread { trigger_space, .. } if trigger_space == space
+            ));
+            for confirmed in [true, false] {
+                let mut resolved = staged.clone();
+                assert!(matches!(
+                    resolved
+                        .resolve_pending_and_resume(PendingResolution::BakeBread { confirmed })
+                        .unwrap(),
+                    Transition::Completed
+                ));
+                let owner = &resolved.public.players[0];
+                assert_eq!(owner.supply.grain, u32::from(!confirmed));
+                assert_eq!(owner.supply.food, before_food + 2 * u32::from(confirmed));
+                let restored = Game::load_json(&resolved.save_json().unwrap()).unwrap();
+                assert_eq!(restored.state_hash(), resolved.state_hash());
+            }
+            let mut after_bake = staged;
+            after_bake
+                .resolve_pending_and_resume(PendingResolution::BakeBread { confirmed: true })
+                .unwrap();
+            after_bake
+        }
+
+        let cards = crate::cards::card_set_for_game(2, true);
+        assert!(cards.definition("C026").is_some());
+        let occupations = cards
+            .definitions
+            .iter()
+            .filter(|card| card.kind == CardKind::Occupation)
+            .take(14)
+            .map(|card| card.id.clone())
+            .collect::<Vec<_>>();
+        let minors = cards
+            .definitions
+            .iter()
+            .filter(|card| card.kind == CardKind::MinorImprovement && card.id != "C026")
+            .take(13)
+            .map(|card| card.id.clone())
+            .collect::<Vec<_>>();
+        let mut owner_hand = occupations[..7].to_vec();
+        owner_hand.push("C026".into());
+        owner_hand.extend_from_slice(&minors[..6]);
+        let mut other_hand = occupations[7..].to_vec();
+        other_hand.extend_from_slice(&minors[6..]);
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 7,
+                additional_action_space_enabled: false,
+            },
+            cards,
+            vec![owner_hand, other_hand],
+            0,
+        )
+        .unwrap();
+        do_work(&mut game, Space::Forest);
+        do_work(&mut game, Space::DayLaborer);
+        assert!(matches!(
+            game.apply_with_decisions(work(
+                Space::MeetingPlace,
+                Detail::PlayMinor {
+                    card_id: "C026".into(),
+                },
+            ))
+            .unwrap(),
+            Transition::Completed
+        ));
+        do_work(&mut game, Space::Fishing);
+
+        // The normal Farmland move is accepted even if C026 cannot offer baking.
+        do_work(&mut game, Space::GrainSeeds);
+        do_work(&mut game, Space::DayLaborer);
+        assert!(matches!(
+            plow(&mut game, Space::Farmland),
+            Transition::Completed
+        ));
+        do_work(&mut game, Space::Forest);
+
+        do_work(&mut game, Space::ClayPit);
+        do_work(&mut game, Space::Forest);
+        let bought_early = game.available_spaces().contains(&Space::MajorImprovement);
+        if bought_early {
+            buy_fireplace(&mut game);
+        } else {
+            do_work(&mut game, Space::DayLaborer);
+        }
+        do_work(&mut game, Space::Fishing);
+
+        assert_eq!(game.public.round, 4);
+        if bought_early {
+            do_work(&mut game, Space::DayLaborer);
+        } else {
+            buy_fireplace(&mut game);
+        }
+        do_work(&mut game, Space::Forest);
+        let mut baked = verify_bake_options(&game, Space::Farmland);
+        do_work(&mut baked, Space::Fishing);
+        assert_eq!(baked.public.round, 5);
+        assert_eq!(baked.public.players[0].supply.grain, 0);
+        assert!(matches!(
+            plow(&mut baked, Space::Farmland),
+            Transition::Completed
+        ));
+
+        let before_food = game.public.players[0].supply.food;
+        let mut ordinary = game.clone();
+        assert!(matches!(
+            ordinary
+                .apply_with_decisions(work(
+                    Space::GrainUtilization,
+                    Detail::Sow {
+                        plantings: vec![],
+                        bake: 1,
+                    },
+                ))
+                .unwrap(),
+            Transition::Completed
+        ));
+        assert_eq!(ordinary.public.players[0].supply.grain, 0);
+        assert_eq!(ordinary.public.players[0].supply.food, before_food + 2);
+
+        // Keep the grain in the original game and reveal Cultivation normally.
+        do_work(&mut game, Space::ClayPit);
+        do_work(&mut game, Space::Fishing);
+        while !game.available_spaces().contains(&Space::Cultivation) {
+            assert!(game.public.round < 14);
+            do_work(&mut game, Space::DayLaborer);
+            do_work(&mut game, Space::Forest);
+            do_work(&mut game, Space::Fishing);
+            do_work(&mut game, Space::ClayPit);
+        }
+        verify_bake_options(&game, Space::Cultivation);
+    }
+
+    #[test]
     fn c074_requires_one_occupation_and_schedules_wood_on_remaining_even_rounds() {
         let mut set = set();
         set.definitions.push(CardDefinition {
