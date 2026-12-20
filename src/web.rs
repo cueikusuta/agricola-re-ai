@@ -2661,8 +2661,7 @@ impl Session {
             *self = next;
             return Ok(());
         }
-        if let Some(sites) =
-            crate::on_play_real_actions::shelter_pending_sites(&self.game, pending)
+        if let Some(sites) = crate::on_play_real_actions::shelter_pending_sites(&self.game, pending)
         {
             if pending.player != 0 {
                 return Err("the pending decision does not belong to the human player".into());

@@ -4673,13 +4673,19 @@ impl Game {
                                             dec.id.checked_add(1).ok_or("decision ID overflow")?;
                                         next.cards = cards;
                                         next.public.players = players;
-                                        next.improvement_market = improvement_market;
+                                        next.public.improvement_market = improvement_market;
                                         next.delayed_well = delayed_well;
                                         next.public.well_food_schedule = well_food_schedule;
                                         next.event_budget = event_budget;
                                         next.public.card_uses = card_uses;
                                         next.public.card_uses_game = card_uses_game;
-                                        return self.commit_second_pause(next, &dec, player, step, &completion);
+                                        return self.commit_second_pause(
+                                            next,
+                                            &dec,
+                                            player,
+                                            step,
+                                            &completion,
+                                        );
                                     }
                                 }
                                 if let crate::cards::CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost {
@@ -6436,7 +6442,10 @@ impl Game {
                     let sites = crate::on_play_real_actions::shelter_pending_sites(self, pending)
                         .ok_or("Shelter requires its normal on-play continuation")?;
                     return crate::on_play_real_actions::finish_shelter(
-                        self, pending.player, sites, *site_index,
+                        self,
+                        pending.player,
+                        sites,
+                        *site_index,
                     );
                 }
                 // `None` declines the optional effect (spec A015 is

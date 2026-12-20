@@ -234,8 +234,13 @@ pub(super) fn resolve_effect(
             wood_cost,
             scope,
         } => {
-            if ctx.card_set.definition(card_id).is_some_and(crate::on_play_real_actions::is_shelter)
-                && trigger_data.space.is_some_and(crate::on_play_real_actions::shelter_work_space)
+            if ctx
+                .card_set
+                .definition(card_id)
+                .is_some_and(crate::on_play_real_actions::is_shelter)
+                && trigger_data
+                    .space
+                    .is_some_and(crate::on_play_real_actions::shelter_work_space)
             {
                 // The ordinary worker path offers the choice after the card is in play.
                 EffectResult::Resolved

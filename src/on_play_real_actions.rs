@@ -305,12 +305,21 @@ pub(crate) fn shelter_pending_sites<'a>(
     game: &Game,
     pending: &'a crate::pending::PendingDecision,
 ) -> Option<&'a [usize]> {
-    let PendingKind::BuildStable { source_card, valid_sites, wood_cost: 0, trigger_space } =
-        &pending.kind
+    let PendingKind::BuildStable {
+        source_card,
+        valid_sites,
+        wood_cost: 0,
+        trigger_space,
+    } = &pending.kind
     else {
         return None;
     };
-    let Continuation::PostWork { player, resume, completion } = &pending.continuation else {
+    let Continuation::PostWork {
+        player,
+        resume,
+        completion,
+    } = &pending.continuation
+    else {
         return None;
     };
     let owner = game.public.players.get(*player)?;
@@ -356,7 +365,9 @@ pub(crate) fn finish_shelter(
         return Err("Shelter site list changed before resolution".into());
     }
     if let Some(choice) = choice {
-        let &cell = expected_sites.get(choice).ok_or("invalid Shelter site index")?;
+        let &cell = expected_sites
+            .get(choice)
+            .ok_or("invalid Shelter site index")?;
         crate::engine::build_free_stable(owner, cell, 0)?;
     }
     let mut ctx = CardMoveCtx {
@@ -365,7 +376,12 @@ pub(crate) fn finish_shelter(
         improvement_market: &mut game.public.improvement_market,
     };
     crate::post_play_destination::resolve_post_play_destination(
-        &mut ctx, &game.card_set, player, "A001", game.public.round, None,
+        &mut ctx,
+        &game.card_set,
+        player,
+        "A001",
+        game.public.round,
+        None,
     )
     .map(|_| ())
     .map_err(|err| err.to_string())
@@ -1185,21 +1201,33 @@ mod tests {
             .filter(|card| card.kind == CardKind::Occupation);
         for (seat, hand) in hands.iter_mut().enumerate() {
             let minor_count = if seat == 0 { 6 } else { 7 };
-            hand.extend(minors.by_ref().take(minor_count).map(|card| card.id.clone()));
+            hand.extend(
+                minors
+                    .by_ref()
+                    .take(minor_count)
+                    .map(|card| card.id.clone()),
+            );
             hand.extend(occupations.by_ref().take(7).map(|card| card.id.clone()));
             assert_eq!(hand.len(), 14);
         }
         (0..16)
             .map(|seed| {
                 Game::with_cards_and_hands_with_start_player(
-                    Config { seed, players: 3, additional_action_space_enabled: false },
+                    Config {
+                        seed,
+                        players: 3,
+                        additional_action_space_enabled: false,
+                    },
                     set.clone(),
                     hands.clone(),
                     0,
                 )
                 .unwrap()
             })
-            .find(|game| game.available_spaces().contains(&crate::model::Space::Fencing))
+            .find(|game| {
+                game.available_spaces()
+                    .contains(&crate::model::Space::Fencing)
+            })
             .expect("a valid R1 Fencing seed")
     }
 
@@ -1218,13 +1246,19 @@ mod tests {
         .into_iter()
         .find(|space| available.contains(space))
         .expect("six ordinary resource spaces for three seats");
-        game.apply(Action { space, detail: Detail::None }).unwrap();
+        game.apply(Action {
+            space,
+            detail: Detail::None,
+        })
+        .unwrap();
     }
 
     fn shelter_action() -> crate::engine::Action {
         crate::engine::Action {
             space: crate::model::Space::MeetingPlace,
-            detail: crate::engine::Detail::PlayMinor { card_id: "A001".to_owned() },
+            detail: crate::engine::Detail::PlayMinor {
+                card_id: "A001".to_owned(),
+            },
         }
     }
 
@@ -1238,7 +1272,12 @@ mod tests {
         assert!(game.cards.hands[1].iter().any(|id| id == "A001"));
         assert!(!game.cards.hands[2].iter().any(|id| id == "A001"));
         assert_eq!(game.public.players[0].stables_budget_used(), 0);
-        assert_eq!(Game::load_json(&game.save_json().unwrap()).unwrap().state_hash(), game.state_hash());
+        assert_eq!(
+            Game::load_json(&game.save_json().unwrap())
+                .unwrap()
+                .state_hash(),
+            game.state_hash()
+        );
     }
 
     #[test]
@@ -1250,14 +1289,20 @@ mod tests {
         for round in 1..=3 {
             assert_eq!(game.public.round, round);
             assert_eq!(game.public.active_player, 0);
-            game.apply(Action { space: Space::Forest, detail: Detail::None }).unwrap();
+            game.apply(Action {
+                space: Space::Forest,
+                detail: Detail::None,
+            })
+            .unwrap();
             if round == 3 {
                 while game.public.active_player != 0 {
                     fill_shelter_round(&mut game);
                 }
                 game.apply(Action {
                     space: Space::Fencing,
-                    detail: Detail::Fence { pastures: vec![vec![2], vec![3]] },
+                    detail: Detail::Fence {
+                        pastures: vec![vec![2], vec![3]],
+                    },
                 })
                 .unwrap();
             }
@@ -1272,8 +1317,15 @@ mod tests {
         };
         assert_eq!(offer.player, 0);
         assert_eq!(shelter_pending_sites(&game, &offer), Some(&[2, 3][..]));
-        assert!(game.public.players[0].played_cards.iter().any(|id| id == "A001"));
-        assert!(game.cards.hands.iter().all(|hand| !hand.iter().any(|id| id == "A001")));
+        assert!(game.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == "A001"));
+        assert!(game
+            .cards
+            .hands
+            .iter()
+            .all(|hand| !hand.iter().any(|id| id == "A001")));
         assert_eq!(game.public.players[0].stables_budget_used(), 0);
 
         let save = game.save_json().unwrap();
@@ -1281,7 +1333,9 @@ mod tests {
         assert_eq!(reloaded.state_hash(), game.state_hash());
         let reloaded_save = reloaded.save_json().unwrap();
         assert!(reloaded
-            .resolve_pending_and_resume(PendingResolution::BuildStable { site_index: Some(2) })
+            .resolve_pending_and_resume(PendingResolution::BuildStable {
+                site_index: Some(2)
+            })
             .is_err());
         assert_eq!(reloaded.save_json().unwrap(), reloaded_save);
         for site_index in [Some(1), None] {
@@ -1294,11 +1348,21 @@ mod tests {
             assert_eq!(owner.farm[3].stable, site_index.is_some());
             assert_eq!(owner.supply.wood, wood);
             assert!(owner.played_cards.iter().all(|id| id != "A001"));
-            assert_eq!(branch.cards.hands[1].iter().filter(|id| id.as_str() == "A001").count(), 1);
+            assert_eq!(
+                branch.cards.hands[1]
+                    .iter()
+                    .filter(|id| id.as_str() == "A001")
+                    .count(),
+                1
+            );
             assert!(branch.cards.hands[2].iter().all(|id| id != "A001"));
             assert!(!branch.has_pending());
-            assert_eq!(Game::load_json(&branch.save_json().unwrap()).unwrap().state_hash(), branch.state_hash());
+            assert_eq!(
+                Game::load_json(&branch.save_json().unwrap())
+                    .unwrap()
+                    .state_hash(),
+                branch.state_hash()
+            );
         }
     }
-
 }
