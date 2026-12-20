@@ -1179,3 +1179,11 @@ mod a103_portmonger_tests;
 // offered while a payable major is.
 #[cfg(test)]
 mod a095_angler_scenario_tests;
+
+// A125 聖職者 (Priest) scenario tests: the free occupation's on-play gain is
+// pinned against both sides of each printed boundary (clay house / wood /
+// stone, exactly 2 rooms vs 1 or 3), the owner-only scope, the "pays
+// nothing" cost contract, and the play-time-only evaluation (no delayed,
+// repeated or retroactive grant).
+#[cfg(test)]
+mod a125_priest_scenario_tests;
