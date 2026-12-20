@@ -71,7 +71,13 @@ fn a084_uses_supply_grain_first_and_breeds_only_one_species_in_priority_order() 
     assert_eq!(player.pastures[0].quantity, 3, "sheep have priority");
     assert_eq!(player.pastures[1].quantity, 2, "only one species breeds");
     assert_eq!(player.supply.grain, 0, "supply grain is spent first");
-    assert_eq!(player.farm[2].tile, Tile::Field { crop: Some(Crop::Grain), remaining: 2 });
+    assert_eq!(
+        player.farm[2].tile,
+        Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 2
+        }
+    );
 }
 
 #[test]
@@ -86,11 +92,23 @@ fn a084_uses_field_grain_when_supply_is_empty_and_repeats_each_non_harvest_round
 
     game.dispatch_round_end().expect("first non-harvest round");
     assert_eq!(game.public.players[0].pastures[0].quantity, 3);
-    assert_eq!(game.public.players[0].farm[2].tile, Tile::Field { crop: Some(Crop::Grain), remaining: 1 });
+    assert_eq!(
+        game.public.players[0].farm[2].tile,
+        Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 1
+        }
+    );
     game.public.round = 2;
     game.dispatch_round_end().expect("second non-harvest round");
     assert_eq!(game.public.players[0].pastures[0].quantity, 4);
-    assert_eq!(game.public.players[0].farm[2].tile, Tile::Field { crop: None, remaining: 0 });
+    assert_eq!(
+        game.public.players[0].farm[2].tile,
+        Tile::Field {
+            crop: None,
+            remaining: 0
+        }
+    );
 }
 
 #[test]
@@ -104,9 +122,13 @@ fn a084_does_not_fire_on_harvest_rounds_or_without_an_eligible_birth() {
 
     game.public.round = 5;
     game.public.players[0].pastures[0].quantity = 4;
+    game.public.players[0].pet = Some(Animal::Sheep);
     game.dispatch_round_end().expect("full pasture dispatch");
     assert_eq!(game.public.players[0].pastures[0].quantity, 4);
-    assert_eq!(game.public.players[0].supply.grain, 2, "no birth means no grain payment");
+    assert_eq!(
+        game.public.players[0].supply.grain, 2,
+        "no birth means no grain payment"
+    );
 }
 
 #[test]
