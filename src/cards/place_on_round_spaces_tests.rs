@@ -1381,7 +1381,7 @@ fn a047_schedule_and_collection_are_per_owner() {
 #[test]
 fn a047_engine_play_pays_one_wood_or_rejects_without_it() {
     use crate::engine::{Action, Detail};
-    use crate::model::Config;
+    use crate::model::{Config, RoundCard};
     use crate::Game;
 
     /// The basic 2-player set plus A047, dealt as explicit hands with seat 0
@@ -1413,14 +1413,27 @@ fn a047_engine_play_pays_one_wood_or_rejects_without_it() {
         Game::with_cards_and_hands_with_start_player(Config::default(), set, hands, 0).unwrap()
     }
 
-    // One wood in stock: the Meeting Place PlayMinor applies and pays it.
+    // The play happens with one wood left after a REAL four-segment fence:
+    // the fences are built through the engine's Fencing space so the actor
+    // farm invariants stay valid, and the play-time fence count is four.
     // The game starts before round 1 opens, so the play marks the next two
     // round spaces (rounds 1 and 2).
     let mut game = game_with_a047_in_hand();
-    game.public.players[0].fences.insert((0, 0));
-    game.public.players[0].fences.insert((0, 1));
-    game.public.players[0].supply.wood = 1;
+    game.public.revealed.push(RoundCard::Fencing);
+    game.public.players[0].supply.wood = 5;
     let food_before = game.public.players[0].supply.food;
+    game.apply(Action {
+        space: Space::Fencing,
+        detail: Detail::Fence {
+            pastures: vec![vec![14]],
+        },
+    })
+    .expect("fencing one cell applies");
+    assert_eq!(
+        game.public.players[0].fences.len(),
+        4,
+        "a single-cell pasture adds four fence segments"
+    );
     game.apply(Action {
         space: Space::MeetingPlace,
         detail: Detail::PlayMinor {
