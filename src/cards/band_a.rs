@@ -991,30 +991,6 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
         },
-        // A003 ペーパーナイフ (Paper Knife): minor improvement, cost 1 wood,
-        // no prerequisite, 0 points. On play, choose 3 occupations from the
-        // owner's hand, randomly pick 1 of them, and play it immediately
-        // without paying its occupation cost; the card itself then passes to
-        // the left neighbour's hand instead of staying in front of the owner.
-        // Printed text anchor (`data/bga-card-base-ledger.csv` A003 `card_text`):
-        // 「手札の職業から3枚選び、そこから1枚を無作為に選ぶ。その職業をすぐに
-        // 職業コストを払わずに出せる。このカードはあなたの前に置かず、左隣の
-        // プレイヤーの手札に入れる。」 Spec: `data/bga-card-specs/A003.json`
-        // (`pick_random_from_hand`, `pool: occupation`, `sample_size: 3`,
-        // `then: play_free`, `post_play.destination: left_neighbor_hand`;
-        // BGA wiki ?p=3422); test contract: `data/bga-card-tests/A003.json`
-        // (A003-normal / A003-few-cards). The random sample resolves
-        // deterministically in the play dispatcher (B003-family policy; see
-        // `handle_on_play_pick_and_play_occupation`).
-        CardDefinition {
-            use_limit: None,
-            id: "A003".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![(Good::Wood, 1)],
-            points: 0,
-            effects: vec![CardEffect::OnPlayPickAndPlayOccupation { sample_size: 3 }],
-            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
-        },
         // A107 待ち構え (Catcher): no cost, no prerequisites, 0 bonus points.
         // Each time the owner's 1st/2nd/3rd person of the round is placed on a
         // building-material accumulation space that held EXACTLY 5/4/3 goods
@@ -1961,6 +1937,30 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A003 ペーパーナイフ (Paper Knife): minor improvement, cost 1 wood,
+        // no prerequisite, 0 points. On play, choose 3 occupations from the
+        // owner's hand, randomly pick 1 of them, and play it immediately
+        // without paying its occupation cost; the card itself then passes to
+        // the left neighbour's hand instead of staying in front of the owner.
+        // Printed text anchor (`data/bga-card-base-ledger.csv` A003 `card_text`):
+        // 「手札の職業から3枚選び、そこから1枚を無作為に選ぶ。その職業をすぐに
+        // 職業コストを払わずに出せる。このカードはあなたの前に置かず、左隣の
+        // プレイヤーの手札に入れる。」 Spec: `data/bga-card-specs/A003.json`
+        // (`pick_random_from_hand`, `pool: occupation`, `sample_size: 3`,
+        // `then: play_free`, `post_play.destination: left_neighbor_hand`;
+        // BGA wiki ?p=3422); test contract: `data/bga-card-tests/A003.json`
+        // (A003-normal / A003-few-cards). The random sample resolves
+        // deterministically in the play dispatcher (B003-family policy; see
+        // `handle_on_play_pick_and_play_occupation`).
+        CardDefinition {
+            use_limit: None,
+            id: "A003".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![CardEffect::OnPlayPickAndPlayOccupation { sample_size: 3 }],
+            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
         },
     ]
 }
