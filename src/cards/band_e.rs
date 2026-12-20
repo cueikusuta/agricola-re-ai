@@ -1072,8 +1072,8 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
         // E124 市長候補者 (Mayor Candidate): free occupation, 0 printed
         // points. On play gain 2 wood and 2 stone; at final scoring subtract
         // one point for each wood and stone left in the owner's supply. The
-        // printed discard prohibition remains recorded as unresolved because
-        // this engine exposes no voluntary goods-discard action.
+        // voluntary discard rule is enforced at the free-action boundary;
+        // it does not restrict normal payments or exchanges.
         CardDefinition {
             use_limit: None,
             id: "E124".to_owned(),
