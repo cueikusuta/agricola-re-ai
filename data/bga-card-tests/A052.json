@@ -10,7 +10,7 @@
       "expected": { "food_delta": 2 }
     },
     {
-      "id": "A052-not-triggered-no-boar",
+      "id": "A052-not-triggered",
       "scope": "effect_only",
       "setup": { "pig_market_boars": 0 },
       "action": { "use_space": "forest" },
