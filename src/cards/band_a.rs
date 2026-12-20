@@ -4137,7 +4137,7 @@ mod verified_band_a_tests {
     }
 
     #[test]
-    fn a166_scenario_only_the_played_owner_can_buy() {
+    fn a166_scenario_non_owner_seat_cannot_buy() {
         // Seat 1 never played A166: its purchase plan is refused, not ignored.
         let mut other = a166_owner_game(0);
         other.public.players[1].farm[1].stable = true;
@@ -4151,26 +4151,29 @@ mod verified_band_a_tests {
             err.contains("a166 cattle buy requires the printed card"),
             "{err}"
         );
+    }
 
+    #[test]
+    fn a166_scenario_card_in_hand_does_not_authorise_the_purchase() {
         // A166 in hand but not played: the card is not in play, so nothing is bought.
-        let mut hand_only = four_player_band_a_game("A166");
-        hand_only.public.players[0]
+        let mut game = four_player_band_a_game("A166");
+        game.public.players[0]
             .played_cards
             .retain(|id| id != "A166");
-        hand_only.cards.hands[0].push("A166".to_owned());
-        hand_only.public.players[0].farm[1].stable = true;
-        hand_only.public.players[0].supply.food = 8;
+        game.cards.hands[0].push("A166".to_owned());
+        game.public.players[0].farm[1].stable = true;
+        game.public.players[0].supply.food = 8;
         let feeding = a166_feeding(Some(a166_plan(Animal::Cattle, vec![], vec![1])));
-        let err = hand_only
+        let breeding = a166_no_breeding();
+        let err = game
             .harvest(&feeding, &breeding)
             .expect_err("a card in hand does not authorise the purchase");
         assert!(
             err.contains("a166 cattle buy requires the printed card"),
             "{err}"
         );
-        assert_eq!(hand_only.public.players[0].animal_count(Animal::Cattle), 0);
+        assert_eq!(game.public.players[0].animal_count(Animal::Cattle), 0);
     }
-
     #[test]
     fn a167_breeder_buyer_grants_animal_by_house_when_room_and_stable_built() {
         use crate::engine::{Action, AnimalPlan, Detail};
