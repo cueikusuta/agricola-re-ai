@@ -44,13 +44,6 @@
         "predicate": "occupation_count",
         "params": {
           "n": 2,
-          "min": 2
-        }
-      },
-      {
-        "predicate": "occupation_count",
-        "params": {
-          "n": 2,
           "max": 2
         }
       }
