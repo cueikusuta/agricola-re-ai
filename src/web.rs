@@ -4517,7 +4517,7 @@ mod tests {
         assert_eq!(restored.clock.players[0].remaining_ms, remaining);
         assert_eq!(restored.clock.players[0].timeouts, 0);
         assert_eq!(
-            serde_json::to_value(&restored.clock.mode).unwrap(),
+            serde_json::to_value(restored.clock.mode).unwrap(),
             saved_mode
         );
         // Restore resumes the clock instead of leaving it paused forever,
