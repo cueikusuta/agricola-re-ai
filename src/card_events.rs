@@ -1187,6 +1187,10 @@ mod a095_angler_scenario_tests;
 // market-purchase / Lessons boundaries.
 #[cfg(test)]
 mod a109_small_trader_scenario_tests;
+// A084 穀物飼料 (Silage): returning-home breeding gates, grain payment source/order,
+// one-species priority and repeat firing across non-harvest rounds.
+#[cfg(test)]
+mod a084_silage_scenario_tests;
 
 // A125 聖職者 (Priest) scenario tests: the free occupation's on-play gain is
 // pinned against both sides of each printed boundary (clay house / wood /
