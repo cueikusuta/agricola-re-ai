@@ -29,9 +29,23 @@ if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) {
 }
 
 Write-Host "ローカルUI用にリリースビルドします（初回は数分かかります）..."
-cargo build --release --locked
-if ($LASTEXITCODE -ne 0) {
-    Fail "ビルドに失敗しました。表示された最初のエラーを確認してください。"
+# One build across all worktrees and terminal sessions. Release before serving.
+$buildLock = [System.Threading.Mutex]::new($false, 'Global\AgricolaReAiCargoBuild')
+$acquired = $false
+try {
+    try {
+        $acquired = $buildLock.WaitOne()
+    } catch [System.Threading.AbandonedMutexException] {
+        $acquired = $true
+    }
+    # Match the launcher path even when the user shares a global target-dir.
+    cargo build --release --locked --jobs 1 --bin agricola-re-ai --target-dir target
+    if ($LASTEXITCODE -ne 0) {
+        Fail "ビルドに失敗しました。表示された最初のエラーを確認してください。"
+    }
+} finally {
+    if ($acquired) { $buildLock.ReleaseMutex() }
+    $buildLock.Dispose()
 }
 
 if ($Port -le 0) {

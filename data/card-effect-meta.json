@@ -332,6 +332,11 @@
       "tag": "after_sow_gain_with_round_alternative"
     },
     {
+      "variant": "AfterStableBuildPlaceFoodOnRoundSpaces",
+      "phase": "after",
+      "tag": "after_stable_build_place_food_on_round_spaces"
+    },
+    {
       "variant": "AfterStableBuiltGainFood",
       "phase": "after",
       "tag": "after_stable_built_gain_food"
@@ -907,6 +912,11 @@
       "tag": "on_play_barter_building_resources_for_animals"
     },
     {
+      "variant": "OnPlayBuildFences",
+      "phase": "before",
+      "tag": "on_play_build_fences"
+    },
+    {
       "variant": "OnPlayBuildFireplace",
       "phase": "after",
       "tag": "on_play_build_fireplace"
@@ -1025,6 +1035,11 @@
       "variant": "OnPlayGainByMajorImprovementsThresholds",
       "phase": "before",
       "tag": "on_play_gain_by_major_improvements_thresholds"
+    },
+    {
+      "variant": "OnPlayGainByRemainingRounds",
+      "phase": "before",
+      "tag": "on_play_gain_by_remaining_rounds"
     },
     {
       "variant": "OnPlayGainBySpace",
@@ -1307,6 +1322,11 @@
       "tag": "replant_last_crop_after_harvest"
     },
     {
+      "variant": "ReturningHomeGainIf",
+      "phase": "after",
+      "tag": "returning_home_gain_if"
+    },
+    {
       "variant": "RoundEndGainIfBoardWoodEmpty",
       "phase": "after",
       "tag": "round_end_gain_if_board_wood_empty"
@@ -1325,6 +1345,11 @@
       "variant": "SpecialBreed",
       "phase": "after",
       "tag": "special_breed"
+    },
+    {
+      "variant": "SpendResource",
+      "phase": "after",
+      "tag": "spend_resource"
     },
     {
       "variant": "StableFertilizerExtraHarvest",

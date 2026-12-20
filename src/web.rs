@@ -55,6 +55,10 @@ fn request_body_limit(path: &str) -> usize {
 const SAVE_FORMAT: &str = "agricola-web-save";
 /// On-disk version of the save envelope. Bumped when the envelope changes; the
 /// inner `Game` save has its own version checks in `Game::load_json`.
+// Additive change in #2388: timed matches add a top-level `clock` key. Older
+// readers ignore unknown keys, but an old build would silently drop the clock,
+// so this stays schema_version 1 only because the addition is backward
+// compatible for this app's own reader (older saves without `clock` still load).
 const SAVE_SCHEMA_VERSION: u32 = 1;
 /// Cooperative CPU decision budget, not a hard limit on an HTTP request.
 const WEB_CPU_DECISION_LIMIT: std::time::Duration = std::time::Duration::from_secs(10);
@@ -118,6 +122,20 @@ pub struct Session {
     budget: usize,
     pending: Option<PendingHarvest>,
     draft: Option<DraftWeb>,
+    clock: crate::game_clock::GameClock,
+}
+
+/// Server time for the match clock. Wall-clock time can step backwards (for
+/// example after an NTP adjustment), so the value never decreases within this
+/// process; the clock's own monotonic check then never sees a regression.
+fn now_millis() -> u64 {
+    static LATEST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let wall = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or(std::time::Duration::ZERO)
+        .as_millis() as u64;
+    LATEST.fetch_max(wall, std::sync::atomic::Ordering::Relaxed);
+    LATEST.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 /// A server-owned draft session. The authoritative state stays on the server;
@@ -251,6 +269,10 @@ enum ConstructionOffer {
         options: Vec<crate::engine::AnimalPlan>,
     },
     Fireplace(Vec<crate::pending::ImprovementOption>),
+    StoneCompany {
+        majors: Vec<crate::pending::ImprovementOption>,
+        minors: Vec<crate::pending::MinorImprovementOption>,
+    },
     SiteManager(Vec<crate::pending::SiteManagerOption>),
     Renovation(Option<crate::engine::ConstructionQuote>),
     Rooms {
@@ -274,6 +296,16 @@ impl ConstructionOffer {
                 "options": options.iter().map(|o| json!({
                     "improvement_id":o.improvement_id, "cost":o.cost,
                 })).collect::<Vec<_>>(),
+            }),
+            Self::StoneCompany { majors, minors } => json!({
+                "type":"a023_improvement_action", "player":0,"source_card":"A023",
+                "decision_id":id,
+                "must_spend_stone":true,
+                "options": majors.iter().map(|o| json!({
+                    "kind":"major", "id":o.improvement_id, "cost":o.cost,
+                })).chain(minors.iter().map(|o| json!({
+                    "kind":"minor", "id":o.card_id, "cost":o.cost,
+                }))).collect::<Vec<_>>(),
             }),
             Self::SiteManager(options) => json!({
                 "type":"site_manager_purchase", "player":0,"source_card":"D095",
@@ -308,7 +340,12 @@ impl ConstructionOffer {
     }
     fn resolve(&self, input: &Value, id: u64) -> Result<PendingResolution, String> {
         check_construction_id(input, id)?;
-        if input.get("improvement_id").is_some() && !matches!(self, Self::Fireplace(_)) {
+        if input.get("improvement_id").is_some()
+            && !matches!(self, Self::Fireplace(_) | Self::StoneCompany { .. })
+        {
+            return Err("現在の建築・改築選択ではありません。".into());
+        }
+        if input.get("card_id").is_some() && !matches!(self, Self::StoneCompany { .. }) {
             return Err("現在の建築・改築選択ではありません。".into());
         }
         match self {
@@ -350,6 +387,35 @@ impl ConstructionOffer {
                     .iter()
                     .position(|o| o.improvement_id == id)
                     .ok_or("このかまどは選べません。")?;
+                Ok(PendingResolution::ImprovementAction { improvement_index })
+            }
+            Self::StoneCompany { majors, minors } => {
+                if input.as_object().is_none_or(|object| object.len() != 3) {
+                    return Err("石切り場後の進歩を一つ選んでください。".into());
+                }
+                let kind = input
+                    .get("kind")
+                    .and_then(Value::as_str)
+                    .ok_or("進歩の種類を指定してください。")?;
+                let candidate_id = input
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .ok_or("提示された進歩を選んでください。")?;
+                let improvement_index = match kind {
+                    "major" => majors
+                        .iter()
+                        .position(|option| option.improvement_id == candidate_id)
+                        .ok_or("この大進歩は選べません。")?,
+                    "minor" => {
+                        majors.len()
+                            + minors
+                                .iter()
+                                .position(|option| option.card_id == candidate_id)
+                                .ok_or("この小進歩は選べません。")?
+                    }
+
+                    _ => return Err("提示された進歩を選んでください。".into()),
+                };
                 Ok(PendingResolution::ImprovementAction { improvement_index })
             }
             Self::SiteManager(options) => {
@@ -520,14 +586,7 @@ impl HarvestWork {
                 if !matches!(step, Transition::Completed) {
                     return Err("先にカードの選択を確定してください。".into());
                 }
-                projected.dispatch_owner_work_phase_end()?;
-                if let Some(plans) = feeding {
-                    projected.harvest_fields_with_plan(plans)?;
-                    projected.feed_after_fields(plans)?;
-                } else {
-                    projected.harvest_fields()?;
-                }
-                Ok(projected.public)
+                projected.project_harvest_after_final_work(feeding)
             }
             Self::Construction { action, choice, .. } => {
                 game.preview_harvest_with_construction(action, feeding, choice)
@@ -912,12 +971,19 @@ impl HarvestDetailPolicy for ManualHarvest {
 }
 impl Session {
     pub fn new(config: Config) -> Result<Self, String> {
+        let clock = crate::game_clock::GameClock::from_preset(
+            config.players,
+            crate::game_clock::ClockPreset::Unlimited,
+            crate::game_clock::TimeoutPolicy::default(),
+            now_millis(),
+        )?;
         let mut session = Self {
             game: Game::new(config),
             mcts: false,
             budget: 8,
             pending: None,
             draft: None,
+            clock,
         };
         session.advance_cpu()?;
         Ok(session)
@@ -1037,6 +1103,16 @@ impl Session {
     }
 
     fn advance_cpu_with_budget(&mut self, spec: DecisionBudgetSpec) -> Result<(), String> {
+        // The human's turn may have ended with the last action: commit it before
+        // any CPU work, so CPU thinking time is never charged to the human.
+        // Once the CPU has moved, the next human turn starts.
+        self.settle_match_clock_at(now_millis())?;
+        let result = self.advance_cpu_turns(spec);
+        self.settle_match_clock_at(now_millis())?;
+        result
+    }
+
+    fn advance_cpu_turns(&mut self, spec: DecisionBudgetSpec) -> Result<(), String> {
         let details: &dyn DetailPolicy = if self.game.card_set.enabled() {
             &CardChoiceDetails
         } else {
@@ -1104,7 +1180,11 @@ impl Session {
         detail: &dyn DetailPolicy,
         clock: DecisionBudget,
     ) -> Result<bool, String> {
-        let obs = self.game.observation(self.game.public.active_player)?;
+        // CPU turns are not charged to the match clock. The human's clock is
+        // settled around them (see `advance_cpu_with_budget`), so CPU thinking
+        // time never counts against the human.
+        let player = self.game.public.active_player;
+        let obs = self.game.observation(player)?;
         let legal = self.game.legal_spaces();
         let event_index = self.game.log.events.len() as u64;
         let mut rng = ChaCha8Rng::seed_from_u64(
@@ -1249,6 +1329,17 @@ impl Session {
                     json!({"type":"final_harvest_bonus","player":0,"source_card":card_id,
                         "decision_id":pending.id,"maximum":maximum})
                 }
+                PendingKind::SpendResource {
+                    source_card,
+                    options,
+                    optional,
+                } => json!({
+                    "type": "spend_resource",
+                    "player": pending.player,
+                    "source_card": source_card,
+                    "options": options,
+                    "optional": optional,
+                }),
                 _ => json!({"type": "unsupported"}),
             }),
         };
@@ -1292,6 +1383,10 @@ impl Session {
                         };
                         if let Some(quote) = quote {
                             value["payment"] = json!(quote);
+                        }
+                        if matches!(space, Space::HouseRedevelopment | Space::FarmRedevelopment) {
+                            value["renovation_payments"] =
+                                json!(self.game.worker_renovation_quotes(space));
                         }
                         if let Some(wood) = self.wood_expert_hints(space) {
                             value["wood_expert"] = wood;
@@ -1378,36 +1473,42 @@ impl Session {
                 .unwrap_or(Value::Null),
             _ => Value::Null,
         };
-        let mut view = json!({
-            "harvest": harvest,
-            "decision": decision,
-            "hand": &self.game.cards.hands[0],
-            "card_definitions": &self.game.card_set.definitions,
-            "card_enabled": self.game.card_set.enabled(),
-            "public": &self.game.public,
-            "legal": if human_turn { self.game.legal_spaces() } else { vec![] },
-            "available": if human_turn { self.game.available_spaces() } else { vec![] },
-            "detail_hints": detail_hints,
-            "free_action_hints": free_action_hints,
-            "fence_hints": fence_hints,
-            "farm_redevelopment_fence_hints": farm_redevelopment_fence_hints,
-            "feeding_hints": feeding_hints,
-            "breeding_hints": breeding_hints,
-            "standings": standings_with_cards(&self.game.public.players, &self.game.card_set),
-            "last_actions": self.game.log.events.iter().rev().take(5).map(|e| json!({
-                "player": e.player,
-                "kind": &e.kind,
-                "space": e.payload.get("Work").and_then(|w| w.get("action"))
-                    .and_then(|a| a.get("space")),
-            })).collect::<Vec<_>>(),
-            "mcts": self.mcts,
-            "seed": self.game.config.seed,
-            "draft": self
-                .draft
-                .as_ref()
-                .and_then(|draft| draft_json(draft, 0).ok())
-                .unwrap_or(Value::Null),
-        });
+        let mut view = json!(
+            {
+                "harvest": harvest,
+                "decision": decision,
+                "hand": &self.game.cards.hands[0],
+                "card_definitions": &self.game.card_set.definitions,
+                "card_enabled": self.game.card_set.enabled(),
+                "public": &self.game.public,
+                "legal": if human_turn { self.game.legal_spaces() } else { vec![] },
+                "available": if human_turn { self.game.available_spaces() } else { vec![] },
+                "detail_hints": detail_hints,
+                "free_action_hints": free_action_hints,
+                "fence_hints": fence_hints,
+                "farm_redevelopment_fence_hints": farm_redevelopment_fence_hints,
+                "feeding_hints": feeding_hints,
+                "breeding_hints": breeding_hints,
+                "standings": standings_with_cards(&self.game.public.players, &self.game.card_set),
+                "last_actions": self.game.log.events.iter().rev().take(5).map(|e| json!({
+                    "player": e.player,
+                    "kind": &e.kind,
+                    "space": e.payload.get("Work").and_then(|w| w.get("action"))
+                        .and_then(|a| a.get("space")),
+                })).collect::<Vec<_>>(),
+                "mcts": self.mcts,
+                "seed": self.game.config.seed,
+                "draft": self
+                    .draft
+                    .as_ref()
+                    .and_then(|draft| draft_json(draft, 0).ok())
+                    .unwrap_or(Value::Null),
+            }
+        );
+        // An unlimited match shows no clock, so its view keeps its shape.
+        if !matches!(self.clock.mode, crate::game_clock::ClockMode::Unlimited) {
+            view["clock"] = self.clock_view();
+        }
         if let Some(id) = self
             .pending
             .as_ref()
@@ -1736,6 +1837,130 @@ impl Session {
         None
     }
 
+    /// Whether the human is the player to move and the match is live. The
+    /// human's clock runs exactly while this holds (pending choices included).
+    fn human_owns_clock_turn(&self) -> bool {
+        !self.drafting() && !self.game.public.finished && self.game.public.active_player == 0
+    }
+
+    /// Settles the human's match clock at `now`: starts the clock when the
+    /// human's turn begins and commits it as soon as that turn ends.
+    fn settle_match_clock_at(&mut self, now: u64) -> Result<(), String> {
+        if matches!(self.clock.mode, crate::game_clock::ClockMode::Unlimited) {
+            // Unlimited matches have no clock to run, so they stay exactly as before.
+            return Ok(());
+        }
+        if self.clock.paused {
+            // A restored save is paused until the server resumes it, so no
+            // downtime between save and restore is charged to the player.
+            self.clock.resume(now)?;
+        }
+        // A player whose clock expired under the Forfeit policy stays expired:
+        // never restart a turn for them (otherwise the timeout would be
+        // re-committed, and `timeouts` would grow on every request).
+        if self.clock.players.first().is_some_and(|p| p.expired) {
+            return Ok(());
+        }
+        match (self.clock.active_player, self.human_owns_clock_turn()) {
+            (Some(0), false) => {
+                self.clock.commit_turn(0, now)?;
+            }
+            (None, true) => self.clock.start_turn(0, now)?,
+            _ => {}
+        }
+        Ok(())
+    }
+
+    /// Settles the clock at the current server time (used per request).
+    pub fn settle_match_clock(&mut self) -> Result<(), String> {
+        self.settle_match_clock_at(now_millis())
+    }
+
+    /// Applies the #217 timeout rule to the human's open turn.
+    ///
+    /// When the bank runs out, the expiry instant is charged (so the timeout is
+    /// recorded), and with the default policy a provisional legal move is
+    /// played for the human. A pending card or harvest choice cannot be played
+    /// on the player's behalf, so it stays overdue until the player answers.
+    fn enforce_match_clock_at(&mut self, now: u64) -> Result<(), String> {
+        if self.clock.active_player != Some(0) || self.clock.paused {
+            return Ok(());
+        }
+        if matches!(self.clock.mode, crate::game_clock::ClockMode::Unlimited) {
+            return Ok(());
+        }
+        // An expired (Forfeit) player is never re-committed, so `timeouts`
+        // cannot grow on every request.
+        if self.clock.players[0].expired {
+            return Ok(());
+        }
+        let Some(started) = self.clock.turn_started_ms else {
+            return Ok(());
+        };
+        let bank = self.clock.players[0].remaining_ms;
+        let expiry = started.saturating_add(bank.saturating_sub(self.clock.accumulated_turn_ms));
+        if now <= expiry || self.decision_pending() || !self.human_owns_clock_turn() {
+            return Ok(());
+        }
+        // One millisecond past the bank, so the overrun is recorded as a timeout.
+        let charged_at = (expiry + 1).min(now).max(self.clock.last_timestamp_ms);
+        self.clock.commit_turn(0, charged_at)?;
+        let policy = self.clock.timeout_policy;
+        if policy == crate::game_clock::TimeoutPolicy::ProvisionalAutoLegalMove {
+            self.auto_play_timed_out_turn()?;
+        }
+        // `advance_cpu` settles the clock around the CPU moves at server time.
+        self.advance_cpu()
+    }
+
+    /// Plays one provisional legal move for the human (same policy as the CPU).
+    fn auto_play_timed_out_turn(&mut self) -> Result<(), String> {
+        let details: &dyn DetailPolicy = if self.game.card_set.enabled() {
+            &CardChoiceDetails
+        } else {
+            &SimpleDetails
+        };
+        let evaluation = DetailAwareEvaluationPolicy {
+            weights: WeightedEvaluationPolicy {
+                prior_weight: 0.5,
+                state_weight: 2.0,
+            },
+            details,
+        };
+        let space: &dyn SpacePolicy = &evaluation;
+        let clock = DecisionBudgetSpec::new(WEB_CPU_DECISION_LIMIT).resolve();
+        self.take_cpu_turn(space, details, clock).map(|_| ())
+    }
+
+    /// Applies any expired human turn at the current server time.
+    pub fn enforce_match_clock(&mut self) -> Result<(), String> {
+        self.enforce_match_clock_at(now_millis())
+    }
+
+    /// Compact clock snapshot for the browser view: live remaining time per
+    /// player plus mode/policy, without leaking the event log.
+    fn clock_view(&self) -> Value {
+        let now = now_millis();
+        let players: Vec<Value> = (0..self.clock.players.len())
+            .map(|i| {
+                let remaining = self.clock.remaining_ms_at(i, now).ok().flatten();
+                json!({
+                    "remaining_ms": remaining,
+                    "total_spent_ms": self.clock.players[i].total_spent_ms,
+                    "timeouts": self.clock.players[i].timeouts,
+                    "expired": self.clock.players[i].expired,
+                })
+            })
+            .collect();
+        json!({
+            "mode": self.clock.mode,
+            "timeout_policy": self.clock.timeout_policy,
+            "active_player": self.clock.active_player,
+            "paused": self.clock.paused,
+            "players": players,
+        })
+    }
+
     /// A self-contained save of the match, written by the browser.
     ///
     /// The payload embeds the engine's own save (`Game::save_json` shape) so a
@@ -1751,12 +1976,26 @@ impl Session {
         // rather than copying a possibly stale stamp from the imported log.
         let game: Value =
             serde_json::from_str(&self.game.save_json()?).map_err(|error| error.to_string())?;
-        Ok(json!({
+        let mut session = serde_json::Map::new();
+        session.insert("mcts".into(), json!(self.mcts));
+        session.insert("budget".into(), json!(self.budget));
+        let mut save = json!({
             "format": SAVE_FORMAT,
             "schema_version": SAVE_SCHEMA_VERSION,
-            "session": { "mcts": self.mcts, "budget": self.budget },
+            "session": Value::Object(session),
             "game": game,
-        }))
+        });
+        // An unlimited match has no time to preserve, so its save keeps the
+        // shape it always had. A timed clock sits beside `session` and is saved
+        // paused, with the live turn banked up to now: the file holds no running
+        // wall-clock segment, and the restore resumes the clock afterwards.
+        if !matches!(self.clock.mode, crate::game_clock::ClockMode::Unlimited) {
+            let mut clock = self.clock.clone();
+            clock.pause(now_millis().max(clock.last_timestamp_ms))?;
+            save["clock"] =
+                serde_json::to_value(&clock).map_err(|e| format!("clock serialize failed: {e}"))?;
+        }
+        Ok(save)
     }
 
     /// File name offered to the browser.
@@ -1786,6 +2025,9 @@ impl Session {
         };
         let mut next = self.clone();
         next.restore_save(save)?;
+        // The clock must match whose turn it is at the moment of restore, also
+        // for a save without a clock (a fresh clock is idle until settled).
+        next.settle_match_clock()?;
         *self = next;
         Ok(())
     }
@@ -1823,6 +2065,49 @@ impl Session {
         self.game = game;
         self.mcts = mcts;
         self.budget = budget as usize;
+        // Restore the saved clock when present. A legacy save without a
+        // clock gets a fresh unlimited clock pinned to the epoch so that
+        // re-saving a reloaded game is byte-identical to the original save.
+        // The saved timestamps are only moved forward when they lie ahead of
+        // this server's clock (a save from a process whose time ran ahead);
+        // otherwise the snapshot is kept byte-for-byte.
+        // A present-but-invalid clock is a hard error: silently falling back
+        // to an unlimited clock would drop the saved time control without a
+        // trace, and an unchecked player count would let `enforce_match_clock_at`
+        // index out of bounds and take down the server.
+        let restored = match save.get("clock") {
+            Some(clock_json) => {
+                let text = serde_json::to_string(clock_json)
+                    .map_err(|e| format!("clock serialize failed: {e}"))?;
+                let clock = crate::game_clock::GameClock::from_json(&text)
+                    .map_err(|e| format!("保存ファイルの時計情報が不正です: {e}"))?;
+                if clock.players.len() != self.game.public.players.len() {
+                    return Err(format!(
+                        "保存ファイルの時計のプレイヤー数（{}）が対局人数（{}）と一致しません",
+                        clock.players.len(),
+                        self.game.public.players.len()
+                    ));
+                }
+                Some(clock)
+            }
+            None => None,
+        };
+        self.clock = match restored {
+            Some(mut clock) => {
+                let now = now_millis();
+                if clock.last_timestamp_ms > now {
+                    clock.rebase_after_restore(now);
+                }
+                clock
+            }
+            None => crate::game_clock::GameClock::from_preset(
+                self.game.public.players.len(),
+                crate::game_clock::ClockPreset::Unlimited,
+                crate::game_clock::TimeoutPolicy::default(),
+                0,
+            )
+            .expect("default clock is valid"),
+        };
         // Recreate only a real, committed engine choice, never a Web preview.
         self.pending = None;
         self.bind_stage_id();
@@ -1838,6 +2123,18 @@ impl Session {
         if !(1..=256).contains(&budget) {
             return Err("MCTS simulations must be 1..=256".into());
         }
+        let clock_preset: crate::game_clock::ClockPreset =
+            match input.get("clock_preset").and_then(Value::as_str) {
+                Some("unlimited") => crate::game_clock::ClockPreset::Unlimited,
+                Some("fast") => crate::game_clock::ClockPreset::Fast,
+                Some("standard") => crate::game_clock::ClockPreset::Standard,
+                Some("relaxed") => crate::game_clock::ClockPreset::Relaxed,
+                None => crate::game_clock::ClockPreset::Unlimited,
+                // An empty string from an external script means "not set",
+                // matching the key being absent (default: unlimited).
+                Some("") => crate::game_clock::ClockPreset::Unlimited,
+                Some(other) => return Err(format!("unknown clock preset: {other}")),
+            };
         let config = Config {
             players: players as usize,
             seed: input.get("seed").and_then(Value::as_u64).unwrap_or(42),
@@ -1847,8 +2144,15 @@ impl Session {
                 .unwrap_or(false),
         };
         let card_set: CardSet = match input.get("preset").and_then(Value::as_str) {
-            Some("implemented" | "verified") => {
-                crate::cards::card_set_for_game(config.players, true)
+            // The implemented pool is intentionally experimental: it is the
+            // registry-derived set used by the Web selector and may contain
+            // cards outside the fixed two-player verified preset.
+            Some("implemented") => crate::cards::card_set_for_game(config.players, true),
+            // Keep the public "verified" name aligned with the verified
+            // two-player starter pool. `verified_basic` is an explicit alias
+            // for callers that prefer the implementation name.
+            Some("verified" | "verified_basic") => {
+                crate::cards::verified_basic_card_set(config.players)?
             }
             Some(_) => return Err("unknown card preset".into()),
             None => match input.get("card_set") {
@@ -1856,6 +2160,12 @@ impl Session {
                 None => CardSet::default(),
             },
         };
+        let clock = crate::game_clock::GameClock::from_preset(
+            players as usize,
+            clock_preset,
+            crate::game_clock::TimeoutPolicy::default(),
+            now_millis(),
+        )?;
         let mut next = Self {
             game: Game::with_cards(config, card_set)?,
             mcts: input.get("ai").and_then(Value::as_str) == Some("mcts"),
@@ -1864,6 +2174,7 @@ impl Session {
             // A fresh game resets the draft setup; the draft is a distinct
             // pre-game phase and must not leak into a new match.
             draft: None,
+            clock,
         };
         next.advance_cpu()?;
         *self = next;
@@ -1941,6 +2252,20 @@ impl Session {
                 (pending.player == 0).then_some(ConstructionOffer::CattlePurchase { cost, options })
             } else if let PendingKind::SiteManagerPurchase { options } = &pending.kind {
                 (pending.player == 0).then(|| ConstructionOffer::SiteManager(options.clone()))
+            } else if let PendingKind::ImprovementAction {
+                source_card,
+                available_improvements,
+                available_minors,
+                must_spend_stone: true,
+                ..
+            } = &pending.kind
+            {
+                (pending.player == 0 && source_card == "A023").then(|| {
+                    ConstructionOffer::StoneCompany {
+                        majors: available_improvements.clone(),
+                        minors: available_minors.clone(),
+                    }
+                })
             } else if let Some(options) =
                 crate::on_play_real_actions::hollow_warden_work_options(&projection, 0)
             {
@@ -2624,6 +2949,16 @@ impl Session {
                     planting: web_furrows_resolution(input, pending.id)?,
                 }
             }
+            PendingKind::SpendResource { .. } => {
+                let option_index: Option<usize> = match input.get("option_index") {
+                    None | Some(Value::Null) => None,
+                    Some(v) => Some(
+                        serde_json::from_value(v.clone())
+                            .map_err(|e| format!("invalid spend_resource option_index: {e}"))?,
+                    ),
+                };
+                PendingResolution::SpendResource { option_index }
+            }
             _ => {
                 return Err("the pending card decision is not supported by this web action".into())
             }
@@ -2953,6 +3288,12 @@ fn handle(
     if method == "GET" && path == "/" {
         return response(&mut stream, "200 OK", "text/html; charset=utf-8", INDEX);
     }
+    // Every request first applies a turn whose time has run out, so an
+    // overdue human turn is auto-played even when no move is sent. The clock is
+    // settled again after the request, which starts the next human turn.
+    if let Err(error) = session.enforce_match_clock() {
+        eprintln!("match clock timeout: {error}");
+    }
     let result: Result<Value, String> = (|| match (method, path) {
         ("GET", "/api/state") => Ok(web_view(session, store)),
         ("POST", "/api/preview") => {
@@ -3030,6 +3371,9 @@ fn handle(
         }
         _ => Err("endpoint not found".into()),
     })();
+    if let Err(error) = session.settle_match_clock() {
+        eprintln!("match clock settle: {error}");
+    }
     match result {
         Ok(value) => response(
             &mut stream,
@@ -3102,6 +3446,13 @@ mod tests {
             budget: 8,
             pending: None,
             draft: None,
+            clock: crate::game_clock::GameClock::from_preset(
+                2,
+                crate::game_clock::ClockPreset::Unlimited,
+                crate::game_clock::TimeoutPolicy::default(),
+                now_millis(),
+            )
+            .unwrap(),
         };
         session.game.public.start_player = 0;
         let owner = &mut session.game.public.players[0];
@@ -3408,6 +3759,29 @@ mod tests {
         assert_eq!(session.game.public.players.len(), 4);
         session.game.validate().unwrap();
     }
+
+    #[test]
+    fn web_verified_preset_is_not_the_experimental_implemented_pool() {
+        let mut session = Session::new(Config::default()).unwrap();
+        let verified = crate::cards::verified_basic_card_set(2).unwrap();
+        session
+            .reset(&json!({"players":2,"seed":22,"preset":"verified"}))
+            .unwrap();
+        assert_eq!(
+            session.game.card_set.content_hash(),
+            verified.content_hash()
+        );
+        assert!(session.game.card_set.definition("E124").is_none());
+
+        session
+            .reset(&json!({"players":2,"seed":22,"preset":"implemented"}))
+            .unwrap();
+        assert!(session.game.card_set.definition("E124").is_some());
+        assert!(session
+            .reset(&json!({"players":3,"preset":"verified"}))
+            .is_err());
+    }
+
     fn play_simple(session: &mut Session, space: Space) {
         let detail = SimpleDetails
             .produce(&session.game.observation(0).unwrap(), space)
@@ -3450,6 +3824,21 @@ mod tests {
                     session.harvest(&json!({"breeding": choice})).unwrap();
                 }
             }
+        }
+        // Engine-level decision windows (PendingDecision) are surfaced to the
+        // real Web client as dialogs, but this headless fixture must resolve
+        // them itself. Use the engine's headless defaults — the same choices
+        // the AI and CLI paths take — so a card offer (e.g. B094's followup)
+        // never stalls the turn loop.
+        for _ in 0..32 {
+            let Some(pending) = session.game.pending() else {
+                break;
+            };
+            let default = pending
+                .headless_default_resolution()
+                .unwrap_or_else(|| panic!("no headless default for {:?}", pending.kind));
+            session.game.resolve_pending_and_resume(default).unwrap();
+            session.advance_cpu().unwrap();
         }
     }
 
@@ -4084,12 +4473,20 @@ mod tests {
             game.apply(Action { space, detail })
                 .expect("advance the fixture to the human seat");
         }
+        let players = game.config.players;
         Session {
             game,
             mcts: false,
             budget: 8,
             pending: None,
             draft: None,
+            clock: crate::game_clock::GameClock::from_preset(
+                players,
+                crate::game_clock::ClockPreset::Unlimited,
+                crate::game_clock::TimeoutPolicy::default(),
+                now_millis(),
+            )
+            .unwrap(),
         }
     }
 
@@ -4141,6 +4538,256 @@ mod tests {
             additional_action_space_enabled: false,
         })
         .unwrap()
+    }
+
+    #[test]
+    fn human_clock_runs_on_the_human_turn_and_an_expired_turn_auto_plays() {
+        use crate::game_clock::{ClockMode, GameClock, TimeoutPolicy};
+        let mut session = seeded_session(44);
+        session.clock = GameClock::new(
+            2,
+            ClockMode::FischerIncrement {
+                initial_ms: 60_000,
+                increment_ms: 15_000,
+                max_ms: None,
+            },
+            TimeoutPolicy::ProvisionalAutoLegalMove,
+            0,
+        )
+        .unwrap();
+        // The clock starts when the human's turn begins, not at a later request.
+        session.settle_match_clock_at(1_000).unwrap();
+        assert!(
+            session.human_turn(),
+            "a fresh match opens on the human's turn"
+        );
+        assert_eq!(session.clock.active_player, Some(0));
+        assert!(session.clock.events.is_empty());
+
+        // Before the bank runs out nothing is recorded.
+        session.enforce_match_clock_at(60_000).unwrap();
+        assert!(session.clock.events.is_empty());
+
+        // After expiry the timeout is recorded and a legal move is played.
+        let before = session.game.log.events.len();
+        session.enforce_match_clock_at(62_000).unwrap();
+        assert_eq!(session.clock.events.len(), 1);
+        assert!(session.clock.events[0].timed_out);
+        assert_eq!(session.clock.players[0].timeouts, 1);
+        assert!(
+            session.game.log.events.len() > before,
+            "a provisional legal move was played for the human"
+        );
+    }
+
+    #[test]
+    fn timed_save_restores_clock_without_charging_downtime() {
+        use crate::game_clock::{ClockMode, GameClock, TimeoutPolicy};
+        let mut session = seeded_session(45);
+        session.clock = GameClock::new(
+            2,
+            ClockMode::FischerIncrement {
+                initial_ms: 60_000,
+                increment_ms: 15_000,
+                max_ms: None,
+            },
+            TimeoutPolicy::ProvisionalAutoLegalMove,
+            0,
+        )
+        .unwrap();
+        session.settle_match_clock().unwrap();
+        assert_eq!(session.clock.active_player, Some(0));
+        let save = session.export_save().unwrap();
+        // The saved clock is a paused snapshot; the live segment is banked.
+        assert_eq!(save["clock"]["paused"], json!(true));
+        let remaining = save["clock"]["players"][0]["remaining_ms"]
+            .as_u64()
+            .unwrap();
+        let saved_mode = save["clock"]["mode"].clone();
+        let mut restored = seeded_session(46);
+        restored.import_save(&json!({ "save": save })).unwrap();
+        assert_eq!(restored.clock.players[0].remaining_ms, remaining);
+        assert_eq!(restored.clock.players[0].timeouts, 0);
+        assert_eq!(
+            serde_json::to_value(restored.clock.mode).unwrap(),
+            saved_mode
+        );
+        // Restore resumes the clock instead of leaving it paused forever,
+        // and the downtime between save and load is not charged.
+        assert!(!restored.clock.paused);
+        assert_eq!(
+            restored.clock.turn_started_ms,
+            Some(restored.clock.last_timestamp_ms)
+        );
+        // A re-exported timed save still carries the clock.
+        let resaved = restored.export_save().unwrap();
+        assert_eq!(resaved["clock"]["paused"], json!(true));
+    }
+
+    #[test]
+    fn unlimited_match_exposes_no_clock_key() {
+        let session = seeded_session(47);
+        assert!(session.view().get("clock").is_none());
+        let save = session.export_save().unwrap();
+        assert!(save.get("clock").is_none());
+        let mut restored = seeded_session(48);
+        restored.import_save(&json!({ "save": save })).unwrap();
+        assert!(restored.view().get("clock").is_none());
+    }
+
+    #[test]
+    fn an_expired_turn_with_a_pending_decision_is_not_auto_played() {
+        use crate::game_clock::{ClockMode, GameClock, TimeoutPolicy};
+        let mut session = a149_web_session();
+        session
+            .play(&json!({"space":"traveling_players","detail":"None"}))
+            .expect("human uses Traveling Players");
+        assert!(session.game.has_pending());
+        // Swap in a timed clock whose bank runs out immediately.
+        session.clock = GameClock::new(
+            4,
+            ClockMode::FischerIncrement {
+                initial_ms: 1_000,
+                increment_ms: 0,
+                max_ms: None,
+            },
+            TimeoutPolicy::ProvisionalAutoLegalMove,
+            0,
+        )
+        .unwrap();
+        session.settle_match_clock_at(0).unwrap();
+        let hash_before = session.game.state_hash();
+        session.enforce_match_clock_at(10_000).unwrap();
+        // The choice cannot be played on the player's behalf, so the turn
+        // stays overdue and nothing is committed.
+        assert!(session.game.has_pending());
+        assert_eq!(session.game.state_hash(), hash_before);
+        assert_eq!(session.clock.players[0].timeouts, 0);
+        assert!(session.clock.events.is_empty());
+    }
+
+    #[test]
+    fn reset_parses_clock_presets() {
+        use crate::game_clock::ClockMode;
+        let mut session = seeded_session(49);
+        session
+            .reset(&json!({"players": 2, "clock_preset": "fast"}))
+            .unwrap();
+        assert!(matches!(
+            session.clock.mode,
+            ClockMode::FischerIncrement {
+                initial_ms: 300_000,
+                ..
+            }
+        ));
+        // An empty string behaves like an absent key (unlimited).
+        session
+            .reset(&json!({"players": 2, "clock_preset": ""}))
+            .unwrap();
+        assert!(matches!(session.clock.mode, ClockMode::Unlimited));
+        session.reset(&json!({"players": 2})).unwrap();
+        assert!(matches!(session.clock.mode, ClockMode::Unlimited));
+        assert!(session
+            .reset(&json!({"players": 2, "clock_preset": "bogus"}))
+            .is_err());
+    }
+
+    #[test]
+    fn forfeit_timeout_is_recorded_exactly_once() {
+        use crate::game_clock::{ClockMode, GameClock, TimeoutPolicy};
+        let mut session = seeded_session(50);
+        session.clock = GameClock::new(
+            2,
+            ClockMode::FischerIncrement {
+                initial_ms: 1_000,
+                increment_ms: 0,
+                max_ms: None,
+            },
+            TimeoutPolicy::Forfeit,
+            0,
+        )
+        .unwrap();
+        session.settle_match_clock_at(0).unwrap();
+        session.enforce_match_clock_at(5_000).unwrap();
+        assert_eq!(session.clock.players[0].timeouts, 1);
+        assert!(session.clock.players[0].expired);
+        // Repeated requests must not re-commit the expired turn.
+        session.settle_match_clock_at(6_000).unwrap();
+        session.enforce_match_clock_at(7_000).unwrap();
+        session.settle_match_clock_at(8_000).unwrap();
+        session.enforce_match_clock_at(9_000).unwrap();
+        assert_eq!(session.clock.players[0].timeouts, 1);
+    }
+
+    #[test]
+    fn cpu_thinking_time_is_not_charged_to_the_human() {
+        use crate::game_clock::{ClockMode, GameClock, TimeoutPolicy};
+        let mut session = seeded_session(42);
+        session.clock = GameClock::new(
+            2,
+            ClockMode::FischerIncrement {
+                initial_ms: 60_000,
+                increment_ms: 15_000,
+                max_ms: None,
+            },
+            TimeoutPolicy::ProvisionalAutoLegalMove,
+            0,
+        )
+        .unwrap();
+        if session.game.public.active_player != 0 {
+            session.advance_cpu().unwrap();
+        }
+        session.settle_match_clock().unwrap();
+        let before = session.clock.players[0].remaining_ms;
+        let space = session.game.legal_spaces()[0];
+        play_simple(&mut session, space);
+        let after = session.clock.players[0].remaining_ms;
+        // The human's own think time in a test is milliseconds; the CPU move
+        // that follows it must not drain the human clock on top of that.
+        assert!(
+            after + 5_000 >= before,
+            "CPU thinking time was charged to the human: before={before} after={after}"
+        );
+    }
+
+    #[test]
+    fn a_save_with_a_tampered_clock_is_rejected() {
+        use crate::game_clock::{ClockMode, GameClock, TimeoutPolicy};
+        let timed = |players| {
+            GameClock::new(
+                players,
+                ClockMode::FischerIncrement {
+                    initial_ms: 60_000,
+                    increment_ms: 10_000,
+                    max_ms: None,
+                },
+                TimeoutPolicy::ProvisionalAutoLegalMove,
+                0,
+            )
+            .unwrap()
+        };
+        let mut session = seeded_session(51);
+        session.clock = timed(2);
+        session.settle_match_clock_at(0).unwrap();
+        let save = session.export_save().unwrap();
+
+        // Empty player list must not reach the clock arithmetic.
+        let mut empty_players = save.clone();
+        empty_players["clock"]["players"] = json!([]);
+        let mut target = seeded_session(52);
+        let hash_before = target.game.state_hash();
+        assert!(target
+            .import_save(&json!({ "save": empty_players }))
+            .is_err());
+        assert_eq!(target.game.state_hash(), hash_before);
+
+        // A clock for a different player count must not be accepted either.
+        let mut wrong_count = save.clone();
+        wrong_count["clock"] = serde_json::to_value(timed(4)).unwrap();
+        let mut target = seeded_session(53);
+        let hash_before = target.game.state_hash();
+        assert!(target.import_save(&json!({ "save": wrong_count })).is_err());
+        assert_eq!(target.game.state_hash(), hash_before);
     }
 
     #[test]
@@ -4381,6 +5028,45 @@ mod tests {
             hash,
             "a rejected save changes nothing"
         );
+    }
+
+    #[test]
+    fn a023_web_offer_includes_major_and_minor_choices_and_maps_the_minor_index() {
+        use std::collections::BTreeMap;
+
+        let cost = BTreeMap::from([(crate::model::Good::Stone, 1)]);
+        let offer = ConstructionOffer::StoneCompany {
+            majors: vec![crate::pending::ImprovementOption {
+                index: 0,
+                improvement_id: "Well".to_owned(),
+                cost: cost.clone(),
+                costs_stone: true,
+            }],
+            minors: vec![crate::pending::MinorImprovementOption {
+                card_id: "A023_TEST_STONE_MINOR".to_owned(),
+                cost,
+            }],
+        };
+        let decision = offer.decision(23);
+        assert_eq!(decision["type"], "a023_improvement_action");
+        assert_eq!(decision["options"].as_array().unwrap().len(), 2);
+        assert_eq!(decision["options"][0]["kind"], "major");
+        assert_eq!(decision["options"][1]["kind"], "minor");
+        assert_eq!(
+            offer.resolve(
+                &json!({"decision_id":23,"kind":"minor","id":"A023_TEST_STONE_MINOR"}),
+                23,
+            ),
+            Ok(PendingResolution::ImprovementAction {
+                improvement_index: 1
+            })
+        );
+        assert!(offer
+            .resolve(
+                &json!({"decision_id":23,"kind":"minor","id":"NOT_OFFERED"}),
+                23,
+            )
+            .is_err());
     }
 
     #[test]

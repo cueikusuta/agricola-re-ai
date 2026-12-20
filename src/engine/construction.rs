@@ -295,7 +295,7 @@ pub(crate) fn can_renovate_with_cost(
 }
 
 pub(super) fn can_renovate(p: &Player) -> bool {
-    can_renovate_with_cost(p, crate::cards::RenovateCost::Normal, None)
+    action_renovation_payment(p, None, None).is_some()
 }
 
 /// Reed due on one house renovation. The base payment is exactly 1 reed;
@@ -628,6 +628,52 @@ pub(crate) fn renovation_quote(
         wood: p.supply.wood - after.wood,
         ordinary: can_renovate_with_cost(p, Normal, None),
     })
+}
+
+#[derive(serde::Serialize)]
+pub(crate) struct RenovationTargetQuote {
+    pub target: super::RenovationTarget,
+    ordinary: Option<ConstructionQuote>,
+    wood: Option<ConstructionQuote>,
+}
+
+pub(crate) fn work_renovation_quotes(
+    p: &Player,
+    set: &crate::cards::CardSet,
+) -> Vec<RenovationTargetQuote> {
+    use super::RenovationTarget;
+    use crate::cards::RenovateCost::Normal;
+    [RenovationTarget::Clay, RenovationTarget::Stone]
+        .into_iter()
+        .filter_map(|target| {
+            let house = Some(target.house());
+            let (_, material, _) = renovation_target_for(p, house)?;
+            let plain = renovation_payment(p, Normal, house, None);
+            let quote = |after: Supply| ConstructionQuote {
+                material,
+                amount: p.supply.get(material) - after.get(material),
+                reed: p.supply.reed - after.reed,
+                wood: p.supply.wood - after.wood,
+                ordinary: plain.is_some(),
+            };
+            let with_wood = renovation_payment(p, Normal, house, Some(set))
+                .filter(|(_, after)| plain.as_ref().is_none_or(|(_, ordinary)| ordinary != after))
+                .map(|(_, after)| quote(after))
+                .filter(|cost| cost.wood > 0);
+            let ordinary = plain.map(|(_, after)| ConstructionQuote {
+                material,
+                amount: p.supply.get(material) - after.get(material),
+                reed: p.supply.reed - after.reed,
+                wood: p.supply.wood - after.wood,
+                ordinary: true,
+            });
+            (ordinary.is_some() || with_wood.is_some()).then_some(RenovationTargetQuote {
+                target,
+                ordinary,
+                wood: with_wood,
+            })
+        })
+        .collect()
 }
 
 pub(crate) fn build_room_with_reed_discount(
@@ -963,6 +1009,11 @@ pub(crate) fn renovate_with_payment(
     }
     let (new, supply) = renovation_payment(p, cost_mode, target_house, selected)
         .ok_or("not enough resources to renovate")?;
+    finish_renovation(p, new, supply);
+    Ok(())
+}
+
+fn finish_renovation(p: &mut Player, new: House, supply: Supply) {
     p.supply = supply;
     p.house = new;
     if new == House::Stone && p.timber_shingle_maker {
@@ -980,21 +1031,44 @@ pub(crate) fn renovate_with_payment(
             }
         }
     }
-    Ok(())
 }
 
-pub(super) fn renovate_for_action(
+/// Keep successful legacy work actions on their original target. The
+/// ordinary clay alternative is tried only if the default was unaffordable.
+/// Explicit targets are never silently changed.
+pub(crate) fn action_renovation_payment(
+    p: &Player,
+    requested: Option<super::RenovationTarget>,
+    selected: Option<&crate::cards::CardSet>,
+) -> Option<(House, Supply)> {
+    use crate::cards::RenovateCost::Normal;
+    if let Some(target) = requested {
+        return renovation_payment(p, Normal, Some(target.house()), selected);
+    }
+    renovation_payment(p, Normal, None, selected).or_else(|| {
+        (p.house == House::Wood && renovation_target(p)?.0 == House::Stone)
+            .then(|| renovation_payment(p, Normal, Some(House::Clay), selected))
+            .flatten()
+    })
+}
+
+pub(crate) fn renovate_for_action(
     p: &mut Player,
     set: &crate::cards::CardSet,
     with_wood: bool,
+    requested: Option<super::RenovationTarget>,
 ) -> Result<()> {
-    if with_wood {
-        renovate_with_payment(p, crate::cards::RenovateCost::Normal, None, Some(set))
-    } else {
-        renovate(p)
+    if crate::persistent_effects::is_renovation_forbidden(p) {
+        return Err("renovation is forbidden by a played card".into());
     }
+    let (house, supply) = action_renovation_payment(p, requested, with_wood.then_some(set))
+        .filter(|(_, after)| requested.is_none() || !with_wood || after.wood < p.supply.wood)
+        .ok_or("not enough resources for this renovation target or payment")?;
+    finish_renovation(p, house, supply);
+    Ok(())
 }
 
+#[cfg(test)]
 pub(super) fn renovate(p: &mut Player) -> Result<()> {
     renovate_with_cost(p, crate::cards::RenovateCost::Normal, None)
 }
@@ -1082,5 +1156,112 @@ mod a014_bundle_tests {
         assert_eq!(affordable_room_bundle(&p, 1, None), Some(sites.clone()));
         assert_eq!(default_room_build_sites(&p, 1, None), sites);
         assert!(affordable_room_bundle(&p, 0, None).is_none());
+    }
+
+    #[test]
+    fn a014_does_not_trigger_without_the_card_or_for_a_single_room() {
+        // Two rooms without the played card cost the undiscounted 10 wood and
+        // 4 reed, even though the bundle meets the room-count threshold.
+        let mut without_card = Player::new(0, 0);
+        without_card.supply.wood = 10;
+        without_card.supply.reed = 4;
+        let sites = adjacent_room_prefix(&without_card, 2);
+        build_room_bundle(&mut without_card, &sites, &[], 0, None, None, false).unwrap();
+        assert_eq!(without_card.supply.wood, 0);
+        assert_eq!(without_card.supply.reed, 0);
+
+        // With the card, one room is still outside the printed condition. The
+        // discounted-looking shortage must fail atomically rather than waive
+        // any of the ordinary 5 wood + 2 reed cost.
+        let mut one_room = Player::new(0, 0);
+        one_room.played_cards.push("A014".to_owned());
+        one_room.supply.wood = 3;
+        let one_site = adjacent_room_prefix(&one_room, 1);
+        let before = serde_json::to_vec(&one_room).unwrap();
+        assert!(build_room_bundle(&mut one_room, &one_site, &[], 0, None, None, false).is_err());
+        assert_eq!(serde_json::to_vec(&one_room).unwrap(), before);
+    }
+
+    #[test]
+    fn a014_counts_rooms_per_action_not_across_separate_actions() {
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("A014".to_owned());
+        p.supply.wood = 10;
+        p.supply.reed = 4;
+
+        for _ in 0..2 {
+            let site = adjacent_room_prefix(&p, 1);
+            build_room_bundle(&mut p, &site, &[], 0, None, None, false).unwrap();
+        }
+
+        // The player now has built two rooms, but neither one-room action
+        // qualified for the once-per-action discount.
+        assert_eq!(p.supply.wood, 0);
+        assert_eq!(p.supply.reed, 0);
+        assert_eq!(p.rooms(), 4);
+    }
+
+    #[test]
+    fn a014_only_applies_after_play_and_only_to_the_later_eligible_action() {
+        let mut p = Player::new(0, 0);
+        p.supply.wood = 13;
+        p.supply.reed = 4;
+
+        // The first room is built before A014 is in play and pays full price.
+        let first_site = adjacent_room_prefix(&p, 1);
+        build_room_bundle(&mut p, &first_site, &[], 0, None, None, false).unwrap();
+        assert_eq!(p.supply.wood, 8);
+        assert_eq!(p.supply.reed, 2);
+
+        // After play, a two-room action receives the printed total reduction:
+        // 10 wood + 4 reed becomes 8 wood + 2 reed.
+        p.played_cards.push("A014".to_owned());
+        let later_sites = adjacent_room_prefix(&p, 2);
+        build_room_bundle(&mut p, &later_sites, &[], 0, None, None, false).unwrap();
+        assert_eq!(p.supply.wood, 0);
+        assert_eq!(p.supply.reed, 0);
+        assert_eq!(p.rooms(), 5);
+    }
+
+    #[test]
+    fn a014_requires_the_entire_discounted_total_to_be_payable() {
+        for (house, good, material_discount) in [
+            (House::Wood, Good::Wood, 2),
+            (House::Clay, Good::Clay, 3),
+            (House::Stone, Good::Stone, 4),
+        ] {
+            let mut p = Player::new(0, 0);
+            p.house = house;
+            p.played_cards.push("A014".to_owned());
+            p.supply.set(good, 10 - material_discount - 1);
+            p.supply.reed = 2;
+            let sites = adjacent_room_prefix(&p, 2);
+            let before = serde_json::to_vec(&p).unwrap();
+            assert!(build_room_bundle(&mut p, &sites, &[], 0, None, None, false).is_err());
+            assert_eq!(serde_json::to_vec(&p).unwrap(), before);
+        }
+    }
+}
+
+#[cfg(test)]
+mod renovation_target_quote_tests {
+    use super::*;
+
+    #[test]
+    fn clay_renovation_with_only_wood_tender_has_no_ordinary_tender() {
+        let set = crate::cards::CardSet {
+            definitions: crate::cards::verified_band_b_cards(),
+        };
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("B145".into());
+        p.supply.clay = 2;
+        p.supply.reed = 0;
+        p.supply.wood = 1;
+        let quotes = work_renovation_quotes(&p, &set);
+        assert_eq!(quotes.len(), 1);
+        let quote = &quotes[0];
+        assert_eq!(quote.target, super::super::RenovationTarget::Clay);
+        assert!(quote.ordinary.is_none());
+        assert_eq!(quote.wood.as_ref().unwrap().wood, 1);
     }
 }

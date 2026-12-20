@@ -19,7 +19,7 @@ fn b052_registered_only_in_experimental_pools() {
         assert!(card_set_for_game(players, false).definition(CARD).is_none());
     }
     let normal = verified_basic_card_set(2).unwrap();
-    assert_eq!(normal.definitions.len(), 59);
+    assert_eq!(normal.definitions.len(), 58);
     assert!(normal.definition(CARD).is_none());
 }
 

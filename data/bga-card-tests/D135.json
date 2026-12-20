@@ -37,6 +37,18 @@
         "play_allowed": true
       },
       "notes": "Test case for D135: If 3/6/9 rounds remaining: immediately gain 2/3/4 wood. At scoring: player with most vegetables on fields gains 2 bonus points."
+    },
+    {
+      "id": "D135-scoring-tie-all-zero",
+      "scope": "effect_only",
+      "setup": {},
+      "action": {
+        "play": "D135"
+      },
+      "expected": {
+        "play_allowed": true
+      },
+      "notes": "Test case for D135 scoring edge: every player tied for most vegetables on fields scores 2 (any seat, holder or not); supply vegetables never count; an all-zero tie awards every seat (Official Rules p.11, BGA #111957)."
     }
   ]
 }

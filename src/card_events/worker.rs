@@ -2110,8 +2110,39 @@ pub(super) fn handle_after_worker_space_family_growth(
     Ok(EffectResult::Resolved)
 }
 
+fn payable_stone_company_minor_options(
+    card_set: &CardSet,
+    hand: &[String],
+    player: &Player,
+    round: u8,
+    must_spend_stone: bool,
+) -> Vec<crate::pending::MinorImprovementOption> {
+    hand.iter()
+        .filter_map(|card_id| {
+            let card = card_set.definition(card_id)?;
+            if card.kind != crate::cards::CardKind::MinorImprovement
+                || card
+                    .effects
+                    .iter()
+                    .any(|effect| matches!(effect, CardEffect::OnPlayChoiceGain { .. }))
+                || !crate::cards::can_play(card_set, card, player, round, 0)
+            {
+                return None;
+            }
+            let cost = crate::cards::payable_costs(card, player, 0, Some(round))?;
+            if must_spend_stone && cost.get(&Good::Stone).copied().unwrap_or(0) == 0 {
+                return None;
+            }
+            Some(crate::pending::MinorImprovementOption {
+                card_id: card_id.clone(),
+                cost,
+            })
+        })
+        .collect()
+}
+
 // A023 採石事業所 (Stone Company): after using Western/Eastern Quarry,
-// grant an Improvement action that must spend at least 1 stone.
+// grant a Major or Minor Improvement action that must spend at least 1 stone.
 pub(super) fn handle_after_worker_space_improvement_action(
     ctx: &mut DispatchContext<'_>,
     spaces: &[Space],
@@ -2128,16 +2159,12 @@ pub(super) fn handle_after_worker_space_improvement_action(
         return Ok(EffectResult::Resolved);
     }
 
-    // Available improvements as typed options (stable ID + effective payable
-    // cost), not a `Debug` string. Candidates are narrowed to improvements the
-    // player can actually pay for right now (engine affordability, discounts and
-    // substitutions included) and — when the spec requires spending stone — to
-    // those whose effective cost still spends at least 1 stone. With no legal
-    // candidate there is no meaningful decision, so the effect simply resolves
-    // (this also keeps the headless default well-defined: every offered
-    // candidate is payable).
+    // This printed grant is a Major OR Minor Improvement action. Majors come
+    // from the market; minors come from the owner's hand. Keep the historic
+    // `ImprovementAction` pending variant (A023 integration clients address
+    // its major indices) and append affordable minor candidates after those
+    // majors in the same resolution index space.
     let payer = crate::cards::payer_before_improvement_cost(&ctx.card_set.definitions, ctx.player)?;
-    let must = must_spend_stone;
     let available: Vec<crate::pending::ImprovementOption> = ctx
         .improvement_market
         .iter()
@@ -2146,7 +2173,7 @@ pub(super) fn handle_after_worker_space_improvement_action(
             let mut cost = crate::engine::payable_major_cost(&payer, *imp)?;
             cost.retain(|_, amt| *amt > 0);
             let stone_cost = cost.get(&Good::Stone).copied().unwrap_or(0);
-            if must && stone_cost == 0 {
+            if must_spend_stone && stone_cost == 0 {
                 return None;
             }
             Some(crate::pending::ImprovementOption {
@@ -2157,13 +2184,21 @@ pub(super) fn handle_after_worker_space_improvement_action(
             })
         })
         .collect();
-    if available.is_empty() {
+    let available_minors = payable_stone_company_minor_options(
+        ctx.card_set,
+        &ctx.cards.hands[ctx.card_owner],
+        ctx.player,
+        ctx.round,
+        must_spend_stone,
+    );
+    if available.is_empty() && available_minors.is_empty() {
         return Ok(EffectResult::Resolved);
     }
 
     let kind = crate::pending::PendingKind::ImprovementAction {
         source_card: "A023".to_string(),
         available_improvements: available,
+        available_minors,
         trigger_space: space,
         must_spend_stone,
     };
@@ -2688,6 +2723,122 @@ pub(super) fn handle_after_fence_build_exchange(
     Ok(EffectResult::Pending(Box::new(decision)))
 }
 
+/// Reusable `operation: spend_resource` handler for work-phase triggers
+/// (`AfterWorkerSpaces` and `AfterBakeBread`). Evaluates every declared option
+/// against the live player state, filters to affordable options, and pauses
+/// with [`crate::pending::PendingKind::SpendResource`] when at least one option
+/// is affordable.
+pub(super) fn handle_spend_resource(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    spec: &crate::cards::SpendResourceTrigger,
+    options: &[crate::cards::SpendResourceOption],
+    optional: bool,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    let market_animal = match spec {
+        crate::cards::SpendResourceTrigger::AfterWorkerSpaces {
+            spaces,
+            match_market_animal,
+        } => {
+            if trigger.site != EventKind::WorkerPlaced {
+                return Ok(EffectResult::Resolved);
+            }
+            let Some(space) = trigger.space else {
+                return Ok(EffectResult::Resolved);
+            };
+            if !spaces.contains(&space) {
+                return Ok(EffectResult::Resolved);
+            }
+            if *match_market_animal {
+                match space {
+                    Space::SheepMarket => Some(Animal::Sheep),
+                    Space::PigMarket => Some(Animal::Boar),
+                    Space::CattleMarket => Some(Animal::Cattle),
+                    _ => return Ok(EffectResult::Resolved),
+                }
+            } else {
+                None
+            }
+        }
+        crate::cards::SpendResourceTrigger::AfterBakeBread => {
+            if trigger.site != EventKind::AfterBakeBread || !trigger.baked {
+                return Ok(EffectResult::Resolved);
+            }
+            None
+        }
+        crate::cards::SpendResourceTrigger::HarvestStart
+        | crate::cards::SpendResourceTrigger::HarvestFieldPhase
+        | crate::cards::SpendResourceTrigger::HarvestFeeding => {
+            return Ok(EffectResult::Resolved);
+        }
+    };
+
+    let affordable: Vec<crate::cards::ResolvedSpendOption> = options
+        .iter()
+        .map(|opt| opt.resolve(ctx.player, market_animal))
+        .filter(|resolved| resolved.is_affordable(ctx.player))
+        .collect();
+
+    if affordable.is_empty() {
+        return Ok(EffectResult::Resolved);
+    }
+
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        crate::pending::PendingKind::SpendResource {
+            source_card: card_id.to_string(),
+            options: affordable,
+            optional,
+        },
+        String::new(),
+        serde_json::json!({ "card": card_id, "space": trigger.space }),
+    );
+    Ok(EffectResult::Pending(Box::new(decision)))
+}
+
+/// Atomically apply a resolved [`crate::cards::ResolvedSpendOption`] to
+/// `player`: verifies affordability, pays all costs, grants all goods, places
+/// any gained animal (with animal-acquisition bonuses), and adds bonus points.
+pub fn apply_resolved_spend_option(
+    player: &mut Player,
+    option: &crate::cards::ResolvedSpendOption,
+    card_set: &CardSet,
+) -> Result<(), String> {
+    if !option.is_affordable(player) {
+        return Err("insufficient resources for spend_resource option".into());
+    }
+    let mut updated = player.clone();
+    for &(good, amount) in &option.costs {
+        updated.supply.pay(good, amount)?;
+    }
+    for &(good, amount) in &option.gain_goods {
+        let next = updated
+            .supply
+            .get(good)
+            .checked_add(amount)
+            .ok_or("resource overflow")?;
+        updated.supply.set(good, next);
+    }
+    if let Some((animal, amount)) = option.gain_animal {
+        if amount > 0 {
+            let plan = auto_animal_plan(&updated, animal, amount);
+            crate::engine::place_animals(&mut updated, &plan, amount, &card_set.definitions)
+                .map_err(|e| format!("spend_resource animal placement failed: {e}"))?;
+            crate::card_events::award_animal_acquisition_bonuses(card_set, &mut updated)?;
+        }
+    }
+    if option.gain_points != 0 {
+        updated.bonus_points = updated
+            .bonus_points
+            .checked_add(option.gain_points)
+            .ok_or("bonus points overflow")?;
+    }
+    *player = updated;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2730,5 +2881,39 @@ mod tests {
         };
         assert!(super::built_fences_in_action(&trigger, &player));
         assert!(!super::built_fences_in_action(&trigger, &prev_player));
+    }
+
+    #[test]
+    fn a023_minor_options_require_an_affordable_effective_stone_cost() {
+        let minor = |id: &str, cost: Vec<(Good, u32)>| crate::cards::CardDefinition {
+            use_limit: None,
+            id: id.to_owned(),
+            kind: crate::cards::CardKind::MinorImprovement,
+            cost,
+            points: 0,
+            effects: Vec::new(),
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        };
+        let card_set = CardSet {
+            definitions: vec![
+                minor("TEST_STONE_MINOR", vec![(Good::Stone, 1)]),
+                minor("TEST_NO_STONE_MINOR", vec![(Good::Clay, 1)]),
+                minor("TEST_UNAFFORDABLE_STONE_MINOR", vec![(Good::Stone, 2)]),
+            ],
+        };
+        let mut player = Player::new(0, 0);
+        player.supply.stone = 1;
+        player.supply.clay = 1;
+        let hand = vec![
+            "TEST_STONE_MINOR".to_owned(),
+            "TEST_NO_STONE_MINOR".to_owned(),
+            "TEST_UNAFFORDABLE_STONE_MINOR".to_owned(),
+        ];
+
+        let options =
+            super::payable_stone_company_minor_options(&card_set, &hand, &player, 1, true);
+        assert_eq!(options.len(), 1);
+        assert_eq!(options[0].card_id, "TEST_STONE_MINOR");
+        assert_eq!(options[0].cost.get(&Good::Stone), Some(&1));
     }
 }

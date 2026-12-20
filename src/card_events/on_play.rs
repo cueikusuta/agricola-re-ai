@@ -45,6 +45,11 @@ pub(super) fn handle_on_play_build_major_improvement(
             .expect("market presence checked above");
         ctx.improvement_market.remove(pos);
         ctx.player.improvements.push(item);
+        crate::engine::schedule_after_major_improvement(
+            ctx.player,
+            &ctx.card_set.definitions,
+            ctx.round,
+        );
     }
     Ok(EffectResult::Resolved)
 }
@@ -328,6 +333,34 @@ pub(super) fn handle_on_play_gain_if_remaining_rounds(
     Ok(EffectResult::Resolved)
 }
 
+// A136 監督官 (Drudgery Reeve): on play, gain `good` for the highest
+// `(min_remaining, amount)` row whose threshold is at or below the
+// unstarted-rounds count (`14 - round`; printed 3/6/9 -> 2/3/4 wood).
+// Printed tiers are cumulative "at least" tiers, so one play grants at
+// most one amount and below every threshold nothing is granted; the
+// condition scan reports the effect triggerable for every CardPlayed
+// event and this handler performs the tier lookup itself.
+pub(super) fn handle_on_play_gain_by_remaining_rounds(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    good: &Good,
+    rows: &[(u8, u32)],
+) -> Result<EffectResult, String> {
+    let remaining = crate::bureaucrat_scoring_ops::unstarted_rounds_remaining(ctx.round);
+    let amount = crate::cards::resolve_threshold_tier(usize::from(remaining), rows);
+    if amount == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    let p = &mut ctx.player;
+    let next = p
+        .supply
+        .get(*good)
+        .checked_add(amount)
+        .ok_or("resource overflow")?;
+    p.supply.set(*good, next);
+    Ok(EffectResult::Resolved)
+}
+
 // A033 新しい土地 (Big Country): on play, immediately gain `amount` of `good`
 // and `bonus_points` bonus points for each complete round not yet started
 // (`14 - round`, so 0 in round 14, 5 in round 9, 13 in round 1).
@@ -528,6 +561,19 @@ pub(super) fn handle_on_play_renovate(
     Ok(EffectResult::Resolved)
 }
 
+// E094 預言者 (Prophet): the granted Build Fences action at the normal
+// cost (printed: 「その後、『柵の建設』アクションを行うことができる」). The
+// deterministic first-cell policy and the trial-clone commit live in
+// `cards::grant_on_play_build_fences` (shared with the play projection);
+// no legal or affordable site resolves as a no-op so the play itself
+// always succeeds.
+pub(super) fn handle_on_play_build_fences(
+    ctx: &mut DispatchContext<'_>,
+) -> Result<EffectResult, String> {
+    crate::cards::grant_on_play_build_fences(ctx.player);
+    Ok(EffectResult::Resolved)
+}
+
 pub(super) fn handle_on_play_build_stable(
     ctx: &mut DispatchContext<'_>,
     _player: usize,
@@ -574,8 +620,8 @@ pub(super) fn handle_on_play_build_pasture(
     Ok(EffectResult::Resolved)
 }
 
-/// E136 畜産労働者 (Animal Husbandry Worker): on play, the unstarted-rounds
-/// table grants wood AND free pasture fences. `unstarted_rounds = 14 -
+/// C135/E136 shared unstarted-rounds table: on play, grant the highest
+/// resource tier and optionally free pasture fences. `unstarted_rounds = 14 -
 /// current_round` (the current round has already started, so it is not
 /// unstarted). The HIGHEST tier whose `min_unstarted_rounds` is at or below
 /// the unstarted count fires (non-cumulative; below all thresholds nothing is

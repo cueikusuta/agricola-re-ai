@@ -6,7 +6,7 @@ use crate::cards::{CardDefinition, CardEffect};
 use crate::engine::Result;
 use crate::model::*;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -149,6 +149,11 @@ pub struct FeedingPlan {
     /// all indices distinct and `< FARM_CELLS`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub b165_grain_fields: Vec<usize>,
+    /// Generic plan-driven choices for `CardEffect::SpendResource` cards at
+    /// harvest triggers (`HarvestStart`, `HarvestFieldPhase`, `HarvestFeeding`):
+    /// maps `card_id -> chosen option index`. Omitted entries decline.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub spend_choices: BTreeMap<String, usize>,
 }
 impl Default for FeedingPlan {
     fn default() -> Self {
@@ -174,6 +179,7 @@ impl Default for FeedingPlan {
             d071_replants: vec![],
             d072_extra_harvest_fields: vec![],
             b165_grain_fields: vec![],
+            spend_choices: BTreeMap::new(),
         }
     }
 }
@@ -645,6 +651,16 @@ impl Game {
             c063_field_cell,
             &self.card_set.definitions,
         )?;
+        // Reusable harvest-feeding `SpendResource` cards, executed before
+        // feeding so converted food can feed the family.
+        if self.card_set.enabled() {
+            execute_harvest_spend_resources(
+                &mut self.public.players,
+                feeding,
+                &self.card_set,
+                crate::cards::SpendResourceTrigger::HarvestFeeding,
+            )?;
+        }
         self.pay_feeding_costs(feeding)
     }
 
@@ -772,6 +788,12 @@ impl Game {
             if let Some(harvest_idx) = harvest_index_for_round(self.public.round) {
                 let round = self.public.round;
                 for player in &self.public.players {
+                    // C108 居候: the owner skips this harvest entirely
+                    // (field, feeding, and breeding phases), so their C124
+                    // 石材輸入業者 breeding-phase buy must not open either.
+                    if player.c108_next_harvest_skip.armed {
+                        continue;
+                    }
                     for card_id in &player.played_cards {
                         let Some((costs, _, _)) =
                             breeding_optional_buy_rule(&self.card_set, card_id)
@@ -880,6 +902,17 @@ impl Game {
                         owner,
                     )?;
                 }
+            }
+            // Reusable harvest-start `SpendResource` cards run immediately
+            // before the harvest begins, after the FieldPhase window pause
+            // above so a resumed harvest cannot apply them twice.
+            if self.card_set.enabled() {
+                execute_harvest_spend_resources(
+                    &mut self.public.players,
+                    feeding,
+                    &self.card_set,
+                    crate::cards::SpendResourceTrigger::HarvestStart,
+                )?;
             }
             // A166 草干し (Haydryer): immediately before each harvest (`harvest_start`),
             // the owner may buy 1 cattle for `max(0, 4 - pastures.len())` food.
@@ -1023,6 +1056,16 @@ impl Game {
                 }
             }
             self.harvest_fields_with_plan(feeding)?;
+            // Reusable harvest-field-phase `SpendResource` cards run after the
+            // fields yield and before the A118 exchanges.
+            if self.card_set.enabled() {
+                execute_harvest_spend_resources(
+                    &mut self.public.players,
+                    feeding,
+                    &self.card_set,
+                    crate::cards::SpendResourceTrigger::HarvestFieldPhase,
+                )?;
+            }
             // A118 樹木庭師: plan-driven optional exchanges, run after the field
             // dispatcher granted the printed fixed wood. The plan count is
             // validated (<= 2) and bounded by the food actually available.
@@ -1460,7 +1503,13 @@ fn feed_animals(p: &mut Player, owed: &mut u32, species: Animal, preserve_pair: 
 }
 fn feed(p: &mut Player, plan: &FeedingPlan) -> Result<()> {
     plan.validate()?;
-    let mut owed = (p.family - p.newborns) as u32 * 2 + p.newborns as u32;
+    // E159 老いた守銭奴 (Old Miser): each family member needs 1 less food
+    // (adults 2→1, newborns 1→0). The discounted owed amount is computed
+    // once before the priority passes so preserved breeding pairs and the
+    // extra-crafting pass reuse the same figure.
+    let adult_cost = 2u32.saturating_sub(p.feeding_discount_per_person);
+    let newborn_cost = 1u32.saturating_sub(p.feeding_discount_per_person);
+    let mut owed = (p.family - p.newborns) as u32 * adult_cost + p.newborns as u32 * newborn_cost;
     let mut used_workshops = BTreeSet::new();
     for source in &plan.priorities {
         if owed == 0 {
@@ -1763,6 +1812,59 @@ fn execute_harvest_feeding_exchanges(
     Ok(())
 }
 
+/// Plan-driven generic harvest SpendResource execution (`FeedingPlan::spend_choices`).
+/// For every card with a `CardEffect::SpendResource` whose `trigger` matches
+/// `expected`, the recorded `spend_choices[card_id]` option index is validated,
+/// affordability-checked, and applied atomically. Missing or invalid indexes
+/// decline (best-effort like the sibling plan-driven harvest exchanges), and a
+/// card whose option became unaffordable between plan construction and
+/// execution declines instead of failing the harvest.
+fn execute_harvest_spend_resources(
+    players: &mut [Player],
+    plans: &[FeedingPlan],
+    card_set: &crate::cards::CardSet,
+    expected: crate::cards::SpendResourceTrigger,
+) -> Result<()> {
+    if plans.is_empty() {
+        return Ok(());
+    }
+    for definition in &card_set.definitions {
+        for effect in &definition.effects {
+            let CardEffect::SpendResource {
+                trigger, options, ..
+            } = effect
+            else {
+                continue;
+            };
+            if *trigger != expected {
+                continue;
+            }
+            for (player_index, plan) in plans.iter().enumerate() {
+                if !players[player_index].played_cards.contains(&definition.id) {
+                    continue;
+                }
+                let Some(&choice) = plan.spend_choices.get(definition.id.as_str()) else {
+                    continue;
+                };
+                let Some(option) = options.get(choice) else {
+                    // Invalid index: decline (never abort the harvest).
+                    continue;
+                };
+                let resolved = option.resolve(&players[player_index], None);
+                if !resolved.is_affordable(&players[player_index]) {
+                    continue;
+                }
+                crate::card_events::apply_resolved_spend_option(
+                    &mut players[player_index],
+                    &resolved,
+                    card_set,
+                )?;
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Resolve C034 ナピアグラス培養機 (Elephantgrass Plant) immediately after
 /// the harvest completes: the owner may exchange exactly 1 reed for 1 bonus
 /// point. Plan-driven and best-effort like the sibling harvest exchanges:
@@ -1832,6 +1934,42 @@ mod tests {
         feed(&mut player, &FeedingPlan::default()).unwrap();
         assert_eq!(player.begging, 2);
     }
+    #[test]
+    fn e159_feeding_discount_reduces_food_owed_per_family_member() {
+        // E159 老いた守銭奴: each family member needs 1 less food —
+        // adults 2→1, newborns 1→0 (printed 「家族1人あたり…1つ減る」).
+        // 3 adults + 1 newborn: normal owed = 3*2 + 1 = 7;
+        // with E159 owed = 3*1 + 1*0 = 3 (PR #778 scenario).
+        let mut player = Player::new(0, 5);
+        player.family = 4;
+        player.newborns = 1;
+        player.played_cards.push("E159".into());
+        player.feeding_discount_per_person = 1;
+        feed(&mut player, &FeedingPlan::default()).unwrap();
+        assert_eq!(player.supply.food, 2, "5 stored - 3 owed");
+        assert_eq!(player.begging, 0);
+
+        // Control: the same family without the discount still owes 7.
+        let mut plain = Player::new(0, 5);
+        plain.family = 4;
+        plain.newborns = 1;
+        feed(&mut plain, &FeedingPlan::default()).unwrap();
+        assert_eq!(plain.supply.food, 0);
+        assert_eq!(plain.begging, 2, "7 owed - 5 stored");
+    }
+
+    #[test]
+    fn e159_feeding_discount_costs_saturate_at_zero() {
+        // A discount of 2 floors both the adult cost (2-2) and the newborn
+        // cost (1-2) at zero instead of underflowing.
+        let mut player = Player::new(0, 0);
+        player.family = 3;
+        player.newborns = 1;
+        player.feeding_discount_per_person = 2;
+        feed(&mut player, &FeedingPlan::default()).unwrap();
+        assert_eq!(player.begging, 0, "owed = 2*0 + 1*0 = 0");
+    }
+
     #[test]
     fn edible_breeding_pair_must_be_used_to_feed() {
         let mut player = Player::new(0, 0);
@@ -2175,6 +2313,22 @@ mod harvest_feeding_tests {
         assert_eq!(p.supply.food, 3);
         assert_eq!(p.card_points, 0);
         assert_eq!(p.bonus_points, 2);
+    }
+
+    #[test]
+    fn a062_two_grain_exchange_pays_one_point_during_feeding() {
+        let mut player = make_player_with_cards(&["A062"]);
+        player.supply.grain = 2;
+        let plan = FeedingPlan {
+            a062_grain: 2,
+            ..Default::default()
+        };
+        let mut players = [player];
+        execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &card_defs()).unwrap();
+        let p = &players[0];
+        assert_eq!(p.supply.grain, 0);
+        assert_eq!(p.supply.food, 3);
+        assert_eq!(p.bonus_points, 1);
     }
 
     #[test]

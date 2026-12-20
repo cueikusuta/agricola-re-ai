@@ -1,8 +1,8 @@
 //! A-deck band card definitions.
 use super::{
-    AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
-    CardRequirement, CountKind, FeedingExchangeOption, HarvestFieldRule, PassiveRule, RenovateCost,
-    RoundFilter, ScoreBonusRule,
+    AccumulationCountMode, AccumulationMatcher, AllPlayerScoreBonusRule, CardDefinition,
+    CardEffect, CardKind, CardRequirement, CountKind, FeedingExchangeOption, HarvestFieldRule,
+    PassiveRule, RenovateCost, RoundFilter, ScoreBonusRule,
 };
 use crate::model::{Animal, CostSubstitutionScope, Crop, Good, House, Improvement, Space};
 
@@ -585,6 +585,32 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                 },
                 CardEffect::EndGameBonus {
                     rule: ScoreBonusRule::AllAnimalThresholds,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A136 監督官 (Drudgery Reeve): on play, gain wood for the highest
+        // unstarted-rounds tier (3/6/9 -> 2/3/4, cumulative "at least" tiers,
+        // nothing below 3); at scoring, EACH player with 1+/2+/3+ of every
+        // building resource (wood, clay, reed, stone) gets 1/3/5 bonus points
+        // (highest reached tier only). Only available at 3+ players
+        // (MinimumPlayers(3) guard).
+        CardDefinition {
+            use_limit: None,
+            id: "A136".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::OnPlayGainByRemainingRounds {
+                    good: Good::Wood,
+                    rows: vec![(3, 2), (6, 3), (9, 4)],
+                },
+                CardEffect::AllPlayerEndGameBonus {
+                    rule: AllPlayerScoreBonusRule::AllBuildingResourcesThresholds,
                 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
@@ -1250,6 +1276,27 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A043 堆肥 (Farmyard Manure): minor improvement, no cost and no
+        // printed points. Whenever the owner builds at least one stable during
+        // their own turn, place 1 food on each of the next 3 round spaces and
+        // collect it at the start of those rounds. Several stables built by
+        // one action still constitute one trigger. Card text/spec:
+        // data/bga-card-specs/A043.json.
+        CardDefinition {
+            use_limit: None,
+            id: "A043".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces {
+                    amount: 1,
+                    rounds: 3,
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A044 池の小屋 (Pond Hut): minor improvement costing 1 wood, 1 printed
         // point, prerequisite 「ちょうど職業2」 (exactly 2 occupations). On play,
         // place 1 food on each of the next 3 round spaces and gain it when each
@@ -1889,6 +1936,30 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                 CardEffect::OnPlayBuildMajorImprovement {
                     options: vec![Improvement::ClayOven, Improvement::StoneOven],
                     cost: vec![(Good::Clay, 1), (Good::Stone, 1)],
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A141 Turnip Farmer: both listed spaces must be occupied when
+        // the workers are about to return home. No requirement that the
+        // owner used either space.
+        CardDefinition {
+            use_limit: None,
+            id: "A141".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::ReturningHomeGainIf {
+                    condition: crate::returning_home::ReturningHomeGainCondition::BothSpacesOccupied {
+                        first: Space::DayLaborer,
+                        second: Space::GrainSeeds,
+                    },
+                    good: Good::Vegetable,
+                    amount: 1,
                 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
@@ -2911,6 +2982,30 @@ mod verified_band_a_tests {
         assert_eq!(p.supply.food, 0);
         // Card moved to played
         assert_eq!(p.played_cards, vec!["A002"]);
+    }
+
+    #[test]
+    fn a002_play_is_rejected_without_two_food() {
+        let set = CardSet {
+            definitions: verified_band_a_cards(),
+        };
+        let mut hand = vec!["A002".into()];
+        let mut p = Player::new(0, 1);
+
+        assert!(play(
+            &set,
+            &mut hand,
+            &mut p,
+            "A002",
+            CardKind::MinorImprovement,
+            0,
+            0,
+        )
+        .is_err());
+        assert_eq!(p.supply.food, 1, "failed play must not charge food");
+        assert_eq!(p.fields(), 0, "unplayed A002 must not plow a field");
+        assert!(p.played_cards.is_empty());
+        assert_eq!(hand, vec!["A002"]);
     }
 
     #[test]
@@ -6515,5 +6610,1147 @@ mod a091_shifting_cultivator_tests {
             assert_eq!(p.supply.food, 5, "{space:?} must not charge food");
             assert_eq!(p.fields(), 0, "{space:?} must not plow");
         }
+    }
+}
+
+/// A136 監督官 (Drudgery Reeve): on-play unstarted-rounds wood tiers
+/// (contract A136-normal) and the all-player building-resource threshold
+/// bonus (contract A136-score), from `data/bga-card-specs/A136.json`.
+#[cfg(test)]
+mod a136_drudgery_reeve_tests {
+    use super::super::*;
+    use crate::card_events::dispatch_play;
+    use std::collections::{BTreeMap, BTreeSet};
+
+    fn a136_card() -> CardDefinition {
+        verified_band_a_cards()
+            .into_iter()
+            .find(|card| card.id == "A136")
+            .expect("A136 must be defined in verified_band_a_cards")
+    }
+
+    #[test]
+    fn a136_definition_matches_the_printed_text() {
+        let card = a136_card();
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty(), "A136 has no play cost");
+        assert_eq!(card.points, 0, "A136 has no printed points");
+        // 3+ players only (ledger `eligible_2=no`, printed 3+ prerequisite).
+        assert!(matches!(
+            card.effects.first(),
+            Some(CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(3)
+            })
+        ));
+        // On play: 3/6/9 unstarted rounds -> 2/3/4 wood (cumulative tiers).
+        assert!(
+            card.effects.iter().any(|effect| matches!(
+                effect,
+                CardEffect::OnPlayGainByRemainingRounds {
+                    good: Good::Wood,
+                    rows
+                } if *rows == vec![(3, 2), (6, 3), (9, 4)]
+            )),
+            "A136 carries the unstarted-rounds wood tier table"
+        );
+        // At scoring: each player with 1+/2+/3+ of every building resource
+        // gets 1/3/5 bonus points (all players, single tier).
+        assert!(card.effects.iter().any(|effect| matches!(
+            effect,
+            CardEffect::AllPlayerEndGameBonus {
+                rule: AllPlayerScoreBonusRule::AllBuildingResourcesThresholds
+            }
+        )));
+        // Band A stays out of the A/B two-player preset.
+        let preset = verified_basic_card_set(2).expect("verified 2-player set");
+        assert!(preset.definition("A136").is_none());
+    }
+
+    fn dispatch_a136_play(set: &CardSet, player: &mut Player, round: u8) {
+        let mut cards = CardState {
+            hands: vec![vec!["A136".to_owned()], vec![]],
+            ..Default::default()
+        };
+        let mut players = vec![player.clone(), Player::new(1, 0)];
+        // dispatch_play runs after the card enters the played area.
+        players[0].played_cards.push("A136".to_owned());
+        let mut market = vec![];
+        let mut well = BTreeMap::new();
+        let mut budget = 64u32;
+        let mut uses = BTreeMap::new();
+        let limits = BTreeMap::new();
+        let mut pending = None;
+        dispatch_play(
+            set,
+            0,
+            "A136",
+            0,
+            &mut cards,
+            &mut players,
+            &mut market,
+            &mut well,
+            round,
+            &BTreeSet::new(),
+            &mut budget,
+            &mut uses,
+            &limits,
+            &mut pending,
+            true,
+        )
+        .unwrap_or_else(|error| panic!("dispatch_play A136: {error}"));
+        assert!(pending.is_none(), "A136 must not create a pending decision");
+        *player = players[0].clone();
+    }
+
+    #[test]
+    fn a136_on_play_grants_the_highest_unstarted_rounds_tier() {
+        let set = CardSet {
+            definitions: verified_band_a_cards(),
+        };
+        // Contract A136-normal: remaining_rounds 9 (round 5) -> 4 wood.
+        // Unstarted = 14 - round, cumulative "at least" tiers, nothing
+        // below 3 remaining rounds; no other good moves.
+        for (round, expected_wood) in [(1, 4), (5, 4), (8, 3), (11, 2), (12, 0), (14, 0)] {
+            let mut player = Player::new(0, 0);
+            dispatch_a136_play(&set, &mut player, round);
+            assert_eq!(player.supply.wood, expected_wood, "round {round}");
+            for good in [
+                Good::Clay,
+                Good::Reed,
+                Good::Stone,
+                Good::Food,
+                Good::Grain,
+                Good::Vegetable,
+            ] {
+                assert_eq!(player.supply.get(good), 0, "round {round} good {good:?}");
+            }
+        }
+    }
+
+    fn a136_player_with_resources(
+        id: usize,
+        wood: u32,
+        clay: u32,
+        reed: u32,
+        stone: u32,
+    ) -> Player {
+        let mut player = Player::new(id, 0);
+        player.supply.wood = wood;
+        player.supply.clay = clay;
+        player.supply.reed = reed;
+        player.supply.stone = stone;
+        player
+    }
+
+    #[test]
+    fn a136_score_contract_tiers_every_player_independently() {
+        let set = CardSet {
+            definitions: verified_band_a_cards(),
+        };
+        // Contract A136-score: 3/3/3/3 -> +5. Highest reached tier only
+        // (1/2/3+ -> 1/3/5); a missing building resource scores nothing,
+        // and qualifying players score even when they do not hold A136.
+        let mut owner = a136_player_with_resources(0, 3, 3, 3, 3);
+        owner.played_cards.push("A136".to_owned());
+        let players = vec![
+            owner,
+            a136_player_with_resources(1, 2, 2, 2, 2),
+            a136_player_with_resources(2, 1, 1, 1, 1),
+            a136_player_with_resources(3, 3, 3, 3, 0),
+        ];
+        assert_eq!(
+            all_player_end_game_bonuses(&set, &players),
+            vec![5, 3, 1, 0],
+            "each player scores their own highest reached tier"
+        );
+
+        // The holder's own resources do not gate the other players: a
+        // non-holder at 3/3/3/3 still receives the 5-point tier.
+        let mut broke_holder = a136_player_with_resources(0, 0, 0, 0, 0);
+        broke_holder.played_cards.push("A136".to_owned());
+        let rich_non_holder = a136_player_with_resources(1, 3, 3, 3, 3);
+        assert_eq!(
+            all_player_end_game_bonuses(&set, &[broke_holder, rich_non_holder]),
+            vec![0, 5],
+            "the bonus is awarded to every qualifying player, not the holder"
+        );
+
+        // The shared bonuses fold into `card_bonus` in the standings.
+        let mut holder = a136_player_with_resources(0, 3, 3, 3, 3);
+        holder.played_cards.push("A136".to_owned());
+        let players = vec![holder, a136_player_with_resources(1, 1, 1, 1, 1)];
+        let standings = crate::score::standings_with_cards(&players, &set);
+        assert_eq!(standings.scores[0].categories.get("card_bonus"), Some(&5));
+        assert_eq!(standings.scores[1].categories.get("card_bonus"), Some(&1));
+    }
+
+    #[test]
+    fn a136_reachable_via_default_registry() {
+        let registry = crate::registry::build_default_registry().expect("default registry builds");
+        let card_id = registry.card_id("A136").expect("A136 has a CardId");
+        let card = registry.get(card_id).expect("A136 is retrievable");
+        assert_eq!(card.external_id, "A136");
+        assert!(card
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, CardEffect::OnPlayGainByRemainingRounds { .. })));
+        assert!(card
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, CardEffect::AllPlayerEndGameBonus { .. })));
+    }
+}
+
+/// A004 幅木 (Baseboards) scenario tests against the printed card text
+/// (ledger `card_text`) and the structured contract in
+/// `data/bga-card-specs/A004.json` / `data/bga-card-tests/A004.json`.
+///
+/// Printed text: gain 1 wood immediately per room; if rooms exceed people,
+/// gain 1 extra wood; do not keep the card in front — pass it to the left
+/// neighbor's hand. Play cost is the alternative 2 food / 1 grain
+/// (`play.cost_expr`, base cost still unresolved in the ledger).
+///
+/// `tests/` is protected for this task, so the executable scenarios live here.
+#[cfg(test)]
+mod a004_baseboards_tests {
+    use super::super::*;
+    use crate::engine::{Action, Detail};
+    use crate::model::{Config, Game, Tile};
+
+    fn a004_card() -> CardDefinition {
+        verified_band_a_cards()
+            .into_iter()
+            .find(|card| card.id == "A004")
+            .expect("A004 must be registered in verified_band_a_cards")
+    }
+
+    /// Two-player game with A004 in seat 0's minor-improvement hand.
+    /// Hands are fixed 7 occupations + 7 minor improvements per seat.
+    fn a004_test_game() -> Game {
+        let mut set = verified_basic_card_set(2).expect("verified 2-player set");
+        if set.definition("A004").is_none() {
+            set.definitions.push(a004_card());
+        }
+
+        let mut hand0: Vec<String> = vec!["A004".to_owned()];
+        for card in &set.definitions {
+            if card.kind == CardKind::MinorImprovement && hand0.len() < 7 && card.id != "A004" {
+                hand0.push(card.id.clone());
+            }
+        }
+        for card in &set.definitions {
+            if card.kind == CardKind::Occupation && hand0.len() < 14 {
+                hand0.push(card.id.clone());
+            }
+        }
+
+        let mut hand1: Vec<String> = Vec::new();
+        for card in &set.definitions {
+            if card.kind == CardKind::Occupation && hand1.len() < 7 && !hand0.contains(&card.id) {
+                hand1.push(card.id.clone());
+            }
+        }
+        for card in &set.definitions {
+            if card.kind == CardKind::MinorImprovement
+                && hand1.len() < 14
+                && !hand0.contains(&card.id)
+            {
+                hand1.push(card.id.clone());
+            }
+        }
+
+        Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 7,
+                additional_action_space_enabled: false,
+            },
+            set,
+            vec![hand0, hand1],
+            0,
+        )
+        .expect("A004 scenario game setup")
+    }
+
+    /// Replace one empty-ish farm cell with a room so `rooms()` is predictable.
+    /// Default Player::new already places rooms on cells 0 and 5 (2 rooms).
+    fn set_extra_rooms(game: &mut Game, cells: &[usize]) {
+        for &cell in cells {
+            game.public.players[0].farm[cell].tile = Tile::Room;
+        }
+    }
+
+    fn play_a004(game: &mut Game, option: usize) -> Result<(), String> {
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinorChoice {
+                card_id: "A004".into(),
+                option,
+            },
+        })
+    }
+
+    #[test]
+    fn a004_definition_matches_the_printed_text() {
+        let card = a004_card();
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.points, 0, "A004 prints 0 points");
+        assert!(
+            card.cost.is_empty(),
+            "base cost is unknown on the ledger; the alternative rides OnPlayPayAlternativeCost"
+        );
+        let expected_options = vec![vec![(Good::Food, 2)], vec![(Good::Grain, 1)]];
+        assert!(
+            card.effects.iter().any(|effect| matches!(
+                effect,
+                CardEffect::OnPlayPayAlternativeCost { options }
+                    if *options == expected_options
+            )),
+            "alternative cost must stay 2 food / 1 grain"
+        );
+        assert!(
+            card.effects.iter().any(|effect| matches!(
+                effect,
+                CardEffect::OnPlayGainWoodPerRoomPlusExtraIfRoomsExceedPeople
+            )),
+            "per-room wood plus rooms>people extra"
+        );
+        assert!(
+            card.effects
+                .iter()
+                .any(|effect| matches!(effect, CardEffect::PostPlayPassLeft)),
+            "printed text: pass the card to the left neighbor"
+        );
+        assert_eq!(
+            crate::post_play_destination::effective_post_play_target(&card),
+            crate::post_play_destination::PostPlayTarget::LeftNeighborHand
+        );
+    }
+
+    /// Contract A004-normal: rooms 3 > people 2 → 3 + 1 = 4 wood.
+    #[test]
+    fn a004_normal_rooms_exceed_people_gains_extra_wood() {
+        let mut game = a004_test_game();
+        set_extra_rooms(&mut game, &[1]);
+        game.public.players[0].family = 2;
+        game.public.players[0].supply.grain = 1;
+        assert_eq!(game.public.players[0].rooms(), 3);
+
+        play_a004(&mut game, 1).expect("play A004 with 1 grain");
+
+        let p0 = &game.public.players[0];
+        assert_eq!(p0.supply.grain, 0, "grain option paid");
+        assert_eq!(p0.supply.wood, 4, "3 rooms + 1 extra");
+    }
+
+    /// Contract A004-no-bonus: rooms 2 < people 3 → base 2 wood, no extra.
+    #[test]
+    fn a004_no_bonus_rooms_not_exceeding_people() {
+        let mut game = a004_test_game();
+        game.public.players[0].family = 3;
+        game.public.players[0].supply.grain = 1;
+        assert_eq!(game.public.players[0].rooms(), 2);
+
+        play_a004(&mut game, 1).expect("play A004 with 1 grain");
+
+        let p0 = &game.public.players[0];
+        assert_eq!(p0.supply.grain, 0);
+        assert_eq!(
+            p0.supply.wood, 2,
+            "per-room base only; rooms_exceed_people is false"
+        );
+    }
+
+    /// Boundary: rooms == people is NOT rooms_exceed_people (strict >).
+    #[test]
+    fn a004_boundary_rooms_equal_people_has_no_extra() {
+        let mut game = a004_test_game();
+        game.public.players[0].family = 2;
+        game.public.players[0].supply.grain = 1;
+        assert_eq!(game.public.players[0].rooms(), 2);
+
+        play_a004(&mut game, 1).expect("play A004 at rooms == people");
+
+        let p0 = &game.public.players[0];
+        assert_eq!(p0.supply.wood, 2, "boundary: equal rooms/people, no +1");
+    }
+
+    /// Alternative cost option 0: exactly 2 food.
+    #[test]
+    fn a004_pays_two_food_option() {
+        let mut game = a004_test_game();
+        game.public.players[0].family = 2;
+        game.public.players[0].supply.food = 2;
+        game.public.players[0].supply.grain = 1;
+
+        play_a004(&mut game, 0).expect("play A004 paying 2 food");
+
+        let p0 = &game.public.players[0];
+        assert_eq!(p0.supply.food, 0, "exactly 2 food paid");
+        assert_eq!(
+            p0.supply.grain, 1,
+            "grain option must not be consumed when food is chosen"
+        );
+        assert_eq!(p0.supply.wood, 2, "rooms == people, base only");
+    }
+
+    /// Alternative cost option 1: exactly 1 grain.
+    #[test]
+    fn a004_pays_one_grain_option() {
+        let mut game = a004_test_game();
+        game.public.players[0].family = 2;
+        game.public.players[0].supply.food = 2;
+        game.public.players[0].supply.grain = 1;
+
+        play_a004(&mut game, 1).expect("play A004 paying 1 grain");
+
+        let p0 = &game.public.players[0];
+        assert_eq!(p0.supply.grain, 0, "exactly 1 grain paid");
+        assert_eq!(
+            p0.supply.food, 2,
+            "food option must not be consumed when grain is chosen"
+        );
+        assert_eq!(p0.supply.wood, 2);
+    }
+
+    /// Neither alternative is affordable → fail closed before any effect:
+    /// no wood, no pass, card stays in hand.
+    #[test]
+    fn a004_insufficient_cost_rejects_play_before_any_gain() {
+        let mut game = a004_test_game();
+        game.public.players[0].family = 2;
+        game.public.players[0].supply.food = 1;
+        game.public.players[0].supply.grain = 0;
+
+        let err = play_a004(&mut game, 0).expect_err("2-food option needs 2 food");
+        assert!(
+            err.contains("cannot pay chosen alternative cost"),
+            "unexpected error: {err}"
+        );
+
+        let p0 = &game.public.players[0];
+        assert_eq!(p0.supply.food, 1, "failed play must not charge food");
+        assert_eq!(p0.supply.wood, 0, "no on-play wood without a legal play");
+        assert!(
+            p0.played_cards.iter().all(|id| id != "A004"),
+            "card must not enter the played area"
+        );
+        assert!(
+            game.cards.hands[0].iter().any(|id| id == "A004"),
+            "card stays in the owner's hand after a rejected play"
+        );
+        assert!(
+            game.cards.hands[1].iter().all(|id| id != "A004"),
+            "pass-left must not run on a rejected play"
+        );
+    }
+
+    /// The chosen option is unaffordable even though the other option would be:
+    /// fail closed on the explicit choice, without charging anything.
+    #[test]
+    fn a004_chosen_option_must_itself_be_affordable() {
+        let mut game = a004_test_game();
+        game.public.players[0].family = 2;
+        game.public.players[0].supply.food = 0;
+        game.public.players[0].supply.grain = 1;
+
+        // Grain could pay option 1, but the action data demands option 0 (2 food).
+        let err = play_a004(&mut game, 0).expect_err("food option with only grain");
+        assert!(
+            err.contains("cannot pay chosen alternative cost"),
+            "unexpected error: {err}"
+        );
+
+        let p0 = &game.public.players[0];
+        assert_eq!(p0.supply.grain, 1, "unchosen grain must stay in stock");
+        assert_eq!(p0.supply.food, 0);
+        assert_eq!(p0.supply.wood, 0);
+        assert!(game.cards.hands[0].iter().any(|id| id == "A004"));
+        assert!(game.cards.hands[1].iter().all(|id| id != "A004"));
+    }
+
+    /// Grain option with empty stock also fails closed.
+    #[test]
+    fn a004_grain_option_without_grain_rejects_play() {
+        let mut game = a004_test_game();
+        game.public.players[0].family = 2;
+        game.public.players[0].supply.food = 5;
+        game.public.players[0].supply.grain = 0;
+
+        let err = play_a004(&mut game, 1).expect_err("grain option needs 1 grain");
+        assert!(
+            err.contains("cannot pay chosen alternative cost"),
+            "unexpected error: {err}"
+        );
+
+        let p0 = &game.public.players[0];
+        assert_eq!(p0.supply.food, 5, "food is irrelevant to the grain option");
+        assert_eq!(p0.supply.wood, 0);
+        assert!(game.cards.hands[0].iter().any(|id| id == "A004"));
+    }
+
+    /// A004 carries OnPlayPayAlternativeCost, so plain PlayMinor must fail closed.
+    #[test]
+    fn a004_plain_play_minor_requires_explicit_cost_choice() {
+        let mut game = a004_test_game();
+        game.public.players[0].family = 2;
+        game.public.players[0].supply.grain = 1;
+
+        let err = game
+            .apply(Action {
+                space: Space::MeetingPlace,
+                detail: Detail::PlayMinor {
+                    card_id: "A004".into(),
+                },
+            })
+            .expect_err("plain PlayMinor must reject alternative-cost cards");
+        assert!(err.contains("requires a choice"), "unexpected error: {err}");
+        assert_eq!(game.public.players[0].supply.grain, 1, "nothing paid");
+        assert_eq!(game.public.players[0].supply.wood, 0, "nothing gained");
+        assert!(game.cards.hands[0].iter().any(|id| id == "A004"));
+    }
+
+    /// Timing chain on a successful play:
+    /// cost validated before any effect, wood granted for the owner during play,
+    /// then the card leaves the front and passes left (printed destination).
+    #[test]
+    fn a004_timing_cost_then_gain_then_pass_left() {
+        let mut game = a004_test_game();
+        set_extra_rooms(&mut game, &[1]);
+        game.public.players[0].family = 2;
+        game.public.players[0].supply.grain = 1;
+        game.public.players[0].supply.food = 0;
+
+        // Precondition: card is in seat 0's hand, not played, no wood yet.
+        assert!(game.cards.hands[0].iter().any(|id| id == "A004"));
+        assert_eq!(game.public.players[0].supply.wood, 0);
+
+        play_a004(&mut game, 1).expect("successful A004 play");
+
+        let p0 = &game.public.players[0];
+        // 1) Cost paid (grain option).
+        assert_eq!(p0.supply.grain, 0, "cost paid exactly once");
+        // 2) On-play gain for the owner: 3 rooms + 1 extra while rooms > people.
+        assert_eq!(p0.supply.wood, 4, "gain uses rooms at play time");
+        // 3) Card is not kept in front and is not still in the owner's hand.
+        assert!(
+            p0.played_cards.iter().all(|id| id != "A004"),
+            "printed text: do not keep the card in front"
+        );
+        assert!(
+            game.cards.hands[0].iter().all(|id| id != "A004"),
+            "card left the owner's hand"
+        );
+        // 4) Pass left: seat 1 (clockwise next) receives the card.
+        assert!(
+            game.cards.hands[1].iter().any(|id| id == "A004"),
+            "card must land in the left neighbor's hand"
+        );
+        // The gain and the pass are one play transaction: both hold together.
+        assert_eq!(p0.supply.wood, 4);
+        assert!(game.cards.hands[1].iter().any(|id| id == "A004"));
+    }
+
+    /// Once-per-play: after the card passes left it is gone from the original
+    /// hand, so seat 0 cannot play it again (and no second wood grant lands).
+    #[test]
+    fn a004_cannot_be_replayed_from_the_original_hand() {
+        let mut game = a004_test_game();
+        game.public.players[0].family = 2;
+        game.public.players[0].supply.grain = 2;
+
+        play_a004(&mut game, 1).expect("first play");
+        assert_eq!(game.public.players[0].supply.wood, 2);
+        assert_eq!(game.public.players[0].supply.grain, 1);
+        assert!(
+            game.cards.hands[0].iter().all(|id| id != "A004"),
+            "card must leave seat 0's hand on the first play"
+        );
+        assert!(
+            game.cards.hands[1].iter().any(|id| id == "A004"),
+            "left neighbor holds the card"
+        );
+
+        // A second PlayMinorChoice from seat 0 fails (the card is no longer in
+        // hand; MeetingPlace is also already occupied for this round).
+        let err = play_a004(&mut game, 1).expect_err("card already left hand 0");
+        assert!(!err.is_empty(), "second attempt must be rejected: {err}");
+        assert_eq!(
+            game.public.players[0].supply.wood, 2,
+            "no second wood grant"
+        );
+        assert_eq!(
+            game.public.players[0].supply.grain, 1,
+            "only one grain was spent"
+        );
+        assert!(
+            game.cards.hands[1].iter().any(|id| id == "A004"),
+            "card stays with the left neighbor"
+        );
+    }
+}
+
+#[cfg(test)]
+mod a045_scenarios {
+    use super::{verified_band_a_cards, CardKind};
+    use crate::cards::verified_basic_card_set;
+    use crate::engine::{Action, Detail};
+    use crate::model::{Config, Game, House, Space};
+
+    const POND: &str = "A045";
+
+    fn game_with_pond() -> Game {
+        let mut set = verified_basic_card_set(2).unwrap();
+        if set.definition(POND).is_none() {
+            set.definitions.push(
+                verified_band_a_cards()
+                    .into_iter()
+                    .find(|card| card.id == POND)
+                    .unwrap(),
+            );
+        }
+        let mut hands = vec![vec![POND.to_owned()], vec![]];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut cards = set
+                .definitions
+                .iter()
+                .filter(|card| card.kind == kind && card.id != POND);
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                let count = 7 - usize::from(seat == 0 && kind == CardKind::MinorImprovement);
+                hand.extend(cards.by_ref().take(count).map(|card| card.id.clone()));
+            }
+        }
+        Game::with_cards_and_hands_with_start_player(Config::default(), set, hands, 0).unwrap()
+    }
+
+    #[test]
+    fn a045_must_pay_before_collecting_food_from_meeting_place() {
+        let mut game = game_with_pond();
+        let space = Space::MeetingPlace;
+        let play = Action {
+            space,
+            detail: Detail::PlayMinor {
+                card_id: POND.to_owned(),
+            },
+        };
+        assert!(game.available_spaces().contains(&space));
+        assert_eq!(game.public.players[0].house, House::Wood);
+        game.public.accumulations.insert(space, 2);
+        game.public.players[0].supply.food = 0;
+
+        let before = game.save_json().unwrap();
+        assert!(game.apply(play.clone()).is_err());
+        assert_eq!(game.save_json().unwrap(), before);
+
+        // Exactly one food on hand suffices. The two food on the space is
+        // collected only after the printed cost has been paid.
+        game.public.players[0].supply.food = 1;
+        game.apply(play).unwrap();
+        let owner = &game.public.players[0];
+        assert_eq!(owner.supply.food, 2);
+        assert!(!game.public.accumulations.contains_key(&space));
+        assert!(!game.cards.hands[0].iter().any(|id| id == POND));
+        assert!(owner.played_cards.iter().any(|id| id == POND));
+        assert!(owner.round_space_deliveries.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod a069_scenarios {
+    use super::{verified_band_a_cards, CardKind};
+    use crate::card_events::{dispatch_play, dispatch_start_round};
+    use crate::cards::{can_play, verified_basic_card_set, CardSet, CardState};
+    use crate::engine::{Action, Detail};
+    use crate::model::{Config, Game, Good, Player, RoundCard, RoundSpacePayload, Space};
+    use std::collections::{BTreeMap, BTreeSet};
+
+    const A069: &str = "A069";
+
+    fn dispatch_set() -> CardSet {
+        let definitions: Vec<_> = verified_band_a_cards()
+            .into_iter()
+            .filter(|card| matches!(card.id.as_str(), "A044" | "A069" | "A099" | "A101" | "A106"))
+            .collect();
+        assert_eq!(definitions.len(), 5, "A069 test cards must exist in band A");
+        CardSet { definitions }
+    }
+
+    fn dispatch_play_a069(round: u8) -> (CardSet, Vec<Player>) {
+        let set = dispatch_set();
+        let mut players = vec![Player::new(0, 0), Player::new(1, 0)];
+        players[0].played_cards = vec!["A099".to_owned(), "A101".to_owned(), A069.to_owned()];
+        let mut cards = CardState::default();
+        let mut improvement_market = Vec::new();
+        let mut delayed_well = BTreeMap::new();
+        let mut event_budget = 64;
+        let mut card_uses = BTreeMap::new();
+        let card_use_limits = BTreeMap::new();
+        let mut pending = None;
+        let used_spaces = BTreeSet::new();
+        dispatch_play(
+            &set,
+            0,
+            A069,
+            0,
+            &mut cards,
+            &mut players,
+            &mut improvement_market,
+            &mut delayed_well,
+            round,
+            &used_spaces,
+            &mut event_budget,
+            &mut card_uses,
+            &card_use_limits,
+            &mut pending,
+            true,
+        )
+        .expect("A069 on-play dispatch must succeed");
+        (set, players)
+    }
+
+    fn start_dispatch_round(set: &CardSet, players: &mut [Player], round: u8) {
+        let mut cards = CardState::default();
+        let mut improvement_market = Vec::new();
+        let mut delayed_well = BTreeMap::new();
+        let used_spaces = BTreeSet::new();
+        let mut accumulations = BTreeMap::new();
+        let mut event_budget = 64;
+        let mut card_uses = BTreeMap::new();
+        let mut card_uses_game = BTreeMap::new();
+        let card_use_limits = BTreeMap::new();
+        let mut pending = None;
+        let revealed = [RoundCard::MajorImprovement];
+        let _ = dispatch_start_round(
+            set,
+            players,
+            &mut cards,
+            &mut improvement_market,
+            &mut delayed_well,
+            round,
+            &used_spaces,
+            &mut accumulations,
+            &mut event_budget,
+            &mut card_uses,
+            &mut card_uses_game,
+            &card_use_limits,
+            &mut pending,
+            &revealed,
+        )
+        .expect("round-start dispatch must succeed");
+    }
+
+    fn scheduled_rounds(player: &Player, card_id: &str) -> Vec<u8> {
+        player
+            .round_space_deliveries
+            .iter()
+            .filter(|(_, entries)| entries.iter().any(|entry| entry.card_id == card_id))
+            .map(|(round, _)| *round)
+            .collect()
+    }
+
+    fn game_with_a069_hands(seat0_occs: &[&str], seat1_occs: &[&str]) -> Game {
+        let band_a = verified_band_a_cards();
+        let mut definitions = verified_basic_card_set(2)
+            .expect("two-player basic set")
+            .definitions;
+        for id in ["A069", "A099", "A101", "A104", "A106"] {
+            definitions.retain(|card| card.id != id);
+            let card = band_a
+                .iter()
+                .find(|card| card.id == id)
+                .unwrap_or_else(|| panic!("{id} must exist in band A"));
+            definitions.push(card.clone());
+        }
+        let card_set = CardSet { definitions };
+        let other_occs: Vec<_> = card_set
+            .definitions
+            .iter()
+            .filter(|card| {
+                card.kind == CardKind::Occupation
+                    && !seat0_occs.contains(&card.id.as_str())
+                    && !seat1_occs.contains(&card.id.as_str())
+            })
+            .map(|card| card.id.clone())
+            .collect();
+        let need0 = 7 - seat0_occs.len();
+        let need1 = 7 - seat1_occs.len();
+        assert!(other_occs.len() >= need0 + need1);
+        let mut first_occs: Vec<_> = seat0_occs.iter().map(|id| (*id).to_owned()).collect();
+        first_occs.extend(other_occs[..need0].iter().cloned());
+        let mut second_occs: Vec<_> = seat1_occs.iter().map(|id| (*id).to_owned()).collect();
+        second_occs.extend(other_occs[need0..need0 + need1].iter().cloned());
+
+        let other_minors: Vec<_> = card_set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == CardKind::MinorImprovement && card.id != A069)
+            .map(|card| card.id.clone())
+            .collect();
+        assert!(other_minors.len() >= 13);
+        let mut first_minors = vec![A069.to_owned()];
+        first_minors.extend(other_minors[..6].iter().cloned());
+        let second_minors = other_minors[6..13].to_vec();
+
+        let hands = vec![
+            [first_occs, first_minors].concat(),
+            [second_occs, second_minors].concat(),
+        ];
+        Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 19,
+                additional_action_space_enabled: false,
+            },
+            card_set,
+            hands,
+            0,
+        )
+        .expect("A069 two-player game")
+    }
+
+    fn apply_round(game: &mut Game, target_round: u8, mut queues: [Vec<Action>; 2]) {
+        let mut steps = 0;
+        while game.public.round < target_round {
+            let active = game.public.active_player;
+            let action = queues[active].remove(0);
+            game.apply(action).expect("scheduled action must apply");
+            steps += 1;
+            assert!(steps <= 4, "round must advance within four actions");
+        }
+    }
+
+    fn plain(space: Space) -> Action {
+        Action {
+            space,
+            detail: Detail::None,
+        }
+    }
+
+    fn play_occ(card_id: &str) -> Action {
+        Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: card_id.to_owned(),
+            },
+        }
+    }
+
+    fn play_a069() -> Action {
+        Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: A069.to_owned(),
+            },
+        }
+    }
+
+    #[test]
+    fn a069_cutoff_boundaries_for_rounds_six_seven_ten_eleven_and_fourteen() {
+        let cases = [
+            (6u8, vec![10u8, 13]),
+            (7, vec![11, 14]),
+            (10, vec![14]),
+            (11, vec![]),
+            (14, vec![]),
+        ];
+        for (play_round, expected) in cases {
+            let (set, mut players) = dispatch_play_a069(play_round);
+            assert_eq!(
+                scheduled_rounds(&players[0], A069),
+                expected,
+                "play round {play_round}"
+            );
+            assert_eq!(players[0].supply.vegetable, 0, "round {play_round}");
+            assert_eq!(players[1].supply.vegetable, 0, "round {play_round}");
+
+            let mut collected = 0u32;
+            for round in (play_round + 1)..=14 {
+                start_dispatch_round(&set, &mut players, round);
+                if expected.contains(&round) {
+                    collected += 1;
+                }
+                assert_eq!(
+                    players[0].supply.vegetable, collected,
+                    "play {play_round}, start {round}"
+                );
+                assert_eq!(players[1].supply.vegetable, 0);
+            }
+            assert!(
+                scheduled_rounds(&players[0], A069).is_empty(),
+                "play round {play_round} must clear deliveries"
+            );
+        }
+    }
+
+    #[test]
+    fn a069_preserves_other_cards_delivery_and_counts_only_played_occupations() {
+        let set = dispatch_set();
+        let card = set.definition(A069).expect("A069 definition");
+
+        let mut player = Player::new(0, 0);
+        player.supply.wood = 2;
+        player.played_cards = vec!["A044".to_owned(), "A099".to_owned()];
+        assert!(
+            !can_play(&set, card, &player, 3, 0),
+            "minor improvement must not count as an occupation"
+        );
+        player.played_cards = vec!["A099".to_owned(), "A101".to_owned(), "A106".to_owned()];
+        assert!(
+            can_play(&set, card, &player, 3, 0),
+            "three occupations satisfy occupation_count_gte(2)"
+        );
+
+        let (set, mut players) = dispatch_play_a069(3);
+        let food = RoundSpacePayload::Good {
+            good: Good::Food,
+            amount: 1,
+        };
+        players[0].schedule_round_space_delivery(7, "A044", food);
+        players[0].schedule_round_space_delivery(10, "A044", food);
+
+        start_dispatch_round(&set, &mut players, 7);
+        assert_eq!(players[0].supply.vegetable, 1);
+        assert_eq!(players[0].supply.food, 0, "A044 not yet in play");
+        assert_eq!(scheduled_rounds(&players[0], "A044"), vec![7, 10]);
+        assert_eq!(scheduled_rounds(&players[0], A069), vec![10, 12]);
+
+        players[0].played_cards.push("A044".to_owned());
+        start_dispatch_round(&set, &mut players, 10);
+        assert_eq!(players[0].supply.vegetable, 2);
+        assert_eq!(players[0].supply.food, 1);
+        assert_eq!(
+            scheduled_rounds(&players[0], "A044"),
+            vec![7],
+            "round 10 clears only round 10; uncollected round 7 A044 delivery remains"
+        );
+        assert!(
+            !players[0].round_space_deliveries.contains_key(&10),
+            "round 10 entry must be removed once both cards collect"
+        );
+        assert_eq!(scheduled_rounds(&players[0], A069), vec![12]);
+        assert_eq!(players[1].supply.vegetable, 0);
+    }
+
+    #[test]
+    fn a069_rejects_one_occupation_hand_and_opponent_occupations() {
+        let mut game = game_with_a069_hands(&["A099", "A101"], &["A106", "A104"]);
+        apply_round(
+            &mut game,
+            2,
+            [
+                vec![plain(Space::Forest), plain(Space::DayLaborer)],
+                vec![play_occ("A106"), plain(Space::ClayPit)],
+            ],
+        );
+        apply_round(
+            &mut game,
+            3,
+            [
+                vec![plain(Space::DayLaborer), plain(Space::ClayPit)],
+                vec![play_occ("A104"), plain(Space::ReedBank)],
+            ],
+        );
+
+        let before_zero = game.save_json().expect("snapshot before 0-occ play");
+        assert!(game.apply(play_a069()).is_err());
+        assert_eq!(
+            game.save_json().expect("snapshot after 0-occ reject"),
+            before_zero,
+            "hand and opponent occupations must not satisfy A069"
+        );
+
+        apply_round(
+            &mut game,
+            4,
+            [
+                vec![play_occ("A099"), plain(Space::ClayPit)],
+                vec![plain(Space::DayLaborer), plain(Space::ReedBank)],
+            ],
+        );
+
+        let before_one = game.save_json().expect("snapshot before 1-occ play");
+        assert!(game.apply(play_a069()).is_err());
+        assert_eq!(
+            game.save_json().expect("snapshot after 1-occ reject"),
+            before_one,
+            "one played occupation must be rejected transactionally"
+        );
+
+        apply_round(
+            &mut game,
+            5,
+            [
+                vec![play_occ("A101"), plain(Space::DayLaborer)],
+                vec![plain(Space::Fishing), plain(Space::ClayPit)],
+            ],
+        );
+
+        assert_eq!(game.public.players[0].supply.wood, 3);
+        game.apply(play_a069())
+            .expect("two played occupations and 3 wood permit A069");
+        let owner = &game.public.players[0];
+        assert_eq!(owner.supply.wood, 1, "only exact cost of 2 wood is paid");
+        assert_eq!(owner.supply.vegetable, 0, "no immediate vegetable gain");
+        assert_eq!(owner.card_points, 0, "A069 has 0 printed points");
+        assert!(!game.cards.hands[0].iter().any(|id| id == A069));
+        assert!(owner.played_cards.iter().any(|id| id == A069));
+        assert_eq!(scheduled_rounds(owner, A069), vec![9, 12, 14]);
+        assert_eq!(game.public.players[1].supply.vegetable, 0);
+        assert!(game.public.players[1].round_space_deliveries.is_empty());
+    }
+
+    #[test]
+    fn a069_engine_play_advances_rounds_collects_at_start_and_survives_save_load() {
+        let mut game = game_with_a069_hands(&["A099", "A101"], &[]);
+        apply_round(
+            &mut game,
+            2,
+            [
+                vec![play_occ("A099"), plain(Space::Forest)],
+                vec![plain(Space::DayLaborer), plain(Space::ClayPit)],
+            ],
+        );
+        apply_round(
+            &mut game,
+            3,
+            [
+                vec![play_occ("A101"), plain(Space::DayLaborer)],
+                vec![plain(Space::Fishing), plain(Space::ReedBank)],
+            ],
+        );
+
+        game.apply(play_a069()).expect("play A069 in round 3");
+        assert_eq!(game.public.players[0].supply.wood, 1);
+        assert_eq!(game.public.players[0].supply.vegetable, 0);
+        assert_eq!(game.public.players[0].card_points, 0);
+        assert_eq!(
+            scheduled_rounds(&game.public.players[0], A069),
+            vec![7, 10, 12]
+        );
+
+        let saved = game.save_json().expect("save after playing A069");
+        let saved_state_hash = game.state_hash();
+        let saved_integrity = game.integrity_hash();
+        let mut game = Game::load_json(&saved).expect("reload A069 schedule");
+        assert_eq!(game.state_hash(), saved_state_hash);
+        assert_eq!(game.integrity_hash(), saved_integrity);
+        assert_eq!(
+            scheduled_rounds(&game.public.players[0], A069),
+            vec![7, 10, 12]
+        );
+
+        game.apply(plain(Space::Fishing)).expect("P1 r3 turn 1");
+        game.apply(plain(Space::DayLaborer)).expect("P0 r3 turn 2");
+        game.apply(plain(Space::Forest)).expect("P1 r3 turn 2");
+        assert_eq!(game.public.round, 4);
+        assert_eq!(game.public.players[0].supply.vegetable, 0);
+
+        #[allow(clippy::type_complexity)]
+        let schedules: [(u8, u32, &[u8], [Vec<Action>; 2]); 9] = [
+            (
+                5,
+                0,
+                &[7, 10, 12],
+                [
+                    vec![plain(Space::Fishing), plain(Space::DayLaborer)],
+                    vec![plain(Space::ClayPit), plain(Space::ReedBank)],
+                ],
+            ),
+            (
+                6,
+                0,
+                &[7, 10, 12],
+                [
+                    vec![plain(Space::DayLaborer), plain(Space::Forest)],
+                    vec![plain(Space::Fishing), plain(Space::ClayPit)],
+                ],
+            ),
+            (
+                7,
+                1,
+                &[10, 12],
+                [
+                    vec![plain(Space::DayLaborer), plain(Space::Forest)],
+                    vec![plain(Space::Fishing), plain(Space::ClayPit)],
+                ],
+            ),
+            (
+                8,
+                1,
+                &[10, 12],
+                [
+                    vec![plain(Space::DayLaborer), plain(Space::Forest)],
+                    vec![plain(Space::Fishing), plain(Space::ClayPit)],
+                ],
+            ),
+            (
+                9,
+                1,
+                &[10, 12],
+                [
+                    vec![plain(Space::DayLaborer), plain(Space::Forest)],
+                    vec![plain(Space::Fishing), plain(Space::ClayPit)],
+                ],
+            ),
+            (
+                10,
+                2,
+                &[12],
+                [
+                    vec![plain(Space::DayLaborer), plain(Space::Forest)],
+                    vec![plain(Space::Fishing), plain(Space::ClayPit)],
+                ],
+            ),
+            (
+                11,
+                2,
+                &[12],
+                [
+                    vec![plain(Space::Forest), plain(Space::ClayPit)],
+                    vec![plain(Space::DayLaborer), plain(Space::Fishing)],
+                ],
+            ),
+            (
+                12,
+                3,
+                &[],
+                [
+                    vec![plain(Space::Forest), plain(Space::ClayPit)],
+                    vec![plain(Space::DayLaborer), plain(Space::Fishing)],
+                ],
+            ),
+            (
+                13,
+                3,
+                &[],
+                [
+                    vec![plain(Space::Forest), plain(Space::ClayPit)],
+                    vec![plain(Space::DayLaborer), plain(Space::Fishing)],
+                ],
+            ),
+        ];
+
+        for (target, expected_veg, expected_pending, queues) in schedules {
+            apply_round(&mut game, target, queues);
+            assert_eq!(game.public.round, target);
+            assert_eq!(
+                game.public.players[0].supply.vegetable, expected_veg,
+                "round {target} start vegetable"
+            );
+            assert_eq!(
+                scheduled_rounds(&game.public.players[0], A069),
+                expected_pending,
+                "round {target} pending deliveries"
+            );
+            assert_eq!(
+                game.public.players[1].supply.vegetable, 0,
+                "round {target} non-owner vegetable"
+            );
+        }
+
+        let final_save = game.save_json().expect("final save after collections");
+        let reloaded = Game::load_json(&final_save).expect("final replay check");
+        assert_eq!(reloaded.public.players[0].supply.vegetable, 3);
+        assert!(scheduled_rounds(&reloaded.public.players[0], A069).is_empty());
     }
 }
