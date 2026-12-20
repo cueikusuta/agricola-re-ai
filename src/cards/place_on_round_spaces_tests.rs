@@ -1046,7 +1046,6 @@ fn d147_engine_day_laborer_is_owner_only_and_round_starts_collect() {
     }
 }
 
-
 // ---------------------------------------------------------------------------
 // A047 格子垣 (Trellises): the on-play `place_on_round_spaces` variant whose
 // target count is the fence total the owner has ALREADY built when the card
@@ -1127,9 +1126,15 @@ fn a047_with_zero_fences_places_nothing() {
     p.supply.wood = 1;
     play_card_in_round(&set, &mut p, "A047", 5).unwrap();
     assert_eq!(p.supply.wood, 0, "the play still pays the printed cost");
-    assert!(p.round_space_deliveries.is_empty(), "0 fences marks nothing");
+    assert!(
+        p.round_space_deliveries.is_empty(),
+        "0 fences marks nothing"
+    );
     collect_round(&set, &mut p, 6);
-    assert_eq!(p.supply.food, 0, "nothing to collect at the next round start");
+    assert_eq!(
+        p.supply.food, 0,
+        "nothing to collect at the next round start"
+    );
 }
 
 /// Timing: the fence count is read when the card is played. Fences built
@@ -1330,9 +1335,20 @@ fn a047_schedule_and_collection_are_per_owner() {
     play_card_for_seat(&set, &mut players, 0, "A047", 5);
     play_card_for_seat(&set, &mut players, 1, "A047", 5);
 
-    assert_eq!(players[0].round_space_deliveries.len(), 1, "seat 0: 1 fence");
-    assert_eq!(players[0].round_space_deliveries.get(&6).map(Vec::len), Some(1));
-    assert_eq!(players[1].round_space_deliveries.len(), 3, "seat 1: 3 fences");
+    assert_eq!(
+        players[0].round_space_deliveries.len(),
+        1,
+        "seat 0: 1 fence"
+    );
+    assert_eq!(
+        players[0].round_space_deliveries.get(&6).map(Vec::len),
+        Some(1)
+    );
+    assert_eq!(
+        players[1].round_space_deliveries.len(),
+        3,
+        "seat 1: 3 fences"
+    );
     for round in [6_u8, 7, 8] {
         assert_eq!(
             players[1].round_space_deliveries.get(&round).map(Vec::len),
@@ -1346,10 +1362,17 @@ fn a047_schedule_and_collection_are_per_owner() {
     assert_eq!(players[0].supply.food, 1);
     assert_eq!(players[1].supply.food, 1);
     collect_round_for_seats(&set, &mut players, 8);
-    assert_eq!(players[0].supply.food, 1, "seat 0 marked nothing on round 8");
+    assert_eq!(
+        players[0].supply.food, 1,
+        "seat 0 marked nothing on round 8"
+    );
     assert_eq!(players[1].supply.food, 2);
     assert!(players[0].round_space_deliveries.is_empty());
-    assert_eq!(players[1].round_space_deliveries.len(), 1, "round 7 is left");
+    assert_eq!(
+        players[1].round_space_deliveries.len(),
+        1,
+        "round 7 is left"
+    );
 }
 
 /// Engine-level cost payment (`Game::apply` on Meeting Place): the real play
@@ -1432,7 +1455,10 @@ fn a047_engine_play_pays_one_wood_or_rejects_without_it() {
     });
     assert!(result.is_err(), "0 wood cannot pay the printed 1 wood");
     let err = result.err().expect("rejection reason");
-    assert!(err.contains("insufficient goods"), "cost gate expected: {err}");
+    assert!(
+        err.contains("insufficient goods"),
+        "cost gate expected: {err}"
+    );
     assert!(
         game.cards.hands[0].contains(&"A047".to_owned()),
         "an unaffordable play leaves A047 in hand"
@@ -1441,5 +1467,8 @@ fn a047_engine_play_pays_one_wood_or_rejects_without_it() {
         .played_cards
         .iter()
         .any(|id| id == "A047");
-    assert!(!played, "an unaffordable play never reaches the played area");
+    assert!(
+        !played,
+        "an unaffordable play never reaches the played area"
+    );
 }
