@@ -358,8 +358,7 @@ fn b021_grain_utilization_use_takes_one_card_food_to_the_owner() {
         "the taken food is granted to the owner"
     );
     assert_eq!(
-        c.players[0].family,
-        family_before,
+        c.players[0].family, family_before,
         "family growth waits until the card is empty"
     );
 }
@@ -384,13 +383,11 @@ fn b021_non_trigger_space_leaves_card_and_owner_supply_untouched() {
         "a non-trigger space drains nothing"
     );
     assert_eq!(
-        c.players[0].supply.food,
-        owner_food_before,
+        c.players[0].supply.food, owner_food_before,
         "no food is granted on a non-trigger space"
     );
     assert_eq!(
-        c.players[0].family,
-        family_before,
+        c.players[0].family, family_before,
         "no family growth while food remains"
     );
 }
@@ -416,8 +413,7 @@ fn b021_last_food_take_empties_the_card_then_grants_family_growth() {
             "take {taken} drains exactly one food"
         );
         assert_eq!(
-            c.players[0].family,
-            family_before,
+            c.players[0].family, family_before,
             "growth must wait while food remains"
         );
     }
@@ -484,13 +480,11 @@ fn b021_other_players_grain_utilization_use_does_not_touch_the_card() {
         "other players never drain the owner's card"
     );
     assert_eq!(
-        c.players[0].supply.food,
-        owner_food_before,
+        c.players[0].supply.food, owner_food_before,
         "the owner is paid nothing for another seat's use"
     );
     assert_eq!(
-        c.players[1].supply.food,
-        other_food_before,
+        c.players[1].supply.food, other_food_before,
         "the other seat gains no card food either"
     );
 }
@@ -506,8 +500,7 @@ fn b021_grain_utilization_use_before_play_does_not_retroactively_trigger() {
 
     worker_action(&mut c, Space::GrainUtilization, None, 5);
     assert_eq!(
-        c.players[0].supply.food,
-        owner_food_before,
+        c.players[0].supply.food, owner_food_before,
         "no card in play means nothing to take"
     );
     assert_eq!(
@@ -523,8 +516,7 @@ fn b021_grain_utilization_use_before_play_does_not_retroactively_trigger() {
         "the on-play placement happens at play time, not before"
     );
     assert_eq!(
-        c.players[0].supply.food,
-        owner_food_before,
+        c.players[0].supply.food, owner_food_before,
         "on-play moves food onto the card, not into the supply"
     );
 
@@ -675,7 +667,10 @@ fn b021_real_game_play_pays_exactly_three_wood() {
         "the card stays in hand after the rejection"
     );
     assert!(
-        !game.public.players[0].played_cards.iter().any(|id| id == "B021"),
+        !game.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == "B021"),
         "nothing is played after the rejection"
     );
 
@@ -698,7 +693,10 @@ fn b021_real_game_play_pays_exactly_three_wood() {
         "the card leaves the hand"
     );
     assert!(
-        game.public.players[0].played_cards.iter().any(|id| id == "B021"),
+        game.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == "B021"),
         "the card lands in the played area"
     );
     let food_on_card = game
