@@ -4,7 +4,7 @@
 //! - `A132` 居酒屋の店主 (Tavern Keeper)
 //! - `A142` 紐編み (Cord Maker)
 //! - `A150` 舞台の裏方 (Stagehand)
-//! - `A154` 主計官 (Quartermaster)
+//! - `A154` 主計官 (Paymaster)
 //! - `A156` 買い付け人 (Buyer)
 //! - `A158` 台所の芸術家 (Kitchen Artist)
 //! - `A160` リュート奏者 (Lute Player)
@@ -182,7 +182,7 @@ pub fn a150_on_other_farmland(
     Ok(choice)
 }
 
-/// A154 主計官 (Quartermaster): when another player uses a food accumulation space
+/// A154 主計官 (Paymaster): when another player uses a food accumulation space
 /// (`Fishing` or `TravelingPlayers`), owner may give them 1 Grain for 1 bonus point.
 pub fn a154_on_other_food_accumulation(
     owner: &mut Player,

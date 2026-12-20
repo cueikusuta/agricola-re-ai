@@ -3920,13 +3920,17 @@ pub fn after_worker_if_used(
                 }
             }
             if let CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed { good, amount } = effect {
-                let same_good_was_used = space.accumulation().is_some_and(|(trigger_good, _)| {
-                    player.work_phase_used_spaces.iter().any(|prior| {
-                        prior
-                            .accumulation()
-                            .is_some_and(|(prior_good, _)| prior_good == trigger_good)
-                    })
-                });
+                // Same canonical classification as the dispatcher: in the card
+                // game (A161's only mode) MeetingPlace is not an accumulation
+                // space, so it can neither satisfy the trigger nor count as a
+                // prior same-good use.
+                let same_good_was_used =
+                    crate::space_accum::space_accum_kind(space).is_some_and(|kind| {
+                        player.work_phase_used_spaces.iter().any(|prior| {
+                            *prior != space
+                                && crate::space_accum::space_accum_kind(*prior) == Some(kind)
+                        })
+                    });
                 if same_good_was_used {
                     safe_gain(player, *good, *amount)?;
                 }

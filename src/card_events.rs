@@ -1164,6 +1164,12 @@ mod b062_b121_condition_boundary_tests;
 #[cfg(test)]
 mod a063_dutch_windmill_tests;
 
+// A135 家畜官 (Animal Reeve): close exact remaining-round boundaries, verify
+// the zero-cost play leaves the owner's other resources intact, and separate
+// its immediate wood grant from the live-state end-game animal bonus.
+#[cfg(test)]
+mod a135_animal_reeve_scenario_tests;
+
 // A067 穀物スコップ (Corn Scoop) scenario tests: the card is played from hand
 // through the real placement path (wood 1 cost, rejection without wood), then
 // the owner's and other players' Grain Seeds / non-listed space uses are checked.
@@ -1172,6 +1178,18 @@ mod a067_corn_scoop_tests;
 
 #[cfg(test)]
 mod a103_portmonger_tests;
+
+// A146 倉庫管理係 (Storehouse Steward): exact food-accumulation tiers,
+// source-space boundary, costless play, and before/after timing scenarios.
+#[cfg(test)]
+mod a146_storehouse_steward_tests;
+
+// A161 菜園の世話人 (Patch Caretaker): same-good accumulation trigger through
+// real four-player games — trigger and non-trigger paths, owner-history and
+// accumulation-kind boundaries (including Meeting Place), costless play with
+// the Lessons occupation fee, and work-phase timing.
+#[cfg(test)]
+mod a161_patch_caretaker_scenario_tests;
 // A095 釣り師 (Angler) scenario tests: the granted Major-or-Minor action pays
 // a cost-bearing hand minor's printed cost (the dedicated suite in
 // `tests/a095_angler.rs` uses a free minor), the Fishing food is already
@@ -1180,6 +1198,14 @@ mod a103_portmonger_tests;
 #[cfg(test)]
 mod a095_angler_scenario_tests;
 
+// A096 受注生産職人 (Task Artisan) scenario tests: the printed on-play wood
+// through the real Lessons play chain (costless first play, paid second-
+// play fee), owner-only scope against the round's start player, and the
+// timing interplay with newly revealed quarries. The printed
+// minor-improvement action grant is a recorded limitation (Issue #2573).
+#[cfg(test)]
+mod a096_task_artisan_tests;
+
 // A109 小商人 (Small Trader) scenario tests: covers the Issue #390 engine
 // fixes (MeetingPlace and granted Minor-only paths do not fire A109,
 // MajorImprovement + PlayMinorChoice does fire A109, and B049 stays decoupled),
@@ -1187,6 +1213,30 @@ mod a095_angler_scenario_tests;
 // market-purchase / Lessons boundaries.
 #[cfg(test)]
 mod a109_small_trader_scenario_tests;
+// A084 穀物飼料 (Silage): returning-home breeding gates, grain payment source/order,
+// one-species priority and repeat firing across non-harvest rounds.
+#[cfg(test)]
+mod a084_silage_scenario_tests;
+
+// A125 聖職者 (Priest) scenario tests: the free occupation's on-play gain is
+// pinned against both sides of each printed boundary (clay house / wood /
+// stone, exactly 2 rooms vs 1 or 3), the owner-only scope, the "pays
+// nothing" cost contract, and the play-time-only evaluation (no delayed,
+// repeated or retroactive grant).
+#[cfg(test)]
+mod a125_priest_scenario_tests;
+// A163 熟練建築家 (Building Expert): tests the Resource Market trigger,
+// all five ordinal reward rows, invalid scope/ordinal, owner and play timing,
+// and the free-card / no-cost boundary.
+#[cfg(test)]
+mod a163_building_expert_scenario_tests;
+
+// A154 主計官 (Paymaster) scenario tests: printed definition vs spec, the two
+// food accumulation spaces vs every other action space, the 1-grain cost
+// (decline / unpayable / offer seam), and after-space-use timing (post-event
+// reward ordering, every-use repeats, sow belongs to A132).
+#[cfg(test)]
+mod a154_paymaster_scenario_tests;
 
 // A152 夜学生 (Night-School Student) scenario tests: pins the four-player
 // guard, the intentional round-start dormancy (no pending decision, no state,

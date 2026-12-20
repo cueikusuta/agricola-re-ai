@@ -10,11 +10,14 @@
       },
       "action": {
         "other_player_sows": true,
-        "give": true
+        "give": true,
+        "timing": "before_sow"
       },
       "expected": {
         "grain_delta": -1,
-        "points_delta": 1
+        "points_delta": 1,
+        "recipient_grain_delta": 1,
+        "point_awarded_before_sow": true
       }
     },
     {
@@ -28,7 +31,90 @@
         "give": false
       },
       "expected": {
-        "grain_delta": 0
+        "grain_delta": 0,
+        "points_delta": 0,
+        "recipient_grain_delta": 0
+      }
+    },
+    {
+      "id": "A132-owner-sows",
+      "scope": "effect_only",
+      "setup": {
+        "grain": 1
+      },
+      "action": {
+        "owner_sows": true
+      },
+      "expected": {
+        "grain_delta": 0,
+        "points_delta": 0
+      }
+    },
+    {
+      "id": "A132-constrained-sow",
+      "scope": "effect_only",
+      "setup": {
+        "grain": 1
+      },
+      "action": {
+        "other_player_sows": true,
+        "sow_unconditional": false
+      },
+      "expected": {
+        "grain_delta": 0,
+        "points_delta": 0
+      }
+    },
+    {
+      "id": "A132-unconditional-sow-boundary",
+      "scope": "effect_only",
+      "setup": {
+        "grain": 1
+      },
+      "action": {
+        "other_player_sows": true,
+        "sow_unconditional": true,
+        "give": true
+      },
+      "expected": {
+        "grain_delta": -1,
+        "points_delta": 1
+      }
+    },
+    {
+      "id": "A132-no-grain-to-pay",
+      "scope": "effect_only",
+      "setup": {
+        "grain": 0
+      },
+      "action": {
+        "other_player_sows": true,
+        "sow_unconditional": true,
+        "give": true
+      },
+      "expected": {
+        "grain_delta": 0,
+        "points_delta": 0,
+        "recipient_grain_delta": 0
+      }
+    },
+    {
+      "id": "A132-before-sow-timing",
+      "scope": "effect_only",
+      "setup": {
+        "grain": 1
+      },
+      "action": {
+        "other_player_sows": true,
+        "sow_unconditional": true,
+        "give": true,
+        "event_order": ["transfer_grain", "gain_point", "sow"]
+      },
+      "expected": {
+        "grain_delta": -1,
+        "points_delta": 1,
+        "point_awarded_before_sow": true,
+        "transfer_precedes_sow": true
       }
     }
   ]
