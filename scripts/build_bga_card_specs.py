@@ -5830,6 +5830,7 @@ CARDS = {
         ],
     },
     "A167": {
+        "implementation_status": "tested",
         "post": "played_area",
         "checked_on": "2026-12-04",
         "extra_references": [
@@ -5849,12 +5850,11 @@ CARDS = {
         ],
         "notes": "Building 1+ wood/clay/stone room and 1+ stable on the same turn grants 1 sheep/wild boar/cattle.",
         "tests": [
-            case("A167-wood", {"house": "wood"}, {"build_room": 1, "build_stable": 1},
-                 {"sheep_delta": 1}),
-            case("A167-stone", {"house": "stone"}, {"build_room": 1, "build_stable": 1},
-                 {"cattle_delta": 1}),
-            case("A167-no-material", {"house": "wood"}, {"build_room": 0, "build_stable": 1},
-                 {"sheep_delta": 0}),
+            case('A167-wood', {'house': 'wood', 'wood': 10, 'reed': 5}, {'build_room': 1, 'build_stable': 1}, {'sheep_delta': 1, 'wood_delta': -7, 'reed_delta': -2}),
+            case('A167-clay', {'house': 'clay', 'wood': 10, 'clay': 10, 'reed': 5}, {'build_room': 1, 'build_stable': 1}, {'boar_delta': 1, 'wood_delta': -2, 'clay_delta': -5, 'reed_delta': -2}),
+            case('A167-stone', {'house': 'stone', 'wood': 10, 'stone': 10, 'reed': 5}, {'build_room': 1, 'build_stable': 1}, {'cattle_delta': 1, 'wood_delta': -2, 'stone_delta': -5, 'reed_delta': -2}),
+            case('A167-no-room', {'house': 'wood'}, {'build_room': 0, 'build_stable': 1}, {'sheep_delta': 0}),
+            case('A167-no-stable', {'house': 'wood'}, {'build_room': 1, 'build_stable': 0}, {'sheep_delta': 0}),
         ],
     },
     "A168": {
