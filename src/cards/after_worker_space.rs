@@ -81,7 +81,9 @@ pub fn verified_after_worker_space_cards() -> Vec<CardDefinition> {
             ],
         ),
         // A023 採石事業所 (Stone Company)
-        // Cost: 2 clay + 1 reed. After using Western/Eastern Quarry: Improvement action that must spend 1+ stone.
+        // Cost: 2 clay + 1 reed, 1 point. After using Western or Eastern
+        // Quarry: a Major or Minor Improvement action; the chosen improvement
+        // must have an effective payable cost that spends at least 1 stone.
         minor(
             "A023",
             vec![(Good::Clay, 2), (Good::Reed, 1)],
