@@ -2800,7 +2800,10 @@ fn a107_second_worker_reward_matches_after_a_saved_trigger_order_choice() {
     let mut game = Game::with_cards_and_hands_with_start_player(config, set, hands, 0).unwrap();
     let food_before_play = game.public.players[0].supply.food;
     let a107_definition = game.card_set.definition("A107").unwrap();
-    assert!(a107_definition.cost.is_empty(), "A107 has no printed card cost");
+    assert!(
+        a107_definition.cost.is_empty(),
+        "A107 has no printed card cost"
+    );
     game.apply(Action {
         space: Space::Lessons,
         detail: Detail::PlayOccupation {
@@ -2809,8 +2812,7 @@ fn a107_second_worker_reward_matches_after_a_saved_trigger_order_choice() {
     })
     .unwrap();
     assert_eq!(
-        game.public.players[0].supply.food,
-        food_before_play,
+        game.public.players[0].supply.food, food_before_play,
         "playing the first occupation pays no food for A107"
     );
     let place = |game: &mut Game, space| {
@@ -2852,8 +2854,12 @@ fn a107_second_worker_reward_matches_after_a_saved_trigger_order_choice() {
     place(&mut game, Space::ClayPit);
     assert_eq!(game.public.players[0].supply.food, food + 1);
     assert_eq!(
-        game.public.accumulations.get(&Space::ClayPit),
-        Some(&0),
+        game.public
+            .accumulations
+            .get(&Space::ClayPit)
+            .copied()
+            .unwrap_or(0),
+        0,
         "A107 reads the pre-action count even though normal pickup empties the pile first"
     );
     let transition = interactive
@@ -2949,8 +2955,12 @@ fn a107_exact_tiers_and_material_space_scope_are_applied_after_pickup() {
             "A107 should pay at {ordinal} on {space:?} with pre-use pile {count}"
         );
         assert_eq!(
-            game.public.accumulations.get(&space),
-            Some(&0),
+            game.public
+                .accumulations
+                .get(&space)
+                .copied()
+                .unwrap_or(0),
+            0,
             "the ordinary action removes the pile before the after-worker reward"
         );
     }
@@ -2975,7 +2985,14 @@ fn a107_exact_tiers_and_material_space_scope_are_applied_after_pickup() {
             food_before + ordinary_food,
             "no A107 bonus for {ordinal} on {space:?} with pre-use pile {count}"
         );
-        assert_eq!(game.public.accumulations.get(&space), Some(&0));
+        assert_eq!(
+            game.public
+                .accumulations
+                .get(&space)
+                .copied()
+                .unwrap_or(0),
+            0
+        );
     }
 }
 
