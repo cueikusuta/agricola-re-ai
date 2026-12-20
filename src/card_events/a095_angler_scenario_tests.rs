@@ -67,7 +67,8 @@ fn game_set() -> CardSet {
         }
     }
     let set = CardSet { definitions };
-    set.validate(2).expect("the A095 scenario set must be valid");
+    set.validate(2)
+        .expect("the A095 scenario set must be valid");
     set
 }
 
@@ -134,7 +135,10 @@ fn game_with_a095_played_with(setup: impl FnOnce(&mut Game)) -> Game {
             .any(|id| id == "A095"),
         "A095 entered the played area"
     );
-    assert!(game.pending.is_none(), "playing A095 itself raises no decision");
+    assert!(
+        game.pending.is_none(),
+        "playing A095 itself raises no decision"
+    );
     setup(&mut game);
     game
 }
