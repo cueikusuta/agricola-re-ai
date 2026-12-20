@@ -6163,6 +6163,12 @@ update_cost_spec(
     "if rooms exceed people, gain 1 extra wood; pass left.",
 )
 update_cost_spec(
+    "A009",
+    good_cost("sheep", 1),
+    unresolved=[UNRESOLVED_ALT_COST],
+    notes="One sheep is consumed by the sheep-for-cattle exchange (recorded as its alternative payment, not as an additional second charge); pass the card left.",
+)
+update_cost_spec(
     "A020",
     {
         "type": "by_round",
@@ -6294,9 +6300,7 @@ def build_spec(row: dict) -> dict:
         "prerequisites": PREREQ.get(card_id, []),
         "printed_points": None if row["printed_points"] == "unknown" else int(row["printed_points"]),
     }
-    if row["cost_alternative"] not in ("none", "", "unknown") and card_id != "A009":
-        # A009's printed body defines the sheep as the exchange input, not as
-        # an independent alternative play cost in addition to that exchange.
+    if row["cost_alternative"] not in ("none", "", "unknown"):
         play["alternative_cost_notes"] = row["cost_alternative"]
     if "cost" in entry:
         # The base ledger keeps cost=unknown for V08 cards; play.cost stays null there.

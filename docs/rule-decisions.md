@@ -371,9 +371,9 @@ A帯で `review.status: needs_resolution` となっていたカード（対象�
 
 ### A009 子供の動物市場（Young Animal Market、小進歩）
 
-- **シナリオ契約の解釈**：印刷本文の記録（`data/bga-card-base-ledger.csv` の A009 行）は、プレイ時に羊1を牛1へ交換し、その後カードを左隣の手札へ渡す内容である。ここでは羊1を交換の入力として一度だけ消費するものとし、同じ羊を独立したプレイコストと交換効果の双方で二重計上しない。交換対象は所有者自身で、効果はプレイ時に一度だけ解決する。
-- **仕様の修正**：BGA Wiki は羊1を代替コストとして記録しているが、印刷本文は羊を牛へ交換する効果として記す。したがって A009 の `play.cost_expr` / `alternative_cost_notes` を削除し、交換条件と羊1以上の実行要件は仕様の効果・プレイ条件に記録した。基本の印刷プレイコストは台帳で `unknown` のままのため、`review.status: needs_resolution` として保持する。これは公式照合済みへの昇格を意味しない。
-- **根拠と出典の区別**：Lookout / Asmodee の『Agricola: Consul Dirigens』カード資料（台帳の `consul_dirigens_rule` 出典欄: https://shop.asmodee.ca/img/product/description/EN-AGRICOLA-CONSUL_DIRIGENS-RULES.pdf）を印刷本文の出典として扱う。A009 の BGA Wiki ページ（https://agricola.cloudfree.jp/?p=3416）は二次資料であり、羊1を独立のプレイコストとして二重に足す根拠には用いない。資料のページ番号は確認できていないため記載しない。
+- **シナリオ契約の解釈**：印刷本文の記録（`data/bga-card-base-ledger.csv` の A009 行）は、プレイ時に羊1を牛1へ交換し、その後カードを左隣の手札へ渡す内容である。羊1は交換の入力として一度だけ消費する。`play.cost_expr` はその同じ羊1の代替支払いを記録するメタデータであり、交換ステップに加えて別途もう1頭を請求する意味ではない。交換対象は所有者自身で、効果はプレイ時に一度だけ解決する。
+- **仕様・契約の修正**：A009 の仕様に羊1以上の実行要件と効果条件を明記し、`play.cost_expr` の羊1は交換の同じ支払いを指すと注記した。基本の印刷プレイコストは台帳で `unknown` のままのため、`review.status: needs_resolution` として保持する。これは公式照合済みへの昇格を意味しない。
+- **根拠と出典の区別**：Lookout / Asmodee の『Agricola: Consul Dirigens』カード資料（台帳の `consul_dirigens_rule` 出典欄: https://shop.asmodee.ca/img/product/description/EN-AGRICOLA-CONSUL_DIRIGENS-RULES.pdf）を印刷本文の出典として扱う。A009 の BGA Wiki ページ（https://agricola.cloudfree.jp/?p=3416）は二次資料であり、羊1を二重に消費する根拠には用いない。資料のページ番号は確認できていないため記載しない。
 
 ### A089 厩設計士（Stable Planner、職業）
 
