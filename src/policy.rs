@@ -502,6 +502,26 @@ fn card_play_detail(
                     return Some(Detail::PlayOccupationChoice { card_id, option });
                 }
             }
+            if let Some(options) = card.effects.iter().find_map(|e| match e {
+                CardEffect::OnPlayChoiceGain { options } => Some(options),
+                _ => None,
+            }) {
+                // B141 畑の世話人: the printed exchange is explicit action
+                // data. Offer the best affordable option (the engine fails
+                // closed on an unpayable one) or the decline index when none
+                // is payable; plain PlayOccupation is rejected for these
+                // cards so the gain can never be skipped silently.
+                let option = (0..options.len())
+                    .filter(|&i| {
+                        options[i]
+                            .cost
+                            .iter()
+                            .all(|(good, amount)| player.supply.get(*good) >= *amount)
+                    })
+                    .max_by_key(|&i| choice_gain_value(player, &options[i]))
+                    .unwrap_or(options.len());
+                return Some(Detail::PlayOccupationChoice { card_id, option });
+            }
             Detail::PlayOccupation { card_id }
         }
         (false, None) => Detail::PlayMinor { card_id },
@@ -1629,6 +1649,11 @@ fn card_priority(
                                 // are resolved at play time; heuristic assigns neutral value.
                                 CardEffect::OnPlayChoiceGain { .. }
                                 | CardEffect::OnPlayReturnStablesForGood { .. } => 0,
+                                // B141 畑の世話人: the card itself becomes one
+                                // field; the heuristic prices the exchange
+                                // through its option gains, so the tile adds
+                                // no separate play-time value here.
+                                CardEffect::OnPlayCreateCardField { .. } => 0,
                                 CardEffect::OnPlayRebuildPasturesWithFreeFences { .. }
                                 | CardEffect::OnPlayAddGoodToSingleRemainingFields
                                 | CardEffect::OnPlayPlowZigzagField

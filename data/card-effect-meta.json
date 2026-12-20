@@ -957,6 +957,11 @@
       "tag": "on_play_choose_animal_double_if_round_at_most"
     },
     {
+      "variant": "OnPlayCreateCardField",
+      "phase": "before",
+      "tag": "on_play_create_card_field"
+    },
+    {
       "variant": "OnPlayDiscardGrainFieldForWood",
       "phase": "before",
       "tag": "on_play_discard_grain_field_for_wood"

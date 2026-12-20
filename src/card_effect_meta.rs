@@ -712,6 +712,9 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             TriggerPhase::Before,
             "on_play_choose_animal_double_if_round_at_most",
         ),
+        CardEffect::OnPlayCreateCardField { .. } => {
+            EffectMeta::new(TriggerPhase::Before, "on_play_create_card_field")
+        }
         CardEffect::OnPlayDiscardGrainFieldForWood { .. } => {
             EffectMeta::new(TriggerPhase::Before, "on_play_discard_grain_field_for_wood")
         }

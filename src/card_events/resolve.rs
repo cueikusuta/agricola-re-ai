@@ -1476,6 +1476,17 @@ pub(super) fn resolve_effect(
             // plain PlayMinor cannot double-resolve it.
             EffectResult::Resolved
         }
+        // B141 畑の世話人: the played card itself counts as one field
+        // (printed 「このカードは畑1となる」). The tile registers on the
+        // owner through the production dispatcher; `register_card_field`
+        // fails closed on a duplicate id.
+        CardEffect::OnPlayCreateCardField { .. } => {
+            crate::card_field::register_card_field(
+                ctx.player,
+                crate::card_field::CardFieldSpec::standard(card_id),
+            )?;
+            EffectResult::Resolved
+        }
         CardEffect::OnPlayGainWoodPerRoomPlusExtraIfRoomsExceedPeople => {
             let rooms = ctx.player.rooms() as u32;
             let extra = u32::from(ctx.player.rooms() > usize::from(ctx.player.family));

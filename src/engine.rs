@@ -5346,6 +5346,73 @@ impl Game {
                                 _ => None,
                             }
                             });
+                        // B141 畑の世話人: a free occupation carrying an
+                        // on-play choice resolves its printed exchange the
+                        // same way Lessons does (bounds and affordability
+                        // fail closed; decline = index == options.len()).
+                        if let Some(choice_gain_options) = card.effects.iter().find_map(|e| match e
+                        {
+                            crate::cards::CardEffect::OnPlayChoiceGain { options } => {
+                                Some(options.clone())
+                            }
+                            _ => None,
+                        }) {
+                            if *option > choice_gain_options.len() {
+                                return Err("occupation choice index out of range".into());
+                            }
+                            if *option < choice_gain_options.len() {
+                                let supply = &self.public.players[player].supply;
+                                if let Some((good, amount)) = choice_gain_options[*option]
+                                    .cost
+                                    .iter()
+                                    .find(|(good, amount)| supply.get(*good) < *amount)
+                                {
+                                    return Err(format!(
+                                        "cannot pay {amount} {good:?} for the chosen occupation effect"
+                                    ));
+                                }
+                            }
+                            self.pay_for_card_play(
+                                player,
+                                card_id,
+                                crate::cards::CardKind::Occupation,
+                                0,
+                                None,
+                            )?;
+                            let mut ctx = CardMoveCtx {
+                                cards: &mut self.cards,
+                                players: &mut self.public.players,
+                                improvement_market: &mut self.public.improvement_market,
+                            };
+                            play_from_hand_in_round(&mut ctx, player, card_id, self.public.round)?;
+                            self.load_played_card_stacks(player, card_id);
+                            dispatch_play_with_accumulations(
+                                &self.card_set,
+                                player,
+                                card_id,
+                                0,
+                                &mut self.cards,
+                                &mut self.public.players,
+                                &mut self.public.card_accumulations,
+                                &mut self.public.improvement_market,
+                                &mut self.delayed_well,
+                                self.public.round,
+                                &self.public.used,
+                                &mut self.event_budget,
+                                &mut self.public.card_uses,
+                                &self.card_use_limits,
+                                &mut self.pending,
+                                false,
+                            )?;
+                            if *option < choice_gain_options.len() {
+                                crate::cards::apply_choice_gain(
+                                    &mut self.public.players[player],
+                                    &choice_gain_options,
+                                    *option,
+                                )?;
+                            }
+                            return Ok(());
+                        }
                         let (max_round, goods) =
                             double_spec.ok_or("card does not offer an occupation choice")?;
                         if *option >= goods.len() {
@@ -5393,6 +5460,19 @@ impl Game {
                     Detail::PlayOccupation { card_id }
                         if options.contains(&RoundSpaceGrantedAction::FreeOccupation) =>
                     {
+                        // B141 畑の世話人: never let a choice-gated occupation
+                        // slip through the free path without its printed
+                        // exchange — require PlayOccupationChoice instead.
+                        if let Some(card) = self.card_set.definition(card_id) {
+                            if card.effects.iter().any(|e| {
+                                matches!(e, crate::cards::CardEffect::OnPlayChoiceGain { .. })
+                            }) {
+                                return Err(
+                                    "card requires a choice: use PlayOccupationChoice with the chosen option"
+                                        .into(),
+                                );
+                            }
+                        }
                         self.pay_for_card_play(
                             player,
                             card_id,
@@ -6172,7 +6252,12 @@ impl Game {
                                     .into(),
                             );
                         }
-                    } else if chosen_option.is_some() {
+                    } else if chosen_option.is_some()
+                        && !card
+                            .effects
+                            .iter()
+                            .any(|e| matches!(e, crate::cards::CardEffect::OnPlayChoiceGain { .. }))
+                    {
                         return Err("card does not offer an occupation choice".into());
                     }
                 }
@@ -6199,6 +6284,43 @@ impl Game {
                     fee,
                     substitution_plan,
                 )?;
+                // B141 畑の世話人 (any occupation carrying OnPlayChoiceGain):
+                // the printed exchange is explicit action data. Fail closed
+                // before the hand moves: a plain PlayOccupation, an
+                // out-of-range option, or a cost the post-fee supply cannot
+                // cover all abort the play (`apply` commits only on Ok, so
+                // this Err also rolls the fee back).
+                if let Some(card) = self.card_set.definition(card_id) {
+                    if let Some(choice_gain_options) = card.effects.iter().find_map(|e| match e {
+                        crate::cards::CardEffect::OnPlayChoiceGain { options } => Some(options),
+                        _ => None,
+                    }) {
+                        match chosen_option {
+                            None => {
+                                return Err(
+                                    "card requires a choice: use PlayOccupationChoice with the chosen option"
+                                        .into(),
+                                );
+                            }
+                            Some(opt) if opt > choice_gain_options.len() => {
+                                return Err("occupation choice index out of range".into());
+                            }
+                            Some(opt) if opt < choice_gain_options.len() => {
+                                let supply = &self.public.players[id].supply;
+                                if let Some((good, amount)) = choice_gain_options[opt]
+                                    .cost
+                                    .iter()
+                                    .find(|(good, amount)| supply.get(*good) < *amount)
+                                {
+                                    return Err(format!(
+                                        "cannot pay {amount} {good:?} for the chosen occupation effect"
+                                    ));
+                                }
+                            }
+                            Some(_) => {}
+                        }
+                    }
+                }
                 // Canonical zone move: hand -> played (2016 Lookout p.6)
                 let mut ctx = CardMoveCtx {
                     cards: &mut self.cards,
@@ -6245,6 +6367,20 @@ impl Game {
                                 let good = goods[opt];
                                 let cur = self.public.players[id].supply.get(good);
                                 self.public.players[id].supply.gain(good, cur);
+                            }
+                        } else if let Some(options) = card.effects.iter().find_map(|e| match e {
+                            crate::cards::CardEffect::OnPlayChoiceGain { options } => Some(options),
+                            _ => None,
+                        }) {
+                            // B141 畑の世話人: apply the chosen printed
+                            // exchange; the decline index (== options.len())
+                            // changes nothing.
+                            if opt < options.len() {
+                                crate::cards::apply_choice_gain(
+                                    &mut self.public.players[id],
+                                    options,
+                                    opt,
+                                )?;
                             }
                         }
                     }
