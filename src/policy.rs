@@ -858,6 +858,7 @@ fn card_priority(
     fee: u32,
     context: crate::cards::CardPlayContext<'_>,
 ) -> Option<i64> {
+    use crate::bureaucrat_scoring_ops::unstarted_rounds_remaining;
     use crate::cards::CardEffect;
     let round = context.round();
     let mut after = player.clone();
@@ -1320,6 +1321,17 @@ fn card_priority(
                                     card_good_value(*good) * i64::from(top)
                                         + horizon * 3 * i64::from(*fence_spaces)
                                         + action_value
+                                }
+                                // A136 監督官: value the cumulative
+                                // unstarted-rounds tier from the shared
+                                // helpers (the hand-less `cards::play`
+                                // projection has no round context).
+                                CardEffect::OnPlayGainByRemainingRounds { good, rows } => {
+                                    let amount = crate::cards::resolve_threshold_tier(
+                                        usize::from(unstarted_rounds_remaining(round)),
+                                        rows,
+                                    );
+                                    card_good_value(*good) * i64::from(amount)
                                 }
                                 CardEffect::AfterHarvestBakeGain { amount } => i64::from(*amount) * horizon,
                                                                 CardEffect::AfterHarvestGain { good, amount, .. }
