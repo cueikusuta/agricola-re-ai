@@ -7,6 +7,21 @@
 
 use crate::model::{Animal, Good};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
+
+/// Whether a current pasture is genuinely new relative to the pre-action
+/// pasture-cell snapshot and meets its minimum size. Splitting or extending an
+/// existing pasture is not creation of a new pasture: every current cell must
+/// be absent from the snapshot.
+pub fn is_newly_created_pasture(
+    cells: &[usize],
+    previous_pasture_cells: &BTreeSet<usize>,
+    min_spaces: usize,
+) -> bool {
+    !cells.is_empty()
+        && cells.len() >= min_spaces
+        && cells.iter().all(|cell| !previous_pasture_cells.contains(cell))
+}
 
 /// Maximum stables a player can build in Agricola Revised Edition.
 pub const MAX_PLAYER_STABLES: u8 = 4;
@@ -129,6 +144,17 @@ pub fn e114_goods_for_newly_built_stables(event: StableBuildTurnEvent) -> Vec<Go
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a083_new_pasture_size_and_snapshot_boundary() {
+        let previous = BTreeSet::from([0, 1, 2, 3]);
+
+        assert!(!is_newly_created_pasture(&[], &previous, 4));
+        assert!(!is_newly_created_pasture(&[8, 9, 10], &previous, 4));
+        assert!(is_newly_created_pasture(&[8, 9, 10, 11], &previous, 4));
+        assert!(!is_newly_created_pasture(&[0, 1, 2, 12], &previous, 4));
+        assert!(!is_newly_created_pasture(&[0, 1, 2, 3], &previous, 4));
+    }
 
     #[test]
     fn a083_and_b124_pasture_triggers() {

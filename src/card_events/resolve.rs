@@ -1914,11 +1914,12 @@ pub(super) fn resolve_effect(
                     .flat_map(|p| p.cells.iter().copied())
                     .collect();
                 for idx in 0..ctx.player.pastures.len() {
-                    let matches = ctx.player.pastures[idx].cells.len() >= *min_spaces as usize
-                        && ctx.player.pastures[idx]
-                            .cells
-                            .iter()
-                            .any(|c| !prev_cells.contains(c));
+                    let matches =
+                        crate::fence_and_stable_triggers::is_newly_created_pasture(
+                            &ctx.player.pastures[idx].cells,
+                            &prev_cells,
+                            *min_spaces as usize,
+                        );
                     if matches
                         && (ctx.player.pastures[idx].animal.is_none()
                             || ctx.player.pastures[idx].animal == Some(Animal::Sheep))
