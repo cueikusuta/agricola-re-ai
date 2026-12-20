@@ -23,8 +23,8 @@ python3 scripts/card_impl_diff.py \
 | 既定レジストリに登録されたID | 515 |
 | 一次台帳が「実装済み」と主張するID | 52 |
 | 差分が1件以上あるカード | 496 |
-| うち**重い差分**（下記3節） | 13 |
-| 情報提供の差分だけのカード | 482 |
+| うち**重い差分**（下記3節） | 12 |
+| 情報提供の差分だけのカード | 483 |
 | パーサ限界だけのカード（効果を判定していない） | 1 |
 
 定義数はコードにある `CardDefinition` を数える。**配布可能でも公式照合済みでもない。**
@@ -64,7 +64,7 @@ Issue #115 が名指しした高リスクカードの在処:
 
 | 差分 | 種別 | 件数 |
 |---|---|---:|
-| `cost-differs-from-spec` | **重い** | 9 |
+| `cost-differs-from-spec` | **重い** | 8 |
 | `cost-modelled-as-requirement` | 情報提供 | 2 |
 | `effect-hook-differs-from-spec` | 情報提供 | 184 |
 | `effect-hook-not-modelled-in-parser` | パーサ限界 | 1 |
@@ -84,7 +84,6 @@ Issue #115 が名指しした高リスクカードの在処:
 | ID | 日本語名 | 差分 | コード側の根拠 |
 |---|---|---|---|
 | A037 | 大枠のこぎり | `effect-hook-unresolved-in-code` | presets.rs / pool=verified_round_and_harvest_cards |
-| B021 | 干し草小屋 | `cost-differs-from-spec` | counter_cards.rs / pool=verified_band_b_counter_cards |
 | B048 | 森の石 | `points-differ-from-spec` | counter_cards.rs / pool=verified_band_b_counter_cards |
 | B055 | 整備保証 | `cost-differs-from-spec` | counter_cards.rs / pool=verified_band_b_counter_cards |
 | C075 | 薪 | `cost-differs-from-spec` | counter_cards.rs / pool=verified_band_c_counter_cards |
@@ -262,7 +261,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | B017 | 森林鋤 | Forest Plow | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 0/0 | after_worker_space/after_worker_space | 未記録/2, 3, 4 | resolved | band_b.rs; pool=verified_b_afterworker_simple_cards | `preliminary-says-unimplemented` |
 | B019 | 突き鋤 | Moldboard Plow | minor_improvement/minor_improvement/minor_improvement | wood2/wood2 | 0/0 | after_worker_space, on_play/after_worker_space, on_play | 未記録/2, 3, 4 | resolved | counter_cards.rs; pool=verified_band_b_counter_cards | — |
 | B020 | 鎖状農具 | Chain Float | minor_improvement/minor_improvement/minor_improvement | wood3/wood3 | 0/0 | on_play, round_start/on_play, round_start | 未記録/2, 3, 4 | resolved | band_b.rs; pool=verified_band_b_cards | `preliminary-says-unimplemented` |
-| B021 | 干し草小屋 | Hayloft Barn | minor_improvement/minor_improvement/minor_improvement | reed1 wood2/wood3 | 0/0 | after_worker_space, on_play, other/after_wood_gain, on_play | 未記録/2, 3, 4 | resolved | counter_cards.rs; pool=verified_band_b_counter_cards | `effect-hook-differs-from-spec`, `cost-differs-from-spec` |
+| B021 | 干し草小屋 | Hayloft Barn | minor_improvement/minor_improvement/minor_improvement | wood3/wood3 | 0/0 | after_worker_space, on_play, other/after_wood_gain, on_play | 未記録/2, 3, 4 | resolved | counter_cards.rs; pool=verified_band_b_counter_cards | `effect-hook-differs-from-spec` |
 | B030 | 棒杭柵 | Wood Palisades | minor_improvement/minor_improvement/minor_improvement | food1/food1 | 0/0 | end_scoring, passive/passive | 未記録/2, 3, 4 | resolved | mod.rs; pool=new_mechanism_card_definitions | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | B031 | 製陶所の敷地 | Pottery Yard | minor_improvement/minor_improvement/minor_improvement | 0/0 | 1/1 | end_scoring, prerequisite/end_scoring | 未記録/2, 3, 4 | resolved | band_b.rs; pool=verified_band_b_cards | `preliminary-says-unimplemented` |
 | B033 | 暖炉 | Mantlepiece | minor_improvement/minor_improvement/minor_improvement | stone1/stone1 | -3/-3 | on_play, passive, prerequisite/on_play, passive | 未記録/2, 3, 4 | resolved | band_b.rs; pool=verified_b_afterworker_simple_cards | `preliminary-says-unimplemented` |
@@ -641,7 +640,7 @@ Issue #115 が名指しした高リスクカードの在処:
 ## 5. 層化サンプルの整合性
 
 - 対象: 16 件（deck (A-E) x outcome class (hard / parser-gap / hook-differs / informational / clean) round-robin over sorted ids）
-- 差分あり: 12 件 → A001, A011, A037, B001, B011, B021, B121, C001, C011, C075, D012, D020
+- 差分あり: 12 件 → A001, A011, A037, B001, B011, B048, B121, C001, C011, C075, D012, D020
 - 差分なし: 4 件 → A005, B010, C019, D158
 
 | ID | 種別 | 重い差分 | 情報提供の差分 |
@@ -651,7 +650,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | A011 | hook-differs | — | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | A001 | informational | — | `preliminary-says-unimplemented` |
 | B010 | clean | — | — |
-| B021 | hard | `cost-differs-from-spec` | `effect-hook-differs-from-spec` |
+| B048 | hard | `points-differ-from-spec` | `spec-cost-not-comparable` |
 | B011 | hook-differs | — | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | B001 | informational | — | `preliminary-says-unimplemented` |
 | B121 | parser-gap | — | — |
