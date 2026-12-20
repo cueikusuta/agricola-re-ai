@@ -1191,6 +1191,14 @@ mod a146_storehouse_steward_tests;
 #[cfg(test)]
 mod a095_angler_scenario_tests;
 
+// A096 受注生産職人 (Task Artisan) scenario tests: the printed on-play wood
+// through the real Lessons play chain (costless first play, paid second-
+// play fee), owner-only scope against the round's start player, and the
+// timing interplay with newly revealed quarries. The printed
+// minor-improvement action grant is a recorded limitation (Issue #2573).
+#[cfg(test)]
+mod a096_task_artisan_tests;
+
 // A109 小商人 (Small Trader) scenario tests: covers the Issue #390 engine
 // fixes (MeetingPlace and granted Minor-only paths do not fire A109,
 // MajorImprovement + PlayMinorChoice does fire A109, and B049 stays decoupled),
