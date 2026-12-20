@@ -680,7 +680,6 @@ fn dispatch_a002_play(
         &mut pending,
         true,
     )
-    .map(|_| ())
 }
 
 #[test]
