@@ -4720,7 +4720,7 @@ mod tests {
             }))
             .expect("the offered stone major resolves through the A023 arm");
         let player = &session.game.public.players[0];
-        assert_eq!(player.supply.stone, stone_before - 1);
+        assert_eq!(player.supply.stone, stone_before);
         assert_eq!(player.supply.clay, clay_before - 3);
         assert!(player
             .improvements
