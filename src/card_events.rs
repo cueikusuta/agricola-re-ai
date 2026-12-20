@@ -672,9 +672,6 @@ fn resolve_phase_scan(
             all_accumulated_animals_accommodated: trigger_data.all_accumulated_animals_accommodated,
         };
 
-        // Collect all players for snapshot
-        let all_players = all_players.to_vec();
-
         // Execute in chosen order (play order), ONE effect at a time: an
         // effect that raises a decision (e.g. an A-deck after_worker_space
         // card) must be able to pause the chain instead of escaping as the
@@ -711,22 +708,18 @@ fn resolve_phase_scan(
                 worker_ordinal: ctx.worker_ordinal,
             };
             for &idx in &chosen_order {
-                let one = [idx];
-                match execute_chosen_triggers(
+                if let Some((_, child)) = execute_ordered_effects_with_card_play(
                     &mut exec_ctx,
                     player,
                     phase,
                     &trigger_data_for_execute,
-                    &all_players,
-                    &one,
-                    &triggerable_public,
-                ) {
-                    Ok(()) => {}
-                    Err(e) if e == "pending decision" => {
-                        paused_at = Some(idx);
-                        break;
-                    }
-                    Err(e) => return Err(e),
+                    all_players.len(),
+                    std::iter::once(&triggerable_public[idx]),
+                    card_play_accumulation_people,
+                )? {
+                    *exec_ctx.pending = Some(child);
+                    paused_at = Some(idx);
+                    break;
                 }
             }
         }
@@ -801,15 +794,8 @@ fn resolve_phase_scan(
             // For effects that target other players (beneficiary != card_owner),
             // set the beneficiary in context. Default is card_owner.
             ctx.beneficiary = player;
-            let counted_play_effect = match effect {
-                CardEffect::OnPlayGainWoodPerAccumulationSpace => {
-                    card_play_accumulation_people.map(|amount| CardEffect::OnPlayGain {
-                        good: Good::Wood,
-                        amount,
-                    })
-                }
-                _ => None,
-            };
+            let counted_play_effect =
+                card_play_position_gain(effect, card_play_accumulation_people);
             let result = resolve_effect(
                 ctx,
                 player,
@@ -1077,6 +1063,39 @@ pub(crate) fn execute_ordered_effects<'a>(
     player_count: usize,
     effects: impl Iterator<Item = &'a TriggerableEffect>,
 ) -> Result<Option<(usize, PendingDecision)>, String> {
+    execute_ordered_effects_with_card_play(
+        ctx,
+        player,
+        phase,
+        trigger_data,
+        player_count,
+        effects,
+        None,
+    )
+}
+
+fn card_play_position_gain(
+    effect: &CardEffect,
+    accumulation_people: Option<u32>,
+) -> Option<CardEffect> {
+    if !matches!(effect, CardEffect::OnPlayGainWoodPerAccumulationSpace) {
+        return None;
+    }
+    accumulation_people.map(|amount| CardEffect::OnPlayGain {
+        good: Good::Wood,
+        amount,
+    })
+}
+
+fn execute_ordered_effects_with_card_play<'a>(
+    ctx: &mut DispatchContext<'_>,
+    player: usize,
+    phase: TriggerPhase,
+    trigger_data: &PhaseTriggerData,
+    player_count: usize,
+    effects: impl Iterator<Item = &'a TriggerableEffect>,
+    card_play_accumulation_people: Option<u32>,
+) -> Result<Option<(usize, PendingDecision)>, String> {
     // Keep the existing opt-out of handlers gated by pause_permitted (B016).
     ctx.pause_permitted = false;
     // Map card_id to its definition for quick lookup
@@ -1127,11 +1146,12 @@ pub(crate) fn execute_ordered_effects<'a>(
 
         ctx.card_owner = player;
         ctx.beneficiary = player;
+        let counted_play_effect = card_play_position_gain(effect, card_play_accumulation_people);
         let result = resolve_effect(
             ctx,
             player,
             card_id,
-            effect,
+            counted_play_effect.as_ref().unwrap_or(effect),
             trigger_data,
             player_count,
             &[],

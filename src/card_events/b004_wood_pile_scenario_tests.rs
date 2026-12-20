@@ -502,7 +502,9 @@ fn b004_played_by_a095_counts_the_anglers_current_fishing_worker_once() {
     assert_eq!(source_card, "A095");
     let index = options
         .iter()
-        .position(|item| matches!(item, MajorOrMinorOption::Minor { card_id, .. } if card_id == CARD))
+        .position(
+            |item| matches!(item, MajorOrMinorOption::Minor { card_id, .. } if card_id == CARD),
+        )
         .expect("B004 is a legal free minor");
     assert!(matches!(
         game.resolve_pending_and_resume(PendingResolution::MajorOrMinorImprovementAction {
