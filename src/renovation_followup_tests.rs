@@ -321,6 +321,7 @@ fn b016_plays_and_pauses_for_the_optional_stable() {
     let p = &game.public.players[0];
     assert_eq!(p.supply.food, 1, "B016 grants 1 food on play");
     assert_eq!(p.supply.wood, 0);
+    game.public.players[0].supply.wood = 3;
     game.public.players[0].supply.clay = 2;
     game.public.players[0].supply.reed = 1;
 
@@ -357,6 +358,10 @@ fn b016_plays_and_pauses_for_the_optional_stable() {
     assert!(!cells.contains(&0), "a room cell is never a stable site");
     assert_eq!(pending.player, 0);
     assert!(game.pending().is_some());
+    assert_eq!(game.public.players[0].house, House::Clay);
+    assert_eq!(game.public.players[0].supply.clay, 0);
+    assert_eq!(game.public.players[0].supply.reed, 0);
+    assert!(!game.public.players[0].farm[2].stable);
 
     let outcome = game
         .resolve_pending_and_resume(PendingResolution::AfterRenovationBuildStable {
@@ -366,11 +371,127 @@ fn b016_plays_and_pauses_for_the_optional_stable() {
     assert_eq!(outcome, Transition::Completed);
     let p = &game.public.players[0];
     assert!(p.farm[2].stable, "the stable must stand at cell 2");
-    assert_eq!(p.supply.wood, 0, "the printed wood cost is 0");
+    assert_eq!(p.supply.wood, 3, "the stable costs no wood");
     assert_eq!(p.house, House::Clay);
     assert_eq!(p.supply.clay, 0);
     assert!(game.pending().is_none());
     game.validate().expect("state stays valid");
+}
+
+#[test]
+fn b016_only_triggers_for_its_owners_renovation_after_play() {
+    for owner_played in [false, true] {
+        let mut game = build_game(
+            verified_basic_card_set(2).expect("verified 2-player set"),
+            RoundCard::HouseRedevelopment,
+            &["B016"],
+        );
+        if owner_played {
+            play_minor(&mut game, "B016");
+        }
+        // Before play, the owner renovates; after play, the other player does.
+        let actor = usize::from(owner_played);
+        game.public.active_player = actor;
+        game.public.players[actor].supply.clay = 2;
+        game.public.players[actor].supply.reed = 1;
+        let transition = game
+            .apply_with_plans(
+                Action {
+                    space: Space::HouseRedevelopment,
+                    detail: Detail::Renovate {
+                        bonus_improvement: None,
+                        instant_bake: 0,
+                        pastures: vec![],
+                    },
+                },
+                None,
+                None,
+                &SimpleHarvestDetails,
+            )
+            .expect("renovation succeeds");
+        assert_eq!(transition, Transition::Completed);
+        assert!(game.pending().is_none());
+        assert_eq!(game.public.players[actor].house, House::Clay);
+        assert!(game.public.players.iter().all(|p| p.occupied_stables() == 0));
+    }
+}
+
+#[test]
+fn b016_room_addition_is_not_a_renovation() {
+    let mut game = build_game(
+        verified_basic_card_set(2).expect("verified 2-player set"),
+        RoundCard::HouseRedevelopment,
+        &["B016"],
+    );
+    play_minor(&mut game, "B016");
+    game.public.active_player = 0;
+    game.public.players[0].supply.wood = 5;
+    game.public.players[0].supply.reed = 2;
+    let transition = game
+        .apply_with_plans(
+            Action {
+                space: Space::FarmExpansion,
+                detail: Detail::Build {
+                    rooms: vec![1],
+                    stables: vec![],
+                },
+            },
+            None,
+            None,
+            &SimpleHarvestDetails,
+        )
+        .expect("room construction succeeds");
+    assert_eq!(transition, Transition::Completed);
+    assert!(game.pending().is_none());
+    assert_eq!(game.public.players[0].house, House::Wood);
+    assert_eq!(game.public.players[0].occupied_stables(), 0);
+}
+
+#[test]
+fn b016_also_triggers_on_clay_to_stone_renovation() {
+    let mut game = build_game(
+        verified_basic_card_set(2).expect("verified 2-player set"),
+        RoundCard::HouseRedevelopment,
+        &["B016"],
+    );
+    play_minor(&mut game, "B016");
+    let player = &mut game.public.players[0];
+    player.house = House::Clay;
+    player.supply.stone = 2;
+    player.supply.reed = 1;
+    game.public.active_player = 0;
+    let transition = game
+        .apply_with_plans(
+            Action {
+                space: Space::HouseRedevelopment,
+                detail: Detail::Renovate {
+                    bonus_improvement: None,
+                    instant_bake: 0,
+                    pastures: vec![],
+                },
+            },
+            None,
+            None,
+            &SimpleHarvestDetails,
+        )
+        .expect("stone renovation succeeds");
+    assert!(matches!(
+        transition,
+        Transition::Paused(ref pending)
+            if matches!(pending.kind, PendingKind::AfterRenovationBuildStable { .. })
+    ));
+    assert_eq!(game.public.players[0].house, House::Stone);
+    assert_eq!(game.public.players[0].supply.stone, 0);
+    assert_eq!(game.public.players[0].supply.reed, 0);
+    assert_eq!(
+        game.resolve_pending_and_resume(PendingResolution::AfterRenovationBuildStable {
+            cell: Some(2),
+        })
+        .expect("stable placement succeeds"),
+        Transition::Completed
+    );
+    assert!(game.public.players[0].farm[2].stable);
+    assert_eq!(game.public.players[0].supply.wood, 0);
 }
 
 #[test]
