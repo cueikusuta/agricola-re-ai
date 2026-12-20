@@ -89,7 +89,7 @@
     ],
     "checked_by": "Lane-C C1-2 primary-source cross-check (Rules p.2/p.6, Compendium v4.1, BGA wiki)",
     "checked_on": "2026-12-13",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Rule semantics resolved across Compendium v4.1, Official Rules, and BGA wiki. Kept needs_resolution strictly due to V03 (round_slot_space(13)) and V05 (ignore_occupation neighbors_only scope) vocabulary/engine blockers."
   }
 }

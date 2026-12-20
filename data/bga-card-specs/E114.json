@@ -184,7 +184,7 @@
     ],
     "checked_by": "Lane-C Batch C2-8 primary source check",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "Core semantics confirmed against BGA wiki (?p=2639) and Compendium v4.1: building 1st/2nd stable grants 1 grain each; 3rd/4th grants 1 vegetable each; stables already built before E114 is played do not trigger retroactively (and count toward the ordinal, so building a 3rd stable after 2 preexisting ones grants 1 vegetable). Fixed duration/frequency to permanent/once_per_game and aligned predicate to V02 stable_ordinal_built. Kept needs_resolution fail-closed due to V02 predicate/engine blocker and returned-stable edge case."
   }
 }

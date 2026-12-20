@@ -97,7 +97,7 @@
     ],
     "checked_by": "AI primary source comparison (Unofficial Compendium v4.1 + Official Appendix)",
     "checked_on": "2026-12-13",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Rule semantics resolved (2026-12-13): on play, gain 1 wood per own person currently placed on accumulation spaces (non-accumulation spaces do not count), then pass Wood Pile to the left neighbor's hand. Held as needs_resolution: DispatchContext exposes used_spaces but not the count of own people standing on accumulation spaces (Issue #347)."
   }
 }

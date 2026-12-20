@@ -93,7 +93,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Another player's building-resource accumulation: may give them 1 food to take 1 of that resource."
   }
 }

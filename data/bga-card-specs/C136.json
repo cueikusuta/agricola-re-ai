@@ -112,7 +112,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "implemented",
+    "implementation_status": "tested",
     "notes": "On play: exactly one row of the printed table (3/6/9 remaining rounds -> 2/3/4 wood) resolves. At scoring: the player(s) with the highest capacity in ONE fenced pasture gain 3 bonus points (tied players share). Not available in 2-player games."
   }
 }

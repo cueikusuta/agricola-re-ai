@@ -131,7 +131,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "in_progress",
+    "implementation_status": "tested",
     "notes": "4 food on the card; gaining wood takes 1 card food; once the card is empty: Family Growth without room."
   }
 }

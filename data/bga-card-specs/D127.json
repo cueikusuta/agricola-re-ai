@@ -79,7 +79,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Occupation. Card acts as personal action space. Usable only if all other players have strictly more rooms. Grants Day Laborer + Build Room + Major Improvement as a combined action. Does not trigger Day Laborer combos. Only Major Improvements (not Minor). Status: needs_resolution due to complex action-space and condition formalization."
   }
 }

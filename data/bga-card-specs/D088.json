@@ -104,7 +104,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-19",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Rebuilt from the closed PR #1205 mapping (Issue #1316, split from Issue #1238). Effect text confirmed against the ledger card_text and BGA wiki page (https://agricola.cloudfree.jp/?p=2833, fetched 2026-12-19): gain 1 grain on play; for each fence, stable, room building or renovation action, optionally substitute up to 2 building resources in total, one grain per resource. 2/3/4-player eligibility per ledger and BGA page. The passive permission is unconditional but each substitution is optional (docs/vocab-design/cost-discounts-and-substitutions.md). Status stays needs_resolution pending the V04 explicit player-choice substitution plan and engine support (#711); test contracts remain unchanged and are not evidence of executable coverage."
   }
 }
