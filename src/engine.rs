@@ -3214,6 +3214,13 @@ mod m6_extra_passive_engine_tests;
 
 #[cfg(test)]
 mod grow_with_minor_regression_tests;
+// B010 移動住宅 (Caravan) scenario tests through real two-player games: the
+// printed 3 wood + 3 food cost (exact payment or atomic rejection), the
+// owner-only housing scope and its one-person capacity boundary, and the
+// growth check that runs before the card play so only an already-played
+// B010 supplies the extra housing.
+#[cfg(test)]
+mod b010_caravan_scenario_tests;
 #[cfg(test)]
 mod m6_bake_detection_tests;
 
