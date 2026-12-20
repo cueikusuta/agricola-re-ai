@@ -7455,7 +7455,11 @@ mod a069_scenarios {
         ];
         for (play_round, expected) in cases {
             let (set, mut players) = dispatch_play_a069(play_round);
-            assert_eq!(scheduled_rounds(&players[0], A069), expected, "play round {play_round}");
+            assert_eq!(
+                scheduled_rounds(&players[0], A069),
+                expected,
+                "play round {play_round}"
+            );
             assert_eq!(players[0].supply.vegetable, 0, "round {play_round}");
             assert_eq!(players[1].supply.vegetable, 0, "round {play_round}");
 
@@ -7611,7 +7615,10 @@ mod a069_scenarios {
         assert_eq!(game.public.players[0].supply.wood, 1);
         assert_eq!(game.public.players[0].supply.vegetable, 0);
         assert_eq!(game.public.players[0].card_points, 0);
-        assert_eq!(scheduled_rounds(&game.public.players[0], A069), vec![7, 10, 12]);
+        assert_eq!(
+            scheduled_rounds(&game.public.players[0], A069),
+            vec![7, 10, 12]
+        );
 
         let saved = game.save_json().expect("save after playing A069");
         let saved_state_hash = game.state_hash();
@@ -7619,7 +7626,10 @@ mod a069_scenarios {
         let mut game = Game::load_json(&saved).expect("reload A069 schedule");
         assert_eq!(game.state_hash(), saved_state_hash);
         assert_eq!(game.integrity_hash(), saved_integrity);
-        assert_eq!(scheduled_rounds(&game.public.players[0], A069), vec![7, 10, 12]);
+        assert_eq!(
+            scheduled_rounds(&game.public.players[0], A069),
+            vec![7, 10, 12]
+        );
 
         game.apply(plain(Space::Fishing)).expect("P1 r3 turn 1");
         game.apply(plain(Space::DayLaborer)).expect("P0 r3 turn 2");
@@ -7627,6 +7637,7 @@ mod a069_scenarios {
         assert_eq!(game.public.round, 4);
         assert_eq!(game.public.players[0].supply.vegetable, 0);
 
+        #[allow(clippy::type_complexity)]
         let schedules: [(u8, u32, &[u8], [Vec<Action>; 2]); 9] = [
             (
                 5,
