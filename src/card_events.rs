@@ -1248,3 +1248,9 @@ mod a154_paymaster_scenario_tests;
 // B003 itself passing left through Meeting Place).
 #[cfg(test)]
 mod b003_moonshine_scenario_tests;
+
+// A152 夜学生 (Night-School Student) scenario tests: pins the four-player
+// guard, the intentional round-start dormancy (no pending decision, no state,
+// card or event-budget change) and the registry-only deal-pool exclusion.
+#[cfg(test)]
+mod a152_night_school_student_scenario_tests;

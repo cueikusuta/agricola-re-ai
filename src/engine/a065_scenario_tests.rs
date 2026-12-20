@@ -1,6 +1,6 @@
 use crate::cards::card_set_for_game;
 use crate::engine::{Action, Detail, Plant};
-use crate::model::{Config, Crop, Game, Good, Space, Tile};
+use crate::model::{Config, Crop, Game, Good, Improvement, Space, Tile};
 
 fn a065_game() -> Game {
     let set = card_set_for_game(2, true);
@@ -85,28 +85,65 @@ fn a065_grain_is_available_before_the_same_sow_pays_for_its_seed() {
 }
 
 #[test]
-fn a065_does_not_grant_for_baking_or_non_sow_actions() {
-    let game = a065_game();
+fn a065_supplies_the_seed_when_sowing_and_baking_together() {
+    let mut game = a065_game();
     let owner = game.public.active_player;
+    let player = &mut game.public.players[owner];
+    player.played_cards.push("A065".into());
+    player.improvements.push(Improvement::Fireplace2);
+    player.supply.grain = 1;
+    let food_before = player.supply.food;
+    player.farm[2].tile = Tile::Field {
+        crop: None,
+        remaining: 0,
+    };
+    let Detail::Sow { plantings, .. } = grain_sow(2).detail else {
+        unreachable!();
+    };
+    game.execute_work(
+        owner,
+        &Action {
+            space: Space::GrainUtilization,
+            detail: Detail::Sow { plantings, bake: 1 },
+        },
+    )
+    .expect("one grain is baked and A065 supplies the seed");
+    let player = &game.public.players[owner];
+    assert_eq!(player.supply.grain, 0);
+    assert_eq!(player.supply.food, food_before + 2);
+    assert!(matches!(
+        player.farm[2].tile,
+        Tile::Field {
+            crop: Some(Crop::Grain),
+            ..
+        }
+    ));
+}
+
+#[test]
+fn a065_does_not_grant_for_baking_only_or_non_sow_actions() {
+    let mut game = a065_game();
+    let owner = game.public.active_player;
+    let player = &mut game.public.players[owner];
+    player.played_cards.push("A065".into());
+    player.improvements.push(Improvement::Fireplace2);
+    player.supply.grain = 1;
+    let food_before = player.supply.food;
+    game.execute_work(
+        owner,
+        &Action {
+            space: Space::GrainUtilization,
+            detail: Detail::Sow {
+                plantings: Vec::new(),
+                bake: 1,
+            },
+        },
+    )
+    .expect("baking alone uses only the grain already in supply");
     let card = game.card_set.as_ref();
     let mut player = game.public.players[owner].clone();
-    player.played_cards.push("A065".into());
-    player.supply.grain = 0;
-
-    let sow_and_bake = Action {
-        space: Space::GrainUtilization,
-        detail: Detail::Sow {
-            plantings: vec![Plant {
-                cell: 0,
-                crop: Crop::Grain,
-                extra: false,
-            }],
-            bake: 1,
-        },
-    };
-    crate::sow_hooks::apply_before_sow_gains(card, &mut player, &sow_and_bake)
-        .expect("combined sow/bake condition check");
-    assert_eq!(player.supply.grain, 0, "sow plus baking is outside scope");
+    assert_eq!(player.supply.grain, 0, "baking did not trigger A065");
+    assert_eq!(player.supply.food, food_before + 2);
 
     let non_sow = Action {
         space: Space::Forest,

@@ -57,20 +57,21 @@
     },
     {
       "id": "A065-baking-boundary",
-      "scope": "effect_only",
+      "scope": "integration",
       "setup": {
         "card_played": true,
         "grain": 1,
-        "empty_grain_fields": 1
+        "empty_grain_fields": 1,
+        "fireplace": true
       },
       "action": {
         "space": "grain_utilization",
         "sow": {
-          "unconditional": false,
+          "unconditional": true,
           "bake": 1,
           "plantings": [
             {
-              "field": 0,
+              "field": 2,
               "good": "grain",
               "amount": 1
             }
@@ -78,9 +79,33 @@
         }
       },
       "expected": {
-        "a065_grain_delta": 0
+        "grain_after": 0,
+        "food_delta": 2,
+        "sown_grain_fields": 1
       },
-      "notes": "A sow combined with baking is outside the unconditional-Sow trigger scope."
+      "notes": "Sowing still triggers A065 when Grain Utilization also bakes bread."
+    },
+    {
+      "id": "A065-bake-only",
+      "scope": "integration",
+      "setup": {
+        "card_played": true,
+        "grain": 1,
+        "fireplace": true
+      },
+      "action": {
+        "space": "grain_utilization",
+        "sow": {
+          "bake": 1,
+          "plantings": []
+        }
+      },
+      "expected": {
+        "grain_after": 0,
+        "food_delta": 2,
+        "sown_grain_fields": 0
+      },
+      "notes": "Taking only the Bake Bread action does not trigger A065."
     },
     {
       "id": "A065-field-prerequisite-boundary",

@@ -90,12 +90,7 @@ pub fn apply_before_sow_gains(
     player: &mut crate::model::Player,
     action: &Action,
 ) -> Result<(), String> {
-    let includes_baking = match &action.detail {
-        Detail::Sow { bake, .. } => *bake != 0,
-        Detail::SowDetailed { baking, .. } => !baking.is_empty(),
-        _ => false,
-    };
-    if includes_baking || !is_unconditional_sow_action(action) {
+    if !is_unconditional_sow_action(action) {
         return Ok(());
     }
 

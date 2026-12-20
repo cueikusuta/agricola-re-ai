@@ -82,11 +82,12 @@
       "A065-not-triggered",
       "A065-same-action-seed-payment",
       "A065-baking-boundary",
+      "A065-bake-only",
       "A065-field-prerequisite-boundary"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "tested",
-    "notes": "At least 3 fields to play. Before each unconditional Sow action, gain 1 grain; the grain can pay for sowing in that same action. Combined Sow-and-bake and non-Sow actions do not trigger the gain."
+    "notes": "At least 3 fields to play. Before each unconditional Sow action, gain 1 grain; the grain can pay for sowing in that same action. Sowing still triggers when combined with baking; baking alone and other non-Sow actions do not."
   }
 }
