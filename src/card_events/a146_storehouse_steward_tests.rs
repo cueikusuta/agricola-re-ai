@@ -86,7 +86,11 @@ fn assert_costless_play(game: &mut Game) {
 /// Play A146, let each opponent make a filler placement, then return control
 /// to its owner for the tested action space.
 fn game_with_a146_played_before_owner_uses(target: Space) -> Game {
-    let players = if target == Space::TravelingPlayers { 4 } else { 3 };
+    let players = if target == Space::TravelingPlayers {
+        4
+    } else {
+        3
+    };
     let mut game = game_with_a146_in_player0_hand(players);
     assert_costless_play(&mut game);
 
@@ -100,8 +104,10 @@ fn game_with_a146_played_before_owner_uses(target: Space) -> Game {
     .filter(|space| *space != target);
     for seat in 1..players {
         assert_eq!(game.public.active_player, seat);
-        game.apply(work(fillers.next().expect("a free filler space is available")))
-            .expect("the opponent's filler placement must be legal");
+        game.apply(work(
+            fillers.next().expect("a free filler space is available"),
+        ))
+        .expect("the opponent's filler placement must be legal");
     }
     assert_eq!(game.public.active_player, 0);
     game
@@ -240,7 +246,10 @@ fn a146_triggers_on_other_food_accumulations_but_not_non_food_or_fixed_food_spac
         .expect("the owner can use Day Laborer");
     assert_eq!(day_laborer.public.players[0].supply.food, before.food + 2);
     for good in [Good::Stone, Good::Reed, Good::Clay, Good::Wood] {
-        assert_eq!(day_laborer.public.players[0].supply.get(good), before.get(good));
+        assert_eq!(
+            day_laborer.public.players[0].supply.get(good),
+            before.get(good)
+        );
     }
 }
 
@@ -267,10 +276,7 @@ fn a146_does_not_trigger_for_another_players_use_or_retroactively_on_play() {
 
     // Taking the qualifying amount before A146 is played is not retroactive.
     let mut before_play = game_with_a146_in_player0_hand(3);
-    before_play
-        .public
-        .accumulations
-        .insert(Space::Fishing, 2);
+    before_play.public.accumulations.insert(Space::Fishing, 2);
     let before_take = before_play.public.players[0].supply.clone();
     before_play
         .apply(work(Space::Fishing))
@@ -295,8 +301,7 @@ fn a146_does_not_trigger_for_another_players_use_or_retroactively_on_play() {
         .expect("A146 can be played after the earlier qualifying use");
     assert_eq!(before_play.public.players[0].supply, before_play_cost);
     assert_eq!(
-        before_play.public.players[0].supply.stone,
-        before_take.stone,
+        before_play.public.players[0].supply.stone, before_take.stone,
         "playing A146 does not retroactively award the earlier Fishing tier"
     );
 }
