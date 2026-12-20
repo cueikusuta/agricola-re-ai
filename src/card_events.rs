@@ -1172,6 +1172,11 @@ mod a067_corn_scoop_tests;
 
 #[cfg(test)]
 mod a103_portmonger_tests;
+
+// A146 倉庫管理係 (Storehouse Steward): exact food-accumulation tiers,
+// source-space boundary, costless play, and before/after timing scenarios.
+#[cfg(test)]
+mod a146_storehouse_steward_tests;
 // A095 釣り師 (Angler) scenario tests: the granted Major-or-Minor action pays
 // a cost-bearing hand minor's printed cost (the dedicated suite in
 // `tests/a095_angler.rs` uses a free minor), the Fishing food is already
