@@ -995,6 +995,79 @@ mod verified_band_b_tests {
     }
 
     #[test]
+    fn b040_legal_play_requires_two_occupations_and_costs_nothing() {
+        let set = CardSet {
+            definitions: verified_band_b_cards(),
+        };
+        let card = set.definition("B040").expect("B040 implemented");
+        let mut hand = vec!["B040".to_string()];
+        let mut player = Player::new(0, 0);
+        player.supply.food = 4;
+        player.supply.wood = 3;
+        player.supply.clay = 2;
+        player.supply.reed = 1;
+        let before = player.supply.clone();
+
+        // The unmet condition rejects both availability and execution.
+        assert!(!can_play(&set, card, &player, 1, 0));
+        assert!(play(
+            &set,
+            &mut hand,
+            &mut player,
+            "B040",
+            CardKind::MinorImprovement,
+            1,
+            0,
+        )
+        .is_err());
+        assert_eq!(hand, vec!["B040".to_string()]);
+        assert_eq!(player.supply, before);
+
+        // One occupation is still below the printed 2+ threshold.
+        player.played_cards.push("B094".into());
+        assert!(!can_play(&set, card, &player, 1, 0));
+
+        // Exactly two occupations meet the boundary. The canonical play
+        // transaction charges no goods and moves B040 from hand to play.
+        player.played_cards.push("B111".into());
+        assert!(can_play(&set, card, &player, 1, 0));
+        play(
+            &set,
+            &mut hand,
+            &mut player,
+            "B040",
+            CardKind::MinorImprovement,
+            1,
+            0,
+        )
+        .expect("B040 must play with exactly two occupations");
+        assert_eq!(player.supply, before, "B040 has no printed play cost");
+        assert!(!hand.iter().any(|id| id == "B040"));
+        assert!(player.played_cards.iter().any(|id| id == "B040"));
+    }
+
+    #[test]
+    fn b040_bonus_starts_after_play_and_is_limited_to_fishing_and_reed_bank() {
+        let set = CardSet {
+            definitions: verified_band_b_cards(),
+        };
+        let mut player = Player::new(0, 0);
+
+        // A qualifying use before the card is played cannot pay retroactively.
+        after_worker(&set, &mut player, Space::Fishing).expect("pre-play Fishing dispatch");
+        assert_eq!((player.supply.grain, player.supply.wood), (0, 0));
+
+        player.played_cards.push("B040".to_string());
+        after_worker(&set, &mut player, Space::Fishing).expect("Fishing trigger");
+        after_worker(&set, &mut player, Space::ReedBank).expect("Reed Bank trigger");
+        assert_eq!((player.supply.grain, player.supply.wood), (2, 2));
+
+        // A neighboring accumulation space is outside the printed target set.
+        after_worker(&set, &mut player, Space::Forest).expect("Forest non-trigger");
+        assert_eq!((player.supply.grain, player.supply.wood), (2, 2));
+    }
+
+    #[test]
     fn b039_dispatcher_harvest_field_sheep_thresholds() {
         use crate::card_events::dispatch_harvest_field;
         use std::collections::BTreeMap;
