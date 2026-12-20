@@ -492,8 +492,9 @@ fn b003_is_free_and_passes_itself_left_through_the_engine() {
     assert_points(owner, 0);
     assert_hand_has(&game.cards, 1, CARD);
     assert_hand_has(&game.cards, 1, "B003_SCEN_OCC_00");
-    assert_eq!(game.cards.hands[0].len(), cards_before - 1);
     assert_hand_lacks(&game.cards, 0, CARD);
+    assert_hand_lacks(&game.cards, 0, "B003_SCEN_OCC_00");
+    assert_eq!(game.cards.hands[0].len(), cards_before - 2);
     game.validate().expect("state stays valid after the play");
 }
 
