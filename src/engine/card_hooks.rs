@@ -656,6 +656,7 @@ impl Game {
                                     crate::pending::PendingKind::ImprovementAction {
                                         source_card: card_id.clone(),
                                         available_improvements,
+                                        available_minors: Vec::new(),
                                         trigger_space: action.space,
                                         must_spend_stone: false,
                                     },
