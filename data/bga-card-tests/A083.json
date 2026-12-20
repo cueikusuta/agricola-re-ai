@@ -7,28 +7,36 @@
       "scope": "effect_only",
       "setup": {
         "card_played": true,
-        "fence_action_spaces": 8
+        "fence_action_spaces": 8,
+        "previous_pasture_cells": [],
+        "sheep_on_new_pasture_before": 0
       },
       "action": {
         "fence_new_pasture_spaces": 4
       },
       "expected": {
-        "sheep_on_new_pasture": 2
-      }
+        "sheep_on_new_pasture": 2,
+        "triggered": true
+      },
+      "notes": "A newly fenced four-space pasture meets the inclusive minimum and receives two sheep."
     },
     {
       "id": "A083-not-triggered",
       "scope": "effect_only",
       "setup": {
         "card_played": true,
-        "fence_action_spaces": 6
+        "fence_action_spaces": 6,
+        "previous_pasture_cells": [],
+        "sheep_on_new_pasture_before": 0
       },
       "action": {
-        "fence_new_pasture_spaces": 2
+        "fence_new_pasture_spaces": 3
       },
       "expected": {
-        "sheep_on_new_pasture": 0
-      }
+        "sheep_on_new_pasture": 0,
+        "triggered": false
+      },
+      "notes": "Three spaces are immediately below the printed four-space minimum."
     },
     {
       "id": "A083-boundary",
@@ -40,7 +48,8 @@
         "pasture_spaces": [
           4,
           4
-        ]
+        ],
+        "previous_pasture_cells": []
       },
       "action": {
         "fence_new_pastures_spaces": [
@@ -54,7 +63,165 @@
           2
         ]
       },
-      "notes": "Fencing two four-space pastures in one action yields 2 sheep per new pasture."
+      "notes": "Each qualifying newly created pasture gets its own two sheep in the same fencing action."
+    },
+    {
+      "id": "A083-mixed-size-targets",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "new_pastures": 2,
+        "pasture_spaces": [
+          4,
+          3
+        ],
+        "previous_pasture_cells": []
+      },
+      "action": {
+        "fence_new_pastures_spaces": [
+          4,
+          3
+        ]
+      },
+      "expected": {
+        "sheep_on_pastures": [
+          2,
+          0
+        ]
+      },
+      "notes": "Only the newly created pasture meeting the four-space minimum is a target."
+    },
+    {
+      "id": "A083-existing-pasture-extension",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "previous_pasture_cells": [
+          0,
+          1,
+          2
+        ],
+        "sheep_on_pasture_before": 0
+      },
+      "action": {
+        "fence_pasture_cells_after": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "new_fence_segments": 1
+      },
+      "expected": {
+        "sheep_on_pasture": 0,
+        "triggered": false
+      },
+      "notes": "Extending an existing pasture to four spaces does not create a new pasture; all cells must be new relative to the pre-action snapshot."
+    },
+    {
+      "id": "A083-existing-pasture-split",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "previous_pasture_cells": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ]
+      },
+      "action": {
+        "split_existing_pasture_into_spaces": [
+          4,
+          4
+        ],
+        "new_fence_segments": 1
+      },
+      "expected": {
+        "sheep_on_split_pastures": [
+          0,
+          0
+        ],
+        "triggered": false
+      },
+      "notes": "A subdivision of an existing enclosure is not a newly created pasture even if both resulting pastures have four spaces."
+    },
+    {
+      "id": "A083-cost-paid",
+      "scope": "legal_play",
+      "setup": {
+        "card_in_hand": true,
+        "wood": 1
+      },
+      "action": {
+        "play_minor_improvement": "A083"
+      },
+      "expected": {
+        "play_legal": true,
+        "cost_paid": [
+          {
+            "good": "wood",
+            "amount": 1
+          }
+        ],
+        "wood_after": 0,
+        "card_played": true
+      },
+      "notes": "Playing Shepherd's Crook pays its printed cost of one wood."
+    },
+    {
+      "id": "A083-cost-unaffordable",
+      "scope": "legal_play",
+      "setup": {
+        "card_in_hand": true,
+        "wood": 0
+      },
+      "action": {
+        "play_minor_improvement": "A083"
+      },
+      "expected": {
+        "play_legal": false,
+        "cost_paid": [],
+        "card_played": false
+      },
+      "notes": "Without the required wood, the card cannot be played and no effect becomes active."
+    },
+    {
+      "id": "A083-immediate-after-fencing",
+      "scope": "effect_only",
+      "setup": {
+        "card_played_before_fencing": true,
+        "new_pasture_spaces": 4,
+        "sheep_on_new_pasture_before_fence_action": 0
+      },
+      "action": {
+        "complete_fence_build_action": true
+      },
+      "expected": {
+        "sheep_immediately_after_fence_action_before_next_action": 2
+      },
+      "notes": "The printed 'immediately' timing resolves after the qualifying fencing action, before another action can intervene."
+    },
+    {
+      "id": "A083-no-retroactive-trigger-on-play",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": false,
+        "existing_pasture_spaces": 4,
+        "sheep_on_existing_pasture": 0
+      },
+      "action": {
+        "play_card_after_pasture_was_fenced": "A083"
+      },
+      "expected": {
+        "sheep_on_existing_pasture": 0,
+        "triggered": false
+      },
+      "notes": "Playing the card after the qualifying pasture was already created does not retroactively trigger it."
     }
   ]
 }

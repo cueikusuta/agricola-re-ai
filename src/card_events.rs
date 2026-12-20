@@ -1144,6 +1144,9 @@ mod tests;
 #[cfg(test)]
 mod a052_throwing_axe_tests;
 
+#[cfg(test)]
+mod a076_cob_tests;
+
 // 2026-11-20 static review boundary tests (#386/#387 triage, implementation
 // card 3/4): B062 (Pitchfork) and B121 (Geologist) driven through the real
 // engine placement path. B062 must pay food 3 to the card owner whenever the
@@ -1154,3 +1157,18 @@ mod a052_throwing_axe_tests;
 // ClayPit placement must pay exactly the accumulated clay and nothing more.
 #[cfg(test)]
 mod b062_b121_condition_boundary_tests;
+
+// A063 オランダ式風車 (Dutch Windmill): printed text / spec / dispatcher
+// scenario coverage (trigger window, boundary rounds, per-bake repeat,
+// owner-only, play cost, and play-vs-bake ordering).
+#[cfg(test)]
+mod a063_dutch_windmill_tests;
+
+// A067 穀物スコップ (Corn Scoop) scenario tests: the card is played from hand
+// through the real placement path (wood 1 cost, rejection without wood), then
+// the owner's and other players' Grain Seeds / non-listed space uses are checked.
+#[cfg(test)]
+mod a067_corn_scoop_tests;
+
+#[cfg(test)]
+mod a103_portmonger_tests;

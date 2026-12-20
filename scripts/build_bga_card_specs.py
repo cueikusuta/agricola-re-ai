@@ -471,10 +471,11 @@ CARDS = {
         ],
         "notes": (
             "Wish for Children spaces stay usable when one other player occupies them. "
-            "Implemented for FamilyGrowthWithRoom (the 2016 \"Basic Wish for Children\", "
-            "room required) only: ModestFamilyGrowth is a distinct extra action space, "
-            "not named \"wish_for_children\" in the spec vocabulary, so it is "
-            "intentionally excluded (see PR notes)."
+            "Implemented for both FamilyGrowthWithRoom (\"Basic Wish for Children\", "
+            "room required) and FamilyGrowthNoRoom (\"Urgent Wish for Children\", "
+            "without room; confirmed by BGA Bug #69857). ModestFamilyGrowth is an "
+            "engine-specific extra action space not named \"wish_for_children\" in "
+            "the spec vocabulary, so it remains excluded."
         ),
         "implementation_status": "implemented",
         "tests": [
@@ -4131,14 +4132,18 @@ CARDS = {
         "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
-            effect("after_worker_space", [action("improvement", must_spend_stone=True)],
+            effect("after_worker_space", [action("major_or_minor_improvement", must_spend_stone=True)],
                    cond=[cond("worker_space_used", spaces=["western_quarry", "eastern_quarry"])],
                    freq="every_use", dur="permanent"),
         ],
-        "notes": "After each Quarry accumulation space: a Major/Minor Improvement action that must spend at least 1 stone.",
+        "notes": "After using either Western or Eastern Quarry, the owner receives a Major or Minor Improvement action. The chosen market major or hand minor must have an effective payable cost that spends at least 1 stone.",
         "tests": [
             case("A023-normal", {"stone": 1}, {"use_space": "western_quarry"},
                  {"improvement_action_granted": True, "stone_required": 1}),
+            case("A023-minor-stone-cost", {"stone": 1, "minor_in_hand": "A023_TEST_STONE_MINOR"},
+                 {"use_space": "eastern_quarry"},
+                 {"improvement_action_granted": True, "minor_candidate_offered": True},
+                 notes="The Major or Minor Improvement grant includes an affordable hand minor whose effective cost spends at least 1 stone."),
             case("A023-not-triggered", {"stone": 1}, {"use_space": "forest"},
                  {"improvement_action_granted": False}),
         ],
@@ -4305,6 +4310,37 @@ CARDS = {
                  {"food_delta": -3, "points_delta": 3}),
             case("A036-capped", {"food": 3, "completed_harvests": 2}, {"exchange": 3},
                  {"food_delta": -2, "points_delta": 2}),
+            case("A036-timing-before-first-harvest",
+                 {"food": 3, "round": 4}, {"exchange": 3},
+                 {"food_delta": 0, "points_delta": 0},
+                 notes="Round 4's harvest has not ended yet, so the cap is 0."),
+            case("A036-timing-after-first-harvest",
+                 {"food": 3, "round": 5}, {"exchange": 3},
+                 {"food_delta": -1, "points_delta": 1},
+                 notes="The finished round-4 harvest opens exactly one exchange unit."),
+            case("A036-boundary-equal",
+                 {"food": 2, "completed_harvests": 2}, {"exchange": 2},
+                 {"food_delta": -2, "points_delta": 2},
+                 notes="food == completed harvests: the cap is inclusive, nothing remains."),
+            case("A036-boundary-cap-plus-one",
+                 {"food": 5, "completed_harvests": 4}, {"exchange": 4},
+                 {"food_delta": -4, "points_delta": 4},
+                 notes="One food above the cap stays in the supply."),
+            case("A036-declined",
+                 {"food": 0, "completed_harvests": 5}, {"exchange": 0},
+                 {"food_delta": 0, "points_delta": 0},
+                 notes="No food to spend: the optional exchange does not fire."),
+            case("A036-owner-only",
+                 {"food": 3, "neighbor_food": 4, "completed_harvests": 2}, {"exchange": 2},
+                 {"food_delta": -2, "points_delta": 2,
+                  "neighbor_food_delta": 0, "neighbor_points_delta": 0},
+                 notes="The exchange targets the owner only."),
+            case("A036-play-cost",
+                 {"clay": 2, "card_in_hand": "A036"},
+                 {"play": "A036", "via": "meeting_place"},
+                 {"play_allowed": True, "clay_delta": -2, "printed_points": 0,
+                  "post_play": "played_area"},
+                 scope="legal_play"),
         ],
     },
     "A037": {
@@ -4407,6 +4443,10 @@ CARDS = {
         "notes": "Place 1 food on each of the next 3 round spaces.",
         "implementation_status": "in_progress",
         "tests": [
+            case("A044-exactly-two", {"occupations": 2, "wood": 1}, {"play": "A044"}, {"can_play": True}, scope="legal_play"),
+            case("A044-too-few", {"occupations": 1, "wood": 1}, {"play": "A044"}, {"can_play": False, "error": "prerequisite_not_met"}, scope="legal_play"),
+            case("A044-too-many", {"occupations": 3, "wood": 1}, {"play": "A044"}, {"can_play": False, "error": "prerequisite_not_met"}, scope="legal_play"),
+            case("A044-cost", {"occupations": 2, "wood": 0}, {"play": "A044"}, {"can_play": False, "error": "insufficient_goods"}, scope="legal_play"),
             case("A044-normal", {"round": 4}, {"play": "A044"}, {"rounds_with_food": 3}),
             case("A044-late", {"round": 13}, {"play": "A044"}, {"rounds_with_food": 2}),
         ],
@@ -4462,7 +4502,7 @@ CARDS = {
             case("A047-normal", {"fences_built": 3, "round": 5}, {"play": "A047"},
                  {"rounds_with_food": 3}),
             case("A047-more-rounds", {"fences_built": 8, "round": 5}, {"play": "A047"},
-                 {"rounds_with_food": 10}),
+                 {"rounds_with_food": 8}),
         ],
     },
     "A048": {
@@ -4547,8 +4587,25 @@ CARDS = {
         "tests": [
             case("A052-normal", {"pig_market_boars": 1}, {"use_space": "forest"},
                  {"food_delta": 2}),
-            case("A052-not-triggered", {"pig_market_boars": 0}, {"use_space": "forest"},
-                 {"food_delta": 0}),
+            case("A052-not-triggered-no-boar", {"pig_market_boars": 0},
+                 {"use_space": "forest"}, {"food_delta": 0}),
+            case("A052-boar-threshold", {"pig_market_boars": 1}, {"use_space": "copse"},
+                 {"food_delta": 2}),
+            case("A052-grove-boundary", {"pig_market_boars": 2}, {"use_space": "grove"},
+                 {"food_delta": 2}),
+            case("A052-non-wood-space", {"pig_market_boars": 1},
+                 {"use_space": "clay_pit"}, {"food_delta": 0}),
+            case("A052-play-cost-and-prerequisite", {"round": 7, "wood": 1},
+                 {"play": "A052"}, {"legal": True, "wood_spent": 1},
+                 scope="legal_play"),
+            case("A052-insufficient-wood", {"round": 7, "wood": 0},
+                 {"play": "A052"}, {"legal": False, "wood_spent": 0},
+                 scope="legal_play"),
+            case("A052-before-prerequisite", {"round": 6, "wood": 1},
+                 {"play": "A052"}, {"legal": False, "wood_spent": 0},
+                 scope="legal_play"),
+            case("A052-effect-after-space-event", {"pig_market_boars": 1, "food": 0},
+                 {"use_space": "forest"}, {"food_delta": 2}),
         ],
     },
     "A053": {
@@ -4644,10 +4701,17 @@ CARDS = {
             "tests": [
             case("A062-one", {"grain": 1}, {"run_harvest": True, "exchange": 1},
                  {"grain_delta": -1, "food_delta": 3, "points_delta": 0}),
+            case("A062-two", {"grain": 2}, {"run_harvest": True, "exchange": 2},
+                 {"grain_delta": -2, "food_delta": 3, "points_delta": 1}),
             case("A062-three", {"grain": 3}, {"run_harvest": True, "exchange": 3},
                  {"grain_delta": -3, "food_delta": 3, "points_delta": 2}),
             case("A062-not-enough", {"grain": 0}, {"run_harvest": True, "exchange": 1},
-                 {"grain_delta": 0, "food_delta": 0}),
+                 {"grain_delta": 0, "food_delta": 0, "points_delta": 0}),
+            case("A062-insufficient-selected-amount", {"grain": 1},
+                 {"run_harvest": True, "exchange": 2},
+                 {"grain_delta": 0, "food_delta": 0, "points_delta": 0}),
+            case("A062-decline", {"grain": 3}, {"run_harvest": True, "exchange": 0},
+                 {"grain_delta": 0, "food_delta": 0, "points_delta": 0}),
         ],
     },
     "A065": {
