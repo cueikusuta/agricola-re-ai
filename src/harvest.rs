@@ -788,6 +788,12 @@ impl Game {
             if let Some(harvest_idx) = harvest_index_for_round(self.public.round) {
                 let round = self.public.round;
                 for player in &self.public.players {
+                    // C108 居候: the owner skips this harvest entirely
+                    // (field, feeding, and breeding phases), so their C124
+                    // 石材輸入業者 breeding-phase buy must not open either.
+                    if player.c108_next_harvest_skip.armed {
+                        continue;
+                    }
                     for card_id in &player.played_cards {
                         let Some((costs, _, _)) =
                             breeding_optional_buy_rule(&self.card_set, card_id)
