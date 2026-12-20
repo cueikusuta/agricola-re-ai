@@ -1,32 +1,37 @@
 {
   "stop_reason": "needs_human_decision",
+  "dedupe_key": "a108-web-fixture-pool-order-a003",
   "cards": [
     {
-      "id": "2118",
-      "name": "Player へのカード専用フィールド追加を凍結するゲートを追加する（C3a）",
-      "effect": "src/model.rs の Player フィールドを許可リストと照合し、カード固有フィールドの追加をCIで止めるゲートを追加する"
+      "id": "PR2403",
+      "name": "feat(cards): A003 ペーパーナイフ — PR #908 からの1カード切り出し",
+      "effect": "A003(ペーパーナイフ、小進歩・木材1)を main へ切り出すPR #2403の失敗CIを修正する"
     }
   ],
   "decisions": [
     {
-      "cause": "Issue #2118 の完了条件のうち tests/test_player_model_growth.py と .github/workflows/card-audits.yml の2ファイルが、このワーカーの保護パス（tests/ と .github/workflows/）に該当し、実行環境が書き込みを禁止している",
-      "background": "スクリプト本体 (scripts/check_player_model_growth.py)、許可リスト (data/player-model-allowlist.json)、方針文書 (docs/player-persistent-state-policy.md) は既に main にマージ済み（#2246、コミット136f36b8e）。今回の作業で docs/design.md に「カード固有状態は型付き拡張スロットへ」の原則を明記した（ローカルコミット c01250057）。ゲートは `python3 scripts/check_player_model_growth.py --strict` で exit 0、`python3 scripts/run_script_tests.py` は 431 tests OK。残る未完了分はテストファイルとCIワークフローのみで、両方とも過去のPR #2120には含まれていたが、置き換えPR #2246 で保護パスとして除外された。同内容はコミット 661b82816 にそのまま残っている。前回のワーカーも同じ理由（protected_path_tampered）で失敗している。",
-      "cannot_resolve_by_rule_reason": "既存のルール・過去の判断では『保護パスへの書き込み可否』を決められない。保護パスの変更は人間のみが許可・実行できる操作であり、エージェントが勝手に tests/ や .github/workflows/ へ新規ファイルを置くと環境によりブロックされ、前回 run は protected_path_tampered で失敗している。",
-      "point": "Issue #2118 の残り2ファイル（tests/test_player_model_growth.py と .github/workflows/card-audits.yml）を誰が・どの経路で追加するか",
+      "cause": "PR #2403 で A003 をカードプールに投入した結果、tests/a108_mushroom_collector.rs の web_a108_owner_choices_are_not_defaulted_and_replay が失敗する（Forest 累積が 0、期待 3）。フィクスチャがプールの並び順に依存しているため。",
+      "background": "PR #2403 の HEAD 0c1ae70bc の cargo test でこの1件だけが失敗し、他のチェック（rustfmt/clippy/bga-spec/catalog/Python/M1/M2/M7）は全て成功。原因は Issue #2426 で特定済みで、A108 の交換処理やカード効果のバグではなく、テストが手札を minors[..7]/minors[7..14] のインデックスで組んでいるため A003 挿入で seat0/seat1 の小進歩がずれ、CPU の round1 第2手が変わり round2 で Forest を先に取得してしまうことにある。この不具合を直すフィクスチャ修正は PR #2467（fix/2426-a108-web-fixture, tests/a108_mushroom_collector.rs のみ, +16/-2〜+8/-21）として別PRで用意済みだが、#2467 は本PRにしか存在しない a122_pan_baker のシード範囲拡大（0c1ae70bc）を持たないため、a122 のテストで失敗しており、そのままではマージできない。両PRは互いに相手の修正を必要とする状態。",
+      "cannot_resolve_by_rule_reason": "この作業の制約は tests/ を含む保護パスを変更しないことであり、修正は tests/a108_mushroom_collector.rs への変更としてしか成立しない（エンジン側の挙動は Issue #2426 で正しいと確認済み）。修正をこのブランチに取り込むか、別PRのマージ順をどうするかは、保護パス規則と PR 所有権をまたぐ判断であり、既存の決まりでは一意に決まらない。",
+      "point": "PR #2403 の cargo test を緑にする方法をどれにするか",
       "kind": "other",
       "options": [
         {
-          "label": "オーナーがコミット 661b82816 の2ファイルをそのまま取り込む（または追加を許可する）",
-          "basis": "661b82816 に tests/test_player_model_growth.py (113行) と .github/workflows/card-audits.yml (44行) がそのまま存在し、ゲート本体と既に整合する。PR #2120 でも同じ内容が使われていた。許可リストは現在90フィールドに更新済みでもテストはモデルと許可リストの一致を動的に検査するため問題ない"
+          "label": "A: このブランチで tests/a108_mushroom_collector.rs に PR #2467 と同等のフィクスチャ修正（手札を固定IDで明示）を適用し、#2403 を単独で緑にする（#2467 は重複としてクローズ）",
+          "basis": "このブランチは既に a122_pan_baker のシード範囲拡大を含み、ここにフィクスチャ修正を足せば全テストが通り、#2467 は不要になる。tests/ への変更許可が前提。"
         },
         {
-          "label": "保護パス制約を受け入れ、ゲート本体のみで完了とし、テストとCI配線は別途人手で追加する",
-          "basis": "機能面では scripts/check_player_model_growth.py --strict がローカルで green であり、許可リスト・文書・ゲートは main に揃っている。CI 配線と回帰テストだけを人手に委ねる運用も可能"
+          "label": "B: #2467 に a122_pan_baker のシード修正を取り込み（または #2403 へ #2467 を cherry-pick してから両方を順にマージ）して、両PRとも緑にしてからマージする",
+          "basis": "保護パス規則を守ったまま、既存の2つの修正PRを組み合わせて解決する。ただし #2467 のブランチへの push 権限か、マージ順の調整が必要。"
+        },
+        {
+          "label": "C: PR #2403 を既知の失敗（a108 1件のみ）のままマージし、#2426 / #2467 で後追いで直す",
+          "basis": "原因がフィクスチャの順序依存であり実装バグでないことが #2426 で確認済みであることを根拠にする運用。main の cargo test が一時的に赤くなる。"
         }
       ],
       "recommendation": {
-        "choice": "オーナーがコミット 661b82816 の2ファイルをそのまま取り込む（または追加を許可する）",
-        "why": "Issue の完了条件をそのまま満たせ、内容は既にレビュー済みの同一ファイルで、リスクが最小。テストとCIが無いままではゲートの退行を検知できない"
+        "choice": "A",
+        "why": "最も単純で確実で、#2403 を自己完結で緑にできる。修正内容は #2467 でレビュー済みの2コミットと同一であり、新しいリスクはない。tests/ 変更の許可だけが必要。"
       }
     }
   ]
