@@ -7870,7 +7870,14 @@ mod a138_scenario_tests {
             other => panic!("unexpected decision: {other:?}"),
         }
         assert!(game.pending.is_some());
-        assert_eq!(game.public.accumulations[&Space::Fishing], 0);
+        assert_eq!(
+            game.public
+                .accumulations
+                .get(&Space::Fishing)
+                .copied()
+                .unwrap_or(0),
+            0
+        );
     }
 
     fn resolve(game: &mut Game, confirmed: bool) {
@@ -7886,10 +7893,10 @@ mod a138_scenario_tests {
 
     #[test]
     fn a138_accept_pays_exactly_one_wood_and_counts_owner_family_not_players_or_workers() {
-        report_failure(a138_accept_pays_exactly_one_wood_and_counts_owner_family_not_players_or_workers_scenario);
+        report_failure(accept_scenario);
     }
 
-    fn a138_accept_pays_exactly_one_wood_and_counts_owner_family_not_players_or_workers_scenario() {
+    fn accept_scenario() {
         for players in [3, 4] {
             // Family and player-count boundaries deliberately differ. These
             // effect fixtures model a grown family; no growth action is tested.
@@ -7922,10 +7929,10 @@ mod a138_scenario_tests {
 
     #[test]
     fn a138_decline_pays_nothing_and_keeps_only_fishing_food() {
-        report_failure(a138_decline_pays_nothing_and_keeps_only_fishing_food_scenario);
+        report_failure(decline_scenario);
     }
 
-    fn a138_decline_pays_nothing_and_keeps_only_fishing_food_scenario() {
+    fn decline_scenario() {
         let mut game = game_with_a138(3, true);
         fish_and_pause(&mut game);
         assert_eq!(goods(&game, 0), (1, 10, 2));
@@ -7942,10 +7949,10 @@ mod a138_scenario_tests {
 
     #[test]
     fn a138_zero_wood_never_offers_exchange_even_with_other_resources() {
-        report_failure(a138_zero_wood_never_offers_exchange_even_with_other_resources_scenario);
+        report_failure(unaffordable_scenario);
     }
 
-    fn a138_zero_wood_never_offers_exchange_even_with_other_resources_scenario() {
+    fn unaffordable_scenario() {
         let mut game = game_with_a138(3, true);
         game.public.players[0].supply.set(Good::Wood, 0);
         game.public.players[0].supply.set(Good::Clay, 9);
@@ -7962,10 +7969,10 @@ mod a138_scenario_tests {
 
     #[test]
     fn a138_other_spaces_do_not_trigger_even_when_they_give_wood_food_or_reed() {
-        report_failure(a138_other_spaces_do_not_trigger_even_when_they_give_wood_food_or_reed_scenario);
+        report_failure(other_spaces_scenario);
     }
 
-    fn a138_other_spaces_do_not_trigger_even_when_they_give_wood_food_or_reed_scenario() {
+    fn other_spaces_scenario() {
         for (space, delta) in [
             (Space::Forest, (3, 0, 0)),
             (Space::DayLaborer, (0, 2, 0)),
@@ -7988,10 +7995,10 @@ mod a138_scenario_tests {
 
     #[test]
     fn a138_another_players_fishing_neither_offers_nor_rewards_the_owner() {
-        report_failure(a138_another_players_fishing_neither_offers_nor_rewards_the_owner_scenario);
+        report_failure(other_player_scenario);
     }
 
-    fn a138_another_players_fishing_neither_offers_nor_rewards_the_owner_scenario() {
+    fn other_player_scenario() {
         let mut game = game_with_a138(3, true);
         game.public.players[1].supply.set(Good::Wood, 1);
         game.apply(action(Space::DayLaborer)).unwrap();
@@ -8011,10 +8018,10 @@ mod a138_scenario_tests {
 
     #[test]
     fn a138_in_hand_does_not_trigger_and_playing_it_grants_no_immediate_goods() {
-        report_failure(a138_in_hand_does_not_trigger_and_playing_it_grants_no_immediate_goods_scenario);
+        report_failure(play_timing_scenario);
     }
 
-    fn a138_in_hand_does_not_trigger_and_playing_it_grants_no_immediate_goods_scenario() {
+    fn play_timing_scenario() {
         let mut unplayed = game_with_a138(3, false);
         assert_eq!(
             unplayed
@@ -8052,10 +8059,10 @@ mod a138_scenario_tests {
 
     #[test]
     fn a138_every_use_offers_again_next_round_after_accepting_or_declining() {
-        report_failure(a138_every_use_offers_again_next_round_after_accepting_or_declining_scenario);
+        report_failure(every_use_scenario);
     }
 
-    fn a138_every_use_offers_again_next_round_after_accepting_or_declining_scenario() {
+    fn every_use_scenario() {
         for confirmed in [true, false] {
             let mut game = game_with_a138(3, true);
             game.public.players[0].supply.set(Good::Wood, 2);
