@@ -2999,7 +2999,7 @@ mod verified_band_b_tests {
 
     #[test]
     fn b141_free_occupation_action_applies_exchange() {
-        let (mut game, _owner) = b141_free_occupation_game(3);
+        let (mut game, owner) = b141_free_occupation_game(3);
         let fields_before = game.public.players[owner].fields();
         b141_resolve_free_occupation(&mut game, 2).expect("3 clay buys the 3-grain exchange");
         let p = &game.public.players[owner];
@@ -3233,7 +3233,7 @@ mod verified_band_b_tests {
 
     #[test]
     fn b141_free_occupation_out_of_range_option_is_rejected_without_state_change() {
-        let (mut game, owner) = b141_free_occupation_game(3);
+        let (mut game, _owner) = b141_free_occupation_game(3);
         let before = game.save_json().expect("state serializes");
         let err = b141_resolve_free_occupation(&mut game, 4)
             .expect_err("only the three printed options (and decline) exist");
