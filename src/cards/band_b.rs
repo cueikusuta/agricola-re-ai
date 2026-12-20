@@ -2679,10 +2679,28 @@ mod verified_band_b_tests {
     }
 
     fn b123_game(food: u32) -> crate::model::Game {
+        let card_set = crate::cards::card_set_for_game(2, true);
+        let minors: Vec<String> = card_set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::MinorImprovement)
+            .map(|c| c.id.clone())
+            .collect();
+        let occs: Vec<String> = card_set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation && c.id != "B123")
+            .map(|c| c.id.clone())
+            .collect();
+        let mut p0_hand = vec!["B123".to_owned()];
+        p0_hand.extend(occs[..6].iter().cloned());
+        p0_hand.extend(minors[..7].iter().cloned());
+        let mut p1_hand = occs[6..13].to_vec();
+        p1_hand.extend(minors[7..14].iter().cloned());
         let mut game = crate::model::Game::with_cards_and_hands_with_start_player(
             crate::model::Config::default(),
-            crate::cards::card_set_for_game(2, true),
-            vec![vec!["B123".to_owned()], vec![]],
+            card_set,
+            vec![p0_hand, p1_hand],
             0,
         )
         .expect("B123 game setup");
