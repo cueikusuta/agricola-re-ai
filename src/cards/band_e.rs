@@ -1069,6 +1069,32 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E124 市長候補者 (Mayor Candidate): free occupation, 0 printed
+        // points. On play gain 2 wood and 2 stone; at final scoring subtract
+        // one point for each wood and stone left in the owner's supply. The
+        // printed discard prohibition remains recorded as unresolved because
+        // this engine exposes no voluntary goods-discard action.
+        CardDefinition {
+            use_limit: None,
+            id: "E124".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Wood,
+                    amount: 2,
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Stone,
+                    amount: 2,
+                },
+                CardEffect::EndGameBonus {
+                    rule: ScoreBonusRule::WoodStoneSupplyPenalty,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // E089 厩大工 (Stallwright): occupation, cost 0, 0 points. After
         // playing your 2nd, 3rd, 5th, and 7th occupation (including this
         // card), build 1 stable for free (agricola.cloudfree.jp ?p=2664).
@@ -1438,6 +1464,64 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
 #[cfg(test)]
 mod verified_band_e_tests {
     use super::super::*;
+
+    #[test]
+    fn e124_on_play_gains_two_wood_and_two_stone() {
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let mut player = Player::new(0, 0);
+        player.supply.wood = 0;
+        player.supply.stone = 0;
+
+        apply_on_play_effects(&set, &mut player, "E124").expect("E124 on-play effects resolve");
+
+        assert_eq!(player.supply.wood, 2);
+        assert_eq!(player.supply.stone, 2);
+    }
+
+    #[test]
+    fn e124_scoring_penalizes_only_wood_and_stone_in_supply() {
+        let definitions = verified_band_e_cards();
+        let mut player = Player::new(0, 0);
+        player.played_cards.push("E124".into());
+        player.supply.wood = 3;
+        player.supply.stone = 2;
+        player.supply.reed = 4;
+        player.supply.clay = 2;
+        player.supply.food = 5;
+        player.supply.grain = 6;
+        player.supply.vegetable = 7;
+
+        assert_eq!(end_game_bonus_for_definitions(&definitions, &player), -5);
+
+        player.supply.wood = 0;
+        player.supply.stone = 0;
+        assert_eq!(end_game_bonus_for_definitions(&definitions, &player), 0);
+    }
+
+    #[test]
+    fn e124_definition_is_free_zero_point_occupation_in_experimental_pool() {
+        let card = verified_band_e_cards()
+            .into_iter()
+            .find(|card| card.id == "E124")
+            .expect("E124 is registered");
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
+        assert!(card.effects.iter().any(|effect| matches!(
+            effect,
+            CardEffect::EndGameBonus {
+                rule: ScoreBonusRule::WoodStoneSupplyPenalty
+            }
+        )));
+
+        let experimental = card_set_for_game(2, true);
+        assert!(experimental.definition("E124").is_some());
+        let official = card_set_for_game(2, false);
+        assert!(official.definition("E124").is_none());
+    }
 
     #[test]
     fn e117_wood_per_harvest_with_wheat_field() {
