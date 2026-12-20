@@ -1183,6 +1183,13 @@ mod a103_portmonger_tests;
 // source-space boundary, costless play, and before/after timing scenarios.
 #[cfg(test)]
 mod a146_storehouse_steward_tests;
+
+// A161 菜園の世話人 (Patch Caretaker): same-good accumulation trigger through
+// real four-player games — trigger and non-trigger paths, owner-history and
+// accumulation-kind boundaries (including Meeting Place), costless play with
+// the Lessons occupation fee, and work-phase timing.
+#[cfg(test)]
+mod a161_patch_caretaker_scenario_tests;
 // A095 釣り師 (Angler) scenario tests: the granted Major-or-Minor action pays
 // a cost-bearing hand minor's printed cost (the dedicated suite in
 // `tests/a095_angler.rs` uses a free minor), the Fishing food is already

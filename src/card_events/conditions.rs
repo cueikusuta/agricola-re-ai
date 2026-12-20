@@ -762,13 +762,20 @@ fn worker_condition_holds(
                 && used_spaces.contains(required_space)
         }
         CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed { .. } => {
+            // A161 菜園の世話人: classify with the canonical accumulation
+            // vocabulary (`space_accum_kind`) so MeetingPlace — which
+            // accumulates food only in the cardless layout and is
+            // non-accumulating in the card game (`Space::is_accumulation_space`)
+            // — can neither satisfy the current-space condition nor seed the
+            // prior same-good history. The current space must also be a
+            // different space than the prior use ("another accumulation
+            // space", Compendium v4.1 A161).
             trigger.site == EventKind::WorkerPlaced
                 && trigger.space.is_some_and(|space| {
-                    space.accumulation().is_some_and(|(trigger_good, _)| {
+                    crate::space_accum::space_accum_kind(space).is_some_and(|kind| {
                         player.work_phase_used_spaces.iter().any(|prior| {
-                            prior
-                                .accumulation()
-                                .is_some_and(|(prior_good, _)| prior_good == trigger_good)
+                            *prior != space
+                                && crate::space_accum::space_accum_kind(*prior) == Some(kind)
                         })
                     })
                 })
