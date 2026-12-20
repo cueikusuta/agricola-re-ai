@@ -369,7 +369,9 @@ fn sow_choose_trigger_order_pause_survives_serialization_round_trip() {
     // Resume exactly as model.rs does: rebuild the dispatch context and
     // execute the chosen order over the restored trigger data.
     let mut resumed_players = [Player::new(0, 0), Player::new(1, 0)];
-    resumed_players[0].played_cards.push("SOW_WORKER_GAIN".into());
+    resumed_players[0]
+        .played_cards
+        .push("SOW_WORKER_GAIN".into());
     resumed_players[0].played_cards.push("E050".into());
     let mut resumed_cards = crate::cards::CardState::default();
     let mut resumed_market = vec![];
