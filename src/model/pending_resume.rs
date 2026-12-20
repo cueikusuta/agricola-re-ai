@@ -92,6 +92,17 @@ impl Game {
         self.resume_pending_with_room_event(resolution, RoomEventSource::GrainSequenceBeforeHarvest)
     }
 
+    pub(crate) fn preview_resume_lesson_animal_purchase(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if !crate::space_use_extra_action_ops::is_lessons_space(space) {
+            return Err("expected an A168 Lessons space".into());
+        }
+        self.resume_pending_with_room_event(resolution, RoomEventSource::PostWorkBeforeHarvest(space))
+    }
+
     /// Stop a disposable projection after A108's wood-space work, before the
     /// human submits feeding or breeding. The committed path uses live resume.
     pub(crate) fn preview_resume_mushroom_exchange(
@@ -102,10 +113,7 @@ impl Game {
         if !matches!(space, Space::Forest | Space::Copse | Space::Grove) {
             return Err("expected an A108 wood accumulation space".into());
         }
-        self.resume_pending_with_room_event(
-            resolution,
-            RoomEventSource::MushroomBeforeHarvest(space),
-        )
+        self.resume_pending_with_room_event(resolution, RoomEventSource::PostWorkBeforeHarvest(space))
     }
 
     /// Only replay may choose the historical rules for an unannotated A149
@@ -395,7 +403,7 @@ impl Game {
                         completion,
                         match room_source {
                             RoomEventSource::GrainSequenceBeforeHarvest => Some(Space::GrainSeeds),
-                            RoomEventSource::MushroomBeforeHarvest(space) => Some(space),
+                            RoomEventSource::PostWorkBeforeHarvest(space) => Some(space),
                             _ => None,
                         },
                         pending.is_stock_protector_offer()

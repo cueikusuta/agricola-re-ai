@@ -80,7 +80,7 @@ fn game_hands() -> Vec<Vec<String>> {
     hands
 }
 
-fn new_game() -> Game {
+pub(crate) fn new_game() -> Game {
     Game::with_cards_and_hands_with_start_player(
         Config {
             players: 4,

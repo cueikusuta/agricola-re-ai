@@ -29,6 +29,7 @@ mod on_play;
 pub use on_play::handle_moonshine;
 use on_play::*;
 mod worker;
+pub(crate) use worker::fixed_animal_purchase_options;
 use worker::*;
 pub use worker::{apply_after_worker_optional_decision, apply_resolved_spend_option};
 mod harvest;
@@ -1331,4 +1332,4 @@ mod b004_wood_pile_scenario_tests;
 // costs, decline/rollback/placement boundaries, owner-only scope, Lessons fee
 // ordering, and every-use repeats.
 #[cfg(test)]
-mod a168_animal_teacher_scenario_tests;
+pub(crate) mod a168_animal_teacher_scenario_tests;

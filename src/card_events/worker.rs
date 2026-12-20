@@ -564,7 +564,7 @@ pub(super) fn handle_after_worker_optional_pay_good_gain_animal(
 
 /// Legal ways to use the acquired animal, in farm/card order, followed by
 /// immediate cooking. Never display a payment that can only discard it.
-pub(super) fn fixed_animal_purchase_options(
+pub(crate) fn fixed_animal_purchase_options(
     player: &Player,
     animal: Animal,
     food_cost: u32,

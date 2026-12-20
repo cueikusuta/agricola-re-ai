@@ -1023,6 +1023,20 @@ if(decision){
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,...choice.body});
    $("actions").append(b);
   }
+ }else if(decision.type==="a168_animal_purchase"){
+  const animals={sheep:"羊",boar:"猪",cattle:"牛"};
+  $("notice").textContent="動物訓練士：家畜1頭を買い、置き先を選ぶか辞退してください。";
+  const add=(id,label,answer)=>{
+   const b=document.createElement("button");b.type="button";b.id=id;b.textContent=label;
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,...answer});
+   $("actions").append(b);
+  };
+  for(const [index,{animal,cost,plan}] of decision.options.entries()){
+   const destination=plan.cook?"その場で調理":plan.pet?"家に置く":plan.to_cards.length?cardLabel(plan.to_cards[0].card_id)+"に置く":plan.to_stables.length?`厩（マス${plan.to_stables[0]}）に置く`:`牧場${plan.to_pastures[0][0]}に置く`;
+   add(`a168Purchase${index}`,`${animals[animal]}1頭（食料${cost}）：${destination}`,{option:index});
+  }
+  add("a168Decline","辞退する",{option:null});
+  add("a168Cancel","この手を取り消す",{cancel:true});
  }else if(decision.type==="b166_cattle_purchase"){
   $("notice").textContent=`牛飼いの女：食料${decision.cost}で牛1頭を買うか、辞退してください。`;
   for(const [index,option] of decision.options.entries()){
