@@ -3483,7 +3483,7 @@ mod b091_assistant_tiller_tests {
 mod b002_scenario_tests {
     use crate::cards::{card_set_for_game, CardKind};
     use crate::engine::{Action, Detail};
-    use crate::model::{Config, Game, Pasture, Space, Tile, pasture_border};
+    use crate::model::{pasture_border, Config, Game, Pasture, Space, Tile};
 
     /// `players`-seat game with `B002` in seat 0's hand (7 minors + 7
     /// occupations everywhere), seat 0 starting the round.
@@ -3552,11 +3552,7 @@ mod b002_scenario_tests {
                 "first legal cell in farm order (cell 0 is the starting room)"
             );
             assert_eq!(owner.fences.len(), 4, "one cell needs four segments");
-            assert_eq!(
-                owner.supply.food,
-                0,
-                "the printed cost of 2 food is paid"
-            );
+            assert_eq!(owner.supply.food, 0, "the printed cost of 2 food is paid");
             assert_eq!(owner.supply.wood, 7, "the printed fence costs no wood");
             assert!(
                 !owner.played_cards.iter().any(|id| id == "B002"),
@@ -3572,10 +3568,7 @@ mod b002_scenario_tests {
             );
             assert_eq!(game.public.active_player, 1, "the turn passes on");
             for player in game.public.players.iter().skip(1) {
-                assert!(
-                    player.pastures.is_empty(),
-                    "other players gain no pasture"
-                );
+                assert!(player.pastures.is_empty(), "other players gain no pasture");
             }
             game.validate().expect("state stays valid");
         }
@@ -3613,7 +3606,8 @@ mod b002_scenario_tests {
                 "a non-adjacent empty cell proves the scope boundary"
             );
         }
-        game.validate().expect("the crafted pre-state is a valid farm");
+        game.validate()
+            .expect("the crafted pre-state is a valid farm");
 
         play_b002(&mut game).expect("the play succeeds without a legal cell");
 
@@ -3652,7 +3646,8 @@ mod b002_scenario_tests {
                 "the last space holds only a stable"
             );
         }
-        game.validate().expect("the crafted pre-state is a valid farm");
+        game.validate()
+            .expect("the crafted pre-state is a valid farm");
 
         play_b002(&mut game).expect("the play succeeds without a fenceable space");
 
@@ -3680,10 +3675,7 @@ mod b002_scenario_tests {
         );
         {
             let owner = &game.public.players[0];
-            assert!(
-                owner.pastures.is_empty(),
-                "no pasture after the rejection"
-            );
+            assert!(owner.pastures.is_empty(), "no pasture after the rejection");
             assert_eq!(owner.supply.food, 1, "nothing was paid");
             assert_eq!(owner.supply.wood, 9, "wood never substitutes for food");
             assert_eq!(owner.supply.clay, 9, "clay never substitutes for food");
@@ -3702,15 +3694,10 @@ mod b002_scenario_tests {
             );
         }
         assert_eq!(
-            game.public.active_player,
-            0,
+            game.public.active_player, 0,
             "the rejected action is a no-op"
         );
-        assert_eq!(
-            game.public.workers_placed[0],
-            0,
-            "no worker was placed"
-        );
+        assert_eq!(game.public.workers_placed[0], 0, "no worker was placed");
 
         game.public.players[0].supply.food = 2;
         play_b002(&mut game).expect("exactly two food pays the cost");
@@ -3747,8 +3734,7 @@ mod b002_scenario_tests {
             "the pasture exists within the same action"
         );
         assert_eq!(
-            game.public.players[0].supply.food,
-            2,
+            game.public.players[0].supply.food, 2,
             "two food are paid at once"
         );
         assert!(
@@ -3772,8 +3758,7 @@ mod b002_scenario_tests {
             "no extra fence segments appear later"
         );
         assert_eq!(
-            game.public.players[0].supply.food,
-            2,
+            game.public.players[0].supply.food, 2,
             "no second payment happens later"
         );
         assert!(
