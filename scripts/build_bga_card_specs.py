@@ -5123,6 +5123,7 @@ CARDS = {
     },
     "A138": {
         "post": "played_area",
+        "implementation_status": "tested",
         "effects": [
             effect("after_worker_space",
                    [spend("wood", 1),

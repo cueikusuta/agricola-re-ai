@@ -7882,7 +7882,8 @@ mod a138_scenario_tests {
                     // Fishing's three food are collected before the offer;
                     // neither the payment nor A138's gains happen yet.
                     assert_eq!(goods(&game, 0), (wood, 10, 2));
-                    assert_eq!(game.public.workers_placed[0], 1);
+                    // Post-work bookkeeping is committed only on resume.
+                    assert_eq!(game.public.workers_placed[0], 0);
                     resolve(&mut game, true);
                     assert_eq!(goods(&game, 0), (wood - 1, 10 + u32::from(family), 3));
                     assert_eq!(game.public.active_player, 1);
@@ -7974,7 +7975,9 @@ mod a138_scenario_tests {
     fn a138_in_hand_does_not_trigger_and_playing_it_grants_no_immediate_goods() {
         let mut unplayed = game_with_a138(3, false);
         assert_eq!(
-            unplayed.apply_with_decisions(action(Space::Fishing)).unwrap(),
+            unplayed
+                .apply_with_decisions(action(Space::Fishing))
+                .unwrap(),
             Transition::Completed
         );
         assert_eq!(goods(&unplayed, 0), (1, 10, 2));

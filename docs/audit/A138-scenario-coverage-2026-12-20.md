@@ -34,7 +34,7 @@
 ## 変更範囲と検証
 
 - A138以外の定義・エンジン挙動は変更しない。
-- A138の台帳・仕様の実装状態だけを同時に `tested` へ更新。公式照合状態や適格性の根拠は昇格させない。
+- A138の台帳・仕様の実装状態を同時に `tested` へ更新。既存builderのA138エントリにも同じ状態を記録して再生成を一致させる。公式照合状態や適格性の根拠は昇格させない。
 - 保護対象 `.github/workflows/`、`Cargo.toml`、`tests/` は変更しない。新しいartifactや検証基盤は追加しない。
 - ローカルでは `git diff --check`、`python scripts/check_bga_card_status_consistency.py`、`python scripts/validate_bga_card_specs.py` を実行。Rustツールチェーンの導入、cargo/rustcの実行は行わない。
 - Rust検証はPR作成後のGitHub Actions `Rust CI` で実施し、対象HEAD・実ジョブの結論・run URLをPR本文に追記する。既存の変更パス判定でbandファイルのみのRust変更は性能ジョブが省略されるため、性能確認は既存workflowの手動実行で補完する。
