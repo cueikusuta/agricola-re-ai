@@ -20,7 +20,9 @@ pub fn is_newly_created_pasture(
 ) -> bool {
     !cells.is_empty()
         && cells.len() >= min_spaces
-        && cells.iter().all(|cell| !previous_pasture_cells.contains(cell))
+        && cells
+            .iter()
+            .all(|cell| !previous_pasture_cells.contains(cell))
 }
 
 /// Maximum stables a player can build in Agricola Revised Edition.
