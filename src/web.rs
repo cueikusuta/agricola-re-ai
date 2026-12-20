@@ -4874,12 +4874,33 @@ mod tests {
                     trial.resolve_decision(&answer).unwrap();
                 }
                 let owner = &trial.game.public.players[0];
+                assert_eq!(trial.game.public.round, 5);
                 assert_eq!(owner.family, 2 + u8::from(accept));
+                assert_eq!(owner.newborns, u8::from(accept));
                 assert_eq!(owner.bonus_points, if accept { -2 } else { 0 });
                 assert_eq!(owner.animal_count(Animal::Sheep), u32::from(accept));
+                let newborns = trial
+                    .game
+                    .public
+                    .returning_home
+                    .placements
+                    .iter()
+                    .filter(|record| record.owner == 0 && record.is_newborn)
+                    .map(|record| record.space)
+                    .collect::<Vec<_>>();
+                assert_eq!(newborns, if accept { vec![Space::Lessons] } else { vec![] });
                 let mut restored = session.clone();
                 restored.import_save(&trial.export_save().unwrap()).unwrap();
                 assert_eq!(restored.game.state_hash(), trial.game.state_hash());
+                assert_eq!(restored.game.public.players[0].newborns, u8::from(accept));
+
+                // Run the same feeding function as harvest on the saved birth
+                // state with enough food to measure the required payment.
+                let mut fed = restored.game.clone();
+                let feeding = vec![FeedingPlan::default(); fed.public.players.len()];
+                fed.public.players[0].supply.food = 6;
+                fed.feed_after_fields(&feeding).unwrap();
+                assert_eq!(fed.public.players[0].supply.food, if accept { 1 } else { 2 });
             }
         }
     }

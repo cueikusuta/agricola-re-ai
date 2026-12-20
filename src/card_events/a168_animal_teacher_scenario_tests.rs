@@ -295,26 +295,14 @@ pub(crate) fn game_ready_for_a168_d092_lessons() -> Game {
     for (offset, space) in opposing_first.into_iter().enumerate() {
         take_plain(&mut game, offset + 1, space);
     }
-    take_plain(&mut game, 0, Space::DayLaborer);
+    // The untouched food accumulation pays for harvest and the next lesson.
+    // Use the first R5 worker so the newborn is still present after the CPU seats.
+    take_plain(&mut game, 0, Space::TravelingPlayers);
     for (offset, space) in opposing_second.into_iter().enumerate() {
         take_plain(&mut game, offset + 1, space);
     }
     assert_eq!(game.public.round, 5);
-    let Transition::Paused(pending) = game.apply_with_decisions(work(Space::DayLaborer)).unwrap()
-    else {
-        panic!("D092 offers growth in round 5 with a free room");
-    };
-    assert!(matches!(
-        &pending.kind,
-        PendingKind::Custom { source_card, .. } if source_card == "D092"
-    ));
-    game.resolve_pending_and_resume(PendingResolution::Custom {
-        payload: serde_json::json!({"confirmed":false}),
-    })
-    .unwrap();
-    for (offset, space) in opposing_first.into_iter().enumerate() {
-        take_plain(&mut game, offset + 1, space);
-    }
+    assert!(game.public.players[0].supply.food > 0);
     assert_eq!(game.public.active_player, 0);
     assert_eq!(game.public.players[0].rooms(), 3);
     game
