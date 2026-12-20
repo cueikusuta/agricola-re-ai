@@ -1416,8 +1416,9 @@ fn a047_engine_play_pays_one_wood_or_rejects_without_it() {
     // The play happens with one wood left after a REAL four-segment fence:
     // the fences are built through the engine's Fencing space so the actor
     // farm invariants stay valid, and the play-time fence count is four.
-    // The game starts before round 1 opens, so the play marks the next two
-    // round spaces (rounds 1 and 2).
+    // The game opens at round 1 (from_card_state runs start_round), so the
+    // round-1 play marks rounds 2..=5 and the assertions below check rounds
+    // 2 and 3.
     let mut game = game_with_a047_in_hand();
     game.public.revealed.push(RoundCard::Fencing);
     game.public.players[0].supply.wood = 5;
@@ -1451,8 +1452,8 @@ fn a047_engine_play_pays_one_wood_or_rejects_without_it() {
     assert_eq!(seat0.supply.wood, 0, "the printed 1-wood cost is paid");
     assert!(seat0.played_cards.iter().any(|id| id == "A047"));
     assert_eq!(seat0.supply.food, food_before, "no food at play time");
-    assert_eq!(seat0.round_space_deliveries.get(&1).map(Vec::len), Some(1));
     assert_eq!(seat0.round_space_deliveries.get(&2).map(Vec::len), Some(1));
+    assert_eq!(seat0.round_space_deliveries.get(&3).map(Vec::len), Some(1));
 
     // No wood: the same action is rejected and nothing moves.
     let mut game = game_with_a047_in_hand();
