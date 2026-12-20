@@ -1645,18 +1645,27 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A168 動物訓練士 (Animal Teacher): 4-player occupation, no cost, 0 points.
+        // After using Lessons (including 3–4p ExtraLessons), optionally buy
+        // 1 sheep/wild boar/cattle for 0/1/2 food. Does not trigger on the
+        // action that plays A168 itself.
         CardDefinition {
             use_limit: None,
             id: "A168".to_owned(),
             kind: CardKind::Occupation,
             cost: vec![],
             points: 0,
-            effects: vec![CardEffect::AfterWorkerOptionalBuyAnimalFromTable {
-                space: Space::Lessons,
-                sheep_food: 0,
-                boar_food: 1,
-                cattle_food: 2,
-            }],
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::AfterWorkerOptionalBuyAnimalFromTable {
+                    space: Space::Lessons,
+                    sheep_food: 0,
+                    boar_food: 1,
+                    cattle_food: 2,
+                },
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         CardDefinition {

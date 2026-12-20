@@ -29,6 +29,7 @@ mod on_play;
 pub use on_play::handle_moonshine;
 use on_play::*;
 mod worker;
+pub(crate) use worker::fixed_animal_purchase_options;
 use worker::*;
 pub use worker::{apply_after_worker_optional_decision, apply_resolved_spend_option};
 mod harvest;
@@ -1326,3 +1327,9 @@ mod a153_scenario_tests;
 // boundary (earlier-round and later placements never count).
 #[cfg(test)]
 mod b004_wood_pile_scenario_tests;
+// A168 動物訓練士 (Animal Teacher) scenario tests: 4p-only eligibility,
+// Lessons/ExtraLessons scope, no self-trigger on play, 0/1/2 food purchase
+// costs, decline/rollback/placement boundaries, owner-only scope, Lessons fee
+// ordering, and every-use repeats.
+#[cfg(test)]
+pub(crate) mod a168_animal_teacher_scenario_tests;

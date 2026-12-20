@@ -2504,58 +2504,62 @@ mod verified_band_a_tests {
         use crate::model::{Config, Game};
         use crate::pending::PendingResolution;
 
-        let mut set = verified_basic_card_set(2).unwrap();
         let a168 = verified_band_a_cards()
             .into_iter()
             .find(|c| c.id == "A168")
             .unwrap();
-        let replace_idx = set
-            .definitions
-            .iter()
-            .position(|c| c.kind == CardKind::Occupation)
-            .unwrap();
-        set.definitions[replace_idx] = a168;
-        let minors: Vec<String> = set
-            .definitions
-            .iter()
-            .filter(|c| c.kind == CardKind::MinorImprovement)
-            .map(|c| c.id.clone())
-            .collect();
-        let occs: Vec<String> = set
-            .definitions
-            .iter()
-            .filter(|c| c.kind == CardKind::Occupation)
-            .map(|c| c.id.clone())
-            .collect();
-        let mut p0_occs: Vec<String> = vec!["A168".into()];
-        p0_occs.extend(
-            occs.iter()
-                .filter(|id| id.as_str() != "A168")
-                .take(6)
-                .cloned(),
-        );
-        let p1_occs: Vec<String> = occs
-            .iter()
-            .filter(|id| !p0_occs.contains(id))
-            .take(7)
-            .cloned()
-            .collect();
-        let mut p0_hand = minors[..7].to_vec();
-        p0_hand.extend(p0_occs.clone());
-        let mut p1_hand = minors[7..14].to_vec();
-        p1_hand.extend(p1_occs);
+        let mut definitions = vec![a168];
+        for i in 0..27 {
+            definitions.push(CardDefinition {
+                use_limit: None,
+                id: format!("A168_UNIT_OCC_{i}"),
+                kind: CardKind::Occupation,
+                cost: vec![],
+                points: 0,
+                effects: vec![],
+                post_play: crate::cards::PostPlayDestination::PlayedArea,
+            });
+        }
+        for i in 0..28 {
+            definitions.push(CardDefinition {
+                use_limit: None,
+                id: format!("A168_UNIT_MIN_{i}"),
+                kind: CardKind::MinorImprovement,
+                cost: vec![],
+                points: 0,
+                effects: vec![],
+                post_play: crate::cards::PostPlayDestination::PlayedArea,
+            });
+        }
+        let set = CardSet { definitions };
+        let mut hands = vec![Vec::new(); 4];
+        hands[0].push("A168".into());
+        for i in 0..6 {
+            hands[0].push(format!("A168_UNIT_OCC_{i}"));
+        }
+        for (seat_offset, hand) in hands.iter_mut().skip(1).enumerate() {
+            for offset in 0..7 {
+                hand.push(format!("A168_UNIT_OCC_{}", 6 + seat_offset * 7 + offset));
+            }
+        }
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            for offset in 0..7 {
+                hand.push(format!("A168_UNIT_MIN_{}", seat * 7 + offset));
+            }
+        }
         let mut game = Game::with_cards_and_hands_with_start_player(
             Config {
-                players: 2,
+                players: 4,
                 seed: 168,
                 ..Config::default()
             },
             set,
-            vec![p0_hand, p1_hand],
+            hands,
             0,
         )
         .unwrap();
         game.public.players[0].supply.set(Good::Food, 5);
+        // Playing A168 itself via Lessons does not trigger its own offer.
         game.apply_with_plans(
             Action {
                 space: Space::Lessons,
@@ -2567,9 +2571,44 @@ mod verified_band_a_tests {
             None,
             &crate::harvest::SimpleHarvestDetails,
         )
-        .expect("playing A168 via Lessons pauses for optional animal buy");
+        .expect("playing A168 via Lessons succeeds without self-trigger");
+        assert!(game.pending.is_none());
+        assert_eq!(game.public.players[0].supply.get(Good::Food), 5);
+        assert_eq!(game.public.players[0].animal_count(Animal::Boar), 0);
+
+        for space in [
+            Space::Forest,
+            Space::ClayPit,
+            Space::ReedBank,
+            Space::GrainSeeds,
+            Space::Copse,
+            Space::Grove,
+            Space::Hollow,
+        ] {
+            game.apply(Action {
+                space,
+                detail: Detail::None,
+            })
+            .unwrap();
+        }
+        assert_eq!(game.public.round, 2);
+        assert_eq!(game.public.active_player, 0);
+
+        game.apply_with_plans(
+            Action {
+                space: Space::Lessons,
+                detail: Detail::PlayOccupation {
+                    card_id: "A168_UNIT_OCC_0".into(),
+                },
+            },
+            None,
+            None,
+            &crate::harvest::SimpleHarvestDetails,
+        )
+        .expect("subsequent Lessons use pauses for A168 optional animal buy");
         assert!(game.pending.is_some());
         let food_before = game.public.players[0].supply.get(Good::Food);
+        assert_eq!(food_before, 4, "1 food paid for the 2nd Lessons occupation");
         game.resolve_pending_and_resume(PendingResolution::Custom {
             payload: serde_json::json!({ "animal": "boar" }),
         })
