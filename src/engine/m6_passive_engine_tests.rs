@@ -59,31 +59,45 @@ fn a075_game() -> Game {
         .into_iter()
         .find(|c| c.id == "A075")
         .expect("A075 definition must exist in verified_passive_cards");
-    let set = CardSet {
-        definitions: vec![
-            a075,
-            a075_synth_card("occ1", CardKind::Occupation, vec![]),
-            a075_synth_card("occ2", CardKind::Occupation, vec![]),
-            a075_synth_card("occ3", CardKind::Occupation, vec![]),
-            a075_synth_card("occ4", CardKind::Occupation, vec![]),
-            a075_synth_card("wood_occ", CardKind::Occupation, vec![(Good::Wood, 2)]),
-            a075_synth_card(
-                "wood_minor_a",
-                CardKind::MinorImprovement,
-                vec![(Good::Wood, 2)],
-            ),
-            a075_synth_card(
-                "wood_minor_b",
-                CardKind::MinorImprovement,
-                vec![(Good::Wood, 1)],
-            ),
-            a075_synth_card(
-                "clay_minor",
-                CardKind::MinorImprovement,
-                vec![(Good::Clay, 1)],
-            ),
-        ],
-    };
+    let mut definitions = vec![
+        a075,
+        a075_synth_card("occ1", CardKind::Occupation, vec![]),
+        a075_synth_card("occ2", CardKind::Occupation, vec![]),
+        a075_synth_card("occ3", CardKind::Occupation, vec![]),
+        a075_synth_card("occ4", CardKind::Occupation, vec![]),
+        a075_synth_card("wood_occ", CardKind::Occupation, vec![(Good::Wood, 2)]),
+        a075_synth_card(
+            "wood_minor_a",
+            CardKind::MinorImprovement,
+            vec![(Good::Wood, 2)],
+        ),
+        a075_synth_card(
+            "wood_minor_b",
+            CardKind::MinorImprovement,
+            vec![(Good::Wood, 1)],
+        ),
+        a075_synth_card(
+            "clay_minor",
+            CardKind::MinorImprovement,
+            vec![(Good::Clay, 1)],
+        ),
+    ];
+    // CardSet::validate(2) requires at least 7 cards of each kind per player (14 each).
+    for i in 0..9 {
+        definitions.push(a075_synth_card(
+            &format!("occ_pad_{i}"),
+            CardKind::Occupation,
+            vec![],
+        ));
+    }
+    for i in 0..10 {
+        definitions.push(a075_synth_card(
+            &format!("minor_pad_{i}"),
+            CardKind::MinorImprovement,
+            vec![],
+        ));
+    }
+    let set = CardSet { definitions };
     let mut game = Game::with_cards(Config::default(), set).expect("game with A075 card set");
     for hand in &mut game.cards.hands {
         game.cards.undealt.append(hand);
@@ -105,13 +119,11 @@ fn a075_give_hand(game: &mut Game, player: usize, id: &str) {
     game.cards.hands[player].push(id.into());
 }
 
-#[allow(dead_code)]
 fn a075_place_played(game: &mut Game, player: usize, id: &str) {
     a075_take_from_zones(game, id);
     game.public.players[player].played_cards.push(id.into());
 }
 
-#[allow(dead_code)]
 fn a075_reveal(game: &mut Game, card: RoundCard) {
     if !game.public.revealed.contains(&card) {
         let pos = game
@@ -138,7 +150,6 @@ fn a075_assert_err_unchanged(game: &mut Game, player: usize, action: Action) {
     assert_eq!((game.public.clone(), game.cards.clone()), before);
 }
 
-#[allow(dead_code)]
 fn a075_pass_p1(game: &mut Game, space: Space) {
     assert_eq!(
         a075_apply(
@@ -162,7 +173,6 @@ fn a075_play_minor_action(card_id: &str) -> Action {
     }
 }
 
-#[cfg(any())]
 #[test]
 fn a075_prereq_exact_boundary_3_ok_4_rejected_and_minors_excluded() {
     // 3 occupations + 1 played minor improvement satisfies "at most 3 occupations".
@@ -230,7 +240,6 @@ fn a075_cost_payment_requires_exact_two_stone() {
     }
 }
 
-#[cfg(any())]
 #[test]
 fn a075_timing_before_full_cost_after_discounted_and_permanent() {
     let mut game = a075_game();
@@ -307,7 +316,6 @@ fn a075_timing_before_full_cost_after_discounted_and_permanent() {
     assert_eq!(game.public.players[0].supply.wood, 0);
 }
 
-#[cfg(any())]
 #[test]
 fn a075_scope_excludes_fences_occupations_and_other_player() {
     // Fences are not improvements: 1-cell pasture needs the full 4 wood.
