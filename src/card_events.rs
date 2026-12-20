@@ -1179,3 +1179,11 @@ mod a103_portmonger_tests;
 // offered while a payable major is.
 #[cfg(test)]
 mod a095_angler_scenario_tests;
+
+// A109 小商人 (Small Trader) scenario tests: covers the Issue #390 engine
+// fixes (MeetingPlace and granted Minor-only paths do not fire A109,
+// MajorImprovement + PlayMinorChoice does fire A109, and B049 stays decoupled),
+// plus cost-before-gain, play ordering, multiple uses, owner-only, and
+// market-purchase / Lessons boundaries.
+#[cfg(test)]
+mod a109_small_trader_scenario_tests;
