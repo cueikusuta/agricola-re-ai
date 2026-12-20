@@ -752,23 +752,18 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // E135 ピクルス作り (Pickler): occupation, no cost, 0 printed points.
-        // On play: gain wood by the number of complete rounds remaining
-        // (rounds not yet started): 1+ -> 1 wood, 3+ -> 2 wood, 6+ -> 3 wood,
-        // 9+ -> 4 wood (single, non-stacking tier; Compendium v4.1 p.11,
-        // BGA wiki ?p=2618). Modelled with the shared
-        // `OnPlayGainIfRemainingRounds` variant, whose row matches when the
-        // remaining rounds *including the current round* (`15 - round`)
-        // equals the row value exactly. Complete rounds remaining are one
-        // less than that count, so each printed tier expands to the exact
-        // rows below (complete 1-2 -> incl. 2-3 -> 1 wood; complete 3-5 ->
-        // incl. 4-6 -> 2 wood; complete 6-8 -> incl. 7-9 -> 3 wood;
-        // complete 9-13 -> incl. 10-14 -> 4 wood; complete 0 -> incl. 1 ->
-        // no row, no wood). Exactly one row can match a given round, so a
-        // play grants at most one tier (no double grant), as with A135.
-        // At end scoring: 3 bonus points to every player tied for most total
-        // vegetables (field vegetables + supply vegetables). Cross-player
-        // comparison; 0 vegetables is a valid score (if all holders have 0,
-        // all tied holders gain 3).
+        // On play: use the highest eligible complete-unstarted-round tier
+        // (1/3/6/9+ rounds -> 1/2/3/4 wood; not cumulative). The shared
+        // `OnPlayGainIfRemainingRounds` variant matches the remaining-round
+        // count including the current round (`15 - round`) exactly. Since the
+        // current round is already started, each printed threshold expands to
+        // the exact rows below (1-2 complete rounds -> rows 2-3; 3-5 -> 4-6;
+        // 6-8 -> 7-9; 9-13 -> 10-14; 0 -> row 1, which grants nothing).
+        // Exactly one row can match, so a play grants at most one tier.
+        // At end scoring, while any E135 is in play, every player tied for
+        // most total vegetables scores 3 points. All seats are compared and
+        // eligible; `Player::total_crop` counts planted and supplied crops
+        // once. A zero-vegetable tie is still a tie for most.
         CardDefinition {
             use_limit: None,
             id: "E135".to_owned(),
@@ -2598,8 +2593,9 @@ mod verified_band_e_tests {
     }
 
     #[test]
-    fn e135_scoring_tie_for_most_vegetables() {
-        // Two players tied for most vegetables -> both get 3 points
+    fn e135_scoring_tie_includes_non_holder() {
+        // Every player tied for the global maximum gets 3 points, even if only
+        // one of the tied players has E135.
         let set = CardSet {
             definitions: verified_band_e_cards(),
         };
@@ -2607,7 +2603,6 @@ mod verified_band_e_tests {
         let mut p2 = Player::new(1, 0);
         let mut p3 = Player::new(2, 0);
         p1.played_cards.push("E135".into());
-        p2.played_cards.push("E135".into());
         // p1: 4 vegetables total
         p1.farm[1].tile = Tile::Field {
             crop: Some(Crop::Vegetable),
@@ -2618,7 +2613,7 @@ mod verified_band_e_tests {
             remaining: 1,
         };
         p1.supply.vegetable = 2;
-        // p2: 4 vegetables total (tied)
+        // p2: 4 vegetables total (tied, but no E135)
         p2.farm[1].tile = Tile::Field {
             crop: Some(Crop::Vegetable),
             remaining: 1,
@@ -2636,19 +2631,14 @@ mod verified_band_e_tests {
         p3.supply.vegetable = 1;
 
         let standings = crate::score::standings_with_cards(&[p1, p2, p3], &set);
-        // p1 and p2 should both have +3 cross_player_card_bonus
+        // Both global leaders, including non-holder p2, score +3.
         assert_eq!(
             standings.scores[0]
                 .categories
                 .get("cross_player_card_bonus"),
             Some(&3)
         );
-        assert_eq!(
-            standings.scores[1]
-                .categories
-                .get("cross_player_card_bonus"),
-            Some(&3)
-        );
+        assert_eq!(standings.scores[1].categories.get("card_bonus"), Some(&3));
         assert_eq!(
             standings.scores[2]
                 .categories
@@ -2658,36 +2648,31 @@ mod verified_band_e_tests {
     }
 
     #[test]
-    fn e135_scoring_all_zero_vegetables() {
-        // All players have 0 vegetables -> all tied at 0 -> all get 3 points
+    fn e135_scoring_all_zero_vegetables_includes_non_holders() {
+        // All seats tie at 0, and all score even though only one holds E135.
         let set = CardSet {
             definitions: verified_band_e_cards(),
         };
         let mut p1 = Player::new(0, 0);
-        let mut p2 = Player::new(1, 0);
+        let p2 = Player::new(1, 0);
+        let p3 = Player::new(2, 0);
         p1.played_cards.push("E135".into());
-        p2.played_cards.push("E135".into());
-        // No vegetables for either player
 
-        let standings = crate::score::standings_with_cards(&[p1, p2], &set);
-        // Both should have +3 cross_player_card_bonus (tied at 0)
+        let standings = crate::score::standings_with_cards(&[p1, p2, p3], &set);
         assert_eq!(
             standings.scores[0]
                 .categories
                 .get("cross_player_card_bonus"),
             Some(&3)
         );
-        assert_eq!(
-            standings.scores[1]
-                .categories
-                .get("cross_player_card_bonus"),
-            Some(&3)
-        );
+        for score in standings.scores.iter().skip(1) {
+            assert_eq!(score.categories.get("card_bonus"), Some(&3));
+        }
     }
 
     #[test]
-    fn e135_scoring_only_some_players_have_card() {
-        // Only players with E135 should be considered for the bonus
+    fn e135_scoring_non_holder_with_most_vegetables_scores() {
+        // The comparison and recipients include every seat, not only card holders.
         let set = CardSet {
             definitions: verified_band_e_cards(),
         };
@@ -2695,8 +2680,6 @@ mod verified_band_e_tests {
         let mut p2 = Player::new(1, 0);
         let mut p3 = Player::new(2, 0);
         p1.played_cards.push("E135".into());
-        p2.played_cards.push("E135".into());
-        // p3 does NOT have E135
         // p1: 5 vegetables
         p1.farm[1].tile = Tile::Field {
             crop: Some(Crop::Vegetable),
@@ -2721,7 +2704,7 @@ mod verified_band_e_tests {
             remaining: 1,
         };
         p2.supply.vegetable = 1;
-        // p3: 10 vegetables (most, but doesn't have E135)
+        // p3: 10 vegetables, most, but no E135
         for cell in p3.farm.iter_mut().take(6).skip(1) {
             cell.tile = Tile::Field {
                 crop: Some(Crop::Vegetable),
@@ -2731,12 +2714,11 @@ mod verified_band_e_tests {
         p3.supply.vegetable = 5;
 
         let standings = crate::score::standings_with_cards(&[p1, p2, p3], &set);
-        // Only p1 (among E135 holders) has most vegetables -> p1 gets 3, p2 gets 0, p3 gets 0
         assert_eq!(
             standings.scores[0]
                 .categories
                 .get("cross_player_card_bonus"),
-            Some(&3)
+            None
         );
         assert_eq!(
             standings.scores[1]
@@ -2744,12 +2726,59 @@ mod verified_band_e_tests {
                 .get("cross_player_card_bonus"),
             None
         );
+        assert_eq!(standings.scores[2].categories.get("card_bonus"), Some(&3));
+    }
+
+    #[test]
+    fn e135_scoring_counts_supply_vegetables_once() {
+        // total_crop includes supply; it must not be added a second time when
+        // comparing the global maximum.
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let mut p1 = Player::new(0, 0);
+        let mut p2 = Player::new(1, 0);
+        p1.played_cards.push("E135".into());
+        p1.supply.vegetable = 4;
+        for cell in p2.farm.iter_mut().take(7).skip(1) {
+            cell.tile = Tile::Field {
+                crop: Some(Crop::Vegetable),
+                remaining: 1,
+            };
+        }
+
+        let standings = crate::score::standings_with_cards(&[p1, p2], &set);
         assert_eq!(
-            standings.scores[2]
+            standings.scores[0]
                 .categories
                 .get("cross_player_card_bonus"),
             None
         );
+        assert_eq!(standings.scores[1].categories.get("card_bonus"), Some(&3));
+    }
+
+    #[test]
+    fn e135_scoring_requires_card_in_play() {
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let mut p1 = Player::new(0, 0);
+        let mut p2 = Player::new(1, 0);
+        for cell in p1.farm.iter_mut().take(5).skip(1) {
+            cell.tile = Tile::Field {
+                crop: Some(Crop::Vegetable),
+                remaining: 1,
+            };
+        }
+        p2.farm[1].tile = Tile::Field {
+            crop: Some(Crop::Vegetable),
+            remaining: 1,
+        };
+
+        let standings = crate::score::standings_with_cards(&[p1, p2], &set);
+        for score in standings.scores {
+            assert_eq!(score.categories.get("cross_player_card_bonus"), None);
+        }
     }
 
     #[test]
@@ -4162,6 +4191,169 @@ mod verified_band_e_tests {
         );
         assert_eq!(players[1].supply.clay, 1);
         assert_eq!(players[1].supply.reed, 1);
+    }
+
+    /// Two-player game with seat 1 owning E144 and seat 0 free to build a
+    /// major improvement on the Major Improvement space (the round card is
+    /// forced open). p1's building-resource supplies start at 0.
+    fn e144_major_build_game() -> crate::model::Game {
+        let mut set = verified_basic_card_set(2).unwrap();
+        for c in verified_band_e_cards() {
+            if c.id == "E144" {
+                set.definitions.push(c);
+            }
+        }
+        let minors: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::MinorImprovement)
+            .map(|c| c.id.clone())
+            .collect();
+        let occs: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation && c.id != "E144")
+            .map(|c| c.id.clone())
+            .collect();
+        let mut p0_hand = minors[..7].to_vec();
+        p0_hand.extend(occs[..7].iter().cloned());
+        let mut p1_hand = minors[7..14].to_vec();
+        p1_hand.extend(occs[7..14].iter().cloned());
+        let mut game = crate::Game::with_cards_and_hands_with_start_player(
+            crate::model::Config {
+                players: 2,
+                seed: 144,
+                ..crate::model::Config::default()
+            },
+            set,
+            vec![p0_hand, p1_hand],
+            0,
+        )
+        .expect("init game");
+        if !game
+            .public
+            .revealed
+            .contains(&crate::model::RoundCard::MajorImprovement)
+        {
+            let pos = game
+                .hidden_round_deck
+                .iter()
+                .position(|&s| s == crate::model::RoundCard::MajorImprovement)
+                .unwrap();
+            std::mem::swap(
+                &mut game.public.revealed[0],
+                &mut game.hidden_round_deck[pos],
+            );
+        }
+        game.cards.undealt.retain(|id| id != "E144");
+        game.public.players[1].played_cards.push("E144".into());
+        // Cover every improvement cost (Well costs 1 wood + 4 stone).
+        let p0 = &mut game.public.players[0];
+        p0.supply.wood = 10;
+        p0.supply.stone = 10;
+        game
+    }
+
+    /// Building Joinery through the UI's purchase path (`Detail::BuyWithMode`,
+    /// `web/index.html` calls `game.apply()` with `purchaseMode`) must count
+    /// as a build for E144 — PR #954's dispatch loop covered `Detail::Buy`
+    /// only. Regression test for the "build via buy" trigger gap.
+    #[test]
+    fn e144_wares_salesman_triggers_on_major_build_via_buy_with_mode() {
+        let mut game = e144_major_build_game();
+        game.apply(crate::engine::Action {
+            space: Space::MajorImprovement,
+            detail: crate::engine::Detail::BuyWithMode {
+                improvement: crate::model::Improvement::Joinery,
+                instant_baking: vec![],
+                mode: crate::engine::PurchaseMode::Pay,
+            },
+        })
+        .expect("BuyWithMode work should resolve without a pause");
+        let players = &game.public.players;
+        assert_eq!(players[1].supply.wood, 1);
+        assert_eq!(players[1].supply.clay, 0);
+        assert_eq!(players[1].supply.reed, 1);
+    }
+
+    /// The stock-purchase dispatch (`Detail::BuyDetailed`) is the third build
+    /// shape on the Major Improvement space and must trigger E144 too.
+    #[test]
+    fn e144_wares_salesman_triggers_on_major_build_via_buy_detailed() {
+        let mut game = e144_major_build_game();
+        game.apply(crate::engine::Action {
+            space: Space::MajorImprovement,
+            detail: crate::engine::Detail::BuyDetailed {
+                improvement: crate::model::Improvement::Joinery,
+                instant_baking: vec![],
+            },
+        })
+        .expect("BuyDetailed work should resolve without a pause");
+        let players = &game.public.players;
+        assert_eq!(players[1].supply.wood, 1);
+        assert_eq!(players[1].supply.clay, 0);
+        assert_eq!(players[1].supply.reed, 1);
+    }
+
+    /// Building a major improvement that does NOT convert a building resource
+    /// to food (Well) grants E144 nothing: the printed card triggers per build
+    /// of a converting card, not per build in general.
+    #[test]
+    fn e144_wares_salesman_ignores_non_converter_major_build() {
+        let mut game = e144_major_build_game();
+        game.apply(crate::engine::Action {
+            space: Space::MajorImprovement,
+            detail: crate::engine::Detail::Buy {
+                improvement: crate::model::Improvement::Well,
+                instant_bake: 0,
+            },
+        })
+        .expect("non-converter build should resolve");
+        let p1 = &game.public.players[1];
+        assert_eq!(p1.supply.wood, 0);
+        assert_eq!(p1.supply.clay, 0);
+        assert_eq!(p1.supply.reed, 0);
+        assert_eq!(p1.supply.stone, 0);
+    }
+
+    /// The printed trigger set ("a card that converts building resources to
+    /// food is played or built") against the BGA-qualifying cards defined on
+    /// `main` (PR #953 candidate audit). PR #954's scan covered A108, C055,
+    /// C139, D108, E153; the cards below were missing and are covered since
+    /// this change. C054 露店 stays out of scope (PR #953's exclusion).
+    #[test]
+    fn e144_qualifying_converter_card_scan_matrix() {
+        fn scan(id: &str) -> Vec<Good> {
+            let definitions: Vec<crate::cards::CardDefinition> = [
+                verified_band_a_cards(),
+                verified_band_b_cards(),
+                verified_b_afterworker_simple_cards(),
+                verified_band_c_cards(),
+                verified_band_d_cards(),
+                verified_band_e_cards(),
+            ]
+            .concat();
+            let card = definitions
+                .iter()
+                .find(|c| c.id == id)
+                .unwrap_or_else(|| panic!("{id} missing from verified pools"));
+            crate::card_events::building_resources_converted_to_food_by_card(card)
+        }
+        // Coverage gap fixed here (shape effect -> one building resource).
+        assert_eq!(scan("A034"), vec![Good::Wood]); // 剪定ばさみ
+        assert_eq!(scan("A138"), vec![Good::Wood]); // 建築用品店
+        assert_eq!(scan("B053"), vec![Good::Wood, Good::Stone]); // 林業局
+        assert_eq!(scan("B109"), vec![Good::Wood]); // 屋根ふき職人
+        assert_eq!(scan("D046"), vec![Good::Reed]); // 葦細工師
+                                                    // Already covered by PR #954's scan (kept as a matrix guard).
+        assert_eq!(scan("A108"), vec![Good::Wood]); // 建築資材置き場
+        assert_eq!(scan("C055"), vec![Good::Wood, Good::Clay, Good::Stone]); // 救貧院
+        assert_eq!(scan("C139"), vec![Good::Reed]); // 葦採取
+        assert_eq!(scan("D108"), vec![Good::Stone]); // 石切所
+        assert_eq!(scan("E153"), vec![Good::Stone]); // 石工
+                                                     // A non-converter card scans empty (scope boundary; C054 露店's
+                                                     // exclusion per PR #953 is the same kind of boundary).
+        assert!(scan("E144").is_empty());
     }
 
     // E082 不当利得 (Profiteering) tests
