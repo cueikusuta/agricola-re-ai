@@ -2024,7 +2024,26 @@ impl Game {
                         if p.family < 5 && usize::from(p.family) < p.rooms() {
                             let before = p.family;
                             p.family += 1;
+                            p.newborns += 1;
                             p.bonus_points += delta;
+                            // The first placement commit records its newborn
+                            // delta. A later pause must record the birth here
+                            // because placement will not be committed again.
+                            if let crate::pending::Continuation::PostWork {
+                                resume:
+                                    crate::pending::PostWorkResume {
+                                        space_applied: true,
+                                        ..
+                                    },
+                                completion,
+                                ..
+                            } = &pending.continuation
+                            {
+                                self.public.returning_home.record_newborn_placement(
+                                    pending.player,
+                                    completion.action.space,
+                                );
+                            }
                             crate::card_events::settle_own_family_growth(
                                 self,
                                 pending.player,
