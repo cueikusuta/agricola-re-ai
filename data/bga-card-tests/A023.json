@@ -17,6 +17,22 @@
       }
     },
     {
+      "id": "A023-minor-stone-cost",
+      "scope": "effect_only",
+      "setup": {
+        "stone": 1,
+        "minor_in_hand": "A023_TEST_STONE_MINOR"
+      },
+      "action": {
+        "use_space": "eastern_quarry"
+      },
+      "expected": {
+        "improvement_action_granted": true,
+        "minor_candidate_offered": true
+      },
+      "notes": "The Major or Minor Improvement grant includes an affordable hand minor whose effective cost spends at least 1 stone."
+    },
+    {
       "id": "A023-not-triggered",
       "scope": "effect_only",
       "setup": {

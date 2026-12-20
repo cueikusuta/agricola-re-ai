@@ -489,6 +489,15 @@ pub struct Player {
     /// Round numbers above 14 (the last round) are never stored.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub round_space_deliveries: BTreeMap<u8, Vec<RoundSpaceDelivery>>,
+    /// E159 老いた守銭奴 (Old Miser): per-family-member feeding discount
+    /// accumulated on play by `PassiveRule::FeedingDiscountPerPerson`
+    /// (adults 2→1, newborns 1→0 food per person during the feeding phase).
+    /// Zero-skipped so pre-E159 saves and JSON stay byte-identical, and
+    /// excluded from `PlayerHashMaterialV5` (C3a: allowlisted in
+    /// `data/player-model-allowlist.json` because no typed extension slot
+    /// models feeding-requirement modifiers).
+    #[serde(default, skip_serializing_if = "u32_is_zero")]
+    pub feeding_discount_per_person: u32,
     /// Animal-holding spaces provided by played cards (the common card-holding
     /// infrastructure, see [`crate::card_animal_hold`]). Empty for players
     /// without such cards and for saves written before the feature existed.
