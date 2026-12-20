@@ -55,6 +55,10 @@ fn request_body_limit(path: &str) -> usize {
 const SAVE_FORMAT: &str = "agricola-web-save";
 /// On-disk version of the save envelope. Bumped when the envelope changes; the
 /// inner `Game` save has its own version checks in `Game::load_json`.
+// Additive change in #2388: timed matches add a top-level `clock` key. Older
+// readers ignore unknown keys, but an old build would silently drop the clock,
+// so this stays schema_version 1 only because the addition is backward
+// compatible for this app's own reader (older saves without `clock` still load).
 const SAVE_SCHEMA_VERSION: u32 = 1;
 /// Cooperative CPU decision budget, not a hard limit on an HTTP request.
 const WEB_CPU_DECISION_LIMIT: std::time::Duration = std::time::Duration::from_secs(10);
@@ -1803,6 +1807,12 @@ impl Session {
             // downtime between save and restore is charged to the player.
             self.clock.resume(now)?;
         }
+        // A player whose clock expired under the Forfeit policy stays expired:
+        // never restart a turn for them (otherwise the timeout would be
+        // re-committed, and `timeouts` would grow on every request).
+        if self.clock.players.first().is_some_and(|p| p.expired) {
+            return Ok(());
+        }
         match (self.clock.active_player, self.human_owns_clock_turn()) {
             (Some(0), false) => {
                 self.clock.commit_turn(0, now)?;
@@ -1829,6 +1839,11 @@ impl Session {
             return Ok(());
         }
         if matches!(self.clock.mode, crate::game_clock::ClockMode::Unlimited) {
+            return Ok(());
+        }
+        // An expired (Forfeit) player is never re-committed, so `timeouts`
+        // cannot grow on every request.
+        if self.clock.players[0].expired {
             return Ok(());
         }
         let Some(started) = self.clock.turn_started_ms else {
@@ -2008,9 +2023,27 @@ impl Session {
         // The saved timestamps are only moved forward when they lie ahead of
         // this server's clock (a save from a process whose time ran ahead);
         // otherwise the snapshot is kept byte-for-byte.
-        let restored = save
-            .get("clock")
-            .and_then(|c| serde_json::from_value::<crate::game_clock::GameClock>(c.clone()).ok());
+        // A present-but-invalid clock is a hard error: silently falling back
+        // to an unlimited clock would drop the saved time control without a
+        // trace, and an unchecked player count would let `enforce_match_clock_at`
+        // index out of bounds and take down the server.
+        let restored = match save.get("clock") {
+            Some(clock_json) => {
+                let text = serde_json::to_string(clock_json)
+                    .map_err(|e| format!("clock serialize failed: {e}"))?;
+                let clock = crate::game_clock::GameClock::from_json(&text)
+                    .map_err(|e| format!("保存ファイルの時計情報が不正です: {e}"))?;
+                if clock.players.len() != self.game.public.players.len() {
+                    return Err(format!(
+                        "保存ファイルの時計のプレイヤー数（{}）が対局人数（{}）と一致しません",
+                        clock.players.len(),
+                        self.game.public.players.len()
+                    ));
+                }
+                Some(clock)
+            }
+            None => None,
+        };
         self.clock = match restored {
             Some(mut clock) => {
                 let now = now_millis();
@@ -2049,6 +2082,9 @@ impl Session {
                 Some("standard") => crate::game_clock::ClockPreset::Standard,
                 Some("relaxed") => crate::game_clock::ClockPreset::Relaxed,
                 None => crate::game_clock::ClockPreset::Unlimited,
+                // An empty string from an external script means "not set",
+                // matching the key being absent (default: unlimited).
+                Some("") => crate::game_clock::ClockPreset::Unlimited,
                 Some(other) => return Err(format!("unknown clock preset: {other}")),
             };
         let config = Config {
@@ -4450,6 +4486,154 @@ mod tests {
             session.game.log.events.len() > before,
             "a provisional legal move was played for the human"
         );
+    }
+
+    #[test]
+    fn timed_save_restores_clock_without_charging_downtime() {
+        use crate::game_clock::{ClockMode, GameClock, TimeoutPolicy};
+        let mut session = seeded_session(45);
+        session.clock = GameClock::new(
+            2,
+            ClockMode::FischerIncrement {
+                initial_ms: 60_000,
+                increment_ms: 15_000,
+                max_ms: None,
+            },
+            TimeoutPolicy::ProvisionalAutoLegalMove,
+            0,
+        )
+        .unwrap();
+        session.settle_match_clock().unwrap();
+        assert_eq!(session.clock.active_player, Some(0));
+        let save = session.export_save().unwrap();
+        // The saved clock is a paused snapshot; the live segment is banked.
+        assert_eq!(save["clock"]["paused"], json!(true));
+        let remaining = save["clock"]["players"][0]["remaining_ms"]
+            .as_u64()
+            .unwrap();
+        let saved_mode = save["clock"]["mode"].clone();
+        let mut restored = seeded_session(46);
+        restored.import_save(&json!({ "save": save })).unwrap();
+        assert_eq!(restored.clock.players[0].remaining_ms, remaining);
+        assert_eq!(restored.clock.players[0].timeouts, 0);
+        assert_eq!(
+            serde_json::to_value(&restored.clock.mode).unwrap(),
+            saved_mode
+        );
+        // Restore resumes the clock instead of leaving it paused forever,
+        // and the downtime between save and load is not charged.
+        assert!(!restored.clock.paused);
+        assert_eq!(
+            restored.clock.turn_started_ms,
+            Some(restored.clock.last_timestamp_ms)
+        );
+        // A re-exported timed save still carries the clock.
+        let resaved = restored.export_save().unwrap();
+        assert_eq!(resaved["clock"]["paused"], json!(true));
+    }
+
+    #[test]
+    fn unlimited_match_exposes_no_clock_key() {
+        let session = seeded_session(47);
+        assert!(session.view().get("clock").is_none());
+        let save = session.export_save().unwrap();
+        assert!(save.get("clock").is_none());
+        let mut restored = seeded_session(48);
+        restored.import_save(&json!({ "save": save })).unwrap();
+        assert!(restored.view().get("clock").is_none());
+    }
+
+    #[test]
+    fn reset_parses_clock_presets() {
+        use crate::game_clock::ClockMode;
+        let mut session = seeded_session(49);
+        session
+            .reset(&json!({"players": 2, "clock_preset": "fast"}))
+            .unwrap();
+        assert!(matches!(
+            session.clock.mode,
+            ClockMode::FischerIncrement {
+                initial_ms: 300_000,
+                ..
+            }
+        ));
+        // An empty string behaves like an absent key (unlimited).
+        session
+            .reset(&json!({"players": 2, "clock_preset": ""}))
+            .unwrap();
+        assert!(matches!(session.clock.mode, ClockMode::Unlimited));
+        session.reset(&json!({"players": 2})).unwrap();
+        assert!(matches!(session.clock.mode, ClockMode::Unlimited));
+        assert!(session
+            .reset(&json!({"players": 2, "clock_preset": "bogus"}))
+            .is_err());
+    }
+
+    #[test]
+    fn forfeit_timeout_is_recorded_exactly_once() {
+        use crate::game_clock::{ClockMode, GameClock, TimeoutPolicy};
+        let mut session = seeded_session(50);
+        session.clock = GameClock::new(
+            2,
+            ClockMode::FischerIncrement {
+                initial_ms: 1_000,
+                increment_ms: 0,
+                max_ms: None,
+            },
+            TimeoutPolicy::Forfeit,
+            0,
+        )
+        .unwrap();
+        session.settle_match_clock_at(0).unwrap();
+        session.enforce_match_clock_at(5_000).unwrap();
+        assert_eq!(session.clock.players[0].timeouts, 1);
+        assert!(session.clock.players[0].expired);
+        // Repeated requests must not re-commit the expired turn.
+        session.settle_match_clock_at(6_000).unwrap();
+        session.enforce_match_clock_at(7_000).unwrap();
+        session.settle_match_clock_at(8_000).unwrap();
+        session.enforce_match_clock_at(9_000).unwrap();
+        assert_eq!(session.clock.players[0].timeouts, 1);
+    }
+
+    #[test]
+    fn a_save_with_a_tampered_clock_is_rejected() {
+        use crate::game_clock::{ClockMode, GameClock, TimeoutPolicy};
+        let timed = |players| {
+            GameClock::new(
+                players,
+                ClockMode::FischerIncrement {
+                    initial_ms: 60_000,
+                    increment_ms: 10_000,
+                    max_ms: None,
+                },
+                TimeoutPolicy::ProvisionalAutoLegalMove,
+                0,
+            )
+            .unwrap()
+        };
+        let mut session = seeded_session(51);
+        session.clock = timed(2);
+        session.settle_match_clock_at(0).unwrap();
+        let save = session.export_save().unwrap();
+
+        // Empty player list must not reach the clock arithmetic.
+        let mut empty_players = save.clone();
+        empty_players["clock"]["players"] = json!([]);
+        let mut target = seeded_session(52);
+        let hash_before = target.game.state_hash();
+        assert!(target
+            .import_save(&json!({ "save": empty_players }))
+            .is_err());
+        assert_eq!(target.game.state_hash(), hash_before);
+
+        // A clock for a different player count must not be accepted either.
+        let mut wrong_count = save.clone();
+        wrong_count["clock"] = serde_json::to_value(timed(4)).unwrap();
+        let mut target = seeded_session(53);
+        let hash_before = target.game.state_hash();
+        assert!(target.import_save(&json!({ "save": wrong_count })).is_err());
+        assert_eq!(target.game.state_hash(), hash_before);
     }
 
     #[test]
