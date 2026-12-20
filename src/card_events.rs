@@ -1163,3 +1163,11 @@ mod b062_b121_condition_boundary_tests;
 // the owner's and other players' Grain Seeds / non-listed space uses are checked.
 #[cfg(test)]
 mod a067_corn_scoop_tests;
+
+// A095 釣り師 (Angler) scenario tests: the granted Major-or-Minor action pays
+// a cost-bearing hand minor's printed cost (the dedicated suite in
+// `tests/a095_angler.rs` uses a free minor), the Fishing food is already
+// collected when that decision pauses, and an unpayable hand minor is not
+// offered while a payable major is.
+#[cfg(test)]
+mod a095_angler_scenario_tests;
