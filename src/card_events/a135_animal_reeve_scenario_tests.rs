@@ -43,7 +43,10 @@ fn play_a135(mut player: Player, round: u8) -> Player {
     // Use the same cost-payment shape as card play. A135's printed cost is
     // empty, so the player's existing supply must remain untouched.
     for (good, amount) in &card.cost {
-        player.supply.pay(*good, *amount).expect("pay printed A135 cost");
+        player
+            .supply
+            .pay(*good, *amount)
+            .expect("pay printed A135 cost");
     }
 
     let mut cards = crate::cards::CardState {
@@ -123,7 +126,11 @@ fn a135_free_play_keeps_other_goods_and_scores_only_at_end_game() {
         (Good::Grain, 2),
         (Good::Vegetable, 1),
     ] {
-        assert_eq!(player.supply.get(good), amount, "unexpected payment of {good:?}");
+        assert_eq!(
+            player.supply.get(good),
+            amount,
+            "unexpected payment of {good:?}"
+        );
     }
     assert_eq!(player.card_points, 0, "on-play timing must not award score");
     assert_eq!(end_game_bonus(&a135_set(), &player), 0);
@@ -133,5 +140,8 @@ fn a135_free_play_keeps_other_goods_and_scores_only_at_end_game() {
     player.pastures[1].quantity = 3;
     player.pastures[2].quantity = 3;
     assert_eq!(end_game_bonus(&a135_set(), &player), 3);
-    assert_eq!(player.card_points, 0, "the end-game bonus remains a scoring result");
+    assert_eq!(
+        player.card_points, 0,
+        "the end-game bonus remains a scoring result"
+    );
 }
