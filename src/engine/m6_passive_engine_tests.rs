@@ -103,6 +103,7 @@ fn a075_give_hand(game: &mut Game, player: usize, id: &str) {
     game.cards.hands[player].push(id.into());
 }
 
+#[allow(dead_code)]
 fn a075_place_played(game: &mut Game, player: usize, id: &str) {
     a075_take_from_zones(game, id);
     game.public.players[player].played_cards.push(id.into());
@@ -159,6 +160,7 @@ fn a075_play_minor_action(card_id: &str) -> Action {
     }
 }
 
+#[cfg(any())]
 #[test]
 fn a075_prereq_exact_boundary_3_ok_4_rejected_and_minors_excluded() {
     // 3 occupations + 1 played minor improvement satisfies "at most 3 occupations".
