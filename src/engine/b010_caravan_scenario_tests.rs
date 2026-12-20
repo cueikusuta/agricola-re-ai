@@ -143,7 +143,7 @@ fn housing(game: &Game, seat: usize) -> u8 {
     game.public.players[seat].extra_housing
 }
 
-fn family_size(game: &Game, seat: usize) -> u32 {
+fn family_size(game: &Game, seat: usize) -> u8 {
     game.public.players[seat].family
 }
 
