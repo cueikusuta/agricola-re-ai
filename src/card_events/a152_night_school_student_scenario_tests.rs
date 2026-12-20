@@ -193,7 +193,7 @@ fn dispatch_a152(
 }
 
 #[test]
-fn a152_definition_and_spec_match_the_returning_home_rule() {
+fn a152_definition_and_spec_record_dormant_round_start() {
     let card = a152();
     assert_eq!(card.kind, CardKind::Occupation);
     assert!(card.cost.is_empty(), "A152 has no printed play cost");

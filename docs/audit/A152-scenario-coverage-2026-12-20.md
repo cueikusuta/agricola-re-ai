@@ -38,7 +38,7 @@
 
 | テスト | 確認内容 |
 | --- | --- |
-| `a152_definition_and_spec_match_the_returning_home_rule` | 定義（職業・無コスト・0点・`use_limit: None`・`PlayedArea`・2効果）と効果メタ位相（前提は Replace、効果は After）、仕様JSONの identity/eligibility/play/post_play/trigger/条件/手順/任意・頻度・期間・review を照合 |
+| `a152_definition_and_spec_record_dormant_round_start` | 定義（職業・無コスト・0点・`use_limit: None`・`PlayedArea`・2効果）と効果メタ位相（前提は Replace、効果は After）、仕様JSONの identity/eligibility/play/post_play/trigger/条件/手順/任意・頻度・期間・review を照合 |
 | `a152_player_count_guard_rejects_two_and_three_players` | `projected_for_players(2|3)` が `no active effects at` で拒否、`validate(2|3)` が未投影セットを拒否、4人投影は両効果を保持、レジストリの人数別適格が no/no/yes |
 | `a152_dispatch_start_round_stays_dormant_for_every_condition_split` | `dispatch_start_round` を8通り（4人で授業使用済み・Forest のみ・未使用スペースなし・非所有者2が所有・0食料・他スペース混在・3人・2人）で実行し、いずれも `Transition::Completed`・pending なし・全プレイヤー状態不変・食料未払い・場札不変・イベント予算100のまま・カード移動なしを確認 |
 | `a152_game_start_round_stays_dormant_in_four_player_game` | 4人手札ゲームで A152 を最初の職業（Lessons 無料）としてプレイし、ラウンド2〜4の `Game::start_round` で pending なし・全員の食料不変・場札枚数不変・`Game::validate()` 維持を確認 |
