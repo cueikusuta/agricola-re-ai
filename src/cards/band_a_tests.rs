@@ -2504,58 +2504,62 @@ mod verified_band_a_tests {
         use crate::model::{Config, Game};
         use crate::pending::PendingResolution;
 
-        let mut set = verified_basic_card_set(2).unwrap();
         let a168 = verified_band_a_cards()
             .into_iter()
             .find(|c| c.id == "A168")
             .unwrap();
-        let replace_idx = set
-            .definitions
-            .iter()
-            .position(|c| c.kind == CardKind::Occupation)
-            .unwrap();
-        set.definitions[replace_idx] = a168;
-        let minors: Vec<String> = set
-            .definitions
-            .iter()
-            .filter(|c| c.kind == CardKind::MinorImprovement)
-            .map(|c| c.id.clone())
-            .collect();
-        let occs: Vec<String> = set
-            .definitions
-            .iter()
-            .filter(|c| c.kind == CardKind::Occupation)
-            .map(|c| c.id.clone())
-            .collect();
-        let mut p0_occs: Vec<String> = vec!["A168".into()];
-        p0_occs.extend(
-            occs.iter()
-                .filter(|id| id.as_str() != "A168")
-                .take(6)
-                .cloned(),
-        );
-        let p1_occs: Vec<String> = occs
-            .iter()
-            .filter(|id| !p0_occs.contains(id))
-            .take(7)
-            .cloned()
-            .collect();
-        let mut p0_hand = minors[..7].to_vec();
-        p0_hand.extend(p0_occs.clone());
-        let mut p1_hand = minors[7..14].to_vec();
-        p1_hand.extend(p1_occs);
+        let mut definitions = vec![a168];
+        for i in 0..27 {
+            definitions.push(CardDefinition {
+                use_limit: None,
+                id: format!("A168_UNIT_OCC_{i}"),
+                kind: CardKind::Occupation,
+                cost: vec![],
+                points: 0,
+                effects: vec![],
+                post_play: crate::cards::PostPlayDestination::PlayedArea,
+            });
+        }
+        for i in 0..28 {
+            definitions.push(CardDefinition {
+                use_limit: None,
+                id: format!("A168_UNIT_MIN_{i}"),
+                kind: CardKind::MinorImprovement,
+                cost: vec![],
+                points: 0,
+                effects: vec![],
+                post_play: crate::cards::PostPlayDestination::PlayedArea,
+            });
+        }
+        let set = CardSet { definitions };
+        let mut hands = vec![Vec::new(); 4];
+        hands[0].push("A168".into());
+        for i in 0..6 {
+            hands[0].push(format!("A168_UNIT_OCC_{i}"));
+        }
+        for (seat_offset, hand) in hands.iter_mut().skip(1).enumerate() {
+            for offset in 0..7 {
+                hand.push(format!("A168_UNIT_OCC_{}", 6 + seat_offset * 7 + offset));
+            }
+        }
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            for offset in 0..7 {
+                hand.push(format!("A168_UNIT_MIN_{}", seat * 7 + offset));
+            }
+        }
         let mut game = Game::with_cards_and_hands_with_start_player(
             Config {
-                players: 2,
+                players: 4,
                 seed: 168,
                 ..Config::default()
             },
             set,
-            vec![p0_hand, p1_hand],
+            hands,
             0,
         )
         .unwrap();
         game.public.players[0].supply.set(Good::Food, 5);
+        // Playing A168 itself via Lessons does not trigger its own offer.
         game.apply_with_plans(
             Action {
                 space: Space::Lessons,
@@ -2567,9 +2571,44 @@ mod verified_band_a_tests {
             None,
             &crate::harvest::SimpleHarvestDetails,
         )
-        .expect("playing A168 via Lessons pauses for optional animal buy");
+        .expect("playing A168 via Lessons succeeds without self-trigger");
+        assert!(game.pending.is_none());
+        assert_eq!(game.public.players[0].supply.get(Good::Food), 5);
+        assert_eq!(game.public.players[0].animal_count(Animal::Boar), 0);
+
+        for space in [
+            Space::Forest,
+            Space::ClayPit,
+            Space::ReedBank,
+            Space::GrainSeeds,
+            Space::Copse,
+            Space::Grove,
+            Space::Hollow,
+        ] {
+            game.apply(Action {
+                space,
+                detail: Detail::None,
+            })
+            .unwrap();
+        }
+        assert_eq!(game.public.round, 2);
+        assert_eq!(game.public.active_player, 0);
+
+        game.apply_with_plans(
+            Action {
+                space: Space::Lessons,
+                detail: Detail::PlayOccupation {
+                    card_id: "A168_UNIT_OCC_0".into(),
+                },
+            },
+            None,
+            None,
+            &crate::harvest::SimpleHarvestDetails,
+        )
+        .expect("subsequent Lessons use pauses for A168 optional animal buy");
         assert!(game.pending.is_some());
         let food_before = game.public.players[0].supply.get(Good::Food);
+        assert_eq!(food_before, 4, "1 food paid for the 2nd Lessons occupation");
         game.resolve_pending_and_resume(PendingResolution::Custom {
             payload: serde_json::json!({ "animal": "boar" }),
         })
@@ -6311,12 +6350,76 @@ mod a138_scenario_tests {
     }
 }
 
-/// A031 担保 (Debt Security) のシナリオテスト。
-///
-/// 印刷本文（`data/bga-card-specs/A031.json` とカード本文）は「得点計算時に、
-/// 大きい進歩1つにつき1点。ただし未使用の農場スペースの数を上限とする」。
-/// 発動条件の有無、対象範囲の境界、2食料のコスト支払い、得点計算時点の状態を
-/// 使うタイミングを確認する。
+/// A071 integrated anytime-action regression: move exactly one crop without
+/// invoking sowing or harvest machinery.
+#[cfg(test)]
+mod a071_clearing_spade_tests {
+    use super::super::*;
+    use crate::cards::verified_basic_card_set;
+    use crate::engine::{AnytimePayload, FreeAction};
+    use crate::model::{Config, Crop, Game, Tile};
+
+    fn game_with_a071() -> Game {
+        let mut set = verified_basic_card_set(2).expect("two-player base set");
+        set.definitions.extend(
+            verified_band_a_cards()
+                .into_iter()
+                .filter(|card| card.id == "A071"),
+        );
+        let config = Config {
+            players: 2,
+            seed: 71,
+            additional_action_space_enabled: false,
+        };
+        let mut game = Game::with_cards(config, set).expect("game setup");
+        for hand in game.cards.hands.iter_mut() {
+            hand.retain(|id| id != "A071");
+        }
+        game.cards.undealt.retain(|id| id != "A071");
+        game.public.players[0].played_cards.push("A071".to_owned());
+        game.public.active_player = 0;
+        game.public.players[0].farm[2].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 2,
+        };
+        game.public.players[0].farm[3].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        game
+    }
+
+    #[test]
+    fn a071_move_crop_through_card_anytime() {
+        let mut game = game_with_a071();
+        let action = FreeAction::CardAnytime {
+            card_id: "A071".to_owned(),
+            effect_index: 0,
+            payload: AnytimePayload::MoveCrop {
+                from_field: 2,
+                to_field: 3,
+            },
+        };
+        assert!(game.legal_anytime_actions(0).contains(&action));
+        game.apply_free(0, action)
+            .expect("A071 move should succeed");
+        assert_eq!(
+            game.public.players[0].farm[2].tile,
+            Tile::Field {
+                crop: Some(Crop::Grain),
+                remaining: 1,
+            }
+        );
+        assert_eq!(
+            game.public.players[0].farm[3].tile,
+            Tile::Field {
+                crop: Some(Crop::Grain),
+                remaining: 1,
+            }
+        );
+    }
+}
+
 #[cfg(test)]
 mod a031_debt_security_tests {
     use super::super::super::*;
