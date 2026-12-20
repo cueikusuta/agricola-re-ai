@@ -4281,6 +4281,26 @@ mod verified_band_a_tests {
     }
 
     #[test]
+    fn a166_scenario_buys_again_at_each_harvest() {
+        let mut game = a166_owner_game(0);
+        game.public.players[0].farm[1].stable = true;
+        game.public.players[0].farm[2].stable = true;
+        game.public.players[0].supply.food = 8;
+        let feeding = a166_feeding(Some(a166_plan(Animal::Cattle, vec![], vec![1])));
+        let breeding = a166_no_breeding();
+        game.harvest(&feeding, &breeding).expect("first harvest");
+        assert_eq!(game.public.players[0].animal_count(Animal::Cattle), 1);
+
+        // The next harvest (round 7) allows one more purchase, paid from its own food.
+        game.public.round = 7;
+        game.public.players[0].supply.food = 8;
+        let feeding = a166_feeding(Some(a166_plan(Animal::Cattle, vec![], vec![2])));
+        game.harvest(&feeding, &breeding).expect("second harvest");
+        assert_eq!(game.public.players[0].animal_count(Animal::Cattle), 2);
+        assert_eq!(game.public.players[0].supply.food, 0);
+    }
+
+    #[test]
     fn a167_breeder_buyer_grants_animal_by_house_when_room_and_stable_built() {
         use crate::engine::{Action, AnimalPlan, Detail};
         use crate::pending::{PendingKind, PendingResolution};
