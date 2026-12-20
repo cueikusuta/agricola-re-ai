@@ -45,13 +45,3 @@ jobs:
           set -euo pipefail
           mkdir -p artifacts
           node --test tests/e2e/full-game.cjs 2>&1 | tee artifacts/full-game-run.log
-      - name: Preserve browser evidence and failures
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: browser-full-game-evidence
-          path: |
-            artifacts/
-            /tmp/agricola-web-full.log
-          if-no-files-found: ignore
-          retention-days: 7

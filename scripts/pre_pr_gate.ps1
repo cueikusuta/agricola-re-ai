@@ -1,18 +1,4 @@
-<#
-.SYNOPSIS
-    Run the required local pre-PR gates for a card or module target.
-.DESCRIPTION
-    Executes in order and exits non-zero on the first failure:
-      1. cargo fmt --all -- --check
-      2. cargo clippy --locked --all-targets --all-features -- -D warnings
-      3. cargo test --locked --test <arg> (if tests/<arg>.rs exists)
-         or cargo test --locked --lib <arg>
-      4. python3 scripts/validate_bga_card_specs.py
-      5. python3 scripts/card_verification_blockers.py
-      6. python3 scripts/validate_card_catalog.py
-.EXAMPLE
-    .\scripts\pre_pr_gate.ps1 a006_storage_barn
-#>
+# Optional Python checks only. Verify Rust on GitHub Actions after push.
 [CmdletBinding()]
 param(
     [Parameter(Position = 0)]
@@ -23,7 +9,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
 if ([string]::IsNullOrWhiteSpace($Target)) {
-    [Console]::Error.WriteLine("Usage: .\scripts\pre_pr_gate.ps1 <test_target_or_lib_filter>")
+    [Console]::Error.WriteLine("Usage: .\scripts\pre_pr_gate.ps1 <card_or_module>")
     exit 2
 }
 
