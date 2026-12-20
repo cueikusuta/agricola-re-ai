@@ -1191,6 +1191,14 @@ mod a146_storehouse_steward_tests;
 #[cfg(test)]
 mod a095_angler_scenario_tests;
 
+// A096 受注生産職人 (Task Artisan) scenario tests: the printed on-play wood
+// through the real Lessons play chain (costless first play, paid second-
+// play fee), owner-only scope against the round's start player, and the
+// timing interplay with newly revealed quarries. The printed
+// minor-improvement action grant is a recorded limitation (Issue #2573).
+#[cfg(test)]
+mod a096_task_artisan_tests;
+
 // A109 小商人 (Small Trader) scenario tests: covers the Issue #390 engine
 // fixes (MeetingPlace and granted Minor-only paths do not fire A109,
 // MajorImprovement + PlayMinorChoice does fire A109, and B049 stays decoupled),
@@ -1215,6 +1223,13 @@ mod a125_priest_scenario_tests;
 // and the free-card / no-cost boundary.
 #[cfg(test)]
 mod a163_building_expert_scenario_tests;
+
+// A154 主計官 (Paymaster) scenario tests: printed definition vs spec, the two
+// food accumulation spaces vs every other action space, the 1-grain cost
+// (decline / unpayable / offer seam), and after-space-use timing (post-event
+// reward ordering, every-use repeats, sow belongs to A132).
+#[cfg(test)]
+mod a154_paymaster_scenario_tests;
 // A153 豚持ち scenarios: four-player eligibility, no-cost occupation play,
 // and acquisition timing immediately before/after the card enters play.
 #[cfg(test)]
