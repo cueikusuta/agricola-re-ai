@@ -1018,6 +1018,30 @@ mod verified_band_a_tests {
     }
 
     #[test]
+    fn a002_play_is_rejected_without_two_food() {
+        let set = CardSet {
+            definitions: verified_band_a_cards(),
+        };
+        let mut hand = vec!["A002".into()];
+        let mut p = Player::new(0, 1);
+
+        assert!(play(
+            &set,
+            &mut hand,
+            &mut p,
+            "A002",
+            CardKind::MinorImprovement,
+            0,
+            0,
+        )
+        .is_err());
+        assert_eq!(p.supply.food, 1, "failed play must not charge food");
+        assert_eq!(p.fields(), 0, "unplayed A002 must not plow a field");
+        assert!(p.played_cards.is_empty());
+        assert_eq!(hand, vec!["A002"]);
+    }
+
+    #[test]
     fn a002_adjacent_enforced_no_isolated_field() {
         let set = CardSet {
             definitions: verified_band_a_cards(),
@@ -4807,5 +4831,394 @@ mod a136_drudgery_reeve_tests {
             .effects
             .iter()
             .any(|effect| matches!(effect, CardEffect::AllPlayerEndGameBonus { .. })));
+    }
+}
+
+/// A004 幅木 (Baseboards) scenario tests against the printed card text
+/// (ledger `card_text`) and the structured contract in
+/// `data/bga-card-specs/A004.json` / `data/bga-card-tests/A004.json`.
+///
+/// Printed text: gain 1 wood immediately per room; if rooms exceed people,
+/// gain 1 extra wood; do not keep the card in front — pass it to the left
+/// neighbor's hand. Play cost is the alternative 2 food / 1 grain
+/// (`play.cost_expr`, base cost still unresolved in the ledger).
+///
+/// `tests/` is protected for this task, so the executable scenarios live here.
+#[cfg(test)]
+mod a004_baseboards_tests {
+    use super::super::super::*;
+    use crate::engine::{Action, Detail};
+    use crate::model::{Config, Game, Tile};
+
+    fn a004_card() -> CardDefinition {
+        verified_band_a_cards()
+            .into_iter()
+            .find(|card| card.id == "A004")
+            .expect("A004 must be registered in verified_band_a_cards")
+    }
+
+    /// Two-player game with A004 in seat 0's minor-improvement hand.
+    /// Hands are fixed 7 occupations + 7 minor improvements per seat.
+    fn a004_test_game() -> Game {
+        let mut set = verified_basic_card_set(2).expect("verified 2-player set");
+        if set.definition("A004").is_none() {
+            set.definitions.push(a004_card());
+        }
+
+        let mut hand0: Vec<String> = vec!["A004".to_owned()];
+        for card in &set.definitions {
+            if card.kind == CardKind::MinorImprovement && hand0.len() < 7 && card.id != "A004" {
+                hand0.push(card.id.clone());
+            }
+        }
+        for card in &set.definitions {
+            if card.kind == CardKind::Occupation && hand0.len() < 14 {
+                hand0.push(card.id.clone());
+            }
+        }
+
+        let mut hand1: Vec<String> = Vec::new();
+        for card in &set.definitions {
+            if card.kind == CardKind::Occupation && hand1.len() < 7 && !hand0.contains(&card.id) {
+                hand1.push(card.id.clone());
+            }
+        }
+        for card in &set.definitions {
+            if card.kind == CardKind::MinorImprovement
+                && hand1.len() < 14
+                && !hand0.contains(&card.id)
+            {
+                hand1.push(card.id.clone());
+            }
+        }
+
+        Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 7,
+                additional_action_space_enabled: false,
+            },
+            set,
+            vec![hand0, hand1],
+            0,
+        )
+        .expect("A004 scenario game setup")
+    }
+
+    /// Replace one empty-ish farm cell with a room so `rooms()` is predictable.
+    /// Default Player::new already places rooms on cells 0 and 5 (2 rooms).
+    fn set_extra_rooms(game: &mut Game, cells: &[usize]) {
+        for &cell in cells {
+            game.public.players[0].farm[cell].tile = Tile::Room;
+        }
+    }
+
+    fn play_a004(game: &mut Game, option: usize) -> Result<(), String> {
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinorChoice {
+                card_id: "A004".into(),
+                option,
+            },
+        })
+    }
+
+    #[test]
+    fn a004_definition_matches_the_printed_text() {
+        let card = a004_card();
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.points, 0, "A004 prints 0 points");
+        assert!(
+            card.cost.is_empty(),
+            "base cost is unknown on the ledger; the alternative rides OnPlayPayAlternativeCost"
+        );
+        let expected_options = vec![vec![(Good::Food, 2)], vec![(Good::Grain, 1)]];
+        assert!(
+            card.effects.iter().any(|effect| matches!(
+                effect,
+                CardEffect::OnPlayPayAlternativeCost { options }
+                    if *options == expected_options
+            )),
+            "alternative cost must stay 2 food / 1 grain"
+        );
+        assert!(
+            card.effects.iter().any(|effect| matches!(
+                effect,
+                CardEffect::OnPlayGainWoodPerRoomPlusExtraIfRoomsExceedPeople
+            )),
+            "per-room wood plus rooms>people extra"
+        );
+        assert!(
+            card.effects
+                .iter()
+                .any(|effect| matches!(effect, CardEffect::PostPlayPassLeft)),
+            "printed text: pass the card to the left neighbor"
+        );
+        assert_eq!(
+            crate::post_play_destination::effective_post_play_target(&card),
+            crate::post_play_destination::PostPlayTarget::LeftNeighborHand
+        );
+    }
+
+    /// Contract A004-normal: rooms 3 > people 2 → 3 + 1 = 4 wood.
+    #[test]
+    fn a004_normal_rooms_exceed_people_gains_extra_wood() {
+        let mut game = a004_test_game();
+        set_extra_rooms(&mut game, &[1]);
+        game.public.players[0].family = 2;
+        game.public.players[0].supply.grain = 1;
+        assert_eq!(game.public.players[0].rooms(), 3);
+
+        play_a004(&mut game, 1).expect("play A004 with 1 grain");
+
+        let p0 = &game.public.players[0];
+        assert_eq!(p0.supply.grain, 0, "grain option paid");
+        assert_eq!(p0.supply.wood, 4, "3 rooms + 1 extra");
+    }
+
+    /// Contract A004-no-bonus: rooms 2 < people 3 → base 2 wood, no extra.
+    #[test]
+    fn a004_no_bonus_rooms_not_exceeding_people() {
+        let mut game = a004_test_game();
+        game.public.players[0].family = 3;
+        game.public.players[0].supply.grain = 1;
+        assert_eq!(game.public.players[0].rooms(), 2);
+
+        play_a004(&mut game, 1).expect("play A004 with 1 grain");
+
+        let p0 = &game.public.players[0];
+        assert_eq!(p0.supply.grain, 0);
+        assert_eq!(
+            p0.supply.wood, 2,
+            "per-room base only; rooms_exceed_people is false"
+        );
+    }
+
+    /// Boundary: rooms == people is NOT rooms_exceed_people (strict >).
+    #[test]
+    fn a004_boundary_rooms_equal_people_has_no_extra() {
+        let mut game = a004_test_game();
+        game.public.players[0].family = 2;
+        game.public.players[0].supply.grain = 1;
+        assert_eq!(game.public.players[0].rooms(), 2);
+
+        play_a004(&mut game, 1).expect("play A004 at rooms == people");
+
+        let p0 = &game.public.players[0];
+        assert_eq!(p0.supply.wood, 2, "boundary: equal rooms/people, no +1");
+    }
+
+    /// Alternative cost option 0: exactly 2 food.
+    #[test]
+    fn a004_pays_two_food_option() {
+        let mut game = a004_test_game();
+        game.public.players[0].family = 2;
+        game.public.players[0].supply.food = 2;
+        game.public.players[0].supply.grain = 1;
+
+        play_a004(&mut game, 0).expect("play A004 paying 2 food");
+
+        let p0 = &game.public.players[0];
+        assert_eq!(p0.supply.food, 0, "exactly 2 food paid");
+        assert_eq!(
+            p0.supply.grain, 1,
+            "grain option must not be consumed when food is chosen"
+        );
+        assert_eq!(p0.supply.wood, 2, "rooms == people, base only");
+    }
+
+    /// Alternative cost option 1: exactly 1 grain.
+    #[test]
+    fn a004_pays_one_grain_option() {
+        let mut game = a004_test_game();
+        game.public.players[0].family = 2;
+        game.public.players[0].supply.food = 2;
+        game.public.players[0].supply.grain = 1;
+
+        play_a004(&mut game, 1).expect("play A004 paying 1 grain");
+
+        let p0 = &game.public.players[0];
+        assert_eq!(p0.supply.grain, 0, "exactly 1 grain paid");
+        assert_eq!(
+            p0.supply.food, 2,
+            "food option must not be consumed when grain is chosen"
+        );
+        assert_eq!(p0.supply.wood, 2);
+    }
+
+    /// Neither alternative is affordable → fail closed before any effect:
+    /// no wood, no pass, card stays in hand.
+    #[test]
+    fn a004_insufficient_cost_rejects_play_before_any_gain() {
+        let mut game = a004_test_game();
+        game.public.players[0].family = 2;
+        game.public.players[0].supply.food = 1;
+        game.public.players[0].supply.grain = 0;
+
+        let err = play_a004(&mut game, 0).expect_err("2-food option needs 2 food");
+        assert!(
+            err.contains("cannot pay chosen alternative cost"),
+            "unexpected error: {err}"
+        );
+
+        let p0 = &game.public.players[0];
+        assert_eq!(p0.supply.food, 1, "failed play must not charge food");
+        assert_eq!(p0.supply.wood, 0, "no on-play wood without a legal play");
+        assert!(
+            p0.played_cards.iter().all(|id| id != "A004"),
+            "card must not enter the played area"
+        );
+        assert!(
+            game.cards.hands[0].iter().any(|id| id == "A004"),
+            "card stays in the owner's hand after a rejected play"
+        );
+        assert!(
+            game.cards.hands[1].iter().all(|id| id != "A004"),
+            "pass-left must not run on a rejected play"
+        );
+    }
+
+    /// The chosen option is unaffordable even though the other option would be:
+    /// fail closed on the explicit choice, without charging anything.
+    #[test]
+    fn a004_chosen_option_must_itself_be_affordable() {
+        let mut game = a004_test_game();
+        game.public.players[0].family = 2;
+        game.public.players[0].supply.food = 0;
+        game.public.players[0].supply.grain = 1;
+
+        // Grain could pay option 1, but the action data demands option 0 (2 food).
+        let err = play_a004(&mut game, 0).expect_err("food option with only grain");
+        assert!(
+            err.contains("cannot pay chosen alternative cost"),
+            "unexpected error: {err}"
+        );
+
+        let p0 = &game.public.players[0];
+        assert_eq!(p0.supply.grain, 1, "unchosen grain must stay in stock");
+        assert_eq!(p0.supply.food, 0);
+        assert_eq!(p0.supply.wood, 0);
+        assert!(game.cards.hands[0].iter().any(|id| id == "A004"));
+        assert!(game.cards.hands[1].iter().all(|id| id != "A004"));
+    }
+
+    /// Grain option with empty stock also fails closed.
+    #[test]
+    fn a004_grain_option_without_grain_rejects_play() {
+        let mut game = a004_test_game();
+        game.public.players[0].family = 2;
+        game.public.players[0].supply.food = 5;
+        game.public.players[0].supply.grain = 0;
+
+        let err = play_a004(&mut game, 1).expect_err("grain option needs 1 grain");
+        assert!(
+            err.contains("cannot pay chosen alternative cost"),
+            "unexpected error: {err}"
+        );
+
+        let p0 = &game.public.players[0];
+        assert_eq!(p0.supply.food, 5, "food is irrelevant to the grain option");
+        assert_eq!(p0.supply.wood, 0);
+        assert!(game.cards.hands[0].iter().any(|id| id == "A004"));
+    }
+
+    /// A004 carries OnPlayPayAlternativeCost, so plain PlayMinor must fail closed.
+    #[test]
+    fn a004_plain_play_minor_requires_explicit_cost_choice() {
+        let mut game = a004_test_game();
+        game.public.players[0].family = 2;
+        game.public.players[0].supply.grain = 1;
+
+        let err = game
+            .apply(Action {
+                space: Space::MeetingPlace,
+                detail: Detail::PlayMinor {
+                    card_id: "A004".into(),
+                },
+            })
+            .expect_err("plain PlayMinor must reject alternative-cost cards");
+        assert!(err.contains("requires a choice"), "unexpected error: {err}");
+        assert_eq!(game.public.players[0].supply.grain, 1, "nothing paid");
+        assert_eq!(game.public.players[0].supply.wood, 0, "nothing gained");
+        assert!(game.cards.hands[0].iter().any(|id| id == "A004"));
+    }
+
+    /// Timing chain on a successful play:
+    /// cost validated before any effect, wood granted for the owner during play,
+    /// then the card leaves the front and passes left (printed destination).
+    #[test]
+    fn a004_timing_cost_then_gain_then_pass_left() {
+        let mut game = a004_test_game();
+        set_extra_rooms(&mut game, &[1]);
+        game.public.players[0].family = 2;
+        game.public.players[0].supply.grain = 1;
+        game.public.players[0].supply.food = 0;
+
+        // Precondition: card is in seat 0's hand, not played, no wood yet.
+        assert!(game.cards.hands[0].iter().any(|id| id == "A004"));
+        assert_eq!(game.public.players[0].supply.wood, 0);
+
+        play_a004(&mut game, 1).expect("successful A004 play");
+
+        let p0 = &game.public.players[0];
+        // 1) Cost paid (grain option).
+        assert_eq!(p0.supply.grain, 0, "cost paid exactly once");
+        // 2) On-play gain for the owner: 3 rooms + 1 extra while rooms > people.
+        assert_eq!(p0.supply.wood, 4, "gain uses rooms at play time");
+        // 3) Card is not kept in front and is not still in the owner's hand.
+        assert!(
+            p0.played_cards.iter().all(|id| id != "A004"),
+            "printed text: do not keep the card in front"
+        );
+        assert!(
+            game.cards.hands[0].iter().all(|id| id != "A004"),
+            "card left the owner's hand"
+        );
+        // 4) Pass left: seat 1 (clockwise next) receives the card.
+        assert!(
+            game.cards.hands[1].iter().any(|id| id == "A004"),
+            "card must land in the left neighbor's hand"
+        );
+        // The gain and the pass are one play transaction: both hold together.
+        assert_eq!(p0.supply.wood, 4);
+        assert!(game.cards.hands[1].iter().any(|id| id == "A004"));
+    }
+
+    /// Once-per-play: after the card passes left it is gone from the original
+    /// hand, so seat 0 cannot play it again (and no second wood grant lands).
+    #[test]
+    fn a004_cannot_be_replayed_from_the_original_hand() {
+        let mut game = a004_test_game();
+        game.public.players[0].family = 2;
+        game.public.players[0].supply.grain = 2;
+
+        play_a004(&mut game, 1).expect("first play");
+        assert_eq!(game.public.players[0].supply.wood, 2);
+        assert_eq!(game.public.players[0].supply.grain, 1);
+        assert!(
+            game.cards.hands[0].iter().all(|id| id != "A004"),
+            "card must leave seat 0's hand on the first play"
+        );
+        assert!(
+            game.cards.hands[1].iter().any(|id| id == "A004"),
+            "left neighbor holds the card"
+        );
+
+        // A second PlayMinorChoice from seat 0 fails (the card is no longer in
+        // hand; MeetingPlace is also already occupied for this round).
+        let err = play_a004(&mut game, 1).expect_err("card already left hand 0");
+        assert!(!err.is_empty(), "second attempt must be rejected: {err}");
+        assert_eq!(
+            game.public.players[0].supply.wood, 2,
+            "no second wood grant"
+        );
+        assert_eq!(
+            game.public.players[0].supply.grain, 1,
+            "only one grain was spent"
+        );
+        assert!(
+            game.cards.hands[1].iter().any(|id| id == "A004"),
+            "card stays with the left neighbor"
+        );
     }
 }
