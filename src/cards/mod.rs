@@ -2592,7 +2592,7 @@ pub enum CardEffect {
         good: Good,
         thresholds: Vec<(u8, u32)>,
         fence_spaces: u8,
-        #[serde(default, skip_serializing_if = "is_false")]
+        #[serde(default, skip_serializing_if = "types::is_false")]
         build_fences_action: bool,
     },
     /// All-player end-game bonus: when ANY player has this card in play, the
