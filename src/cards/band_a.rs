@@ -7754,3 +7754,294 @@ mod a069_scenarios {
         assert!(scheduled_rounds(&reloaded.public.players[0], A069).is_empty());
     }
 }
+
+/// A138 scenarios use the unchanged production definition and inert hand
+/// fillers, so unrelated cards cannot mask the printed optional exchange.
+#[cfg(test)]
+mod a138_scenario_tests {
+    use super::verified_band_a_cards;
+    use crate::cards::{CardDefinition, CardKind, CardSet, PostPlayDestination};
+    use crate::engine::{Action, Detail};
+    use crate::model::{Config, Game, Good, Space};
+    use crate::pending::{PendingKind, PendingResolution, Transition};
+
+    fn game_with_a138(players: usize, in_play: bool) -> Game {
+        let card = verified_band_a_cards()
+            .into_iter()
+            .find(|card| card.id == "A138")
+            .expect("production A138 definition");
+        let mut definitions = vec![card];
+        let mut hands = vec![Vec::new(); players];
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            for index in 0..7 {
+                for (prefix, kind) in [
+                    ("OCC", CardKind::Occupation),
+                    ("MIN", CardKind::MinorImprovement),
+                ] {
+                    let id = format!("A138_PAD_{prefix}_{seat}_{index}");
+                    definitions.push(CardDefinition {
+                        id: id.clone(),
+                        kind,
+                        cost: vec![],
+                        points: 0,
+                        effects: vec![],
+                        use_limit: None,
+                        post_play: PostPlayDestination::PlayedArea,
+                    });
+                    hand.push(id);
+                }
+            }
+        }
+        hands[0][0] = "A138".into();
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players,
+                seed: 0xA138,
+                additional_action_space_enabled: false,
+            },
+            CardSet { definitions },
+            hands,
+            0,
+        )
+        .expect("three/four-player fixture with unchanged eligibility guard");
+        if in_play {
+            game.cards.hands[0].retain(|id| id != "A138");
+            game.public.players[0].hand_size = game.cards.hands[0].len() as u32;
+            game.public.players[0].played_cards.push("A138".into());
+        }
+        game.public.players[0].supply.set(Good::Wood, 1);
+        game.public.players[0].supply.set(Good::Food, 7);
+        game.public.players[0].supply.set(Good::Reed, 2);
+        game.public.accumulations.insert(Space::Fishing, 3);
+        game
+    }
+
+    fn action(space: Space) -> Action {
+        Action {
+            space,
+            detail: Detail::None,
+        }
+    }
+
+    fn goods(game: &Game, seat: usize) -> (u32, u32, u32) {
+        let supply = &game.public.players[seat].supply;
+        (
+            supply.get(Good::Wood),
+            supply.get(Good::Food),
+            supply.get(Good::Reed),
+        )
+    }
+
+    fn fish_and_pause(game: &mut Game) {
+        let Transition::Paused(decision) = game
+            .apply_with_decisions(action(Space::Fishing))
+            .expect("Fishing succeeds")
+        else {
+            panic!("affordable owner Fishing must offer A138");
+        };
+        assert_eq!(decision.player, 0);
+        match &decision.kind {
+            PendingKind::Custom {
+                source_card,
+                payload,
+            } => {
+                assert_eq!(source_card, "A138");
+                assert_eq!(payload["type"], "after_worker_optional");
+                assert_eq!(payload["action"], "optional_food_per_person_and_good");
+            }
+            other => panic!("unexpected decision: {other:?}"),
+        }
+        assert!(game.pending.is_some());
+        assert_eq!(game.public.accumulations[&Space::Fishing], 0);
+    }
+
+    fn resolve(game: &mut Game, confirmed: bool) {
+        assert_eq!(
+            game.resolve_pending_and_resume(PendingResolution::Custom {
+                payload: serde_json::json!({ "confirmed": confirmed }),
+            })
+            .expect("A138 resolves and resumes"),
+            Transition::Completed
+        );
+        assert!(game.pending.is_none());
+    }
+
+    #[test]
+    fn a138_accept_pays_exactly_one_wood_and_counts_owner_family_not_players_or_workers() {
+        for players in [3, 4] {
+            // Family and player-count boundaries deliberately differ. These
+            // effect fixtures model a grown family; no growth action is tested.
+            for family in [2, 3, 5] {
+                for wood in [1, 3] {
+                    let mut game = game_with_a138(players, true);
+                    game.public.players[0].family = family;
+                    game.public.work_quota[0] = family;
+                    game.public.players[0].supply.set(Good::Wood, wood);
+                    let others_before: Vec<_> = (1..players).map(|p| goods(&game, p)).collect();
+                    fish_and_pause(&mut game);
+                    // Fishing's three food are collected before the offer;
+                    // neither the payment nor A138's gains happen yet.
+                    assert_eq!(goods(&game, 0), (wood, 10, 2));
+                    assert_eq!(game.public.workers_placed[0], 1);
+                    resolve(&mut game, true);
+                    assert_eq!(goods(&game, 0), (wood - 1, 10 + u32::from(family), 3));
+                    assert_eq!(game.public.active_player, 1);
+                    assert_eq!(game.public.workers_placed[0], 1);
+                    assert_eq!(
+                        (1..players).map(|p| goods(&game, p)).collect::<Vec<_>>(),
+                        others_before,
+                        "only the owner receives the exchange"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a138_decline_pays_nothing_and_keeps_only_fishing_food() {
+        let mut game = game_with_a138(3, true);
+        fish_and_pause(&mut game);
+        assert_eq!(goods(&game, 0), (1, 10, 2));
+        resolve(&mut game, false);
+        assert_eq!(goods(&game, 0), (1, 10, 2));
+        assert_eq!(game.public.active_player, 1);
+        assert!(game
+            .resolve_pending_and_resume(PendingResolution::Custom {
+                payload: serde_json::json!({ "confirmed": true }),
+            })
+            .is_err());
+        assert_eq!(goods(&game, 0), (1, 10, 2), "cannot resolve twice");
+    }
+
+    #[test]
+    fn a138_zero_wood_never_offers_exchange_even_with_other_resources() {
+        let mut game = game_with_a138(3, true);
+        game.public.players[0].supply.set(Good::Wood, 0);
+        game.public.players[0].supply.set(Good::Clay, 9);
+        game.public.players[0].supply.set(Good::Stone, 9);
+        assert_eq!(
+            game.apply_with_decisions(action(Space::Fishing)).unwrap(),
+            Transition::Completed
+        );
+        assert!(game.pending.is_none());
+        assert_eq!(goods(&game, 0), (0, 10, 2));
+        assert_eq!(game.public.players[0].supply.get(Good::Clay), 9);
+        assert_eq!(game.public.players[0].supply.get(Good::Stone), 9);
+    }
+
+    #[test]
+    fn a138_other_spaces_do_not_trigger_even_when_they_give_wood_food_or_reed() {
+        for (space, delta) in [
+            (Space::Forest, (3, 0, 0)),
+            (Space::DayLaborer, (0, 2, 0)),
+            (Space::ReedBank, (0, 0, 1)),
+        ] {
+            let mut game = game_with_a138(3, true);
+            if space != Space::DayLaborer {
+                game.public
+                    .accumulations
+                    .insert(space, if space == Space::Forest { 3 } else { 1 });
+            }
+            assert_eq!(
+                game.apply_with_decisions(action(space)).unwrap(),
+                Transition::Completed
+            );
+            assert!(game.pending.is_none(), "{space:?} must not offer A138");
+            assert_eq!(goods(&game, 0), (1 + delta.0, 7 + delta.1, 2 + delta.2));
+        }
+    }
+
+    #[test]
+    fn a138_another_players_fishing_neither_offers_nor_rewards_the_owner() {
+        let mut game = game_with_a138(3, true);
+        game.public.players[1].supply.set(Good::Wood, 1);
+        game.apply(action(Space::DayLaborer)).unwrap();
+        let owner_before = goods(&game, 0);
+        let visitor_before = goods(&game, 1);
+        assert_eq!(
+            game.apply_with_decisions(action(Space::Fishing)).unwrap(),
+            Transition::Completed
+        );
+        assert!(game.pending.is_none());
+        assert_eq!(goods(&game, 0), owner_before);
+        assert_eq!(
+            goods(&game, 1),
+            (visitor_before.0, visitor_before.1 + 3, visitor_before.2)
+        );
+    }
+
+    #[test]
+    fn a138_in_hand_does_not_trigger_and_playing_it_grants_no_immediate_goods() {
+        let mut unplayed = game_with_a138(3, false);
+        assert_eq!(
+            unplayed.apply_with_decisions(action(Space::Fishing)).unwrap(),
+            Transition::Completed
+        );
+        assert_eq!(goods(&unplayed, 0), (1, 10, 2));
+        assert!(unplayed.pending.is_none());
+
+        let mut played = game_with_a138(3, false);
+        assert_eq!(
+            played
+                .apply_with_decisions(Action {
+                    space: Space::Lessons,
+                    detail: Detail::PlayOccupation {
+                        card_id: "A138".into(),
+                    },
+                })
+                .unwrap(),
+            Transition::Completed
+        );
+        assert!(played.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == "A138"));
+        assert_eq!(goods(&played, 0), (1, 7, 2), "first occupation is free");
+        played.apply(action(Space::Forest)).unwrap();
+        played.apply(action(Space::ClayPit)).unwrap();
+        fish_and_pause(&mut played);
+        assert_eq!(goods(&played, 0), (1, 10, 2));
+        resolve(&mut played, true);
+        assert_eq!(goods(&played, 0), (0, 12, 3));
+    }
+
+    #[test]
+    fn a138_every_use_offers_again_next_round_after_accepting_or_declining() {
+        for confirmed in [true, false] {
+            let mut game = game_with_a138(3, true);
+            game.public.players[0].supply.set(Good::Wood, 2);
+            fish_and_pause(&mut game);
+            resolve(&mut game, confirmed);
+            let after_first = goods(&game, 0);
+            for space in [
+                Space::Forest,
+                Space::ClayPit,
+                Space::DayLaborer,
+                Space::ReedBank,
+                Space::GrainSeeds,
+            ] {
+                game.apply(action(space)).unwrap();
+            }
+            assert_eq!(game.public.round, 2);
+            assert_eq!(game.public.active_player, 0);
+            // Day Laborer's base two food and the next Fishing pile are the
+            // only intervening income for the owner (round 1 has no harvest).
+            assert_eq!(
+                goods(&game, 0),
+                (after_first.0, after_first.1 + 2, after_first.2)
+            );
+            let fishing = game.public.accumulations[&Space::Fishing];
+            assert_eq!(fishing, 1);
+            fish_and_pause(&mut game);
+            resolve(&mut game, true);
+            assert_eq!(
+                goods(&game, 0),
+                (
+                    after_first.0 - 1,
+                    after_first.1 + 2 + fishing + 2,
+                    after_first.2 + 1
+                )
+            );
+        }
+    }
+}
