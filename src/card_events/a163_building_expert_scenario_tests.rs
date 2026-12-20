@@ -161,7 +161,10 @@ fn a163_triggers_only_for_its_owner_and_only_after_it_is_played() {
 
     let mut players = players_with_card(1, None);
     after_worker(&mut players, 0, Space::ResourceMarket, 1);
-    assert_eq!(players[0].supply.wood, 0, "no reward before the card is played");
+    assert_eq!(
+        players[0].supply.wood, 0,
+        "no reward before the card is played"
+    );
     players[0].played_cards.push("A163".to_owned());
     after_worker(&mut players, 0, Space::ResourceMarket, 2);
     assert_eq!(
