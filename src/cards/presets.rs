@@ -3683,7 +3683,10 @@ mod a036_facades_carving_scenario_tests {
         let card = set.definition("A036").expect("A036 in pool");
         let mut owner = owner.clone();
         for &(good, amount) in &card.cost {
-            owner.supply.pay(good, amount).expect("clay cost is affordable");
+            owner
+                .supply
+                .pay(good, amount)
+                .expect("clay cost is affordable");
         }
         let mut cards = CardState {
             discarded: Default::default(),
@@ -3716,7 +3719,10 @@ mod a036_facades_carving_scenario_tests {
             true,
         )
         .expect("A036 dispatch must succeed");
-        assert!(pending.is_none(), "A036 resolves its exchange inside dispatch");
+        assert!(
+            pending.is_none(),
+            "A036 resolves its exchange inside dispatch"
+        );
         (players, cards.hands)
     }
 
@@ -3853,8 +3859,14 @@ mod a036_facades_carving_scenario_tests {
         assert_eq!(players[0].card_points, 2, "owner gains the points");
         assert_eq!(players[1].supply.food, 4, "neighbour food untouched");
         assert_eq!(players[1].card_points, 0, "neighbour gains nothing");
-        assert!(players[1].played_cards.is_empty(), "neighbour plays nothing");
-        assert!(hands.iter().all(|hand| hand.is_empty()), "A036 passes to nobody");
+        assert!(
+            players[1].played_cards.is_empty(),
+            "neighbour plays nothing"
+        );
+        assert!(
+            hands.iter().all(|hand| hand.is_empty()),
+            "A036 passes to nobody"
+        );
     }
 
     /// コストの支払い: 粘土1では出せず、拒否されたプレイは何も支払わず、
