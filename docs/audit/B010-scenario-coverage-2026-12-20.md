@@ -52,4 +52,17 @@
 
 ## 7. CI結果
 
-PR Checks の結果は PR 本文に記載する（`Rust CI` / `CI required` および Pythonゲート）。
+GitHub Actions `Rust CI`（run [50663915002](https://github.com/cueikusuta/agricola-re-ai/actions/runs/50663915002)、PR #2619）— 2026-12-20 に全チェック成功:
+
+| check | 結果 |
+|---|---|
+| rustfmt | ✅ pass (8s) |
+| clippy（`-D warnings` / all-targets） | ✅ pass (41s) |
+| cargo test（nextest 全テスト） | ✅ pass (7m5s) |
+| M1/M2/M7 seeded performance | ✅ pass (2m29s) |
+| BGA Card Spec Contract | ✅ pass |
+| Pipeline Gates（spec/catalog/blockers） | ✅ pass |
+| Card and player audits / Player allowlist | ✅ pass |
+| **CI required** | ✅ **pass** |
+
+Python ゲート（ローカル）: `validate_bga_card_specs.py` → `errors: []`、`check_bga_card_status_consistency.py` → `disagreements: 0`、`tests.test_bga_card_specs_builder` → OK、`card_verification_blockers.py` / `validate_card_catalog.py` → exit 0。
