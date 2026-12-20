@@ -542,8 +542,9 @@ pub enum CardEffect {
         space: Space,
         food_amount: u32,
     },
-    /// A023 採石事業所 (Stone Company): after the owner uses Western Quarry or
-    /// Eastern Quarry, grant an Improvement action that must spend at least 1 stone.
+    /// A023 採石事業所 (Stone Company): after the owner uses Western or Eastern
+    /// Quarry, grant a Major or Minor Improvement action whose effective cost
+    /// must spend at least 1 stone.
     AfterWorkerSpaceImprovementAction {
         spaces: Vec<Space>,
         must_spend_stone: bool,
@@ -1016,7 +1017,7 @@ pub enum CardEffect {
         points: i32,
         food: u32,
     },
-    /// A065 ペレット種子: after an unconditional sow action, gain `amount` of `good`.
+    /// A065 ペレット種子: before an unconditional sow action, gain `amount` of `good`.
     /// Fired from the after-worker scan when the action space is a sow space and
     /// the action detail confirms a sow occurred (not bake-only).
     /// `trigger: before_bake_bread`: immediately before the owner executes a
@@ -3057,6 +3058,10 @@ pub(crate) fn apply_on_play_effects_at_round(
                 }
                 PassiveRule::StoneDiscount(n) => player.stone_cost_discount += n,
                 PassiveRule::HousingSpace(n) => player.extra_housing += n,
+                PassiveRule::FeedingDiscountPerPerson(n) => {
+                    player.feeding_discount_per_person =
+                        player.feeding_discount_per_person.saturating_add(*n)
+                }
                 PassiveRule::AllowMajorViaMinor { .. }
                 | PassiveRule::AllowMajorViaMinorScoped { .. }
                 | PassiveRule::ScopedMajorDiscount { .. }
@@ -3926,13 +3931,17 @@ pub fn after_worker_if_used(
                 }
             }
             if let CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed { good, amount } = effect {
-                let same_good_was_used = space.accumulation().is_some_and(|(trigger_good, _)| {
-                    player.work_phase_used_spaces.iter().any(|prior| {
-                        prior
-                            .accumulation()
-                            .is_some_and(|(prior_good, _)| prior_good == trigger_good)
-                    })
-                });
+                // Same canonical classification as the dispatcher: in the card
+                // game (A161's only mode) MeetingPlace is not an accumulation
+                // space, so it can neither satisfy the trigger nor count as a
+                // prior same-good use.
+                let same_good_was_used =
+                    crate::space_accum::space_accum_kind(space).is_some_and(|kind| {
+                        player.work_phase_used_spaces.iter().any(|prior| {
+                            *prior != space
+                                && crate::space_accum::space_accum_kind(*prior) == Some(kind)
+                        })
+                    });
                 if same_good_was_used {
                     safe_gain(player, *good, *amount)?;
                 }

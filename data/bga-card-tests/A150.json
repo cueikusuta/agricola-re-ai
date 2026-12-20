@@ -6,26 +6,123 @@
       "id": "A150-normal",
       "scope": "effect_only",
       "setup": {
-        "other_player_uses": "farmland"
+        "other_player_uses": "traveling_players"
       },
       "action": {
-        "choose": "fencing"
+        "choose": "build_stables"
       },
       "expected": {
-        "action_granted": "fencing"
+        "action_granted": "build_stables",
+        "wood_paid": 2,
+        "stable_built": true
       }
     },
     {
       "id": "A150-not-triggered",
       "scope": "effect_only",
       "setup": {
-        "owner_uses": "farmland"
+        "owner_uses": "traveling_players"
       },
       "action": {
-        "choose": "fencing"
+        "choose": "build_stables"
       },
       "expected": {
         "action_granted": null
+      }
+    },
+    {
+      "id": "A150-farmland-no-longer-triggers",
+      "scope": "effect_only",
+      "setup": {
+        "other_player_uses": "farmland"
+      },
+      "action": {
+        "choose": "build_stables"
+      },
+      "expected": {
+        "action_granted": null
+      },
+      "notes": "The legacy farmland trigger was a mis-transcription; the printed trigger is the accumulation space 小劇場 (traveling_players)."
+    },
+    {
+      "id": "A150-stable-target-boundary",
+      "scope": "effect_only",
+      "setup": {
+        "other_player_uses": "traveling_players",
+        "farm": "cell_0_is_room"
+      },
+      "action": {
+        "choose": "build_stables",
+        "cell": 0
+      },
+      "expected": {
+        "stable_built": false,
+        "wood_paid": 0
+      }
+    },
+    {
+      "id": "A150-insufficient-wood",
+      "scope": "effect_only",
+      "setup": {
+        "other_player_uses": "traveling_players",
+        "wood": 1
+      },
+      "action": {
+        "choose": "build_stables",
+        "cell": 2
+      },
+      "expected": {
+        "stable_built": false,
+        "wood_paid": 0
+      }
+    },
+    {
+      "id": "A150-every-use-repeat",
+      "scope": "effect_only",
+      "setup": {
+        "other_player_uses": "traveling_players",
+        "wood": 4,
+        "sequential_uses": 2
+      },
+      "action": {
+        "choose": "build_stables"
+      },
+      "expected": {
+        "stables_built": 2,
+        "wood_paid_total": 4
+      }
+    },
+    {
+      "id": "A150-state-at-each-use",
+      "scope": "effect_only",
+      "setup": {
+        "other_player_uses": "traveling_players",
+        "wood": 4
+      },
+      "action": {
+        "choose": "build_stables",
+        "same_cell_twice": true
+      },
+      "expected": {
+        "first_stable_built": true,
+        "second_rejected": true,
+        "wood_paid_total": 2
+      },
+      "notes": "Each trigger evaluates the farm as of that use (snapshot: after_event); the rejected second attempt pays nothing."
+    },
+    {
+      "id": "A150-printed-options-grant",
+      "scope": "effect_only",
+      "setup": {
+        "other_player_uses": "traveling_players"
+      },
+      "action": {
+        "choose": "build_rooms"
+      },
+      "expected": {
+        "action_granted": "build_rooms",
+        "wood_paid": 0,
+        "room_built": false
       }
     }
   ]

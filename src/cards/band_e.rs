@@ -1458,6 +1458,36 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E159 老いた守銭奴 (Old Miser): 4-player-only occupation, 0 cost,
+        // 0 printed points. Passive: each family member requires 1 less food
+        // in the feeding phase (adults 2→1, newborns 1→0 — printed
+        // 「家族1人あたりに必要となる食料が1つ減る」). End-game scoring:
+        // family members are worth 2 points each instead of 3, applied as
+        // the `-family` delta in `card_bonus` (never negative points, so
+        // C135's zero-negative-points test is unaffected). Collected at
+        // every player count like A155/B153; the leading `MinimumPlayers(4)`
+        // prerequisite makes `merge_card_variants` derive eligibility
+        // `{4}`, so the 2/3-player pools exclude the card (printed
+        // text: data/bga-card-specs/E159.json).
+        CardDefinition {
+            use_limit: None,
+            id: "E159".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::FeedingDiscountPerPerson(1),
+                },
+                CardEffect::EndGameBonus {
+                    rule: ScoreBonusRule::FamilyWorthTwoInsteadOfThree,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
