@@ -15,7 +15,7 @@
     "finding_counts": {
       "cost-differs-from-spec": 9,
       "cost-modelled-as-requirement": 2,
-      "effect-hook-differs-from-spec": 184,
+      "effect-hook-differs-from-spec": 183,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 1,
       "effect-wired-outside-definition": 1,
@@ -30109,7 +30109,7 @@
       ],
       "hooks_spec": [
         "end_scoring",
-        "game_start"
+        "on_play"
       ],
       "players_code": null,
       "players_spec": null,
@@ -30128,14 +30128,12 @@
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
-        "preliminary-says-unimplemented",
-        "effect-hook-differs-from-spec"
+        "preliminary-says-unimplemented"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
-          "preliminary-says-unimplemented",
-          "effect-hook-differs-from-spec"
+          "preliminary-says-unimplemented"
         ],
         "parser_gap": []
       }
