@@ -1154,3 +1154,9 @@ mod a052_throwing_axe_tests;
 // ClayPit placement must pay exactly the accumulated clay and nothing more.
 #[cfg(test)]
 mod b062_b121_condition_boundary_tests;
+
+// A067 穀物スコップ (Corn Scoop) scenario tests: the card is played from hand
+// through the real placement path (wood 1 cost, rejection without wood), then
+// the owner's and other players' Grain Seeds / non-listed space uses are checked.
+#[cfg(test)]
+mod a067_corn_scoop_tests;
