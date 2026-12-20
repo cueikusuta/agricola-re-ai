@@ -2985,6 +2985,30 @@ mod verified_band_a_tests {
     }
 
     #[test]
+    fn a002_play_is_rejected_without_two_food() {
+        let set = CardSet {
+            definitions: verified_band_a_cards(),
+        };
+        let mut hand = vec!["A002".into()];
+        let mut p = Player::new(0, 1);
+
+        assert!(play(
+            &set,
+            &mut hand,
+            &mut p,
+            "A002",
+            CardKind::MinorImprovement,
+            0,
+            0,
+        )
+        .is_err());
+        assert_eq!(p.supply.food, 1, "failed play must not charge food");
+        assert_eq!(p.fields(), 0, "unplayed A002 must not plow a field");
+        assert!(p.played_cards.is_empty());
+        assert_eq!(hand, vec!["A002"]);
+    }
+
+    #[test]
     fn a002_adjacent_enforced_no_isolated_field() {
         let set = CardSet {
             definitions: verified_band_a_cards(),
