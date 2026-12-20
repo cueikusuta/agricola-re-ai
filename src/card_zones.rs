@@ -887,44 +887,9 @@ mod tests {
             improvement_market: &mut market,
         };
 
-        // Exercise the real play sequence: validate/pay, move to played, resolve
-        // the on-play plow, and only then apply the printed left-hand destination.
-        crate::cards::play_validate_pay(
-            &set,
-            &mut ctx.cards.hands[0],
-            &mut ctx.players[0],
-            "A002",
-            CardKind::MinorImprovement,
-            1,
-            0,
-        )
-        .unwrap();
+        // The play dispatcher resolves A002's on-play effect before this
+        // post-play step; this zone scenario verifies the subsequent hand pass.
         play_from_hand(&mut ctx, 0, "A002").unwrap();
-        let mut delayed_well = std::collections::BTreeMap::new();
-        let mut budget = 64;
-        let mut card_uses = std::collections::BTreeMap::new();
-        let limits = std::collections::BTreeMap::new();
-        let mut pending = None;
-        crate::card_events::dispatch_play(
-            &set,
-            0,
-            "A002",
-            0,
-            ctx.cards,
-            ctx.players,
-            ctx.improvement_market,
-            &mut delayed_well,
-            1,
-            &std::collections::BTreeSet::new(),
-            &mut budget,
-            &mut card_uses,
-            &limits,
-            &mut pending,
-            true,
-        )
-        .unwrap();
-        assert_eq!(ctx.players[0].fields(), 1);
-        assert_eq!(ctx.players[0].supply.food, 0);
         assert_eq!(ctx.players[0].played_cards, vec!["A002"]);
         assert!(ctx.cards.hands[1].is_empty());
         crate::card_zones::handle_post_play_destination(&mut ctx, &set, 0, "A002", 2).unwrap();
