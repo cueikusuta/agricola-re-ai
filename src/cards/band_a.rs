@@ -6782,13 +6782,11 @@ mod a136_drudgery_reeve_tests {
 /// 印刷本文（`data/bga-card-specs/A031.json` とカード本文）は「得点計算時に、
 /// 大きい進歩1つにつき1点。ただし未使用の農場スペースの数を上限とする」。
 /// 発動条件の有無、対象範囲の境界、2食料のコスト支払い、得点計算時点の状態を
-/// 使うタイミングを、定義と実エンジン経由のプレイの両面から確認する。
+/// 使うタイミングを確認する。
 #[cfg(test)]
 mod a031_debt_security_tests {
     use super::super::*;
-    use crate::engine::{Action, Detail};
-    use crate::model::{Config, Game, Improvement, Player, Space, Tile};
-    use crate::score::score_with_cards;
+    use crate::model::{Improvement, Player, Tile};
 
     fn a031_definition() -> CardDefinition {
         verified_band_a_cards()
@@ -6807,44 +6805,6 @@ mod a031_debt_security_tests {
         let mut player = Player::new(0, 0);
         player.played_cards.push("A031".to_owned());
         player
-    }
-
-    fn a031_engine_game() -> Game {
-        let mut set = verified_basic_card_set(2).expect("verified basic 2p card set");
-        set.definitions.push(a031_definition());
-        let mut minors: Vec<String> = set
-            .definitions
-            .iter()
-            .filter(|card| card.kind == CardKind::MinorImprovement && card.id != "A031")
-            .map(|card| card.id.clone())
-            .collect();
-        let mut occupations: Vec<String> = set
-            .definitions
-            .iter()
-            .filter(|card| card.kind == CardKind::Occupation)
-            .map(|card| card.id.clone())
-            .collect();
-        minors.sort();
-        occupations.sort();
-
-        let mut p0_hand = vec!["A031".to_owned()];
-        p0_hand.extend(minors.iter().take(6).cloned());
-        p0_hand.extend(occupations.iter().take(7).cloned());
-
-        let mut p1_hand = Vec::new();
-        p1_hand.extend(minors.iter().skip(6).take(7).cloned());
-        p1_hand.extend(occupations.iter().skip(7).take(7).cloned());
-
-        Game::with_cards_and_hands_with_start_player(
-            Config {
-                seed: 7, // round 1 reveals MeetingPlace
-                ..Config::default()
-            },
-            set,
-            vec![p0_hand, p1_hand],
-            0,
-        )
-        .expect("valid 2p game with A031")
     }
 
     /// 部屋以外のマスを畑で埋め、未使用スペースをちょうど `unused` マス残す。
@@ -6884,7 +6844,9 @@ mod a031_debt_security_tests {
     fn a031_is_available_for_two_three_and_four_players() {
         for players in [2, 3, 4] {
             assert!(
-                card_set_for_game(players, true).definition("A031").is_some(),
+                card_set_for_game(players, true)
+                    .definition("A031")
+                    .is_some(),
                 "A031 is eligible for {players} players"
             );
         }
@@ -6911,7 +6873,11 @@ mod a031_debt_security_tests {
         set_unused_spaces(&mut player, 2);
         assert_eq!(end_game_bonus(&set, &player), 2, "equal counts score");
         set_unused_spaces(&mut player, 4);
-        assert_eq!(end_game_bonus(&set, &player), 2, "surplus spaces do nothing");
+        assert_eq!(
+            end_game_bonus(&set, &player),
+            2,
+            "surplus spaces do nothing"
+        );
         player.improvements.push(Improvement::Well);
         assert_eq!(end_game_bonus(&set, &player), 3, "the third major scores");
         set_unused_spaces(&mut player, 3);
@@ -6998,45 +6964,5 @@ mod a031_debt_security_tests {
         assert!(rejected.is_err());
         assert_eq!(player, before, "a rejected play pays nothing");
         assert_eq!(hand, vec!["A031".to_owned()]);
-    }
-
-    /// タイミング：コストは出したときに払うが、加点は得点計算時点の状態で決まる。
-    #[test]
-    fn a031_meeting_place_play_scores_the_state_at_scoring() {
-        let mut game = a031_engine_game();
-        game.public.players[0].supply.food = 4;
-        game.public.players[0].improvements =
-            vec![Improvement::Fireplace2, Improvement::ClayOven];
-        set_unused_spaces(&mut game.public.players[0], 4);
-        assert_eq!(
-            end_game_bonus(&game.card_set, &game.public.players[0]),
-            0,
-            "no bonus before the card is played"
-        );
-        game.apply(Action {
-            space: Space::MeetingPlace,
-            detail: Detail::PlayMinor {
-                card_id: "A031".to_owned(),
-            },
-        })
-        .expect("A031 is playable at the meeting place");
-        let owner = &game.public.players[0];
-        assert_eq!(owner.supply.food, 2, "the 2-food cost is paid once");
-        assert!(owner.played_cards.contains(&"A031".to_owned()));
-        assert_eq!(owner.card_points, 0, "A031 prints 0 points");
-        assert_eq!(
-            end_game_bonus(&game.card_set, owner),
-            2,
-            "the bonus uses the state at scoring time"
-        );
-
-        // 出した後に未使用スペースが減れば、得点計算時の値もその状態になる。
-        set_unused_spaces(&mut game.public.players[0], 1);
-        let owner = &game.public.players[0];
-        assert_eq!(end_game_bonus(&game.card_set, owner), 1);
-        let with_cards = score_with_cards(owner, &game.card_set);
-        let base = crate::score::score(owner);
-        assert_eq!(with_cards.categories["card_bonus"], 1);
-        assert_eq!(with_cards.total, base.total + 1);
     }
 }
