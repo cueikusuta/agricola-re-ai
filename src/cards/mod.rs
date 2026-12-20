@@ -2617,6 +2617,17 @@ pub enum CardEffect {
     /// no-op — the play itself never fails. Appended at the enum tail so
     /// existing serde variants and saved-game bytes stay unchanged.
     OnPlayBuildFences,
+    /// A136 監督官 (Drudgery Reeve): on play, gain `good` × the amount for the
+    /// highest `(min_remaining, amount)` row with `min_remaining <=` the
+    /// unstarted-rounds count (`14 - round`; printed 3/6/9 -> 2/3/4 wood).
+    /// Printed tiers are cumulative ("at least"), non-stacking, and grant `0`
+    /// when below every threshold (e.g. round 14 -> 0 remaining). Appended at
+    /// the enum tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical for unaffected cards.
+    OnPlayGainByRemainingRounds {
+        good: Good,
+        rows: Vec<(u8, u32)>,
+    },
     /// C119 熟練改築屋 (Skillful Renovator): after each renovation, gain the
     /// specified good equal to this round's 1-indexed worker placement ordinal.
     /// The after-worker dispatcher supplies the ordinal after the current
@@ -2810,6 +2821,12 @@ pub enum AllPlayerScoreBonusRule {
     /// rules (docs/rule-decisions.md, Official Rules p.11, BGA #111957).
     /// Appended at the enum tail so existing serde variants stay unchanged.
     MostFencedStables(i32),
+    /// A136 監督官 (Drudgery Reeve): all players holding at least 1/2/3 of
+    /// EVERY building resource (wood, clay, reed, stone) get 1/3/5 bonus
+    /// points. Only the highest reached tier scores (not cumulative); a
+    /// player missing any building resource scores nothing. Appended at the
+    /// enum tail so existing serde variants stay unchanged.
+    AllBuildingResourcesThresholds,
 }
 
 /// The action spaces that both accumulate a building resource and hand out
@@ -4487,6 +4504,17 @@ impl CardSet {
                                 0
                             } else {
                                 tiers.iter().map(|(_, a)| *a).max().unwrap_or(0)
+                            }
+                        }
+                        // On-play cumulative remaining-round tier table (A136
+                        // 監督官): the largest row amount bounds the sanity
+                        // check; empty tables and zero-amount rows report 0
+                        // so the `amount == 0` bound rejects them.
+                        CardEffect::OnPlayGainByRemainingRounds { rows, .. } => {
+                            if rows.is_empty() || rows.iter().any(|(_, amount)| *amount == 0) {
+                                0
+                            } else {
+                                rows.iter().map(|(_, amount)| *amount).max().unwrap_or(0)
                             }
                         }
                         CardEffect::OnPlayBuildStable { amount, .. } => *amount,
@@ -7603,6 +7631,9 @@ fn all_player_end_game_bonus_points(rule: AllPlayerScoreBonusRule) -> i32 {
         AllPlayerScoreBonusRule::MostPastures(points) => points,
         AllPlayerScoreBonusRule::MostFieldVegetables(points) => points,
         AllPlayerScoreBonusRule::MostFencedStables(points) => points,
+        // A136 監督官: the highest reached tier (1/2/3+ of each building
+        // resource -> 1/3/5 points) bounds the effect sanity check.
+        AllPlayerScoreBonusRule::AllBuildingResourcesThresholds => 5,
     }
 }
 
@@ -7688,6 +7719,27 @@ pub fn all_player_end_game_bonuses_for_definitions(
                                 .count() as u32
                         })
                     }
+                    AllPlayerScoreBonusRule::AllBuildingResourcesThresholds => players
+                        .iter()
+                        .map(|p| {
+                            // A136 監督官: each player with at least 1/2/3 of
+                            // EVERY building resource (wood, clay, reed,
+                            // stone) gets 1/3/5 bonus points. Only the highest
+                            // reached tier scores (not cumulative); a missing
+                            // building resource scores nothing.
+                            let min_building = [Good::Wood, Good::Clay, Good::Reed, Good::Stone]
+                                .iter()
+                                .map(|&good| p.supply.get(good))
+                                .min()
+                                .unwrap_or(0);
+                            match min_building {
+                                0 => 0,
+                                1 => 1,
+                                2 => 3,
+                                _ => 5,
+                            }
+                        })
+                        .collect(),
                 };
                 for (slot, add) in totals.iter_mut().zip(delta) {
                     *slot += add;

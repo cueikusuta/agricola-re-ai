@@ -651,6 +651,12 @@ pub(super) fn effect_condition_holds(
             let remaining = 15u8.saturating_sub(round);
             remaining == *remaining_rounds
         }
+        // A136 監督官: on CardPlayed; the unstarted-rounds tier check
+        // (14 - round vs the printed 3/6/9 table) happens in the handler,
+        // so the scan always reports the effect triggerable.
+        CardEffect::OnPlayGainByRemainingRounds { .. } => {
+            trigger.site == EventKind::CardPlayed
+        }
         // A001/C002/E001: the fence/pasture-size restrictions live inside the
         // scope (A001: one-cell pasture only) and the handler simply finds no
         // legal site when the farm cannot take the stable, so the scan always
