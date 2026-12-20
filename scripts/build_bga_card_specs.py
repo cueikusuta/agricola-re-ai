@@ -5579,19 +5579,58 @@ CARDS = {
         "post": "played_area",
         "effects": [
             effect("after_worker_space",
-                   [choice(options=[{"kind": "action", "action": "cultivation"},
-                                    {"kind": "action", "action": "fencing"},
-                                    {"kind": "action", "action": "build_stables"}])],
-                   cond=[cond("worker_space_used", space="farmland"),
+                   [choice(options=[{"kind": "action", "action": "fencing"},
+                                    {"kind": "action", "action": "build_stables"},
+                                    {"kind": "action", "action": "build_rooms"}])],
+                   cond=[cond("worker_space_used", space="traveling_players"),
                          cond("other_player_only")],
-                   optional=True, freq="every_use", dur="permanent", decision="owner"),
+                   optional=True, freq="every_use", dur="permanent", decision="owner",
+                   notes="The owner may decline; the stable option is resolved by the "
+                        "handler at the normal 2-wood price on a valid cell, while the "
+                        "fencing and room options are granted as the printed action "
+                        "choices."),
         ],
-        "notes": "When another player uses Farmland: may take one of Cultivation/Fencing/Build Stables.",
+        "notes": "When another player uses Traveling Players (小劇場): may take one of "
+                 "Fencing / Build Stables / Build Rooms. Trigger space and option set "
+                 "corrected to the ledger print text on 2026-12-20 (audit source: "
+                 "docs/a-band-a085-a168-selection-2026-12-08.md §6.1, BGA wiki re-fetch); "
+                 "handler: a150_on_other_traveling_players in "
+                 "src/other_player_interrupt_t3_ops.rs.",
         "tests": [
-            case("A150-normal", {"other_player_uses": "farmland"}, {"choose": "fencing"},
-                 {"action_granted": "fencing"}),
-            case("A150-not-triggered", {"owner_uses": "farmland"}, {"choose": "fencing"},
-                 {"action_granted": None}),
+            case("A150-normal", {"other_player_uses": "traveling_players"},
+                 {"choose": "build_stables"},
+                 {"action_granted": "build_stables", "wood_paid": 2, "stable_built": True}),
+            case("A150-not-triggered", {"owner_uses": "traveling_players"},
+                 {"choose": "build_stables"}, {"action_granted": None}),
+            case("A150-farmland-no-longer-triggers",
+                 {"other_player_uses": "farmland"}, {"choose": "build_stables"},
+                 {"action_granted": None},
+                 notes="The legacy farmland trigger was a mis-transcription; the printed "
+                       "trigger is the accumulation space 小劇場 (traveling_players)."),
+            case("A150-stable-target-boundary",
+                 {"other_player_uses": "traveling_players", "farm": "cell_0_is_room"},
+                 {"choose": "build_stables", "cell": 0},
+                 {"stable_built": False, "wood_paid": 0}),
+            case("A150-insufficient-wood",
+                 {"other_player_uses": "traveling_players", "wood": 1},
+                 {"choose": "build_stables", "cell": 2},
+                 {"stable_built": False, "wood_paid": 0}),
+            case("A150-every-use-repeat",
+                 {"other_player_uses": "traveling_players", "wood": 4,
+                  "sequential_uses": 2},
+                 {"choose": "build_stables"},
+                 {"stables_built": 2, "wood_paid_total": 4}),
+            case("A150-state-at-each-use",
+                 {"other_player_uses": "traveling_players", "wood": 4},
+                 {"choose": "build_stables", "same_cell_twice": True},
+                 {"first_stable_built": True, "second_rejected": True,
+                  "wood_paid_total": 2},
+                 notes="Each trigger evaluates the farm as of that use "
+                       "(snapshot: after_event); the rejected second attempt pays nothing."),
+            case("A150-printed-options-grant",
+                 {"other_player_uses": "traveling_players"},
+                 {"choose": "build_rooms"},
+                 {"action_granted": "build_rooms", "wood_paid": 0, "room_built": False}),
         ],
     },
     "A151": {

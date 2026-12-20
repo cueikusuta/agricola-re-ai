@@ -28,6 +28,8 @@
 
 ## 4. 追加したシナリオ（`src/engine/b010_caravan_scenario_tests.rs`、実 2 人ゲームの実アクションで検証）
 
+通常2人用プールから各席に職業7枚・小進歩7枚を配り、実際の対局を進めて第5〜7ラウンドに増員スペースを公開する。ラウンド・公開札・牧場は直接書き換えない。支払い境界だけは試験用に直前の木材・食料を設定する。
+
 - `b010_definition_and_spec_match_the_printed_text`: Rust 定義（小進歩・木材3+食料3・0点・use_limit なし・`HousingSpace(1)`・場に残る）と仕様 JSON（cost/points/passive modify_capacity housing +1 owner/always/permanent/played_area）の一致、2/3/4人用プールに在る境界、仕様 `test_case_ids` とテスト契約のケースID完全一致。
 - `b010_play_pays_the_printed_cost_or_is_rejected_unchanged`: 木材2（不足）で拒否され盤面・手札・資源が不変（`insufficient` エラー、定員0）、食料2でも同様、正確な 3木材+3食料で成功し 0/0 に減算・カードが場へ移動・定員+1・物理部屋2のまま・手番が相手へ。
 - `b010_housing_grants_the_owner_exactly_one_person_and_nobody_else`: 所有者のプレイで定員+1（相手は0のまま）、増員で家族3・部屋2、続けての増員プローブは定員3=家族3で拒否（ちょうど1人分の境界）、別ゲームで**相手が** B010 をプレイしても観察側（seat0）の定員は2のまま・増員拒否（対象範囲=所有者のみ）。
@@ -43,7 +45,7 @@
 
 ## 6. データ契約・台帳の更新
 
-- `data/bga-card-tests/B010.json` を新規作成（9ケース: `B010-housing` `B010-cost-paid` `B010-cost-rejected-wood` `B010-cost-rejected-food` `B010-owner-only` `B010-growth-boundary` `B010-before-play-no-growth` `B010-after-play-growth` `B010-same-action-growth-order`、うち2件 `scope: legal_play`、2件 `scope: integration`、残り `scope: effect_only`）。
+- `data/bga-card-tests/B010.json` を新規作成（9ケース: `B010-housing` `B010-cost-paid` `B010-cost-rejected-wood` `B010-cost-rejected-food` `B010-owner-only` `B010-growth-boundary` `B010-before-play-no-growth` `B010-after-play-growth` `B010-same-action-growth-order`、うち3件 `scope: legal_play`、2件 `scope: integration`、4件 `scope: effect_only`）。
 - `data/bga-card-specs/B010.json`: `review.test_case_ids` を上記9件に更新（契約と完全一致）、`review.implementation_status` を `tested` に更新。
 - `data/bga-card-base-ledger.csv` B010 行: `implementation_status` を `tested` に更新（`review_status` は `inventory_only` のまま。A161 PR #2576 と同じ扱い）。
 - `scripts/build_bga_card_specs.py` は B010 をエントリとして持たない（手作業で維持される仕様）ため変更しない。

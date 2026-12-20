@@ -8,22 +8,18 @@
 //! only an already-played B010 supplies the extra housing.
 
 use super::*;
-use crate::cards::{
-    card_set_for_game, verified_basic_card_set, CardEffect, CardKind, PassiveRule,
-    PostPlayDestination,
-};
+use crate::cards::{card_set_for_game, CardEffect, CardKind, PassiveRule, PostPlayDestination};
 use crate::model::{Config, Good, RoundCard, Space};
 
 const CARD: &str = "B010";
 const SPEC: &str = include_str!("../../data/bga-card-specs/B010.json");
 const TESTS: &str = include_str!("../../data/bga-card-tests/B010.json");
 
-/// Two-player game with B010 forced into `b010_seat`'s hand and Family
-/// Growth with a room revealed for round 1. `CardState::from_hands` demands
-/// seven occupations and seven minor improvements per seat, so the verified
-/// pool is partitioned 7 + 7 per kind; leftover pool cards stay undealt.
+/// Deal B010 to `b010_seat` in the standard two-player pool, then play
+/// complete rounds until Family Growth with a Room is actually revealed.
+/// Both seats get seven occupations and seven minor improvements.
 fn forced_game(b010_seat: usize) -> Game {
-    let set = verified_basic_card_set(2).expect("the two-player card set");
+    let set = card_set_for_game(2, true);
     let mut occs: Vec<String> = set
         .definitions
         .iter()
@@ -71,8 +67,24 @@ fn forced_game(b010_seat: usize) -> Game {
         0,
     )
     .expect("the forced hands must build a valid game");
-    game.public.round = 1;
-    game.public.revealed.push(RoundCard::FamilyGrowthWithRoom);
+    while !game
+        .public
+        .revealed
+        .contains(&RoundCard::FamilyGrowthWithRoom)
+    {
+        assert!(game.public.round < 7, "family growth belongs to stage 2");
+        for (seat, space) in [
+            (0, Space::Forest),
+            (1, Space::Fishing),
+            (0, Space::DayLaborer),
+            (1, Space::GrainSeeds),
+        ] {
+            take_action(&mut game, seat, filler(space));
+        }
+    }
+    assert!((5..=7).contains(&game.public.round));
+    assert_eq!(game.public.revealed.len(), usize::from(game.public.round));
+    game.validate().expect("the staged game must remain valid");
     game
 }
 
