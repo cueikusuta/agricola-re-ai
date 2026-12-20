@@ -551,6 +551,12 @@ pub enum CardEffect {
     },
     /// A024 脱穀板 (Threshing Board): after the owner uses Farmland or Cultivation,
     /// grant an additional Bake Bread action.
+    /// The handler gates on the shared `can_bake_bread` / `bake_bread_max`
+    /// engine helpers (`src/engine/baking.rs`) — the same predicates and
+    /// executor used by the generic grant-action path
+    /// (`action_timing_ops.rs::GrantedTimingAction::BakeBread`) and by the
+    /// typed `BakeBread` pending resolution — rather than a local
+    /// improvement list.
     AfterWorkerSpaceBakeBread {
         spaces: Vec<Space>,
     },

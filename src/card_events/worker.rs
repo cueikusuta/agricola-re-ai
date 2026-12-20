@@ -2229,34 +2229,23 @@ pub(super) fn handle_after_worker_space_bake_bread(
         return Ok(EffectResult::Resolved);
     }
 
-    // Check if player has any baking improvements
-    let has_baking = ctx.player.improvements.iter().any(|imp| {
-        matches!(
-            imp,
-            crate::model::Improvement::Fireplace2
-                | crate::model::Improvement::Fireplace3
-                | crate::model::Improvement::Hearth4
-                | crate::model::Improvement::Hearth5
-                | crate::model::Improvement::ClayOven
-                | crate::model::Improvement::StoneOven
-        )
-    });
-    if !has_baking {
+    // Gate on the shared `can_bake_bread` helper (engine::baking::can_bake):
+    // grain > 0 AND at least one baking improvement. This is the single
+    // baking predicate shared with the generic grant-action path
+    // (`action_timing_ops.rs::GrantedTimingAction::BakeBread` ->
+    // `bake_bread_max`); do not re-implement the improvement list inline.
+    if !crate::engine::can_bake_bread(ctx.player) {
         return Ok(EffectResult::Resolved);
     }
 
-    // Check if player has grain to bake
-    if ctx.player.supply.grain == 0 {
-        return Ok(EffectResult::Resolved);
-    }
-
-    // NOTE (design): the `has_baking` / `grain > 0` gates are not spec
-    // conditions. They are kept as guards on pending creation: a Bake Bread
-    // decision is only meaningful when the player can actually bake (has grain
-    // and a baking improvement). Creating a pending when nothing can be baked
-    // would force a meaningless decision, and the resolution would have nothing
-    // to apply. The actual bake (grain -> food) is performed by the typed
-    // `BakeBread` resolution in `Game::apply_pending_resolution`.
+    // NOTE (design): the shared baking gate is not a spec condition. It is
+    // kept as a guard on pending creation: a Bake Bread decision is only
+    // meaningful when the player can actually bake. Creating a pending when
+    // nothing can be baked would force a meaningless decision, and the
+    // resolution would have nothing to apply. The actual bake (grain -> food)
+    // is performed by the typed `BakeBread` resolution in
+    // `Game::apply_pending_resolution`, which uses the same shared
+    // grain -> food helpers (`bake_bread_max` / explicit allocation).
     let kind = crate::pending::PendingKind::BakeBread {
         source_card: "A024".to_string(),
         trigger_space: space,

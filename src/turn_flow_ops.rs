@@ -746,6 +746,21 @@ pub fn return_temporary_supply_workers(
 // ---------------------------------------------------------------------------
 // 8. forbid_action (D050, E101, E124, E155)
 // ---------------------------------------------------------------------------
+//
+// Responsibility boundary (Issue #2637 / legacy #714 problem 4):
+// `ForbidActionRule` / `ForbiddenActionKind` here are the unit-level
+// `V05_ACTION_TURN_FLOW` foundation vocabulary for temporary action
+// prohibitions, used by the V05/V10 turn-flow foundation and its tests.
+// Card-level prohibitions on the card effect vocabulary go through
+// `PassiveRule` (see `src/cards/types.rs`) — e.g. `B033` / `D050` / `E155`
+// are represented as `PassiveRule::ForbidOccupationPlay`, `NoRenovation`,
+// `BlockedRounds12to14`, `BlockedFamilyGrowthUntilRound11` — and are
+// enforced via `src/cards/play_constraint.rs` / `src/card_events/legacy.rs`
+// / `src/card_events/passive_handlers.rs`. The two layers are kept separate:
+// `ForbidActionRule` is not wired into the card effect system, and no card
+// uses it directly today (it exists for the foundation contract). A change
+// that routes a card-level prohibition through `ForbidActionRule` would
+// duplicate the `PassiveRule` boundary; keep them disjoint.
 
 /// Action category temporarily forbidden for a player.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
