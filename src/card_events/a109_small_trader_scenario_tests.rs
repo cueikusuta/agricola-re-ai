@@ -220,7 +220,9 @@ fn ensure_major_improvement_revealed(game: &mut Game) {
     game.public.revealed[0] = RoundCard::MajorImprovement;
     game.hidden_round_deck[hidden_pos] = previous;
     game.public.accumulations.remove(&Space::from(previous));
-    game.public.animal_accumulations.remove(&Space::from(previous));
+    game.public
+        .animal_accumulations
+        .remove(&Space::from(previous));
 }
 
 fn move_to_played(game: &mut Game, player: usize, card_id: &str) {
@@ -251,7 +253,8 @@ fn advance_to_round_2_paused_delivery(game: &mut Game, food: u32) {
     game.public.players[0].supply.set(Good::Clay, 0);
 
     // Remaining three placements complete round 1 and trigger the round-2 delivery.
-    for space in [Space::Forest, Space::ClayPit, Space::ReedBank] {
+    // Seat 0 takes GrainSeeds so wood/clay/food stay exactly as seeded above.
+    for space in [Space::Forest, Space::GrainSeeds, Space::ReedBank] {
         let transition = game
             .apply_with_decisions(Action {
                 space,
