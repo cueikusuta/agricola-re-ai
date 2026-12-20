@@ -1434,6 +1434,12 @@ fn a047_engine_play_pays_one_wood_or_rejects_without_it() {
         4,
         "a single-cell pasture adds four fence segments"
     );
+    // Advance past seat 1 so seat 0 (holding A047) acts on Meeting Place.
+    game.apply(Action {
+        space: Space::DayLaborer,
+        detail: Detail::None,
+    })
+    .expect("seat 1 takes Day Laborer");
     game.apply(Action {
         space: Space::MeetingPlace,
         detail: Detail::PlayMinor {
