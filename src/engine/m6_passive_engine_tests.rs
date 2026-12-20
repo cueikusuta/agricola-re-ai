@@ -86,7 +86,7 @@ fn a075_game() -> Game {
     };
     let mut game = Game::with_cards(Config::default(), set).expect("game with A075 card set");
     for hand in &mut game.cards.hands {
-        game.cards.undealt.extend(hand.drain(..));
+        game.cards.undealt.append(hand);
     }
     game
 }
