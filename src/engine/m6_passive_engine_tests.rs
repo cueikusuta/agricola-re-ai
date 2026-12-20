@@ -88,6 +88,8 @@ fn a075_game() -> Game {
     for hand in &mut game.cards.hands {
         game.cards.undealt.append(hand);
     }
+    game.public.active_player = 0;
+    game.public.start_player = 0;
     game
 }
 
