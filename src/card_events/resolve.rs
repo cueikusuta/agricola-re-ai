@@ -175,6 +175,9 @@ pub(super) fn resolve_effect(
         } => {
             handle_on_play_gain_if_remaining_rounds(ctx, player, *remaining_rounds, good, *amount)?
         }
+        CardEffect::OnPlayGainByRemainingRounds { good, rows } => {
+            handle_on_play_gain_by_remaining_rounds(ctx, player, good, rows)?
+        }
         CardEffect::OnPlayFirstOccupationImprovementBonus => {
             crate::cards::award_first_occupation_improvement_bonus(
                 ctx.card_set,
@@ -247,8 +250,8 @@ pub(super) fn resolve_effect(
         // E094 預言者: the granted normal-cost fence action; no legal or
         // affordable site resolves as a clean no-op.
         CardEffect::OnPlayBuildFences => handle_on_play_build_fences(ctx)?,
-        // E136 畜産労働者: highest unstarted-rounds tier grants wood
-        // and free pasture fences.
+        // C135/E136: highest unstarted-rounds tier grants the resource and,
+        // when configured, free pasture fences.
         CardEffect::OnPlayUnstartedRoundsWoodAndFence {
             good,
             thresholds,

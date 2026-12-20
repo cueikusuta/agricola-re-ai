@@ -4,7 +4,7 @@ use super::{
     CardRequirement, CountKind, HarvestFieldRule, PostPlayDestination, RenovateCost,
     ScoreBonusRule,
 };
-use crate::model::{Animal, Good, House, Space};
+use crate::model::{Animal, Good, House, Improvement, Space};
 
 /// B-deck band cards with typed effects (BGA Agricola card wiki;
 /// B122 p=3135, B142 p=3207, B144 p=3113). Kept out of the A/B two-player
@@ -391,6 +391,37 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                 amount: 1,
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B039 機織り機 (Loom): Minor Improvement, 1 printed point; cost
+        // 2 wood — the printed cost (BGA bug #42953 corrected the 1-wood
+        // display and execution to 2 wood, fixed 2021-06-15);
+        // prerequisite: 2 occupations. In each harvest's field phase gain
+        // 1/2/3 food for owning at least 1/4/7 sheep (single highest
+        // tier), and at scoring gain 1 bonus point per 3 sheep. Typed
+        // with the existing D038 vocabulary (HarvestFieldRule::
+        // SheepThresholds plus ScoreBonusRule::SheepPerThree), so no new
+        // CardEffect variant, event kind or saved field is introduced.
+        // Spec: data/bga-card-specs/B039.json (PR #778 port).
+        CardDefinition {
+            use_limit: None,
+            id: "B039".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 2)],
+            points: 1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::HarvestFieldGain {
+                    rule: HarvestFieldRule::SheepThresholds,
+                    good: Good::Food,
+                    amount: 1,
+                },
+                CardEffect::EndGameBonus {
+                    rule: ScoreBonusRule::SheepPerThree,
+                },
+            ],
+            post_play: PostPlayDestination::PlayedArea,
         },
         // B058 雑草掻き (Crack Weeder): cost 1 wood; on play gain 1 food, and
         // at each harvest field phase gain 1 extra food per vegetable taken
@@ -950,6 +981,33 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                     payloads: vec![crate::model::RoundSpacePayload::FieldTile],
                 },
                 CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B031 製陶所の敷地 (Pottery Yard): minor improvement, no cost, 1
+        // printed point. Prerequisite: 「製陶所(またはその改良進歩)」 — the
+        // major Pottery in front of the player. Its upgrade 大製陶所 (D060
+        // Large Pottery) has no `Improvement` value yet, so only Pottery can
+        // be required today; the OR branch is tracked in Issue #2435 and
+        // recorded in the spec's `review.unresolved_fields`. At scoring: +2
+        // points when at least two unused farmyard spaces are orthogonally
+        // adjacent (「隣接する未使用の農場スペースが2つ以上」); the ordinary
+        // unused-space penalty stays. Sources: printed card
+        // (agricola.cloudfree.jp ?p=3226) and data/bga-card-specs/B031.json,
+        // which agree. Ported from PR #754 (originally PR #506).
+        CardDefinition {
+            use_limit: None,
+            id: "B031".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::HasImprovement(Improvement::Pottery),
+                },
+                CardEffect::EndGameBonus {
+                    rule: ScoreBonusRule::UnusedFarmAdjacentPair,
+                },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
@@ -2612,6 +2670,368 @@ mod verified_band_b_tests {
         // Non-wood spaces never trigger the effect regardless of grain.
         assert!(b147_after_worker_decision(Space::Fishing, 2).is_none());
         assert!(b147_after_worker_decision(Space::ClayPit, 2).is_none());
+    }
+
+    // ---------------- B039 機織り機 (Loom) ----------------
+
+    fn b039_set() -> CardSet {
+        CardSet {
+            definitions: verified_band_b_cards(),
+        }
+    }
+
+    #[test]
+    fn b039_definition_matches_bga_spec() {
+        let set = b039_set();
+        let card = set.definition("B039").expect("B039 implemented");
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![(Good::Wood, 2)]);
+        assert_eq!(card.points, 1);
+        assert_eq!(
+            card.post_play,
+            crate::cards::PostPlayDestination::PlayedArea
+        );
+        assert_eq!(
+            card.effects,
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::HarvestFieldGain {
+                    rule: HarvestFieldRule::SheepThresholds,
+                    good: Good::Food,
+                    amount: 1,
+                },
+                CardEffect::EndGameBonus {
+                    rule: ScoreBonusRule::SheepPerThree,
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn b039_legal_play_requires_two_occupations_and_two_wood() {
+        let set = b039_set();
+        let mut hand = vec!["B039".to_string()];
+        let mut p = Player::new(0, 0);
+        p.supply.wood = 2;
+
+        // 0 occupations -> refused.
+        assert!(play(
+            &set,
+            &mut hand,
+            &mut p,
+            "B039",
+            CardKind::MinorImprovement,
+            1,
+            0,
+        )
+        .is_err());
+
+        // 1 occupation -> still refused.
+        p.played_cards.push("B094".into());
+        assert!(play(
+            &set,
+            &mut hand,
+            &mut p,
+            "B039",
+            CardKind::MinorImprovement,
+            1,
+            0,
+        )
+        .is_err());
+
+        // 2 occupations but only 1 wood -> refused (printed cost is 2 wood).
+        p.played_cards.push("B111".into());
+        p.supply.wood = 1;
+        assert!(play(
+            &set,
+            &mut hand,
+            &mut p,
+            "B039",
+            CardKind::MinorImprovement,
+            1,
+            0,
+        )
+        .is_err());
+
+        // 2 occupations and 2 wood -> succeeds and pays 2 wood.
+        p.supply.wood = 2;
+        play(
+            &set,
+            &mut hand,
+            &mut p,
+            "B039",
+            CardKind::MinorImprovement,
+            1,
+            0,
+        )
+        .unwrap();
+        assert_eq!(p.supply.wood, 0);
+        assert!(p.played_cards.iter().any(|id| id == "B039"));
+    }
+
+    #[test]
+    fn b039_dispatcher_harvest_field_sheep_thresholds() {
+        use crate::card_events::dispatch_harvest_field;
+        use std::collections::BTreeMap;
+
+        let set = b039_set();
+        let cases = [(0u32, 0u32), (1, 1), (3, 1), (4, 2), (6, 2), (7, 3), (9, 3)];
+        for (sheep, expected_food) in cases {
+            let mut cards = CardState::default();
+            let mut players = vec![Player::new(0, 0)];
+            players[0].played_cards.push("B039".into());
+            if sheep > 0 {
+                players[0].pastures.push(crate::model::Pasture {
+                    id: 1,
+                    cells: vec![5, 6, 7],
+                    animal: Some(Animal::Sheep),
+                    quantity: sheep,
+                });
+            }
+            let used_spaces = std::collections::BTreeSet::new();
+            let mut event_budget = 100;
+            let mut card_uses = BTreeMap::new();
+            let card_use_limits = BTreeMap::new();
+            let mut pending = None;
+
+            dispatch_harvest_field(
+                &set,
+                0,
+                &mut cards,
+                &mut players,
+                &mut vec![],
+                &mut BTreeMap::new(),
+                4,
+                &used_spaces,
+                &BTreeMap::new(),
+                &mut event_budget,
+                &mut card_uses,
+                &card_use_limits,
+                &mut pending,
+            )
+            .unwrap();
+            assert_eq!(
+                players[0].supply.food, expected_food,
+                "dispatcher harvest food mismatch for {sheep} sheep"
+            );
+        }
+
+        // Sheep alone never grant field-phase food without B039 in play.
+        let mut cards = CardState::default();
+        let mut players = vec![Player::new(0, 0)];
+        players[0].pastures.push(crate::model::Pasture {
+            id: 1,
+            cells: vec![5, 6, 7],
+            animal: Some(Animal::Sheep),
+            quantity: 7,
+        });
+        let used_spaces = std::collections::BTreeSet::new();
+        let mut event_budget = 100;
+        let mut card_uses = BTreeMap::new();
+        let card_use_limits = BTreeMap::new();
+        let mut pending = None;
+        dispatch_harvest_field(
+            &set,
+            0,
+            &mut cards,
+            &mut players,
+            &mut vec![],
+            &mut BTreeMap::new(),
+            4,
+            &used_spaces,
+            &BTreeMap::new(),
+            &mut event_budget,
+            &mut card_uses,
+            &card_use_limits,
+            &mut pending,
+        )
+        .unwrap();
+        assert_eq!(
+            players[0].supply.food, 0,
+            "no B039 in play, no field-phase food"
+        );
+    }
+
+    #[test]
+    fn b039_legacy_harvest_field_rewards_match_the_dispatcher() {
+        let set = b039_set();
+        for (sheep, expected_food) in [(0u32, 0u32), (1, 1), (4, 2), (7, 3)] {
+            let mut p = Player::new(0, 0);
+            p.played_cards.push("B039".into());
+            if sheep > 0 {
+                p.pastures.push(crate::model::Pasture {
+                    id: 1,
+                    cells: vec![5, 6, 7],
+                    animal: Some(Animal::Sheep),
+                    quantity: sheep,
+                });
+            }
+            harvest_field_rewards(&set, &mut p).unwrap();
+            assert_eq!(
+                p.supply.food, expected_food,
+                "legacy harvest food mismatch for {sheep} sheep"
+            );
+        }
+    }
+
+    #[test]
+    fn b039_end_game_bonus_one_point_per_three_sheep() {
+        let set = b039_set();
+        for (sheep, expected_bonus) in [(0u32, 0i32), (2, 0), (3, 1), (6, 2), (8, 2), (9, 3)] {
+            let mut p = Player::new(0, 0);
+            p.played_cards.push("B039".into());
+            if sheep > 0 {
+                p.pastures.push(crate::model::Pasture {
+                    id: 1,
+                    cells: vec![5, 6, 7],
+                    animal: Some(Animal::Sheep),
+                    quantity: sheep,
+                });
+            }
+            assert_eq!(
+                end_game_bonus(&set, &p),
+                expected_bonus,
+                "end-game bonus mismatch for {sheep} sheep"
+            );
+        }
+    }
+
+    #[test]
+    fn b031_definition_matches_the_printed_card() {
+        let set = CardSet {
+            definitions: verified_band_b_cards(),
+        };
+        let card = set.definition("B031").expect("B031 must be registered");
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert!(card.cost.is_empty(), "B031 is printed without a cost");
+        assert_eq!(card.points, 1, "B031 prints 1 victory point");
+        assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
+        assert!(
+            card.effects.iter().any(|e| matches!(
+                e,
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::HasImprovement(Improvement::Pottery)
+                }
+            )),
+            "the printed prerequisite 製陶所(またはその改良進歩) resolves to the major Pottery"
+        );
+        assert!(
+            card.effects.iter().any(|e| matches!(
+                e,
+                CardEffect::EndGameBonus {
+                    rule: ScoreBonusRule::UnusedFarmAdjacentPair
+                }
+            )),
+            "the printed scoring effect is the adjacent-unused-pair bonus"
+        );
+    }
+
+    #[test]
+    fn b031_prerequisite_requires_the_major_pottery() {
+        let set = CardSet {
+            definitions: verified_band_b_cards(),
+        };
+        let card = set.definition("B031").expect("B031 must be registered");
+        let mut p = Player::new(0, 0);
+        assert!(
+            !can_play(&set, card, &p, 1, 0),
+            "without any major improvement the prerequisite fails"
+        );
+        p.improvements.push(Improvement::Well);
+        assert!(
+            !can_play(&set, card, &p, 1, 0),
+            "a different major improvement does not satisfy 製陶所"
+        );
+        p.improvements.push(Improvement::Pottery);
+        assert!(
+            can_play(&set, card, &p, 1, 0),
+            "owning the Pottery satisfies the printed prerequisite"
+        );
+    }
+
+    #[test]
+    fn b031_scoring_two_when_two_unused_spaces_are_adjacent() {
+        let set = CardSet {
+            definitions: verified_band_b_cards(),
+        };
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("B031".into());
+        // Default farm: rooms at cells 0 and 5, the other 13 cells Empty
+        // without stables — cells 1 and 6 share an edge, so a pair exists.
+        assert_eq!(
+            end_game_bonus(&set, &p),
+            2,
+            "two adjacent unused farmyard spaces grant the printed +2"
+        );
+        // Without the card in play the bonus cannot fire.
+        let q = Player::new(0, 0);
+        assert_eq!(end_game_bonus(&set, &q), 0);
+    }
+
+    #[test]
+    fn b031_scoring_zero_when_no_two_unused_spaces_touch() {
+        let set = CardSet {
+            definitions: verified_band_b_cards(),
+        };
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("B031".into());
+        // Checkerboard: every even-index cell becomes a field. Orthogonal
+        // steps are ±1 and ±5 (both odd), so neighbours always differ in
+        // index parity — the remaining Empty cells (all odd indices) can
+        // never share an edge.
+        for cell in [2usize, 4, 6, 8, 10, 12, 14] {
+            p.farm[cell].tile = Tile::Field {
+                crop: None,
+                remaining: 0,
+            };
+        }
+        assert_eq!(
+            end_game_bonus(&set, &p),
+            0,
+            "isolated unused spaces grant no bonus"
+        );
+    }
+
+    #[test]
+    fn b031_scoring_a_stable_uses_the_empty_space() {
+        let set = CardSet {
+            definitions: verified_band_b_cards(),
+        };
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("B031".into());
+        // Only cells 1 and 6 stay Empty (they share an edge); every other
+        // non-room cell becomes a field, so that pair alone carries the +2.
+        for cell in [2usize, 3, 4, 7, 8, 9, 10, 11, 12, 13, 14] {
+            p.farm[cell].tile = Tile::Field {
+                crop: None,
+                remaining: 0,
+            };
+        }
+        assert_eq!(end_game_bonus(&set, &p), 2, "the adjacent pair scores");
+        // A stable on one half of the pair makes that space used, so no two
+        // unused spaces remain adjacent.
+        p.farm[6].stable = true;
+        assert_eq!(
+            end_game_bonus(&set, &p),
+            0,
+            "a stable on the empty space breaks the pair"
+        );
+    }
+
+    #[test]
+    fn b031_is_registered_and_stays_out_of_the_two_player_preset() {
+        let registry = build_default_registry().expect("default registry");
+        assert!(
+            registry.iter().any(|c| c.external_id == "B031"),
+            "B031 must be registered from verified_band_b_cards"
+        );
+        let preset = verified_basic_card_set(2).expect("two-player preset");
+        assert!(
+            preset.definition("B031").is_none(),
+            "the band pool stays out of the A/B two-player preset (experimental pool only)"
+        );
     }
 }
 

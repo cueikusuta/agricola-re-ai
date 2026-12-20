@@ -1592,6 +1592,69 @@ pub fn verified_band_d_three_plus_player_cards() -> Vec<CardDefinition> {
             ],
             post_play: super::PostPlayDestination::PlayedArea,
         },
+        // D135 園芸事務長 (Gardening Head Official): occupation, free,
+        // 0 printed points, 3+ players only (spec eligibility 2:no / 3:yes /
+        // 4:yes, agricola.cloudfree.jp ?p=2786). On play, the highest
+        // 3/6/9+ complete-unstarted-round tier grants 2/3/4 wood
+        // (`14 - current_round`, non-cumulative single tier; 0-2 unstarted
+        // rounds grant nothing) through the shared C135/E136 bureaucrat
+        // table with zero free fence spaces. At scoring, every player tied
+        // for the most vegetables standing on fields receives 2 bonus points
+        // (all seats compared, not only holders; vegetables in supply never
+        // count; all-zero tie awards everyone — docs/rule-decisions.md D135,
+        // Official Rules p.11, BGA #111957).
+        CardDefinition {
+            use_limit: None,
+            id: "D135".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::OnPlayUnstartedRoundsWoodAndFence {
+                    good: Good::Wood,
+                    thresholds: vec![(3, 2), (6, 3), (9, 4)],
+                    fence_spaces: 0,
+                },
+                CardEffect::AllPlayerEndGameBonus {
+                    rule: super::AllPlayerScoreBonusRule::MostFieldVegetables(2),
+                },
+            ],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
+        // D136 家畜活動家 (Animal Activist): occupation, free, 0 printed points,
+        // 3+ players only (spec eligibility 2:no / 3:yes / 4:yes, agricola.cloudfree.jp ?p=2785).
+        // On play, the highest 3/6/9+ complete-unstarted-round tier grants
+        // 2/3/4 wood (`14 - current_round`, non-cumulative single tier;
+        // 0-2 unstarted rounds grant nothing) through the shared C135/E136
+        // bureaucrat table with zero free fence spaces. At scoring, every
+        // player tied for the most fenced stables (farm cells with a stable
+        // on a pasture tile) receives 2 bonus points (all seats compared,
+        // not only holders; all-zero tie awards everyone —
+        // docs/rule-decisions.md D135/E136, Official Rules p.11, BGA #111957).
+        CardDefinition {
+            use_limit: None,
+            id: "D136".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::OnPlayUnstartedRoundsWoodAndFence {
+                    good: Good::Wood,
+                    thresholds: vec![(3, 2), (6, 3), (9, 4)],
+                    fence_spaces: 0,
+                },
+                CardEffect::AllPlayerEndGameBonus {
+                    rule: super::AllPlayerScoreBonusRule::MostFencedStables(2),
+                },
+            ],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
         // D157 pays only for a new fifth person after the occupation is played.
         CardDefinition {
             use_limit: None,
@@ -5236,6 +5299,211 @@ mod verified_band_d_tests {
         assert_eq!(game.public.players[0].pastures[0].quantity, 1);
     }
 
+    // ---------------- D135 園芸事務長 (Gardening Head Official) ----------------
+
+    /// Plays `id` through the production dispatch path
+    /// (`play_validate_pay` + zone move + `dispatch_play`) at `round`,
+    /// writing the resulting state back into `player`.
+    fn d135_play_via_dispatch(
+        set: &CardSet,
+        player: &mut Player,
+        id: &str,
+        kind: CardKind,
+        round: u8,
+    ) {
+        let mut cards = CardState {
+            discarded: Default::default(),
+            hands: vec![vec![id.to_owned()], vec![]],
+            undealt: vec![],
+        };
+        let mut players = vec![player.clone(), Player::new(1, 0)];
+        let mut market = vec![];
+        let mut well = std::collections::BTreeMap::new();
+        let mut uses = std::collections::BTreeMap::new();
+        let limits = std::collections::BTreeMap::new();
+        let mut budget = 64u32;
+        let mut pending = None;
+        {
+            let mut ctx = crate::card_zones::CardMoveCtx {
+                cards: &mut cards,
+                players: &mut players,
+                improvement_market: &mut market,
+            };
+            crate::cards::play_validate_pay(
+                set,
+                &mut ctx.cards.hands[0],
+                &mut ctx.players[0],
+                id,
+                kind,
+                round,
+                0,
+            )
+            .expect("play_validate_pay D135");
+            crate::card_zones::play_from_hand(&mut ctx, 0, id).expect("play_from_hand D135");
+            crate::card_events::dispatch_play(
+                set,
+                0,
+                id,
+                0,
+                ctx.cards,
+                ctx.players,
+                ctx.improvement_market,
+                &mut well,
+                round,
+                &std::collections::BTreeSet::new(),
+                &mut budget,
+                &mut uses,
+                &limits,
+                &mut pending,
+                kind == CardKind::MinorImprovement,
+            )
+            .expect("dispatch_play D135");
+        }
+        assert!(
+            pending.is_none(),
+            "{id} must not create a pending decision at play time"
+        );
+        *player = players[0].clone();
+    }
+
+    /// Puts `count` vegetables on the player's fields as planted tokens
+    /// (printed body: 「畑の上にある野菜」; supply vegetables are separate).
+    fn d135_player_with_field_vegetables(id: usize, count: u8) -> Player {
+        let mut player = Player::new(id, 0);
+        if count > 0 {
+            player.farm[1].tile = crate::model::Tile::Field {
+                crop: Some(crate::model::Crop::Vegetable),
+                remaining: count,
+            };
+        }
+        player
+    }
+
+    /// Printed body: occupation, free, 0 points, 3+ players; on play the
+    /// single highest 3/6/9+ unstarted-round tier grants 2/3/4 wood and
+    /// nothing else (no fences, no cumulative tiers).
+    #[test]
+    fn d135_definition_and_unstarted_round_tiers_match_printed_body() {
+        let set = CardSet {
+            definitions: verified_band_d_three_plus_player_cards(),
+        };
+        let card = set.definition("D135").expect("D135 must be registered");
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        assert_eq!(
+            card.post_play,
+            crate::cards::PostPlayDestination::PlayedArea
+        );
+        assert!(card.effects.contains(&CardEffect::Prerequisite {
+            rule: CardRequirement::MinimumPlayers(3),
+        }));
+        assert!(card
+            .effects
+            .contains(&CardEffect::OnPlayUnstartedRoundsWoodAndFence {
+                good: Good::Wood,
+                thresholds: vec![(3, 2), (6, 3), (9, 4)],
+                fence_spaces: 0,
+            }));
+        assert!(card.effects.contains(&CardEffect::AllPlayerEndGameBonus {
+            rule: crate::cards::AllPlayerScoreBonusRule::MostFieldVegetables(2),
+        }));
+
+        // unstarted = 14 - round: 9+ -> 4 wood, 6-8 -> 3, 3-5 -> 2, 0-2 -> 0.
+        for (round, expected_wood) in [
+            (1, 4),
+            (5, 4),
+            (6, 3),
+            (8, 3),
+            (9, 2),
+            (11, 2),
+            (12, 0),
+            (14, 0),
+        ] {
+            let mut player = Player::new(0, 0);
+            d135_play_via_dispatch(&set, &mut player, "D135", CardKind::Occupation, round);
+            assert_eq!(
+                player.supply.wood, expected_wood,
+                "D135 wood tier mismatch in round {round}"
+            );
+            assert!(player.pastures.is_empty(), "D135 must not build a pasture");
+        }
+    }
+
+    /// Printed body: 「得点計算時、畑の上にある野菜が最も多いプレイヤーは
+    /// ボーナス2点を得る」 — every seat is compared (not only holders) and
+    /// only vegetables standing on fields count, never supply vegetables.
+    #[test]
+    fn d135_scoring_awards_most_field_vegetables_across_all_seats() {
+        let defs = verified_band_d_three_plus_player_cards();
+
+        let mut holder = d135_player_with_field_vegetables(0, 1);
+        holder.played_cards.push("D135".to_owned());
+        let non_holder_most = d135_player_with_field_vegetables(1, 3);
+        let mut supply_only = d135_player_with_field_vegetables(2, 0);
+        supply_only.supply.vegetable = 5; // Harvested vegetables never count.
+
+        let players = vec![holder, non_holder_most, supply_only];
+        let bonuses = crate::cards::all_player_end_game_bonuses_for_definitions(&defs, &players);
+        assert_eq!(
+            bonuses,
+            vec![0, 2, 0],
+            "only the seat with most vegetables on fields scores, holder or not"
+        );
+
+        // The same award must arrive in standings' card_bonus category.
+        let set = CardSet {
+            definitions: verified_band_d_three_plus_player_cards(),
+        };
+        let standings = crate::score::standings_with_cards(&players, &set);
+        assert_eq!(standings.scores[1].categories["card_bonus"], 2);
+        assert_eq!(standings.scores[0].categories["card_bonus"], 0);
+        assert_eq!(standings.scores[2].categories["card_bonus"], 0);
+    }
+
+    /// Ties award every tied seat and an all-zero board awards everyone,
+    /// matching the project decision for the D135/D136/E136 "most" family
+    /// (docs/rule-decisions.md, Official Rules p.11, BGA #111957). Without
+    /// any D135 in play nothing is awarded.
+    #[test]
+    fn d135_scoring_tie_and_all_zero_award_every_tied_seat() {
+        let defs = verified_band_d_three_plus_player_cards();
+
+        let mut tied_a = d135_player_with_field_vegetables(0, 2);
+        tied_a.played_cards.push("D135".to_owned());
+        let tied_b = d135_player_with_field_vegetables(1, 2);
+        let behind = d135_player_with_field_vegetables(2, 1);
+        let tie = vec![tied_a, tied_b, behind];
+        assert_eq!(
+            crate::cards::all_player_end_game_bonuses_for_definitions(&defs, &tie),
+            vec![2, 2, 0]
+        );
+
+        let mut zero_holder = d135_player_with_field_vegetables(0, 0);
+        zero_holder.played_cards.push("D135".to_owned());
+        let all_zero = vec![
+            zero_holder,
+            d135_player_with_field_vegetables(1, 0),
+            d135_player_with_field_vegetables(2, 0),
+        ];
+        assert_eq!(
+            crate::cards::all_player_end_game_bonuses_for_definitions(&defs, &all_zero),
+            vec![2, 2, 2],
+            "an all-zero tie awards every seat, as with E136's most-pastures rule"
+        );
+
+        let no_card = vec![
+            d135_player_with_field_vegetables(0, 3),
+            d135_player_with_field_vegetables(1, 1),
+            d135_player_with_field_vegetables(2, 0),
+        ];
+        assert_eq!(
+            crate::cards::all_player_end_game_bonuses_for_definitions(&defs, &no_card),
+            vec![0, 0, 0],
+            "no award while no seat has D135 in play"
+        );
+    }
+
     // ---------------- D162 レンガ焼き (Clay Firer) ----------------
 
     fn d162_set() -> CardSet {
@@ -5919,6 +6187,146 @@ mod verified_band_d_tests {
         assert_eq!(
             d046_entries, 2,
             "overlapping rounds accumulate one food per use"
+        );
+    }
+    // ---------------- D136 家畜活動家 (Animal Activist) ----------------
+
+    /// Puts `count` fenced stables into the player's farm as stable cells
+    /// standing on pasture tiles (same definition as the `fenced_stables`
+    /// scoring category; unfenced stables on Empty cells never count).
+    fn d136_player_with_fenced_stables(id: usize, count: usize) -> Player {
+        let mut player = Player::new(id, 0);
+        for i in 0..count {
+            let cell = 1 + i;
+            player.farm[cell].tile = crate::model::Tile::Pasture { id: 0 };
+            player.farm[cell].stable = true;
+        }
+        player
+    }
+
+    /// Printed body: occupation, free, 0 points, 3+ players; on play the
+    /// single highest 3/6/9+ unstarted-round tier grants 2/3/4 wood and
+    /// nothing else (no fences, no cumulative tiers), and at scoring the
+    /// player(s) with the most fenced stables each receive 2 bonus points.
+    #[test]
+    fn d136_definition_and_unstarted_round_tiers_match_printed_body() {
+        let set = CardSet {
+            definitions: verified_band_d_three_plus_player_cards(),
+        };
+        let card = set.definition("D136").expect("D136 must be registered");
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        assert_eq!(
+            card.post_play,
+            crate::cards::PostPlayDestination::PlayedArea
+        );
+        assert!(card.effects.contains(&CardEffect::Prerequisite {
+            rule: CardRequirement::MinimumPlayers(3),
+        }));
+        assert!(card
+            .effects
+            .contains(&CardEffect::OnPlayUnstartedRoundsWoodAndFence {
+                good: Good::Wood,
+                thresholds: vec![(3, 2), (6, 3), (9, 4)],
+                fence_spaces: 0,
+            }));
+        assert!(card.effects.contains(&CardEffect::AllPlayerEndGameBonus {
+            rule: crate::cards::AllPlayerScoreBonusRule::MostFencedStables(2),
+        }));
+
+        // unstarted = 14 - round: 9+ -> 4 wood, 6-8 -> 3, 3-5 -> 2, 0-2 -> 0.
+        for (round, expected_wood) in [
+            (1, 4),
+            (5, 4),
+            (6, 3),
+            (8, 3),
+            (9, 2),
+            (11, 2),
+            (12, 0),
+            (14, 0),
+        ] {
+            let mut player = Player::new(0, 0);
+            d135_play_via_dispatch(&set, &mut player, "D136", CardKind::Occupation, round);
+            assert_eq!(
+                player.supply.wood, expected_wood,
+                "D136 wood tier mismatch in round {round}"
+            );
+            assert!(player.pastures.is_empty(), "D136 must not build a pasture");
+        }
+    }
+
+    /// Printed body: 「得点計算時、柵内厩が最多のプレイヤーはボーナス2点を得る」
+    /// — every seat is compared (not only holders) and only farm cells with a
+    /// stable on a pasture tile count.
+    #[test]
+    fn d136_scoring_awards_most_fenced_stables_across_all_seats() {
+        let defs = verified_band_d_three_plus_player_cards();
+
+        let mut holder = d136_player_with_fenced_stables(0, 1);
+        holder.played_cards.push("D136".to_owned());
+        let non_holder_most = d136_player_with_fenced_stables(1, 3);
+        let mut zero_fenced = d136_player_with_fenced_stables(2, 0);
+        zero_fenced.supply.vegetable = 5; // Supply vegetables never count.
+
+        let players = vec![holder, non_holder_most, zero_fenced];
+        let bonuses = crate::cards::all_player_end_game_bonuses_for_definitions(&defs, &players);
+        assert_eq!(
+            bonuses,
+            vec![0, 2, 0],
+            "only the seat with most fenced stables scores, holder or not"
+        );
+
+        // The same award must arrive in standings' card_bonus category.
+        let set = CardSet {
+            definitions: verified_band_d_three_plus_player_cards(),
+        };
+        let standings = crate::score::standings_with_cards(&players, &set);
+        assert_eq!(standings.scores[1].categories["card_bonus"], 2);
+        assert_eq!(standings.scores[0].categories["card_bonus"], 0);
+        assert_eq!(standings.scores[2].categories["card_bonus"], 0);
+    }
+
+    /// Ties award every tied seat and an all-zero board awards everyone,
+    /// matching the project decision for the D135/D136/E136 "most" family
+    /// (docs/rule-decisions.md, Official Rules p.11, BGA #111957). Without
+    /// any D136 in play nothing is awarded.
+    #[test]
+    fn d136_scoring_tie_and_all_zero_award_every_tied_seat() {
+        let defs = verified_band_d_three_plus_player_cards();
+
+        let mut tied_a = d136_player_with_fenced_stables(0, 2);
+        tied_a.played_cards.push("D136".to_owned());
+        let tied_b = d136_player_with_fenced_stables(1, 2);
+        let behind = d136_player_with_fenced_stables(2, 1);
+        let tie = vec![tied_a, tied_b, behind];
+        assert_eq!(
+            crate::cards::all_player_end_game_bonuses_for_definitions(&defs, &tie),
+            vec![2, 2, 0]
+        );
+
+        let mut zero_holder = d136_player_with_fenced_stables(0, 0);
+        zero_holder.played_cards.push("D136".to_owned());
+        let all_zero = vec![
+            zero_holder,
+            d136_player_with_fenced_stables(1, 0),
+            d136_player_with_fenced_stables(2, 0),
+        ];
+        assert_eq!(
+            crate::cards::all_player_end_game_bonuses_for_definitions(&defs, &all_zero),
+            vec![2, 2, 2],
+            "an all-zero tie awards every seat, as with E136's most-pastures rule"
+        );
+
+        let no_card = vec![
+            d136_player_with_fenced_stables(0, 3),
+            d136_player_with_fenced_stables(1, 1),
+            d136_player_with_fenced_stables(2, 0),
+        ];
+        assert_eq!(
+            crate::cards::all_player_end_game_bonuses_for_definitions(&defs, &no_card),
+            vec![0, 0, 0],
+            "no award while no seat has D136 in play"
         );
     }
 }

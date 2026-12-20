@@ -439,6 +439,7 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::OnPlayGainByEmptyFields { .. }
                 | crate::cards::CardEffect::OnPlayGainByAnimalTiers { .. }
                 | crate::cards::CardEffect::OnPlayGainIfRemainingRounds { .. }
+                | crate::cards::CardEffect::OnPlayGainByRemainingRounds { .. }
                 | crate::cards::CardEffect::OnPlayFirstOccupationImprovementBonus
                 | crate::cards::CardEffect::OnPlayUnstartedStageBonus
                 | crate::cards::CardEffect::OnPlayPayAnimal { .. }
@@ -1162,6 +1163,18 @@ impl CardRegistryBuilder {
                                 tiers.iter().map(|(_, a)| *a).max().unwrap_or(0)
                             }
                         }
+                        // On-play cumulative remaining-round tier table (A136
+                        // 監督官): the largest row amount bounds the sanity
+                        // check; empty tables and zero-amount rows report 0
+                        // so the `amount == 0` bound rejects them (twin of
+                        // the `CardSet::validate` arm).
+                        crate::cards::CardEffect::OnPlayGainByRemainingRounds { rows, .. } => {
+                            if rows.is_empty() || rows.iter().any(|(_, amount)| *amount == 0) {
+                                0
+                            } else {
+                                rows.iter().map(|(_, amount)| *amount).max().unwrap_or(0)
+                            }
+                        }
                         crate::cards::CardEffect::StartRoundGain { amount, .. }
                         | crate::cards::CardEffect::StartRoundGainIfFoodAtLeastRound {
                             amount,
@@ -1353,8 +1366,8 @@ impl CardRegistryBuilder {
                         }
                         crate::cards::CardEffect::OnPlayPlowField { fields, .. } => *fields,
                         crate::cards::CardEffect::OnPlayBuildPasture { .. } => 1,
-                        // E136: highest wood tier amount (the fence half is
-                        // non-resource metadata).
+                        // C135/E136: highest resource-tier amount (the optional
+                        // fence half is non-resource metadata).
                         crate::cards::CardEffect::OnPlayUnstartedRoundsWoodAndFence {
                             thresholds, ..
                         } => thresholds.iter().map(|(_, amt)| *amt).max().unwrap_or(0),

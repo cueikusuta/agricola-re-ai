@@ -61,6 +61,73 @@ pub fn building_resources_converted_to_food_by_card(
                     }
                 }
             }
+            // A034 剪定ばさみ: fence builds let the owner additionally swap 1
+            // wood + 1 fence for food + bonus points — the wood is a building
+            // resource converted to food (ledger card_text; BGA qualifying
+            // list for E144).
+            CardEffect::AfterFenceBuildExchange {
+                wood_amount,
+                food_amount,
+                ..
+            } => {
+                if *wood_amount > 0 && *food_amount > 0 {
+                    push_unique(Good::Wood);
+                }
+            }
+            // A138 もり打ち: after Fishing the owner may pay 1 wood for food
+            // per person (+ reed) — a building-resource-to-food conversion.
+            CardEffect::AfterWorkerOptionalPayForFoodPerPersonAndGood {
+                give,
+                give_amount,
+                food_per_person,
+                ..
+            } => {
+                if *give_amount > 0 && *food_per_person > 0 {
+                    push_unique(*give);
+                }
+            }
+            // B053 彫刻学科: non-harvest round ends exchange 1 wood -> 2 food
+            // or 1 stone -> 4 food.
+            CardEffect::NonHarvestRoundEndChooseExchange { options } => {
+                for (give, give_amount, receive, receive_amount) in options {
+                    if *receive == Good::Food && *receive_amount > 0 && *give_amount > 0 {
+                        push_unique(*give);
+                    }
+                }
+            }
+            // B109 紙すき: before playing an occupation the owner may pay 1
+            // wood for food per occupation already in play.
+            CardEffect::AfterOccupationPlayOptionalPayForFoodPerOccupation {
+                give,
+                give_amount,
+                food_per_occupation,
+            } => {
+                if *give_amount > 0 && *food_per_occupation > 0 {
+                    push_unique(*give);
+                }
+            }
+            // D046 ペレット圧縮機: once per round, pay 1 reed to place food on
+            // the next round spaces — the reed is converted into (delayed) food.
+            CardEffect::Anytime(spec) => {
+                if let crate::cards::AnytimeActionKind::PlaceOnFutureRoundSpaces {
+                    cost,
+                    payload:
+                        crate::model::RoundSpacePayload::Good {
+                            good: Good::Food,
+                            amount,
+                        },
+                    ..
+                } = &spec.action
+                {
+                    if *amount > 0 {
+                        for (g, amt) in cost {
+                            if *amt > 0 {
+                                push_unique(*g);
+                            }
+                        }
+                    }
+                }
+            }
             _ => {}
         }
     }
@@ -96,6 +163,35 @@ pub fn trigger_wares_salesman_for_building_resources(
             p.supply
                 .set(Good::Reed, p.supply.get(Good::Reed).saturating_add(1));
         }
+    }
+}
+
+/// E144 セールスマン (Wares Salesman) on handler-driven major-improvement
+/// builds: fire the converter trigger for every improvement `player` gained
+/// beyond `improvements_before` (the count snapshotted before the phase scan).
+/// Used by `dispatch_after_clay_construction_with_accumulations` so that free
+/// builds granted by scanned card effects (E027 貯金箱's cheapest-market
+/// build) are reported like every other "build" event, exactly once.
+pub fn trigger_wares_salesman_for_new_improvements(
+    players: &mut [Player],
+    card_set: &CardSet,
+    player: usize,
+    improvements_before: usize,
+) {
+    let Some(p) = players.get_mut(player) else {
+        return;
+    };
+    if p.improvements.len() <= improvements_before {
+        return;
+    }
+    let gained: Vec<crate::model::Improvement> = p.improvements[improvements_before..].to_vec();
+    for item in gained {
+        trigger_wares_salesman_for_building_resources(
+            players,
+            card_set,
+            building_resources_converted_to_food_by_improvement(item),
+            None,
+        );
     }
 }
 
@@ -575,6 +671,7 @@ pub fn dispatch_play_with_accumulations_and_space(
 ) -> Result<(), String> {
     // Clone players for all_players parameter to avoid borrow checker issues
     let all_players = players.to_vec();
+    let improvement_count_before = players[player].improvements.len();
     // B109 Paper Maker: whenever an occupation is played while B109 is already
     // in play, offer paying 1 wood to gain 1 food per occupation already in play.
     if pending.is_none()
@@ -1159,6 +1256,31 @@ pub fn dispatch_play_with_accumulations_and_space(
                 new_card_id,
                 num_players,
             )?;
+        }
+    }
+    // C095's on-play effect itself acquires a Major Improvement rather than
+    // using the normal market action path. Preserve the existing Wares
+    // Salesman trigger for acquisitions that convert a building resource to
+    // food (notably Basketry converts reed), for every player at the table.
+    let builds_major_on_play = card_set.definition(new_card_id).is_some_and(|card| {
+        card.effects
+            .iter()
+            .any(|effect| matches!(effect, CardEffect::OnPlayBuildMajorImprovement { .. }))
+    });
+    if builds_major_on_play {
+        let acquired: Vec<_> = players[player]
+            .improvements
+            .iter()
+            .skip(improvement_count_before)
+            .copied()
+            .collect();
+        for improvement in acquired {
+            trigger_wares_salesman_for_building_resources(
+                players,
+                card_set,
+                building_resources_converted_to_food_by_improvement(improvement),
+                None,
+            );
         }
     }
     Ok(())
@@ -2152,6 +2274,10 @@ pub fn dispatch_after_clay_construction_with_accumulations(
         card_uses,
         card_use_limits,
     )?;
+    // Snapshot the player's improvement count before the phase scans so
+    // handler-driven free builds during the scan (E027 貯金箱's cheapest-
+    // market build) can be reported to E144 exactly once afterwards.
+    let improvements_before = players[player].improvements.len();
     // Clone players for all_players parameter to avoid borrow checker issues
     let all_players = players.to_vec();
     let mut ctx = DispatchContext {
@@ -2197,8 +2323,11 @@ pub fn dispatch_after_clay_construction_with_accumulations(
     };
 
     // After phase first: a ChooseTriggerOrder pause (Issue #270) must reach
-    // the engine — propagate instead of discarding.
-    if let Transition::Paused(p) = resolve_phase(
+    // the engine — propagate instead of discarding. Interrupts pause the
+    // chain after the passive phase has resolved (2016 Lookout p.8: the
+    // active player resolves their effects in the order they choose; a
+    // choice-requiring effect stops the chain).
+    let paused = match resolve_phase(
         &mut ctx,
         player,
         TriggerPhase::After,
@@ -2206,19 +2335,26 @@ pub fn dispatch_after_clay_construction_with_accumulations(
         &all_players,
         allow_choose_trigger_order_pause,
     )? {
-        return Ok(Transition::Paused(p));
-    }
-    // Interrupts pause the chain after the passive phase has resolved
-    // (2016 Lookout p.8: the active player resolves their effects in the
-    // order they choose; a choice-requiring effect stops the chain).
-    if let Transition::Paused(p) = resolve_phase(
-        &mut ctx,
-        player,
-        TriggerPhase::Interrupt,
-        &trigger,
-        &all_players,
-        allow_choose_trigger_order_pause,
-    )? {
+        Transition::Paused(p) => Some(p),
+        _ => match resolve_phase(
+            &mut ctx,
+            player,
+            TriggerPhase::Interrupt,
+            &trigger,
+            &all_players,
+            allow_choose_trigger_order_pause,
+        )? {
+            Transition::Paused(p) => Some(p),
+            _ => None,
+        },
+    };
+    // `ctx` is dead here, so the `players` borrow has ended: report any
+    // handler-driven major build (E027's free build) to E144 before
+    // returning, exactly once per new improvement. The engine snapshots
+    // `state_hash_before` only when it commits the pause, so these grants
+    // are part of the hash either way.
+    trigger_wares_salesman_for_new_improvements(players, card_set, player, improvements_before);
+    if let Some(p) = paused {
         return Ok(Transition::Paused(p));
     }
     Ok(Transition::Completed)
