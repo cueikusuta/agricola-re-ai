@@ -43,11 +43,3 @@ jobs:
         run: |
           python3 -m unittest discover -s tests -p test_card_catalog_validator.py -v
           python3 -m unittest discover -s tests -p test_card_verification_blockers.py -v
-      - name: Save validation report
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: card-catalog-audit-report
-          path: ${{ runner.temp }}/card-catalog-audit-report.json
-          if-no-files-found: ignore
-          retention-days: 7
