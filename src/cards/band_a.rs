@@ -4065,8 +4065,14 @@ mod verified_band_a_tests {
                 .expect("build room and stable");
             let player = &game.public.players[0];
             assert_eq!(player.supply.wood, if house == House::Wood { 3 } else { 8 });
-            assert_eq!(player.supply.clay, if house == House::Clay { 5 } else { 10 });
-            assert_eq!(player.supply.stone, if house == House::Stone { 5 } else { 10 });
+            assert_eq!(
+                player.supply.clay,
+                if house == House::Clay { 5 } else { 10 }
+            );
+            assert_eq!(
+                player.supply.stone,
+                if house == House::Stone { 5 } else { 10 }
+            );
             assert_eq!(player.supply.reed, 3);
             assert_eq!(player.animal_count(expected_animal), 0);
             let pending = game
