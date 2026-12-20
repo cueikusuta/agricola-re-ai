@@ -6786,12 +6786,43 @@ mod a136_drudgery_reeve_tests {
 #[cfg(test)]
 mod a031_debt_security_tests {
     use super::super::*;
+    use crate::model::{Improvement, Player, Tile};
 
     fn a031_definition() -> CardDefinition {
         verified_band_a_cards()
             .into_iter()
             .find(|card| card.id == "A031")
             .expect("A031 is defined in band A")
+    }
+
+    fn a031_set() -> CardSet {
+        CardSet {
+            definitions: vec![a031_definition()],
+        }
+    }
+
+    fn a031_owner() -> Player {
+        let mut player = Player::new(0, 0);
+        player.played_cards.push("A031".to_owned());
+        player
+    }
+
+    /// 部屋以外のマスを畑で埋め、未使用スペースをちょうど `unused` マス残す。
+    fn set_unused_spaces(player: &mut Player, unused: usize) {
+        let mut remaining = unused;
+        for cell in player.farm.iter_mut() {
+            if cell.tile == Tile::Room {
+                continue;
+            }
+            cell.stable = false;
+            if remaining > 0 {
+                cell.tile = Tile::Empty;
+                remaining -= 1;
+            } else {
+                cell.tile = Tile::Field;
+            }
+        }
+        assert_eq!(remaining, 0, "the farm has too few empty cells");
     }
 
     #[test]
@@ -6819,5 +6850,70 @@ mod a031_debt_security_tests {
                 "A031 is eligible for {players} players"
             );
         }
+    }
+
+    /// 発動条件を満たさない場合：A031 がプレイエリアに無ければ同じ農場でも加点しない。
+    #[test]
+    fn a031_scores_nothing_without_the_card_in_play() {
+        let set = a031_set();
+        let mut player = Player::new(0, 0);
+        player.improvements = vec![Improvement::Fireplace2, Improvement::ClayOven];
+        set_unused_spaces(&mut player, 5);
+        assert_eq!(end_game_bonus(&set, &player), 0, "no card, no bonus");
+        player.played_cards.push("A031".to_owned());
+        assert_eq!(end_game_bonus(&set, &player), 2, "the card adds its bonus");
+    }
+
+    /// 対象範囲の境界：大きい進歩数と未使用スペース数の小さい方が加点になる。
+    #[test]
+    fn a031_boundary_uses_the_smaller_of_the_two_counts() {
+        let set = a031_set();
+        let mut player = a031_owner();
+        player.improvements = vec![Improvement::Fireplace2, Improvement::ClayOven];
+        set_unused_spaces(&mut player, 2);
+        assert_eq!(end_game_bonus(&set, &player), 2, "equal counts score");
+        set_unused_spaces(&mut player, 4);
+        assert_eq!(
+            end_game_bonus(&set, &player),
+            2,
+            "surplus spaces do nothing"
+        );
+        player.improvements.push(Improvement::Well);
+        assert_eq!(end_game_bonus(&set, &player), 3, "the third major scores");
+        set_unused_spaces(&mut player, 3);
+        assert_eq!(end_game_bonus(&set, &player), 3, "the cap is inclusive");
+    }
+
+    /// 対象範囲の境界：片側が0なら加点は0。
+    #[test]
+    fn a031_zero_side_scores_nothing() {
+        let set = a031_set();
+        let mut player = a031_owner();
+        set_unused_spaces(&mut player, 5);
+        assert_eq!(end_game_bonus(&set, &player), 0, "no major improvement");
+        player.improvements = vec![
+            Improvement::Fireplace2,
+            Improvement::ClayOven,
+            Improvement::Well,
+        ];
+        set_unused_spaces(&mut player, 0);
+        assert_eq!(end_game_bonus(&set, &player), 0, "no unused space");
+    }
+
+    /// 対象範囲：空きマスでも厩があるマスは未使用スペースとして数えない。
+    #[test]
+    fn a031_stable_on_an_empty_cell_is_not_an_unused_space() {
+        let set = a031_set();
+        let mut player = a031_owner();
+        player.improvements = vec![Improvement::Fireplace2];
+        set_unused_spaces(&mut player, 1);
+        assert_eq!(end_game_bonus(&set, &player), 1);
+        let empty_cell = player
+            .farm
+            .iter()
+            .position(|cell| cell.tile == Tile::Empty)
+            .expect("one unused cell remains");
+        player.farm[empty_cell].stable = true;
+        assert_eq!(end_game_bonus(&set, &player), 0);
     }
 }
