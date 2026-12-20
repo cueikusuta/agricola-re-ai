@@ -2,6 +2,7 @@
 //! Split from `src/registry.rs` with no behavior changes.
 
 use super::*;
+use std::collections::BTreeSet;
 
 /// Builder for CardRegistry (validated construction, then freeze).
 #[derive(Debug, Default)]
