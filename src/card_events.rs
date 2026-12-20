@@ -1237,3 +1237,11 @@ mod a163_building_expert_scenario_tests;
 // reward ordering, every-use repeats, sow belongs to A132).
 #[cfg(test)]
 mod a154_paymaster_scenario_tests;
+
+// B004 薪の山 (Wood Pile) scenario tests: the three contract cases through
+// real four-player games — per-own-person accumulation count (including the
+// opponents'-never-count scope boundary), the costless play plus the
+// left-neighbor hand pass, and the play-time evaluation across the round
+// boundary (earlier-round and later placements never count).
+#[cfg(test)]
+mod b004_wood_pile_scenario_tests;

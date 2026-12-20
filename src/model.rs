@@ -67,6 +67,23 @@ fn bool_is_false(value: &bool) -> bool {
 fn used_by_player_is_empty(sets: &[BTreeSet<Space>]) -> bool {
     sets.iter().all(BTreeSet::is_empty)
 }
+/// The action spaces `player` has already placed on in the current round
+/// (`PublicState::used_by_player`, cleared by `Game::start_round`).
+///
+/// Play dispatches (`card_events::dispatch_play*`) thread this set instead of
+/// the global `PublicState::used`: B004 薪の山 grants 1 wood per OWN person
+/// currently standing on an accumulation space (ledger card text;
+/// `person_on_accumulation_space` in `docs/bga-card-effect-vocabulary.md`), so
+/// other players' placements must never count. A player with no recorded
+/// placement yet (first turn of the game, or a granted play before any
+/// placement) counts as zero persons.
+pub(crate) fn owned_used_spaces(
+    used_by_player: &[BTreeSet<Space>],
+    player: usize,
+) -> &BTreeSet<Space> {
+    static EMPTY: BTreeSet<Space> = BTreeSet::new();
+    used_by_player.get(player).unwrap_or(&EMPTY)
+}
 impl Default for Config {
     fn default() -> Self {
         Self {

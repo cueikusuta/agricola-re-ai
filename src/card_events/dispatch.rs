@@ -573,6 +573,13 @@ pub fn dispatch_work_phase_end_with_accumulations(
 // PlayOccupation, and card-granted Minor-only actions. B049 天秤
 // (`AfterPlacementGainIfImprovementsEqualOccupations`) runs for every minor-improvement play
 // regardless of `is_improvement_action`.
+//
+// `used_spaces` is the ACTOR's own round-scoped placement history
+// (`PublicState::used_by_player[actor]`, `model::owned_used_spaces`), NOT the
+// global `PublicState::used`: B004 薪の山 resolves it as the number of the
+// owner's own persons standing on accumulation spaces (printed card text;
+// `person_on_accumulation_space` in `docs/bga-card-effect-vocabulary.md`), and
+// the CardPlayed path has no other reader of the set.
 #[allow(clippy::too_many_arguments)] // threads the same storages as the legacy cards.rs fns
 pub fn dispatch_play(
     card_set: &CardSet,
@@ -652,6 +659,10 @@ pub fn dispatch_play_with_accumulations(
     )
 }
 
+/// Same play dispatch as `dispatch_play`, additionally threading the public
+/// card accumulations and the space the play resolved on. `used_spaces` keeps
+/// the same meaning: the actor's own round-scoped placements (B004's
+/// per-person accumulation count).
 #[allow(clippy::too_many_arguments)]
 pub fn dispatch_play_with_accumulations_and_space(
     card_set: &CardSet,
