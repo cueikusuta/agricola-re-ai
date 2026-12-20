@@ -1187,6 +1187,10 @@ mod a095_angler_scenario_tests;
 // market-purchase / Lessons boundaries.
 #[cfg(test)]
 mod a109_small_trader_scenario_tests;
+// A084 穀物飼料 (Silage): returning-home breeding gates, grain payment source/order,
+// one-species priority and repeat firing across non-harvest rounds.
+#[cfg(test)]
+mod a084_silage_scenario_tests;
 
 // A163 熟練建築家 (Building Expert): tests the Resource Market trigger,
 // all five ordinal reward rows, invalid scope/ordinal, owner and play timing,
