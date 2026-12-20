@@ -35,11 +35,7 @@ fn set_with_a157() -> CardSet {
 
 /// Run `dispatch_start_round` with the given `used_spaces` and return the food
 /// for each player. `owner` is the seat index of the player who holds A157.
-fn a157_dispatch(
-    players_count: usize,
-    owner: usize,
-    used_spaces: &BTreeSet<Space>,
-) -> Vec<u32> {
+fn a157_dispatch(players_count: usize, owner: usize, used_spaces: &BTreeSet<Space>) -> Vec<u32> {
     let set = set_with_a157();
     let mut cards = CardState::default();
     let mut players: Vec<Player> = (0..players_count).map(|i| Player::new(i, 0)).collect();
@@ -79,7 +75,10 @@ fn a157_gains_food_when_lessons_is_occupied() {
     // 4-player game, player 0 holds A157, Lessons has 1 occupant.
     let used = BTreeSet::from([Space::Lessons]);
     let food = a157_dispatch(4, 0, &used);
-    assert_eq!(food[0], 1, "holder should gain 1 food when Lessons is occupied");
+    assert_eq!(
+        food[0], 1,
+        "holder should gain 1 food when Lessons is occupied"
+    );
     assert_eq!(food[1], 0, "non-holder should not gain");
     assert_eq!(food[2], 0);
     assert_eq!(food[3], 0);
@@ -91,7 +90,10 @@ fn a157_gains_food_with_multiple_occupants() {
     // don't change the outcome; Lessons present → +1 food.
     let used = BTreeSet::from([Space::Lessons, Space::Forest, Space::ClayPit]);
     let food = a157_dispatch(4, 0, &used);
-    assert_eq!(food[0], 1, "Lessons in used set → 1 food regardless of other spaces");
+    assert_eq!(
+        food[0], 1,
+        "Lessons in used set → 1 food regardless of other spaces"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -179,11 +181,13 @@ fn a157_multi_round_cumulative_gain() {
     }
 
     assert_eq!(
-        players[0].supply.food,
-        3,
+        players[0].supply.food, 3,
         "3 rounds with Lessons occupied → 3 food cumulative"
     );
-    assert_eq!(players[1].supply.food, 0, "non-owner gains nothing over 3 rounds");
+    assert_eq!(
+        players[1].supply.food, 0,
+        "non-owner gains nothing over 3 rounds"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -326,11 +330,13 @@ fn a157_definition_matches_spec_json() {
     assert!(
         matches!(
             a157.effects.as_slice(),
-            [agricola_re_ai::cards::CardEffect::StartRoundGainIfLessonsOccupants {
-                min: 1,
-                good: Good::Food,
-                amount: 1,
-            }]
+            [
+                agricola_re_ai::cards::CardEffect::StartRoundGainIfLessonsOccupants {
+                    min: 1,
+                    good: Good::Food,
+                    amount: 1,
+                }
+            ]
         ),
         "effect must be StartRoundGainIfLessonsOccupants {{ min: 1, good: Food, amount: 1 }}"
     );
