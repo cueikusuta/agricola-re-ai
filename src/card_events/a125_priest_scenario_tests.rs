@@ -16,7 +16,7 @@
 
 use crate::cards::{card_set_for_game, CardEffect, CardKind, PostPlayDestination};
 use crate::engine::{Action, Detail};
-use crate::model::{Config, Game, Good, House, Supply, Space, Tile};
+use crate::model::{Config, Game, Good, House, Space, Supply, Tile};
 
 const CARD: &str = "A125";
 const SPEC: &str = include_str!("../../data/bga-card-specs/A125.json");
@@ -92,7 +92,11 @@ fn set_house_and_rooms(game: &mut Game, seat: usize, house: House, rooms: usize)
     for cell in player.farm.iter_mut().take(rooms) {
         cell.tile = Tile::Room;
     }
-    assert_eq!(player.rooms(), rooms, "the helper must build exactly N rooms");
+    assert_eq!(
+        player.rooms(),
+        rooms,
+        "the helper must build exactly N rooms"
+    );
 }
 
 /// The three printed goods of seat `seat`.
@@ -209,10 +213,10 @@ fn a125_grants_the_three_goods_immediately_in_a_two_room_clay_house() {
 #[test]
 fn a125_trigger_boundaries_are_clay_house_with_exactly_two_rooms() {
     for (house, rooms, expect_gain) in [
-        (House::Clay, 1, false), // synthetic lower side of "exactly 2"
-        (House::Clay, 2, true), // the printed condition
-        (House::Clay, 3, false), // legal upper side: a third room was built
-        (House::Wood, 2, false), // starting house never qualifies
+        (House::Clay, 1, false),  // synthetic lower side of "exactly 2"
+        (House::Clay, 2, true),   // the printed condition
+        (House::Clay, 3, false),  // legal upper side: a third room was built
+        (House::Wood, 2, false),  // starting house never qualifies
         (House::Stone, 2, false), // renovated stone house never qualifies
     ] {
         let mut game = game_with_a125_in_seat0_hand();
@@ -320,7 +324,11 @@ fn a125_condition_is_evaluated_at_play_time_and_never_revisited() {
     game.public.players[0].supply = Supply::default();
     game.apply(play_occupation(CARD))
         .expect("A125 must be playable at Lessons");
-    assert_eq!(goods(&game, 0), (0, 0, 0), "no gain while the house is wooden");
+    assert_eq!(
+        goods(&game, 0),
+        (0, 0, 0),
+        "no gain while the house is wooden"
+    );
 
     game.public.players[0].house = House::Clay; // renovation after the play
     game.apply(work(Space::Forest))
