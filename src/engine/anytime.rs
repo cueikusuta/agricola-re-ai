@@ -247,9 +247,7 @@ impl Game {
                             }
                         }
                     }
-                    crate::cards::AnytimeActionKind::MoveCropBetweenFields {
-                        min_source_crops,
-                    } => {
+                    crate::cards::AnytimeActionKind::MoveCropBetweenFields { min_source_crops } => {
                         for (from_field, from_cell) in p.farm.iter().enumerate() {
                             if !matches!(
                                 from_cell.tile,
@@ -869,9 +867,7 @@ impl Game {
                 )?;
                 take_clay_from_cells(p, &[*plow_cell]);
             }
-            crate::cards::AnytimeActionKind::MoveCropBetweenFields {
-                min_source_crops,
-            } => {
+            crate::cards::AnytimeActionKind::MoveCropBetweenFields { min_source_crops } => {
                 let AnytimePayload::MoveCrop {
                     from_field,
                     to_field,

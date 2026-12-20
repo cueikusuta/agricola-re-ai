@@ -8401,10 +8401,7 @@ mod a071_clearing_spade_tests {
             spec.allowed_windows,
             vec![crate::cards::AnytimeWindowKind::OwnTurnBeforeWork]
         );
-        assert_eq!(
-            spec.frequency,
-            crate::cards::AnytimeFrequency::Unlimited
-        );
+        assert_eq!(spec.frequency, crate::cards::AnytimeFrequency::Unlimited);
         assert_eq!(
             spec.action,
             crate::cards::AnytimeActionKind::MoveCropBetweenFields {
