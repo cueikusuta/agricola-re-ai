@@ -4189,6 +4189,169 @@ mod verified_band_e_tests {
         assert_eq!(players[1].supply.reed, 1);
     }
 
+    /// Two-player game with seat 1 owning E144 and seat 0 free to build a
+    /// major improvement on the Major Improvement space (the round card is
+    /// forced open). p1's building-resource supplies start at 0.
+    fn e144_major_build_game() -> crate::model::Game {
+        let mut set = verified_basic_card_set(2).unwrap();
+        for c in verified_band_e_cards() {
+            if c.id == "E144" {
+                set.definitions.push(c);
+            }
+        }
+        let minors: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::MinorImprovement)
+            .map(|c| c.id.clone())
+            .collect();
+        let occs: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation && c.id != "E144")
+            .map(|c| c.id.clone())
+            .collect();
+        let mut p0_hand = minors[..7].to_vec();
+        p0_hand.extend(occs[..7].iter().cloned());
+        let mut p1_hand = minors[7..14].to_vec();
+        p1_hand.extend(occs[7..14].iter().cloned());
+        let mut game = crate::Game::with_cards_and_hands_with_start_player(
+            crate::model::Config {
+                players: 2,
+                seed: 144,
+                ..crate::model::Config::default()
+            },
+            set,
+            vec![p0_hand, p1_hand],
+            0,
+        )
+        .expect("init game");
+        if !game
+            .public
+            .revealed
+            .contains(&crate::model::RoundCard::MajorImprovement)
+        {
+            let pos = game
+                .hidden_round_deck
+                .iter()
+                .position(|&s| s == crate::model::RoundCard::MajorImprovement)
+                .unwrap();
+            std::mem::swap(
+                &mut game.public.revealed[0],
+                &mut game.hidden_round_deck[pos],
+            );
+        }
+        game.cards.undealt.retain(|id| id != "E144");
+        game.public.players[1].played_cards.push("E144".into());
+        // Cover every improvement cost (Well costs 1 wood + 4 stone).
+        let p0 = &mut game.public.players[0];
+        p0.supply.wood = 10;
+        p0.supply.stone = 10;
+        game
+    }
+
+    /// Building Joinery through the UI's purchase path (`Detail::BuyWithMode`,
+    /// `web/index.html` calls `game.apply()` with `purchaseMode`) must count
+    /// as a build for E144 — PR #954's dispatch loop covered `Detail::Buy`
+    /// only. Regression test for the "build via buy" trigger gap.
+    #[test]
+    fn e144_wares_salesman_triggers_on_major_build_via_buy_with_mode() {
+        let mut game = e144_major_build_game();
+        game.apply(crate::engine::Action {
+            space: Space::MajorImprovement,
+            detail: crate::engine::Detail::BuyWithMode {
+                improvement: crate::model::Improvement::Joinery,
+                instant_baking: vec![],
+                mode: crate::engine::PurchaseMode::Pay,
+            },
+        })
+        .expect("BuyWithMode work should resolve without a pause");
+        let players = &game.public.players;
+        assert_eq!(players[1].supply.wood, 1);
+        assert_eq!(players[1].supply.clay, 0);
+        assert_eq!(players[1].supply.reed, 1);
+    }
+
+    /// The stock-purchase dispatch (`Detail::BuyDetailed`) is the third build
+    /// shape on the Major Improvement space and must trigger E144 too.
+    #[test]
+    fn e144_wares_salesman_triggers_on_major_build_via_buy_detailed() {
+        let mut game = e144_major_build_game();
+        game.apply(crate::engine::Action {
+            space: Space::MajorImprovement,
+            detail: crate::engine::Detail::BuyDetailed {
+                improvement: crate::model::Improvement::Joinery,
+                instant_baking: vec![],
+            },
+        })
+        .expect("BuyDetailed work should resolve without a pause");
+        let players = &game.public.players;
+        assert_eq!(players[1].supply.wood, 1);
+        assert_eq!(players[1].supply.clay, 0);
+        assert_eq!(players[1].supply.reed, 1);
+    }
+
+    /// Building a major improvement that does NOT convert a building resource
+    /// to food (Well) grants E144 nothing: the printed card triggers per build
+    /// of a converting card, not per build in general.
+    #[test]
+    fn e144_wares_salesman_ignores_non_converter_major_build() {
+        let mut game = e144_major_build_game();
+        game.apply(crate::engine::Action {
+            space: Space::MajorImprovement,
+            detail: crate::engine::Detail::Buy {
+                improvement: crate::model::Improvement::Well,
+                instant_bake: 0,
+            },
+        })
+        .expect("non-converter build should resolve");
+        let p1 = &game.public.players[1];
+        assert_eq!(p1.supply.wood, 0);
+        assert_eq!(p1.supply.clay, 0);
+        assert_eq!(p1.supply.reed, 0);
+        assert_eq!(p1.supply.stone, 0);
+    }
+
+    /// The printed trigger set ("a card that converts building resources to
+    /// food is played or built") against the BGA-qualifying cards defined on
+    /// `main` (PR #953 candidate audit). PR #954's scan covered A108, C055,
+    /// C139, D108, E153; the cards below were missing and are covered since
+    /// this change. C054 露店 stays out of scope (PR #953's exclusion).
+    #[test]
+    fn e144_qualifying_converter_card_scan_matrix() {
+        fn scan(id: &str) -> Vec<Good> {
+            let definitions: Vec<crate::cards::CardDefinition> = [
+                verified_band_a_cards(),
+                verified_band_b_cards(),
+                verified_b_afterworker_simple_cards(),
+                verified_band_c_cards(),
+                verified_band_d_cards(),
+                verified_band_e_cards(),
+            ]
+            .concat();
+            let card = definitions
+                .iter()
+                .find(|c| c.id == id)
+                .unwrap_or_else(|| panic!("{id} missing from verified pools"));
+            crate::card_events::building_resources_converted_to_food_by_card(card)
+        }
+        // Coverage gap fixed here (shape effect -> one building resource).
+        assert_eq!(scan("A034"), vec![Good::Wood]); // 剪定ばさみ
+        assert_eq!(scan("A138"), vec![Good::Wood]); // 建築用品店
+        assert_eq!(scan("B053"), vec![Good::Wood, Good::Stone]); // 林業局
+        assert_eq!(scan("B109"), vec![Good::Wood]); // 屋根ふき職人
+        assert_eq!(scan("D046"), vec![Good::Reed]); // 葦細工師
+                                                    // Already covered by PR #954's scan (kept as a matrix guard).
+        assert_eq!(scan("A108"), vec![Good::Wood]); // 建築資材置き場
+        assert_eq!(scan("C055"), vec![Good::Wood, Good::Clay, Good::Stone]); // 救貧院
+        assert_eq!(scan("C139"), vec![Good::Reed]); // 葦採取
+        assert_eq!(scan("D108"), vec![Good::Stone]); // 石切所
+        assert_eq!(scan("E153"), vec![Good::Stone]); // 石工
+                                                     // A non-converter card scans empty (scope boundary; C054 露店's
+                                                     // exclusion per PR #953 is the same kind of boundary).
+        assert!(scan("E144").is_empty());
+    }
+
     // E082 不当利得 (Profiteering) tests
     // Spec: E082-on-play-food / E082-exchange-on-day-laborer
 
