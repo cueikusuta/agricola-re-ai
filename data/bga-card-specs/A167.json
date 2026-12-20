@@ -104,6 +104,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-04",
     "implementation_status": "tested",
-    "notes": "Printed text and implementation agree: after a worker action that builds at least 1 wood/clay/stone room and at least 1 stable in the same turn, gain 1 sheep/boar/cattle based on house material. Scenario coverage includes all three house mappings, exact 1+ threshold, each missing-threshold negative, normal construction resource payment, no play cost, and post-action timing."
+    "notes": "Building 1+ wood/clay/stone room and 1+ stable on the same turn grants 1 sheep/wild boar/cattle."
   }
 }

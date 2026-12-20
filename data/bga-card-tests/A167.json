@@ -18,8 +18,7 @@
         "sheep_delta": 1,
         "wood_delta": -7,
         "reed_delta": -2
-      },
-      "notes": "Exactly 1 room and 1 stable in the same worker action grants 1 sheep after the build; the room and stable construction costs are paid. A167 itself has no play cost."
+      }
     },
     {
       "id": "A167-clay",
@@ -39,8 +38,7 @@
         "wood_delta": -2,
         "clay_delta": -5,
         "reed_delta": -2
-      },
-      "notes": "The clay-house branch grants 1 boar after the same-turn room-plus-stable construction, with normal build costs paid."
+      }
     },
     {
       "id": "A167-stone",
@@ -60,8 +58,7 @@
         "wood_delta": -2,
         "stone_delta": -5,
         "reed_delta": -2
-      },
-      "notes": "The stone-house branch grants 1 cattle after the same-turn room-plus-stable construction, with normal build costs paid."
+      }
     },
     {
       "id": "A167-no-room",
@@ -75,8 +72,7 @@
       },
       "expected": {
         "sheep_delta": 0
-      },
-      "notes": "A stable without a room does not meet the room >= 1 threshold."
+      }
     },
     {
       "id": "A167-no-stable",
@@ -90,8 +86,7 @@
       },
       "expected": {
         "sheep_delta": 0
-      },
-      "notes": "A room without a stable does not meet the stable >= 1 threshold."
+      }
     }
   ]
 }
