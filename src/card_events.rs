@@ -1169,3 +1169,6 @@ mod a063_dutch_windmill_tests;
 // the owner's and other players' Grain Seeds / non-listed space uses are checked.
 #[cfg(test)]
 mod a067_corn_scoop_tests;
+
+#[cfg(test)]
+mod a103_portmonger_tests;
