@@ -868,7 +868,8 @@ fn worker_condition_holds(
                     .is_empty()
         }
         CardEffect::AfterWorkerOptionalBuyAnimalFromTable { space, .. } => {
-            trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
+            trigger.site == EventKind::WorkerPlaced
+                && worker::after_worker_optional_buy_table_ready(card_id, *space, trigger)
         }
         CardEffect::AfterWorkerGainPerAnimal { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)

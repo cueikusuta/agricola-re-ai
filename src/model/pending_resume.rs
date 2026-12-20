@@ -92,6 +92,20 @@ impl Game {
         self.resume_pending_with_room_event(resolution, RoomEventSource::GrainSequenceBeforeHarvest)
     }
 
+    pub(crate) fn preview_resume_lesson_animal_purchase(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if !crate::space_use_extra_action_ops::is_lessons_space(space) {
+            return Err("expected an A168 Lessons space".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
     /// Stop a disposable projection after A108's wood-space work, before the
     /// human submits feeding or breeding. The committed path uses live resume.
     pub(crate) fn preview_resume_mushroom_exchange(
@@ -104,7 +118,7 @@ impl Game {
         }
         self.resume_pending_with_room_event(
             resolution,
-            RoomEventSource::MushroomBeforeHarvest(space),
+            RoomEventSource::PostWorkBeforeHarvest(space),
         )
     }
 
@@ -395,7 +409,7 @@ impl Game {
                         completion,
                         match room_source {
                             RoomEventSource::GrainSequenceBeforeHarvest => Some(Space::GrainSeeds),
-                            RoomEventSource::MushroomBeforeHarvest(space) => Some(space),
+                            RoomEventSource::PostWorkBeforeHarvest(space) => Some(space),
                             _ => None,
                         },
                         pending.is_stock_protector_offer()
@@ -2010,7 +2024,26 @@ impl Game {
                         if p.family < 5 && usize::from(p.family) < p.rooms() {
                             let before = p.family;
                             p.family += 1;
+                            p.newborns += 1;
                             p.bonus_points += delta;
+                            // The first placement commit records its newborn
+                            // delta. A later pause must record the birth here
+                            // because placement will not be committed again.
+                            if let crate::pending::Continuation::PostWork {
+                                resume:
+                                    crate::pending::PostWorkResume {
+                                        space_applied: true,
+                                        ..
+                                    },
+                                completion,
+                                ..
+                            } = &pending.continuation
+                            {
+                                self.public.returning_home.record_newborn_placement(
+                                    pending.player,
+                                    completion.action.space,
+                                );
+                            }
                             crate::card_events::settle_own_family_growth(
                                 self,
                                 pending.player,
