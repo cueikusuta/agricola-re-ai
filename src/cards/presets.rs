@@ -2433,6 +2433,89 @@ mod passive_cards_tests {
         p.farm[2].stable = true;
         assert_eq!(p.pasture_capacity(&q), 6);
     }
+
+    #[test]
+    fn a012_play_pays_clay_and_affects_existing_and_later_owner_pastures() {
+        let mut owner = Player::new(0, 0);
+        owner.supply.clay = 1;
+        owner.farm[10].stable = true;
+        owner.pastures = vec![
+            crate::model::Pasture {
+                id: 0,
+                cells: vec![2, 3, 7, 8],
+                animal: None,
+                quantity: 0,
+            },
+            crate::model::Pasture {
+                id: 1,
+                cells: vec![9, 10, 13, 14],
+                animal: None,
+                quantity: 0,
+            },
+        ];
+        let mut opponent = Player::new(1, 0);
+        opponent.pastures.push(crate::model::Pasture {
+            id: 0,
+            cells: vec![2, 3, 7, 8],
+            animal: None,
+            quantity: 0,
+        });
+
+        // Before the paid play, the passive condition is unmet.
+        assert_eq!(owner.supply.clay, 1);
+        assert!(owner.played_cards.is_empty());
+        assert_eq!(owner.pasture_capacity(&owner.pastures[0]), 8);
+        assert_eq!(owner.pasture_capacity(&owner.pastures[1]), 16);
+        assert_eq!(opponent.pasture_capacity(&opponent.pastures[0]), 8);
+
+        // Paying the printed one clay activates +2 on every owner's pasture.
+        activate("A012", &mut owner);
+        assert_eq!(owner.supply.clay, 0);
+        assert_eq!(owner.played_cards, vec!["A012".to_string()]);
+        assert_eq!(owner.pasture_capacity(&owner.pastures[0]), 10);
+        assert_eq!(owner.pasture_capacity(&owner.pastures[1]), 18);
+        assert_eq!(opponent.pasture_capacity(&opponent.pastures[0]), 8);
+
+        // The permanent bonus also applies to a pasture formed after the play.
+        owner.pastures.push(crate::model::Pasture {
+            id: 2,
+            cells: vec![0, 1],
+            animal: None,
+            quantity: 0,
+        });
+        assert_eq!(owner.pasture_capacity(&owner.pastures[2]), 6);
+    }
+
+    #[test]
+    fn a012_unaffordable_play_does_not_activate_or_move_the_card() {
+        let set = CardSet {
+            definitions: verified_passive_cards(),
+        };
+        let mut hand = vec!["A012".to_string()];
+        let mut p = Player::new(0, 0);
+        p.supply.clay = 0;
+        let pasture = crate::model::Pasture {
+            id: 0,
+            cells: vec![2, 3, 7, 8],
+            animal: None,
+            quantity: 0,
+        };
+
+        assert!(play(
+            &set,
+            &mut hand,
+            &mut p,
+            "A012",
+            CardKind::MinorImprovement,
+            1,
+            0,
+        )
+        .is_err());
+        assert_eq!(p.supply.clay, 0);
+        assert!(p.played_cards.is_empty());
+        assert_eq!(hand, vec!["A012".to_string()]);
+        assert_eq!(p.pasture_capacity(&pasture), 8);
+    }
     #[test]
     fn a075_minor_wood_cost_discount() {
         let mut p = Player::new(0, 0);
