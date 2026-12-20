@@ -79,6 +79,43 @@ pub fn is_unconditional_sow_action(action: &Action) -> bool {
     }
 }
 
+/// Apply mandatory grain gains printed to occur before an unconditional sow.
+///
+/// A065 Seed Pellets uses the legacy `AfterSowGain` data shape, but its printed
+/// text explicitly grants the grain *before* the sow. Keep this at the sow
+/// payment boundary so that grain can be spent by the same action and is not
+/// accidentally awarded only after sowing has already resolved.
+pub fn apply_before_sow_gains(
+    card_set: &crate::cards::CardSet,
+    player: &mut crate::model::Player,
+    action: &Action,
+) -> Result<(), String> {
+    if !is_unconditional_sow_action(action) {
+        return Ok(());
+    }
+
+    let gains: Vec<(Good, u32)> = player
+        .played_cards
+        .iter()
+        .filter_map(|card_id| card_set.definition(card_id))
+        .flat_map(|card| card.effects.iter())
+        .filter_map(|effect| match effect {
+            CardEffect::AfterSowGain { good, amount } => Some((*good, *amount)),
+            _ => None,
+        })
+        .collect();
+
+    for (good, amount) in gains {
+        let next = player
+            .supply
+            .get(good)
+            .checked_add(amount)
+            .ok_or_else(|| "before_sow resource overflow".to_string())?;
+        player.supply.set(good, next);
+    }
+    Ok(())
+}
+
 /// Per-field metadata captured for each field sown during a Sow action.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SownFieldRecord {
@@ -882,6 +919,43 @@ mod tests {
             }
             other => panic!("expected Suspended, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn drill_harrow_still_offers_plowing_when_sowing_and_baking_together() {
+        let mut player = Player::new(0, 0);
+        make_field(&mut player, 2);
+        player.supply.food = 3;
+        let hook = BeforeSowHook {
+            card_id: "D017".into(),
+            require_unconditional: true,
+            optional: true,
+            sub_action: BeforeSowSubAction::PlowField {
+                amount: 1,
+                cost: Some((Good::Food, 3)),
+                once_per_game: false,
+            },
+        };
+        let action = Action {
+            space: Space::GrainUtilization,
+            detail: Detail::Sow {
+                plantings: vec![Plant {
+                    cell: 2,
+                    crop: Crop::Grain,
+                    extra: false,
+                }],
+                bake: 1,
+            },
+        };
+
+        let result = evaluate_before_sow_hook(&hook, 0, &action, &mut player, &BTreeMap::new())
+            .expect("D017 should inspect the planting independently of baking");
+        assert!(matches!(
+            result,
+            BeforeSowOutcome::Suspended(decision)
+                if matches!(&decision.kind, PendingKind::PlowFields { source_card, .. }
+                    if source_card == "D017")
+        ));
     }
 
     #[test]

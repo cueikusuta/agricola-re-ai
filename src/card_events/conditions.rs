@@ -14,25 +14,6 @@ fn is_sow_space(space: Option<Space>) -> bool {
     )
 }
 
-// Check if the sow detail represents an unconditional sow action.
-// For pure sow spaces (GrainSeeds, VegetableSeeds, Cultivation, Farmland),
-// any sow detail qualifies. For GrainUtilization, it must have plantings
-// and no bake component.
-fn is_unconditional_sow(detail: Option<&Detail>) -> bool {
-    use crate::engine::Detail;
-    match detail {
-        Some(Detail::Sow { plantings, bake }) => !plantings.is_empty() && *bake == 0,
-        Some(Detail::SowDetailed { plantings, baking }) => {
-            !plantings.is_empty() && baking.is_empty()
-        }
-        Some(Detail::Cultivate { plantings, .. } | Detail::CultivateTwo { plantings, .. }) => {
-            !plantings.is_empty()
-        }
-        Some(Detail::Plow { .. }) => false, // Plow only, no sow
-        _ => false,                         // Other details or None
-    }
-}
-
 // A068 アスパラガスの贈り物: the printed "build a number of fences" count is
 /// Number of fences newly placed during the triggering work action, computed as
 /// a pre-action snapshot difference (`D-1` / `D-7` in
@@ -1349,11 +1330,9 @@ fn farm_and_other_condition_holds(
                 && rounds.matches(round)
                 && house.is_none_or(|h| player.house == h)
         }
-        CardEffect::AfterSowGain { .. } => {
-            trigger.site == EventKind::WorkerPlaced
-                && is_sow_space(trigger.space)
-                && is_unconditional_sow(trigger.sow_detail.as_ref())
-        }
+        // A065's printed wording grants the seed before the Sow resolves;
+        // it is handled at the sow payment boundary, never in this post-work scan.
+        CardEffect::AfterSowGain { .. } => false,
         CardEffect::AfterSowGainPerDistinctCropIncludingGrants { .. }
             if trigger.site == EventKind::AfterSow =>
         {
