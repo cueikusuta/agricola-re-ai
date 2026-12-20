@@ -7254,3 +7254,503 @@ mod a045_scenarios {
         assert!(owner.round_space_deliveries.is_empty());
     }
 }
+
+#[cfg(test)]
+mod a069_scenarios {
+    use super::{verified_band_a_cards, CardKind};
+    use crate::card_events::{dispatch_play, dispatch_start_round};
+    use crate::cards::{can_play, verified_basic_card_set, CardSet, CardState};
+    use crate::engine::{Action, Detail};
+    use crate::model::{Config, Game, Good, Player, RoundCard, RoundSpacePayload, Space};
+    use std::collections::{BTreeMap, BTreeSet};
+
+    const A069: &str = "A069";
+
+    fn dispatch_set() -> CardSet {
+        let definitions: Vec<_> = verified_band_a_cards()
+            .into_iter()
+            .filter(|card| matches!(card.id.as_str(), "A044" | "A069" | "A099" | "A101" | "A106"))
+            .collect();
+        assert_eq!(definitions.len(), 5, "A069 test cards must exist in band A");
+        CardSet { definitions }
+    }
+
+    fn dispatch_play_a069(round: u8) -> (CardSet, Vec<Player>) {
+        let set = dispatch_set();
+        let mut players = vec![Player::new(0, 0), Player::new(1, 0)];
+        players[0].played_cards = vec!["A099".to_owned(), "A101".to_owned(), A069.to_owned()];
+        let mut cards = CardState::default();
+        let mut improvement_market = Vec::new();
+        let mut delayed_well = BTreeMap::new();
+        let mut event_budget = 64;
+        let mut card_uses = BTreeMap::new();
+        let card_use_limits = BTreeMap::new();
+        let mut pending = None;
+        let used_spaces = BTreeSet::new();
+        dispatch_play(
+            &set,
+            0,
+            A069,
+            0,
+            &mut cards,
+            &mut players,
+            &mut improvement_market,
+            &mut delayed_well,
+            round,
+            &used_spaces,
+            &mut event_budget,
+            &mut card_uses,
+            &card_use_limits,
+            &mut pending,
+            true,
+        )
+        .expect("A069 on-play dispatch must succeed");
+        (set, players)
+    }
+
+    fn start_dispatch_round(set: &CardSet, players: &mut [Player], round: u8) {
+        let mut cards = CardState::default();
+        let mut improvement_market = Vec::new();
+        let mut delayed_well = BTreeMap::new();
+        let used_spaces = BTreeSet::new();
+        let mut accumulations = BTreeMap::new();
+        let mut event_budget = 64;
+        let mut card_uses = BTreeMap::new();
+        let mut card_uses_game = BTreeMap::new();
+        let card_use_limits = BTreeMap::new();
+        let mut pending = None;
+        let revealed = [RoundCard::MajorImprovement];
+        let _ = dispatch_start_round(
+            set,
+            players,
+            &mut cards,
+            &mut improvement_market,
+            &mut delayed_well,
+            round,
+            &used_spaces,
+            &mut accumulations,
+            &mut event_budget,
+            &mut card_uses,
+            &mut card_uses_game,
+            &card_use_limits,
+            &mut pending,
+            &revealed,
+        )
+        .expect("round-start dispatch must succeed");
+    }
+
+    fn scheduled_rounds(player: &Player, card_id: &str) -> Vec<u8> {
+        player
+            .round_space_deliveries
+            .iter()
+            .filter(|(_, entries)| entries.iter().any(|entry| entry.card_id == card_id))
+            .map(|(round, _)| *round)
+            .collect()
+    }
+
+    fn game_with_a069_hands(seat0_occs: &[&str], seat1_occs: &[&str]) -> Game {
+        let band_a = verified_band_a_cards();
+        let mut definitions = verified_basic_card_set(2)
+            .expect("two-player basic set")
+            .definitions;
+        for id in ["A069", "A099", "A101", "A104", "A106"] {
+            definitions.retain(|card| card.id != id);
+            let card = band_a
+                .iter()
+                .find(|card| card.id == id)
+                .unwrap_or_else(|| panic!("{id} must exist in band A"));
+            definitions.push(card.clone());
+        }
+        let card_set = CardSet { definitions };
+        let other_occs: Vec<_> = card_set
+            .definitions
+            .iter()
+            .filter(|card| {
+                card.kind == CardKind::Occupation
+                    && !seat0_occs.contains(&card.id.as_str())
+                    && !seat1_occs.contains(&card.id.as_str())
+            })
+            .map(|card| card.id.clone())
+            .collect();
+        let need0 = 7 - seat0_occs.len();
+        let need1 = 7 - seat1_occs.len();
+        assert!(other_occs.len() >= need0 + need1);
+        let mut first_occs: Vec<_> = seat0_occs.iter().map(|id| (*id).to_owned()).collect();
+        first_occs.extend(other_occs[..need0].iter().cloned());
+        let mut second_occs: Vec<_> = seat1_occs.iter().map(|id| (*id).to_owned()).collect();
+        second_occs.extend(other_occs[need0..need0 + need1].iter().cloned());
+
+        let other_minors: Vec<_> = card_set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == CardKind::MinorImprovement && card.id != A069)
+            .map(|card| card.id.clone())
+            .collect();
+        assert!(other_minors.len() >= 13);
+        let mut first_minors = vec![A069.to_owned()];
+        first_minors.extend(other_minors[..6].iter().cloned());
+        let second_minors = other_minors[6..13].to_vec();
+
+        let hands = vec![
+            [first_occs, first_minors].concat(),
+            [second_occs, second_minors].concat(),
+        ];
+        Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 19,
+                additional_action_space_enabled: false,
+            },
+            card_set,
+            hands,
+            0,
+        )
+        .expect("A069 two-player game")
+    }
+
+    fn apply_round(game: &mut Game, target_round: u8, mut queues: [Vec<Action>; 2]) {
+        let mut steps = 0;
+        while game.public.round < target_round {
+            let active = game.public.active_player;
+            let action = queues[active].remove(0);
+            game.apply(action).expect("scheduled action must apply");
+            steps += 1;
+            assert!(steps <= 4, "round must advance within four actions");
+        }
+    }
+
+    fn plain(space: Space) -> Action {
+        Action {
+            space,
+            detail: Detail::None,
+        }
+    }
+
+    fn play_occ(card_id: &str) -> Action {
+        Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: card_id.to_owned(),
+            },
+        }
+    }
+
+    fn play_a069() -> Action {
+        Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: A069.to_owned(),
+            },
+        }
+    }
+
+    #[test]
+    fn a069_cutoff_boundaries_for_rounds_six_seven_ten_eleven_and_fourteen() {
+        let cases = [
+            (6u8, vec![10u8, 13]),
+            (7, vec![11, 14]),
+            (10, vec![14]),
+            (11, vec![]),
+            (14, vec![]),
+        ];
+        for (play_round, expected) in cases {
+            let (set, mut players) = dispatch_play_a069(play_round);
+            assert_eq!(
+                scheduled_rounds(&players[0], A069),
+                expected,
+                "play round {play_round}"
+            );
+            assert_eq!(players[0].supply.vegetable, 0, "round {play_round}");
+            assert_eq!(players[1].supply.vegetable, 0, "round {play_round}");
+
+            let mut collected = 0u32;
+            for round in (play_round + 1)..=14 {
+                start_dispatch_round(&set, &mut players, round);
+                if expected.contains(&round) {
+                    collected += 1;
+                }
+                assert_eq!(
+                    players[0].supply.vegetable, collected,
+                    "play {play_round}, start {round}"
+                );
+                assert_eq!(players[1].supply.vegetable, 0);
+            }
+            assert!(
+                scheduled_rounds(&players[0], A069).is_empty(),
+                "play round {play_round} must clear deliveries"
+            );
+        }
+    }
+
+    #[test]
+    fn a069_preserves_other_cards_delivery_and_counts_only_played_occupations() {
+        let set = dispatch_set();
+        let card = set.definition(A069).expect("A069 definition");
+
+        let mut player = Player::new(0, 0);
+        player.supply.wood = 2;
+        player.played_cards = vec!["A044".to_owned(), "A099".to_owned()];
+        assert!(
+            !can_play(&set, card, &player, 3, 0),
+            "minor improvement must not count as an occupation"
+        );
+        player.played_cards = vec!["A099".to_owned(), "A101".to_owned(), "A106".to_owned()];
+        assert!(
+            can_play(&set, card, &player, 3, 0),
+            "three occupations satisfy occupation_count_gte(2)"
+        );
+
+        let (set, mut players) = dispatch_play_a069(3);
+        let food = RoundSpacePayload::Good {
+            good: Good::Food,
+            amount: 1,
+        };
+        players[0].schedule_round_space_delivery(7, "A044", food);
+        players[0].schedule_round_space_delivery(10, "A044", food);
+
+        start_dispatch_round(&set, &mut players, 7);
+        assert_eq!(players[0].supply.vegetable, 1);
+        assert_eq!(players[0].supply.food, 0, "A044 not yet in play");
+        assert_eq!(scheduled_rounds(&players[0], "A044"), vec![7, 10]);
+        assert_eq!(scheduled_rounds(&players[0], A069), vec![10, 12]);
+
+        players[0].played_cards.push("A044".to_owned());
+        start_dispatch_round(&set, &mut players, 10);
+        assert_eq!(players[0].supply.vegetable, 2);
+        assert_eq!(players[0].supply.food, 1);
+        assert_eq!(
+            scheduled_rounds(&players[0], "A044"),
+            vec![7],
+            "round 10 clears only round 10; uncollected round 7 A044 delivery remains"
+        );
+        assert!(
+            !players[0].round_space_deliveries.contains_key(&10),
+            "round 10 entry must be removed once both cards collect"
+        );
+        assert_eq!(scheduled_rounds(&players[0], A069), vec![12]);
+        assert_eq!(players[1].supply.vegetable, 0);
+    }
+
+    #[test]
+    fn a069_rejects_one_occupation_hand_and_opponent_occupations() {
+        let mut game = game_with_a069_hands(&["A099", "A101"], &["A106", "A104"]);
+        apply_round(
+            &mut game,
+            2,
+            [
+                vec![plain(Space::Forest), plain(Space::DayLaborer)],
+                vec![play_occ("A106"), plain(Space::ClayPit)],
+            ],
+        );
+        apply_round(
+            &mut game,
+            3,
+            [
+                vec![plain(Space::DayLaborer), plain(Space::ClayPit)],
+                vec![play_occ("A104"), plain(Space::ReedBank)],
+            ],
+        );
+
+        let before_zero = game.save_json().expect("snapshot before 0-occ play");
+        assert!(game.apply(play_a069()).is_err());
+        assert_eq!(
+            game.save_json().expect("snapshot after 0-occ reject"),
+            before_zero,
+            "hand and opponent occupations must not satisfy A069"
+        );
+
+        apply_round(
+            &mut game,
+            4,
+            [
+                vec![play_occ("A099"), plain(Space::ClayPit)],
+                vec![plain(Space::DayLaborer), plain(Space::ReedBank)],
+            ],
+        );
+
+        let before_one = game.save_json().expect("snapshot before 1-occ play");
+        assert!(game.apply(play_a069()).is_err());
+        assert_eq!(
+            game.save_json().expect("snapshot after 1-occ reject"),
+            before_one,
+            "one played occupation must be rejected transactionally"
+        );
+
+        apply_round(
+            &mut game,
+            5,
+            [
+                vec![play_occ("A101"), plain(Space::DayLaborer)],
+                vec![plain(Space::Fishing), plain(Space::ClayPit)],
+            ],
+        );
+
+        assert_eq!(game.public.players[0].supply.wood, 3);
+        game.apply(play_a069())
+            .expect("two played occupations and 3 wood permit A069");
+        let owner = &game.public.players[0];
+        assert_eq!(owner.supply.wood, 1, "only exact cost of 2 wood is paid");
+        assert_eq!(owner.supply.vegetable, 0, "no immediate vegetable gain");
+        assert_eq!(owner.card_points, 0, "A069 has 0 printed points");
+        assert!(!game.cards.hands[0].iter().any(|id| id == A069));
+        assert!(owner.played_cards.iter().any(|id| id == A069));
+        assert_eq!(scheduled_rounds(owner, A069), vec![9, 12, 14]);
+        assert_eq!(game.public.players[1].supply.vegetable, 0);
+        assert!(game.public.players[1].round_space_deliveries.is_empty());
+    }
+
+    #[test]
+    fn a069_engine_play_advances_rounds_collects_at_start_and_survives_save_load() {
+        let mut game = game_with_a069_hands(&["A099", "A101"], &[]);
+        apply_round(
+            &mut game,
+            2,
+            [
+                vec![play_occ("A099"), plain(Space::Forest)],
+                vec![plain(Space::DayLaborer), plain(Space::ClayPit)],
+            ],
+        );
+        apply_round(
+            &mut game,
+            3,
+            [
+                vec![play_occ("A101"), plain(Space::DayLaborer)],
+                vec![plain(Space::Fishing), plain(Space::ReedBank)],
+            ],
+        );
+
+        game.apply(play_a069()).expect("play A069 in round 3");
+        assert_eq!(game.public.players[0].supply.wood, 1);
+        assert_eq!(game.public.players[0].supply.vegetable, 0);
+        assert_eq!(game.public.players[0].card_points, 0);
+        assert_eq!(
+            scheduled_rounds(&game.public.players[0], A069),
+            vec![7, 10, 12]
+        );
+
+        let saved = game.save_json().expect("save after playing A069");
+        let saved_state_hash = game.state_hash();
+        let saved_integrity = game.integrity_hash();
+        let mut game = Game::load_json(&saved).expect("reload A069 schedule");
+        assert_eq!(game.state_hash(), saved_state_hash);
+        assert_eq!(game.integrity_hash(), saved_integrity);
+        assert_eq!(
+            scheduled_rounds(&game.public.players[0], A069),
+            vec![7, 10, 12]
+        );
+
+        game.apply(plain(Space::Fishing)).expect("P1 r3 turn 1");
+        game.apply(plain(Space::DayLaborer)).expect("P0 r3 turn 2");
+        game.apply(plain(Space::Forest)).expect("P1 r3 turn 2");
+        assert_eq!(game.public.round, 4);
+        assert_eq!(game.public.players[0].supply.vegetable, 0);
+
+        #[allow(clippy::type_complexity)]
+        let schedules: [(u8, u32, &[u8], [Vec<Action>; 2]); 9] = [
+            (
+                5,
+                0,
+                &[7, 10, 12],
+                [
+                    vec![plain(Space::Fishing), plain(Space::DayLaborer)],
+                    vec![plain(Space::ClayPit), plain(Space::ReedBank)],
+                ],
+            ),
+            (
+                6,
+                0,
+                &[7, 10, 12],
+                [
+                    vec![plain(Space::DayLaborer), plain(Space::Forest)],
+                    vec![plain(Space::Fishing), plain(Space::ClayPit)],
+                ],
+            ),
+            (
+                7,
+                1,
+                &[10, 12],
+                [
+                    vec![plain(Space::DayLaborer), plain(Space::Forest)],
+                    vec![plain(Space::Fishing), plain(Space::ClayPit)],
+                ],
+            ),
+            (
+                8,
+                1,
+                &[10, 12],
+                [
+                    vec![plain(Space::DayLaborer), plain(Space::Forest)],
+                    vec![plain(Space::Fishing), plain(Space::ClayPit)],
+                ],
+            ),
+            (
+                9,
+                1,
+                &[10, 12],
+                [
+                    vec![plain(Space::DayLaborer), plain(Space::Forest)],
+                    vec![plain(Space::Fishing), plain(Space::ClayPit)],
+                ],
+            ),
+            (
+                10,
+                2,
+                &[12],
+                [
+                    vec![plain(Space::DayLaborer), plain(Space::Forest)],
+                    vec![plain(Space::Fishing), plain(Space::ClayPit)],
+                ],
+            ),
+            (
+                11,
+                2,
+                &[12],
+                [
+                    vec![plain(Space::Forest), plain(Space::ClayPit)],
+                    vec![plain(Space::DayLaborer), plain(Space::Fishing)],
+                ],
+            ),
+            (
+                12,
+                3,
+                &[],
+                [
+                    vec![plain(Space::Forest), plain(Space::ClayPit)],
+                    vec![plain(Space::DayLaborer), plain(Space::Fishing)],
+                ],
+            ),
+            (
+                13,
+                3,
+                &[],
+                [
+                    vec![plain(Space::Forest), plain(Space::ClayPit)],
+                    vec![plain(Space::DayLaborer), plain(Space::Fishing)],
+                ],
+            ),
+        ];
+
+        for (target, expected_veg, expected_pending, queues) in schedules {
+            apply_round(&mut game, target, queues);
+            assert_eq!(game.public.round, target);
+            assert_eq!(
+                game.public.players[0].supply.vegetable, expected_veg,
+                "round {target} start vegetable"
+            );
+            assert_eq!(
+                scheduled_rounds(&game.public.players[0], A069),
+                expected_pending,
+                "round {target} pending deliveries"
+            );
+            assert_eq!(
+                game.public.players[1].supply.vegetable, 0,
+                "round {target} non-owner vegetable"
+            );
+        }
+
+        let final_save = game.save_json().expect("final save after collections");
+        let reloaded = Game::load_json(&final_save).expect("final replay check");
+        assert_eq!(reloaded.public.players[0].supply.vegetable, 3);
+        assert!(scheduled_rounds(&reloaded.public.players[0], A069).is_empty());
+    }
+}
