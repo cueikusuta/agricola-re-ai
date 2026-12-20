@@ -6316,6 +6316,7 @@ mod a138_scenario_tests {
 #[cfg(test)]
 mod a071_clearing_spade_tests {
     use super::super::*;
+    use crate::cards::verified_basic_card_set;
     use crate::engine::{AnytimePayload, FreeAction};
     use crate::model::{Config, Crop, Game, Tile};
 
