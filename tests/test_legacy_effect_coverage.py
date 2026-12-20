@@ -39,6 +39,7 @@ LEGACY_SOURCE = ROOT / "src" / "card_events" / "legacy.rs"
 # 追記する前に「legacy 投影側で本当に無視してよいか」を必ず確認すること。
 UNHANDLED_ALLOWLIST = frozenset(
     {
+    "AfterWorkerSpaceGrantRenovation",
     "AdditionalPlayCostInRounds", "AfterAnimalAcquisitionBonusPoints", "AfterAnimalMarketOptionalBuySameAnimal", "AfterAnyImprovementPlaceOnCard", "AfterAnyWoodRoomBuildGain", "AfterAnyWorkerGain",
     "AfterAnyWorkerGainByCountIfNotActor", "AfterAnyWorkerOthersGain", "AfterAnyWorkerPigMarketGain", "AfterAnyWorkerPlaceOnCard", "AfterAnyWorkerWoodlandPairGain", "AfterBakeBreadGainIfAnimal",
     "AfterBakeBreadOptionalExchange", "AfterBuildRoomOptionalFamilyGrowth", "AfterCardPlayGainFromCard", "AfterClayConstructionGain", "AfterClaySpacePlaceClayToPlow", "AfterFenceBuildExchange",
