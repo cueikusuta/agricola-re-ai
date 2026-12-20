@@ -478,7 +478,13 @@ impl HarvestWork {
 
     fn preview(&self, game: &Game, feeding: Option<&[FeedingPlan]>) -> Result<PublicState, String> {
         match self {
-            Self::Ordinary(action) => game.preview_harvest(action, feeding),
+            Self::Ordinary(action) => {
+                if let Some(preview) = preview_web_shelter(game, action, feeding, None)? {
+                    Ok(preview)
+                } else {
+                    game.preview_harvest(action, feeding)
+                }
+            }
             Self::Mushroom(work) => work.preview(game, feeding),
             Self::PaidPlow {
                 prior,
@@ -524,6 +530,15 @@ impl HarvestWork {
                     return Err("先にカードの選択を確定してください。".into());
                 }
                 projected.project_harvest_after_final_work(feeding)
+            }
+            Self::Construction {
+                action,
+                decision_id,
+                choice,
+                ..
+            } if matches!(choice.as_ref(), PendingResolution::BuildStable { .. }) => {
+                preview_web_shelter(game, action, feeding, Some((*decision_id, choice.as_ref())))?
+                    .ok_or_else(|| "雨除けの選択を再現できません。".into())
             }
             Self::Construction { action, choice, .. } => {
                 game.preview_harvest_with_construction(action, feeding, choice)
@@ -805,6 +820,62 @@ fn check_construction_id(input: &Value, decision_id: u64) -> Result<(), String> 
     Ok(())
 }
 
+fn preview_web_shelter(
+    game: &Game,
+    action: &Action,
+    feeding: Option<&[FeedingPlan]>,
+    submitted: Option<(u64, &PendingResolution)>,
+) -> Result<Option<PublicState>, String> {
+    if !crate::on_play_real_actions::shelter_work_play(&game.card_set, action) {
+        return Ok(None);
+    }
+    let mut projected = game.search_clone();
+    let mut step = projected.apply_with_decisions(action.clone())?;
+    if let Transition::Paused(pending) = &step {
+        if crate::on_play_real_actions::shelter_preceding_cottar(&projected, pending) {
+            let choice = pending
+                .headless_default_resolution()
+                .ok_or("missing Cottar default before Shelter")?;
+            step = projected.preview_resume_shelter(choice)?;
+            if matches!(step, Transition::Completed) && submitted.is_none() {
+                return projected.project_harvest_after_final_work(feeding).map(Some);
+            }
+        }
+    }
+    let Transition::Paused(pending) = step else {
+        return Ok(None);
+    };
+    if crate::on_play_real_actions::shelter_pending_sites(&projected, &pending).is_none() {
+        return Ok(None);
+    }
+    let choice = match submitted {
+        Some((id, choice)) if id == pending.id => (*choice).clone(),
+        Some(_) => return Err("雨除けの選択を再現できません。".into()),
+        None => pending
+            .headless_default_resolution()
+            .ok_or("missing automatic Shelter choice")?,
+    };
+    if !matches!(projected.preview_resume_shelter(choice)?, Transition::Completed) {
+        return Err("先に残っているカードの選択を確定してください。".into());
+    }
+    projected.project_harvest_after_final_work(feeding).map(Some)
+}
+
+// Cottar already uses an automatic default in Web. Preserve that policy
+// without letting it swallow the separate, human-owned Shelter decision.
+fn settle_shelter_cottar(game: &mut Game, step: Transition) -> Result<Transition, String> {
+    let Transition::Paused(pending) = &step else {
+        return Ok(step);
+    };
+    if !crate::on_play_real_actions::shelter_preceding_cottar(game, pending) {
+        return Ok(step);
+    }
+    let choice = pending
+        .headless_default_resolution()
+        .ok_or("missing Cottar default before Shelter")?;
+    game.resolve_pending_and_resume(choice)
+}
+
 /// Recreate the original construction offer, then use the engine to validate
 /// the human choice before committing anything. A later unsupported choice
 /// leaves the caller's staged turn available for cancellation.
@@ -813,6 +884,11 @@ fn resolve_web_construction(
     decision_id: u64,
     choice: PendingResolution,
 ) -> Result<Transition, String> {
+    if matches!(choice, PendingResolution::BuildStable { .. }) {
+        if let Some(pending) = game.pending().cloned() {
+            settle_shelter_cottar(game, Transition::Paused(Box::new(pending)))?;
+        }
+    }
     if !game.pending().is_some_and(|p| {
         p.id == decision_id && p.player==0 && match &choice {
             PendingResolution::BuildRooms{..}|PendingResolution::BuildRoomsWithWood{..} =>
@@ -1941,7 +2017,7 @@ impl Session {
         // Human and CPU share the engine's transactional validator. The
         // candidate-narrowed `legal_spaces` listing never defines legality.
         let action = Action { space, detail };
-        let (probe, projection) = self.game.probe_action(&action)?;
+        let (probe, mut projection) = self.game.probe_action(&action)?;
         if let Some(stage) = MushroomSequence::stage(&self.game, &action, &probe)? {
             self.pending = Some(PendingHarvest::MushroomSequence(stage));
             return Ok(());
@@ -1964,6 +2040,7 @@ impl Session {
             });
             return Ok(());
         }
+        let probe = settle_shelter_cottar(&mut projection, probe)?;
         if let Transition::Paused(pending) = probe {
             if pending.player == 0
                 && (pending.is_stock_protector_offer()
@@ -1994,7 +2071,14 @@ impl Session {
                     .filter(|_| pending.player == 0);
             let offer = if let Some(sites) = shelter_sites {
                 if !self.game.will_harvest_after_work() {
-                    self.game.apply_with_decisions(action)?;
+                    let first = self.game.apply_with_decisions(action)?;
+                    if !matches!(
+                        settle_shelter_cottar(&mut self.game, first)?,
+                        Transition::Paused(p)
+                            if crate::on_play_real_actions::shelter_pending_sites(&self.game, &p).is_some()
+                    ) {
+                        return Err("雨除けの選択を再現できません。".into());
+                    }
                     return Ok(());
                 }
                 Some(ConstructionOffer::Shelter(sites.to_vec()))
@@ -3647,7 +3731,6 @@ mod tests {
         assert_eq!(replay.state_hash(), session.game.state_hash());
     }
 
-
     #[test]
     fn shelter_web_recovers_the_owned_unanswered_choice_from_save() {
         use crate::on_play_real_actions::tests::{fenced_shelter_game, shelter_action};
@@ -3680,6 +3763,62 @@ mod tests {
         let save = session.export_save().unwrap();
         session.import_save(&save).unwrap();
         assert!(session.game.public.players[0].farm[3].stable);
+    }
+
+    #[test]
+    fn shelter_web_leaves_owner_choice_after_the_existing_cottar_default() {
+        use crate::on_play_real_actions::tests::{fenced_shelter_fixture, shelter_action};
+        for last_worker in [false, true] {
+            let mut session = Session {
+                game: fenced_shelter_fixture(last_worker, true),
+                mcts: false,
+                budget: 8,
+                pending: None,
+                draft: None,
+            };
+            let initial_wood = session.game.public.players[0].supply.wood;
+            session
+                .play(&serde_json::to_value(shelter_action()).unwrap())
+                .unwrap();
+            let offer = session.view()["decision"].clone();
+            assert_eq!(offer["type"], "shelter_stable");
+            assert_eq!(offer["valid_sites"], json!([2, 3]));
+            session
+                .resolve_decision(&json!({"decision_id": offer["decision_id"], "site_index": 1}))
+                .unwrap();
+
+            if last_worker {
+                let view = session.view();
+                assert_eq!(view["harvest"]["phase"], "feeding");
+                assert_eq!(
+                    view["harvest"]["preview"]["players"][0]["supply"]["wood"],
+                    initial_wood + 1
+                );
+                assert_eq!(
+                    view["harvest"]["preview"]["players"][0]["farm"][3]["stable"],
+                    true
+                );
+                session
+                    .harvest(&json!({"feeding": FeedingPlan::default()}))
+                    .unwrap();
+                let plans = match &session.pending {
+                    Some(PendingHarvest::Breeding(work, feeding)) => {
+                        let preview = work.preview(&session.game, Some(feeding)).unwrap();
+                        BreedingPlan::simple(&preview.players[0])
+                    }
+                    _ => panic!("manual breeding stage expected"),
+                };
+                session.harvest(&json!({"breeding": plans})).unwrap();
+            }
+            assert_eq!(session.game.public.players[0].supply.wood, initial_wood + 1);
+            assert!(session.game.public.players[0].farm[3].stable);
+            assert_eq!(
+                Game::load_json(&session.game.save_json().unwrap())
+                    .unwrap()
+                    .state_hash(),
+                session.game.state_hash()
+            );
+        }
     }
 
     #[test]
@@ -3732,7 +3871,9 @@ mod tests {
             assert_eq!(owner.stables_budget_used(), if accepted { 2 } else { 1 });
             assert_eq!(owner.supply.wood, 0);
             assert_eq!(
-                Game::load_json(&branch.game.save_json().unwrap()).unwrap().state_hash(),
+                Game::load_json(&branch.game.save_json().unwrap())
+                    .unwrap()
+                    .state_hash(),
                 branch.game.state_hash()
             );
         }

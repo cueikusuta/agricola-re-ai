@@ -1272,6 +1272,7 @@ pub(super) enum RoomEventSource<'a> {
     Preview,
     GrainSequenceBeforeHarvest,
     MushroomBeforeHarvest(Space),
+    ShelterBeforeHarvest(Space),
     Replay {
         recorded: Option<&'a crate::room_renovation_events::RoomConstructionEvent>,
         expected_after: &'a str,

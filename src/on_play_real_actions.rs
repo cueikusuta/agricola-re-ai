@@ -268,7 +268,10 @@ pub(crate) fn shelter_work_space(space: crate::model::Space) -> bool {
     )
 }
 
-pub(crate) fn shelter_work_play(set: &crate::cards::CardSet, action: &crate::engine::Action) -> bool {
+pub(crate) fn shelter_work_play(
+    set: &crate::cards::CardSet,
+    action: &crate::engine::Action,
+) -> bool {
     shelter_work_space(action.space)
         && is_shelter_work_detail(&action.detail)
         && set.definition("A001").is_some_and(is_shelter)
@@ -320,6 +323,23 @@ pub(crate) fn shelter_pending_offer(
         String::new(),
         serde_json::json!({"card_index":card_index,"effect_index":effect_index,"phase":"After"}),
     ))
+}
+
+pub(crate) fn shelter_preceding_cottar(
+    game: &Game,
+    pending: &crate::pending::PendingDecision,
+) -> bool {
+    matches!(
+        &pending.kind,
+        PendingKind::ChooseGain { source_card, .. } if source_card == "E122"
+    ) && matches!(
+        &pending.continuation,
+        Continuation::PostWork { player, resume, completion }
+            if *player == pending.player
+                && resume.step == ChainStep::AfterCardPlay
+                && shelter_work_play(&game.card_set, &completion.action)
+                && completion.previous_player.played_cards.iter().any(|id| id == "E122")
+    )
 }
 
 pub(crate) fn shelter_pending_sites<'a>(
@@ -1191,7 +1211,11 @@ pub(crate) mod tests {
         use crate::cards::{card_set_for_game, CardKind};
         let set = card_set_for_game(3, true);
         assert!(set.definition("A001").is_some());
-        let mut hands = vec![vec!["A001".to_owned(), "E122".to_owned()], Vec::new(), Vec::new()];
+        let mut hands = vec![
+            vec!["A001".to_owned(), "E122".to_owned()],
+            Vec::new(),
+            Vec::new(),
+        ];
         let mut minors = set
             .definitions
             .iter()
@@ -1202,12 +1226,7 @@ pub(crate) mod tests {
             .filter(|card| card.kind == CardKind::Occupation && card.id != "E122");
         for (seat, hand) in hands.iter_mut().enumerate() {
             let card_count = if seat == 0 { 6 } else { 7 };
-            hand.extend(
-                minors
-                    .by_ref()
-                    .take(card_count)
-                    .map(|card| card.id.clone()),
-            );
+            hand.extend(minors.by_ref().take(card_count).map(|card| card.id.clone()));
             hand.extend(
                 occupations
                     .by_ref()
@@ -1288,7 +1307,6 @@ pub(crate) mod tests {
 
     #[test]
     fn shelter_normal_fenced_sites_owner_choice_and_decline_replay() {
-        use crate::pending::Transition;
         let mut game = fenced_shelter_game(false);
         let wood = game.public.players[0].supply.wood;
         assert!(wood > 0);
@@ -1299,7 +1317,7 @@ pub(crate) mod tests {
         fenced_shelter_fixture(last_worker, false)
     }
 
-    fn fenced_shelter_fixture(last_worker: bool, cottar: bool) -> Game {
+    pub(crate) fn fenced_shelter_fixture(last_worker: bool, cottar: bool) -> Game {
         use crate::engine::{Action, Detail};
         use crate::model::Space;
         let mut game = shelter_game();
@@ -1471,7 +1489,8 @@ pub(crate) mod tests {
         use crate::pending::{GainOption, Transition};
         let mut game = fenced_shelter_fixture(false, true);
         let clay = game.public.players[0].supply.clay;
-        let Transition::Paused(cottar) = game.apply_with_decisions(shelter_action()).unwrap() else {
+        let Transition::Paused(cottar) = game.apply_with_decisions(shelter_action()).unwrap()
+        else {
             panic!("E122 choice must come before the second decision");
         };
         assert!(matches!(
@@ -1503,7 +1522,9 @@ pub(crate) mod tests {
         assert!(game.cards.hands[1].iter().any(|id| id == "A001"));
         assert!(game.cards.hands[2].iter().all(|id| id != "A001"));
         assert_eq!(
-            Game::load_json(&game.save_json().unwrap()).unwrap().state_hash(),
+            Game::load_json(&game.save_json().unwrap())
+                .unwrap()
+                .state_hash(),
             game.state_hash()
         );
     }
@@ -1546,5 +1567,4 @@ pub(crate) mod tests {
         assert_eq!(game.public.players[0].supply.clay, before + 1);
         assert_eq!(game.public.players[0].stables_budget_used(), 0);
     }
-
 }

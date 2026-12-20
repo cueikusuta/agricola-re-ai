@@ -4277,7 +4277,9 @@ impl Game {
                     construction = None;
                     *site_index
                 }
-                _ => None,
+                // Only headless projections reach here without the person's
+                // choice. Their default matches the existing stable policy.
+                _ => Some(0),
             };
             crate::on_play_real_actions::finish_shelter(&mut next, id, &sites, choice)?;
         } else if matches!(

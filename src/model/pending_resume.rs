@@ -108,6 +108,30 @@ impl Game {
         )
     }
 
+    /// Finish the offered Shelter choice on a disposable final-worker projection.
+    pub(crate) fn preview_resume_shelter(
+        &mut self,
+        resolution: PendingResolution,
+    ) -> Result<Transition, String> {
+        let pending = self.pending().ok_or("Shelter decision is not pending")?;
+        let matching_choice = match &resolution {
+            PendingResolution::BuildStable { .. } =>
+                crate::on_play_real_actions::shelter_pending_sites(self, pending).is_some(),
+            PendingResolution::ChooseGain { .. } =>
+                crate::on_play_real_actions::shelter_preceding_cottar(self, pending),
+            _ => false,
+        };
+        if !matching_choice {
+            return Err("expected the recorded Shelter choice".into());
+        }
+        let crate::pending::Continuation::PostWork { completion, .. } = &pending.continuation
+        else {
+            return Err("Shelter requires a worker continuation".into());
+        };
+        let space = completion.action.space;
+        self.resume_pending_with_room_event(resolution, RoomEventSource::ShelterBeforeHarvest(space))
+    }
+
     /// Only replay may choose the historical rules for an unannotated A149
     /// event. Live pending input can never supply the replay override.
     pub(crate) fn replay_pending_room_event(
@@ -395,7 +419,8 @@ impl Game {
                         completion,
                         match room_source {
                             RoomEventSource::GrainSequenceBeforeHarvest => Some(Space::GrainSeeds),
-                            RoomEventSource::MushroomBeforeHarvest(space) => Some(space),
+                            RoomEventSource::MushroomBeforeHarvest(space)
+                            | RoomEventSource::ShelterBeforeHarvest(space) => Some(space),
                             _ => None,
                         },
                         pending.is_stock_protector_offer()
