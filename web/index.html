@@ -1081,6 +1081,9 @@ if(decision){
  }else if(decision.type==="hollow_warden_fireplace"){
   $("notice").textContent="窪地のみはり：買うかまどを選んでください。確定までは職業もかまども出していません。";
   const b=document.createElement("button");b.type="button";b.id="fireplaceDecision";b.textContent="窪地のみはり：かまどを選ぶ";b.onclick=openFireplace;$("actions").append(b);
+ }else if(decision.type==="a023_improvement_action"){
+  $("notice").textContent="採石事業所：建てる大進歩または手札の小進歩を選んでください。石材を1つ以上使う進歩だけが提示されています。";
+  const b=document.createElement("button");b.type="button";b.id="stoneCompanyDecision";b.textContent="採石事業所：進歩を選ぶ";b.onclick=openStoneCompany;$("actions").append(b);
  }else if(decision.type==="dwelling_plan_renovation"){
   $("notice").textContent="住居計画：改築するか、辞退してカードを渡してください。確定するまで保存はできません。";
   const b=document.createElement("button");b.id="dwellingPlanDecision";b.textContent="住居計画：改築を選ぶ";b.onclick=openDwellingPlan;$("actions").append(b);
@@ -1369,6 +1372,18 @@ function openFireplace(){
   return [id,(improvements[id.toLowerCase()]||id)+"（"+(label||"費用なし")+"）"];
  });
  select("かまどと費用","fireplaceChoice",[["","かまどを選ぶ"],...options],"").focus();
+}
+function openStoneCompany(){
+ const decision=state?.decision;
+ if(decision?.type!=="a023_improvement_action"||decision.player!==0)return;
+ openEditor("採石事業所：進歩を建てる","西または東の石切り場を使った後、建てる大進歩または手札の小進歩を一つ選んでください。","a023_improvement_action",null);
+ const names=id=>improvements[id]||id;
+ const options=decision.options.map(o=>{
+  const label=Object.entries(o.cost||{}).map(([good,n])=>(goods[good]||good)+n).join("・");
+  const name=o.kind==="major"?names(o.id):cardLabel(o.id);
+  return [o.kind+":"+o.id,(o.kind==="major"?"大進歩":"小進歩")+" "+name+"（"+(label||"費用なし")+"）"];
+ });
+ select("建てる進歩","stoneCompanyChoice",[["","進歩を選ぶ"],...options],"").focus();
 }
 function openDwellingPlan(){
  const decision=state?.decision;
@@ -1752,6 +1767,13 @@ function editorPayload(){
     if(decision?.type!=="hollow_warden_fireplace"||!decision.options.some(o=>o.improvement_id===value))throw Error("買うかまどを選んでください。");
     return {decision_id:decision.decision_id,improvement_id:value};
   }
+  if(mode==="a023_improvement_action"){
+    const decision=state?.decision,value=val("stoneCompanyChoice");
+    const sep=value.indexOf(":");
+    const kind=sep<0?"":value.slice(0,sep),id=sep<0?"":value.slice(sep+1);
+    if(decision?.type!=="a023_improvement_action"||!decision.options.some(o=>o.kind===kind&&o.id===id))throw Error("提示された進歩を選んでください。");
+    return {decision_id:decision.decision_id,kind,id};
+  }
   if(mode==="dwelling_plan_renovation"){
     const decision=state?.decision,value=val("dwellingPlanChoice");
     if(decision?.type!=="dwelling_plan_renovation"||!["renovate","wood","decline"].includes(value))throw Error("改築するか、辞退するかを選んでください。");
@@ -1826,7 +1848,7 @@ $("turnActions").textContent=p.finished?"":decision?"追加アクションの選
 $("turnView").textContent="表示中: "+(viewPlayer+1)+"P"+(viewPlayer===0?"（あなた）":"（公開情報のみ）");
 }
 $("detailForm").onsubmit=async e=>{e.preventDefault();try{const payload=editorPayload();
-const path=mode==="work"?"/api/play":mode==="free"?"/api/free":["build_rooms","furrows_sow","dwelling_plan_renovation","hollow_warden_fireplace","site_manager_purchase","paid_plow"].includes(mode)?"/api/decision":"/api/harvest";if(await request(path,payload))$("editor").close();}catch(err){$("editorHint").textContent=err.message;}};
+const path=mode==="work"?"/api/play":mode==="free"?"/api/free":["build_rooms","furrows_sow","dwelling_plan_renovation","hollow_warden_fireplace","site_manager_purchase","paid_plow","a023_improvement_action"].includes(mode)?"/api/decision":"/api/harvest";if(await request(path,payload))$("editor").close();}catch(err){$("editorHint").textContent=err.message;}};
 $("cancel").onclick=()=>$("editor").close();
 $("free").onclick=openFree;
 $("new").onclick=async()=>{viewPlayer=0;let card_set;const cards=val("cards");

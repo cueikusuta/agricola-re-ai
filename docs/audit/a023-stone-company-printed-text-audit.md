@@ -19,7 +19,8 @@
 
 - `data/bga-card-tests/A023.json`: 西の石切り場での通常発火、東の石切り場で小進歩候補を含む発火、森林での不発を記録。
 - `tests/ch03_afterworker_space_cards.rs` の既存テストは、西の石切り場での決定、支払い可能性、石材を含まない候補の除外、実際の大進歩購入、割引、非対象スペースを検証する。保護対象の `tests/` は変更していない。
-- 新しい小進歩候補生成・石材ゲートは `src/card_events/worker.rs`、小進歩の解決は `src/model.rs`、Web の選択経路は `src/web.rs` に実装した。Rust 実行検証は GitHub Actions の `Rust CI` に委ねる（ローカル Cargo は実行しない）。
+- 新しい小進歩候補生成・石材ゲートは `src/card_events/worker.rs`、小進歩の解決は `src/model.rs`、Web の選択経路は `src/web.rs` と `web/index.html` に実装した。Rust 実行検証は GitHub Actions の `Rust CI` に委ねる（ローカル Cargo は実行しない）。
+- 再生成物 `data/card-effect-meta.json` と `docs/card-implementation-diff.json` の差分はキー順の並び替えのみで、内容の正規化比較では merge-base と一致することを確認した。A023 以外の実質差分は含まない。
 
 ## 残る曖昧さ
 
