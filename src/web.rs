@@ -4597,6 +4597,37 @@ mod tests {
     }
 
     #[test]
+    fn cpu_thinking_time_is_not_charged_to_the_human() {
+        use crate::game_clock::{ClockMode, GameClock, TimeoutPolicy};
+        let mut session = seeded_session(42);
+        session.clock = GameClock::new(
+            2,
+            ClockMode::FischerIncrement {
+                initial_ms: 60_000,
+                increment_ms: 15_000,
+                max_ms: None,
+            },
+            TimeoutPolicy::ProvisionalAutoLegalMove,
+            0,
+        )
+        .unwrap();
+        if session.game.public.active_player != 0 {
+            session.advance_cpu().unwrap();
+        }
+        session.settle_match_clock().unwrap();
+        let before = session.clock.players[0].remaining_ms;
+        let space = session.game.legal_spaces()[0];
+        play_simple(&mut session, space);
+        let after = session.clock.players[0].remaining_ms;
+        // The human's own think time in a test is milliseconds; the CPU move
+        // that follows it must not drain the human clock on top of that.
+        assert!(
+            after + 5_000 >= before,
+            "CPU thinking time was charged to the human: before={before} after={after}"
+        );
+    }
+
+    #[test]
     fn a_save_with_a_tampered_clock_is_rejected() {
         use crate::game_clock::{ClockMode, GameClock, TimeoutPolicy};
         let timed = |players| {
