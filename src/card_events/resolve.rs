@@ -175,6 +175,9 @@ pub(super) fn resolve_effect(
         } => {
             handle_on_play_gain_if_remaining_rounds(ctx, player, *remaining_rounds, good, *amount)?
         }
+        CardEffect::OnPlayGainByRemainingRounds { good, rows } => {
+            handle_on_play_gain_by_remaining_rounds(ctx, player, good, rows)?
+        }
         CardEffect::OnPlayFirstOccupationImprovementBonus => {
             crate::cards::award_first_occupation_improvement_bonus(
                 ctx.card_set,
