@@ -1238,6 +1238,10 @@ fn a087_conservator_preserves_standard_renovation_route_after_play() {
         hand.retain(|id| id != "A087");
     }
     game.public.active_player = 0;
+    // Three successive actions are exercised in this scenario: playing the
+    // occupation and taking both renovation spaces. Give the owner a third
+    // worker so the last action is legal in the same round.
+    game.public.players[0].family = 3;
     game.public.revealed.push(RoundCard::HouseRedevelopment);
     game.apply(Action {
         space: Space::Lessons,
