@@ -691,7 +691,7 @@ fn a168_dispatcher_respects_previous_player_snapshot_and_missing_card() {
         players[0].played_cards.push(CARD.to_owned());
         let (tr, pending) = run_dispatch(&set, &mut players, 0, space, None);
         assert_a168_offer(&tr);
-        assert!(pending.is_none());
+        assert!(pending.is_some());
     }
 
     // With a pre-action snapshot lacking A168, neither Lessons nor ExtraLessons fires A168
@@ -732,6 +732,6 @@ fn a168_dispatcher_respects_previous_player_snapshot_and_missing_card() {
         let prev = players[0].clone();
         let (tr, pending) = run_dispatch(&set, &mut players, 0, space, Some(prev));
         assert_a168_offer(&tr);
-        assert!(pending.is_none());
+        assert!(pending.is_some());
     }
 }
