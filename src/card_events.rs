@@ -104,6 +104,34 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
     crate::card_effect_meta::meta(effect).phase
 }
 
+/// Position evidence supplied by a card-play caller. Old dispatcher-only
+/// callers can still provide just the set; live play also knows worker counts.
+pub struct CardPlaySpaces<'a> {
+    spaces: &'a std::collections::BTreeSet<Space>,
+    accumulation_people: Option<u32>,
+}
+
+impl<'a> From<&'a std::collections::BTreeSet<Space>> for CardPlaySpaces<'a> {
+    fn from(spaces: &'a std::collections::BTreeSet<Space>) -> Self {
+        Self {
+            spaces,
+            accumulation_people: None,
+        }
+    }
+}
+
+impl<'a> CardPlaySpaces<'a> {
+    pub(crate) fn with_accumulation_people(
+        spaces: &'a std::collections::BTreeSet<Space>,
+        accumulation_people: u32,
+    ) -> Self {
+        Self {
+            spaces,
+            accumulation_people: Some(accumulation_people),
+        }
+    }
+}
+
 // Context passed to effect handlers during dispatch.
 pub struct DispatchContext<'a> {
     pub card_set: &'a CardSet,
@@ -456,6 +484,7 @@ fn resolve_phase_scan(
     after: Option<ChainPosition>,
     all_players: &[Player],
     allow_choose_trigger_order_pause: bool,
+    card_play_accumulation_people: Option<u32>,
 ) -> Result<Transition, String> {
     // First pass: collect all triggerable effects (condition holds, phase matches).
     #[derive(Clone, Debug)]
@@ -772,11 +801,20 @@ fn resolve_phase_scan(
             // For effects that target other players (beneficiary != card_owner),
             // set the beneficiary in context. Default is card_owner.
             ctx.beneficiary = player;
+            let counted_play_effect = match effect {
+                CardEffect::OnPlayGainWoodPerAccumulationSpace => {
+                    card_play_accumulation_people.map(|amount| CardEffect::OnPlayGain {
+                        good: Good::Wood,
+                        amount,
+                    })
+                }
+                _ => None,
+            };
             let result = resolve_effect(
                 ctx,
                 player,
                 card_id,
-                effect,
+                counted_play_effect.as_ref().unwrap_or(effect),
                 trigger_data,
                 all_players.len(),
                 all_players,
@@ -840,6 +878,7 @@ pub fn resolve_phase_from(
         after,
         all_players,
         allow_choose_trigger_order_pause,
+        None,
     )
 }
 
@@ -852,6 +891,7 @@ fn resolve_phase_for_card(
     trigger_data: &PhaseTriggerData,
     card_id: &str,
     all_players: &[Player],
+    card_play_accumulation_people: Option<u32>,
 ) -> Result<Transition, String> {
     let Some(_card) = ctx.card_set.definition(card_id) else {
         return Ok(Transition::Completed); // Card not found, nothing to do
@@ -872,6 +912,7 @@ fn resolve_phase_for_card(
         None,
         all_players,
         false, // resolve_phase_for_card is for card play, not post-work chain
+        card_play_accumulation_people,
     )?;
     // The single-card scan stores position (0, effect_index) in context;
     // rewrite it with the real card position when the caller knows one.

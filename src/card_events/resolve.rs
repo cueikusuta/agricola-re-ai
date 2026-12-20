@@ -816,14 +816,9 @@ fn resolve_on_play(
             EffectResult::Resolved
         }
         CardEffect::OnPlayGainWoodPerAccumulationSpace => {
-            // B004 薪の山: 1 wood per OWN person currently standing on an
-            // accumulation space (ledger card text; the
-            // `person_on_accumulation_space` vocabulary in
-            // `docs/bga-card-effect-vocabulary.md`). Play dispatches thread
-            // the actor's own `PublicState::used_by_player` set as
-            // `ctx.used_spaces` (`model::owned_used_spaces`), so other
-            // players' placements never count; the filter below drops the
-            // owner's non-accumulation placements.
+            // Legacy direct callers only supply distinct used spaces. The live
+            // card-play dispatcher resolves the effect with the worker count
+            // from the occupancy ledger before this fallback is needed.
             let count = ctx
                 .used_spaces
                 .iter()

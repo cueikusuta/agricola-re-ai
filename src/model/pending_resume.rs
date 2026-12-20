@@ -2548,7 +2548,13 @@ impl Game {
                         &mut self.public.improvement_market,
                         &mut self.delayed_well,
                         self.public.round,
-                        owned_used_spaces(&self.public.used_by_player, pending.player),
+                        owned_card_play_spaces(
+                            &self.public.used_by_player,
+                            &self.public.space_occupancy_ledger,
+                            pending.player,
+                            card_id,
+                            None,
+                        ),
                         &mut self.event_budget,
                         &mut self.public.card_uses,
                         &self.card_use_limits,
@@ -2654,20 +2660,18 @@ impl Game {
                         crate::card_zones::play_from_hand(&mut ctx, pending.player, card_id)
                             .map_err(|e| e.to_string())?;
                         self.load_played_card_stacks(pending.player, card_id);
-                        let owned = owned_used_spaces(&self.public.used_by_player, pending.player);
-                        // A095 plays the minor during Fishing, before the worker is
-                        // committed. B004 still counts this worker as standing there.
-                        let mut in_flight = std::borrow::Cow::Borrowed(owned);
-                        if card_id == "B004"
-                            && matches!(
-                                &pending.continuation,
-                                Continuation::PostWork { player, completion, .. }
-                                    if *player == pending.player
-                                        && completion.action.space == Space::Fishing
-                            )
-                        {
-                            in_flight.to_mut().insert(Space::Fishing);
-                        }
+                        // This placement is in flight while Angler grants
+                        // its improvement action; the ledger is not committed yet.
+                        let in_flight = match &pending.continuation {
+                            crate::pending::Continuation::PostWork {
+                                player, completion, ..
+                            } if *player == pending.player
+                                && completion.action.space == Space::Fishing =>
+                            {
+                                Some(Space::Fishing)
+                            }
+                            _ => None,
+                        };
                         // Thread the REAL `public.card_accumulations`: the base
                         // `dispatch_play` builds a throwaway map, so an on-play
                         // card counter (`OnPlayPlaceOnCard`) would be written to
@@ -2684,7 +2688,13 @@ impl Game {
                             &mut self.public.improvement_market,
                             &mut self.delayed_well,
                             self.public.round,
-                            &in_flight,
+                            owned_card_play_spaces(
+                                &self.public.used_by_player,
+                                &self.public.space_occupancy_ledger,
+                                pending.player,
+                                card_id,
+                                in_flight,
+                            ),
                             &mut self.event_budget,
                             &mut self.public.card_uses,
                             &self.card_use_limits,

@@ -435,29 +435,24 @@ fn b004_counts_only_placements_still_standing_at_play_time() {
     );
 }
 
-#[test]
-fn b004_played_by_a095_counts_the_anglers_current_fishing_worker_once() {
+fn standard_game_with_seat_zero_cards(occupations: &[&str], minors: &[&str]) -> Game {
     let set = card_set_for_game(4, true);
     let mut hands = vec![Vec::new(); 4];
-    hands[0].extend(["A095".to_owned(), CARD.to_owned()]);
     for (kind, forced) in [
-        (CardKind::Occupation, "A095"),
-        (CardKind::MinorImprovement, CARD),
+        (CardKind::Occupation, occupations),
+        (CardKind::MinorImprovement, minors),
     ] {
+        hands[0].extend(forced.iter().map(|id| (*id).to_owned()));
         let mut remaining = set
             .definitions
             .iter()
-            .filter(|card| card.kind == kind && card.id != forced);
+            .filter(|card| card.kind == kind && !forced.contains(&card.id.as_str()));
         for (seat, hand) in hands.iter_mut().enumerate() {
-            hand.extend(
-                remaining
-                    .by_ref()
-                    .take(if seat == 0 { 6 } else { 7 })
-                    .map(|card| card.id.clone()),
-            );
+            let count = if seat == 0 { 7 - forced.len() } else { 7 };
+            hand.extend(remaining.by_ref().take(count).map(|card| card.id.clone()));
         }
     }
-    let mut game = Game::with_cards_and_hands_with_start_player(
+    Game::with_cards_and_hands_with_start_player(
         Config {
             players: 4,
             seed: 404,
@@ -467,7 +462,12 @@ fn b004_played_by_a095_counts_the_anglers_current_fishing_worker_once() {
         hands,
         0,
     )
-    .expect("normal four-player pool with A095 and B004 in hand");
+    .expect("normal four-player pool with fixed starting hands")
+}
+
+#[test]
+fn b004_played_by_a095_counts_the_anglers_current_fishing_worker_once() {
+    let mut game = standard_game_with_seat_zero_cards(&["A095"], &[CARD]);
     take_action(
         &mut game,
         0,
@@ -502,9 +502,7 @@ fn b004_played_by_a095_counts_the_anglers_current_fishing_worker_once() {
     assert_eq!(source_card, "A095");
     let index = options
         .iter()
-        .position(|item| {
-            matches!(item, MajorOrMinorOption::Minor { card_id, .. } if card_id == CARD)
-        })
+        .position(|item| matches!(item, MajorOrMinorOption::Minor { card_id, .. } if card_id == CARD))
         .expect("B004 is a legal free minor");
     assert!(matches!(
         game.resolve_pending_and_resume(PendingResolution::MajorOrMinorImprovementAction {
@@ -518,6 +516,80 @@ fn b004_played_by_a095_counts_the_anglers_current_fishing_worker_once() {
     assert!(game.cards.hands[1].iter().any(|card| card == CARD));
     game.validate().expect("valid state after the normal play");
     let reopened = Game::load_json(&game.save_json().unwrap()).expect("replay A095 and B004");
+    assert_eq!(reopened.public, game.public);
+    assert_eq!(reopened.cards, game.cards);
+}
+
+#[test]
+fn b004_counts_two_own_workers_on_the_same_fishing_space() {
+    let mut game = standard_game_with_seat_zero_cards(&["B151", "A095"], &[CARD, "B007"]);
+    for occupation in ["B151", "A095"] {
+        take_action(
+            &mut game,
+            0,
+            Action {
+                space: Space::Lessons,
+                detail: Detail::PlayOccupation {
+                    card_id: occupation.into(),
+                },
+            },
+        );
+        for (seat, space) in [
+            (1, Space::Fishing),
+            (2, Space::Forest),
+            (3, Space::GrainSeeds),
+            (0, Space::DayLaborer),
+            (1, Space::ReedBank),
+            (2, Space::ClayPit),
+            (3, Space::TravelingPlayers),
+        ] {
+            take(&mut game, seat, space);
+        }
+    }
+    assert_eq!(game.public.round, 3);
+
+    let choose_minor = |game: &mut Game, target: &str| {
+        let transition = game
+            .apply_with_decisions(work(Space::Fishing))
+            .expect("Fishing is legal");
+        let Transition::Paused(pending) = transition else {
+            panic!("the angler must offer an improvement");
+        };
+        let PendingKind::MajorOrMinorImprovementAction { options, .. } = pending.kind else {
+            panic!("expected the angler's improvement action");
+        };
+        let index = options
+            .iter()
+            .position(|item| {
+                matches!(item, MajorOrMinorOption::Minor { card_id, .. } if card_id == target)
+            })
+            .expect("the requested minor is payable");
+        assert!(matches!(
+            game.resolve_pending_and_resume(PendingResolution::MajorOrMinorImprovementAction {
+                option: Some(index),
+            })
+            .expect("resolve the angler's minor"),
+            Transition::Completed
+        ));
+    };
+
+    choose_minor(&mut game, "B007");
+    take(&mut game, 1, Space::Forest);
+    take(&mut game, 2, Space::ReedBank);
+    take(&mut game, 3, Space::GrainSeeds);
+    let before = wood(&game, 0);
+    choose_minor(&mut game, CARD);
+    assert_eq!(wood(&game, 0), before + 2);
+    assert_eq!(game.public.used_by_player[0].len(), 1);
+    let workers = game
+        .public
+        .space_occupancy_ledger
+        .occupants_of(Space::Fishing);
+    assert_eq!(workers.len(), 2);
+    assert!(workers.iter().all(|worker| worker.player == 0));
+    assert!(game.cards.hands[1].iter().any(|card| card == CARD));
+    game.validate().expect("valid game with both workers");
+    let reopened = Game::load_json(&game.save_json().unwrap()).expect("replay both workers");
     assert_eq!(reopened.public, game.public);
     assert_eq!(reopened.cards, game.cards);
 }
