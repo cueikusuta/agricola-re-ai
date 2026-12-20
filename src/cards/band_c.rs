@@ -4459,6 +4459,120 @@ mod verified_band_c_tests {
         }
     }
 
+    // Spec contract C126-normal / printed text (ledger card_text): the
+    // occupation itself has no cost, no prerequisites, no immediate play
+    // gain, and no use limit; every owner use of Day Laborer afterwards
+    // adds 1 wood + 1 clay and offers the optional 1 food -> 1 stone buy.
+    #[test]
+    fn c126_printed_definition_matches_card_text() {
+        let set = set();
+        let card = set.definition("C126").unwrap();
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        assert!(card.use_limit.is_none());
+        assert_eq!(
+            card.effects,
+            vec![
+                CardEffect::AfterWorkerGain {
+                    space: Space::DayLaborer,
+                    good: Good::Wood,
+                    amount: 1,
+                },
+                CardEffect::AfterWorkerGain {
+                    space: Space::DayLaborer,
+                    good: Good::Clay,
+                    amount: 1,
+                },
+                CardEffect::AfterWorkerOptionalExchange {
+                    space: Space::DayLaborer,
+                    give: Good::Food,
+                    give_amount: 1,
+                    receive: Good::Stone,
+                    receive_amount: 1,
+                },
+            ]
+        );
+        assert_eq!(
+            card.post_play,
+            crate::cards::PostPlayDestination::PlayedArea
+        );
+    }
+
+    // Trigger-scope check: C126 fires only when the OWNER uses Day Laborer
+    // ("アクションスペース「日雇い労働者」を使用するたび" — the card owner is
+    // the user). An opponent's use grants the owner nothing and must not
+    // offer the optional stone purchase either.
+    #[test]
+    fn c126_does_not_trigger_when_another_player_uses_day_laborer() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game};
+
+        let mut set = verified_basic_card_set(2).unwrap();
+        set.definitions.extend(
+            verified_band_c_cards()
+                .into_iter()
+                .filter(|c| c.id == "C126"),
+        );
+        let mut minors: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::MinorImprovement)
+            .map(|c| c.id.clone())
+            .collect();
+        let mut occs: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation && c.id != "C126")
+            .map(|c| c.id.clone())
+            .collect();
+        minors.sort();
+        occs.sort();
+        let mut p0_hand = Vec::new();
+        p0_hand.extend(minors.iter().take(7).cloned());
+        p0_hand.push("C126".to_owned());
+        p0_hand.extend(occs.iter().take(6).cloned());
+        let mut p1_hand = Vec::new();
+        p1_hand.extend(minors.iter().skip(7).take(7).cloned());
+        p1_hand.extend(occs.iter().skip(6).take(7).cloned());
+
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config::default(),
+            set,
+            vec![p0_hand, p1_hand],
+            0,
+        )
+        .unwrap();
+        // Seat 0 (start player) plays C126 as its first action.
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "C126".into(),
+            },
+        })
+        .expect("playing C126 succeeds");
+        let (wood0, clay0, food0) = {
+            let owner = &game.public.players[0].supply;
+            (owner.wood, owner.clay, owner.food)
+        };
+
+        // Seat 1 then uses Day Laborer. The card owner did not use the
+        // space, so neither the mandatory gains nor the purchase fire.
+        game.apply(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .expect("opponent Day Laborer completes without a C126 pause");
+        assert!(
+            game.pending.is_none(),
+            "an opponent's Day Laborer use must not offer C126's exchange"
+        );
+        let owner = &game.public.players[0].supply;
+        assert_eq!(owner.wood, wood0, "owner wood must not change");
+        assert_eq!(owner.clay, clay0, "owner clay must not change");
+        assert_eq!(owner.food, food0, "owner food must not change");
+    }
+
     #[test]
     fn c029_beer_table_requires_no_grain_and_grants_bonus_plus_other_players_food() {
         use crate::engine::{Action, Detail};
