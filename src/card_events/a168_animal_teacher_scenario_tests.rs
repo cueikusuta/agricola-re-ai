@@ -139,7 +139,9 @@ fn game_ready_for_second_lessons(food_before_fee: u32) -> Game {
     finish_round_from_turn_two(&mut game, Space::GrainSeeds);
     assert_eq!(game.public.round, 2);
     assert_eq!(game.public.active_player, 0);
-    game.public.players[0].supply.set(Good::Food, food_before_fee);
+    game.public.players[0]
+        .supply
+        .set(Good::Food, food_before_fee);
     game
 }
 
@@ -306,7 +308,10 @@ fn a168_does_not_trigger_when_playing_itself_on_lessons_or_extra_lessons() {
     assert_eq!(on_lessons.public.players[0].animal_count(Animal::Sheep), 0);
     assert_eq!(on_lessons.public.players[0].animal_count(Animal::Boar), 0);
     assert_eq!(on_lessons.public.players[0].animal_count(Animal::Cattle), 0);
-    assert_eq!(on_lessons.public.players[0].played_cards, vec![CARD.to_owned()]);
+    assert_eq!(
+        on_lessons.public.players[0].played_cards,
+        vec![CARD.to_owned()]
+    );
 
     let mut on_extra = new_game();
     on_extra.public.players[0].supply.set(Good::Food, 1);
@@ -319,7 +324,10 @@ fn a168_does_not_trigger_when_playing_itself_on_lessons_or_extra_lessons() {
     assert_eq!(on_extra.public.players[0].animal_count(Animal::Sheep), 0);
     assert_eq!(on_extra.public.players[0].animal_count(Animal::Boar), 0);
     assert_eq!(on_extra.public.players[0].animal_count(Animal::Cattle), 0);
-    assert_eq!(on_extra.public.players[0].played_cards, vec![CARD.to_owned()]);
+    assert_eq!(
+        on_extra.public.players[0].played_cards,
+        vec![CARD.to_owned()]
+    );
 }
 
 #[test]
@@ -689,7 +697,9 @@ fn a168_dispatcher_respects_previous_player_snapshot_and_missing_card() {
     // With a pre-action snapshot lacking A168, neither Lessons nor ExtraLessons fires A168
     // and no ChooseTriggerOrder pause appears alongside another Lessons effect.
     let mut players = (0..4).map(|seat| Player::new(seat, 5)).collect::<Vec<_>>();
-    players[0].played_cards.push("OTHER_LESSONS_CLAY".to_owned());
+    players[0]
+        .played_cards
+        .push("OTHER_LESSONS_CLAY".to_owned());
     let prev_without_a168 = players[0].clone();
     players[0].played_cards.push(CARD.to_owned());
     let (tr, pending) = run_dispatch(
