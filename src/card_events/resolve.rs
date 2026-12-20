@@ -816,6 +816,9 @@ fn resolve_on_play(
             EffectResult::Resolved
         }
         CardEffect::OnPlayGainWoodPerAccumulationSpace => {
+            // Legacy direct callers only supply distinct used spaces. The live
+            // card-play dispatcher resolves the effect with the worker count
+            // from the occupancy ledger before this fallback is needed.
             let count = ctx
                 .used_spaces
                 .iter()
