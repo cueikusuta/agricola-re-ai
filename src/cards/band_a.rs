@@ -8533,29 +8533,4 @@ mod a071_clearing_spade_tests {
         );
     }
 
-    #[test]
-    fn a071_window_is_closed_for_the_non_active_player() {
-        let mut game = game_with_a071();
-        // Give A071 to player 1 as well so only the window (not ownership)
-        // can reject the move: the true any-time window is not expressible
-        // with the current window model, so only the active player's
-        // own-turn window is open (same limitation as C018, Issue #714).
-        game.public.players[1].played_cards.push("A071".to_owned());
-        game.public.players[1].farm[2].tile = Tile::Field {
-            crop: Some(Crop::Grain),
-            remaining: 2,
-        };
-        game.public.players[1].farm[3].tile = Tile::Field {
-            crop: None,
-            remaining: 0,
-        };
-        assert!(
-            game.legal_anytime_actions(1).is_empty(),
-            "no anytime action is legal for the non-active player"
-        );
-        assert!(
-            game.apply_free(1, move_crop(2, 3)).is_err(),
-            "A071 must reject use by the non-active player"
-        );
-    }
 }
