@@ -1,5 +1,9 @@
 use super::*;
-use crate::cards::{play, verified_passive_cards, CardSet};
+use crate::cards::{
+    play, verified_passive_cards, CardDefinition, CardKind, CardSet, PostPlayDestination,
+};
+use crate::harvest::SimpleHarvestDetails;
+use crate::pending::Transition;
 fn activate(id: &str, p: &mut Player) {
     let set = CardSet {
         definitions: verified_passive_cards(),
@@ -36,6 +40,347 @@ fn a075_discount_wood_in_major_cost() {
     p.supply.stone = 2;
     activate("A075", &mut p);
     assert!(major_cost(&p, Improvement::Well).contains(&(Good::Wood, 0)));
+}
+
+fn a075_synth_card(id: &str, kind: CardKind, cost: Vec<(Good, u32)>) -> CardDefinition {
+    CardDefinition {
+        use_limit: None,
+        id: id.into(),
+        kind,
+        cost,
+        points: 0,
+        effects: vec![],
+        post_play: PostPlayDestination::PlayedArea,
+    }
+}
+
+fn a075_game() -> Game {
+    let a075 = verified_passive_cards()
+        .into_iter()
+        .find(|c| c.id == "A075")
+        .expect("A075 definition must exist in verified_passive_cards");
+    let set = CardSet {
+        definitions: vec![
+            a075,
+            a075_synth_card("occ1", CardKind::Occupation, vec![]),
+            a075_synth_card("occ2", CardKind::Occupation, vec![]),
+            a075_synth_card("occ3", CardKind::Occupation, vec![]),
+            a075_synth_card("occ4", CardKind::Occupation, vec![]),
+            a075_synth_card("wood_occ", CardKind::Occupation, vec![(Good::Wood, 2)]),
+            a075_synth_card(
+                "wood_minor_a",
+                CardKind::MinorImprovement,
+                vec![(Good::Wood, 2)],
+            ),
+            a075_synth_card(
+                "wood_minor_b",
+                CardKind::MinorImprovement,
+                vec![(Good::Wood, 1)],
+            ),
+            a075_synth_card(
+                "clay_minor",
+                CardKind::MinorImprovement,
+                vec![(Good::Clay, 1)],
+            ),
+        ],
+    };
+    let mut game = Game::with_cards(Config::default(), set).expect("game with A075 card set");
+    for hand in &mut game.cards.hands {
+        game.cards.undealt.extend(hand.drain(..));
+    }
+    game
+}
+
+fn a075_take_from_zones(game: &mut Game, id: &str) {
+    game.cards.undealt.retain(|c| c != id);
+    for hand in &mut game.cards.hands {
+        hand.retain(|c| c != id);
+    }
+}
+
+fn a075_give_hand(game: &mut Game, player: usize, id: &str) {
+    a075_take_from_zones(game, id);
+    game.cards.hands[player].push(id.into());
+}
+
+fn a075_place_played(game: &mut Game, player: usize, id: &str) {
+    a075_take_from_zones(game, id);
+    game.public.players[player].played_cards.push(id.into());
+}
+
+fn a075_reveal(game: &mut Game, card: RoundCard) {
+    if !game.public.revealed.contains(&card) {
+        let pos = game
+            .hidden_round_deck
+            .iter()
+            .position(|&c| c == card)
+            .expect("round card must be in hidden deck");
+        let swapped = game.public.revealed[0];
+        game.public.revealed[0] = card;
+        game.hidden_round_deck[pos] = swapped;
+    }
+}
+
+fn a075_reset_turn(game: &mut Game, player: usize) {
+    game.public.used.clear();
+    game.public.used_by_player.clear();
+    game.public.space_occupants.clear();
+    game.public.space_occupant_owner.clear();
+    game.public.first_non_accum_space_used = None;
+    game.public.workers_placed[player] = 0;
+    game.public.active_player = player;
+}
+
+fn a075_apply(game: &mut Game, player: usize, action: Action) -> Result<Transition> {
+    a075_reset_turn(game, player);
+    game.apply_with_plans(action, None, None, &SimpleHarvestDetails)
+}
+
+fn a075_assert_err_unchanged(game: &mut Game, player: usize, action: Action) {
+    a075_reset_turn(game, player);
+    let before = (game.public.clone(), game.cards.clone());
+    let result = game.apply_with_plans(action, None, None, &SimpleHarvestDetails);
+    assert!(result.is_err());
+    assert_eq!((game.public.clone(), game.cards.clone()), before);
+}
+
+fn a075_play_minor_action(card_id: &str) -> Action {
+    Action {
+        space: Space::MeetingPlace,
+        detail: Detail::PlayMinor {
+            card_id: card_id.into(),
+        },
+    }
+}
+
+#[test]
+fn a075_prereq_exact_boundary_3_ok_4_rejected_and_minors_excluded() {
+    // 3 occupations + 1 played minor improvement satisfies "at most 3 occupations".
+    {
+        let mut game = a075_game();
+        for occ in ["occ1", "occ2", "occ3"] {
+            a075_place_played(&mut game, 0, occ);
+        }
+        a075_place_played(&mut game, 0, "clay_minor");
+        a075_give_hand(&mut game, 0, "A075");
+        game.public.players[0].supply.set(Good::Stone, 2);
+
+        assert_eq!(
+            a075_apply(&mut game, 0, a075_play_minor_action("A075")),
+            Ok(Transition::Completed)
+        );
+        let p = &game.public.players[0];
+        assert_eq!(p.supply.stone, 0);
+        assert_eq!(p.card_points, 2);
+        assert_eq!(p.improvement_wood_discount, 1);
+        assert!(!game.cards.hands[0].iter().any(|id| id == "A075"));
+        assert!(p.played_cards.iter().any(|id| id == "A075"));
+    }
+
+    // 4 occupations exceeds the prerequisite; the rejected play changes no state.
+    {
+        let mut game = a075_game();
+        for occ in ["occ1", "occ2", "occ3", "occ4"] {
+            a075_place_played(&mut game, 0, occ);
+        }
+        a075_give_hand(&mut game, 0, "A075");
+        game.public.players[0].supply.set(Good::Stone, 2);
+
+        a075_assert_err_unchanged(&mut game, 0, a075_play_minor_action("A075"));
+    }
+}
+
+#[test]
+fn a075_cost_payment_requires_exact_two_stone() {
+    // 1 stone (1 short) fails atomically with no state change.
+    {
+        let mut game = a075_game();
+        a075_give_hand(&mut game, 0, "A075");
+        game.public.players[0].supply.set(Good::Stone, 1);
+
+        a075_assert_err_unchanged(&mut game, 0, a075_play_minor_action("A075"));
+    }
+
+    // Exact 2 stone succeeds, moves A075 to played_cards, grants 2 points and -1 wood.
+    {
+        let mut game = a075_game();
+        a075_give_hand(&mut game, 0, "A075");
+        game.public.players[0].supply.set(Good::Stone, 2);
+
+        assert_eq!(
+            a075_apply(&mut game, 0, a075_play_minor_action("A075")),
+            Ok(Transition::Completed)
+        );
+        let p = &game.public.players[0];
+        assert_eq!(p.supply.stone, 0);
+        assert_eq!(p.card_points, 2);
+        assert_eq!(p.improvement_wood_discount, 1);
+        assert!(!game.cards.hands[0].iter().any(|id| id == "A075"));
+        assert!(p.played_cards.iter().any(|id| id == "A075"));
+    }
+}
+
+#[test]
+fn a075_timing_before_full_cost_after_discounted_and_permanent() {
+    let mut game = a075_game();
+    a075_give_hand(&mut game, 0, "A075");
+    a075_give_hand(&mut game, 0, "wood_minor_a");
+    a075_give_hand(&mut game, 0, "wood_minor_b");
+    game.public.players[0].supply.set(Good::Wood, 4);
+    game.public.players[0].supply.set(Good::Stone, 7);
+
+    // Before A075: Joinery (2 wood + 2 stone) charges full 2 wood.
+    a075_reveal(&mut game, RoundCard::MajorImprovement);
+    assert_eq!(
+        a075_apply(
+            &mut game,
+            0,
+            Action {
+                space: Space::MajorImprovement,
+                detail: Detail::Buy {
+                    improvement: Improvement::Joinery,
+                    instant_bake: 0,
+                },
+            },
+        ),
+        Ok(Transition::Completed)
+    );
+    assert_eq!(game.public.players[0].supply.wood, 2);
+    assert_eq!(game.public.players[0].supply.stone, 5);
+
+    // Playing A075 pays 2 stone and does not retroactively refund earlier wood.
+    assert_eq!(
+        a075_apply(&mut game, 0, a075_play_minor_action("A075")),
+        Ok(Transition::Completed)
+    );
+    assert_eq!(game.public.players[0].supply.wood, 2);
+    assert_eq!(game.public.players[0].supply.stone, 3);
+
+    // After A075 (major): Well (1 wood + 3 stone) charges 0 wood + 3 stone.
+    a075_reveal(&mut game, RoundCard::MajorImprovement);
+    assert_eq!(
+        a075_apply(
+            &mut game,
+            0,
+            Action {
+                space: Space::MajorImprovement,
+                detail: Detail::Buy {
+                    improvement: Improvement::Well,
+                    instant_bake: 0,
+                },
+            },
+        ),
+        Ok(Transition::Completed)
+    );
+    assert_eq!(game.public.players[0].supply.wood, 2);
+    assert_eq!(game.public.players[0].supply.stone, 0);
+
+    // After A075 (minor, cost 2 wood): pays 1 wood (permanent, every improvement).
+    assert_eq!(
+        a075_apply(&mut game, 0, a075_play_minor_action("wood_minor_a")),
+        Ok(Transition::Completed)
+    );
+    assert_eq!(game.public.players[0].supply.wood, 1);
+
+    // After A075 (minor, cost 1 wood): floor at 0 wood even when supply is 0.
+    game.public.players[0].supply.set(Good::Wood, 0);
+    assert_eq!(
+        a075_apply(&mut game, 0, a075_play_minor_action("wood_minor_b")),
+        Ok(Transition::Completed)
+    );
+    assert_eq!(game.public.players[0].supply.wood, 0);
+}
+
+#[test]
+fn a075_scope_excludes_fences_occupations_and_other_player() {
+    let mut game = a075_game();
+    a075_give_hand(&mut game, 0, "A075");
+    a075_give_hand(&mut game, 0, "wood_occ");
+    game.public.players[0].supply.set(Good::Stone, 2);
+    assert_eq!(
+        a075_apply(&mut game, 0, a075_play_minor_action("A075")),
+        Ok(Transition::Completed)
+    );
+
+    // Fences are not improvements: 1-cell pasture needs the full 4 wood.
+    a075_reveal(&mut game, RoundCard::Fencing);
+    game.public.players[0].supply.set(Good::Wood, 3);
+    a075_assert_err_unchanged(
+        &mut game,
+        0,
+        Action {
+            space: Space::Fencing,
+            detail: Detail::Fence {
+                pastures: vec![vec![14]],
+            },
+        },
+    );
+
+    game.public.players[0].supply.set(Good::Wood, 4);
+    assert_eq!(
+        a075_apply(
+            &mut game,
+            0,
+            Action {
+                space: Space::Fencing,
+                detail: Detail::Fence {
+                    pastures: vec![vec![14]],
+                },
+            },
+        ),
+        Ok(Transition::Completed)
+    );
+    assert_eq!(game.public.players[0].supply.wood, 0);
+
+    // Occupations are not improvements: wood_occ still charges the full 2 wood.
+    game.public.players[0].supply.set(Good::Wood, 1);
+    a075_assert_err_unchanged(
+        &mut game,
+        0,
+        Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "wood_occ".into(),
+            },
+        },
+    );
+
+    game.public.players[0].supply.set(Good::Wood, 2);
+    assert_eq!(
+        a075_apply(
+            &mut game,
+            0,
+            Action {
+                space: Space::Lessons,
+                detail: Detail::PlayOccupation {
+                    card_id: "wood_occ".into(),
+                },
+            },
+        ),
+        Ok(Transition::Completed)
+    );
+    assert_eq!(game.public.players[0].supply.wood, 0);
+
+    // Other player does not benefit from P0's A075: Joinery costs full 2 wood.
+    a075_reveal(&mut game, RoundCard::MajorImprovement);
+    game.public.players[1].supply.set(Good::Wood, 2);
+    game.public.players[1].supply.set(Good::Stone, 2);
+    assert_eq!(
+        a075_apply(
+            &mut game,
+            1,
+            Action {
+                space: Space::MajorImprovement,
+                detail: Detail::Buy {
+                    improvement: Improvement::Joinery,
+                    instant_bake: 0,
+                },
+            },
+        ),
+        Ok(Transition::Completed)
+    );
+    assert_eq!(game.public.players[1].supply.wood, 0);
+    assert_eq!(game.public.players[1].supply.stone, 0);
 }
 #[test]
 fn b013_wooden_rooms_only() {
