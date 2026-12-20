@@ -2953,7 +2953,6 @@ fn a107_exact_tiers_and_material_space_scope_are_applied_after_pickup() {
             Some(&previous_accumulations),
             None,
             ordinal,
-            false,
             Vec::new(),
         )
         .expect("A107 after-worker dispatch");
