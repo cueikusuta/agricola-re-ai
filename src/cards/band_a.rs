@@ -4033,6 +4033,12 @@ mod verified_band_a_tests {
         use crate::engine::{Action, AnimalPlan, Detail};
         use crate::pending::{PendingKind, PendingResolution};
 
+        let a167 = verified_band_a_cards()
+            .into_iter()
+            .find(|card| card.id == "A167")
+            .expect("A167 must be registered in band A");
+        assert!(a167.cost.is_empty(), "A167 has no printed play cost");
+
         for (house, expected_animal) in [
             (House::Wood, Animal::Sheep),
             (House::Clay, Animal::Boar),
@@ -4044,7 +4050,10 @@ mod verified_band_a_tests {
             game.public.players[0].supply.clay = 10;
             game.public.players[0].supply.stone = 10;
             game.public.players[0].supply.reed = 5;
-            // Build 1 room at cell 1 and 1 stable at cell 2 in the same turn.
+            assert!(game.pending.is_none(), "no A167 bonus before construction");
+            assert_eq!(game.public.players[0].animal_count(expected_animal), 0);
+            // The threshold boundary is exactly one room plus one stable in the
+            // same worker action; their normal construction costs are still paid.
             let action = Action {
                 space: Space::FarmExpansion,
                 detail: Detail::Build {
@@ -4054,10 +4063,16 @@ mod verified_band_a_tests {
             };
             game.apply_with_decisions(action)
                 .expect("build room and stable");
+            let player = &game.public.players[0];
+            assert_eq!(player.supply.wood, if house == House::Wood { 3 } else { 8 });
+            assert_eq!(player.supply.clay, if house == House::Clay { 5 } else { 10 });
+            assert_eq!(player.supply.stone, if house == House::Stone { 5 } else { 10 });
+            assert_eq!(player.supply.reed, 3);
+            assert_eq!(player.animal_count(expected_animal), 0);
             let pending = game
                 .pending
                 .as_ref()
-                .expect("A167 should pause for placement");
+                .expect("A167 should trigger after the construction action");
             assert!(matches!(
                 &pending.kind,
                 PendingKind::ChooseAnimalPlacement {
