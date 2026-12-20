@@ -1681,14 +1681,19 @@ const exchanges=(fh?.exchanges||[]).map(({CardAnytime:choice},i)=>{
  const bundle=list=>list.map(([g,n])=>goods[g]+n).join("・");
  return ["exchange:"+i,cardLabel(card.id)+" "+bundle(rate.cost)+" → "+bundle(rate.gain)];
 });
-const picker=select("操作","freeKind",[["ConvertCrop","作物を食料へ"],["CookAnimal","家畜を調理"],["DiscardGood","資源を返す"],["DiscardAnimal","家畜を返す"],["RearrangeAnimals","家畜を配置換え"],...exchanges]);
+const cropMoves=(fh?.crop_moves||[]).map(({CardAnytime:choice},i)=>{
+ const card=state.card_definitions.find(c=>c.id===choice.card_id);
+ const move=choice.payload.move_crop;
+ return ["crop-move:"+i,cardLabel(card.id)+" 作物移動: 畑"+move.from_field+" → 畑"+move.to_field];
+});
+const picker=select("操作","freeKind",[["ConvertCrop","作物を食料へ"],["CookAnimal","家畜を調理"],["DiscardGood","資源を返す"],["DiscardAnimal","家畜を返す"],["RearrangeAnimals","家畜を配置換え"],...exchanges,...cropMoves]);
 const detail=document.createElement("small");detail.id="freeExchangeDetail";detail.hidden=true;
 picker.parentElement.append(detail);
 const firstInput=$("fields").children.length;
 select("資源","good",Object.entries(goods));select("家畜","animal",Object.entries(animals));
 add("個数","quantity","number",1);sourceField();arrangeFields();
 picker.onchange=()=>{
- const fixed=picker.value.startsWith("exchange:");
+ const fixed=picker.value.startsWith("exchange:")||picker.value.startsWith("crop-move:");
  detail.hidden=!fixed;
  detail.textContent=fixed?picker.selectedOptions[0].textContent:"";
  for(const field of Array.from($("fields").children).slice(firstInput))field.style.display=fixed?"none":"";
@@ -1697,6 +1702,7 @@ picker.onchange=()=>{
 function freeAction(){
 const kind=val("freeKind");
 if(kind.startsWith("exchange:"))return state.free_action_hints.exchanges[Number(kind.slice(9))];
+if(kind.startsWith("crop-move:"))return state.free_action_hints.crop_moves[Number(kind.slice(10))];
 if(kind==="RearrangeAnimals")return {[kind]:getArrangement()};
 if(kind==="ConvertCrop"||kind==="DiscardGood")return {[kind]:{good:val("good"),quantity:num("quantity")}};
 const location=val("sourceType"),source=location==="Pet"?"Pet":{[location]:num("sourceIndex")};

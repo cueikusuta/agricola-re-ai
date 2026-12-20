@@ -1420,6 +1420,23 @@ impl Session {
             if !exchanges.is_empty() {
                 hints["exchanges"] = json!(exchanges);
             }
+            let crop_moves: Vec<_> = self
+                .game
+                .legal_anytime_actions(0)
+                .into_iter()
+                .filter(|action| {
+                    matches!(
+                        action,
+                        FreeAction::CardAnytime {
+                            payload: crate::engine::AnytimePayload::MoveCrop { .. },
+                            ..
+                        }
+                    )
+                })
+                .collect();
+            if !crop_moves.is_empty() {
+                hints["crop_moves"] = json!(crop_moves);
+            }
             hints
         } else {
             Value::Null

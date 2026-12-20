@@ -841,6 +841,35 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A071 掘り返しシャベル (Clearing Spade): minor improvement, cost 1
+        // wood, 0 printed points. Anytime free action (V10): move 1 crop from
+        // a field with at least 2 crops onto an empty field (the move counts
+        // as neither sowing nor harvesting). Kept out of
+        // `verified_basic_card_set` like the other band cards. Current engine
+        // windows expose this only in the active player's pre-work window;
+        // the printed anytime timing remains unresolved in the spec until the
+        // shared window model supports other turns and harvest phases.
+        // Spec: data/bga-card-specs/A071.json; BGA wiki
+        // agricola.cloudfree.jp ?p=3354; ledger printed text: いつでも、
+        // 農作物が2つ以上ある畑から農作物を1つ、空いている畑に移すことが
+        // できる（これは種まきや収穫とはみなさない）。
+        CardDefinition {
+            use_limit: None,
+            id: "A071".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![CardEffect::Anytime(crate::cards::AnytimeSpec {
+                allowed_windows: vec![crate::cards::AnytimeWindowKind::OwnTurnBeforeWork],
+                frequency: crate::cards::AnytimeFrequency::Unlimited,
+                commit_boundary: crate::cards::CommitBoundary::HardCommitImmediate,
+                triggers_downstream: false,
+                action: crate::cards::AnytimeActionKind::MoveCropBetweenFields {
+                    min_source_crops: 2,
+                },
+            })],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A034 剪定ばさみ (Loppers): cost 1 wood, 0 printed points, prerequisite
         // 2 occupations (ledger condition column 「職業2」; spec
         // data/bga-card-specs/A034.json — `play.prerequisites` corrected to
@@ -8282,5 +8311,254 @@ mod a138_scenario_tests {
                 )
             );
         }
+    }
+}
+
+/// A071 掘り返しシャベル (Clearing Spade): minor improvement, cost 1 wood,
+/// 0 printed points. Anytime free action (V10): move 1 crop from a field with
+/// at least 2 crops onto an empty field. The move counts as neither sowing
+/// nor harvesting. Wired through the shared V10 free-action engine
+/// (`CardEffect::Anytime` / `FreeAction::CardAnytime`), same as C018.
+#[cfg(test)]
+mod a071_clearing_spade_tests {
+    use super::super::*;
+    use crate::engine::{AnytimePayload, FreeAction};
+    use crate::model::{Config, Crop, Game, Tile};
+    use crate::registry::build_default_registry;
+
+    fn a071_set() -> CardSet {
+        let mut set = verified_basic_card_set(2).expect("two-player base set");
+        set.definitions.extend(
+            verified_band_a_cards()
+                .into_iter()
+                .filter(|c| c.id == "A071"),
+        );
+        set
+    }
+
+    fn game_with_a071() -> Game {
+        let config = Config {
+            players: 2,
+            seed: 71,
+            additional_action_space_enabled: false,
+        };
+        let mut game = Game::with_cards(config, a071_set()).expect("game setup");
+        // Teleport A071 into player 0's played area.
+        for hand in game.cards.hands.iter_mut() {
+            hand.retain(|id| id != "A071");
+        }
+        game.cards.undealt.retain(|id| id != "A071");
+        game.public.players[0].played_cards.push("A071".to_owned());
+        // Player 0 is the active player, so the own-turn window is open.
+        game.public.active_player = 0;
+        // Cell 2: 2 grain (source), cell 3: empty field (destination),
+        // cell 4: 1 vegetable (boundary source).
+        game.public.players[0].farm[2].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 2,
+        };
+        game.public.players[0].farm[3].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        game.public.players[0].farm[4].tile = Tile::Field {
+            crop: Some(Crop::Vegetable),
+            remaining: 1,
+        };
+        game
+    }
+
+    fn move_crop(from_field: usize, to_field: usize) -> FreeAction {
+        FreeAction::CardAnytime {
+            card_id: "A071".to_owned(),
+            effect_index: 0,
+            payload: AnytimePayload::MoveCrop {
+                from_field,
+                to_field,
+            },
+        }
+    }
+
+    #[test]
+    fn a071_definition_matches_the_spec() {
+        let set = a071_set();
+        let card = set.definition("A071").expect("A071 must be in band a");
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![(crate::model::Good::Wood, 1)]);
+        assert_eq!(card.points, 0);
+        assert_eq!(
+            card.post_play,
+            crate::cards::PostPlayDestination::PlayedArea
+        );
+
+        let [effect] = card.effects.as_slice() else {
+            panic!("A071 must have exactly one effect");
+        };
+        let CardEffect::Anytime(spec) = effect else {
+            panic!("A071 effect must be an anytime free action");
+        };
+        assert_eq!(
+            spec.allowed_windows,
+            vec![crate::cards::AnytimeWindowKind::OwnTurnBeforeWork]
+        );
+        assert_eq!(
+            spec.frequency,
+            crate::cards::AnytimeFrequency::Unlimited
+        );
+        assert_eq!(
+            spec.action,
+            crate::cards::AnytimeActionKind::MoveCropBetweenFields {
+                min_source_crops: 2
+            }
+        );
+
+        // Registered in the default registry and the built-in pool, but kept
+        // out of the two-player verified preset so preset hashes stay stable.
+        let registry = build_default_registry().expect("default registry builds");
+        let registered = registry
+            .get_by_external("A071")
+            .expect("A071 must be reachable through the default registry");
+        assert_eq!(registered.to_card_definition(), card.clone());
+        assert!(
+            !verified_basic_card_set(2)
+                .expect("two-player base set")
+                .definitions
+                .iter()
+                .any(|c| c.id == "A071"),
+            "A071 must stay out of verified_basic_card_set(2)"
+        );
+
+        // Eligible at 2, 3 and 4 players.
+        for players in [2usize, 3, 4] {
+            assert!(crate::cards::card_set_for_game(players, true)
+                .definition("A071")
+                .is_some());
+        }
+    }
+
+    #[test]
+    fn a071_move_crop_normal_via_apply_free() {
+        let mut game = game_with_a071();
+        game.apply_free(0, move_crop(2, 3))
+            .expect("A071 move should succeed");
+        assert_eq!(
+            game.public.players[0].farm[2].tile,
+            Tile::Field {
+                crop: Some(Crop::Grain),
+                remaining: 1
+            }
+        );
+        assert_eq!(
+            game.public.players[0].farm[3].tile,
+            Tile::Field {
+                crop: Some(Crop::Grain),
+                remaining: 1
+            }
+        );
+    }
+
+    #[test]
+    fn a071_rejects_source_with_one_crop() {
+        let mut game = game_with_a071();
+        assert!(
+            game.apply_free(0, move_crop(4, 3)).is_err(),
+            "A071 must reject moving from a field with only 1 crop"
+        );
+        // The failed move leaves the farm untouched.
+        assert_eq!(
+            game.public.players[0].farm[4].tile,
+            Tile::Field {
+                crop: Some(Crop::Vegetable),
+                remaining: 1
+            }
+        );
+        assert_eq!(
+            game.public.players[0].farm[3].tile,
+            Tile::Field {
+                crop: None,
+                remaining: 0
+            }
+        );
+    }
+
+    #[test]
+    fn a071_rejects_non_empty_destination() {
+        let mut game = game_with_a071();
+        game.apply_free(0, move_crop(2, 3))
+            .expect("first move should succeed");
+        // Cell 3 now holds 1 grain, so it is no longer an empty destination.
+        game.public.players[0].farm[2].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 2,
+        };
+        assert!(
+            game.apply_free(0, move_crop(2, 3)).is_err(),
+            "A071 must reject a non-empty destination field"
+        );
+    }
+
+    #[test]
+    fn a071_legal_anytime_actions_enumerates_moves() {
+        let game = game_with_a071();
+        let legal = game.legal_anytime_actions(0);
+        assert!(
+            legal.contains(&move_crop(2, 3)),
+            "legal anytime actions must enumerate the A071 move, got {legal:?}"
+        );
+        assert!(
+            !legal.contains(&move_crop(4, 3)),
+            "a field with only 1 crop must not be enumerated as a source"
+        );
+    }
+
+    #[test]
+    fn a071_unlimited_frequency_allows_repeated_moves() {
+        let mut game = game_with_a071();
+        game.apply_free(0, move_crop(2, 3))
+            .expect("first move should succeed");
+        // A second empty field appears; unlimited frequency allows another move.
+        game.public.players[0].farm[5].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        game.public.players[0].farm[2].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 2,
+        };
+        game.apply_free(0, move_crop(2, 5))
+            .expect("second move should succeed under unlimited frequency");
+        assert_eq!(
+            game.public.players[0].farm[5].tile,
+            Tile::Field {
+                crop: Some(Crop::Grain),
+                remaining: 1
+            }
+        );
+    }
+
+    #[test]
+    fn a071_window_is_closed_for_the_non_active_player() {
+        let mut game = game_with_a071();
+        // Give A071 to player 1 as well so only the window (not ownership)
+        // can reject the move: the true any-time window is not expressible
+        // with the current window model, so only the active player's
+        // own-turn window is open (same limitation as C018, Issue #714).
+        game.public.players[1].played_cards.push("A071".to_owned());
+        game.public.players[1].farm[2].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 2,
+        };
+        game.public.players[1].farm[3].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        assert!(
+            game.legal_anytime_actions(1).is_empty(),
+            "no anytime action is legal for the non-active player"
+        );
+        assert!(
+            game.apply_free(1, move_crop(2, 3)).is_err(),
+            "A071 must reject use by the non-active player"
+        );
     }
 }

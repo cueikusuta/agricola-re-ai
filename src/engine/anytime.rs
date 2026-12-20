@@ -247,6 +247,43 @@ impl Game {
                             }
                         }
                     }
+                    crate::cards::AnytimeActionKind::MoveCropBetweenFields {
+                        min_source_crops,
+                    } => {
+                        for (from_field, from_cell) in p.farm.iter().enumerate() {
+                            if !matches!(
+                                from_cell.tile,
+                                Tile::Field {
+                                    crop: Some(_),
+                                    remaining
+                                } if remaining >= *min_source_crops
+                            ) {
+                                continue;
+                            }
+                            for (to_field, to_cell) in p.farm.iter().enumerate() {
+                                if to_field == from_field {
+                                    continue;
+                                }
+                                if !matches!(
+                                    to_cell.tile,
+                                    Tile::Field {
+                                        crop: None,
+                                        remaining: 0
+                                    }
+                                ) {
+                                    continue;
+                                }
+                                out.push(FreeAction::CardAnytime {
+                                    card_id: card_id.clone(),
+                                    effect_index,
+                                    payload: AnytimePayload::MoveCrop {
+                                        from_field,
+                                        to_field,
+                                    },
+                                });
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -831,6 +868,27 @@ impl Game {
                     crate::field_crop_batch2_ops::AnytimeFieldActionPolicy::AnytimeFreeAction,
                 )?;
                 take_clay_from_cells(p, &[*plow_cell]);
+            }
+            crate::cards::AnytimeActionKind::MoveCropBetweenFields {
+                min_source_crops,
+            } => {
+                let AnytimePayload::MoveCrop {
+                    from_field,
+                    to_field,
+                } = payload
+                else {
+                    return Err("expected move crop payload".into());
+                };
+                if *from_field >= FARM_CELLS || *to_field >= FARM_CELLS {
+                    return Err("field index out of range for crop move".into());
+                }
+                let p = &mut self.public.players[id];
+                crate::field_crop_ops::move_crop(
+                    &mut p.farm,
+                    *from_field,
+                    *to_field,
+                    *min_source_crops,
+                )?;
             }
             crate::cards::AnytimeActionKind::RenovateToStone { extra_cost } => {
                 if !matches!(payload, AnytimePayload::Simple) {
