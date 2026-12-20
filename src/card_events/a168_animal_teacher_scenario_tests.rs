@@ -330,11 +330,9 @@ fn game_ready_for_d092(e122_first: bool) -> Game {
     game
 }
 
-/// E122 pauses before the worker placement; the D092 offer arrived only
-/// after answering that improvement choice and committing the same work.
-#[test]
-fn d092_after_a_committed_meeting_place_records_one_newborn_and_replays() {
-    let mut game = game_ready_for_d092(true);
+/// E122 pauses before worker placement; its answer commits placement before
+/// the remaining AfterWorker scan offers D092.
+fn pause_d092_at_committed_meeting_place(game: &mut Game) {
     let actor = 0;
     let space = Space::MeetingPlace;
     let before = game.public.workers_placed[actor];
@@ -381,17 +379,37 @@ fn d092_after_a_committed_meeting_place_records_one_newborn_and_replays() {
     assert!(resume.space_applied);
     assert_eq!(completion.action.space, space);
     assert_eq!(game.public.workers_placed[actor], before + 1);
+}
 
-    let births = |g: &Game| {
-        g.public
-            .returning_home
-            .placements
-            .iter()
-            .filter(|record| record.owner == actor && record.is_newborn)
-            .map(|record| record.space)
-            .collect::<Vec<_>>()
-    };
-    assert!(births(&game).is_empty());
+fn d092_birth_spaces(game: &Game) -> Vec<Space> {
+    game.public
+        .returning_home
+        .placements
+        .iter()
+        .filter(|record| record.owner == 0 && record.is_newborn)
+        .map(|record| record.space)
+        .collect()
+}
+
+fn independently_replay_d092_game(game: &Game) -> Game {
+    Game::replay_with_setup_and_start_player(
+        game.config.clone(),
+        (*game.card_set).clone(),
+        game.log.initial_hands.clone(),
+        game.log.initial_start_player_override,
+        &game.log.events,
+    )
+    .unwrap()
+}
+
+#[test]
+fn d092_after_a_committed_meeting_place_records_one_newborn_and_replays() {
+    let mut game = game_ready_for_d092(true);
+    let actor = 0;
+    let space = Space::MeetingPlace;
+    let before = game.public.workers_placed[actor];
+    pause_d092_at_committed_meeting_place(&mut game);
+    assert!(d092_birth_spaces(&game).is_empty());
     for accept in [true, false] {
         let mut after = game.clone();
         assert!(matches!(
@@ -405,10 +423,96 @@ fn d092_after_a_committed_meeting_place_records_one_newborn_and_replays() {
         assert_eq!(after.public.workers_placed[actor], before + 1);
         assert_eq!(after.public.players[actor].family, 2 + u8::from(accept));
         assert_eq!(after.public.players[actor].newborns, u8::from(accept));
-        assert_eq!(births(&after), if accept { vec![space] } else { vec![] });
+        assert_eq!(
+            d092_birth_spaces(&after),
+            if accept { vec![space] } else { vec![] }
+        );
         let restored = Game::load_json(&after.save_json().unwrap()).unwrap();
         assert_eq!(restored.state_hash(), after.state_hash());
-        assert_eq!(births(&restored), births(&after));
+        assert_eq!(d092_birth_spaces(&restored), d092_birth_spaces(&after));
+    }
+}
+
+fn use_d092_owned_space_without_growth(game: &mut Game, space: Space) {
+    assert_eq!(game.public.active_player, 0);
+    match game.apply_with_decisions(work(space)).unwrap() {
+        Transition::Paused(pending) => {
+            assert!(matches!(
+                &pending.kind,
+                PendingKind::Custom { source_card, .. } if source_card == "D092"
+            ));
+            assert!(matches!(
+                game.resolve_pending_and_resume(PendingResolution::Custom {
+                    payload: serde_json::json!({"confirmed":false}),
+                })
+                .unwrap(),
+                Transition::Completed
+            ));
+        }
+        Transition::Completed => {}
+    }
+}
+
+#[test]
+fn d092_newborn_returns_and_pays_one_food_in_the_real_round_seven_harvest() {
+    let mut game = game_ready_for_d092(true);
+    let other_first = [Space::Forest, Space::ClayPit, Space::ReedBank];
+    let other_second = [Space::Copse, Space::Grove, Space::Hollow];
+    for round in [5, 6] {
+        assert_eq!(game.public.round, round);
+        use_d092_owned_space_without_growth(&mut game, Space::DayLaborer);
+        for (offset, space) in other_first.into_iter().enumerate() {
+            take_plain(&mut game, offset + 1, space);
+        }
+        use_d092_owned_space_without_growth(&mut game, Space::TravelingPlayers);
+        for (offset, space) in other_second.into_iter().enumerate() {
+            take_plain(&mut game, offset + 1, space);
+        }
+    }
+    assert_eq!(game.public.round, 7);
+    pause_d092_at_committed_meeting_place(&mut game);
+
+    for accept in [true, false] {
+        let mut after = game.clone();
+        assert!(matches!(
+            after
+                .resolve_pending_and_resume(PendingResolution::Custom {
+                    payload: serde_json::json!({"confirmed":accept}),
+                })
+                .unwrap(),
+            Transition::Completed
+        ));
+        let replayed = independently_replay_d092_game(&after);
+        assert_eq!(replayed.state_hash(), after.state_hash());
+        assert_eq!(replayed.public.players[0].newborns, u8::from(accept));
+        assert_eq!(
+            d092_birth_spaces(&replayed),
+            if accept { vec![Space::MeetingPlace] } else { vec![] }
+        );
+        assert_eq!(d092_birth_spaces(&replayed), d092_birth_spaces(&after));
+
+        for (offset, space) in other_first.into_iter().enumerate() {
+            take_plain(&mut after, offset + 1, space);
+        }
+        use_d092_owned_space_without_growth(&mut after, Space::DayLaborer);
+        take_plain(&mut after, 1, Space::Copse);
+        take_plain(&mut after, 2, Space::Grove);
+        assert!(after.will_harvest_after_work());
+        let food_before = after.public.players[0].supply.food;
+        let begging_before = after.public.players[0].begging;
+        assert!(food_before >= 5);
+        take_plain(&mut after, 3, Space::Hollow);
+        assert_eq!(after.public.round, 8);
+        let owner = &after.public.players[0];
+        assert_eq!(owner.family, 2 + u8::from(accept));
+        assert_eq!(owner.newborns, 0);
+        assert_eq!(owner.begging, begging_before);
+        assert_eq!(owner.supply.food, food_before - if accept { 5 } else { 4 });
+        assert!(d092_birth_spaces(&after).is_empty());
+
+        let replayed = independently_replay_d092_game(&after);
+        assert_eq!(replayed.state_hash(), after.state_hash());
+        assert_eq!(d092_birth_spaces(&replayed), d092_birth_spaces(&after));
     }
 }
 
