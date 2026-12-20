@@ -487,7 +487,11 @@ fn d092_newborn_returns_and_pays_one_food_in_the_real_round_seven_harvest() {
         assert_eq!(replayed.public.players[0].newborns, u8::from(accept));
         assert_eq!(
             d092_birth_spaces(&replayed),
-            if accept { vec![Space::MeetingPlace] } else { vec![] }
+            if accept {
+                vec![Space::MeetingPlace]
+            } else {
+                vec![]
+            }
         );
         assert_eq!(d092_birth_spaces(&replayed), d092_birth_spaces(&after));
 
