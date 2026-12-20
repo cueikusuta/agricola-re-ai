@@ -220,7 +220,9 @@ pub fn standings_with_cards(players: &[Player], cards: &crate::cards::CardSet) -
         })
         .collect::<Vec<_>>();
 
-    // Compute and apply cross-player end-game bonuses (e.g., E135 MostTotalVegetables)
+    // Compute and apply cross-player end-game bonuses (e.g., E135 MostTotalVegetables).
+    // Awards to E135 holders stay in `cross_player_card_bonus`; tied non-holders
+    // are folded into the general `card_bonus` total below.
     let adjusted_players: Vec<Player> = players
         .iter()
         .map(|p| {
@@ -240,13 +242,27 @@ pub fn standings_with_cards(players: &[Player], cards: &crate::cards::CardSet) -
             }
         })
         .collect();
+    let e135_non_holder_bonuses = crate::cards::compute_e135_non_holder_end_game_bonuses(
+        &adjusted_players,
+        &cards.definitions,
+    );
     let cross_bonuses =
         crate::cards::compute_cross_player_end_game_bonuses(&adjusted_players, &cards.definitions);
     for (i, bonus) in cross_bonuses.into_iter().enumerate() {
-        if bonus != 0 {
+        let holder_cross_bonus = bonus - e135_non_holder_bonuses[i];
+        if holder_cross_bonus != 0 {
             scores[i]
                 .categories
-                .insert("cross_player_card_bonus".to_owned(), bonus);
+                .insert("cross_player_card_bonus".to_owned(), holder_cross_bonus);
+            scores[i].total += holder_cross_bonus;
+        }
+    }
+    for (i, bonus) in e135_non_holder_bonuses.into_iter().enumerate() {
+        if bonus != 0 {
+            *scores[i]
+                .categories
+                .entry("card_bonus".to_owned())
+                .or_default() += bonus;
             scores[i].total += bonus;
         }
     }
