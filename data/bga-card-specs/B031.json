@@ -36,7 +36,7 @@
         }
       ],
       "optional": false,
-      "frequency": "once",
+      "frequency": "end_of_game",
       "duration": "instant",
       "snapshot": "after_event",
       "order": 0,
@@ -48,14 +48,12 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "prerequisites[0]: has_pottery_or_upgrade predicate needs implementation",
-      "effects[0].steps[0].operation: adjacency check for 2+ unused farm spaces needs formalization",
-      "effects[0].steps[0].params: bonus_points resource type needs definition"
+      "prerequisites[0]: has_pottery_or_upgrade — 製陶所ブランチは CardRequirement::HasImprovement(Improvement::Pottery) で実装済み。改良進歩ブランチ（大製陶所 D060）は Improvement に値がなく表現不能（Issue #2435）"
     ],
     "test_case_ids": ["B031-adjacent-spaces", "B031-no-adjacent-spaces"],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Cost: free. Prereq: has Pottery or its upgrade. 1 printed point. Effect: scoring - if 2+ adjacent unused farm spaces, gain 2 bonus points. Prereq and adjacency check need formalization."
+    "checked_on": "2026-12-19",
+    "implementation_status": "tested",
+    "notes": "印刷本文と spec・台帳は一致（コスト無し、前提 製陶所(またはその改良進歩)、印刷1点、得点計算時に隣接する未使用の農場スペースが2つ以上ならボーナス2点、未使用スペースのマイナス点は据え置き）。実装は CardRequirement::HasImprovement(Improvement::Pottery) + ScoreBonusRule::UnusedFarmAdjacentPair（src/cards/band_b.rs 定義、src/cards/mod.rs 得点配線）。未使用・隣接は farm_geometry::has_adjacent_unused_pair（Tile::Empty かつ厩なし、辺共有のみ）。テストは b031_* 5本を src/cards/band_b.rs に追加（本切り分けでは tests/ を保護対象のため追加しない）。残課題: 前提の改良進歩ブランチ（大製陶所 D060）は Issue #2435 で追跡。Ported from PR #754."
   }
 }
