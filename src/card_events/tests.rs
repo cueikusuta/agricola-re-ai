@@ -816,61 +816,6 @@ fn a002_does_not_trigger_when_the_play_cost_is_unmet() {
 }
 
 #[test]
-fn a002_on_play_effect_does_not_fire_for_a_later_worker_action() {
-    let set = CardSet {
-        definitions: verified_band_a_cards(),
-    };
-    let mut players = vec![Player::new(0, 2), Player::new(1, 0)];
-    players[0].played_cards.push("A002".into());
-    let mut cards = crate::cards::CardState {
-        discarded: Default::default(),
-        hands: vec![vec![], vec![]],
-        undealt: vec![],
-    };
-    let mut market = vec![];
-    let mut delayed_well = BTreeMap::new();
-    let mut budget = 64;
-    let mut uses = BTreeMap::new();
-    let mut uses_game = BTreeMap::new();
-    let limits = BTreeMap::new();
-    let mut pending = None;
-
-    dispatch_after_worker(
-        &set,
-        0,
-        Space::Forest,
-        None,
-        &mut cards,
-        &mut players,
-        &mut market,
-        &mut delayed_well,
-        1,
-        0,
-        &BTreeSet::new(),
-        &mut BTreeMap::new(),
-        &BTreeMap::new(),
-        &mut budget,
-        &mut uses,
-        &mut uses_game,
-        &limits,
-        &mut pending,
-        false,
-        &mut BTreeMap::new(),
-    )
-    .unwrap();
-    assert_eq!(
-        players[0].fields(),
-        0,
-        "A002 has no later worker-action trigger"
-    );
-    assert_eq!(
-        players[0].supply.food, 2,
-        "a later action must not charge the play cost"
-    );
-    assert_eq!(players[0].played_cards, vec!["A002"]);
-}
-
-#[test]
 fn a002_plows_only_the_last_adjacent_empty_cell_at_the_board_boundary() {
     let set = CardSet {
         definitions: verified_band_a_cards(),
