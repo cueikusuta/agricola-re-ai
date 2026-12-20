@@ -838,7 +838,9 @@ fn preview_web_shelter(
                 .ok_or("missing Cottar default before Shelter")?;
             step = projected.preview_resume_shelter(choice)?;
             if matches!(step, Transition::Completed) && submitted.is_none() {
-                return projected.project_harvest_after_final_work(feeding).map(Some);
+                return projected
+                    .project_harvest_after_final_work(feeding)
+                    .map(Some);
             }
         }
     }
@@ -855,10 +857,15 @@ fn preview_web_shelter(
             .headless_default_resolution()
             .ok_or("missing automatic Shelter choice")?,
     };
-    if !matches!(projected.preview_resume_shelter(choice)?, Transition::Completed) {
+    if !matches!(
+        projected.preview_resume_shelter(choice)?,
+        Transition::Completed
+    ) {
         return Err("先に残っているカードの選択を確定してください。".into());
     }
-    projected.project_harvest_after_final_work(feeding).map(Some)
+    projected
+        .project_harvest_after_final_work(feeding)
+        .map(Some)
 }
 
 // Cottar already uses an automatic default in Web. Preserve that policy

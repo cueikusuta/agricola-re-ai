@@ -115,10 +115,12 @@ impl Game {
     ) -> Result<Transition, String> {
         let pending = self.pending().ok_or("Shelter decision is not pending")?;
         let matching_choice = match &resolution {
-            PendingResolution::BuildStable { .. } =>
-                crate::on_play_real_actions::shelter_pending_sites(self, pending).is_some(),
-            PendingResolution::ChooseGain { .. } =>
-                crate::on_play_real_actions::shelter_preceding_cottar(self, pending),
+            PendingResolution::BuildStable { .. } => {
+                crate::on_play_real_actions::shelter_pending_sites(self, pending).is_some()
+            }
+            PendingResolution::ChooseGain { .. } => {
+                crate::on_play_real_actions::shelter_preceding_cottar(self, pending)
+            }
             _ => false,
         };
         if !matching_choice {
@@ -129,7 +131,10 @@ impl Game {
             return Err("Shelter requires a worker continuation".into());
         };
         let space = completion.action.space;
-        self.resume_pending_with_room_event(resolution, RoomEventSource::ShelterBeforeHarvest(space))
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::ShelterBeforeHarvest(space),
+        )
     }
 
     /// Only replay may choose the historical rules for an unannotated A149
