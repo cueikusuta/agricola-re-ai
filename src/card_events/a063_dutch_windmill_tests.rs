@@ -97,6 +97,11 @@ fn a063_engine_game(target_round: u8) -> Game {
         game.start_round().expect("round start must succeed");
     }
     game.public.revealed[usize::from(target_round - 1)] = RoundCard::GrainUtilization;
+    // A physical major improvement has exactly one location, so the fireplace
+    // leaves the market when it enters player 0's table.
+    game.public
+        .improvement_market
+        .retain(|item| *item != Improvement::Fireplace2);
     let p = &mut game.public.players[0];
     p.improvements.push(Improvement::Fireplace2);
     p.supply.grain = 1;
@@ -106,7 +111,15 @@ fn a063_engine_game(target_round: u8) -> Game {
     game
 }
 
+/// Player 0 is the actor for the next work action. A completed placement
+/// advances the seat, so a scenario that acts twice for the same seat resets
+/// the active player explicitly.
+fn act_as_player0(game: &mut Game) {
+    game.public.active_player = 0;
+}
+
 fn play_a063(game: &mut Game) {
+    act_as_player0(game);
     let transition = game
         .apply_with_decisions(Action {
             space: Space::MeetingPlace,
@@ -119,6 +132,7 @@ fn play_a063(game: &mut Game) {
 }
 
 fn bake_bread(game: &mut Game) {
+    act_as_player0(game);
     let transition = game
         .apply_with_decisions(Action {
             space: Space::GrainUtilization,
@@ -213,8 +227,7 @@ fn a063_engine_play_is_rejected_without_the_full_cost() {
                 card_id: A063.to_string(),
             },
         })
-        .err()
-        .expect("A063 must not be playable with only 1 wood");
+        .expect_err("A063 must not be playable with only 1 wood");
     assert!(!err.is_empty());
     let p = &game.public.players[0];
     assert_eq!(p.supply.wood, 1);
@@ -255,9 +268,10 @@ fn a063_engine_card_played_after_the_bake_is_not_retroactive() {
         game.public.players[0].supply.food, 2,
         "the earlier bake must not be re-evaluated"
     );
-    assert!(
-        game.public.players[0].played_cards.iter().any(|id| id == A063)
-    );
+    assert!(game.public.players[0]
+        .played_cards
+        .iter()
+        .any(|id| id == A063));
 }
 
 #[test]
