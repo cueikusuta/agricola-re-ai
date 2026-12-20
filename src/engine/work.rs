@@ -302,9 +302,6 @@ impl Game {
                 if !options.contains(&required) {
                     return Err("action not granted by reservation".into());
                 }
-                if required == RoundSpaceGrantedAction::Sow {
-                    self.dispatch_granted_sow_effects(player, detail, true)?;
-                }
                 self.execute_work_with_action_flag(
                     player,
                     &Action {
@@ -314,7 +311,7 @@ impl Game {
                     required != RoundSpaceGrantedAction::MinorImprovement,
                 )?;
                 if required == RoundSpaceGrantedAction::Sow {
-                    self.dispatch_granted_sow_effects(player, detail, false)?;
+                    self.dispatch_granted_sow_effects(player, detail)?;
                 }
                 Ok(())
             }
@@ -322,26 +319,17 @@ impl Game {
         }
     }
 
-    fn dispatch_granted_sow_effects(
-        &mut self,
-        player: usize,
-        detail: &Detail,
-        before: bool,
-    ) -> Result<()> {
-        // Legacy effects share WorkerPlaced dispatch. Filter to the applicable
-        // sow timing so no worker-space effect fires for a worker-free action.
+    fn dispatch_granted_sow_effects(&mut self, player: usize, detail: &Detail) -> Result<()> {
+        // Rich-payload effects remain post-sow. A065's seed grant is applied
+        // directly at the sow payment boundary in `execute_work_with_substitution`.
         let mut sow_cards = (*self.card_set).clone();
         for card in &mut sow_cards.definitions {
             card.effects.retain(|effect| {
-                if before {
-                    matches!(effect, crate::cards::CardEffect::AfterSowGain { .. })
-                } else {
-                    matches!(
-                        effect,
-                        crate::cards::CardEffect::AfterSowGainPerDistinctCrop { .. }
-                        | crate::cards::CardEffect::AfterSowGainPerDistinctCropIncludingGrants { .. }
-                    )
-                }
+                matches!(
+                    effect,
+                    crate::cards::CardEffect::AfterSowGainPerDistinctCrop { .. }
+                    | crate::cards::CardEffect::AfterSowGainPerDistinctCropIncludingGrants { .. }
+                )
             });
         }
         crate::card_events::dispatch_after_worker_with_accumulations(
@@ -1393,6 +1381,14 @@ impl Game {
                         return Err("must sow or bake".into());
                     }
                     let sowed = !plantings.is_empty();
+                    crate::sow_hooks::apply_before_sow_gains(
+                        &self.card_set,
+                        p,
+                        &Action {
+                            space,
+                            detail: detail.clone(),
+                        },
+                    )?;
                     sow(p, plantings)?;
                     let payload = sowed.then(|| {
                         crate::sow_hooks::SowPayload::from_plantings(
@@ -1418,6 +1414,14 @@ impl Game {
                         return Err("must sow or bake".into());
                     }
                     let sowed = !plantings.is_empty();
+                    crate::sow_hooks::apply_before_sow_gains(
+                        &self.card_set,
+                        p,
+                        &Action {
+                            space,
+                            detail: detail.clone(),
+                        },
+                    )?;
                     sow(p, plantings)?;
                     let payload = sowed.then(|| {
                         crate::sow_hooks::SowPayload::from_plantings(
@@ -1459,6 +1463,14 @@ impl Game {
                         plow(p, cell)?;
                     }
                     let sowed = !plantings.is_empty();
+                    crate::sow_hooks::apply_before_sow_gains(
+                        &self.card_set,
+                        p,
+                        &Action {
+                            space,
+                            detail: detail.clone(),
+                        },
+                    )?;
                     sow(p, plantings)?;
                     let payload = sowed.then(|| {
                         crate::sow_hooks::SowPayload::from_plantings(
