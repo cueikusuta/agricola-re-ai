@@ -2999,7 +2999,7 @@ mod verified_band_b_tests {
 
     #[test]
     fn b141_free_occupation_action_applies_exchange() {
-        let (mut game, owner) = b141_free_occupation_game(3);
+        let (mut game, _owner) = b141_free_occupation_game(3);
         let fields_before = game.public.players[owner].fields();
         b141_resolve_free_occupation(&mut game, 2).expect("3 clay buys the 3-grain exchange");
         let p = &game.public.players[owner];
