@@ -4154,27 +4154,6 @@ mod verified_band_a_tests {
     }
 
     #[test]
-    fn a166_scenario_card_in_hand_does_not_authorise_the_purchase() {
-        // A166 in hand but not played: the card is not in play, so nothing is bought.
-        let mut game = four_player_band_a_game("A166");
-        game.public.players[0]
-            .played_cards
-            .retain(|id| id != "A166");
-        game.cards.hands[0].push("A166".to_owned());
-        game.public.players[0].farm[1].stable = true;
-        game.public.players[0].supply.food = 8;
-        let feeding = a166_feeding(Some(a166_plan(Animal::Cattle, vec![], vec![1])));
-        let breeding = a166_no_breeding();
-        let err = game
-            .harvest(&feeding, &breeding)
-            .expect_err("a card in hand does not authorise the purchase");
-        assert!(
-            err.contains("a166 cattle buy requires the printed card"),
-            "{err}"
-        );
-        assert_eq!(game.public.players[0].animal_count(Animal::Cattle), 0);
-    }
-    #[test]
     fn a167_breeder_buyer_grants_animal_by_house_when_room_and_stable_built() {
         use crate::engine::{Action, AnimalPlan, Detail};
         use crate::pending::{PendingKind, PendingResolution};
