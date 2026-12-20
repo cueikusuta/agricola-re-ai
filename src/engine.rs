@@ -40,7 +40,9 @@ pub(crate) use improvements::{
     buy_major_improvement, grant_animals_after_major_improvement, major_cost,
     major_improvement_cost_on_space, payable_major_cost, schedule_after_major_improvement,
 };
-use improvements::{buy_improvement, buy_improvement_on_space, can_buy, PurchaseArgs};
+use improvements::{
+    buy_improvement, buy_improvement_on_space, can_buy, major_cost_with_cards, PurchaseArgs,
+};
 pub use replay::expected_active_player;
 pub use types::*;
 

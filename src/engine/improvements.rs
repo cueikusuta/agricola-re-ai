@@ -53,7 +53,7 @@ fn apply_global_major_discounts(p: &Player, cost: Vec<(Good, u32)>) -> Vec<(Good
         .collect()
 }
 
-fn major_cost_with_cards(
+pub(super) fn major_cost_with_cards(
     defs: &[crate::cards::CardDefinition],
     p: &Player,
     i: Improvement,
