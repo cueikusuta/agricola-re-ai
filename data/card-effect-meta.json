@@ -1042,6 +1042,11 @@
       "tag": "on_play_gain_by_major_improvements_thresholds"
     },
     {
+      "variant": "OnPlayGainByRemainingRounds",
+      "phase": "before",
+      "tag": "on_play_gain_by_remaining_rounds"
+    },
+    {
       "variant": "OnPlayGainBySpace",
       "phase": "before",
       "tag": "on_play_gain_by_space"

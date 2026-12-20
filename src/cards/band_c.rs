@@ -4496,6 +4496,120 @@ mod verified_band_c_tests {
         }
     }
 
+    // Spec contract C126-normal / printed text (ledger card_text): the
+    // occupation itself has no cost, no prerequisites, no immediate play
+    // gain, and no use limit; every owner use of Day Laborer afterwards
+    // adds 1 wood + 1 clay and offers the optional 1 food -> 1 stone buy.
+    #[test]
+    fn c126_printed_definition_matches_card_text() {
+        let set = set();
+        let card = set.definition("C126").unwrap();
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        assert!(card.use_limit.is_none());
+        assert_eq!(
+            card.effects,
+            vec![
+                CardEffect::AfterWorkerGain {
+                    space: Space::DayLaborer,
+                    good: Good::Wood,
+                    amount: 1,
+                },
+                CardEffect::AfterWorkerGain {
+                    space: Space::DayLaborer,
+                    good: Good::Clay,
+                    amount: 1,
+                },
+                CardEffect::AfterWorkerOptionalExchange {
+                    space: Space::DayLaborer,
+                    give: Good::Food,
+                    give_amount: 1,
+                    receive: Good::Stone,
+                    receive_amount: 1,
+                },
+            ]
+        );
+        assert_eq!(
+            card.post_play,
+            crate::cards::PostPlayDestination::PlayedArea
+        );
+    }
+
+    // Trigger-scope check: C126 fires only when the OWNER uses Day Laborer
+    // ("アクションスペース「日雇い労働者」を使用するたび" — the card owner is
+    // the user). An opponent's use grants the owner nothing and must not
+    // offer the optional stone purchase either.
+    #[test]
+    fn c126_does_not_trigger_when_another_player_uses_day_laborer() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game};
+
+        let mut set = verified_basic_card_set(2).unwrap();
+        set.definitions.extend(
+            verified_band_c_cards()
+                .into_iter()
+                .filter(|c| c.id == "C126"),
+        );
+        let mut minors: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::MinorImprovement)
+            .map(|c| c.id.clone())
+            .collect();
+        let mut occs: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation && c.id != "C126")
+            .map(|c| c.id.clone())
+            .collect();
+        minors.sort();
+        occs.sort();
+        let mut p0_hand = Vec::new();
+        p0_hand.extend(minors.iter().take(7).cloned());
+        p0_hand.push("C126".to_owned());
+        p0_hand.extend(occs.iter().take(6).cloned());
+        let mut p1_hand = Vec::new();
+        p1_hand.extend(minors.iter().skip(7).take(7).cloned());
+        p1_hand.extend(occs.iter().skip(6).take(7).cloned());
+
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config::default(),
+            set,
+            vec![p0_hand, p1_hand],
+            0,
+        )
+        .unwrap();
+        // Seat 0 (start player) plays C126 as its first action.
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "C126".into(),
+            },
+        })
+        .expect("playing C126 succeeds");
+        let (wood0, clay0, food0) = {
+            let owner = &game.public.players[0].supply;
+            (owner.wood, owner.clay, owner.food)
+        };
+
+        // Seat 1 then uses Day Laborer. The card owner did not use the
+        // space, so neither the mandatory gains nor the purchase fire.
+        game.apply(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .expect("opponent Day Laborer completes without a C126 pause");
+        assert!(
+            game.pending.is_none(),
+            "an opponent's Day Laborer use must not offer C126's exchange"
+        );
+        let owner = &game.public.players[0].supply;
+        assert_eq!(owner.wood, wood0, "owner wood must not change");
+        assert_eq!(owner.clay, clay0, "owner clay must not change");
+        assert_eq!(owner.food, food0, "owner food must not change");
+    }
+
     #[test]
     fn c029_beer_table_requires_no_grain_and_grants_bonus_plus_other_players_food() {
         use crate::engine::{Action, Detail};
@@ -4769,6 +4883,129 @@ mod verified_band_c_tests {
         assert_eq!(
             game.public.players[0].supply.get(Good::Stone),
             stone_before + 2
+        );
+    }
+
+    /// C124 石材輸入業者 must not open its breeding-phase buy window during a
+    /// harvest whose breeding phase the owner skips with C108 居候: the
+    /// printed C124 condition is the breeding phase of the 1st-6th harvest,
+    /// and a C108-skipped harvest has no breeding phase for that player.
+    ///
+    /// The skip flag is armed directly here; the play-path arming of C108 is
+    /// covered by `tests/t_62a1e802_field_crop_batch3.rs`. The scenario is
+    /// otherwise the same as `c124_stone_importer_offers_breeding_phase_stone_buy_by_harvest_cost`
+    /// (which pauses on the offer when the skip is not armed).
+    #[test]
+    fn c124_stone_importer_offer_suppressed_during_c108_skipped_harvest() {
+        use crate::engine::{Action, Detail};
+        use crate::harvest::SimpleHarvestDetails;
+        use crate::model::{Config, Game};
+
+        let mut set = verified_basic_card_set(2).unwrap();
+        let c124 = verified_band_c_cards()
+            .into_iter()
+            .find(|c| c.id == "C124")
+            .unwrap();
+        let replace_idx = set
+            .definitions
+            .iter()
+            .position(|c| c.kind == CardKind::Occupation)
+            .unwrap();
+        set.definitions[replace_idx] = c124;
+        let minors: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::MinorImprovement)
+            .map(|c| c.id.clone())
+            .collect();
+        let occs: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation)
+            .map(|c| c.id.clone())
+            .collect();
+        let mut p0_occs: Vec<String> = vec!["C124".into()];
+        p0_occs.extend(
+            occs.iter()
+                .filter(|id| id.as_str() != "C124")
+                .take(6)
+                .cloned(),
+        );
+        let p1_occs: Vec<String> = occs
+            .iter()
+            .filter(|id| !p0_occs.contains(id))
+            .take(7)
+            .cloned()
+            .collect();
+        let mut p0_hand = minors[..7].to_vec();
+        p0_hand.extend(p0_occs);
+        let mut p1_hand = minors[7..14].to_vec();
+        p1_hand.extend(p1_occs);
+        let mut game = Game::with_cards_and_hands(
+            Config {
+                players: 2,
+                seed: 124,
+                ..Config::default()
+            },
+            set,
+            vec![p0_hand, p1_hand],
+        )
+        .unwrap();
+        game.public.start_player = 0;
+        game.public.active_player = 0;
+        // C108 居候's on-play effect (skip the owner's next harvest) without
+        // spending actions on the second occupation.
+        game.public.players[0].c108_next_harvest_skip.arm();
+        game.public.round = 4;
+        for _ in 0..3 {
+            let sp = game.hidden_round_deck.remove(0);
+            game.public.revealed.push(sp);
+        }
+        for p in &mut game.public.players {
+            p.supply.set(Good::Food, 10);
+        }
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "C124".into(),
+            },
+        })
+        .expect("playing C124 succeeds");
+        for sp in [Space::Forest, Space::ClayPit] {
+            game.apply(Action {
+                space: sp,
+                detail: Detail::None,
+            })
+            .unwrap();
+        }
+        game.apply_with_plans(
+            Action {
+                space: Space::Fishing,
+                detail: Detail::None,
+            },
+            None,
+            None,
+            &SimpleHarvestDetails,
+        )
+        .expect("harvest completes without a C124 breeding offer");
+
+        assert!(
+            game.pending.is_none(),
+            "C108 skips the owner's breeding phase, so C124 must not open a buy window"
+        );
+        assert_eq!(
+            game.public.players[0].supply.get(Good::Stone),
+            0,
+            "no stone may be bought during a skipped harvest"
+        );
+        assert_eq!(
+            game.public.players[0].supply.get(Good::Food),
+            10,
+            "C108 skips feeding and no C124 payment may be taken"
+        );
+        assert!(
+            !game.public.players[0].c108_next_harvest_skip.armed,
+            "the skip must be consumed by the round-4 harvest"
         );
     }
 

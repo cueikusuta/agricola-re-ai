@@ -6543,7 +6543,19 @@ impl Game {
                             round,
                             item,
                             &self.card_set.definitions,
-                        )
+                        )?;
+                        // The granted "Major or Minor Improvement" action
+                        // builds the major like any other purchase: E144
+                        // Wares Salesman fires for converter improvements.
+                        crate::card_events::trigger_wares_salesman_for_building_resources(
+                            &mut self.public.players,
+                            &self.card_set,
+                            crate::card_events::building_resources_converted_to_food_by_improvement(
+                                item,
+                            ),
+                            None,
+                        );
+                        Ok(())
                     }
                     crate::pending::MajorOrMinorOption::Minor { card_id, .. } => {
                         // A minor improvement is a hand card, played through
@@ -7039,6 +7051,11 @@ impl Game {
         let (costs, gain_good, gain_amount) =
             crate::harvest::breeding_optional_buy_rule(&self.card_set, &payload.offer.card_id)
                 .ok_or("breeding-phase buy requires a matching card effect")?;
+        // C108 居候: the owner's breeding phase is skipped in this harvest,
+        // so a C124 offer that somehow reaches resolution cannot buy.
+        if player.c108_next_harvest_skip.armed {
+            return Ok(());
+        }
         if choice == HarvestDecisionChoice::Accept {
             player.supply.pay(Good::Food, costs[harvest_idx])?;
             player

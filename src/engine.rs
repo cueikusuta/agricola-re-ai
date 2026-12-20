@@ -6074,6 +6074,14 @@ impl Game {
                                 via_minor: true,
                             },
                         )?;
+                        crate::card_events::trigger_wares_salesman_for_building_resources(
+                            &mut self.public.players,
+                            &self.card_set,
+                            crate::card_events::building_resources_converted_to_food_by_improvement(
+                                *improvement,
+                            ),
+                            None,
+                        );
                     }
                     Detail::BuyDetailed {
                         improvement,
@@ -6104,6 +6112,14 @@ impl Game {
                                 via_minor: true,
                             },
                         )?;
+                        crate::card_events::trigger_wares_salesman_for_building_resources(
+                            &mut self.public.players,
+                            &self.card_set,
+                            crate::card_events::building_resources_converted_to_food_by_improvement(
+                                *improvement,
+                            ),
+                            None,
+                        );
                     }
                     Detail::BuyWithMode {
                         improvement,
@@ -6135,6 +6151,14 @@ impl Game {
                                 via_minor: true,
                             },
                         )?;
+                        crate::card_events::trigger_wares_salesman_for_building_resources(
+                            &mut self.public.players,
+                            &self.card_set,
+                            crate::card_events::building_resources_converted_to_food_by_improvement(
+                                *improvement,
+                            ),
+                            None,
+                        );
                     }
                     _ => return Err("invalid starting-player details".into()),
                 }
@@ -6810,6 +6834,14 @@ impl Game {
                             via_minor: false,
                         },
                     )?;
+                    crate::card_events::trigger_wares_salesman_for_building_resources(
+                        &mut self.public.players,
+                        &self.card_set,
+                        crate::card_events::building_resources_converted_to_food_by_improvement(
+                            *improvement,
+                        ),
+                        None,
+                    );
                 }
                 Detail::BuyWithMode {
                     improvement,
@@ -6836,6 +6868,14 @@ impl Game {
                             via_minor: false,
                         },
                     )?;
+                    crate::card_events::trigger_wares_salesman_for_building_resources(
+                        &mut self.public.players,
+                        &self.card_set,
+                        crate::card_events::building_resources_converted_to_food_by_improvement(
+                            *improvement,
+                        ),
+                        None,
+                    );
                 }
                 _ => return Err("improvement required".into()),
             },
@@ -6871,6 +6911,14 @@ impl Game {
                             },
                             Some(Space::HouseRedevelopment),
                         )?;
+                        crate::card_events::trigger_wares_salesman_for_building_resources(
+                            &mut self.public.players,
+                            &self.card_set,
+                            crate::card_events::building_resources_converted_to_food_by_improvement(
+                                *i,
+                            ),
+                            None,
+                        );
                     } else if *instant_bake > 0 {
                         return Err("instant bake without oven".into());
                     }
@@ -6908,6 +6956,14 @@ impl Game {
                             },
                             Some(Space::HouseRedevelopment),
                         )?;
+                        crate::card_events::trigger_wares_salesman_for_building_resources(
+                            &mut self.public.players,
+                            &self.card_set,
+                            crate::card_events::building_resources_converted_to_food_by_improvement(
+                                *improvement,
+                            ),
+                            None,
+                        );
                     } else if !instant_baking.is_empty() || *purchase_mode != PurchaseMode::Auto {
                         return Err(
                             "improvement detail supplied without a bonus improvement".into()
@@ -7372,6 +7428,14 @@ impl Game {
                         }
                     }
                 }
+                // Spending card counters for a major improvement (E027 貯金箱's
+                // anytime free-build window) is a "build" event for E144.
+                crate::card_events::trigger_wares_salesman_for_building_resources(
+                    &mut self.public.players,
+                    &self.card_set,
+                    crate::card_events::building_resources_converted_to_food_by_improvement(imp),
+                    None,
+                );
             }
             crate::cards::AnytimeActionKind::PlaceOnFutureRoundSpaces {
                 cost,
@@ -7929,7 +7993,18 @@ impl Game {
                 card_defs: &self.card_set.definitions,
                 via_minor: false,
             },
-        )
+        )?;
+        // Granted improvement actions (PendingKind::ImprovementAction, the
+        // Hollow Warden's offered purchase) are "build" events like any other:
+        // E144 Wares Salesman fires when the built improvement converts a
+        // building resource to food (Joinery/Pottery/Basketry).
+        crate::card_events::trigger_wares_salesman_for_building_resources(
+            &mut self.public.players,
+            &self.card_set,
+            crate::card_events::building_resources_converted_to_food_by_improvement(item),
+            None,
+        );
+        Ok(())
     }
 }
 
