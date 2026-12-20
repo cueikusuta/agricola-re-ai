@@ -66,17 +66,58 @@ pub fn valid_plow_sites_for_player(player: &Player) -> Vec<usize> {
 }
 
 /// True when `action` performs an unconditional Sow action (`GrainUtilization`
-/// with at least one planting, or `Cultivation` with at least one planting).
+/// with at least one planting and no baking, or `Cultivation` with at least one planting).
 pub fn is_unconditional_sow_action(action: &Action) -> bool {
     match (action.space, &action.detail) {
-        (Space::GrainUtilization, Detail::Sow { plantings, .. }) => !plantings.is_empty(),
-        (Space::GrainUtilization, Detail::SowDetailed { plantings, .. }) => !plantings.is_empty(),
+        (Space::GrainUtilization, Detail::Sow { plantings, bake }) => {
+            !plantings.is_empty() && *bake == 0
+        }
+        (Space::GrainUtilization, Detail::SowDetailed { plantings, baking }) => {
+            !plantings.is_empty() && baking.is_empty()
+        }
         (
             Space::Cultivation,
             Detail::Cultivate { plantings, .. } | Detail::CultivateTwo { plantings, .. },
         ) => !plantings.is_empty(),
         _ => false,
     }
+}
+
+/// Apply mandatory grain gains printed to occur before an unconditional sow.
+///
+/// A065 Seed Pellets uses the legacy `AfterSowGain` data shape, but its printed
+/// text explicitly grants the grain *before* the sow. Keep this at the sow
+/// payment boundary so that grain can be spent by the same action and is not
+/// accidentally awarded only after sowing has already resolved.
+pub fn apply_before_sow_gains(
+    card_set: &crate::cards::CardSet,
+    player: &mut crate::model::Player,
+    action: &Action,
+) -> Result<(), String> {
+    if !is_unconditional_sow_action(action) {
+        return Ok(());
+    }
+
+    let gains: Vec<(Good, u32)> = player
+        .played_cards
+        .iter()
+        .filter_map(|card_id| card_set.definition(card_id))
+        .flat_map(|card| card.effects.iter())
+        .filter_map(|effect| match effect {
+            CardEffect::AfterSowGain { good, amount } => Some((*good, *amount)),
+            _ => None,
+        })
+        .collect();
+
+    for (good, amount) in gains {
+        let next = player
+            .supply
+            .get(good)
+            .checked_add(amount)
+            .ok_or_else(|| "before_sow resource overflow".to_string())?;
+        player.supply.set(good, next);
+    }
+    Ok(())
 }
 
 /// Per-field metadata captured for each field sown during a Sow action.

@@ -3255,6 +3255,11 @@ mod explicit_cost_substitution_tests;
 #[cfg(test)]
 mod d126_field_cultivator_tests;
 
+// A065 Seed Pellets scenario coverage must stay in src/ because the external
+// tests/ tree is protected for this task.
+#[cfg(test)]
+mod a065_scenario_tests;
+
 pub(crate) fn action_accommodated_all_accumulated_animals(action: &Action) -> bool {
     matches!(
         action.space,
