@@ -1187,3 +1187,10 @@ mod a095_angler_scenario_tests;
 // market-purchase / Lessons boundaries.
 #[cfg(test)]
 mod a109_small_trader_scenario_tests;
+
+// A154 主計官 (Paymaster) scenario tests: printed definition vs spec, the two
+// food accumulation spaces vs every other action space, the 1-grain cost
+// (decline / unpayable / offer seam), and after-space-use timing (post-event
+// reward ordering, every-use repeats, sow belongs to A132).
+#[cfg(test)]
+mod a154_paymaster_scenario_tests;
