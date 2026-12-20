@@ -166,12 +166,42 @@ fn a096_grants_only_after_play_and_only_to_the_owner_across_quarry_rounds() {
     game.public.start_player = 1;
     let opponent_wood = game.public.players[1].supply.wood;
 
-    // Arrange rounds 2-4 from the end of the deck (pop order) instead of
-    // appending cards, so revealed + deck still totals 14 for validate().
+    // Arrange rounds 2-4 from the end of the deck (pop order) by swapping
+    // existing round cards, so revealed + deck stays a valid 14-card permutation.
+    if let Some(rev_pos) = game
+        .public
+        .revealed
+        .iter()
+        .position(|&c| c == RoundCard::Fencing)
+    {
+        let swap_idx = game
+            .hidden_round_deck
+            .iter()
+            .position(|&c| {
+                !matches!(
+                    c,
+                    RoundCard::WesternQuarry | RoundCard::EasternQuarry | RoundCard::Fencing
+                )
+            })
+            .expect("hidden deck has another non-quarry card");
+        std::mem::swap(
+            &mut game.public.revealed[rev_pos],
+            &mut game.hidden_round_deck[swap_idx],
+        );
+    }
     let last = game.hidden_round_deck.len() - 1;
-    game.hidden_round_deck[last] = RoundCard::WesternQuarry; // round 2
-    game.hidden_round_deck[last - 1] = RoundCard::Fencing; // round 3
-    game.hidden_round_deck[last - 2] = RoundCard::EasternQuarry; // round 4
+    for (offset, card) in [
+        (0, RoundCard::WesternQuarry), // round 2
+        (1, RoundCard::Fencing),       // round 3
+        (2, RoundCard::EasternQuarry), // round 4
+    ] {
+        let pos = game
+            .hidden_round_deck
+            .iter()
+            .position(|&c| c == card)
+            .expect("round card must exist in hidden_round_deck");
+        game.hidden_round_deck.swap(last - offset, pos);
+    }
 
     // Timing before the play: round 2 reveals a quarry, but A096 is still in
     // hand — the preparation-phase trigger passes with no owner.
