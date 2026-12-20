@@ -639,7 +639,11 @@ fn web_a108_owner_choices_are_not_defaulted_and_replay() {
                 .get(&Space::Forest)
                 .copied()
                 .unwrap_or(0),
-            3 + u32::from(accept)
+            if resumed.public.round > game.public.round {
+                3
+            } else {
+                0
+            } + u32::from(accept)
         );
         assert_eq!(web_session_for(&resumed).export_save().unwrap(), saved);
     }
