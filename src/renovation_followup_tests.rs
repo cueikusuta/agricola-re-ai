@@ -599,3 +599,123 @@ fn a041_not_triggered_on_plain_fireplace_purchase() {
     );
     game.validate().expect("state stays valid");
 }
+
+// Move a major improvement out of the market as if it had been bought.
+fn a041_give_improvement(game: &mut Game, player: usize, improvement: Improvement) {
+    let index = game
+        .public
+        .improvement_market
+        .iter()
+        .position(|&item| item == improvement)
+        .expect("improvement in market");
+    game.public.improvement_market.remove(index);
+    game.public.players[player].improvements.push(improvement);
+}
+
+#[test]
+fn a041_all_fireplace_and_hearth_combinations_trigger() {
+    for fireplace in [Improvement::Fireplace2, Improvement::Fireplace3] {
+        for hearth in [Improvement::Hearth4, Improvement::Hearth5] {
+            let mut game = build_game(a041_card_set(), RoundCard::MajorImprovement, &["A041"]);
+            play_minor(&mut game, "A041");
+            a041_give_improvement(&mut game, 0, fireplace);
+            game.public.active_player = 0;
+            game.apply(Action {
+                space: Space::MajorImprovement,
+                detail: Detail::Buy {
+                    improvement: hearth,
+                    instant_bake: 0,
+                },
+            })
+            .expect("fireplace exchange");
+            let player = &game.public.players[0];
+            assert!(!player.improvements.contains(&fireplace));
+            assert!(player.improvements.contains(&hearth));
+            assert_eq!((player.supply.wood, player.supply.vegetable), (2, 1));
+            game.validate().expect("valid state");
+        }
+    }
+}
+
+#[test]
+fn a041_paying_for_hearth_is_not_an_upgrade_even_with_a_fireplace() {
+    let mut game = build_game(a041_card_set(), RoundCard::MajorImprovement, &["A041"]);
+    play_minor(&mut game, "A041");
+    a041_give_improvement(&mut game, 0, Improvement::Fireplace2);
+    game.public.players[0].supply.clay = 4;
+    game.public.active_player = 0;
+    game.apply(Action {
+        space: Space::MajorImprovement,
+        detail: Detail::BuyWithMode {
+            improvement: Improvement::Hearth4,
+            instant_baking: vec![],
+            mode: crate::engine::PurchaseMode::Pay,
+        },
+    })
+    .expect("pay for hearth without exchanging fireplace");
+    let player = &game.public.players[0];
+    assert!(player.improvements.contains(&Improvement::Fireplace2));
+    assert!(player.improvements.contains(&Improvement::Hearth4));
+    assert_eq!(player.supply.clay, 0);
+    assert_eq!((player.supply.wood, player.supply.vegetable), (0, 0));
+    game.validate().expect("valid state");
+}
+
+#[test]
+fn a041_cannot_be_played_without_its_wood_cost() {
+    let mut game = build_game(a041_card_set(), RoundCard::MajorImprovement, &["A041"]);
+    game.public.players[0].supply.wood = 0;
+    assert!(game
+        .apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "A041".to_string(),
+            },
+        })
+        .is_err());
+    assert!(game.cards.hands[0].iter().any(|id| id == "A041"));
+    assert!(!game.public.players[0].played_cards.iter().any(|id| id == "A041"));
+    assert_eq!(game.public.players[0].supply.wood, 0);
+}
+
+#[test]
+fn a041_upgrade_before_play_does_not_pay_retroactively() {
+    let mut game = build_game(a041_card_set(), RoundCard::MajorImprovement, &["A041"]);
+    a041_give_improvement(&mut game, 0, Improvement::Fireplace3);
+    game.apply(Action {
+        space: Space::MajorImprovement,
+        detail: Detail::Buy {
+            improvement: Improvement::Hearth5,
+            instant_bake: 0,
+        },
+    })
+    .expect("upgrade before playing A041");
+    assert_eq!(game.public.players[0].supply.vegetable, 0);
+    game.public.active_player = 0;
+    play_minor(&mut game, "A041");
+    let player = &game.public.players[0];
+    assert!(player.improvements.contains(&Improvement::Hearth5));
+    assert_eq!((player.supply.wood, player.supply.vegetable), (0, 0));
+    game.validate().expect("valid state");
+}
+
+#[test]
+fn a041_other_players_upgrade_does_not_pay_owner() {
+    let mut game = build_game(a041_card_set(), RoundCard::MajorImprovement, &["A041"]);
+    play_minor(&mut game, "A041");
+    a041_give_improvement(&mut game, 1, Improvement::Fireplace2);
+    game.public.active_player = 1;
+    game.apply(Action {
+        space: Space::MajorImprovement,
+        detail: Detail::Buy {
+            improvement: Improvement::Hearth4,
+            instant_bake: 0,
+        },
+    })
+    .expect("other player upgrades fireplace");
+    assert!(game.public.players[1].improvements.contains(&Improvement::Hearth4));
+    for player in &game.public.players {
+        assert_eq!((player.supply.wood, player.supply.vegetable), (0, 0));
+    }
+    game.validate().expect("valid state");
+}
