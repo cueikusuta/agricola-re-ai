@@ -1,5 +1,6 @@
 """Select Cargo integration tests that reference the card spec directory."""
 
+import os
 from pathlib import Path
 import subprocess
 
@@ -21,6 +22,8 @@ def test_args(tests: Path) -> list[str]:
 
 
 if __name__ == "__main__":
+    if os.environ.get("GITHUB_ACTIONS") != "true":
+        raise SystemExit("Push and use GitHub Actions for Rust tests.")
     command = ["cargo", "nextest", "run", "--cargo-profile", "ci-test", "--locked",
                *test_args(Path("tests"))]
     print("Running", command, flush=True)
