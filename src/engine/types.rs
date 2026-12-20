@@ -231,7 +231,7 @@ pub enum RenovationTarget {
 }
 
 impl RenovationTarget {
-    fn house(self) -> crate::model::House {
+    pub(super) fn house(self) -> crate::model::House {
         match self {
             Self::Clay => crate::model::House::Clay,
             Self::Stone => crate::model::House::Stone,
