@@ -106,8 +106,11 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "A062-one",
+      "A062-two",
       "A062-three",
-      "A062-not-enough"
+      "A062-not-enough",
+      "A062-insufficient-selected-amount",
+      "A062-decline"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
