@@ -977,6 +977,7 @@ enum WorkResolution {
     Live { allow_pause: bool },
     LiveWebRoundBoundary,
     ReplayPaused { offer_trigger_order: bool },
+    ReplayWebWaresSalesman,
     ReplayComplete,
 }
 
@@ -985,6 +986,7 @@ enum PostWorkStamp {
     None,
     B060,
     Default,
+    WebWaresSalesman,
 }
 
 impl PostWorkStamp {
@@ -1008,6 +1010,7 @@ impl PostWorkStamp {
             Self::None => None,
             Self::B060 => Some("headless_b060_fishing"),
             Self::Default => Some("headless_post_work"),
+            Self::WebWaresSalesman => Some("web_wares_salesman"),
         }
     }
 }
@@ -2010,6 +2013,22 @@ impl Game {
             }
         }
         if let PostWorkMode::Commit(order_is_interactive) = mode {
+            if let Some(mut offer) = crate::card_events::wares_salesman_work_offer(
+                &self.card_set,
+                &self.public.players,
+                player,
+                previous,
+                action,
+            ) {
+                if !order_is_interactive {
+                    offer.context[crate::card_events::BYPASSED_TRIGGER_ORDER] =
+                        serde_json::Value::Bool(true);
+                }
+                return Ok((
+                    Transition::Paused(Box::new(offer)),
+                    Some(crate::pending::ChainStep::FinishPlacement),
+                ));
+            }
             if let Some(mut offer) = self.stock_protector_offer(player, action.space, false) {
                 if !order_is_interactive {
                     // This offer follows the entire After phase. Preserve the
@@ -3352,6 +3371,7 @@ impl Game {
             WorkResolution::ReplayPaused {
                 offer_trigger_order,
             } => (true, offer_trigger_order),
+            WorkResolution::ReplayWebWaresSalesman => (true, false),
             WorkResolution::LiveWebRoundBoundary | WorkResolution::ReplayComplete => (false, false),
         };
         let player = self.public.active_player;
@@ -3466,7 +3486,12 @@ impl Game {
             next.defer_last_work_occupation_offer(player, card_transition, pause_step);
         match card_transition {
             Transition::Completed => {}
-            Transition::Paused(pending) if !allow_pause => {
+            Transition::Paused(pending)
+                if !allow_pause
+                    && !(matches!(resolution, WorkResolution::LiveWebRoundBoundary)
+                        && pending.player == 0
+                        && pending.wares_salesman_options().is_some()) =>
+            {
                 // R2-P0-2 / PR #392 headless contract: `apply` /
                 // `apply_with_harvest_policy` cannot represent a paused state.
                 // A decision with a deterministic, legal default (the A-deck
@@ -3521,7 +3546,14 @@ impl Game {
             }
             Transition::Paused(pending) => {
                 // Preserve the original headless post-work entry in replayed saves.
-                let post_work_stamp = if offer_trigger_order {
+                let post_work_stamp = if matches!(
+                    resolution,
+                    WorkResolution::LiveWebRoundBoundary | WorkResolution::ReplayWebWaresSalesman
+                ) && pending.player == 0
+                    && pending.wares_salesman_options().is_some()
+                {
+                    PostWorkStamp::WebWaresSalesman
+                } else if offer_trigger_order {
                     PostWorkStamp::None
                 } else {
                     PostWorkStamp::from_headless(action.space, &pending)
@@ -4831,12 +4863,24 @@ impl Game {
             Some(serde_json::Value::Bool(true)) => true,
             Some(_) => return Err("invalid recorded automatic post-work mode".into()),
         };
-        let stamp = match (headless_b060, headless_post_work) {
-            (true, false) => PostWorkStamp::B060,
-            (false, true) if next.is_some_and(|event| event.kind == "pending_resolution") => {
+        let web_wares_salesman = match event
+            .payload
+            .get("Work")
+            .and_then(|work| work.get("web_wares_salesman"))
+        {
+            None => false,
+            Some(serde_json::Value::Bool(true)) => true,
+            Some(_) => return Err("invalid recorded Web Wares Salesman mode".into()),
+        };
+        let stamp = match (headless_b060, headless_post_work, web_wares_salesman) {
+            (true, false, false) => PostWorkStamp::B060,
+            (false, true, false)
+                if next.is_some_and(|event| event.kind == "pending_resolution") =>
+            {
                 PostWorkStamp::Default
             }
-            (false, false) => PostWorkStamp::None,
+            (false, false, true) if paused => PostWorkStamp::WebWaresSalesman,
+            (false, false, false) => PostWorkStamp::None,
             _ => return Err("invalid recorded automatic post-work continuation".into()),
         };
         if paused {
@@ -5006,10 +5050,26 @@ impl Game {
                     harvest_plans.clone(),
                     breeding_plans.clone(),
                     &SimpleHarvestDetails,
-                    WorkResolution::ReplayPaused {
-                        offer_trigger_order: stamp == PostWorkStamp::None,
+                    if stamp == PostWorkStamp::WebWaresSalesman {
+                        WorkResolution::ReplayWebWaresSalesman
+                    } else {
+                        WorkResolution::ReplayPaused {
+                            offer_trigger_order: stamp == PostWorkStamp::None,
+                        }
                     },
                 )?;
+                if stamp == PostWorkStamp::WebWaresSalesman
+                    && !matches!(
+                        &transition,
+                        Transition::Paused(pending)
+                            if pending.player == 0
+                                && pending.wares_salesman_options().is_some()
+                                && matches!(pending.continuation,
+                                    crate::pending::Continuation::PostWork { .. })
+                    )
+                {
+                    return Err("recorded Web Wares Salesman choice did not recur".into());
+                }
                 if stamp == PostWorkStamp::B060
                     && !matches!(&transition, Transition::Paused(pending) if pending.is_b060_fishing_offer())
                 {
