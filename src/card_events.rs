@@ -1177,4 +1177,5 @@ mod a103_portmonger_tests;
 // `tests/a095_angler.rs` uses a free minor), the Fishing food is already
 // collected when that decision pauses, and an unpayable hand minor is not
 // offered while a payable major is.
+#[cfg(test)]
 mod a095_angler_scenario_tests;
