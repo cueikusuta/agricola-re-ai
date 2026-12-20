@@ -3179,4 +3179,103 @@ mod verified_band_e_tests {
             "E094 must stay out of the A/B two-player preset"
         );
     }
+
+    // E159 老いた守銭奴 (Old Miser): definition matches the printed spec —
+    // 4-player-only occupation, 0 cost, 0 points; each family member needs
+    // 1 less food in the feeding phase (adults 2→1, newborns 1→0); family
+    // members score 2 points each instead of 3 (data/bga-card-specs/E159.json).
+    #[test]
+    fn e159_definition_matches_printed_text_and_is_four_player_only() {
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let card = set.definition("E159").unwrap();
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        assert_eq!(
+            card.post_play,
+            crate::cards::PostPlayDestination::PlayedArea
+        );
+        // The leading MinimumPlayers(4) prerequisite is what makes
+        // `merge_card_variants` derive pool eligibility {4} (A155/B153
+        // pattern), keeping E159 out of the 2/3-player pools while the
+        // ledger eligibility columns stay `unknown`.
+        let has_min_players = card.effects.iter().any(|e| {
+            matches!(
+                e,
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4)
+                }
+            )
+        });
+        assert!(has_min_players, "E159 must lead with MinimumPlayers(4)");
+        assert!(card.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::Passive {
+                rule: PassiveRule::FeedingDiscountPerPerson(1)
+            }
+        )));
+        assert!(card.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::EndGameBonus {
+                rule: ScoreBonusRule::FamilyWorthTwoInsteadOfThree
+            }
+        )));
+        let preset = verified_basic_card_set(2).unwrap();
+        assert!(
+            preset.definition("E159").is_none(),
+            "E159 must stay out of the A/B two-player preset"
+        );
+    }
+
+    #[test]
+    fn e159_pool_eligibility_is_four_players_only() {
+        let registry = crate::registry::build_default_registry().unwrap();
+        let id = registry.card_id("E159").unwrap();
+        for players in 2..=4 {
+            let pool = crate::registry::CardPool::new(&registry, players);
+            assert_eq!(
+                pool.eligible().contains(&id),
+                players == 4,
+                "E159 eligibility at {players} players"
+            );
+        }
+    }
+
+    #[test]
+    fn e159_on_play_accumulates_the_feeding_discount() {
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("E159".into());
+        apply_on_play_effects(&set, &mut p, "E159").expect("E159 applies");
+        assert_eq!(p.feeding_discount_per_person, 1);
+    }
+
+    #[test]
+    fn e159_family_scores_two_points_each_at_end_game() {
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let mut p = Player::new(0, 0);
+        p.family = 4;
+        p.played_cards.push("E159".into());
+        // Standard family category stays 3/person (12); the -family delta
+        // lands in `card_bonus`, netting 2 points per family member. It is
+        // never a negative-points category (C135 interplay).
+        assert_eq!(end_game_bonus(&set, &p), -4);
+        let sc = crate::score::score_with_cards(&p, &set);
+        assert_eq!(sc.categories["family"], 12);
+        assert_eq!(sc.categories["card_bonus"], -4);
+        // A cardless player keeps the standard 3 points per family member.
+        let mut plain = Player::new(1, 0);
+        plain.family = 4;
+        assert_eq!(end_game_bonus(&set, &plain), 0);
+        assert_eq!(
+            crate::score::score_with_cards(&plain, &set).categories["family"],
+            12
+        );
+    }
 }
