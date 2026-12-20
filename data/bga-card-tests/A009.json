@@ -13,8 +13,10 @@
       },
       "expected": {
         "sheep_delta": -1,
-        "cattle_delta": 1
-      }
+        "cattle_delta": 1,
+        "post_play": "left_neighbor_hand"
+      },
+      "notes": "The exchange resolves immediately on play, before the card is passed left."
     },
     {
       "id": "A009-not-triggered",
@@ -23,12 +25,130 @@
         "sheep": 0
       },
       "action": {
-        "play": "A009"
+        "kind": "resolve_on_play_effect",
+        "card_id": "A009"
       },
       "expected": {
         "sheep_delta": 0,
+        "cattle_delta": 0,
+        "effect_triggered": false
+      },
+      "notes": "Without a sheep the exchange condition is unmet; a legal play also requires at least one sheep."
+    },
+    {
+      "id": "A009-scope-boundary",
+      "scope": "effect_only",
+      "setup": {
+        "players": 2,
+        "owner": 0,
+        "owner_sheep": 1,
+        "owner_cattle": 0,
+        "left_neighbor_sheep": 1,
+        "left_neighbor_cattle": 0
+      },
+      "action": {
+        "play": "A009"
+      },
+      "expected": {
+        "owner_sheep_delta": -1,
+        "owner_cattle_delta": 1,
+        "left_neighbor_sheep_delta": 0,
+        "left_neighbor_cattle_delta": 0,
+        "post_play": "left_neighbor_hand"
+      },
+      "notes": "The exchange targets only the owner; the left neighbor receives the card, not the owner's animals."
+    },
+    {
+      "id": "A009-exchange-cost-boundary",
+      "scope": "effect_only",
+      "setup": {
+        "sheep": 2
+      },
+      "action": {
+        "play": "A009"
+      },
+      "expected": {
+        "sheep_delta": -1,
+        "sheep_remaining": 1,
+        "cattle_delta": 1,
+        "exchange_count": 1
+      },
+      "notes": "Exactly one sheep is consumed in the printed sheep-for-cattle exchange; no separate second sheep is paid."
+    },
+    {
+      "id": "A009-not-before-play",
+      "scope": "effect_only",
+      "setup": {
+        "sheep": 1,
+        "card_location": {
+          "card_id": "A009",
+          "player": 0,
+          "zone": "hand"
+        }
+      },
+      "action": {
+        "kind": "observe_before_play",
+        "card_id": "A009"
+      },
+      "expected": {
+        "sheep_delta": 0,
+        "cattle_delta": 0,
+        "card_location": {
+          "card_id": "A009",
+          "player": 0,
+          "zone": "hand"
+        }
+      },
+      "notes": "The on-play exchange does not occur while A009 is still only in hand."
+    },
+    {
+      "id": "A009-no-repeat-after-transfer",
+      "scope": "effect_only",
+      "setup": {
+        "players": 2,
+        "owner": 0,
+        "owner_sheep": 0,
+        "owner_cattle": 1,
+        "recipient_sheep": 1,
+        "recipient_cattle": 0,
+        "card_location": {
+          "card_id": "A009",
+          "player": 1,
+          "zone": "hand"
+        }
+      },
+      "action": {
+        "kind": "observe_after_transfer",
+        "card_id": "A009"
+      },
+      "expected": {
+        "owner_sheep_delta": 0,
+        "owner_cattle_delta": 0,
+        "recipient_sheep_delta": 0,
+        "recipient_cattle_delta": 0,
+        "card_location": {
+          "card_id": "A009",
+          "player": 1,
+          "zone": "hand"
+        }
+      },
+      "notes": "After the original owner's exchange and leftward transfer, merely holding A009 does not trigger the effect again; it waits for a later play."
+    },
+    {
+      "id": "A009-insufficient-sheep-illegal",
+      "scope": "legal_play",
+      "setup": {
+        "sheep": 0
+      },
+      "action": {
+        "play": "A009"
+      },
+      "expected": {
+        "play_allowed": false,
+        "sheep_delta": 0,
         "cattle_delta": 0
-      }
+      },
+      "notes": "A009 cannot be legally played without the sheep required by its exchange."
     }
   ]
 }
