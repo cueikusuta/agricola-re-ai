@@ -85,6 +85,7 @@ impl HarvestWork {
         match self {
             Self::Ordinary(_) => Ok(step),
             Self::Mushroom(work) => work.answer_cards(game, step, false),
+            Self::Shelter(work) => work.replay(game, step),
             Self::CattleSequence { answers, .. } => {
                 let mut step = step;
                 for answer in answers {
