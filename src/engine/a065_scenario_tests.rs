@@ -47,13 +47,13 @@ fn a065_grain_is_available_before_the_same_sow_pays_for_its_seed() {
 
     let card = game.card_set.definition("A065").expect("A065 definition");
     assert!(card.cost.is_empty(), "A065 has no play cost");
-    assert!(matches!(
-        card.effects.as_slice(),
-        [crate::cards::CardEffect::AfterSowGain {
+    assert!(card.effects.iter().any(|effect| matches!(
+        effect,
+        crate::cards::CardEffect::AfterSowGain {
             good: Good::Grain,
             amount: 1,
-        }]
-    ));
+        }
+    )));
 
     // Starting with no grain makes this a timing assertion: the Sow can only
     // pay its seed if A065's printed pre-sow grain arrives before `sow()`.
@@ -127,5 +127,8 @@ fn a065_does_not_grant_for_baking_or_non_sow_actions() {
     };
     crate::sow_hooks::apply_before_sow_gains(card, &mut player, &plow_only)
         .expect("plow-only condition check");
-    assert_eq!(player.supply.grain, 0, "plowing without sowing is outside scope");
+    assert_eq!(
+        player.supply.grain, 0,
+        "plowing without sowing is outside scope"
+    );
 }

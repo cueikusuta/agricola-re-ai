@@ -5448,11 +5448,7 @@ impl Game {
         }
     }
 
-    fn dispatch_granted_sow_effects(
-        &mut self,
-        player: usize,
-        detail: &Detail,
-    ) -> Result<()> {
+    fn dispatch_granted_sow_effects(&mut self, player: usize, detail: &Detail) -> Result<()> {
         // Rich-payload effects remain post-sow. A065's seed grant is applied
         // directly at the sow payment boundary in `execute_work_with_substitution`.
         let mut sow_cards = (*self.card_set).clone();
