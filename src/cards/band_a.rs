@@ -6885,12 +6885,10 @@ mod a004_baseboards_tests {
             "alternative cost must stay 2 food / 1 grain"
         );
         assert!(
-            card.effects
-                .iter()
-                .any(|effect| matches!(
-                    effect,
-                    CardEffect::OnPlayGainWoodPerRoomPlusExtraIfRoomsExceedPeople
-                )),
+            card.effects.iter().any(|effect| matches!(
+                effect,
+                CardEffect::OnPlayGainWoodPerRoomPlusExtraIfRoomsExceedPeople
+            )),
             "per-room wood plus rooms>people extra"
         );
         assert!(
@@ -7082,10 +7080,7 @@ mod a004_baseboards_tests {
                 },
             })
             .expect_err("plain PlayMinor must reject alternative-cost cards");
-        assert!(
-            err.contains("requires a choice"),
-            "unexpected error: {err}"
-        );
+        assert!(err.contains("requires a choice"), "unexpected error: {err}");
         assert_eq!(game.public.players[0].supply.grain, 1, "nothing paid");
         assert_eq!(game.public.players[0].supply.wood, 0, "nothing gained");
         assert!(game.cards.hands[0].iter().any(|id| id == "A004"));
