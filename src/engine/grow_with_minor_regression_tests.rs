@@ -1844,7 +1844,9 @@ fn a085_homekeeper_scenario_cost_payment_on_lessons() {
 
     first.apply(a085_homekeeper_lessons_action()).unwrap();
     assert_eq!(first.public.players[me].supply.food, 0); // paid 0 food
-    assert!(first.public.players[me].played_cards.contains(&"A085".to_string()));
+    assert!(first.public.players[me]
+        .played_cards
+        .contains(&"A085".to_string()));
     assert!(!first.cards.hands[me].contains(&"A085".to_string()));
     assert!(first.public.players[me].has_homekeeper);
     assert!(!first.public.players[other].has_homekeeper); // not passed left
@@ -1863,8 +1865,12 @@ fn a085_homekeeper_scenario_cost_payment_on_lessons() {
     paid.apply(a085_homekeeper_lessons_action()).unwrap();
     assert_eq!(paid.public.players[me].supply.food, 1); // paid exactly 1 food
     assert_eq!(paid.public.players[other].supply.food, other_food_before);
-    assert!(paid.public.players[me].played_cards.contains(&"A085".to_string()));
-    assert!(paid.public.players[me].played_cards.contains(&"A110".to_string()));
+    assert!(paid.public.players[me]
+        .played_cards
+        .contains(&"A085".to_string()));
+    assert!(paid.public.players[me]
+        .played_cards
+        .contains(&"A110".to_string()));
     assert!(!paid.cards.hands[me].contains(&"A085".to_string()));
     assert!(paid.validate().is_ok());
 
@@ -1883,7 +1889,9 @@ fn a085_homekeeper_scenario_cost_payment_on_lessons() {
     assert_eq!(poor.state_hash(), before);
     assert_eq!(poor.public.players[me].supply.food, 0);
     assert_eq!(poor.cards.hands[me], hand_before); // stays in hand
-    assert!(!poor.public.players[me].played_cards.contains(&"A085".to_string()));
+    assert!(!poor.public.players[me]
+        .played_cards
+        .contains(&"A085".to_string()));
     assert!(!poor.public.players[me].has_homekeeper);
     assert!(!poor.public.used.contains(&Space::Lessons));
 }
