@@ -748,18 +748,28 @@ fn a002_plows_and_pays_before_passing_the_card_left() {
         true,
     )
     .unwrap();
-    assert_eq!(players[0].fields(), 3, "on-play dispatch must plow exactly one field");
+    assert_eq!(
+        players[0].fields(),
+        3,
+        "on-play dispatch must plow exactly one field"
+    );
     assert_eq!(players[0].supply.food, 1, "A002 costs exactly 2 food");
-    assert_eq!(players[0].played_cards, vec!["A002"], "pass happens after effect resolution");
-    assert!(cards.hands[1].is_empty(), "card has not passed during effect dispatch");
+    assert_eq!(
+        players[0].played_cards,
+        vec!["A002"],
+        "pass happens after effect resolution"
+    );
+    assert!(
+        cards.hands[1].is_empty(),
+        "card has not passed during effect dispatch"
+    );
 
     let mut move_ctx = crate::card_zones::CardMoveCtx {
         cards: &mut cards,
         players: &mut players,
         improvement_market: &mut market,
     };
-    crate::card_zones::handle_post_play_destination(&mut move_ctx, &set, 0, "A002", 2)
-        .unwrap();
+    crate::card_zones::handle_post_play_destination(&mut move_ctx, &set, 0, "A002", 2).unwrap();
     assert!(move_ctx.players[0].played_cards.is_empty());
     assert_eq!(move_ctx.cards.hands[1], vec!["A002"]);
 }
@@ -792,8 +802,16 @@ fn a002_does_not_trigger_when_the_play_cost_is_unmet() {
         0,
     )
     .is_err());
-    assert_eq!(move_ctx.players[0].supply.food, 1, "failed validation must not charge food");
-    assert_eq!(move_ctx.players[0].fields(), 0, "unplayed card has no on-play effect");
+    assert_eq!(
+        move_ctx.players[0].supply.food,
+        1,
+        "failed validation must not charge food"
+    );
+    assert_eq!(
+        move_ctx.players[0].fields(),
+        0,
+        "unplayed card has no on-play effect"
+    );
     assert_eq!(move_ctx.cards.hands[0], vec!["A002"]);
     assert!(move_ctx.players[0].played_cards.is_empty());
 }
@@ -841,8 +859,16 @@ fn a002_on_play_effect_does_not_fire_for_a_later_worker_action() {
         &mut BTreeMap::new(),
     )
     .unwrap();
-    assert_eq!(players[0].fields(), 0, "A002 has no later worker-action trigger");
-    assert_eq!(players[0].supply.food, 2, "a later action must not charge the play cost");
+    assert_eq!(
+        players[0].fields(),
+        0,
+        "A002 has no later worker-action trigger"
+    );
+    assert_eq!(
+        players[0].supply.food,
+        2,
+        "a later action must not charge the play cost"
+    );
     assert_eq!(players[0].played_cards, vec!["A002"]);
 }
 
@@ -871,7 +897,11 @@ fn a002_plows_only_the_last_adjacent_empty_cell_at_the_board_boundary() {
     };
 
     dispatch_a002_play(&set, &mut players, &mut cards).unwrap();
-    assert_eq!(players[0].fields(), 2, "one effect cannot plow more than one field");
+    assert_eq!(
+        players[0].fields(),
+        2,
+        "one effect cannot plow more than one field"
+    );
     assert!(matches!(players[0].farm[4].tile, Tile::Field { .. }));
     assert_eq!(players[0].supply.food, 0);
     let mut market = vec![];
@@ -880,8 +910,7 @@ fn a002_plows_only_the_last_adjacent_empty_cell_at_the_board_boundary() {
         players: &mut players,
         improvement_market: &mut market,
     };
-    crate::card_zones::handle_post_play_destination(&mut move_ctx, &set, 0, "A002", 2)
-        .unwrap();
+    crate::card_zones::handle_post_play_destination(&mut move_ctx, &set, 0, "A002", 2).unwrap();
     assert_eq!(move_ctx.cards.hands[1], vec!["A002"]);
 }
 
