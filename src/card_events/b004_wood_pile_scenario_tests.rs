@@ -15,6 +15,7 @@ use crate::cards::{
 };
 use crate::engine::{Action, Detail};
 use crate::model::{Config, Game, Good, Space, Supply};
+use crate::pending::{MajorOrMinorOption, PendingKind, PendingResolution, Transition};
 
 const CARD: &str = "B004";
 const SPEC: &str = include_str!("../../data/bga-card-specs/B004.json");
@@ -67,9 +68,9 @@ fn game_hands() -> Vec<Vec<String>> {
     for index in 0..6 {
         hands[0].push(min_filler(index));
     }
-    for seat in 1..4 {
+    for (seat, hand) in hands.iter_mut().enumerate().skip(1) {
         for offset in 0..7 {
-            hands[seat].push(min_filler(6 + (seat - 1) * 7 + offset));
+            hand.push(min_filler(6 + (seat - 1) * 7 + offset));
         }
     }
     for (seat, hand) in hands.iter_mut().enumerate() {
@@ -151,7 +152,10 @@ fn b004_definition_and_spec_match_the_printed_text() {
     assert_eq!(card.kind, CardKind::MinorImprovement);
     assert!(card.cost.is_empty(), "the printed card has no play cost");
     assert_eq!(card.points, 0, "the printed card has no victory points");
-    assert!(card.use_limit.is_none(), "the printed card has no use limit");
+    assert!(
+        card.use_limit.is_none(),
+        "the printed card has no use limit"
+    );
     assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
     assert_eq!(card.effects.len(), 2, "the gain plus the pass-left move");
     assert!(card
@@ -346,9 +350,7 @@ fn b004_counts_only_the_owners_own_accumulation_persons() {
         own_before,
         "the owner's non-accumulation placements grant nothing"
     );
-    assert!(own_non_accum.cards.hands[1]
-        .iter()
-        .any(|card| card == CARD));
+    assert!(own_non_accum.cards.hands[1].iter().any(|card| card == CARD));
 
     // (ii) The owner has placed no worker at all this round while two
     // opponents hold accumulation spaces: no wood. This pins the printed
@@ -365,9 +367,7 @@ fn b004_counts_only_the_owners_own_accumulation_persons() {
         opponent_before,
         "opponents' accumulation placements never feed B004"
     );
-    assert!(opponent_only.cards.hands[1]
-        .iter()
-        .any(|card| card == CARD));
+    assert!(opponent_only.cards.hands[1].iter().any(|card| card == CARD));
 
     // (iii) One own accumulation person plus one opponent's accumulation
     // person grants exactly one wood, not two.
@@ -433,4 +433,91 @@ fn b004_counts_only_placements_still_standing_at_play_time() {
         after_play + expected,
         "a later accumulation placement grants only the space's own goods"
     );
+}
+
+#[test]
+fn b004_played_by_a095_counts_the_anglers_current_fishing_worker_once() {
+    let set = card_set_for_game(4, true);
+    let mut hands = vec![Vec::new(); 4];
+    hands[0].extend(["A095".to_owned(), CARD.to_owned()]);
+    for (kind, forced) in [
+        (CardKind::Occupation, "A095"),
+        (CardKind::MinorImprovement, CARD),
+    ] {
+        let mut remaining = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && card.id != forced);
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            hand.extend(
+                remaining
+                    .by_ref()
+                    .take(if seat == 0 { 6 } else { 7 })
+                    .map(|card| card.id.clone()),
+            );
+        }
+    }
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 4,
+            seed: 404,
+            additional_action_space_enabled: false,
+        },
+        set,
+        hands,
+        0,
+    )
+    .expect("normal four-player pool with A095 and B004 in hand");
+    take_action(
+        &mut game,
+        0,
+        Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "A095".into(),
+            },
+        },
+    );
+    take(&mut game, 1, Space::Forest);
+    take(&mut game, 2, Space::ReedBank);
+    take(&mut game, 3, Space::GrainSeeds);
+
+    let before = wood(&game, 0);
+    let transition = game
+        .apply_with_decisions(work(Space::Fishing))
+        .expect("the Fishing placement must be legal");
+    let Transition::Paused(pending) = transition else {
+        panic!("Fishing must offer A095's improvement action");
+    };
+    assert_eq!(pending.player, 0);
+    assert!(!game.public.used_by_player[0].contains(&Space::Fishing));
+    let PendingKind::MajorOrMinorImprovementAction {
+        source_card,
+        options,
+        ..
+    } = pending.kind
+    else {
+        panic!("expected A095's improvement action");
+    };
+    assert_eq!(source_card, "A095");
+    let index = options
+        .iter()
+        .position(|item| {
+            matches!(item, MajorOrMinorOption::Minor { card_id, .. } if card_id == CARD)
+        })
+        .expect("B004 is a legal free minor");
+    assert!(matches!(
+        game.resolve_pending_and_resume(PendingResolution::MajorOrMinorImprovementAction {
+            option: Some(index),
+        })
+        .expect("play B004 through A095"),
+        Transition::Completed
+    ));
+    assert_eq!(wood(&game, 0), before + 1);
+    assert!(game.public.used_by_player[0].contains(&Space::Fishing));
+    assert!(game.cards.hands[1].iter().any(|card| card == CARD));
+    game.validate().expect("valid state after the normal play");
+    let reopened = Game::load_json(&game.save_json().unwrap()).expect("replay A095 and B004");
+    assert_eq!(reopened.public, game.public);
+    assert_eq!(reopened.cards, game.cards);
 }
