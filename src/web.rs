@@ -734,7 +734,9 @@ fn animal_teacher_offer(game: &Game, id: u64) -> Option<Value> {
     else {
         return None;
     };
-    if source_card != "A168" || payload["type"] != "optional_buy_animal" || payload["mode"] != "table"
+    if source_card != "A168"
+        || payload["type"] != "optional_buy_animal"
+        || payload["mode"] != "table"
     {
         return None;
     }
@@ -747,12 +749,9 @@ fn animal_teacher_offer(game: &Game, id: u64) -> Option<Value> {
     let mut options = Vec::new();
     for (name, animal, key) in choices {
         let cost = u32::try_from(payload[key].as_u64()?).ok()?;
-        for plan in crate::card_events::fixed_animal_purchase_options(
-            player,
-            animal,
-            cost,
-            &game.card_set,
-        ) {
+        for plan in
+            crate::card_events::fixed_animal_purchase_options(player, animal, cost, &game.card_set)
+        {
             options.push(json!({"animal":name,"cost":cost,"plan":plan}));
         }
     }
@@ -777,7 +776,9 @@ fn cattle_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     }
     match &decision.kind {
         PendingKind::ChooseTriggerOrder { triggers, .. }
-            if triggers.iter().any(|(source, _, _)| source == "B166" || source == "A168") =>
+            if triggers
+                .iter()
+                .any(|(source, _, _)| source == "B166" || source == "A168") =>
         {
             Some(json!({ "type":"b166_trigger_order", "decision_id":id,
                 "cards":triggers.iter().map(|(source, _, _)| source).collect::<Vec<_>>() }))

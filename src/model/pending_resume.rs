@@ -100,7 +100,10 @@ impl Game {
         if !crate::space_use_extra_action_ops::is_lessons_space(space) {
             return Err("expected an A168 Lessons space".into());
         }
-        self.resume_pending_with_room_event(resolution, RoomEventSource::PostWorkBeforeHarvest(space))
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
     }
 
     /// Stop a disposable projection after A108's wood-space work, before the
@@ -113,7 +116,10 @@ impl Game {
         if !matches!(space, Space::Forest | Space::Copse | Space::Grove) {
             return Err("expected an A108 wood accumulation space".into());
         }
-        self.resume_pending_with_room_event(resolution, RoomEventSource::PostWorkBeforeHarvest(space))
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
     }
 
     /// Only replay may choose the historical rules for an unannotated A149
