@@ -2090,7 +2090,7 @@ mod round_and_harvest_card_tests {
         assert_eq!(a157_round_start_food(&empty), 0);
     }
 
-    // --- A049 営巣地 (Nest Site): ReedBank >= 1 and grew -> 1 food ---
+    // --- A049 営巣地 (Nest Site): a non-empty Reed Bank refill -> 1 food ---
     fn a049_round_start_food(mut accumulations: std::collections::BTreeMap<Space, u32>) -> u32 {
         use crate::card_events::dispatch_start_round;
         use crate::cards::CardState;
@@ -2128,20 +2128,76 @@ mod round_and_harvest_card_tests {
         players[0].supply.food
     }
 
+    fn a049_round_start_food_after_refill(previous_reeds: u32) -> u32 {
+        // The engine dispatches round-start effects after adding the space's
+        // per-round accumulation. Model that ordering explicitly so 0 -> 1
+        // (an empty bank refilled) is distinct from 1 -> 2 (a non-empty bank
+        // refilled).
+        let (_, refill) = Space::ReedBank
+            .accumulation()
+            .expect("Reed Bank accumulates");
+        a049_round_start_food(BTreeMap::from([(Space::ReedBank, previous_reeds + refill)]))
+    }
+
     #[test]
-    fn a049_gains_food_when_the_reed_bank_refill_lands_on_a_non_empty_bank() {
-        // Positive: 2 reeds = this round's refill landed on a non-empty bank.
-        let grew = std::collections::BTreeMap::from([(Space::ReedBank, 2)]);
-        assert_eq!(a049_round_start_food(grew.clone()), 1);
-        // Boundary/positive: multi-round untouched growth also fires.
-        let grew_more = std::collections::BTreeMap::from([(Space::ReedBank, 4)]);
-        assert_eq!(a049_round_start_food(grew_more.clone()), 1);
-        // Negative: 1 reed means the refill landed on an empty bank.
-        let fresh = std::collections::BTreeMap::from([(Space::ReedBank, 1)]);
-        assert_eq!(a049_round_start_food(fresh.clone()), 0);
-        // Negative: empty bank (accumulation_at_least unmet).
-        let empty = BTreeMap::new();
-        assert_eq!(a049_round_start_food(empty.clone()), 0);
+    fn a049_round_start_trigger_respects_refill_timing_and_space_scope() {
+        // Positive lower boundary: 1 reed before refill, 2 after; +1 food.
+        assert_eq!(a049_round_start_food_after_refill(1), 1);
+        // Positive accumulation boundary: a larger old stack still pays only
+        // the printed one food for this round.
+        assert_eq!(a049_round_start_food_after_refill(3), 1);
+        // Negative timing boundary: an empty bank receives its first reed
+        // (0 -> 1), so no reed was placed onto a non-empty bank.
+        assert_eq!(a049_round_start_food_after_refill(0), 0);
+        // Negative quantity boundary: no qualifying Reed Bank accumulation.
+        assert_eq!(a049_round_start_food(BTreeMap::new()), 0);
+        // Scope boundary: another accumulation pile cannot satisfy the
+        // Reed Bank condition even when it grows and is non-empty.
+        assert_eq!(
+            a049_round_start_food(BTreeMap::from([(Space::Fishing, 4)])),
+            0
+        );
+    }
+
+    #[test]
+    fn a049_pays_exactly_one_food_to_play() {
+        let card_set = set();
+        let mut hand = vec!["A049".to_string()];
+        let mut player = Player::new(0, 0);
+        player.supply.food = 2;
+        crate::cards::play_validate_pay(
+            &card_set,
+            &mut hand,
+            &mut player,
+            "A049",
+            CardKind::MinorImprovement,
+            1,
+            0,
+        )
+        .expect("A049 is affordable with two food");
+        assert_eq!(player.supply.food, 1, "the printed food cost is paid once");
+
+        let mut insufficient_hand = vec!["A049".to_string()];
+        let mut insufficient_player = Player::new(0, 0);
+        assert!(crate::cards::play_validate_pay(
+            &card_set,
+            &mut insufficient_hand,
+            &mut insufficient_player,
+            "A049",
+            CardKind::MinorImprovement,
+            1,
+            0,
+        )
+        .is_err());
+        assert_eq!(
+            insufficient_player.supply.food, 0,
+            "failed payment is atomic"
+        );
+        assert_eq!(
+            insufficient_hand,
+            vec!["A049"],
+            "failed play keeps the card in hand"
+        );
     }
 
     // --- C067 ミネラルフィーダー (Mineral Feeder): non-harvest round +
