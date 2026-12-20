@@ -90,6 +90,8 @@ pub mod non_harvest_round_end_ops;
 pub mod on_play_conditional_gains;
 pub mod on_play_immediate_ops;
 pub mod on_play_real_actions;
+#[cfg(test)]
+mod other_player_interrupt_a128_scenario_tests;
 pub mod other_player_interrupt_ops;
 pub mod other_player_interrupt_t3_ops;
 #[cfg(test)]
