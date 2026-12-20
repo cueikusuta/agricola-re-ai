@@ -4356,6 +4356,10 @@ CARDS = {
         "notes": "Place 1 food on each of the next 3 round spaces.",
         "implementation_status": "in_progress",
         "tests": [
+            case("A044-exactly-two", {"occupations": 2, "wood": 1}, {"play": "A044"}, {"can_play": True}, scope="legal_play"),
+            case("A044-too-few", {"occupations": 1, "wood": 1}, {"play": "A044"}, {"can_play": False, "error": "prerequisite_not_met"}, scope="legal_play"),
+            case("A044-too-many", {"occupations": 3, "wood": 1}, {"play": "A044"}, {"can_play": False, "error": "prerequisite_not_met"}, scope="legal_play"),
+            case("A044-cost", {"occupations": 2, "wood": 0}, {"play": "A044"}, {"can_play": False, "error": "insufficient_goods"}, scope="legal_play"),
             case("A044-normal", {"round": 4}, {"play": "A044"}, {"rounds_with_food": 3}),
             case("A044-late", {"round": 13}, {"play": "A044"}, {"rounds_with_food": 2}),
         ],
