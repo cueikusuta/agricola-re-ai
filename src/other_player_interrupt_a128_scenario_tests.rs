@@ -134,7 +134,11 @@ fn a128_fires_for_a_clay_house_when_another_player_uses_reed_bank() {
         0,
         "4 clay = the 5-clay price minus the printed 1"
     );
-    assert_eq!(owner.supply.get(Good::Reed), 0, "the 2 reed are paid in full");
+    assert_eq!(
+        owner.supply.get(Good::Reed),
+        0,
+        "the 2 reed are paid in full"
+    );
 }
 
 #[test]
@@ -153,7 +157,11 @@ fn a128_stone_house_pays_three_stone_with_the_two_stone_discount() {
         0,
         "3 stone = the 5-stone price minus the printed 2"
     );
-    assert_eq!(owner.supply.get(Good::Reed), 0, "the 2 reed are paid in full");
+    assert_eq!(
+        owner.supply.get(Good::Reed),
+        0,
+        "the 2 reed are paid in full"
+    );
 }
 
 #[test]
@@ -179,7 +187,11 @@ fn a128_wood_house_pays_the_full_price_without_a_discount() {
         0,
         "wood keeps the full 5-wood price"
     );
-    assert_eq!(owner.supply.get(Good::Reed), 0, "the 2 reed are paid in full");
+    assert_eq!(
+        owner.supply.get(Good::Reed),
+        0,
+        "the 2 reed are paid in full"
+    );
 }
 
 #[test]
@@ -230,8 +242,16 @@ fn a128_requires_an_orthogonally_adjacent_empty_site_and_pays_nothing_without_on
         a128_build_discounted_room(&mut owner, 1, 0, Space::ReedBank).is_err(),
         "a farm with no rooms has no adjacent build site"
     );
-    assert_eq!(owner.supply.get(Good::Clay), 4, "no payment before placement");
-    assert_eq!(owner.supply.get(Good::Reed), 2, "no payment before placement");
+    assert_eq!(
+        owner.supply.get(Good::Clay),
+        4,
+        "no payment before placement"
+    );
+    assert_eq!(
+        owner.supply.get(Good::Reed),
+        2,
+        "no payment before placement"
+    );
 
     // Rooms exist, but every orthogonally adjacent empty cell (1, 6 and 10)
     // carries a stable, so no legal site remains.
@@ -246,8 +266,16 @@ fn a128_requires_an_orthogonally_adjacent_empty_site_and_pays_nothing_without_on
         "stable-occupied neighbours are not build sites"
     );
     assert_eq!(room_count(&owner), 2, "no room was built");
-    assert_eq!(owner.supply.get(Good::Clay), 4, "no payment before placement");
-    assert_eq!(owner.supply.get(Good::Reed), 2, "no payment before placement");
+    assert_eq!(
+        owner.supply.get(Good::Clay),
+        4,
+        "no payment before placement"
+    );
+    assert_eq!(
+        owner.supply.get(Good::Reed),
+        2,
+        "no payment before placement"
+    );
 }
 
 #[test]
@@ -331,7 +359,11 @@ fn a128_builds_one_room_on_each_later_use_at_the_price_of_that_moment() {
     let first = a128_build_discounted_room(&mut owner, 1, 0, Space::ReedBank)
         .expect("the first use builds a discounted clay room");
     assert_eq!(first, 1, "the room lands next to the starting room");
-    assert_eq!(owner.supply.get(Good::Clay), 0, "the clay house paid 4 clay");
+    assert_eq!(
+        owner.supply.get(Good::Clay),
+        0,
+        "the clay house paid 4 clay"
+    );
     assert_eq!(owner.supply.get(Good::Reed), 2, "and 2 of the 4 reed");
 
     // The owner renovates to stone between two other-player uses.
@@ -342,7 +374,11 @@ fn a128_builds_one_room_on_each_later_use_at_the_price_of_that_moment() {
         .expect("the second use builds a discounted stone room");
     assert_eq!(second, 2, "the new room is adjacent to the first one");
     assert_eq!(room_count(&owner), 4, "each use adds exactly one room");
-    assert_eq!(owner.supply.get(Good::Stone), 0, "the stone house paid 3 stone");
+    assert_eq!(
+        owner.supply.get(Good::Stone),
+        0,
+        "the stone house paid 3 stone"
+    );
     assert_eq!(owner.supply.get(Good::Reed), 0, "and 2 more reed");
 }
 
