@@ -1384,48 +1384,38 @@ fn a047_engine_play_pays_one_wood_or_rejects_without_it() {
     use crate::model::Config;
     use crate::Game;
 
-    /// A047 plus effect-free deal fillers (the D147 pattern) so both seats
-    /// receive a full hand of each kind, with exactly one A047 in seat 0's
-    /// hand.
+    /// The basic 2-player set plus A047, dealt as explicit hands with seat 0
+    /// as start player (the A045 engine-scenario pattern): seat 0 holds A047
+    /// plus six filler minors and seven filler occupations, seat 1 seven of
+    /// each, so neither the start player nor the card placement depends on
+    /// deal randomness.
     fn game_with_a047_in_hand() -> Game {
-        let set0 = combined_set();
-        let a047 = set0
-            .definition("A047")
-            .expect("A047 in the band A pool")
-            .clone();
-        let mut definitions = vec![a047];
+        let mut set = verified_basic_card_set(2).expect("basic set");
+        if set.definition("A047").is_none() {
+            set.definitions.push(
+                verified_band_a_cards()
+                    .into_iter()
+                    .find(|card| card.id == "A047")
+                    .unwrap(),
+            );
+        }
+        let mut hands = vec![vec!["A047".to_owned()], vec![]];
         for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
-            let have = definitions.iter().filter(|c| c.kind == kind).count();
-            for index in have..21 {
-                definitions.push(CardDefinition {
-                    use_limit: None,
-                    id: format!("A047_FILLER_{}_{index}", kind as u8),
-                    kind,
-                    cost: vec![],
-                    points: 0,
-                    effects: vec![],
-                    post_play: PostPlayDestination::PlayedArea,
-                });
+            let mut cards = set
+                .definitions
+                .iter()
+                .filter(|card| card.kind == kind && card.id != "A047");
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                let count = 7 - usize::from(seat == 0 && kind == CardKind::MinorImprovement);
+                hand.extend(cards.by_ref().take(count).map(|card| card.id.clone()));
             }
         }
-        let mut game = Game::with_cards(
-            Config {
-                players: 2,
-                seed: 0,
-                additional_action_space_enabled: false,
-            },
-            CardSet { definitions },
-        )
-        .unwrap();
-        for hand in &mut game.cards.hands {
-            hand.retain(|id| id != "A047");
-        }
-        game.cards.undealt.retain(|id| id != "A047");
-        game.cards.hands[0].push("A047".to_owned());
-        game
+        Game::with_cards_and_hands_with_start_player(Config::default(), set, hands, 0).unwrap()
     }
 
     // One wood in stock: the Meeting Place PlayMinor applies and pays it.
+    // The game starts before round 1 opens, so the play marks the next two
+    // round spaces (rounds 1 and 2).
     let mut game = game_with_a047_in_hand();
     game.public.players[0].fences.insert((0, 0));
     game.public.players[0].fences.insert((0, 1));
@@ -1442,8 +1432,8 @@ fn a047_engine_play_pays_one_wood_or_rejects_without_it() {
     assert_eq!(seat0.supply.wood, 0, "the printed 1-wood cost is paid");
     assert!(seat0.played_cards.iter().any(|id| id == "A047"));
     assert_eq!(seat0.supply.food, food_before, "no food at play time");
+    assert_eq!(seat0.round_space_deliveries.get(&1).map(Vec::len), Some(1));
     assert_eq!(seat0.round_space_deliveries.get(&2).map(Vec::len), Some(1));
-    assert_eq!(seat0.round_space_deliveries.get(&3).map(Vec::len), Some(1));
 
     // No wood: the same action is rejected and nothing moves.
     let mut game = game_with_a047_in_hand();
@@ -1454,13 +1444,15 @@ fn a047_engine_play_pays_one_wood_or_rejects_without_it() {
         },
     });
     assert!(result.is_err(), "0 wood cannot pay the printed 1 wood");
-    let err = result.err().expect("rejection reason");
+    match result {
+        Err(err) => assert!(
+            err.contains("insufficient goods"),
+            "the play must fail on the cost gate: {err}"
+        ),
+        Ok(()) => panic!("A047 must be unplayable without the printed 1 wood"),
+    }
     assert!(
-        err.contains("insufficient goods"),
-        "cost gate expected: {err}"
-    );
-    assert!(
-        game.cards.hands[0].contains(&"A047".to_owned()),
+        game.cards.hands[0].iter().any(|id| id == "A047"),
         "an unaffordable play leaves A047 in hand"
     );
     let played = game.public.players[0]
