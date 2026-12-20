@@ -458,6 +458,28 @@ pub(super) fn handle_after_worker_optional_family_growth_for_penalty(
     Ok(EffectResult::Pending(Box::new(decision)))
 }
 
+/// Matches the Lessons trigger space (including 3–4p `ExtraLessons` when the
+/// effect watches `Space::Lessons`) and blocks self-triggering on the action
+/// that plays the card itself when a pre-action player snapshot is available.
+pub(super) fn after_worker_optional_buy_table_ready(
+    card_id: &str,
+    space: Space,
+    trigger: &PhaseTriggerData,
+) -> bool {
+    let space_matches = trigger.space.is_some_and(|used| {
+        used == space
+            || (space == Space::Lessons
+                && crate::space_use_extra_action_ops::is_lessons_space(used))
+    });
+    if !space_matches {
+        return false;
+    }
+    trigger
+        .previous_player
+        .as_ref()
+        .is_none_or(|prev| prev.played_cards.iter().any(|id| id == card_id))
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn handle_after_worker_optional_buy_animal_from_table(
     ctx: &mut DispatchContext<'_>,
@@ -468,7 +490,7 @@ pub(super) fn handle_after_worker_optional_buy_animal_from_table(
     cattle_food: u32,
     trigger: &PhaseTriggerData,
 ) -> Result<EffectResult, String> {
-    if trigger.space != Some(*space) {
+    if !after_worker_optional_buy_table_ready(card_id, *space, trigger) {
         return Ok(EffectResult::Resolved);
     }
     let min_cost = sheep_food.min(boar_food).min(cattle_food);

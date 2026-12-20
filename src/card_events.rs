@@ -1237,3 +1237,10 @@ mod a163_building_expert_scenario_tests;
 // reward ordering, every-use repeats, sow belongs to A132).
 #[cfg(test)]
 mod a154_paymaster_scenario_tests;
+
+// A168 動物訓練士 (Animal Teacher) scenario tests: 4p-only eligibility,
+// Lessons/ExtraLessons scope, no self-trigger on play, 0/1/2 food purchase
+// costs, decline/rollback/placement boundaries, owner-only scope, Lessons fee
+// ordering, and every-use repeats.
+#[cfg(test)]
+mod a168_animal_teacher_scenario_tests;
