@@ -2133,7 +2133,9 @@ mod round_and_harvest_card_tests {
         // per-round accumulation. Model that ordering explicitly so 0 -> 1
         // (an empty bank refilled) is distinct from 1 -> 2 (a non-empty bank
         // refilled).
-        let (_, refill) = Space::ReedBank.accumulation().expect("Reed Bank accumulates");
+        let (_, refill) = Space::ReedBank
+            .accumulation()
+            .expect("Reed Bank accumulates");
         a049_round_start_food(BTreeMap::from([(Space::ReedBank, previous_reeds + refill)]))
     }
 
