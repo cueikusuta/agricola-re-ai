@@ -4,7 +4,7 @@
 //! - `A132` 居酒屋の店主 (Tavern Keeper)
 //! - `A142` 紐編み (Cord Maker)
 //! - `A150` 舞台の裏方 (Stagehand)
-//! - `A154` 主計官 (Quartermaster)
+//! - `A154` 主計官 (Paymaster)
 //! - `A156` 買い付け人 (Buyer)
 //! - `A158` 台所の芸術家 (Kitchen Artist)
 //! - `A160` リュート奏者 (Lute Player)
@@ -36,11 +36,15 @@ pub enum A142Choice {
     BuyVegetableForTwoFood,
 }
 
+/// The printed option set of A150 Stagehand (舞台の裏方): 柵の建設 / 厩の建設 /
+/// 部屋の建設. `BuildStable` carries the target cell because the handler
+/// resolves that option here; `BuildFences` and `BuildRoom` are granted as
+/// action choices (their sub-action resolution awaits interrupt wiring).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum A150ActionChoice {
-    Sow,
     BuildFences,
     BuildStable(usize),
+    BuildRoom,
 }
 
 fn find_adjacent_empty_cell_for_room(player: &Player) -> Option<usize> {
@@ -157,17 +161,21 @@ pub fn a142_on_reed_bank_taken(
     Ok(())
 }
 
-/// A150 舞台の裏方 (Stagehand): when another player uses `Farmland`, owner may take
-/// one of Sow, BuildFences, or BuildStable (paying 2 Wood for a stable on a valid cell).
-pub fn a150_on_other_farmland(
+/// A150 舞台の裏方 (Stagehand): when another player uses the accumulation space
+/// 小劇場 (`TravelingPlayers`, a 4-player-only space), the owner may choose one
+/// of the printed actions — Build Fences, Build Stables, or Build Rooms. The
+/// stable option is resolved here at the normal 2-Wood price on a valid empty
+/// cell; the fencing and room options are granted as action choices without a
+/// state change (sub-action resolution awaits interrupt decision wiring).
+pub fn a150_on_other_traveling_players(
     owner: &mut Player,
     acting_player: usize,
     owner_seat: usize,
     space: Space,
     choice: A150ActionChoice,
 ) -> Result<A150ActionChoice, String> {
-    if acting_player == owner_seat || space != Space::Farmland {
-        return Err("A150 triggers only when another player uses Farmland".to_string());
+    if acting_player == owner_seat || space != Space::TravelingPlayers {
+        return Err("A150 triggers only when another player uses Traveling Players".to_string());
     }
     if let A150ActionChoice::BuildStable(cell) = choice {
         if cell >= owner.farm.len()
@@ -182,7 +190,7 @@ pub fn a150_on_other_farmland(
     Ok(choice)
 }
 
-/// A154 主計官 (Quartermaster): when another player uses a food accumulation space
+/// A154 主計官 (Paymaster): when another player uses a food accumulation space
 /// (`Fishing` or `TravelingPlayers`), owner may give them 1 Grain for 1 bonus point.
 pub fn a154_on_other_food_accumulation(
     owner: &mut Player,
@@ -348,15 +356,15 @@ mod tests {
     }
 
     #[test]
-    fn a150_stagehand_builds_stable_on_other_farmland() {
+    fn a150_stagehand_builds_stable_on_other_traveling_players() {
         let mut owner = Player::new(0, 2);
         owner.supply.set(Good::Wood, 2);
 
-        let choice = a150_on_other_farmland(
+        let choice = a150_on_other_traveling_players(
             &mut owner,
             1,
             0,
-            Space::Farmland,
+            Space::TravelingPlayers,
             A150ActionChoice::BuildStable(2),
         )
         .expect("build stable");

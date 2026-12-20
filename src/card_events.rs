@@ -104,6 +104,34 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
     crate::card_effect_meta::meta(effect).phase
 }
 
+/// Position evidence supplied by a card-play caller. Old dispatcher-only
+/// callers can still provide just the set; live play also knows worker counts.
+pub struct CardPlaySpaces<'a> {
+    spaces: &'a std::collections::BTreeSet<Space>,
+    accumulation_people: Option<u32>,
+}
+
+impl<'a> From<&'a std::collections::BTreeSet<Space>> for CardPlaySpaces<'a> {
+    fn from(spaces: &'a std::collections::BTreeSet<Space>) -> Self {
+        Self {
+            spaces,
+            accumulation_people: None,
+        }
+    }
+}
+
+impl<'a> CardPlaySpaces<'a> {
+    pub(crate) fn with_accumulation_people(
+        spaces: &'a std::collections::BTreeSet<Space>,
+        accumulation_people: u32,
+    ) -> Self {
+        Self {
+            spaces,
+            accumulation_people: Some(accumulation_people),
+        }
+    }
+}
+
 // Context passed to effect handlers during dispatch.
 pub struct DispatchContext<'a> {
     pub card_set: &'a CardSet,
@@ -456,6 +484,7 @@ fn resolve_phase_scan(
     after: Option<ChainPosition>,
     all_players: &[Player],
     allow_choose_trigger_order_pause: bool,
+    card_play_accumulation_people: Option<u32>,
 ) -> Result<Transition, String> {
     // First pass: collect all triggerable effects (condition holds, phase matches).
     #[derive(Clone, Debug)]
@@ -643,9 +672,6 @@ fn resolve_phase_scan(
             all_accumulated_animals_accommodated: trigger_data.all_accumulated_animals_accommodated,
         };
 
-        // Collect all players for snapshot
-        let all_players = all_players.to_vec();
-
         // Execute in chosen order (play order), ONE effect at a time: an
         // effect that raises a decision (e.g. an A-deck after_worker_space
         // card) must be able to pause the chain instead of escaping as the
@@ -682,22 +708,18 @@ fn resolve_phase_scan(
                 worker_ordinal: ctx.worker_ordinal,
             };
             for &idx in &chosen_order {
-                let one = [idx];
-                match execute_chosen_triggers(
+                if let Some((_, child)) = execute_ordered_effects_with_card_play(
                     &mut exec_ctx,
                     player,
                     phase,
                     &trigger_data_for_execute,
-                    &all_players,
-                    &one,
-                    &triggerable_public,
-                ) {
-                    Ok(()) => {}
-                    Err(e) if e == "pending decision" => {
-                        paused_at = Some(idx);
-                        break;
-                    }
-                    Err(e) => return Err(e),
+                    all_players.len(),
+                    std::iter::once(&triggerable_public[idx]),
+                    card_play_accumulation_people,
+                )? {
+                    *exec_ctx.pending = Some(child);
+                    paused_at = Some(idx);
+                    break;
                 }
             }
         }
@@ -772,11 +794,13 @@ fn resolve_phase_scan(
             // For effects that target other players (beneficiary != card_owner),
             // set the beneficiary in context. Default is card_owner.
             ctx.beneficiary = player;
+            let counted_play_effect =
+                card_play_position_gain(effect, card_play_accumulation_people);
             let result = resolve_effect(
                 ctx,
                 player,
                 card_id,
-                effect,
+                counted_play_effect.as_ref().unwrap_or(effect),
                 trigger_data,
                 all_players.len(),
                 all_players,
@@ -840,6 +864,7 @@ pub fn resolve_phase_from(
         after,
         all_players,
         allow_choose_trigger_order_pause,
+        None,
     )
 }
 
@@ -852,6 +877,7 @@ fn resolve_phase_for_card(
     trigger_data: &PhaseTriggerData,
     card_id: &str,
     all_players: &[Player],
+    card_play_accumulation_people: Option<u32>,
 ) -> Result<Transition, String> {
     let Some(_card) = ctx.card_set.definition(card_id) else {
         return Ok(Transition::Completed); // Card not found, nothing to do
@@ -872,6 +898,7 @@ fn resolve_phase_for_card(
         None,
         all_players,
         false, // resolve_phase_for_card is for card play, not post-work chain
+        card_play_accumulation_people,
     )?;
     // The single-card scan stores position (0, effect_index) in context;
     // rewrite it with the real card position when the caller knows one.
@@ -1036,6 +1063,39 @@ pub(crate) fn execute_ordered_effects<'a>(
     player_count: usize,
     effects: impl Iterator<Item = &'a TriggerableEffect>,
 ) -> Result<Option<(usize, PendingDecision)>, String> {
+    execute_ordered_effects_with_card_play(
+        ctx,
+        player,
+        phase,
+        trigger_data,
+        player_count,
+        effects,
+        None,
+    )
+}
+
+fn card_play_position_gain(
+    effect: &CardEffect,
+    accumulation_people: Option<u32>,
+) -> Option<CardEffect> {
+    if !matches!(effect, CardEffect::OnPlayGainWoodPerAccumulationSpace) {
+        return None;
+    }
+    accumulation_people.map(|amount| CardEffect::OnPlayGain {
+        good: Good::Wood,
+        amount,
+    })
+}
+
+fn execute_ordered_effects_with_card_play<'a>(
+    ctx: &mut DispatchContext<'_>,
+    player: usize,
+    phase: TriggerPhase,
+    trigger_data: &PhaseTriggerData,
+    player_count: usize,
+    effects: impl Iterator<Item = &'a TriggerableEffect>,
+    card_play_accumulation_people: Option<u32>,
+) -> Result<Option<(usize, PendingDecision)>, String> {
     // Keep the existing opt-out of handlers gated by pause_permitted (B016).
     ctx.pause_permitted = false;
     // Map card_id to its definition for quick lookup
@@ -1086,11 +1146,12 @@ pub(crate) fn execute_ordered_effects<'a>(
 
         ctx.card_owner = player;
         ctx.beneficiary = player;
+        let counted_play_effect = card_play_position_gain(effect, card_play_accumulation_people);
         let result = resolve_effect(
             ctx,
             player,
             card_id,
-            effect,
+            counted_play_effect.as_ref().unwrap_or(effect),
             trigger_data,
             player_count,
             &[],
@@ -1183,6 +1244,13 @@ mod a103_portmonger_tests;
 // source-space boundary, costless play, and before/after timing scenarios.
 #[cfg(test)]
 mod a146_storehouse_steward_tests;
+
+// A161 菜園の世話人 (Patch Caretaker): same-good accumulation trigger through
+// real four-player games — trigger and non-trigger paths, owner-history and
+// accumulation-kind boundaries (including Meeting Place), costless play with
+// the Lessons occupation fee, and work-phase timing.
+#[cfg(test)]
+mod a161_patch_caretaker_scenario_tests;
 // A095 釣り師 (Angler) scenario tests: the granted Major-or-Minor action pays
 // a cost-bearing hand minor's printed cost (the dedicated suite in
 // `tests/a095_angler.rs` uses a free minor), the Fishing food is already
@@ -1190,6 +1258,14 @@ mod a146_storehouse_steward_tests;
 // offered while a payable major is.
 #[cfg(test)]
 mod a095_angler_scenario_tests;
+
+// A096 受注生産職人 (Task Artisan) scenario tests: the printed on-play wood
+// through the real Lessons play chain (costless first play, paid second-
+// play fee), owner-only scope against the round's start player, and the
+// timing interplay with newly revealed quarries. The printed
+// minor-improvement action grant is a recorded limitation (Issue #2573).
+#[cfg(test)]
+mod a096_task_artisan_tests;
 
 // A109 小商人 (Small Trader) scenario tests: covers the Issue #390 engine
 // fixes (MeetingPlace and granted Minor-only paths do not fire A109,
@@ -1210,3 +1286,43 @@ mod a084_silage_scenario_tests;
 // repeated or retroactive grant).
 #[cfg(test)]
 mod a125_priest_scenario_tests;
+// A163 熟練建築家 (Building Expert): tests the Resource Market trigger,
+// all five ordinal reward rows, invalid scope/ordinal, owner and play timing,
+// and the free-card / no-cost boundary.
+#[cfg(test)]
+mod a163_building_expert_scenario_tests;
+
+// A154 主計官 (Paymaster) scenario tests: printed definition vs spec, the two
+// food accumulation spaces vs every other action space, the 1-grain cost
+// (decline / unpayable / offer seam), and after-space-use timing (post-event
+// reward ordering, every-use repeats, sow belongs to A132).
+#[cfg(test)]
+mod a154_paymaster_scenario_tests;
+
+// B003 密造酒 (Moonshine) scenario tests: the registered definition against the
+// printed text, the Pay / Pass / Auto branches (including a voluntary pass
+// while the fee is affordable), the exact 2-food fee boundary for the drawn
+// occupation, the hand-scope boundaries (deterministic ID-sorted draw, minor
+// improvements never drawn, left neighbour across 2/3/4 seats and the
+// last-seat wrap, ForbidOccupationPlay owners), and the timing (nothing
+// before the play, the drawn card's own gain and points immediately on pay,
+// B003 itself passing left through Meeting Place).
+#[cfg(test)]
+mod b003_moonshine_scenario_tests;
+
+// A152 夜学生 (Night-School Student) scenario tests: pins the four-player
+// guard, the intentional round-start dormancy (no pending decision, no state,
+// card or event-budget change) and the registry-only deal-pool exclusion.
+#[cfg(test)]
+mod a152_night_school_student_scenario_tests;
+// A153 豚持ち scenarios: four-player eligibility, no-cost occupation play,
+// and acquisition timing immediately before/after the card enters play.
+#[cfg(test)]
+mod a153_scenario_tests;
+// B004 薪の山 (Wood Pile) scenario tests: the three contract cases through
+// real four-player games — per-own-person accumulation count (including the
+// opponents'-never-count scope boundary), the costless play plus the
+// left-neighbor hand pass, and the play-time evaluation across the round
+// boundary (earlier-round and later placements never count).
+#[cfg(test)]
+mod b004_wood_pile_scenario_tests;
