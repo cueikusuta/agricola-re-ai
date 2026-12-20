@@ -868,8 +868,8 @@ fn preview_web_shelter(
         .map(Some)
 }
 
-// Cottar already uses an automatic default in Web. Preserve that policy
-// without letting it swallow the separate, human-owned Shelter decision.
+// Use the scoped default for Cottar before Shelter. The separate Shelter
+// decision remains human-owned in Web.
 fn settle_shelter_cottar(game: &mut Game, step: Transition) -> Result<Transition, String> {
     let Transition::Paused(pending) = &step else {
         return Ok(step);
@@ -3773,7 +3773,7 @@ mod tests {
     }
 
     #[test]
-    fn shelter_web_leaves_owner_choice_after_the_existing_cottar_default() {
+    fn shelter_web_leaves_owner_choice_after_the_scoped_cottar_default() {
         use crate::on_play_real_actions::tests::{fenced_shelter_fixture, shelter_action};
         for last_worker in [false, true] {
             let mut session = Session {

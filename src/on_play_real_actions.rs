@@ -1530,6 +1530,23 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn shelter_headless_cottar_then_stable_uses_scoped_defaults_and_replays() {
+        let mut game = fenced_shelter_fixture(true, true);
+        game.apply(shelter_action()).unwrap();
+        let owner = &game.public.players[0];
+        assert_eq!(game.public.round, 5);
+        assert_eq!(owner.supply.wood, 1);
+        assert!(owner.farm[2].stable);
+        assert!(!owner.farm[3].stable);
+        assert_eq!(
+            Game::load_json(&game.save_json().unwrap())
+                .unwrap()
+                .state_hash(),
+            game.state_hash()
+        );
+    }
+
+    #[test]
     fn shelter_without_a_site_still_triggers_a_played_cottar() {
         use crate::engine::{Action, Detail};
         use crate::model::{Good, Space};

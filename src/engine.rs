@@ -1568,7 +1568,7 @@ impl Game {
                                 options,
                             } = effect
                             {
-                                let decision = crate::pending::PendingDecision::new(
+                                let mut decision = crate::pending::PendingDecision::new(
                                     0,
                                     player,
                                     crate::pending::PendingKind::ChooseGain {
@@ -1588,6 +1588,9 @@ impl Game {
                                         "phase": "Interrupt",
                                     }),
                                 );
+                                if shelter_played && card_id == "E122" {
+                                    decision.context["shelter_followup"] = serde_json::json!(true);
+                                }
                                 return Ok((
                                     Transition::Paused(Box::new(decision)),
                                     Some(crate::pending::ChainStep::AfterCardPlay),
