@@ -4553,25 +4553,16 @@ mod tests {
     }
 
     /// Two-player fixture where the human owns A023 and the improvement
-    /// market offers exactly one stone-costing major. The seat is advanced to
-    /// the human's next turn after A023 is played, avoiding both quarries so
-    /// the A023 trigger stays available.
+    /// market offers exactly one affordable stone-costing major (ClayOven,
+    /// 3 clay + 1 stone) once the Western Quarry use lands 1 stone. The seat
+    /// is advanced to the human's next turn after A023 is played, avoiding
+    /// both quarries so the A023 trigger stays available. Majors live in the
+    /// fixed `Improvement` market, never in `CardDefinition`.
     fn a023_web_session() -> Session {
-        let mut definitions = vec![
-            crate::cards::verified_after_worker_space_cards()
-                .into_iter()
-                .find(|card| card.id == "A023")
-                .expect("A023 definition"),
-            crate::cards::CardDefinition {
-                use_limit: None,
-                id: "WEB_A023_STONE_MAJOR".to_owned(),
-                kind: crate::cards::CardKind::MajorImprovement,
-                cost: vec![(crate::model::Good::Stone, 1)],
-                points: 0,
-                effects: vec![],
-                post_play: crate::cards::PostPlayDestination::PlayedArea,
-            },
-        ];
+        let mut definitions = vec![crate::cards::verified_after_worker_space_cards()
+            .into_iter()
+            .find(|card| card.id == "A023")
+            .expect("A023 definition")];
         for index in 0..28 {
             definitions.push(crate::cards::CardDefinition {
                 use_limit: None,
@@ -4616,9 +4607,12 @@ mod tests {
             0,
         )
         .expect("valid two-player A023 web fixture");
-        game.public.players[0].supply.clay = 2;
+        // A023 (2 clay + 1 reed) is paid by the play below, leaving exactly
+        // 3 clay; the Western Quarry use then supplies the 1 stone ClayOven
+        // still needs, so no other stone-costing major is affordable.
+        game.public.players[0].supply.clay = 5;
         game.public.players[0].supply.reed = 1;
-        game.public.players[0].supply.stone = 1;
+        game.public.players[0].supply.stone = 0;
         game.apply(Action {
             space: Space::MajorImprovement,
             detail: Detail::PlayMinor {
@@ -4626,6 +4620,19 @@ mod tests {
             },
         })
         .expect("A023 plays through the improvement action");
+        // A023 triggers only on a Western/Eastern Quarry use, and both quarries
+        // are stage-2 round cards revealed somewhere in rounds 5-7 depending on
+        // the seed's deck shuffle: advance until the Western Quarry is
+        // revealed. The skipped rounds' harvests never run, so no feeding
+        // plans are needed.
+        while !game
+            .public
+            .revealed
+            .contains(&crate::model::RoundCard::WesternQuarry)
+        {
+            game.start_round()
+                .expect("advance to the Western Quarry round");
+        }
         while game.public.active_player != 0 {
             let actor = game.public.active_player;
             let space = game
@@ -4671,8 +4678,8 @@ mod tests {
         assert!(
             options
                 .iter()
-                .any(|o| o["kind"] == "major" && o["id"] == "WEB_A023_STONE_MAJOR"),
-            "the stone-costing market major must be offered: {options:?}"
+                .any(|o| o["kind"] == "major" && o["id"] == "ClayOven"),
+            "the affordable stone-costing market major must be offered: {options:?}"
         );
         assert!(
             session
@@ -4682,17 +4689,18 @@ mod tests {
         );
         let decision_id = view["decision"]["decision_id"].as_u64().unwrap();
         let stone_before = session.game.public.players[0].supply.stone;
+        let clay_before = session.game.public.players[0].supply.clay;
         session
             .resolve_decision(&json!({
-                "decision_id":decision_id,"kind":"major","id":"WEB_A023_STONE_MAJOR",
+                "decision_id":decision_id,"kind":"major","id":"ClayOven",
             }))
             .expect("the offered stone major resolves through the A023 arm");
         let player = &session.game.public.players[0];
         assert_eq!(player.supply.stone, stone_before - 1);
+        assert_eq!(player.supply.clay, clay_before - 3);
         assert!(player
             .improvements
-            .iter()
-            .any(|id| id == "WEB_A023_STONE_MAJOR"));
+            .contains(&crate::model::Improvement::ClayOven));
         assert!(session.pending.is_none() && !session.game.has_pending());
     }
 
@@ -4707,7 +4715,7 @@ mod tests {
         assert!(session
             .resolve_decision(&json!({
                 "decision_id":decision_id,"cancel":true,
-                "kind":"major","id":"WEB_A023_STONE_MAJOR",
+                "kind":"major","id":"ClayOven",
             }))
             .is_err());
         assert!(
