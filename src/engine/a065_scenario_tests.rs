@@ -1,11 +1,9 @@
-use crate::cards::{verified_band_a_cards, CardSet};
+use crate::cards::card_set_for_game;
 use crate::engine::{Action, Detail, Plant};
 use crate::model::{Config, Crop, Game, Good, Space, Tile};
 
 fn a065_game() -> Game {
-    let set = CardSet {
-        definitions: verified_band_a_cards(),
-    };
+    let set = card_set_for_game(2, true);
     Game::with_cards(
         Config {
             players: 2,
