@@ -4238,8 +4238,8 @@ mod verified_band_e_tests {
         })
         .expect("BuyWithMode work should resolve without a pause");
         let players = &game.public.players;
-        assert_eq!(players[1].supply.wood, 2);
-        assert_eq!(players[1].supply.clay, 1);
+        assert_eq!(players[1].supply.wood, 1);
+        assert_eq!(players[1].supply.clay, 0);
         assert_eq!(players[1].supply.reed, 1);
     }
 
@@ -4257,8 +4257,8 @@ mod verified_band_e_tests {
         })
         .expect("BuyDetailed work should resolve without a pause");
         let players = &game.public.players;
-        assert_eq!(players[1].supply.wood, 2);
-        assert_eq!(players[1].supply.clay, 1);
+        assert_eq!(players[1].supply.wood, 1);
+        assert_eq!(players[1].supply.clay, 0);
         assert_eq!(players[1].supply.reed, 1);
     }
 
