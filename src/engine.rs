@@ -2162,27 +2162,32 @@ impl Game {
         } else {
             None
         };
-        // A026 Sleeping Corner: the "Wish for Children" space —
-        // FamilyGrowthWithRoom (Basic Wish for Children, room required) only.
-        // "Urgent Wish for Children" / ModestFamilyGrowth is a different action
-        // space and is not covered by 「子供がほしい」. The single occupant must
-        // be ANOTHER player (occupied_by_others: true) — re-entering a space
-        // the owner's own worker occupies is the base rule's double use.
-        let sleeping_target = me.has_sleeping_corner
-            && self
-                .public
-                .space_occupants
-                .get(&Space::FamilyGrowthWithRoom)
-                .copied()
-                .unwrap_or(0)
-                == 1
-            && self
-                .public
-                .space_occupant_owner
-                .get(&Space::FamilyGrowthWithRoom)
-                .copied()
-                != Some(self.public.active_player);
-        let sleeping_target = sleeping_target.then_some(Space::FamilyGrowthWithRoom);
+        // A026 Sleeping Corner: either "Wish for Children" space —
+        // FamilyGrowthWithRoom ("Basic Wish for Children", room required) or
+        // FamilyGrowthNoRoom ("Urgent Wish for Children", without room; the
+        // printed 「子供がほしい」のアクションスペースはすべて, confirmed by
+        // BGA Bug #69857 via the PR #774 card audit). ModestFamilyGrowth is
+        // an engine-specific extra action space and remains excluded. The
+        // single occupant must be ANOTHER player (occupied_by_others: true)
+        // — re-entering a space the owner's own worker occupies is the base
+        // rule's double use.
+        let sleeping_corner_space = |space: Space| {
+            me.has_sleeping_corner
+                && matches!(space, Space::FamilyGrowthWithRoom | Space::FamilyGrowthNoRoom)
+                && self
+                    .public
+                    .space_occupants
+                    .get(&space)
+                    .copied()
+                    .unwrap_or(0)
+                    == 1
+                && self
+                    .public
+                    .space_occupant_owner
+                    .get(&space)
+                    .copied()
+                    != Some(self.public.active_player)
+        };
         // C129 二人目の配偶者 (Second Spouse): the owner may enter the Urgent
         // Wish for Children space (FamilyGrowthNoRoom, rounds 12-13) when it
         // is occupied by exactly one other player's first person of the round
@@ -2190,9 +2195,13 @@ impl Game {
         let c129_target = self
             .c129_can_share_urgent_wish(self.public.active_player)
             .then_some(Space::FamilyGrowthNoRoom);
+        let sleeping_fgwr = sleeping_corner_space(Space::FamilyGrowthWithRoom)
+            .then_some(Space::FamilyGrowthWithRoom);
+        let sleeping_fgno = sleeping_corner_space(Space::FamilyGrowthNoRoom)
+            .then_some(Space::FamilyGrowthNoRoom);
         // Already-used spaces this player may still enter this round via
         // A025/A026/C129.
-        for target in [bassinet_target, sleeping_target, c129_target]
+        for target in [bassinet_target, sleeping_fgwr, sleeping_fgno, c129_target]
             .into_iter()
             .flatten()
         {
@@ -2232,8 +2241,9 @@ impl Game {
             let is_accumulating = s.accumulation_for(players).is_some();
             // A025 Bassinet: only the first qualifying space is enterable.
             let bassinet_allows = Some(s) == bassinet_target && !is_accumulating && occupied == 1;
-            // A026 Sleeping Corner: the Wish-for-Children space with one occupant.
-            let sleeping_corner_allows = Some(s) == sleeping_target && occupied == 1;
+            // A026 Sleeping Corner: either Wish-for-Children space with one
+            // other occupant.
+            let sleeping_corner_allows = sleeping_corner_space(s);
             // C129 Second Spouse: Urgent Wish for Children shared with another
             // player's first person of the round, rounds 12-13.
             let c129_allows = Some(s) == c129_target;
@@ -2821,7 +2831,12 @@ impl Game {
         if self.public.space_occupant_owner.get(&space).copied() == Some(player) {
             return false;
         }
-        if me.has_sleeping_corner && space == Space::FamilyGrowthWithRoom {
+        // A026 Sleeping Corner: either Wish-for-Children space (Basic or
+        // Urgent) with exactly one occupant — the owner check above already
+        // rejects a self-share (occupied_by_others: true).
+        if me.has_sleeping_corner
+            && matches!(space, Space::FamilyGrowthWithRoom | Space::FamilyGrowthNoRoom)
+        {
             return true;
         }
         if space == Space::FamilyGrowthNoRoom && self.c129_can_share_urgent_wish(player) {
