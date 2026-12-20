@@ -9,8 +9,8 @@
 //! the play across the work-phase reset.
 
 use crate::cards::{
-    card_set_for_game, CardDefinition, CardEffect, CardKind, CardRequirement, CardSet,
-    PostPlayDestination, verified_band_a_cards,
+    card_set_for_game, verified_band_a_cards, CardDefinition, CardEffect, CardKind,
+    CardRequirement, CardSet, PostPlayDestination,
 };
 use crate::engine::{Action, Detail};
 use crate::model::{Config, Game, Good, Player, Space};
@@ -55,7 +55,8 @@ fn game_set() -> CardSet {
         definitions.push(plain_card(min_filler(index), CardKind::MinorImprovement));
     }
     let set = CardSet { definitions };
-    set.validate(4).expect("the A161 scenario set must validate");
+    set.validate(4)
+        .expect("the A161 scenario set must validate");
     set
 }
 
@@ -65,14 +66,14 @@ fn game_hands() -> Vec<Vec<String>> {
     for index in 0..6 {
         hands[0].push(occ_filler(index));
     }
-    for seat in 1..4 {
+    for (seat_offset, hand) in hands.iter_mut().skip(1).enumerate() {
         for offset in 0..7 {
-            hands[seat].push(occ_filler(6 + (seat - 1) * 7 + offset));
+            hand.push(occ_filler(6 + seat_offset * 7 + offset));
         }
     }
-    for seat in 0..4 {
+    for (seat, hand) in hands.iter_mut().enumerate() {
         for offset in 0..7 {
-            hands[seat].push(min_filler(seat * 7 + offset));
+            hand.push(min_filler(seat * 7 + offset));
         }
     }
     hands
@@ -137,7 +138,11 @@ fn a161_definition_and_spec_match_the_printed_text() {
     assert_eq!(card.points, 0, "the printed card has no victory points");
     assert!(card.use_limit.is_none(), "every qualifying use triggers");
     assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
-    assert_eq!(card.effects.len(), 2, "prerequisite plus the trigger effect");
+    assert_eq!(
+        card.effects.len(),
+        2,
+        "prerequisite plus the trigger effect"
+    );
     assert!(card.effects.iter().any(|effect| matches!(
         effect,
         CardEffect::Prerequisite {
@@ -204,8 +209,7 @@ fn a161_costs_nothing_but_the_lessons_occupation_fee_still_gates_play() {
     // The first occupation at Lessons pays no fee, and A161 prints no cost.
     take_action(&mut game, 0, play_occupation(CARD));
     assert_eq!(
-        game.public.players[0].supply.food,
-        0,
+        game.public.players[0].supply.food, 0,
         "A161 prints no play cost and the first occupation is fee-free"
     );
     assert!(game.public.players[0]
@@ -247,8 +251,7 @@ fn a161_costs_nothing_but_the_lessons_occupation_fee_still_gates_play() {
     game.public.players[0].supply.set(Good::Food, 1);
     take_action(&mut game, 0, play_occupation(second.as_str()));
     assert_eq!(
-        game.public.players[0].supply.food,
-        0,
+        game.public.players[0].supply.food, 0,
         "the Lessons fee is exactly 1 food"
     );
     assert!(game.public.players[0]
@@ -317,12 +320,8 @@ fn a161_triggers_on_the_second_same_good_accumulation_use_of_the_work_phase() {
         wood_before + 2,
         "the space's own goods are taken as usual"
     );
-    for seat in 1..4 {
-        assert_eq!(
-            game.public.players[seat].supply.vegetable,
-            0,
-            "the gain is owner-only"
-        );
+    for player in game.public.players.iter().skip(1) {
+        assert_eq!(player.supply.vegetable, 0, "the gain is owner-only");
     }
 
     // Finish round 2 and repeat with a clay pair in round 3: every
@@ -436,12 +435,8 @@ fn a161_counts_only_owner_history_and_grants_only_to_the_owner() {
         0,
         "an opponent's same-good use is not part of the owner's history"
     );
-    for seat in 1..4 {
-        assert_eq!(
-            game.public.players[seat].supply.vegetable,
-            0,
-            "A161 grants only to its owner"
-        );
+    for player in game.public.players.iter().skip(1) {
+        assert_eq!(player.supply.vegetable, 0, "A161 grants only to its owner");
     }
 }
 
@@ -517,8 +512,7 @@ fn a161_evaluation_path_uses_the_same_accumulation_classification() {
     crate::cards::after_worker_if_used(&set, &mut player, Space::MeetingPlace, &fishing_used)
         .expect("the evaluation path succeeds");
     assert_eq!(
-        player.supply.vegetable,
-        0,
+        player.supply.vegetable, 0,
         "Meeting Place must not satisfy the trigger"
     );
 
@@ -528,8 +522,7 @@ fn a161_evaluation_path_uses_the_same_accumulation_classification() {
     crate::cards::after_worker_if_used(&set, &mut player, Space::Copse, &fishing_used)
         .expect("the evaluation path succeeds");
     assert_eq!(
-        player.supply.vegetable,
-        1,
+        player.supply.vegetable, 1,
         "a real same-good accumulation pair still triggers"
     );
 }
