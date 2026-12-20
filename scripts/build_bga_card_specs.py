@@ -4478,7 +4478,7 @@ CARDS = {
             case("A047-normal", {"fences_built": 3, "round": 5}, {"play": "A047"},
                  {"rounds_with_food": 3}),
             case("A047-more-rounds", {"fences_built": 8, "round": 5}, {"play": "A047"},
-                 {"rounds_with_food": 10}),
+                 {"rounds_with_food": 8}),
         ],
     },
     "A048": {
