@@ -8364,7 +8364,8 @@ mod a071_clearing_spade_tests {
             },
         };
         assert!(game.legal_anytime_actions(0).contains(&action));
-        game.apply_free(0, action).expect("A071 move should succeed");
+        game.apply_free(0, action)
+            .expect("A071 move should succeed");
         assert_eq!(
             game.public.players[0].farm[2].tile,
             Tile::Field {
