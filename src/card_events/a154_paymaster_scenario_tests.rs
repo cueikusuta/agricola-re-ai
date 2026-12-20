@@ -72,11 +72,19 @@ fn grant_offer(owner: usize, recipient: usize) -> CrossPlayerResourceGrantOffer 
 fn a154_definition_matches_printed_text_and_spec() {
     let card = a154();
     // Printed: 職業 / cost none / 0 points / no use limit / stays in played area.
-    assert_eq!(card.kind, CardKind::Occupation, "occupation, not another kind");
+    assert_eq!(
+        card.kind,
+        CardKind::Occupation,
+        "occupation, not another kind"
+    );
     assert!(card.cost.is_empty(), "the printed cost is none");
     assert_eq!(card.points, 0, "the printed points are 0");
     assert!(card.use_limit.is_none(), "no printed use limit");
-    assert_eq!(card.post_play, PostPlayDestination::PlayedArea, "played area");
+    assert_eq!(
+        card.post_play,
+        PostPlayDestination::PlayedArea,
+        "played area"
+    );
     // Exactly the printed effect: another player's food accumulation space use.
     let expected = vec![CardEffect::OtherPlayerInterruptCard {
         kind: OtherPlayerInterruptCardKind::A154Quartermaster,
@@ -85,28 +93,66 @@ fn a154_definition_matches_printed_text_and_spec() {
 
     let spec: serde_json::Value = serde_json::from_str(SPEC).expect("A154 spec parses");
     assert_eq!(spec["card_id"], "A154", "spec names the card");
-    assert_eq!(spec["identity"]["name_ja"], "主計官", "printed Japanese name");
-    assert_eq!(spec["identity"]["name_en"], "Paymaster", "printed English name");
+    assert_eq!(
+        spec["identity"]["name_ja"], "主計官",
+        "printed Japanese name"
+    );
+    assert_eq!(
+        spec["identity"]["name_en"], "Paymaster",
+        "printed English name"
+    );
     assert_eq!(spec["play"]["action"], "occupation", "printed action");
     assert_eq!(spec["play"]["cost"], serde_json::json!([]), "free to play");
-    assert_eq!(spec["play"]["prerequisites"], serde_json::json!([]), "no prereq");
+    assert_eq!(
+        spec["play"]["prerequisites"],
+        serde_json::json!([]),
+        "no prereq"
+    );
     assert_eq!(spec["play"]["printed_points"], 0, "0 printed points");
     let effect = &spec["effects"][0];
-    assert_eq!(effect["trigger"], "after_worker_space", "after the space use");
-    assert!(effect["optional"].as_bool().unwrap_or(false), "optional gift");
+    assert_eq!(
+        effect["trigger"], "after_worker_space",
+        "after the space use"
+    );
+    assert!(
+        effect["optional"].as_bool().unwrap_or(false),
+        "optional gift"
+    );
     assert_eq!(effect["frequency"], "every_use", "every use");
     assert_eq!(effect["snapshot"], "after_event", "post-event snapshot");
     assert_eq!(effect["decision_owner"], "owner", "owner decides");
     let spaces = effect["conditions"][0]["params"]["spaces"].clone();
-    assert_eq!(spaces, serde_json::json!(["fishing", "traveling_players"]), "the two food spaces");
-    assert_eq!(effect["steps"][0]["operation"], "spend_resource", "the cost step");
-    assert_eq!(effect["steps"][0]["params"]["good"], "grain", "paid in grain");
+    assert_eq!(
+        spaces,
+        serde_json::json!(["fishing", "traveling_players"]),
+        "the two food spaces"
+    );
+    assert_eq!(
+        effect["steps"][0]["operation"], "spend_resource",
+        "the cost step"
+    );
+    assert_eq!(
+        effect["steps"][0]["params"]["good"], "grain",
+        "paid in grain"
+    );
     assert_eq!(effect["steps"][0]["params"]["amount"], 1, "exactly 1 grain");
-    assert_eq!(effect["steps"][0]["params"]["source"], "owner_supply", "owner stock");
-    assert_eq!(effect["steps"][0]["params"]["target"], "other_player", "to the actor");
-    assert_eq!(effect["steps"][1]["operation"], "gain_points", "the reward step");
+    assert_eq!(
+        effect["steps"][0]["params"]["source"], "owner_supply",
+        "owner stock"
+    );
+    assert_eq!(
+        effect["steps"][0]["params"]["target"], "other_player",
+        "to the actor"
+    );
+    assert_eq!(
+        effect["steps"][1]["operation"], "gain_points",
+        "the reward step"
+    );
     assert_eq!(effect["steps"][1]["params"]["points"], 1, "exactly 1 point");
-    assert_eq!(spec["review"]["status"], "bga_checked", "spec review status");
+    assert_eq!(
+        spec["review"]["status"], "bga_checked",
+        "spec review status"
+    );
     let review = &spec["review"];
     let ids = review["test_case_ids"].as_array().expect("case id array");
     assert_eq!(ids.len(), 11, "spec references all 11 contract cases");
@@ -154,8 +200,16 @@ fn a154_declined_offer_leaves_state_unchanged() {
 
     // The owner declines: the helper is never invoked, so the contract deltas
     // stay at zero (grain 1 / other 0 / points 0).
-    let before = (owner.supply.get(Good::Grain), other.supply.get(Good::Grain), owner.bonus_points);
-    let after = (owner.supply.get(Good::Grain), other.supply.get(Good::Grain), owner.bonus_points);
+    let before = (
+        owner.supply.get(Good::Grain),
+        other.supply.get(Good::Grain),
+        owner.bonus_points,
+    );
+    let after = (
+        owner.supply.get(Good::Grain),
+        other.supply.get(Good::Grain),
+        owner.bonus_points,
+    );
     assert_eq!(before, after, "a declined gift changes nothing");
     assert_eq!(after, (1, 0, 0), "grain kept, no receipt, no point");
 }
@@ -249,7 +303,11 @@ fn a154_sow_trigger_belongs_to_a132() {
     a132_give_grain_before_other_sow(&mut owner, &mut other, 1, 0)
         .expect("A132 owns the before-sow timing");
     assert_eq!(owner.supply.get(Good::Grain), 0, "A132 pays its own grain");
-    assert_eq!(other.supply.get(Good::Grain), 1, "A132 delivers to the sower");
+    assert_eq!(
+        other.supply.get(Good::Grain),
+        1,
+        "A132 delivers to the sower"
+    );
     assert_eq!(owner.bonus_points, 1, "the point is A132's, not A154's");
 }
 
@@ -321,9 +379,16 @@ fn a154_grant_offer_pays_one_grain_or_refuses_atomically() {
     players[0].supply.set(Good::Grain, 1);
 
     let offer = grant_offer(0, 1);
-    assert!(can_accept_resource_grant_for_points(&players[0], &offer), "affordable");
+    assert!(
+        can_accept_resource_grant_for_points(&players[0], &offer),
+        "affordable"
+    );
     execute_resource_grant_for_points(&mut players, &offer).expect("affordable grant executes");
-    assert_eq!(players[0].supply.get(Good::Grain), 0, "exactly 1 grain paid");
+    assert_eq!(
+        players[0].supply.get(Good::Grain),
+        0,
+        "exactly 1 grain paid"
+    );
     assert_eq!(players[1].supply.get(Good::Grain), 1, "actor receives it");
     assert_eq!(players[0].bonus_points, 1, "owner scores 1 point");
 
@@ -355,7 +420,9 @@ fn a154_definition_stays_out_of_dealt_pools() {
     );
     for players in 2usize..=4 {
         assert!(
-            card_set_for_game(players, true).definition("A154").is_none(),
+            card_set_for_game(players, true)
+                .definition("A154")
+                .is_none(),
             "A154 must not be dealt at {players} players"
         );
     }
