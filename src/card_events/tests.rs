@@ -804,8 +804,7 @@ fn a002_does_not_trigger_when_the_play_cost_is_unmet() {
     )
     .is_err());
     assert_eq!(
-        move_ctx.players[0].supply.food,
-        1,
+        move_ctx.players[0].supply.food, 1,
         "failed validation must not charge food"
     );
     assert_eq!(
@@ -866,8 +865,7 @@ fn a002_on_play_effect_does_not_fire_for_a_later_worker_action() {
         "A002 has no later worker-action trigger"
     );
     assert_eq!(
-        players[0].supply.food,
-        2,
+        players[0].supply.food, 2,
         "a later action must not charge the play cost"
     );
     assert_eq!(players[0].played_cards, vec!["A002"]);
