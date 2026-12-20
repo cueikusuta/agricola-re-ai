@@ -1240,8 +1240,9 @@ fn a087_conservator_preserves_standard_renovation_route_after_play() {
     game.public.active_player = 0;
     // Three successive actions are exercised in this scenario: playing the
     // occupation and taking both renovation spaces. Give the owner a third
-    // worker so the last action is legal in the same round.
+    // worker and a matching third room so the setup remains valid.
     game.public.players[0].family = 3;
+    game.public.players[0].farm[10].tile = Tile::Room;
     game.public.revealed.push(RoundCard::HouseRedevelopment);
     game.apply(Action {
         space: Space::Lessons,
@@ -1253,8 +1254,8 @@ fn a087_conservator_preserves_standard_renovation_route_after_play() {
     assert!(game.public.players[0].has_conservator);
 
     let p0 = &mut game.public.players[0];
-    p0.supply.clay = 2;
-    p0.supply.stone = 2;
+    p0.supply.clay = 3;
+    p0.supply.stone = 3;
     p0.supply.reed = 2;
     game.public.active_player = 0;
     let standard_wood_to_clay = Action {
@@ -1278,7 +1279,7 @@ fn a087_conservator_preserves_standard_renovation_route_after_play() {
     game.apply(standard_wood_to_clay).unwrap();
     let p0 = &game.public.players[0];
     assert_eq!(p0.house, House::Clay);
-    assert_eq!((p0.supply.clay, p0.supply.stone, p0.supply.reed), (0, 2, 1));
+    assert_eq!((p0.supply.clay, p0.supply.stone, p0.supply.reed), (0, 3, 1));
 
     // Renovation's next step remains the ordinary clay-to-stone transition;
     // it is not another A087 wood-to-stone use.
