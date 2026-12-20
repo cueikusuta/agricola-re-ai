@@ -3278,4 +3278,101 @@ mod verified_band_e_tests {
             12
         );
     }
+
+    /// A card set carrying E037's real definition and nothing else that scores,
+    /// so `end_game_bonus` reflects only E037.
+    fn e037_set() -> CardSet {
+        CardSet {
+            definitions: verified_band_e_cards()
+                .into_iter()
+                .filter(|card| card.id == "E037")
+                .collect(),
+        }
+    }
+
+    fn e037_player_with_cattle(cattle: u32) -> Player {
+        let mut player = Player::new(0, 0);
+        if cattle > 0 {
+            player.pastures.push(crate::model::Pasture {
+                id: 0,
+                cells: vec![0, 1],
+                animal: Some(crate::model::Animal::Cattle),
+                quantity: cattle,
+            });
+        }
+        player
+    }
+
+    #[test]
+    fn e037_definition_is_registered_in_default_card_sets() {
+        for players in [2usize, 3, 4] {
+            let set = crate::cards::card_set_for_game(players, true);
+            let card = set.definition("E037").expect("E037 must be in the pool");
+            assert_eq!(card.kind, CardKind::MinorImprovement);
+            assert_eq!(card.cost, vec![]);
+            assert_eq!(card.points, 0);
+        }
+    }
+
+    #[test]
+    fn e037_on_play_food_spec_case() {
+        // Spec case E037-on-play-food: with 1 cattle, playing the card gains 1 food.
+        let set = e037_set();
+        let mut player = e037_player_with_cattle(1);
+        let mut hand = vec!["E037".to_owned()];
+        let food_before = player.supply.get(Good::Food);
+        crate::cards::play(
+            &set,
+            &mut hand,
+            &mut player,
+            "E037",
+            CardKind::MinorImprovement,
+            1,
+            0,
+        )
+        .expect("E037 must be playable with 1 cattle");
+        assert_eq!(player.supply.get(Good::Food), food_before + 1);
+        assert_eq!(hand, Vec::<String>::new(), "card moved to played");
+        assert_eq!(player.played_cards, vec!["E037".to_owned()]);
+        assert_eq!(player.card_points, 0, "printed points stay 0");
+    }
+
+    #[test]
+    fn e037_requires_one_cattle_to_play() {
+        let set = e037_set();
+        let card = set.definition("E037").expect("E037 definition").clone();
+        let without = e037_player_with_cattle(0);
+        let with = e037_player_with_cattle(1);
+        assert!(!crate::cards::can_play(&set, &card, &without, 1, 0));
+        assert!(crate::cards::can_play(&set, &card, &with, 1, 0));
+
+        let mut player = e037_player_with_cattle(0);
+        let mut hand = vec!["E037".to_owned()];
+        assert!(crate::cards::play(
+            &set,
+            &mut hand,
+            &mut player,
+            "E037",
+            CardKind::MinorImprovement,
+            1,
+            0
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn e037_end_game_bonus_spec_cases() {
+        let set = e037_set();
+        // Spec cases E037-normal and E037-not-triggered use the live final
+        // cattle count, including after the prerequisite was once satisfied.
+        for (cattle, expected) in [(0, 3), (1, 0), (4, 0)] {
+            let mut player = e037_player_with_cattle(cattle);
+            player.played_cards.push("E037".to_owned());
+            assert_eq!(
+                crate::cards::end_game_bonus(&set, &player),
+                expected,
+                "cattle = {cattle}"
+            );
+        }
+    }
 }

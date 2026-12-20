@@ -478,6 +478,11 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                 }
                 ScoreBonusRule::CattlePerTwo => (player.animal_count(Animal::Cattle) / 2) as i32,
                 ScoreBonusRule::SheepPerThree => (player.animal_count(Animal::Sheep) / 3) as i32,
+                ScoreBonusRule::NoCattle => {
+                    crate::d_harvest_and_fence_ops::cattle_skull_bonus_points(
+                        player.animal_count(Animal::Cattle),
+                    ) as i32
+                }
                 ScoreBonusRule::WoodStoneSupplyPenalty => {
                     // E124: -1 per wood and per stone still in supply at
                     // scoring. Reed, clay, food, grain and vegetables are

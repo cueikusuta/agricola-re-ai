@@ -1552,6 +1552,10 @@ pub enum ScoreBonusRule {
     /// Appended at the enum tail so existing serde variants and saved-game
     /// bytes are unchanged.
     UnusedFarmAdjacentPair,
+    /// E037 牛の頭骨 (Ox Skull): at end-game scoring, 3 bonus points if the
+    /// owner has no cattle. Appended at the enum tail so existing serde
+    /// variants and saved-game bytes are unchanged.
+    NoCattle,
     /// E124 市長候補者 (Mayor Candidate): at final scoring, subtract one
     /// point for each wood and each stone remaining in the owner's supply.
     /// The value is read from the live final supply; other goods are not
