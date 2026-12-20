@@ -1144,6 +1144,9 @@ mod tests;
 #[cfg(test)]
 mod a052_throwing_axe_tests;
 
+#[cfg(test)]
+mod a076_cob_tests;
+
 // 2026-11-20 static review boundary tests (#386/#387 triage, implementation
 // card 3/4): B062 (Pitchfork) and B121 (Geologist) driven through the real
 // engine placement path. B062 must pay food 3 to the card owner whenever the
