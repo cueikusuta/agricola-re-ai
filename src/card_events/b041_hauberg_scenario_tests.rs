@@ -268,8 +268,7 @@ fn b041_play_meets_the_condition_and_pays_exactly_three_food() {
     let wood_at_play = game.public.players[0].supply.wood;
     assert!(game.cards.hands[0].iter().any(|id| id == CARD));
 
-    schedule(&mut game, wood(2))
-        .expect("three occupations and three food are enough");
+    schedule(&mut game, wood(2)).expect("three occupations and three food are enough");
 
     let owner = &game.public.players[0];
     assert_eq!(owner.supply.food, 0, "the play pays exactly the food 3");
@@ -357,8 +356,7 @@ fn b041_play_fails_the_food_cost_without_touching_state() {
 #[test]
 fn b041_round_window_covers_exactly_four_spaces_and_clamps_at_14() {
     let mut full = game_at(10, 3, 20);
-    schedule(&mut full, wood(2))
-        .expect("round 10 play is legal");
+    schedule(&mut full, wood(2)).expect("round 10 play is legal");
     let deliveries = &full.public.players[0].round_space_deliveries;
     let keys: Vec<u8> = deliveries.keys().copied().collect();
     assert_eq!(
@@ -374,8 +372,7 @@ fn b041_round_window_covers_exactly_four_spaces_and_clamps_at_14() {
     );
 
     let mut truncated = game_at(11, 3, 20);
-    schedule(&mut truncated, boar(1))
-        .expect("round 11 play is legal");
+    schedule(&mut truncated, boar(1)).expect("round 11 play is legal");
     let deliveries = &truncated.public.players[0].round_space_deliveries;
     let keys: Vec<u8> = deliveries.keys().copied().collect();
     assert_eq!(
@@ -395,8 +392,7 @@ fn b041_round_window_covers_exactly_four_spaces_and_clamps_at_14() {
 #[test]
 fn b041_goods_arrive_only_at_round_start_and_only_for_the_owner() {
     let mut game = game_at(5, 3, 20);
-    schedule(&mut game, wood(2))
-        .expect("wood-first play is legal");
+    schedule(&mut game, wood(2)).expect("wood-first play is legal");
     let owner_wood_at_play = game.public.players[0].supply.wood;
     assert_eq!(
         game.public.players[0].animal_count(Animal::Boar),
@@ -424,8 +420,7 @@ fn b041_goods_arrive_only_at_round_start_and_only_for_the_owner() {
         "the round-6 delivery is consumed exactly once"
     );
     assert_eq!(
-        game.public.players[1].supply.wood,
-        other_wood,
+        game.public.players[1].supply.wood, other_wood,
         "the neighbour gains no wood"
     );
     assert_eq!(
