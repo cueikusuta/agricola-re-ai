@@ -5200,6 +5200,7 @@ mod tests {
             })
             .expect("advance the fixture to the human seat");
         }
+        let players = game.public.players.len();
         Session {
             game,
             mcts: false,
@@ -5207,7 +5208,7 @@ mod tests {
             pending: None,
             draft: None,
             clock: crate::game_clock::GameClock::from_preset(
-                game.public.players.len(),
+                players,
                 crate::game_clock::ClockPreset::Unlimited,
                 crate::game_clock::TimeoutPolicy::default(),
                 now_millis(),
