@@ -32,7 +32,10 @@ fn play_occupation(card_id: &str) -> Action {
 
 fn game_with_a103_in_player0_hand(players: usize) -> Game {
     let set = card_set_for_game(players, true);
-    assert!(set.definition(CARD).is_some(), "A103 must be in the player-count pool");
+    assert!(
+        set.definition(CARD).is_some(),
+        "A103 must be in the player-count pool"
+    );
 
     let mut hands = vec![Vec::new(); players];
     hands[0].push(CARD.to_owned());
@@ -69,8 +72,7 @@ fn play_a103_from_hand(game: &mut Game) {
     game.apply(play_occupation(CARD))
         .expect("playing the first occupation must succeed");
     assert_eq!(
-        game.public.players[0].supply,
-        before,
+        game.public.players[0].supply, before,
         "the first Lessons action is free and A103 has no printed play cost"
     );
     assert!(game.public.players[0]
@@ -91,9 +93,14 @@ fn game_with_a103_played_before_owner_uses(target: Space) -> Game {
     let mut game = game_with_a103_in_player0_hand(players);
     play_a103_from_hand(&mut game);
 
-    let mut fillers = [Space::Forest, Space::ClayPit, Space::ReedBank, Space::DayLaborer]
-        .into_iter()
-        .filter(|space| *space != target);
+    let mut fillers = [
+        Space::Forest,
+        Space::ClayPit,
+        Space::ReedBank,
+        Space::DayLaborer,
+    ]
+    .into_iter()
+    .filter(|space| *space != target);
     for seat in 1..players {
         assert_eq!(game.public.active_player, seat);
         let filler = fillers.next().expect("a unique filler action is available");
@@ -148,8 +155,7 @@ fn a103_definition_matches_the_printed_card_and_spec() {
         }]
     );
 
-    let spec: serde_json::Value =
-        serde_json::from_str(SPEC).expect("A103 specification JSON");
+    let spec: serde_json::Value = serde_json::from_str(SPEC).expect("A103 specification JSON");
     assert_eq!(spec["identity"]["kind"], "occupation");
     assert_eq!(spec["play"]["action"], "occupation");
     assert_eq!(spec["play"]["cost"], serde_json::json!([]));
@@ -172,13 +178,20 @@ fn a103_definition_matches_the_printed_card_and_spec() {
         ])
     );
     assert_eq!(spec["effects"][0]["steps"][0]["params"]["amount"], 1);
-    assert_eq!(spec["effects"][0]["steps"][0]["params"]["mode"], "positional");
+    assert_eq!(
+        spec["effects"][0]["steps"][0]["params"]["mode"],
+        "positional"
+    );
 }
 
 #[test]
 fn a103_play_pays_no_printed_cost_and_moves_the_card_to_played_area() {
     let set = card_set_for_game(2, true);
-    assert!(set.definition(CARD).expect("A103 definition").cost.is_empty());
+    assert!(set
+        .definition(CARD)
+        .expect("A103 definition")
+        .cost
+        .is_empty());
 
     let mut game = game_with_a103_in_player0_hand(2);
     play_a103_from_hand(&mut game);
