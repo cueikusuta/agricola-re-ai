@@ -1183,6 +1183,13 @@ mod a103_portmonger_tests;
 // source-space boundary, costless play, and before/after timing scenarios.
 #[cfg(test)]
 mod a146_storehouse_steward_tests;
+
+// A161 菜園の世話人 (Patch Caretaker): same-good accumulation trigger through
+// real four-player games — trigger and non-trigger paths, owner-history and
+// accumulation-kind boundaries (including Meeting Place), costless play with
+// the Lessons occupation fee, and work-phase timing.
+#[cfg(test)]
+mod a161_patch_caretaker_scenario_tests;
 // A095 釣り師 (Angler) scenario tests: the granted Major-or-Minor action pays
 // a cost-bearing hand minor's printed cost (the dedicated suite in
 // `tests/a095_angler.rs` uses a free minor), the Fishing food is already
@@ -1230,6 +1237,23 @@ mod a163_building_expert_scenario_tests;
 // reward ordering, every-use repeats, sow belongs to A132).
 #[cfg(test)]
 mod a154_paymaster_scenario_tests;
+
+// B003 密造酒 (Moonshine) scenario tests: the registered definition against the
+// printed text, the Pay / Pass / Auto branches (including a voluntary pass
+// while the fee is affordable), the exact 2-food fee boundary for the drawn
+// occupation, the hand-scope boundaries (deterministic ID-sorted draw, minor
+// improvements never drawn, left neighbour across 2/3/4 seats and the
+// last-seat wrap, ForbidOccupationPlay owners), and the timing (nothing
+// before the play, the drawn card's own gain and points immediately on pay,
+// B003 itself passing left through Meeting Place).
+#[cfg(test)]
+mod b003_moonshine_scenario_tests;
+
+// A152 夜学生 (Night-School Student) scenario tests: pins the four-player
+// guard, the intentional round-start dormancy (no pending decision, no state,
+// card or event-budget change) and the registry-only deal-pool exclusion.
+#[cfg(test)]
+mod a152_night_school_student_scenario_tests;
 // A153 豚持ち scenarios: four-player eligibility, no-cost occupation play,
 // and acquisition timing immediately before/after the card enters play.
 #[cfg(test)]
