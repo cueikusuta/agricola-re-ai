@@ -4123,6 +4123,105 @@ mod verified_band_a_tests {
     }
 
     #[test]
+    fn a166_scenario_playing_grants_nothing_and_buys_nothing() {
+        use crate::engine::{Action, Detail};
+        use crate::model::Space;
+
+        let mut game = four_player_band_a_game("A166");
+        game.public.players[0]
+            .played_cards
+            .retain(|id| id != "A166");
+        game.cards.hands[0].push("A166".to_owned());
+        let food_before = game.public.players[0].supply.food;
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "A166".to_owned(),
+            },
+        })
+        .expect("playing A166 via Lessons");
+        assert!(game.pending.is_none());
+        assert_eq!(game.public.players[0].supply.food, food_before);
+        assert_eq!(game.public.players[0].animal_count(Animal::Cattle), 0);
+        assert!(game.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == "A166"));
+    }
+
+    #[test]
+    fn a166_scenario_pasture_count_sets_the_discount_and_floors_at_zero() {
+        // 3 pastures -> cost 1: the 5 food are 1 for the purchase plus 4 for feeding.
+        let mut three = a166_owner_game(3);
+        three.public.players[0].supply.food = 5;
+        let feeding = a166_feeding(Some(a166_plan(Animal::Cattle, vec![(0, 1)], vec![])));
+        let breeding = a166_no_breeding();
+        three
+            .harvest(&feeding, &breeding)
+            .expect("three pastures: cost 1");
+        assert_eq!(three.public.players[0].supply.food, 0);
+        assert_eq!(three.public.players[0].animal_count(Animal::Cattle), 1);
+
+        // 5 pastures -> 4 - 5 floors at 0: the purchase is free, the 4 food feed the family.
+        let mut five = a166_owner_game(5);
+        five.public.players[0].supply.food = 4;
+        let feeding = a166_feeding(Some(a166_plan(Animal::Cattle, vec![(0, 1)], vec![])));
+        five.harvest(&feeding, &breeding)
+            .expect("five pastures: cost floors at 0");
+        assert_eq!(five.public.players[0].supply.food, 0);
+        assert_eq!(five.public.players[0].animal_count(Animal::Cattle), 1);
+    }
+
+    #[test]
+    fn a166_scenario_stables_and_animals_do_not_reduce_the_cost() {
+        // Two empty stables and a house pet are not pastures: the full 4 food is owed.
+        let mut game = a166_owner_game(0);
+        game.public.players[0].farm[1].stable = true;
+        game.public.players[0].farm[2].stable = true;
+        game.public.players[0].pet = Some(Animal::Sheep);
+        game.public.players[0].supply.food = 8;
+        let feeding = a166_feeding(Some(a166_plan(Animal::Cattle, vec![], vec![1])));
+        let breeding = a166_no_breeding();
+        game.harvest(&feeding, &breeding)
+            .expect("full cost with stables and a pet");
+        assert_eq!(game.public.players[0].supply.food, 0);
+        assert_eq!(game.public.players[0].animal_count(Animal::Cattle), 1);
+        assert_eq!(game.public.players[0].animal_count(Animal::Sheep), 1);
+    }
+
+    #[test]
+    fn a166_scenario_pays_food_before_feeding_and_grain_cannot_pay() {
+        // Exactly the 4 food owed is enough. The purchase must precede feeding, because
+        // the default feeding order would otherwise spend the stored food first.
+        let mut paid = a166_owner_game(0);
+        paid.public.players[0].farm[1].stable = true;
+        paid.public.players[0].supply.food = 4;
+        paid.public.players[0].supply.grain = 4;
+        let feeding = a166_feeding(Some(a166_plan(Animal::Cattle, vec![], vec![1])));
+        let breeding = a166_no_breeding();
+        paid.harvest(&feeding, &breeding)
+            .expect("exact food pays the purchase before feeding");
+        assert_eq!(paid.public.players[0].supply.food, 0);
+        assert_eq!(paid.public.players[0].supply.grain, 0);
+        assert_eq!(paid.public.players[0].animal_count(Animal::Cattle), 1);
+
+        // Grain is not food: 3 food with 4 grain cannot pay the 4 food owed.
+        let mut short = a166_owner_game(0);
+        short.public.players[0].farm[1].stable = true;
+        short.public.players[0].supply.food = 3;
+        short.public.players[0].supply.grain = 4;
+        let feeding = a166_feeding(Some(a166_plan(Animal::Cattle, vec![], vec![1])));
+        let err = short
+            .harvest(&feeding, &breeding)
+            .expect_err("grain cannot pay the purchase");
+        assert!(
+            err.contains("a166 cattle buy exceeds available food"),
+            "{err}"
+        );
+        assert_eq!(short.public.players[0].animal_count(Animal::Cattle), 0);
+    }
+
+    #[test]
     fn a166_scenario_only_cattle_can_be_placed_by_the_purchase() {
         let mut game = a166_owner_game(0);
         game.public.players[0].farm[1].stable = true;
@@ -4155,7 +4254,19 @@ mod verified_band_a_tests {
 
     #[test]
     fn a166_scenario_card_in_hand_does_not_authorise_the_purchase() {
-        // A166 in hand but not played: the card is not in play, so no purchase is made.
+        // Control: the same purchase succeeds once A166 is in play. Only the
+        // in-play status differs in the hand case below.
+        let mut in_play = a166_owner_game(0);
+        in_play.public.players[0].farm[1].stable = true;
+        in_play.public.players[0].supply.food = 8;
+        let feeding = a166_feeding(Some(a166_plan(Animal::Cattle, vec![], vec![1])));
+        let breeding = a166_no_breeding();
+        in_play
+            .harvest(&feeding, &breeding)
+            .expect("the same purchase succeeds once A166 is in play");
+        assert_eq!(in_play.public.players[0].animal_count(Animal::Cattle), 1);
+
+        // A166 in hand but not played: the purchase is refused and nothing changes.
         let mut game = four_player_band_a_game("A166");
         game.public.players[0]
             .played_cards
@@ -4164,10 +4275,67 @@ mod verified_band_a_tests {
         game.public.players[0].farm[1].stable = true;
         game.public.players[0].supply.food = 8;
         let feeding = a166_feeding(Some(a166_plan(Animal::Cattle, vec![], vec![1])));
-        let breeding = a166_no_breeding();
         assert!(game.harvest(&feeding, &breeding).is_err());
         assert_eq!(game.public.players[0].animal_count(Animal::Cattle), 0);
         assert_eq!(game.public.players[0].supply.food, 8);
+    }
+
+    #[test]
+    fn a166_scenario_purchase_precedes_breeding_in_the_same_harvest() {
+        use crate::breeding::{BirthChoice, BirthDestination};
+
+        // One cattle (house pet) plus the purchase forms a pair that breeds this harvest.
+        let mut game = a166_owner_game(0);
+        game.public.players[0].pet = Some(Animal::Cattle);
+        game.public.players[0].farm[1].stable = true;
+        game.public.players[0].farm[2].stable = true;
+        game.public.players[0].supply.food = 8;
+        let feeding = a166_feeding(Some(a166_plan(Animal::Cattle, vec![], vec![1])));
+        let mut breeding = a166_no_breeding();
+        breeding[0].births = vec![BirthChoice {
+            species: Animal::Cattle,
+            destination: BirthDestination::Stable(2),
+        }];
+        game.harvest(&feeding, &breeding)
+            .expect("newborn cattle from the purchased pair");
+        assert_eq!(game.public.players[0].animal_count(Animal::Cattle), 3);
+    }
+
+    #[test]
+    fn a166_scenario_without_purchase_a_lone_cattle_cannot_breed() {
+        use crate::breeding::{BirthChoice, BirthDestination};
+
+        let mut game = a166_owner_game(0);
+        game.public.players[0].pet = Some(Animal::Cattle);
+        game.public.players[0].farm[2].stable = true;
+        game.public.players[0].supply.food = 4;
+        let feeding = a166_feeding(None);
+        let mut breeding = a166_no_breeding();
+        breeding[0].births = vec![BirthChoice {
+            species: Animal::Cattle,
+            destination: BirthDestination::Stable(2),
+        }];
+        assert!(game.harvest(&feeding, &breeding).is_err());
+    }
+
+    #[test]
+    fn a166_scenario_buys_again_at_each_harvest() {
+        let mut game = a166_owner_game(0);
+        game.public.players[0].farm[1].stable = true;
+        game.public.players[0].farm[2].stable = true;
+        game.public.players[0].supply.food = 8;
+        let feeding = a166_feeding(Some(a166_plan(Animal::Cattle, vec![], vec![1])));
+        let breeding = a166_no_breeding();
+        game.harvest(&feeding, &breeding).expect("first harvest");
+        assert_eq!(game.public.players[0].animal_count(Animal::Cattle), 1);
+
+        // The next harvest (round 7) allows one more purchase, paid from its own food.
+        game.public.round = 7;
+        game.public.players[0].supply.food = 8;
+        let feeding = a166_feeding(Some(a166_plan(Animal::Cattle, vec![], vec![2])));
+        game.harvest(&feeding, &breeding).expect("second harvest");
+        assert_eq!(game.public.players[0].animal_count(Animal::Cattle), 2);
+        assert_eq!(game.public.players[0].supply.food, 0);
     }
 
     #[test]
