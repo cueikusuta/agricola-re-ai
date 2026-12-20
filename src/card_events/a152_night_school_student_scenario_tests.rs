@@ -78,9 +78,9 @@ fn min_filler(index: usize) -> CardDefinition {
     }
 }
 
-/// A152 plus 27 filler occupations and 28 filler minor improvements: the
-/// four-seat seven-cards-per-kind floor is 28 cards of each kind, and the
-/// occupation side reaches it with A152 included.
+/// A152 plus 27 filler occupations (indices 1..=27) and 28 filler minor
+/// improvements: the four-seat seven-cards-per-kind floor is 28 cards of each
+/// kind, and the occupation side reaches it with A152 included.
 fn game_set_4p() -> CardSet {
     let mut definitions = vec![a152()];
     for index in 1..28 {
@@ -96,19 +96,20 @@ fn game_set_4p() -> CardSet {
 }
 
 /// Starting hands over [`game_set_4p`]: A152 fills one of seat 0's seven
-/// occupations, the 27 occupation fillers cover the other 27 occupation
+/// occupations, occupation fillers 1..=27 cover the other 27 occupation
 /// slots, and the 28 minor fillers are all dealt. Every card is dealt once.
 fn game_hands_4p() -> Vec<Vec<String>> {
     let mut hands = Vec::new();
     for seat in 0..4 {
         let mut hand: Vec<String> = if seat == 0 {
             // A152 takes one of seat 0's seven occupations, so seat 0 needs
-            // only six occupation fillers.
+            // the six occupation fillers 1..=6.
             let mut occs = vec![CARD.to_string()];
-            occs.extend((0..6).map(|index| occ_filler(index).id));
+            occs.extend((1..7).map(|index| occ_filler(index).id));
             occs
         } else {
-            (seat * 7 - 1..seat * 7 + 6)
+            // Seats 1..=3 take the remaining fillers 7..=27, seven each.
+            (seat * 7..seat * 7 + 7)
                 .map(|index| occ_filler(index).id)
                 .collect()
         };
