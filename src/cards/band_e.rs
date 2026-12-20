@@ -752,23 +752,18 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // E135 ピクルス作り (Pickler): occupation, no cost, 0 printed points.
-        // On play: gain wood by the number of complete rounds remaining
-        // (rounds not yet started): 1+ -> 1 wood, 3+ -> 2 wood, 6+ -> 3 wood,
-        // 9+ -> 4 wood (single, non-stacking tier; Compendium v4.1 p.11,
-        // BGA wiki ?p=2618). Modelled with the shared
-        // `OnPlayGainIfRemainingRounds` variant, whose row matches when the
-        // remaining rounds *including the current round* (`15 - round`)
-        // equals the row value exactly. Complete rounds remaining are one
-        // less than that count, so each printed tier expands to the exact
-        // rows below (complete 1-2 -> incl. 2-3 -> 1 wood; complete 3-5 ->
-        // incl. 4-6 -> 2 wood; complete 6-8 -> incl. 7-9 -> 3 wood;
-        // complete 9-13 -> incl. 10-14 -> 4 wood; complete 0 -> incl. 1 ->
-        // no row, no wood). Exactly one row can match a given round, so a
-        // play grants at most one tier (no double grant), as with A135.
-        // At end scoring: 3 bonus points to every player tied for most total
-        // vegetables (field vegetables + supply vegetables). Cross-player
-        // comparison; 0 vegetables is a valid score (if all holders have 0,
-        // all tied holders gain 3).
+        // On play: use the highest eligible complete-unstarted-round tier
+        // (1/3/6/9+ rounds -> 1/2/3/4 wood; not cumulative). The shared
+        // `OnPlayGainIfRemainingRounds` variant matches the remaining-round
+        // count including the current round (`15 - round`) exactly. Since the
+        // current round is already started, each printed threshold expands to
+        // the exact rows below (1-2 complete rounds -> rows 2-3; 3-5 -> 4-6;
+        // 6-8 -> 7-9; 9-13 -> 10-14; 0 -> row 1, which grants nothing).
+        // Exactly one row can match, so a play grants at most one tier.
+        // At end scoring, while any E135 is in play, every player tied for
+        // most total vegetables scores 3 points. All seats are compared and
+        // eligible; `Player::total_crop` counts planted and supplied crops
+        // once. A zero-vegetable tie is still a tie for most.
         CardDefinition {
             use_limit: None,
             id: "E135".to_owned(),
@@ -2594,8 +2589,9 @@ mod verified_band_e_tests {
     }
 
     #[test]
-    fn e135_scoring_tie_for_most_vegetables() {
-        // Two players tied for most vegetables -> both get 3 points
+    fn e135_scoring_tie_includes_non_holder() {
+        // Every player tied for the global maximum gets 3 points, even if only
+        // one of the tied players has E135.
         let set = CardSet {
             definitions: verified_band_e_cards(),
         };
@@ -2603,7 +2599,6 @@ mod verified_band_e_tests {
         let mut p2 = Player::new(1, 0);
         let mut p3 = Player::new(2, 0);
         p1.played_cards.push("E135".into());
-        p2.played_cards.push("E135".into());
         // p1: 4 vegetables total
         p1.farm[1].tile = Tile::Field {
             crop: Some(Crop::Vegetable),
@@ -2614,7 +2609,7 @@ mod verified_band_e_tests {
             remaining: 1,
         };
         p1.supply.vegetable = 2;
-        // p2: 4 vegetables total (tied)
+        // p2: 4 vegetables total (tied, but no E135)
         p2.farm[1].tile = Tile::Field {
             crop: Some(Crop::Vegetable),
             remaining: 1,
@@ -2632,19 +2627,14 @@ mod verified_band_e_tests {
         p3.supply.vegetable = 1;
 
         let standings = crate::score::standings_with_cards(&[p1, p2, p3], &set);
-        // p1 and p2 should both have +3 cross_player_card_bonus
+        // Both global leaders, including non-holder p2, score +3.
         assert_eq!(
             standings.scores[0]
                 .categories
                 .get("cross_player_card_bonus"),
             Some(&3)
         );
-        assert_eq!(
-            standings.scores[1]
-                .categories
-                .get("cross_player_card_bonus"),
-            Some(&3)
-        );
+        assert_eq!(standings.scores[1].categories.get("card_bonus"), Some(&3));
         assert_eq!(
             standings.scores[2]
                 .categories
@@ -2654,36 +2644,31 @@ mod verified_band_e_tests {
     }
 
     #[test]
-    fn e135_scoring_all_zero_vegetables() {
-        // All players have 0 vegetables -> all tied at 0 -> all get 3 points
+    fn e135_scoring_all_zero_vegetables_includes_non_holders() {
+        // All seats tie at 0, and all score even though only one holds E135.
         let set = CardSet {
             definitions: verified_band_e_cards(),
         };
         let mut p1 = Player::new(0, 0);
-        let mut p2 = Player::new(1, 0);
+        let p2 = Player::new(1, 0);
+        let p3 = Player::new(2, 0);
         p1.played_cards.push("E135".into());
-        p2.played_cards.push("E135".into());
-        // No vegetables for either player
 
-        let standings = crate::score::standings_with_cards(&[p1, p2], &set);
-        // Both should have +3 cross_player_card_bonus (tied at 0)
+        let standings = crate::score::standings_with_cards(&[p1, p2, p3], &set);
         assert_eq!(
             standings.scores[0]
                 .categories
                 .get("cross_player_card_bonus"),
             Some(&3)
         );
-        assert_eq!(
-            standings.scores[1]
-                .categories
-                .get("cross_player_card_bonus"),
-            Some(&3)
-        );
+        for score in standings.scores.iter().skip(1) {
+            assert_eq!(score.categories.get("card_bonus"), Some(&3));
+        }
     }
 
     #[test]
-    fn e135_scoring_only_some_players_have_card() {
-        // Only players with E135 should be considered for the bonus
+    fn e135_scoring_non_holder_with_most_vegetables_scores() {
+        // The comparison and recipients include every seat, not only card holders.
         let set = CardSet {
             definitions: verified_band_e_cards(),
         };
@@ -2691,8 +2676,6 @@ mod verified_band_e_tests {
         let mut p2 = Player::new(1, 0);
         let mut p3 = Player::new(2, 0);
         p1.played_cards.push("E135".into());
-        p2.played_cards.push("E135".into());
-        // p3 does NOT have E135
         // p1: 5 vegetables
         p1.farm[1].tile = Tile::Field {
             crop: Some(Crop::Vegetable),
@@ -2717,7 +2700,7 @@ mod verified_band_e_tests {
             remaining: 1,
         };
         p2.supply.vegetable = 1;
-        // p3: 10 vegetables (most, but doesn't have E135)
+        // p3: 10 vegetables, most, but no E135
         for cell in p3.farm.iter_mut().take(6).skip(1) {
             cell.tile = Tile::Field {
                 crop: Some(Crop::Vegetable),
@@ -2727,12 +2710,11 @@ mod verified_band_e_tests {
         p3.supply.vegetable = 5;
 
         let standings = crate::score::standings_with_cards(&[p1, p2, p3], &set);
-        // Only p1 (among E135 holders) has most vegetables -> p1 gets 3, p2 gets 0, p3 gets 0
         assert_eq!(
             standings.scores[0]
                 .categories
                 .get("cross_player_card_bonus"),
-            Some(&3)
+            None
         );
         assert_eq!(
             standings.scores[1]
@@ -2740,12 +2722,59 @@ mod verified_band_e_tests {
                 .get("cross_player_card_bonus"),
             None
         );
+        assert_eq!(standings.scores[2].categories.get("card_bonus"), Some(&3));
+    }
+
+    #[test]
+    fn e135_scoring_counts_supply_vegetables_once() {
+        // total_crop includes supply; it must not be added a second time when
+        // comparing the global maximum.
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let mut p1 = Player::new(0, 0);
+        let mut p2 = Player::new(1, 0);
+        p1.played_cards.push("E135".into());
+        p1.supply.vegetable = 4;
+        for cell in p2.farm.iter_mut().take(7).skip(1) {
+            cell.tile = Tile::Field {
+                crop: Some(Crop::Vegetable),
+                remaining: 1,
+            };
+        }
+
+        let standings = crate::score::standings_with_cards(&[p1, p2], &set);
         assert_eq!(
-            standings.scores[2]
+            standings.scores[0]
                 .categories
                 .get("cross_player_card_bonus"),
             None
         );
+        assert_eq!(standings.scores[1].categories.get("card_bonus"), Some(&3));
+    }
+
+    #[test]
+    fn e135_scoring_requires_card_in_play() {
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let mut p1 = Player::new(0, 0);
+        let mut p2 = Player::new(1, 0);
+        for cell in p1.farm.iter_mut().take(5).skip(1) {
+            cell.tile = Tile::Field {
+                crop: Some(Crop::Vegetable),
+                remaining: 1,
+            };
+        }
+        p2.farm[1].tile = Tile::Field {
+            crop: Some(Crop::Vegetable),
+            remaining: 1,
+        };
+
+        let standings = crate::score::standings_with_cards(&[p1, p2], &set);
+        for score in standings.scores {
+            assert_eq!(score.categories.get("cross_player_card_bonus"), None);
+        }
     }
 
     #[test]
