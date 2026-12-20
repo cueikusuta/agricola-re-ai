@@ -1197,3 +1197,11 @@ mod a109_small_trader_scenario_tests;
 // one-species priority and repeat firing across non-harvest rounds.
 #[cfg(test)]
 mod a084_silage_scenario_tests;
+
+// A125 聖職者 (Priest) scenario tests: the free occupation's on-play gain is
+// pinned against both sides of each printed boundary (clay house / wood /
+// stone, exactly 2 rooms vs 1 or 3), the owner-only scope, the "pays
+// nothing" cost contract, and the play-time-only evaluation (no delayed,
+// repeated or retroactive grant).
+#[cfg(test)]
+mod a125_priest_scenario_tests;
