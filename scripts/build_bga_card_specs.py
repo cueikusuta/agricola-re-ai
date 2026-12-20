@@ -4593,10 +4593,17 @@ CARDS = {
             "tests": [
             case("A062-one", {"grain": 1}, {"run_harvest": True, "exchange": 1},
                  {"grain_delta": -1, "food_delta": 3, "points_delta": 0}),
+            case("A062-two", {"grain": 2}, {"run_harvest": True, "exchange": 2},
+                 {"grain_delta": -2, "food_delta": 3, "points_delta": 1}),
             case("A062-three", {"grain": 3}, {"run_harvest": True, "exchange": 3},
                  {"grain_delta": -3, "food_delta": 3, "points_delta": 2}),
             case("A062-not-enough", {"grain": 0}, {"run_harvest": True, "exchange": 1},
-                 {"grain_delta": 0, "food_delta": 0}),
+                 {"grain_delta": 0, "food_delta": 0, "points_delta": 0}),
+            case("A062-insufficient-selected-amount", {"grain": 1},
+                 {"run_harvest": True, "exchange": 2},
+                 {"grain_delta": 0, "food_delta": 0, "points_delta": 0}),
+            case("A062-decline", {"grain": 3}, {"run_harvest": True, "exchange": 0},
+                 {"grain_delta": 0, "food_delta": 0, "points_delta": 0}),
         ],
     },
     "A065": {
