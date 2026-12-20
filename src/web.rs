@@ -5206,6 +5206,13 @@ mod tests {
             budget: 8,
             pending: None,
             draft: None,
+            clock: crate::game_clock::GameClock::from_preset(
+                game.public.players.len(),
+                crate::game_clock::ClockPreset::Unlimited,
+                crate::game_clock::TimeoutPolicy::default(),
+                now_millis(),
+            )
+            .unwrap(),
         }
     }
 
