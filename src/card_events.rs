@@ -1187,3 +1187,9 @@ mod a095_angler_scenario_tests;
 // market-purchase / Lessons boundaries.
 #[cfg(test)]
 mod a109_small_trader_scenario_tests;
+
+// A163 熟練建築家 (Building Expert): tests the Resource Market trigger,
+// all five ordinal reward rows, invalid scope/ordinal, owner and play timing,
+// and the free-card / no-cost boundary.
+#[cfg(test)]
+mod a163_building_expert_scenario_tests;
