@@ -1964,6 +1964,30 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A003 ペーパーナイフ (Paper Knife): minor improvement, cost 1 wood,
+        // no prerequisite, 0 points. On play, choose 3 occupations from the
+        // owner's hand, randomly pick 1 of them, and play it immediately
+        // without paying its occupation cost; the card itself then passes to
+        // the left neighbour's hand instead of staying in front of the owner.
+        // Printed text anchor (`data/bga-card-base-ledger.csv` A003 `card_text`):
+        // 「手札の職業から3枚選び、そこから1枚を無作為に選ぶ。その職業をすぐに
+        // 職業コストを払わずに出せる。このカードはあなたの前に置かず、左隣の
+        // プレイヤーの手札に入れる。」 Spec: `data/bga-card-specs/A003.json`
+        // (`pick_random_from_hand`, `pool: occupation`, `sample_size: 3`,
+        // `then: play_free`, `post_play.destination: left_neighbor_hand`;
+        // BGA wiki ?p=3422); test contract: `data/bga-card-tests/A003.json`
+        // (A003-normal / A003-few-cards). The random sample resolves
+        // deterministically in the play dispatcher (B003-family policy; see
+        // `handle_on_play_pick_and_play_occupation`).
+        CardDefinition {
+            use_limit: None,
+            id: "A003".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![CardEffect::OnPlayPickAndPlayOccupation { sample_size: 3 }],
+            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
+        },
     ]
 }
 
@@ -2331,13 +2355,253 @@ mod verified_band_a_tests {
     fn band_a_cards_are_absent_from_the_two_player_preset() {
         let preset = verified_basic_card_set(2).unwrap();
         for id in [
-            "A099", "A101", "A106", "A117", "A140", "A155", "A065", "A002", "A006", "A069",
+            "A099", "A101", "A106", "A117", "A140", "A155", "A065", "A002", "A006", "A069", "A003",
         ] {
             assert!(
                 preset.definition(id).is_none(),
                 "{id} must stay out of the A/B two-player preset"
             );
         }
+    }
+
+    // --- A003 ペーパーナイフ (Paper Knife) ---
+    //
+    // Contract cases A003-normal / A003-few-cards (`data/bga-card-tests/A003.json`;
+    // spec `data/bga-card-specs/A003.json`). Printed text (ledger `card_text`):
+    // 「手札の職業から3枚選び、そこから1枚を無作為に選ぶ。その職業をすぐに
+    // 職業コストを払わずに出せる。このカードはあなたの前に置かず、左隣の
+    // プレイヤーの手札に入れる。」 The printed random sample resolves through
+    // the deterministic B003-family policy (ID-sorted sample, first card
+    // played), so the played occupation in A003-normal is the ID-first
+    // sampled one (`AOCC_A`).
+
+    #[test]
+    fn a003_printed_definition() {
+        let set = CardSet {
+            definitions: verified_band_a_cards(),
+        };
+        let card = set
+            .definition("A003")
+            .expect("A003 must be registered in band A");
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![(Good::Wood, 1)]);
+        assert_eq!(card.points, 0);
+        assert_eq!(
+            card.post_play,
+            crate::cards::PostPlayDestination::LeftNeighborHand
+        );
+        assert_eq!(card.effects.len(), 1);
+        let sample_size = match card.effects[0] {
+            CardEffect::OnPlayPickAndPlayOccupation { sample_size } => sample_size,
+            ref other => panic!("unexpected A003 effect: {other:?}"),
+        };
+        assert_eq!(sample_size, 3);
+        assert_eq!(
+            card.effects[0].public_tag(),
+            "on_play_pick_and_play_occupation"
+        );
+    }
+
+    fn a003_dummy_occ(id: &str, effects: Vec<CardEffect>) -> CardDefinition {
+        CardDefinition {
+            use_limit: None,
+            id: id.to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        }
+    }
+
+    fn a003_dummy_minor(id: &str) -> CardDefinition {
+        CardDefinition {
+            use_limit: None,
+            id: id.to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        }
+    }
+
+    fn a003_test_game(seat0_occs: Vec<CardDefinition>) -> crate::model::Game {
+        use crate::model::{Config, Game};
+        let a003 = verified_band_a_cards()
+            .into_iter()
+            .find(|c| c.id == "A003")
+            .expect("A003 must exist in verified_band_a_cards");
+        let mut definitions = vec![a003];
+        let mut hand0 = vec!["A003".to_owned()];
+        let mut hand1 = Vec::new();
+        for i in 0..7 {
+            let m1 = format!("DM1_{i}");
+            definitions.push(a003_dummy_minor(&m1));
+            hand1.push(m1);
+            let o1 = format!("DO1_{i}");
+            definitions.push(a003_dummy_occ(&o1, vec![]));
+            hand1.push(o1);
+        }
+        for i in 0..6 {
+            let m0 = format!("DM0_{i}");
+            definitions.push(a003_dummy_minor(&m0));
+            hand0.push(m0);
+        }
+        let mut occ_count = 0;
+        for occ in seat0_occs {
+            hand0.push(occ.id.clone());
+            definitions.push(occ);
+            occ_count += 1;
+        }
+        let mut o_idx = 0;
+        while occ_count < 7 {
+            let o0 = format!("DO0_{o_idx}");
+            definitions.push(a003_dummy_occ(&o0, vec![]));
+            hand0.push(o0);
+            o_idx += 1;
+            occ_count += 1;
+        }
+        Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 7,
+                additional_action_space_enabled: false,
+            },
+            CardSet { definitions },
+            vec![hand0, hand1],
+            0,
+        )
+        .expect("valid 2-player A003 test game")
+    }
+
+    /// A003-normal: with 7 occupations in hand (> sample size 3), exactly one
+    /// sampled occupation is played without paying its cost (its own on-play
+    /// effect fires), the other sampled occupations stay in hand, and A003
+    /// itself passes to the left neighbour's hand.
+    #[test]
+    fn a003_plays_one_free_occupation_from_hand_and_passes_left() {
+        use crate::engine::{Action, Detail};
+        use crate::model::Game;
+        let occ_a = a003_dummy_occ(
+            "AOCC_A",
+            vec![CardEffect::OnPlayGain {
+                good: Good::Clay,
+                amount: 2,
+            }],
+        );
+        let mut game = a003_test_game(vec![
+            occ_a,
+            a003_dummy_occ("AOCC_B", vec![]),
+            a003_dummy_occ("AOCC_C", vec![]),
+        ]);
+
+        // Round 1: seat 0 takes Forest (3 wood) to pay A003's 1 wood cost,
+        // seat 1 takes ClayPit.
+        game.apply(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .unwrap();
+        game.apply(Action {
+            space: Space::ClayPit,
+            detail: Detail::None,
+        })
+        .unwrap();
+
+        let wood_before = game.public.players[0].supply.wood;
+        let food_before = game.public.players[0].supply.food;
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "A003".into(),
+            },
+        })
+        .unwrap();
+
+        // Paid 1 wood for A003 and nothing for the occupation; the played
+        // occupation's own on-play gain fires.
+        assert_eq!(game.public.players[0].supply.wood, wood_before - 1);
+        assert_eq!(game.public.players[0].supply.food, food_before);
+        assert_eq!(game.public.players[0].supply.clay, 2);
+        assert!(game.public.players[0]
+            .played_cards
+            .contains(&"AOCC_A".to_string()));
+        assert!(!game.cards.hands[0].contains(&"AOCC_A".to_string()));
+        // Sampled but unplayed occupations stay in the owner's hand.
+        assert!(game.cards.hands[0].contains(&"AOCC_B".to_string()));
+        assert!(game.cards.hands[0].contains(&"AOCC_C".to_string()));
+
+        // A003 passed to the left neighbour (seat 1), not the played area.
+        assert!(!game.public.players[0]
+            .played_cards
+            .contains(&"A003".to_string()));
+        assert!(game.cards.hands[1].contains(&"A003".to_string()));
+
+        // Save / load round-trip preserves the exact state hash.
+        let saved = game.save_json().expect("save");
+        let loaded = Game::load_json(&saved).expect("load");
+        assert_eq!(loaded.state_hash(), game.state_hash());
+    }
+
+    /// A003-few-cards: with fewer occupations than the sample size in hand,
+    /// the lone occupation is sampled and played free.
+    #[test]
+    fn a003_with_fewer_than_three_occupations_plays_the_only_one() {
+        use crate::engine::{Action, Detail};
+        let mut game = a003_test_game(vec![a003_dummy_occ("AOCC_ONLY", vec![])]);
+        // Move the filler dummy occupations out of seat 0's hand so exactly
+        // one occupation remains (< sample_size 3).
+        let moved0: Vec<String> = game.cards.hands[0]
+            .iter()
+            .filter(|id| id.starts_with("DO0_"))
+            .cloned()
+            .collect();
+        game.cards.hands[0].retain(|id| !id.starts_with("DO0_"));
+        game.public.players[0].played_cards.extend(moved0);
+        game.public.players[0].supply.wood = 1;
+
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "A003".into(),
+            },
+        })
+        .unwrap();
+
+        assert!(game.public.players[0]
+            .played_cards
+            .contains(&"AOCC_ONLY".to_string()));
+        assert!(!game.cards.hands[0].contains(&"AOCC_ONLY".to_string()));
+        assert!(game.cards.hands[1].contains(&"A003".to_string()));
+    }
+
+    /// Boundary: with zero occupations in hand the sample is empty, nothing
+    /// is played, and A003 still passes to the left neighbour.
+    #[test]
+    fn a003_with_zero_occupations_in_hand_still_passes_left() {
+        use crate::engine::{Action, Detail};
+        let mut game = a003_test_game(vec![]);
+        let moved0: Vec<String> = game.cards.hands[0]
+            .iter()
+            .filter(|id| id.starts_with("DO0_"))
+            .cloned()
+            .collect();
+        game.cards.hands[0].retain(|id| !id.starts_with("DO0_"));
+        game.public.players[0].played_cards.extend(moved0);
+        game.public.players[0].supply.wood = 1;
+        let played_before = game.public.players[0].played_cards.len();
+
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "A003".into(),
+            },
+        })
+        .unwrap();
+
+        assert_eq!(game.public.players[0].played_cards.len(), played_before);
+        assert!(game.cards.hands[1].contains(&"A003".to_string()));
     }
 
     #[test]

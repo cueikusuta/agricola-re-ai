@@ -3586,6 +3586,7 @@ CARDS = {
                    notes="random selection; the drawn occupation is played without paying its cost"),
         ],
         "notes": "Draw 1 of 3 random occupations from the hand and play it free; pass left.",
+        "implementation_status": "tested",
         "tests": [
             case("A003-normal", {"hand_occupations": 5}, {"play": "A003"},
                  {"occupations_sampled": 3, "occupation_played": 1,

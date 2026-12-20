@@ -1532,6 +1532,9 @@ fn card_priority(
                                                                                                                                     // Heuristic: ~1 occupation value - food_cost
                                                                                                                                     10 - i64::from(*food_cost)
                                                                                                                                 }
+                                                                                                                                // A003 ペーパーナイフ: play 1 sampled occupation free.
+                                                                                                                                // Heuristic: ~1 occupation value, no payment.
+                                                                                                                                CardEffect::OnPlayPickAndPlayOccupation { .. } => 12,
                                                                                                                                 CardEffect::OnPlayGainByHandOccupationCount { bands, .. } => {
                                                                                                                                     // Gain 1 resource based on hand occupation count.
                                                                                                                                     // Typical mid-game: 3-4 occupations -> stone (value ~2)

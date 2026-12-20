@@ -698,6 +698,9 @@ pub(super) fn effect_condition_holds(
         // effect triggerable.
         CardEffect::OnPlayUnstartedRoundsWoodAndFence { .. } => true,
         CardEffect::OnPlayDrawPlayOrPassOccupation { .. } => true,
+        // A003 ペーパーナイフ: same shape as B003 — the handler checks the
+        // owner's hand occupations, so the scan always reports triggerable.
+        CardEffect::OnPlayPickAndPlayOccupation { .. } => true,
         CardEffect::OnPlayGainByHandOccupationCount { .. } => true,
         CardEffect::OnPlayExchangeGain { .. } => true,
         CardEffect::OnPlayGainOrExchangeAnimal { .. } => true,

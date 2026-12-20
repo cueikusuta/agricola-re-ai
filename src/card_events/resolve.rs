@@ -266,6 +266,11 @@ pub(super) fn resolve_effect(
         CardEffect::OnPlayDrawPlayOrPassOccupation { food_cost } => {
             handle_on_play_draw_play_or_pass_occupation(ctx, player, *food_cost, player_count)?
         }
+        // A003 ペーパーナイフ: sample up to `sample_size` occupations from
+        // the owner's hand and play one free (hand-dependent, B003-family).
+        CardEffect::OnPlayPickAndPlayOccupation { sample_size } => {
+            handle_on_play_pick_and_play_occupation(ctx, *sample_size, player_count)?
+        }
         CardEffect::OnPlayGainByHandOccupationCount { bands } => {
             handle_on_play_gain_by_hand_occupation_count(ctx, player, bands)?
         }
