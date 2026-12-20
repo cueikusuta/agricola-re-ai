@@ -83,7 +83,7 @@ fn min_filler(index: usize) -> CardDefinition {
 /// occupation side reaches it with A152 included.
 fn game_set_4p() -> CardSet {
     let mut definitions = vec![a152()];
-    for index in 0..27 {
+    for index in 1..28 {
         definitions.push(occ_filler(index));
     }
     for index in 0..28 {
