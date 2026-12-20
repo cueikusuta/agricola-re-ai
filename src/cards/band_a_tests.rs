@@ -5246,7 +5246,7 @@ mod a004_baseboards_tests {
 
 #[cfg(test)]
 mod a045_scenarios {
-    use super::{verified_band_a_cards, CardKind};
+    use super::super::{verified_band_a_cards, CardKind};
     use crate::cards::verified_basic_card_set;
     use crate::engine::{Action, Detail};
     use crate::model::{Config, Game, House, Space};
@@ -5311,7 +5311,7 @@ mod a045_scenarios {
 
 #[cfg(test)]
 mod a069_scenarios {
-    use super::{verified_band_a_cards, CardKind};
+    use super::super::{verified_band_a_cards, CardKind};
     use crate::card_events::{dispatch_play, dispatch_start_round};
     use crate::cards::{can_play, verified_basic_card_set, CardSet, CardState};
     use crate::engine::{Action, Detail};
@@ -5813,7 +5813,7 @@ mod a069_scenarios {
 /// fillers, so unrelated cards cannot mask the printed optional exchange.
 #[cfg(test)]
 mod a138_scenario_tests {
-    use super::verified_band_a_cards;
+    use super::super::verified_band_a_cards;
     use crate::cards::{CardDefinition, CardKind, CardSet, PostPlayDestination};
     use crate::engine::{Action, Detail};
     use crate::model::{Config, Game, Good, Space};
