@@ -10,6 +10,13 @@
 //! Each resolution site carries a comment citing the 2016 Lookout rulebook.
 //! Source: docs/bga-card-specification.md and existing repo citations.
 
+mod action_space_hooks;
+pub use action_space_hooks::{
+    consume_after_hooks, decide_build_fences, evaluate_hook_at_resolution,
+    evaluate_hook_at_trigger, resolve_pre_consume_hook, with_pre_consume_hook,
+    ActionSpacePreConsumeHook, BuildFenceChoice, ConsumeResolution, FenceCandidate,
+    PreConsumeContext, PreConsumeOutcome, PreConsumeSubAction, PreConsumeTrace,
+};
 mod resolve;
 use resolve::{resolve_effect, ResolutionRoute};
 mod conditions;
