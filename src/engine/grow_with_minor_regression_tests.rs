@@ -1287,6 +1287,12 @@ fn a026_scenario_urgent_wish_covered_and_scope_boundaries() {
     reveal_round_card_at(&mut game, RoundCard::MajorImprovement, 12);
     reveal_round_card_at(&mut game, RoundCard::FamilyGrowthWithRoom, 12);
     reveal_round_card_at(&mut game, RoundCard::FamilyGrowthNoRoom, 12);
+    // P1 keeps one spare worker (family 3 / quota 3) so round 12's work
+    // phase is still open after the four placements below — otherwise the
+    // final placement would end the round and clear the occupancy ledger
+    // before the crowded-state assertions can observe it.
+    game.public.players[1].family = 3;
+    game.public.work_quota = vec![2, 3];
 
     // Player 0 plays A026 for real (2 grain fields + 1 wood). The housing
     // stays exactly full — the two starting rooms for a family of two — so
