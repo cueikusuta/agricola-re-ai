@@ -1254,6 +1254,10 @@ mod b003_moonshine_scenario_tests;
 // card or event-budget change) and the registry-only deal-pool exclusion.
 #[cfg(test)]
 mod a152_night_school_student_scenario_tests;
+// A153 豚持ち scenarios: four-player eligibility, no-cost occupation play,
+// and acquisition timing immediately before/after the card enters play.
+#[cfg(test)]
+mod a153_scenario_tests;
 // A168 動物訓練士 (Animal Teacher) scenario tests: 4p-only eligibility,
 // Lessons/ExtraLessons scope, no self-trigger on play, 0/1/2 food purchase
 // costs, decline/rollback/placement boundaries, owner-only scope, Lessons fee

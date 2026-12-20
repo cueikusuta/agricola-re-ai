@@ -215,6 +215,8 @@ PREREQ = {
     # 採掘シャベル carries the same printed condition as `round_in [7..14]`.
     "A052": [cond("round_gte", n=7)],
     "A054": [cond("occupation_count", max=3)],
+    # A065 ペレット種子: the base ledger prerequisite column records 畑3.
+    "A065": [cond("field_count", n=3)],
     "A068": [cond("empty_field_count", n=1)],
     "A069": [
         {
@@ -4693,17 +4695,37 @@ CARDS = {
     },
     "A065": {
         "post": "played_area",
-        "implementation_status": "in_progress",
+        "implementation_status": "tested",
         "effects": [
             effect("before_sow", [gain("grain", 1)],
                    cond=[cond("sow_unconditional")],
                    freq="every_use", dur="permanent"),
         ],
-        "notes": "Before each unconditional Sow action: gain 1 grain.",
+        "notes": "At least 3 fields to play. Before each unconditional Sow action, gain 1 grain; the grain can pay for sowing in that same action. Sowing still triggers when combined with baking; baking alone and other non-Sow actions do not.",
         "tests": [
             case("A065-normal", {"grain": 0}, {"sow": 1}, {"grain_delta": 1}),
             case("A065-not-triggered", {"grain": 0}, {"use_space": "forest"},
                  {"grain_delta": 0}),
+            case("A065-same-action-seed-payment",
+                 {"card_played": True, "grain": 0, "empty_grain_fields": 1},
+                 {"space": "grain_utilization", "sow": {"unconditional": True,
+                  "plantings": [{"field": 0, "good": "grain", "amount": 1}]}},
+                 {"grain_delta": 0, "sown_grain_fields": 1}, scope="integration",
+                 notes="The pre-sow grain is paid as the seed for this action; no grain remains after sowing."),
+            case("A065-baking-boundary",
+                 {"card_played": True, "grain": 1, "empty_grain_fields": 1, "fireplace": True},
+                 {"space": "grain_utilization", "sow": {"unconditional": True,
+                  "bake": 1, "plantings": [{"field": 2, "good": "grain", "amount": 1}]}},
+                 {"grain_after": 0, "food_delta": 2, "sown_grain_fields": 1}, scope="integration",
+                 notes="Sowing still triggers A065 when Grain Utilization also bakes bread."),
+            case("A065-bake-only",
+                 {"card_played": True, "grain": 1, "fireplace": True},
+                 {"space": "grain_utilization", "sow": {"bake": 1, "plantings": []}},
+                 {"grain_after": 0, "food_delta": 2, "sown_grain_fields": 0}, scope="integration",
+                 notes="Taking only the Bake Bread action does not trigger A065."),
+            case("A065-field-prerequisite-boundary", {"fields": 2}, {"play_card": "A065"},
+                 {"playable": False}, scope="legal_play",
+                 notes="The minimum is 3 fields; exactly 3 fields is accepted by the paired Rust scenario test."),
         ],
     },
     "A066": {
@@ -5557,19 +5579,58 @@ CARDS = {
         "post": "played_area",
         "effects": [
             effect("after_worker_space",
-                   [choice(options=[{"kind": "action", "action": "cultivation"},
-                                    {"kind": "action", "action": "fencing"},
-                                    {"kind": "action", "action": "build_stables"}])],
-                   cond=[cond("worker_space_used", space="farmland"),
+                   [choice(options=[{"kind": "action", "action": "fencing"},
+                                    {"kind": "action", "action": "build_stables"},
+                                    {"kind": "action", "action": "build_rooms"}])],
+                   cond=[cond("worker_space_used", space="traveling_players"),
                          cond("other_player_only")],
-                   optional=True, freq="every_use", dur="permanent", decision="owner"),
+                   optional=True, freq="every_use", dur="permanent", decision="owner",
+                   notes="The owner may decline; the stable option is resolved by the "
+                        "handler at the normal 2-wood price on a valid cell, while the "
+                        "fencing and room options are granted as the printed action "
+                        "choices."),
         ],
-        "notes": "When another player uses Farmland: may take one of Cultivation/Fencing/Build Stables.",
+        "notes": "When another player uses Traveling Players (小劇場): may take one of "
+                 "Fencing / Build Stables / Build Rooms. Trigger space and option set "
+                 "corrected to the ledger print text on 2026-12-20 (audit source: "
+                 "docs/a-band-a085-a168-selection-2026-12-08.md §6.1, BGA wiki re-fetch); "
+                 "handler: a150_on_other_traveling_players in "
+                 "src/other_player_interrupt_t3_ops.rs.",
         "tests": [
-            case("A150-normal", {"other_player_uses": "farmland"}, {"choose": "fencing"},
-                 {"action_granted": "fencing"}),
-            case("A150-not-triggered", {"owner_uses": "farmland"}, {"choose": "fencing"},
-                 {"action_granted": None}),
+            case("A150-normal", {"other_player_uses": "traveling_players"},
+                 {"choose": "build_stables"},
+                 {"action_granted": "build_stables", "wood_paid": 2, "stable_built": True}),
+            case("A150-not-triggered", {"owner_uses": "traveling_players"},
+                 {"choose": "build_stables"}, {"action_granted": None}),
+            case("A150-farmland-no-longer-triggers",
+                 {"other_player_uses": "farmland"}, {"choose": "build_stables"},
+                 {"action_granted": None},
+                 notes="The legacy farmland trigger was a mis-transcription; the printed "
+                       "trigger is the accumulation space 小劇場 (traveling_players)."),
+            case("A150-stable-target-boundary",
+                 {"other_player_uses": "traveling_players", "farm": "cell_0_is_room"},
+                 {"choose": "build_stables", "cell": 0},
+                 {"stable_built": False, "wood_paid": 0}),
+            case("A150-insufficient-wood",
+                 {"other_player_uses": "traveling_players", "wood": 1},
+                 {"choose": "build_stables", "cell": 2},
+                 {"stable_built": False, "wood_paid": 0}),
+            case("A150-every-use-repeat",
+                 {"other_player_uses": "traveling_players", "wood": 4,
+                  "sequential_uses": 2},
+                 {"choose": "build_stables"},
+                 {"stables_built": 2, "wood_paid_total": 4}),
+            case("A150-state-at-each-use",
+                 {"other_player_uses": "traveling_players", "wood": 4},
+                 {"choose": "build_stables", "same_cell_twice": True},
+                 {"first_stable_built": True, "second_rejected": True,
+                  "wood_paid_total": 2},
+                 notes="Each trigger evaluates the farm as of that use "
+                       "(snapshot: after_event); the rejected second attempt pays nothing."),
+            case("A150-printed-options-grant",
+                 {"other_player_uses": "traveling_players"},
+                 {"choose": "build_rooms"},
+                 {"action_granted": "build_rooms", "wood_paid": 0, "room_built": False}),
         ],
     },
     "A151": {
