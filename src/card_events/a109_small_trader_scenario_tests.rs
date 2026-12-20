@@ -206,9 +206,21 @@ fn new_game(start_player: usize) -> Game {
 }
 
 fn ensure_major_improvement_revealed(game: &mut Game) {
-    if !game.public.revealed.contains(&RoundCard::MajorImprovement) {
-        game.public.revealed.push(RoundCard::MajorImprovement);
+    assert_eq!(game.public.round, 1, "swap expects round 1 setup");
+    if game.public.revealed.contains(&RoundCard::MajorImprovement) {
+        return;
     }
+    let hidden_pos = game
+        .hidden_round_deck
+        .iter()
+        .position(|card| *card == RoundCard::MajorImprovement)
+        .expect("MajorImprovement must remain in hidden_round_deck");
+    // Swap within stage 1 so revealed/deck counts and uniqueness stay valid.
+    let previous = game.public.revealed[0];
+    game.public.revealed[0] = RoundCard::MajorImprovement;
+    game.hidden_round_deck[hidden_pos] = previous;
+    game.public.accumulations.remove(&Space::from(previous));
+    game.public.animal_accumulations.remove(&Space::from(previous));
 }
 
 fn move_to_played(game: &mut Game, player: usize, card_id: &str) {
