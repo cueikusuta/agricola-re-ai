@@ -1237,3 +1237,14 @@ mod a163_building_expert_scenario_tests;
 // reward ordering, every-use repeats, sow belongs to A132).
 #[cfg(test)]
 mod a154_paymaster_scenario_tests;
+
+// B003 密造酒 (Moonshine) scenario tests: the registered definition against the
+// printed text, the Pay / Pass / Auto branches (including a voluntary pass
+// while the fee is affordable), the exact 2-food fee boundary for the drawn
+// occupation, the hand-scope boundaries (deterministic ID-sorted draw, minor
+// improvements never drawn, left neighbour across 2/3/4 seats and the
+// last-seat wrap, ForbidOccupationPlay owners), and the timing (nothing
+// before the play, the drawn card's own gain and points immediately on pay,
+// B003 itself passing left through Meeting Place).
+#[cfg(test)]
+mod b003_moonshine_scenario_tests;
