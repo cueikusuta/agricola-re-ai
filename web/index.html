@@ -1023,6 +1023,17 @@ if(decision){
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,...choice.body});
    $("actions").append(b);
   }
+ }else if(decision.type==="a168_b063_exchange"){
+  $("notice").textContent=`味見：小麦${decision.grain}を食料${decision.food}に交換しますか？`;
+  for(const [id,label,body] of [
+   ["a168B063Accept","交換する",{confirmed:true}],
+   ["a168B063Decline","辞退する",{confirmed:false}],
+   ["a168B063Cancel","この手を取り消す",{cancel:true}],
+  ]){
+   const b=document.createElement("button");b.type="button";b.id=id;b.textContent=label;
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,...body});
+   $("actions").append(b);
+  }
  }else if(decision.type==="a168_animal_purchase"){
   const animals={sheep:"羊",boar:"猪",cattle:"牛"};
   $("notice").textContent="動物訓練士：家畜1頭を買い、置き先を選ぶか辞退してください。";

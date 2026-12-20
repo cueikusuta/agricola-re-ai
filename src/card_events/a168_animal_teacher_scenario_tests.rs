@@ -145,6 +145,84 @@ fn game_ready_for_second_lessons(food_before_fee: u32) -> Game {
     game
 }
 
+pub(crate) fn game_ready_for_a168_b063_lessons(final_worker: bool) -> Game {
+    let mut set = game_set();
+    let mut hands = game_hands();
+    let b063 = card_set_for_game(4, true)
+        .definition("B063")
+        .unwrap()
+        .clone();
+    let replaced = min_filler(0);
+    *set.definitions
+        .iter_mut()
+        .find(|card| card.id == replaced)
+        .unwrap() = b063;
+    hands[0][7] = "B063".into();
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 4,
+            seed: 168,
+            additional_action_space_enabled: false,
+        },
+        set,
+        hands,
+        0,
+    )
+    .unwrap();
+    take_plain(&mut game, 0, Space::Forest);
+    take_plain(&mut game, 1, Space::Copse);
+    take_plain(&mut game, 2, Space::ClayPit);
+    take_plain(&mut game, 3, Space::ReedBank);
+    assert!(matches!(
+        game.apply_with_decisions(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "B063".into(),
+            },
+        })
+        .unwrap(),
+        Transition::Completed
+    ));
+    take_plain(&mut game, 1, Space::Hollow);
+    take_plain(&mut game, 2, Space::Grove);
+    take_plain(&mut game, 3, Space::Fishing);
+    assert!(matches!(
+        game.apply_with_decisions(play_occ(Space::Lessons, CARD))
+            .unwrap(),
+        Transition::Completed
+    ));
+    finish_round_from_turn_two(&mut game, Space::GrainSeeds);
+    assert_eq!(game.public.round, 3);
+    assert_eq!(game.public.active_player, 0);
+    assert_eq!(game.public.players[0].supply.grain, 1);
+    if final_worker {
+        // P1 takes the start marker in R3 so P0 places the last person in R4.
+        for (seat, space) in [
+            (0, Space::DayLaborer),
+            (1, Space::MeetingPlace),
+            (2, Space::Forest),
+            (3, Space::ReedBank),
+            (0, Space::Fishing),
+            (1, Space::Copse),
+            (2, Space::Grove),
+            (3, Space::Hollow),
+            (1, Space::Forest),
+            (2, Space::ClayPit),
+            (3, Space::ReedBank),
+            (0, Space::DayLaborer),
+            (1, Space::Copse),
+            (2, Space::Grove),
+            (3, Space::Hollow),
+        ] {
+            take_plain(&mut game, seat, space);
+        }
+        assert_eq!(game.public.round, 4);
+        assert_eq!(game.public.active_player, 0);
+        assert!(game.will_harvest_after_work());
+    }
+    game
+}
+
 fn assert_a168_offer(tr: &Transition) {
     let Transition::Paused(decision) = tr else {
         panic!("expected A168 optional_buy_animal pause, got {tr:?}");

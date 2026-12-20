@@ -775,6 +775,23 @@ fn cattle_sequence_offer(game: &Game, id: u64) -> Option<Value> {
         return Some(offer);
     }
     match &decision.kind {
+        PendingKind::Custom {
+            source_card,
+            payload,
+        } if source_card == "B063"
+            && payload["type"] == "after_worker_optional"
+            && payload["action"] == "optional_exchange"
+            && payload["space"] == json!(Space::Lessons)
+            && game.public.players[0]
+                .played_cards
+                .iter()
+                .any(|card| card == "A168") =>
+        {
+            Some(json!({
+                "type":"a168_b063_exchange", "player":0, "source_card":"B063",
+                "decision_id":id, "grain":payload["cost_amount"], "food":payload["receive_amount"],
+            }))
+        }
         PendingKind::ChooseTriggerOrder { triggers, .. }
             if triggers
                 .iter()
@@ -832,6 +849,14 @@ impl Session {
                     .get("confirmed")
                     .and_then(Value::as_bool)
                     .ok_or("てき屋の受諾か辞退を選んでください。")?;
+                PendingResolution::Custom {
+                    payload: json!({"confirmed":confirmed}),
+                }
+            }
+            Some("a168_b063_exchange") => {
+                let confirmed = input["confirmed"]
+                    .as_bool()
+                    .ok_or("味見の交換を受諾するか辞退してください。")?;
                 PendingResolution::Custom {
                     payload: json!({"confirmed":confirmed}),
                 }
@@ -2288,7 +2313,7 @@ impl Session {
             && cattle_sequence_offer(&projection, 0).is_some_and(|value| {
                 matches!(
                     value["type"].as_str(),
-                    Some("b166_trigger_order" | "a168_animal_purchase")
+                    Some("b166_trigger_order" | "a168_animal_purchase" | "a168_b063_exchange")
                 )
             })
         {
@@ -4678,6 +4703,102 @@ mod tests {
                 u32::from(buy)
             );
         }
+    }
+
+    #[test]
+    fn a168_and_b063_web_both_orders_replay() {
+        for final_worker in [false, true] {
+            check_a168_and_b063_web_both_orders(final_worker);
+        }
+    }
+
+    fn check_a168_and_b063_web_both_orders(final_worker: bool) {
+        let mut session = Session::new(Config {
+            players: 4,
+            seed: 168,
+            additional_action_space_enabled: false,
+        })
+        .unwrap();
+        use crate::card_events::a168_animal_teacher_scenario_tests::game_ready_for_a168_b063_lessons;
+        session.game = game_ready_for_a168_b063_lessons(final_worker);
+        session
+            .play(&json!({
+                "space":Space::Lessons,
+                "detail":Detail::PlayOccupation { card_id:"A168_SCEN_OCC_0".into() }
+            }))
+            .unwrap();
+        let order = session.view()["decision"].clone();
+        assert_eq!(order["type"], "b166_trigger_order");
+        let cards = order["cards"].as_array().unwrap();
+        assert_eq!(cards.len(), 2);
+
+        let mut food_after = [None; 2];
+        for (take, final_food) in food_after.iter_mut().enumerate() {
+            for first in ["A168", "B063"] {
+                let mut trial = session.clone();
+                let idx = cards.iter().position(|card| card == first).unwrap();
+                trial
+                    .resolve_decision(&json!({
+                        "decision_id":order["decision_id"],"order":[idx,1-idx],
+                    }))
+                    .unwrap();
+                let mut previous_id = order["decision_id"].clone();
+                for source in [first, if first == "A168" { "B063" } else { "A168" }] {
+                    let decision = trial.view()["decision"].clone();
+                    assert_eq!(decision["source_card"], source);
+                    let mut answer = if source == "B063" {
+                        assert_eq!(decision["type"], "a168_b063_exchange");
+                        json!({"confirmed":take != 0})
+                    } else {
+                        let options = decision["options"].as_array().unwrap();
+                        let sheep = options
+                            .iter()
+                            .position(|option| option["animal"] == "sheep")
+                            .unwrap();
+                        json!({"option":(take != 0).then_some(sheep)})
+                    };
+                    answer["decision_id"] = previous_id;
+                    assert!(trial.resolve_decision(&answer).is_err());
+                    assert_eq!(trial.view()["decision"], decision);
+                    answer["decision_id"] = decision["decision_id"].clone();
+                    trial.resolve_decision(&answer).unwrap();
+                    previous_id = answer["decision_id"].clone();
+                }
+                let settled = if final_worker {
+                    let Some(PendingHarvest::Feeding(work)) = &trial.pending else {
+                        panic!("card choices must lead to feeding");
+                    };
+                    work.preview(&trial.game, None).unwrap()
+                } else {
+                    trial.game.public.clone()
+                };
+                let owner = &settled.players[0];
+                let take = u32::try_from(take).unwrap();
+                assert_eq!(owner.supply.grain, 1 - take);
+                assert_eq!(owner.animal_count(Animal::Sheep), take);
+                if let Some(expected) = *final_food {
+                    assert_eq!(owner.supply.food, expected);
+                } else {
+                    *final_food = Some(owner.supply.food);
+                }
+                if final_worker {
+                    trial
+                        .harvest(&json!({"feeding": FeedingPlan::default()}))
+                        .unwrap();
+                    let Some(PendingHarvest::Breeding(work, feeding)) = &trial.pending else {
+                        panic!("feeding must lead to breeding");
+                    };
+                    let after_feeding = work.preview(&trial.game, Some(feeding)).unwrap();
+                    let breeding = BreedingPlan::simple(&after_feeding.players[0]);
+                    trial.harvest(&json!({"breeding":breeding})).unwrap();
+                    assert_eq!(trial.game.public.round, 5);
+                }
+                let mut restored = session.clone();
+                restored.import_save(&trial.export_save().unwrap()).unwrap();
+                assert_eq!(restored.game.state_hash(), trial.game.state_hash());
+            }
+        }
+        assert_eq!(food_after[1].unwrap(), food_after[0].unwrap() + 4);
     }
 
     fn seeded_session(seed: u64) -> Session {
