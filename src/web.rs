@@ -4544,6 +4544,37 @@ mod tests {
     }
 
     #[test]
+    fn an_expired_turn_with_a_pending_decision_is_not_auto_played() {
+        use crate::game_clock::{ClockMode, GameClock, TimeoutPolicy};
+        let mut session = a149_web_session();
+        session
+            .play(&json!({"space":"traveling_players","detail":"None"}))
+            .expect("human uses Traveling Players");
+        assert!(session.game.has_pending());
+        // Swap in a timed clock whose bank runs out immediately.
+        session.clock = GameClock::new(
+            4,
+            ClockMode::FischerIncrement {
+                initial_ms: 1_000,
+                increment_ms: 0,
+                max_ms: None,
+            },
+            TimeoutPolicy::ProvisionalAutoLegalMove,
+            0,
+        )
+        .unwrap();
+        session.settle_match_clock_at(0).unwrap();
+        let hash_before = session.game.state_hash();
+        session.enforce_match_clock_at(10_000).unwrap();
+        // The choice cannot be played on the player's behalf, so the turn
+        // stays overdue and nothing is committed.
+        assert!(session.game.has_pending());
+        assert_eq!(session.game.state_hash(), hash_before);
+        assert_eq!(session.clock.players[0].timeouts, 0);
+        assert!(session.clock.events.is_empty());
+    }
+
+    #[test]
     fn reset_parses_clock_presets() {
         use crate::game_clock::ClockMode;
         let mut session = seeded_session(49);
