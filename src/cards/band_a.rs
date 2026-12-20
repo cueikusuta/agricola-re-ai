@@ -7523,7 +7523,10 @@ mod a031_debt_security_tests {
         assert_eq!(two_majors.total, crate::score::score(&player).total + 2);
         set_unused_spaces(&mut player, 1);
         let capped = score_with_cards(&player, &set);
-        assert_eq!(capped.categories["card_bonus"], 1, "the cap follows the farm");
+        assert_eq!(
+            capped.categories["card_bonus"], 1,
+            "the cap follows the farm"
+        );
         assert_eq!(capped.total, crate::score::score(&player).total + 1);
     }
 
@@ -7532,8 +7535,7 @@ mod a031_debt_security_tests {
     fn a031_is_playable_at_the_meeting_place() {
         let mut game = a031_test_game();
         game.public.players[0].supply.food = 4;
-        game.public.players[0].improvements =
-            vec![Improvement::Fireplace2, Improvement::ClayOven];
+        game.public.players[0].improvements = vec![Improvement::Fireplace2, Improvement::ClayOven];
         set_unused_spaces(&mut game.public.players[0], 4);
         assert_eq!(
             end_game_bonus(&game.card_set, &game.public.players[0]),
