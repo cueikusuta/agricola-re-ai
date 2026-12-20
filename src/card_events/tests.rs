@@ -2955,11 +2955,7 @@ fn a107_exact_tiers_and_material_space_scope_are_applied_after_pickup() {
             "A107 should pay at {ordinal} on {space:?} with pre-use pile {count}"
         );
         assert_eq!(
-            game.public
-                .accumulations
-                .get(&space)
-                .copied()
-                .unwrap_or(0),
+            game.public.accumulations.get(&space).copied().unwrap_or(0),
             0,
             "the ordinary action removes the pile before the after-worker reward"
         );
@@ -2986,11 +2982,7 @@ fn a107_exact_tiers_and_material_space_scope_are_applied_after_pickup() {
             "no A107 bonus for {ordinal} on {space:?} with pre-use pile {count}"
         );
         assert_eq!(
-            game.public
-                .accumulations
-                .get(&space)
-                .copied()
-                .unwrap_or(0),
+            game.public.accumulations.get(&space).copied().unwrap_or(0),
             0
         );
     }
