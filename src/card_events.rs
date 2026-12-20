@@ -1179,6 +1179,11 @@ mod a067_corn_scoop_tests;
 #[cfg(test)]
 mod a103_portmonger_tests;
 
+// B040 Brewery Pond: exact occupation prerequisite, free play, both named
+// accumulation spaces, an excluded neighboring space, and after-use timing.
+#[cfg(test)]
+mod b040_brewery_pond_scenario_tests;
+
 // A146 倉庫管理係 (Storehouse Steward): exact food-accumulation tiers,
 // source-space boundary, costless play, and before/after timing scenarios.
 #[cfg(test)]

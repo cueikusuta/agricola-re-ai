@@ -17,6 +17,54 @@
       "action": { "use_reed_accumulation": true },
       "expected": { "grain": 1, "wood": 1 },
       "notes": "Used Reed accumulation -> +1 grain +1 wood"
+    },
+    {
+      "id": "B040-prerequisite-and-free-play",
+      "scope": "legal_play",
+      "setup": { "occupations": 0, "grain": 2, "wood": 3, "clay": 1, "reed": 2 },
+      "action": { "play_minor": true },
+      "expected": { "play_rejected": true, "resources_unchanged": true, "card_remains_in_hand": true },
+      "notes": "With fewer than two occupations play is rejected; at exactly two it succeeds without paying resources."
+    },
+    {
+      "id": "B040-play-exactly-two-occupations",
+      "scope": "legal_play",
+      "setup": { "occupations": 2, "grain": 2, "wood": 3, "clay": 1, "reed": 2 },
+      "action": { "play_minor": true },
+      "expected": { "played": true, "resources_unchanged": true, "printed_points": -1 },
+      "notes": "The exact prerequisite boundary is legal; B040 has no printed cost."
+    },
+    {
+      "id": "B040-normal-payout-before-bonus",
+      "scope": "integration",
+      "setup": { "occupations": 2, "fishing_accumulation": 3 },
+      "action": { "use_fishing_accumulation": true },
+      "expected": { "food_delta": 3, "grain_delta": 1, "wood_delta": 1, "accumulation_consumed": true },
+      "notes": "The ordinary Fishing payout is collected and consumed before the permanent B040 bonus is observed."
+    },
+    {
+      "id": "B040-reed-bank-boundary",
+      "scope": "integration",
+      "setup": { "occupations": 2, "reed_bank_accumulation": 2 },
+      "action": { "use_reed_accumulation": true },
+      "expected": { "reed_delta": 2, "grain_delta": 1, "wood_delta": 1, "accumulation_consumed": true },
+      "notes": "Reed Bank is included in the printed scope, with its own accumulated reeds plus the same paired bonus."
+    },
+    {
+      "id": "B040-outside-named-spaces",
+      "scope": "integration",
+      "setup": { "occupations": 2, "forest_accumulation": 3 },
+      "action": { "use_forest_accumulation": true },
+      "expected": { "wood_delta": 3, "grain_delta": 0 },
+      "notes": "Forest is an accumulation space but is outside the exact Fishing / Reed Bank trigger boundary."
+    },
+    {
+      "id": "B040-not-retroactive",
+      "scope": "integration",
+      "setup": { "occupations": 2, "fishing_accumulation": 3, "card_in_hand": true },
+      "action": { "use_fishing_then_play_minor": true },
+      "expected": { "pre_play_grain_delta": 0, "pre_play_wood_delta": 0, "play_cost_paid": false },
+      "notes": "A qualifying Fishing use before B040 is played grants no bonus retroactively, and playing the card itself has no cost."
     }
   ]
 }
