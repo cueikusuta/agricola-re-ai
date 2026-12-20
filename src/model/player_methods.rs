@@ -106,7 +106,9 @@ impl Player {
         }
     }
 
-    fn c108_skip_is_unarmed(skip: &crate::field_crop_batch3_ops::C108NextHarvestSkip) -> bool {
+    pub(super) fn c108_skip_is_unarmed(
+        skip: &crate::field_crop_batch3_ops::C108NextHarvestSkip,
+    ) -> bool {
         !skip.armed
     }
 
@@ -701,18 +703,18 @@ impl Player {
         Ok(cells.len())
     }
 
-    fn usize_is_zero(n: &usize) -> bool {
+    pub(super) fn usize_is_zero(n: &usize) -> bool {
         *n == 0
     }
     /// Keep LOG_VERSION=5 `state_hash` stable for games where no card has
     /// granted bonus points yet: `bonus_points` is omitted from
     /// serialization while zero, so old fixtures and pre-B132 replays hash
     /// identically once the field stays unused.
-    fn bonus_points_is_zero(p: &i32) -> bool {
+    pub(super) fn bonus_points_is_zero(p: &i32) -> bool {
         *p == 0
     }
 
-    fn fences_paid_is_zero(f: &u32) -> bool {
+    pub(super) fn fences_paid_is_zero(f: &u32) -> bool {
         *f == 0
     }
 
