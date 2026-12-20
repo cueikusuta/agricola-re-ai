@@ -4281,27 +4281,41 @@ mod verified_band_a_tests {
     }
 
     #[test]
-    fn a166_scenario_buys_again_at_each_harvest() {
+    fn a166_scenario_purchase_precedes_breeding_in_the_same_harvest() {
+        use crate::breeding::{BirthChoice, BirthDestination};
+
+        // One cattle (house pet) plus the purchase forms a pair that breeds this harvest.
         let mut game = a166_owner_game(0);
+        game.public.players[0].pet = Some(Animal::Cattle);
         game.public.players[0].farm[1].stable = true;
         game.public.players[0].farm[2].stable = true;
         game.public.players[0].supply.food = 8;
         let feeding = a166_feeding(Some(a166_plan(Animal::Cattle, vec![], vec![1])));
-        let breeding = a166_no_breeding();
-        game.harvest(&feeding, &breeding).expect("first harvest");
-        assert_eq!(game.public.players[0].animal_count(Animal::Cattle), 1);
+        let mut breeding = a166_no_breeding();
+        breeding[0].births = vec![BirthChoice {
+            species: Animal::Cattle,
+            destination: BirthDestination::Stable(2),
+        }];
+        game.harvest(&feeding, &breeding)
+            .expect("newborn cattle from the purchased pair");
+        assert_eq!(game.public.players[0].animal_count(Animal::Cattle), 3);
+    }
 
-        // The next harvest (round 7) allows one more purchase, paid from its own food.
-        game.public.round = 7;
-        game.public.players[0].supply.food = 8;
-        // The other seats ate their 4 food in the first harvest; refill it for the second.
-        for player in game.public.players.iter_mut().skip(1) {
-            player.supply.food = 4;
-        }
-        let feeding = a166_feeding(Some(a166_plan(Animal::Cattle, vec![], vec![2])));
-        game.harvest(&feeding, &breeding).expect("second harvest");
-        assert_eq!(game.public.players[0].animal_count(Animal::Cattle), 2);
-        assert_eq!(game.public.players[0].supply.food, 0);
+    #[test]
+    fn a166_scenario_without_purchase_a_lone_cattle_cannot_breed() {
+        use crate::breeding::{BirthChoice, BirthDestination};
+
+        let mut game = a166_owner_game(0);
+        game.public.players[0].pet = Some(Animal::Cattle);
+        game.public.players[0].farm[2].stable = true;
+        game.public.players[0].supply.food = 4;
+        let feeding = a166_feeding(None);
+        let mut breeding = a166_no_breeding();
+        breeding[0].births = vec![BirthChoice {
+            species: Animal::Cattle,
+            destination: BirthDestination::Stable(2),
+        }];
+        assert!(game.harvest(&feeding, &breeding).is_err());
     }
 
     #[test]
