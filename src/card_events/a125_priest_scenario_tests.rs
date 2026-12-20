@@ -213,10 +213,10 @@ fn a125_grants_the_three_goods_immediately_in_a_two_room_clay_house() {
 #[test]
 fn a125_trigger_boundaries_are_clay_house_with_exactly_two_rooms() {
     for (house, rooms, expect_gain) in [
-        (House::Clay, 1, false), // synthetic lower side of "exactly 2"
-        (House::Clay, 2, true), // the printed condition
-        (House::Clay, 3, false), // legal upper side: a third room was built
-        (House::Wood, 2, false), // starting house never qualifies
+        (House::Clay, 1, false),  // synthetic lower side of "exactly 2"
+        (House::Clay, 2, true),   // the printed condition
+        (House::Clay, 3, false),  // legal upper side: a third room was built
+        (House::Wood, 2, false),  // starting house never qualifies
         (House::Stone, 2, false), // renovated stone house never qualifies
     ] {
         let mut game = game_with_a125_in_seat0_hand();
