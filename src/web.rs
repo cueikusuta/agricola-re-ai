@@ -479,6 +479,17 @@ impl PendingHarvest {
             _ => false,
         }
     }
+    /// A023 石切り場後の進歩選択。収穫をまたがない通常の提示のみを
+    /// 区別する。収穫中の段階置きは既存の fireplace 判定（ImprovementAction
+    /// 選択）と取消導線を共有する。
+    fn stone_company(&self) -> bool {
+        match self {
+            Self::Construction { offer, .. } => {
+                matches!(offer.as_ref(), ConstructionOffer::StoneCompany { .. })
+            }
+            _ => false,
+        }
+    }
     fn site_manager(&self) -> bool {
         match self {
             Self::Construction { offer, .. } => {
@@ -836,7 +847,15 @@ fn resolve_web_construction(
             PendingResolution::BuildRooms{..}|PendingResolution::BuildRoomsWithWood{..} =>
                 matches!(&p.kind,PendingKind::BuildRooms{source_card,trigger_space:Space::TravelingPlayers,..} if source_card=="A149"),
             PendingResolution::ImprovementAction { .. } =>
-                crate::on_play_real_actions::hollow_warden_work_options(game, 0).is_some(),
+                crate::on_play_real_actions::hollow_warden_work_options(game, 0).is_some()
+                    || matches!(
+                        &p.kind,
+                        PendingKind::ImprovementAction {
+                            source_card,
+                            must_spend_stone: true,
+                            ..
+                        } if source_card == "A023"
+                    ),
             PendingResolution::SiteManagerPurchase { .. } =>
                 matches!(&p.kind, PendingKind::SiteManagerPurchase { .. }),
             PendingResolution::Custom { .. } if p.b166_purchase().is_some() => true,
@@ -1469,7 +1488,13 @@ impl Session {
             .as_ref()
             .and_then(PendingHarvest::construction_id)
         {
-            let key = if self.pending.as_ref().is_some_and(PendingHarvest::fireplace) {
+            let key = if self
+                .pending
+                .as_ref()
+                .is_some_and(PendingHarvest::stone_company)
+            {
+                "cancel_stone_company_id"
+            } else if self.pending.as_ref().is_some_and(PendingHarvest::fireplace) {
                 "cancel_fireplace_id"
             } else if self
                 .pending
@@ -1764,6 +1789,13 @@ impl Session {
             .and_then(PendingHarvest::construction_id)
             .is_some()
         {
+            if self
+                .pending
+                .as_ref()
+                .is_some_and(PendingHarvest::stone_company)
+            {
+                return Some("採石事業所の進歩の選択と必要な収穫を確定してから保存してください。");
+            }
             if self.pending.as_ref().is_some_and(PendingHarvest::fireplace) {
                 return Some("窪地のみはりのかまどと必要な収穫を確定してから保存してください。");
             }
@@ -2559,6 +2591,9 @@ impl Session {
                     "sites",
                     "wood_sites",
                     "improvement_id",
+                    // A023 の進歩選択（kind/id）が取消と同時に混入しないようにする。
+                    "kind",
+                    "id",
                 ]
                 .iter()
                 .any(|key| input.get(*key).is_some())
@@ -4515,6 +4550,175 @@ mod tests {
                 23,
             )
             .is_err());
+    }
+
+    /// Two-player fixture where the human owns A023 and the improvement
+    /// market offers exactly one stone-costing major. The seat is advanced to
+    /// the human's next turn after A023 is played, avoiding both quarries so
+    /// the A023 trigger stays available.
+    fn a023_web_session() -> Session {
+        let mut definitions = vec![
+            crate::cards::verified_after_worker_space_cards()
+                .into_iter()
+                .find(|card| card.id == "A023")
+                .expect("A023 definition"),
+            crate::cards::CardDefinition {
+                use_limit: None,
+                id: "WEB_A023_STONE_MAJOR".to_owned(),
+                kind: crate::cards::CardKind::MajorImprovement,
+                cost: vec![(crate::model::Good::Stone, 1)],
+                points: 0,
+                effects: vec![],
+                post_play: crate::cards::PostPlayDestination::PlayedArea,
+            },
+        ];
+        for index in 0..28 {
+            definitions.push(crate::cards::CardDefinition {
+                use_limit: None,
+                id: format!("WEB_A023_OCC_{index}"),
+                kind: crate::cards::CardKind::Occupation,
+                cost: vec![],
+                points: 0,
+                effects: vec![],
+                post_play: crate::cards::PostPlayDestination::PlayedArea,
+            });
+            definitions.push(crate::cards::CardDefinition {
+                use_limit: None,
+                id: format!("WEB_A023_MINOR_{index}"),
+                kind: crate::cards::CardKind::MinorImprovement,
+                cost: vec![],
+                points: 0,
+                effects: vec![],
+                post_play: crate::cards::PostPlayDestination::PlayedArea,
+            });
+        }
+        let card_set = crate::cards::CardSet { definitions };
+        let hands = vec![
+            vec![
+                "A023".to_owned(),
+                "WEB_A023_MINOR_0".to_owned(),
+                "WEB_A023_MINOR_1".to_owned(),
+            ],
+            vec![
+                "WEB_A023_OCC_0".to_owned(),
+                "WEB_A023_MINOR_2".to_owned(),
+                "WEB_A023_MINOR_3".to_owned(),
+            ],
+        ];
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 23_001,
+                additional_action_space_enabled: false,
+            },
+            card_set,
+            hands,
+            0,
+        )
+        .expect("valid two-player A023 web fixture");
+        game.public.players[0].supply.clay = 2;
+        game.public.players[0].supply.reed = 1;
+        game.public.players[0].supply.stone = 1;
+        game.apply(Action {
+            space: Space::MajorImprovement,
+            detail: Detail::PlayMinor {
+                card_id: "A023".to_owned(),
+            },
+        })
+        .expect("A023 plays through the improvement action");
+        while game.public.active_player != 0 {
+            let actor = game.public.active_player;
+            let space = game
+                .legal_spaces()
+                .into_iter()
+                .filter(|space| !matches!(space, Space::WesternQuarry | Space::EasternQuarry))
+                .find(|space| {
+                    SimpleDetails
+                        .produce(&game.observation(actor).unwrap(), *space)
+                        .is_some()
+                })
+                .expect("a non-quarry action with a CPU detail remains available");
+            let produced = SimpleDetails
+                .produce(&game.observation(actor).unwrap(), space)
+                .unwrap();
+            game.apply(Action {
+                space,
+                detail: produced.detail,
+            })
+            .expect("advance the fixture to the human seat");
+        }
+        Session {
+            game,
+            mcts: false,
+            budget: 8,
+            pending: None,
+            draft: None,
+        }
+    }
+
+    #[test]
+    fn a023_web_surfaces_and_resolves_the_stone_company_choice() {
+        let mut session = a023_web_session();
+        session
+            .play(&json!({"space":"western_quarry","detail":"None"}))
+            .expect("human uses Western Quarry");
+        let view = session.view();
+        assert_eq!(view["decision"]["type"], "a023_improvement_action");
+        assert_eq!(view["decision"]["source_card"], "A023");
+        assert!(view["cancel_stone_company_id"].is_u64());
+        assert!(view["cancel_dwelling_plan_id"].is_null());
+        let options = view["decision"]["options"].as_array().unwrap();
+        assert!(
+            options
+                .iter()
+                .any(|o| o["kind"] == "major" && o["id"] == "WEB_A023_STONE_MAJOR"),
+            "the stone-costing market major must be offered: {options:?}"
+        );
+        assert!(
+            session
+                .save_blocker()
+                .is_some_and(|message| message.contains("採石事業所")),
+            "saving must be blocked with an A023-specific message"
+        );
+        let decision_id = view["decision"]["decision_id"].as_u64().unwrap();
+        let stone_before = session.game.public.players[0].supply.stone;
+        session
+            .resolve_decision(&json!({
+                "decision_id":decision_id,"kind":"major","id":"WEB_A023_STONE_MAJOR",
+            }))
+            .expect("the offered stone major resolves through the A023 arm");
+        let player = &session.game.public.players[0];
+        assert_eq!(player.supply.stone, stone_before - 1);
+        assert!(player
+            .improvements
+            .iter()
+            .any(|id| id == "WEB_A023_STONE_MAJOR"));
+        assert!(session.pending.is_none() && !session.game.has_pending());
+    }
+
+    #[test]
+    fn a023_web_cancel_rejects_mixed_input_and_keeps_the_staged_turn() {
+        let mut session = a023_web_session();
+        session
+            .play(&json!({"space":"western_quarry","detail":"None"}))
+            .expect("human uses Western Quarry");
+        let decision_id = session.view()["decision"]["decision_id"].as_u64().unwrap();
+        let hash_before = session.game.state_hash();
+        assert!(session
+            .resolve_decision(&json!({
+                "decision_id":decision_id,"cancel":true,
+                "kind":"major","id":"WEB_A023_STONE_MAJOR",
+            }))
+            .is_err());
+        assert!(
+            session.pending.is_some(),
+            "a mixed cancel-and-choice request changes nothing"
+        );
+        session
+            .resolve_decision(&json!({"decision_id":decision_id,"cancel":true}))
+            .expect("a plain cancel drops the staged A023 offer");
+        assert!(session.pending.is_none() && !session.game.has_pending());
+        assert_eq!(session.game.state_hash(), hash_before);
     }
 
     #[test]
