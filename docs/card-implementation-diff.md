@@ -66,7 +66,7 @@ Issue #115 が名指しした高リスクカードの在処:
 |---|---|---:|
 | `cost-differs-from-spec` | **重い** | 9 |
 | `cost-modelled-as-requirement` | 情報提供 | 2 |
-| `effect-hook-differs-from-spec` | 情報提供 | 183 |
+| `effect-hook-differs-from-spec` | 情報提供 | 184 |
 | `effect-hook-not-modelled-in-parser` | パーサ限界 | 1 |
 | `effect-hook-unresolved-in-code` | **重い** | 1 |
 | `effect-wired-outside-definition` | 情報提供 | 1 |
@@ -571,7 +571,6 @@ Issue #115 が名指しした高リスクカードの在処:
 | E034 | 登記簿 | Land Register | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 0/0 | end_scoring/end_scoring | 未記録/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented` |
 | E035 | 人間不信 | Misanthropy | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 0/0 | end_scoring/end_scoring | 未記録/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented` |
 | E036 | ハーブ園 | Herbal Garden | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 2/2 | passive/passive | 未記録/未記録 | resolved | mod.rs; 未登録=new_mechanism_card_definitions | `preliminary-says-unimplemented`, `not-in-default-registry` |
-| E037 | 牛の頭骨 | Ox Skull | minor_improvement/minor_improvement/minor_improvement | 0/0 | 0/0 | end_scoring, on_play, prerequisite/end_scoring, on_play | 未記録/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented` |
 | E038 | 釣竿集め | Rod Collection | minor_improvement/minor_improvement/minor_improvement | 0/0 | 0/1 | after_worker_space, other/after_worker_space, end_scoring | 未記録/未記録 | resolved | counter_cards.rs; pool=verified_band_e_counter_cards | `effect-hook-differs-from-spec`, `points-differ-from-spec` |
 | E041 | 泥水 | Muddy Waters | minor_improvement/minor_improvement/minor_improvement | 0/0 | 1/1 | on_play, prerequisite, round_start/on_play | 未記録/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | E042 | 水路 | Water Gully | minor_improvement/minor_improvement/minor_improvement | stone1/stone1 | 0/0 | on_play, prerequisite, round_start/on_play | 未記録/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
@@ -634,6 +633,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | E150 | 石打ち | Rock Beater | occupation/occupation/occupation | 0/0 | 0/0 | passive/passive, when_buying | 未記録/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | E153 | 石の彫刻家 | Stone Sculptor | occupation/occupation/occupation | 0/0 | 0/0 | harvest_feeding/harvest_start | 未記録/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | E157 | 使用権利人 | Usufructuary | occupation/occupation/occupation | 0/0 | 0/0 | on_play/on_play | 未記録/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented` |
+| E159 | 老いた守銭奴 | Old Miser | occupation/occupation/occupation | 0/0 | 0/0 | end_scoring, passive, prerequisite/end_scoring, harvest_feeding | 4/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | E160 | 海藻集め | Kelp Gatherer | occupation/occupation/occupation | 0/0 | 0/0 | other/after_worker_space | 未記録/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | E162 | 起業家 | Entrepreneur | occupation/occupation/occupation | 0/0 | 0/0 | round_start/round_start | 未記録/未記録 | resolved | counter_cards.rs; pool=verified_band_e_counter_cards | — |
 | E165 | 熟練猟師 | Master Huntsman | occupation/occupation/occupation | 0/0 | 0/0 | after_improvement, on_play/after_improvement, on_play | 未記録/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented` |

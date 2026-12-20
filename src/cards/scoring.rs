@@ -478,11 +478,6 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                 }
                 ScoreBonusRule::CattlePerTwo => (player.animal_count(Animal::Cattle) / 2) as i32,
                 ScoreBonusRule::SheepPerThree => (player.animal_count(Animal::Sheep) / 3) as i32,
-                ScoreBonusRule::NoCattle => {
-                    crate::d_harvest_and_fence_ops::cattle_skull_bonus_points(
-                        player.animal_count(Animal::Cattle),
-                    ) as i32
-                }
                 ScoreBonusRule::WoodStoneSupplyPenalty => {
                     // E124: -1 per wood and per stone still in supply at
                     // scoring. Reed, clay, food, grain and vegetables are
@@ -549,6 +544,13 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                     crate::end_scoring_c031_c033_ops::greening_plan_bonus_points(
                         crate::bonus_scoring_ops::empty_field_indices(player).len() as u32,
                     ) as i32
+                }
+                ScoreBonusRule::FamilyWorthTwoInsteadOfThree => {
+                    // E159 老いた守銭奴 (Old Miser): family members score 2
+                    // points each instead of 3. The `-family` delta lands in
+                    // `card_bonus`; it is never a negative-points category,
+                    // so C135's zero-negative-points test is unaffected.
+                    -(player.family as i32)
                 }
                 ScoreBonusRule::UnusedFarmAdjacentPair => {
                     // B031 製陶所の敷地: +2 when at least two unused

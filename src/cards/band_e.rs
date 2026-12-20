@@ -515,34 +515,6 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // E037 牛の頭骨 (Ox Skull): minor improvement, no cost, prerequisite
-        // 1 cattle, 0 printed points. When played, gain 1 food (English card
-        // text / Compendium v4.1; the Japanese wiki summary omitted it). At
-        // final scoring, if the owner has no cattle, gain 3 bonus points.
-        // Spec: data/bga-card-specs/E037.json (bga_checked 2026-11-09).
-        CardDefinition {
-            use_limit: None,
-            id: "E037".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![],
-            points: 0,
-            effects: vec![
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::MinimumAnimals {
-                        animal: Animal::Cattle,
-                        number: 1,
-                    },
-                },
-                CardEffect::OnPlayGain {
-                    good: Good::Food,
-                    amount: 1,
-                },
-                CardEffect::EndGameBonus {
-                    rule: ScoreBonusRule::NoCattle,
-                },
-            ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
         // E006 再集計 (Recount): cost 0; on play, for each of wood/clay/
         // reed/stone the owner already holds at least 4 of, gain 1 of that
         // good, then pass the card to the left neighbor's hand
@@ -1482,6 +1454,36 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
                     target_house: None,
                 },
                 CardEffect::OnPlayBuildFences,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E159 老いた守銭奴 (Old Miser): 4-player-only occupation, 0 cost,
+        // 0 printed points. Passive: each family member requires 1 less food
+        // in the feeding phase (adults 2→1, newborns 1→0 — printed
+        // 「家族1人あたりに必要となる食料が1つ減る」). End-game scoring:
+        // family members are worth 2 points each instead of 3, applied as
+        // the `-family` delta in `card_bonus` (never negative points, so
+        // C135's zero-negative-points test is unaffected). Collected at
+        // every player count like A155/B153; the leading `MinimumPlayers(4)`
+        // prerequisite makes `merge_card_variants` derive eligibility
+        // `{4}`, so the 2/3-player pools exclude the card (printed
+        // text: data/bga-card-specs/E159.json).
+        CardDefinition {
+            use_limit: None,
+            id: "E159".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::FeedingDiscountPerPerson(1),
+                },
+                CardEffect::EndGameBonus {
+                    rule: ScoreBonusRule::FamilyWorthTwoInsteadOfThree,
+                },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
