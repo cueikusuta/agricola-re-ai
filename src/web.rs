@@ -774,7 +774,27 @@ fn cattle_sequence_offer(game: &Game, id: u64) -> Option<Value> {
         offer["cancellable"] = json!(true);
         return Some(offer);
     }
+    let a168_lessons = matches!(
+        &decision.continuation,
+        crate::pending::Continuation::PostWork { completion, .. }
+            if crate::space_use_extra_action_ops::is_lessons_space(completion.action.space)
+    ) && game.public.players[0]
+        .played_cards
+        .iter()
+        .any(|card| card == "A168");
     match &decision.kind {
+        PendingKind::Custom {
+            source_card,
+            payload,
+        } if a168_lessons
+            && source_card == "D092"
+            && payload["type"] == "optional_family_growth_penalty" =>
+        {
+            Some(json!({
+                "type":"a168_d092_growth", "player":0, "source_card":"D092",
+                "decision_id":id, "bonus_point_delta":payload["bonus_point_delta"],
+            }))
+        }
         PendingKind::Custom {
             source_card,
             payload,
@@ -853,10 +873,10 @@ impl Session {
                     payload: json!({"confirmed":confirmed}),
                 }
             }
-            Some("a168_b063_exchange") => {
+            Some("a168_b063_exchange" | "a168_d092_growth") => {
                 let confirmed = input["confirmed"]
                     .as_bool()
-                    .ok_or("味見の交換を受諾するか辞退してください。")?;
+                    .ok_or("追加効果を受諾するか辞退してください。")?;
                 PendingResolution::Custom {
                     payload: json!({"confirmed":confirmed}),
                 }
@@ -2313,7 +2333,12 @@ impl Session {
             && cattle_sequence_offer(&projection, 0).is_some_and(|value| {
                 matches!(
                     value["type"].as_str(),
-                    Some("b166_trigger_order" | "a168_animal_purchase" | "a168_b063_exchange")
+                    Some(
+                        "b166_trigger_order"
+                            | "a168_animal_purchase"
+                            | "a168_b063_exchange"
+                            | "a168_d092_growth"
+                    )
                 )
             })
         {
@@ -4799,6 +4824,64 @@ mod tests {
             }
         }
         assert_eq!(food_after[1].unwrap(), food_after[0].unwrap() + 4);
+    }
+
+    #[test]
+    fn a168_and_d092_web_resume_both_lessons_orders() {
+        use crate::card_events::a168_animal_teacher_scenario_tests::game_ready_for_a168_d092_lessons;
+        let mut session = Session::new(Config {
+            players: 4,
+            seed: 168,
+            additional_action_space_enabled: false,
+        })
+        .unwrap();
+        session.game = game_ready_for_a168_d092_lessons();
+        session
+            .play(&json!({
+                "space":Space::Lessons,
+                "detail":Detail::PlayOccupation { card_id:"A168_SCEN_OCC_0".into() }
+            }))
+            .unwrap();
+        let order = session.view()["decision"].clone();
+        let cards = order["cards"].as_array().unwrap();
+        assert_eq!(cards.len(), 2);
+        for first in ["A168", "D092"] {
+            let i = cards.iter().position(|id| id == first).unwrap();
+            for accept in [true, false] {
+                let mut trial = session.clone();
+                trial
+                    .resolve_decision(&json!({
+                        "decision_id":order["decision_id"],"order":[i,1-i],
+                    }))
+                    .unwrap();
+                for card in [first, if first == "A168" { "D092" } else { "A168" }] {
+                    let decision = trial.view()["decision"].clone();
+                    assert_eq!(decision["source_card"], card);
+                    let id = decision["decision_id"].clone();
+                    let answer = if card == "D092" {
+                        assert_eq!(decision["type"], "a168_d092_growth");
+                        assert_eq!(decision["bonus_point_delta"], -2);
+                        json!({"decision_id":id,"confirmed":accept})
+                    } else {
+                        let sheep = decision["options"]
+                            .as_array()
+                            .unwrap()
+                            .iter()
+                            .position(|opt| opt["animal"] == "sheep")
+                            .unwrap();
+                        json!({"decision_id":id,"option":accept.then_some(sheep)})
+                    };
+                    trial.resolve_decision(&answer).unwrap();
+                }
+                let owner = &trial.game.public.players[0];
+                assert_eq!(owner.family, 2 + u8::from(accept));
+                assert_eq!(owner.bonus_points, if accept { -2 } else { 0 });
+                assert_eq!(owner.animal_count(Animal::Sheep), u32::from(accept));
+                let mut restored = session.clone();
+                restored.import_save(&trial.export_save().unwrap()).unwrap();
+                assert_eq!(restored.game.state_hash(), trial.game.state_hash());
+            }
+        }
     }
 
     fn seeded_session(seed: u64) -> Session {

@@ -1023,6 +1023,17 @@ if(decision){
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,...choice.body});
    $("actions").append(b);
   }
+ }else if(decision.type==="a168_d092_growth"){
+  $("notice").textContent=`児童相談員：ボーナス点${Math.abs(decision.bonus_point_delta)}を失って家族を増やすか、辞退してください。`;
+  for(const [id,label,body] of [
+   ["a168D092Accept","家族を増やす",{confirmed:true}],
+   ["a168D092Decline","辞退する",{confirmed:false}],
+   ["a168D092Cancel","この手を取り消す",{cancel:true}],
+  ]){
+   const b=document.createElement("button");b.type="button";b.id=id;b.textContent=label;
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,...body});
+   $("actions").append(b);
+  }
  }else if(decision.type==="a168_b063_exchange"){
   $("notice").textContent=`味見：小麦${decision.grain}を食料${decision.food}に交換しますか？`;
   for(const [id,label,body] of [

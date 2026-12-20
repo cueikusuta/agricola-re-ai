@@ -223,6 +223,105 @@ pub(crate) fn game_ready_for_a168_b063_lessons(final_worker: bool) -> Game {
     game
 }
 
+pub(crate) fn game_ready_for_a168_d092_lessons() -> Game {
+    let mut set = game_set();
+    let mut hands = game_hands();
+    let d092 = card_set_for_game(4, true)
+        .definition("D092")
+        .unwrap()
+        .clone();
+    let replaced = occ_filler(5);
+    *set.definitions
+        .iter_mut()
+        .find(|card| card.id == replaced)
+        .unwrap() = d092;
+    hands[0][6] = "D092".into();
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 4,
+            seed: 168,
+            additional_action_space_enabled: false,
+        },
+        set,
+        hands,
+        0,
+    )
+    .unwrap();
+    let opposing_first = [Space::Copse, Space::ClayPit, Space::Grove];
+    let opposing_second = [Space::Hollow, Space::Fishing, Space::GrainSeeds];
+    for _ in 1..=2 {
+        take_plain(&mut game, 0, Space::Forest);
+        for (offset, space) in opposing_first.into_iter().enumerate() {
+            take_plain(&mut game, offset + 1, space);
+        }
+        take_plain(&mut game, 0, Space::ReedBank);
+        for (offset, space) in opposing_second.into_iter().enumerate() {
+            take_plain(&mut game, offset + 1, space);
+        }
+    }
+    game = (0..crate::model::FARM_CELLS)
+        .find_map(|cell| {
+            let mut trial = game.clone();
+            let transition = trial.apply_with_decisions(Action {
+                space: Space::FarmExpansion,
+                detail: Detail::Build {
+                    rooms: vec![cell],
+                    stables: vec![],
+                },
+            });
+            matches!(transition, Ok(Transition::Completed)).then_some(trial)
+        })
+        .expect("the normally acquired wood and reed pay for a legal room");
+    for (offset, space) in opposing_first.into_iter().enumerate() {
+        take_plain(&mut game, offset + 1, space);
+    }
+    assert!(matches!(
+        game.apply_with_decisions(play_occ(Space::Lessons, CARD))
+            .unwrap(),
+        Transition::Completed
+    ));
+    for (offset, space) in opposing_second.into_iter().enumerate() {
+        take_plain(&mut game, offset + 1, space);
+    }
+    assert_a168_offer(
+        &game
+            .apply_with_decisions(play_occ(Space::Lessons, "D092"))
+            .unwrap(),
+    );
+    game.resolve_pending_and_resume(PendingResolution::Custom {
+        payload: serde_json::json!({"confirmed":false}),
+    })
+    .unwrap();
+    for (offset, space) in opposing_first.into_iter().enumerate() {
+        take_plain(&mut game, offset + 1, space);
+    }
+    take_plain(&mut game, 0, Space::DayLaborer);
+    for (offset, space) in opposing_second.into_iter().enumerate() {
+        take_plain(&mut game, offset + 1, space);
+    }
+    assert_eq!(game.public.round, 5);
+    let Transition::Paused(pending) = game
+        .apply_with_decisions(work(Space::DayLaborer))
+        .unwrap()
+    else {
+        panic!("D092 offers growth in round 5 with a free room");
+    };
+    assert!(matches!(
+        &pending.kind,
+        PendingKind::Custom { source_card, .. } if source_card == "D092"
+    ));
+    game.resolve_pending_and_resume(PendingResolution::Custom {
+        payload: serde_json::json!({"confirmed":false}),
+    })
+    .unwrap();
+    for (offset, space) in opposing_first.into_iter().enumerate() {
+        take_plain(&mut game, offset + 1, space);
+    }
+    assert_eq!(game.public.active_player, 0);
+    assert_eq!(game.public.players[0].rooms(), 3);
+    game
+}
+
 fn assert_a168_offer(tr: &Transition) {
     let Transition::Paused(decision) = tr else {
         panic!("expected A168 optional_buy_animal pause, got {tr:?}");
