@@ -126,8 +126,10 @@ fn a075_reset_turn(game: &mut Game, player: usize) {
     game.public.used_by_player.clear();
     game.public.space_occupants.clear();
     game.public.space_occupant_owner.clear();
+    game.public.space_occupancy_ledger.clear();
+    game.public.round_placement_history.clear();
     game.public.first_non_accum_space_used = None;
-    game.public.workers_placed[player] = 0;
+    game.public.workers_placed.fill(0);
     game.public.active_player = player;
 }
 
