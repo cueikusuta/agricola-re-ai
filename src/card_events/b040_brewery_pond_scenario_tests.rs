@@ -89,15 +89,21 @@ fn give_owner_two_occupations(game: &mut Game) {
     game.public.players[0].played_cards.extend(occupation_ids);
 }
 
+fn assert_play_costless(before: &crate::model::Supply, after: &crate::model::Supply) {
+    let mut expected = before.clone();
+    expected.food += 1; // Meeting Place's own reward, not a B040 cost or effect.
+    assert_eq!(
+        after, &expected,
+        "B040 has no printed play cost or on-play resource effect; only Meeting Place gives food"
+    );
+}
+
 fn play_b040_after_two_occupations(game: &mut Game) {
     give_owner_two_occupations(game);
     let before = game.public.players[0].supply.clone();
     game.apply(play_b040())
         .expect("B040 must be playable after exactly two occupations");
-    assert_eq!(
-        game.public.players[0].supply, before,
-        "B040 has no printed play cost or on-play resource effect"
-    );
+    assert_play_costless(&before, &game.public.players[0].supply);
     assert!(game.public.players[0]
         .played_cards
         .iter()
@@ -176,7 +182,7 @@ fn b040_requires_two_occupations_and_its_play_is_costless() {
     let before_valid_play = game.public.players[0].supply.clone();
     game.apply(play_b040())
         .expect("the exact two-occupation boundary must permit B040");
-    assert_eq!(game.public.players[0].supply, before_valid_play);
+    assert_play_costless(&before_valid_play, &game.public.players[0].supply);
     assert!(game.public.players[0]
         .played_cards
         .iter()
@@ -251,5 +257,8 @@ fn b040_is_limited_to_its_two_named_spaces_and_is_not_retroactive() {
     before_play_game
         .apply(play_b040())
         .expect("the owner can play B040 after the earlier Fishing use");
-    assert_eq!(before_play_game.public.players[0].supply, before_card_play);
+    assert_play_costless(
+        &before_card_play,
+        &before_play_game.public.players[0].supply,
+    );
 }

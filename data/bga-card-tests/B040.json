@@ -31,8 +31,8 @@
       "scope": "legal_play",
       "setup": { "occupations": 2, "grain": 2, "wood": 3, "clay": 1, "reed": 2 },
       "action": { "play_minor": true },
-      "expected": { "played": true, "resources_unchanged": true, "printed_points": -1 },
-      "notes": "The exact prerequisite boundary is legal; B040 has no printed cost."
+      "expected": { "played": true, "meeting_place_food_delta": 1, "other_resources_unchanged": true, "printed_points": -1 },
+      "notes": "The exact prerequisite boundary is legal; the only resource increase is Meeting Place's normal food reward, not a B040 cost or effect."
     },
     {
       "id": "B040-normal-payout-before-bonus",
