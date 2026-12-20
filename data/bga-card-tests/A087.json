@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "card_id": "A087",
+  "cases": [
+    {
+      "id": "A087-normal",
+      "scope": "integration",
+      "setup": { "wooden_rooms": 2, "card_played": true, "stone": 2, "reed": 1 },
+      "action": { "renovate_to": "stone" },
+      "expected": { "house": "stone", "stone_paid": 2, "reed_paid": 1 }
+    },
+    {
+      "id": "A087-not-triggered",
+      "scope": "integration",
+      "setup": { "wooden_rooms": 2, "card_played": false, "stone": 3, "clay": 0, "reed": 1 },
+      "action": { "renovate_to": "stone" },
+      "expected": { "rejected": true, "house": "wood", "stone_paid": 0, "reed_paid": 0 }
+    },
+    {
+      "id": "A087-boundary",
+      "scope": "integration",
+      "setup": { "wooden_rooms": 3, "card_played": true, "stone": 2, "reed": 1 },
+      "action": { "renovate_to": "stone" },
+      "expected": { "rejected": true, "house": "wood", "stone_paid": 0, "reed_paid": 0, "required_stone": 3 }
+    },
+    {
+      "id": "A087-standard-route-after-play",
+      "scope": "integration",
+      "setup": { "wooden_rooms": 2, "card_played_before_renovation": true, "clay": 2, "stone": 2, "reed": 2 },
+      "action": { "renovations": ["wood_to_clay", "clay_to_stone"] },
+      "expected": { "house": "stone", "clay_paid": 2, "stone_paid": 2, "reed_paid": 2 }
+    }
+  ]
+}

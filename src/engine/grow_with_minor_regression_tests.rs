@@ -1213,6 +1213,97 @@ fn a087_conservator_engine_without_card_stone_move_stays_illegal() {
     assert_eq!(game.public.players[0].supply.reed, 1);
 }
 
+/// A087 contract (A087-standard-route-after-play): the printed permission is
+/// an additional wood-to-stone destination, not a replacement for the usual
+/// wood-to-clay route. After playing the card, the owner may choose clay at
+/// its normal cost, then use the next renovation action to move clay to stone
+/// at the normal stone cost.
+#[test]
+fn a087_conservator_preserves_standard_renovation_route_after_play() {
+    use crate::engine::{ConstructionPayment, RenovationTarget};
+
+    let set = verified_basic_card_set(2).unwrap();
+    let mut game = Game::with_cards(
+        Config {
+            players: 2,
+            seed: 53,
+            additional_action_space_enabled: false,
+        },
+        set,
+    )
+    .unwrap();
+    game.cards.hands[0].push("A087".to_string());
+    game.cards.undealt.retain(|id| id != "A087");
+    for hand in game.cards.hands.iter_mut().skip(1) {
+        hand.retain(|id| id != "A087");
+    }
+    game.public.active_player = 0;
+    game.public.revealed.push(RoundCard::HouseRedevelopment);
+    game.apply(Action {
+        space: Space::Lessons,
+        detail: Detail::PlayOccupation {
+            card_id: "A087".to_string(),
+        },
+    })
+    .unwrap();
+    assert!(game.public.players[0].has_conservator);
+
+    let p0 = &mut game.public.players[0];
+    p0.supply.clay = 2;
+    p0.supply.stone = 2;
+    p0.supply.reed = 2;
+    game.public.active_player = 0;
+    let standard_wood_to_clay = Action {
+        space: Space::HouseRedevelopment,
+        detail: Detail::WithConstructionPayment {
+            detail: Box::new(Detail::Renovate {
+                bonus_improvement: None,
+                instant_bake: 0,
+                pastures: vec![],
+            }),
+            payment: ConstructionPayment::RenovationTo {
+                target: RenovationTarget::Clay,
+                with_wood: false,
+            },
+        },
+    };
+    assert!(game
+        .detail_hints(Space::HouseRedevelopment)
+        .renovation_targets
+        .contains(&RenovationTarget::Clay));
+    game.apply(standard_wood_to_clay).unwrap();
+    let p0 = &game.public.players[0];
+    assert_eq!(p0.house, House::Clay);
+    assert_eq!((p0.supply.clay, p0.supply.stone, p0.supply.reed), (0, 2, 1));
+
+    // Renovation's next step remains the ordinary clay-to-stone transition;
+    // it is not another A087 wood-to-stone use.
+    game.public.revealed.push(RoundCard::FarmRedevelopment);
+    game.public.active_player = 0;
+    let clay_to_stone = Action {
+        space: Space::FarmRedevelopment,
+        detail: Detail::WithConstructionPayment {
+            detail: Box::new(Detail::Renovate {
+                bonus_improvement: None,
+                instant_bake: 0,
+                pastures: vec![],
+            }),
+            payment: ConstructionPayment::RenovationTo {
+                target: RenovationTarget::Stone,
+                with_wood: false,
+            },
+        },
+    };
+    assert!(game
+        .detail_hints(Space::FarmRedevelopment)
+        .renovation_targets
+        .contains(&RenovationTarget::Stone));
+    game.apply(clay_to_stone).unwrap();
+    let p0 = &game.public.players[0];
+    assert_eq!(p0.house, House::Stone);
+    assert_eq!((p0.supply.clay, p0.supply.stone, p0.supply.reed), (0, 0, 0));
+}
+
 /// A025 contract (saved replay): the chronological first-space record and
 /// the once-per-round consumption survive a save/load round trip, so a
 /// resumed game allows exactly the same shared entry — and no more.
