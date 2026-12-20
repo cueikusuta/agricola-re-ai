@@ -509,7 +509,7 @@
 | 指定形式 | 意味 | 根拠カード |
 |---|---|---|
 | 正規スペースID | `forest`, `clay_pit`, `reed_bank`, `fishing`, `day_laborer`, `grain_seeds`, `vegetable_seeds`, `farmland`, `grain_utilization`, `cultivation`, `sheep_market`, `boar_market`, `cattle_market`, `western_quarry`, `eastern_quarry`, `meeting_place`, `small_theater`（BGA「小劇場」= Traveling Players）等 | `B048`, `D073`, `D090`, `D101`, `D103`, `D105`, `D137`〜`D144`, `D149`, `E055`, `E059`, `E066`, `E067`, `E166` |
-| カテゴリセレクタ | `any_accumulation_space`, `any_non_accumulation_space`, `any_wood_accumulation`, `any_clay_accumulation`, `any_stone_accumulation`, `any_building_resource_accumulation`, `any_animal_accumulation` | `C148` 泥だらけの入居者、`D105` 彫刻家、`E116` もみの木切り、`E129` 模倣者、`E158` 石材保管人 |
+| カテゴリセレクタ | `any_accumulation_space`, `any_non_accumulation_space`, `any_wood_accumulation`, `any_clay_accumulation`, `any_reed_accumulation`, `any_stone_accumulation`, `any_food_accumulation`, `any_building_resource_accumulation`, `any_animal_accumulation` | `A146` 倉庫管理係、`C148` 泥だらけの入居者、`D105` 彫刻家、`E116` もみの木切り、`E129` 模倣者、`E158` 石材保管人 |
 | 盤面位置・公開順セレクタ | `most_recently_revealed_round_space`, `round_slot_space(slot=13)`, `round_slot_range(8..11)`, `adjacent_vertical_spaces`, `other_of_pair([s1, s2])`, `right_neighbor_last_used_space` | `B129` 隣り合わせた人、`C145` 森林評論家、`C150` オウムブリーダー、`C160` 先行騎手、`D055` 新しい市場、`D165` 猪追い、`E105` 開拓者 |
 
 #### 累積スペース参照述語・操作
