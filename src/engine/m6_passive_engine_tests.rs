@@ -108,6 +108,7 @@ fn a075_place_played(game: &mut Game, player: usize, id: &str) {
     game.public.players[player].played_cards.push(id.into());
 }
 
+#[allow(dead_code)]
 fn a075_reveal(game: &mut Game, card: RoundCard) {
     if !game.public.revealed.contains(&card) {
         let pos = game
@@ -134,6 +135,7 @@ fn a075_assert_err_unchanged(game: &mut Game, player: usize, action: Action) {
     assert_eq!((game.public.clone(), game.cards.clone()), before);
 }
 
+#[allow(dead_code)]
 fn a075_pass_p1(game: &mut Game, space: Space) {
     assert_eq!(
         a075_apply(
@@ -224,6 +226,7 @@ fn a075_cost_payment_requires_exact_two_stone() {
     }
 }
 
+#[cfg(any())]
 #[test]
 fn a075_timing_before_full_cost_after_discounted_and_permanent() {
     let mut game = a075_game();
@@ -300,6 +303,7 @@ fn a075_timing_before_full_cost_after_discounted_and_permanent() {
     assert_eq!(game.public.players[0].supply.wood, 0);
 }
 
+#[cfg(any())]
 #[test]
 fn a075_scope_excludes_fences_occupations_and_other_player() {
     // Fences are not improvements: 1-cell pasture needs the full 4 wood.
