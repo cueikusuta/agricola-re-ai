@@ -26,7 +26,10 @@ fn game_with_a153() -> Game {
     assert!(occupations.iter().any(|id| id == "A153"));
     occupations.retain(|id| id != "A153");
     assert!(occupations.len() >= 27, "four players need 28 occupations");
-    assert!(minors.len() >= 28, "four players need 28 minor improvements");
+    assert!(
+        minors.len() >= 28,
+        "four players need 28 minor improvements"
+    );
 
     let mut hands = Vec::with_capacity(4);
     let mut occ_cursor = 0;
@@ -38,7 +41,10 @@ fn game_with_a153() -> Game {
         }
         while hand
             .iter()
-            .filter(|id| set.definition(id).is_some_and(|card| card.kind == CardKind::Occupation))
+            .filter(|id| {
+                set.definition(id)
+                    .is_some_and(|card| card.kind == CardKind::Occupation)
+            })
             .count()
             < 7
         {
@@ -47,7 +53,10 @@ fn game_with_a153() -> Game {
         }
         while hand
             .iter()
-            .filter(|id| set.definition(id).is_some_and(|card| card.kind == CardKind::MinorImprovement))
+            .filter(|id| {
+                set.definition(id)
+                    .is_some_and(|card| card.kind == CardKind::MinorImprovement)
+            })
             .count()
             < 7
         {
@@ -126,7 +135,13 @@ fn acquire_one_boar(game: &mut Game) {
 
 fn resources(game: &Game) -> (u32, u32, u32, u32, u32) {
     let supply = &game.public.players[0].supply;
-    (supply.food, supply.wood, supply.clay, supply.reed, supply.stone)
+    (
+        supply.food,
+        supply.wood,
+        supply.clay,
+        supply.reed,
+        supply.stone,
+    )
 }
 
 #[test]
@@ -169,9 +184,15 @@ fn a153_checks_the_threshold_only_on_an_acquisition_after_play() {
     give_boars(&mut before_play, 4);
     acquire_one_boar(&mut before_play);
     assert_eq!(before_play.public.players[0].animal_count(Animal::Boar), 5);
-    assert_eq!(before_play.public.players[0].animal_acquisition_bonus_points, 0);
+    assert_eq!(
+        before_play.public.players[0].animal_acquisition_bonus_points,
+        0
+    );
     play_a153(&mut before_play);
-    assert_eq!(before_play.public.players[0].animal_acquisition_bonus_points, 0);
+    assert_eq!(
+        before_play.public.players[0].animal_acquisition_bonus_points,
+        0
+    );
     assert!(!before_play.public.players[0]
         .animal_acquisition_bonus_fired
         .contains("A153"));
@@ -182,17 +203,26 @@ fn a153_checks_the_threshold_only_on_an_acquisition_after_play() {
     give_seat0_a_fourth_worker_for_scenarios(&mut after_play);
     give_boars(&mut after_play, 5);
     play_a153(&mut after_play);
-    assert_eq!(after_play.public.players[0].animal_acquisition_bonus_points, 0);
+    assert_eq!(
+        after_play.public.players[0].animal_acquisition_bonus_points,
+        0
+    );
 
     seat0_action(&mut after_play, Space::Forest, Detail::None);
-    assert_eq!(after_play.public.players[0].animal_acquisition_bonus_points, 0);
+    assert_eq!(
+        after_play.public.players[0].animal_acquisition_bonus_points,
+        0
+    );
     assert!(!after_play.public.players[0]
         .animal_acquisition_bonus_fired
         .contains("A153"));
 
     acquire_one_boar(&mut after_play);
     assert_eq!(after_play.public.players[0].animal_count(Animal::Boar), 6);
-    assert_eq!(after_play.public.players[0].animal_acquisition_bonus_points, 3);
+    assert_eq!(
+        after_play.public.players[0].animal_acquisition_bonus_points,
+        3
+    );
     assert!(after_play.public.players[0]
         .animal_acquisition_bonus_fired
         .contains("A153"));
