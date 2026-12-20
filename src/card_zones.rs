@@ -491,7 +491,7 @@ pub fn handle_post_play_destination(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cards::{CardDefinition, CardEffect, CardKind, CardSet, verified_band_a_cards};
+    use crate::cards::{verified_band_a_cards, CardDefinition, CardEffect, CardKind, CardSet};
     use crate::model::{Good, Player};
 
     fn test_setup() -> (CardSet, CardState, Vec<Player>) {
