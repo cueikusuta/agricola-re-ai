@@ -4608,7 +4608,7 @@ mod tests {
         game.public.players[0].supply.reed = 1;
         game.public.players[0].supply.stone = 0;
         game.apply(Action {
-            space: Space::MajorImprovement,
+            space: Space::MeetingPlace,
             detail: Detail::PlayMinor {
                 card_id: "A023".to_owned(),
             },
