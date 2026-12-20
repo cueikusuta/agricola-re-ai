@@ -1187,3 +1187,8 @@ mod a095_angler_scenario_tests;
 // market-purchase / Lessons boundaries.
 #[cfg(test)]
 mod a109_small_trader_scenario_tests;
+
+// A153 豚持ち scenarios: four-player eligibility, no-cost occupation play,
+// and acquisition timing immediately before/after the card enters play.
+#[cfg(test)]
+mod a153_scenario_tests;
