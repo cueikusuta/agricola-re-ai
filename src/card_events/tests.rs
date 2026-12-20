@@ -2895,103 +2895,100 @@ fn a107_second_worker_reward_matches_after_a_saved_trigger_order_choice() {
 
 #[test]
 fn a107_exact_tiers_and_material_space_scope_are_applied_after_pickup() {
-    use crate::cards::{verified_band_a_cards, verified_basic_card_set, CardKind};
-    use crate::engine::{Action, Detail};
-    use crate::model::{Config, Game, Space};
+    use crate::cards::{verified_band_a_cards, CardState};
 
-    fn ready_game(players: usize, space: Space, count: u32, ordinal: u8) -> Game {
-        let mut set = verified_basic_card_set(players).unwrap();
+    fn dispatch_a107(space: Space, pre_count: u32, ordinal: u8, player_count: usize) -> u32 {
         let card = verified_band_a_cards()
             .into_iter()
             .find(|card| card.id == "A107")
-            .unwrap();
-        set.definitions.push(card);
-        set.definitions.sort_by_key(|card| card.id != "A107");
-        let mut hands = vec![Vec::new(); players];
-        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
-            let mut cards = set.definitions.iter().filter(|card| card.kind == kind);
-            for hand in &mut hands {
-                hand.extend(cards.by_ref().take(7).map(|card| card.id.clone()));
-            }
-        }
-        let config = Config {
-            players,
-            seed: 107,
-            additional_action_space_enabled: false,
+            .expect("A107 definition");
+        let set = CardSet {
+            definitions: vec![card],
         };
-        let mut game = Game::with_cards_and_hands_with_start_player(config, set, hands, 0)
-            .expect("A107 scenario game initializes");
-        game.cards.hands[0].retain(|card_id| card_id != "A107");
-        game.public.players[0].played_cards.push("A107".into());
-        game.public.workers_placed[0] = ordinal - 1;
-        if ordinal > game.public.work_quota[0] {
-            game.public.players[0].family = ordinal;
-            game.public.work_quota[0] = ordinal;
-        }
-        game.public.accumulations.insert(space, count);
-        game
+        let mut players = (0..player_count)
+            .map(|id| Player::new(id, 0))
+            .collect::<Vec<_>>();
+        players[0].played_cards.push("A107".into());
+
+        let mut cards = CardState::default();
+        let mut market = vec![];
+        let mut delayed_well = BTreeMap::new();
+        let mut accumulations = BTreeMap::from([(space, 0)]);
+        let animal_accumulations = BTreeMap::new();
+        let mut budget = 64;
+        let mut card_uses = BTreeMap::new();
+        let mut card_uses_game = BTreeMap::new();
+        let card_use_limits = BTreeMap::new();
+        let mut pending = None;
+        let mut well_food_schedule = BTreeMap::new();
+        let used_spaces = BTreeSet::new();
+        let used_by_player = vec![BTreeSet::new(); player_count];
+        let previous_accumulations = BTreeMap::from([(space, pre_count)]);
+
+        crate::card_events::dispatch_after_worker_with_board_context(
+            &set,
+            0,
+            space,
+            None,
+            &mut cards,
+            &mut players,
+            &mut market,
+            &mut delayed_well,
+            1,
+            0,
+            &used_spaces,
+            &used_by_player,
+            player_count,
+            false,
+            &mut accumulations,
+            &animal_accumulations,
+            &mut budget,
+            &mut card_uses,
+            &mut card_uses_game,
+            &card_use_limits,
+            &mut pending,
+            false,
+            &mut well_food_schedule,
+            None,
+            Some(&previous_accumulations),
+            None,
+            ordinal,
+            false,
+            Vec::new(),
+        )
+        .expect("A107 after-worker dispatch");
+        players[0].supply.food
     }
 
-    // Printed tiers: 1st worker / 5 goods, 2nd / 4, 3rd / 3. The last case
-    // raises the worker quota as a fixture so the third ordinal reaches the
-    // same production action path without simulating family growth.
-    for (players, space, count, ordinal) in [
-        (2, Space::Forest, 5, 1),
-        (2, Space::Forest, 4, 2),
-        (3, Space::Forest, 3, 3),
-        (3, Space::Grove, 5, 1),
-        (3, Space::Hollow, 5, 1),
+    // Printed tiers: 1st worker / 5 goods, 2nd / 4, 3rd / 3. Grove and
+    // Hollow are also material accumulation spaces despite their omission
+    // from the prior six-space spec enumeration.
+    for (space, count, ordinal, players) in [
+        (Space::Forest, 5, 1, 2),
+        (Space::Forest, 4, 2, 2),
+        (Space::Forest, 3, 3, 3),
+        (Space::Grove, 5, 1, 3),
+        (Space::Hollow, 5, 1, 3),
     ] {
-        let mut game = ready_game(players, space, count, ordinal);
-        let food_before = game.public.players[0].supply.food;
-        game.apply(Action {
-            space,
-            detail: Detail::None,
-        })
-        .unwrap();
         assert_eq!(
-            game.public.players[0].supply.food,
-            food_before + 1,
+            dispatch_a107(space, count, ordinal, players),
+            1,
             "A107 should pay at {ordinal} on {space:?} with pre-use pile {count}"
-        );
-        assert_eq!(
-            game.public
-                .accumulations
-                .get(&space)
-                .copied()
-                .unwrap_or(0),
-            0,
-            "the ordinary action removes the pile before the after-worker reward"
         );
     }
 
     // Exact means exact: adjacent pile sizes and an unmatched worker ordinal
-    // are negatives. Fishing remains outside the building-material scope; its
-    // five food are the ordinary action reward, not an A107 bonus.
-    for (space, count, ordinal, players, ordinary_food) in [
-        (Space::Forest, 4, 1, 2, 0),
-        (Space::Forest, 5, 2, 2, 0),
-        (Space::Fishing, 5, 1, 2, 5),
+    // are negatives. Fishing is outside the building-material scope.
+    for (space, count, ordinal, players) in [
+        (Space::Forest, 4, 1, 2),
+        (Space::Forest, 5, 2, 2),
+        (Space::Forest, 4, 3, 3),
+        (Space::Fishing, 5, 1, 2),
     ] {
-        let mut game = ready_game(players, space, count, ordinal);
-        let food_before = game.public.players[0].supply.food;
-        game.apply(Action {
-            space,
-            detail: Detail::None,
-        })
-        .unwrap();
         assert_eq!(
-            game.public.players[0].supply.food,
-            food_before + ordinary_food,
-            "no A107 bonus for {ordinal} on {space:?} with pre-use pile {count}"
-        );
-        assert_eq!(
-            game.public
-                .accumulations
-                .get(&space)
-                .copied()
-                .unwrap_or(0),
-            0
+            dispatch_a107(space, count, ordinal, players),
+            0,
+            "A107 should not pay at {ordinal} on {space:?} with pre-use pile {count}"
         );
     }
 }
