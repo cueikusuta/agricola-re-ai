@@ -633,6 +633,258 @@ impl Ctx {
     }
 }
 
+// A002 移動耕作 (Shifting Cultivation): the printed text says to plow one
+// field immediately, then put the card in the left neighbour's hand. Exercise
+// the production ordering (validate/pay -> move to played -> dispatch on-play
+// -> post-play destination) without touching the protected tests/ tree.
+fn dispatch_a002_play(
+    set: &CardSet,
+    players: &mut [Player],
+    cards: &mut crate::cards::CardState,
+) -> Result<(), String> {
+    let mut market = vec![];
+    let mut delayed_well = BTreeMap::new();
+    let mut budget = 64;
+    let mut uses = BTreeMap::new();
+    let limits = BTreeMap::new();
+    let mut pending = None;
+    let mut move_ctx = crate::card_zones::CardMoveCtx {
+        cards,
+        players,
+        improvement_market: &mut market,
+    };
+    crate::cards::play_validate_pay(
+        set,
+        &mut move_ctx.cards.hands[0],
+        &mut move_ctx.players[0],
+        "A002",
+        CardKind::MinorImprovement,
+        1,
+        0,
+    )?;
+    crate::card_zones::play_from_hand(&mut move_ctx, 0, "A002").map_err(|e| e.to_string())?;
+    dispatch_play(
+        set,
+        0,
+        "A002",
+        0,
+        move_ctx.cards,
+        move_ctx.players,
+        move_ctx.improvement_market,
+        &mut delayed_well,
+        1,
+        &BTreeSet::new(),
+        &mut budget,
+        &mut uses,
+        &limits,
+        &mut pending,
+        true,
+    )
+}
+
+#[test]
+fn a002_plows_and_pays_before_passing_the_card_left() {
+    let set = CardSet {
+        definitions: verified_band_a_cards(),
+    };
+    let mut players = vec![Player::new(0, 3), Player::new(1, 0)];
+    players[0].farm[1].tile = Tile::Field {
+        crop: None,
+        remaining: 0,
+    };
+    players[0].farm[2].tile = Tile::Field {
+        crop: None,
+        remaining: 0,
+    };
+    let mut cards = crate::cards::CardState {
+        discarded: Default::default(),
+        hands: vec![vec!["A002".into()], vec![]],
+        undealt: vec![],
+    };
+
+    // The trigger is met by playing A002. The two-food printed cost is paid,
+    // and exactly one field is plowed during dispatch before post-play passing.
+    {
+        let mut market = vec![];
+        let mut move_ctx = crate::card_zones::CardMoveCtx {
+            cards: &mut cards,
+            players: &mut players,
+            improvement_market: &mut market,
+        };
+        crate::cards::play_validate_pay(
+            &set,
+            &mut move_ctx.cards.hands[0],
+            &mut move_ctx.players[0],
+            "A002",
+            CardKind::MinorImprovement,
+            1,
+            0,
+        )
+        .unwrap();
+        assert_eq!(move_ctx.players[0].supply.food, 1);
+        crate::card_zones::play_from_hand(&mut move_ctx, 0, "A002").unwrap();
+    }
+    let mut market = vec![];
+    let mut delayed_well = BTreeMap::new();
+    let mut budget = 64;
+    let mut uses = BTreeMap::new();
+    let limits = BTreeMap::new();
+    let mut pending = None;
+    dispatch_play(
+        &set,
+        0,
+        "A002",
+        0,
+        &mut cards,
+        &mut players,
+        &mut market,
+        &mut delayed_well,
+        1,
+        &BTreeSet::new(),
+        &mut budget,
+        &mut uses,
+        &limits,
+        &mut pending,
+        true,
+    )
+    .unwrap();
+    assert_eq!(players[0].fields(), 3, "on-play dispatch must plow exactly one field");
+    assert_eq!(players[0].supply.food, 1, "A002 costs exactly 2 food");
+    assert_eq!(players[0].played_cards, vec!["A002"], "pass happens after effect resolution");
+    assert!(cards.hands[1].is_empty(), "card has not passed during effect dispatch");
+
+    let mut move_ctx = crate::card_zones::CardMoveCtx {
+        cards: &mut cards,
+        players: &mut players,
+        improvement_market: &mut market,
+    };
+    crate::card_zones::handle_post_play_destination(&mut move_ctx, &set, 0, "A002", 2)
+        .unwrap();
+    assert!(move_ctx.players[0].played_cards.is_empty());
+    assert_eq!(move_ctx.cards.hands[1], vec!["A002"]);
+}
+
+#[test]
+fn a002_does_not_trigger_when_the_play_cost_is_unmet() {
+    let set = CardSet {
+        definitions: verified_band_a_cards(),
+    };
+    let mut players = vec![Player::new(0, 1), Player::new(1, 0)];
+    let mut cards = crate::cards::CardState {
+        discarded: Default::default(),
+        hands: vec![vec!["A002".into()], vec![]],
+        undealt: vec![],
+    };
+    let mut market = vec![];
+    let mut move_ctx = crate::card_zones::CardMoveCtx {
+        cards: &mut cards,
+        players: &mut players,
+        improvement_market: &mut market,
+    };
+
+    assert!(crate::cards::play_validate_pay(
+        &set,
+        &mut move_ctx.cards.hands[0],
+        &mut move_ctx.players[0],
+        "A002",
+        CardKind::MinorImprovement,
+        1,
+        0,
+    )
+    .is_err());
+    assert_eq!(move_ctx.players[0].supply.food, 1, "failed validation must not charge food");
+    assert_eq!(move_ctx.players[0].fields(), 0, "unplayed card has no on-play effect");
+    assert_eq!(move_ctx.cards.hands[0], vec!["A002"]);
+    assert!(move_ctx.players[0].played_cards.is_empty());
+}
+
+#[test]
+fn a002_on_play_effect_does_not_fire_for_a_later_worker_action() {
+    let set = CardSet {
+        definitions: verified_band_a_cards(),
+    };
+    let mut players = vec![Player::new(0, 2), Player::new(1, 0)];
+    players[0].played_cards.push("A002".into());
+    let mut cards = crate::cards::CardState {
+        discarded: Default::default(),
+        hands: vec![vec![], vec![]],
+        undealt: vec![],
+    };
+    let mut market = vec![];
+    let mut delayed_well = BTreeMap::new();
+    let mut budget = 64;
+    let mut uses = BTreeMap::new();
+    let mut uses_game = BTreeMap::new();
+    let limits = BTreeMap::new();
+    let mut pending = None;
+
+    dispatch_after_worker(
+        &set,
+        0,
+        Space::Forest,
+        None,
+        &mut cards,
+        &mut players,
+        &mut market,
+        &mut delayed_well,
+        1,
+        0,
+        &BTreeSet::new(),
+        &mut BTreeMap::new(),
+        &BTreeMap::new(),
+        &mut budget,
+        &mut uses,
+        &mut uses_game,
+        &limits,
+        &mut pending,
+        false,
+        &mut BTreeMap::new(),
+    )
+    .unwrap();
+    assert_eq!(players[0].fields(), 0, "A002 has no later worker-action trigger");
+    assert_eq!(players[0].supply.food, 2, "a later action must not charge the play cost");
+    assert_eq!(players[0].played_cards, vec!["A002"]);
+}
+
+#[test]
+fn a002_plows_only_the_last_adjacent_empty_cell_at_the_board_boundary() {
+    let set = CardSet {
+        definitions: verified_band_a_cards(),
+    };
+    let mut players = vec![Player::new(0, 2), Player::new(1, 0)];
+    for (index, cell) in players[0].farm.iter_mut().enumerate().skip(1) {
+        cell.tile = if index == 5 {
+            Tile::Field {
+                crop: None,
+                remaining: 0,
+            }
+        } else {
+            Tile::Pasture { id: 0 }
+        };
+    }
+    // Cell 4 is the only empty tile and is adjacent to the existing field at 5.
+    players[0].farm[4].tile = Tile::Empty;
+    let mut cards = crate::cards::CardState {
+        discarded: Default::default(),
+        hands: vec![vec!["A002".into()], vec![]],
+        undealt: vec![],
+    };
+
+    dispatch_a002_play(&set, &mut players, &mut cards).unwrap();
+    assert_eq!(players[0].fields(), 2, "one effect cannot plow more than one field");
+    assert!(matches!(players[0].farm[4].tile, Tile::Field { .. }));
+    assert_eq!(players[0].supply.food, 0);
+    let mut market = vec![];
+    let mut move_ctx = crate::card_zones::CardMoveCtx {
+        cards: &mut cards,
+        players: &mut players,
+        improvement_market: &mut market,
+    };
+    crate::card_zones::handle_post_play_destination(&mut move_ctx, &set, 0, "A002", 2)
+        .unwrap();
+    assert_eq!(move_ctx.cards.hands[1], vec!["A002"]);
+}
+
 #[test]
 fn equivalence_after_worker_chain_matches_legacy_path() {
     let set = equivalence_pool();
