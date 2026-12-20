@@ -80,7 +80,11 @@ fn give_owner_two_occupations(game: &mut Game) {
         .take(2)
         .cloned()
         .collect();
-    assert_eq!(occupation_ids.len(), 2, "the scenario needs two occupation cards");
+    assert_eq!(
+        occupation_ids.len(),
+        2,
+        "the scenario needs two occupation cards"
+    );
     game.cards.hands[0].retain(|id| !occupation_ids.contains(id));
     game.public.players[0].played_cards.extend(occupation_ids);
 }
@@ -91,8 +95,7 @@ fn play_b040_after_two_occupations(game: &mut Game) {
     game.apply(play_b040())
         .expect("B040 must be playable after exactly two occupations");
     assert_eq!(
-        game.public.players[0].supply,
-        before,
+        game.public.players[0].supply, before,
         "B040 has no printed play cost or on-play resource effect"
     );
     assert!(game.public.players[0]
@@ -136,7 +139,10 @@ fn b040_definition_and_spec_match_the_printed_card() {
     );
 
     let spec: serde_json::Value = serde_json::from_str(SPEC).expect("B040 specification JSON");
-    assert_eq!(spec["play"]["prerequisites"][0]["predicate"], "occupation_count");
+    assert_eq!(
+        spec["play"]["prerequisites"][0]["predicate"],
+        "occupation_count"
+    );
     assert_eq!(spec["play"]["prerequisites"][0]["params"]["n"], 2);
     assert_eq!(spec["play"]["cost"], serde_json::json!([]));
     assert_eq!(spec["play"]["printed_points"], -1);
@@ -192,8 +198,15 @@ fn b040_adds_grain_and_wood_after_fishing_and_reed_bank_payouts() {
             .unwrap_or_else(|error| panic!("B040 owner can use {space:?}: {error}"));
 
         let after = &game.public.players[0].supply;
-        assert_eq!(after.get(ordinary_good), before.get(ordinary_good) + ordinary_amount);
-        assert_eq!(after.grain, before.grain + 1, "{space:?}: printed bonus grain");
+        assert_eq!(
+            after.get(ordinary_good),
+            before.get(ordinary_good) + ordinary_amount
+        );
+        assert_eq!(
+            after.grain,
+            before.grain + 1,
+            "{space:?}: printed bonus grain"
+        );
         assert_eq!(after.wood, before.wood + 1, "{space:?}: printed bonus wood");
         assert!(!game.public.accumulations.contains_key(&space));
     }
