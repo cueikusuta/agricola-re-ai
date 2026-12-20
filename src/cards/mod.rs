@@ -542,8 +542,9 @@ pub enum CardEffect {
         space: Space,
         food_amount: u32,
     },
-    /// A023 採石事業所 (Stone Company): after the owner uses Western Quarry or
-    /// Eastern Quarry, grant an Improvement action that must spend at least 1 stone.
+    /// A023 採石事業所 (Stone Company): after the owner uses Western or Eastern
+    /// Quarry, grant a Major or Minor Improvement action whose effective cost
+    /// must spend at least 1 stone.
     AfterWorkerSpaceImprovementAction {
         spaces: Vec<Space>,
         must_spend_stone: bool,
@@ -3046,6 +3047,10 @@ pub(crate) fn apply_on_play_effects_at_round(
                 }
                 PassiveRule::StoneDiscount(n) => player.stone_cost_discount += n,
                 PassiveRule::HousingSpace(n) => player.extra_housing += n,
+                PassiveRule::FeedingDiscountPerPerson(n) => {
+                    player.feeding_discount_per_person =
+                        player.feeding_discount_per_person.saturating_add(*n)
+                }
                 PassiveRule::AllowMajorViaMinor { .. }
                 | PassiveRule::AllowMajorViaMinorScoped { .. }
                 | PassiveRule::ScopedMajorDiscount { .. }
