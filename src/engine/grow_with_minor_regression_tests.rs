@@ -1041,7 +1041,10 @@ fn reveal_round_card_at(game: &mut Game, card: RoundCard, round: u8) {
     game.public.revealed.retain(|&c| c != card);
     game.hidden_round_deck.retain(|&c| c != card);
     // The card existed exactly once, so the deck now holds 13 cards.
-    assert_eq!(game.public.revealed.len() + game.hidden_round_deck.len(), 13);
+    assert_eq!(
+        game.public.revealed.len() + game.hidden_round_deck.len(),
+        13
+    );
     let fill_to = round as usize - 1;
     let have = game.public.revealed.len();
     if have > fill_to {
@@ -1062,7 +1065,10 @@ fn reveal_round_card_at(game: &mut Game, card: RoundCard, round: u8) {
     game.public.revealed.push(card);
     game.public.round = round;
     assert_eq!(game.public.revealed.len(), round as usize);
-    assert_eq!(game.public.revealed.len() + game.hidden_round_deck.len(), 14);
+    assert_eq!(
+        game.public.revealed.len() + game.hidden_round_deck.len(),
+        14
+    );
 }
 
 /// Put `card_id` into `seat`'s hand exactly once, removing it from every
@@ -1159,9 +1165,7 @@ fn a026_scenario_cost_payment_and_prerequisite_gate() {
     .unwrap_or_else(|e| panic!("A026 play should succeed: {e}"));
     assert_eq!(game.public.players[0].supply.wood, 0);
     assert!(game.public.players[0].has_sleeping_corner);
-    assert!(game
-        .public
-        .players[0]
+    assert!(game.public.players[0]
         .played_cards
         .contains(&"A026".to_string()));
     assert!(!game.cards.hands[0].iter().any(|id| id == "A026"));
@@ -1223,9 +1227,7 @@ fn a026_scenario_opens_after_play_for_earlier_occupation() {
 
     // BEFORE the card is played the space stays closed for the cardless P1.
     game.public.active_player = 1;
-    assert!(!game
-        .legal_spaces()
-        .contains(&Space::FamilyGrowthWithRoom));
+    assert!(!game.legal_spaces().contains(&Space::FamilyGrowthWithRoom));
     assert!(game
         .apply(Action {
             space: Space::FamilyGrowthWithRoom,
@@ -1246,9 +1248,7 @@ fn a026_scenario_opens_after_play_for_earlier_occupation() {
     assert!(game.public.players[1].has_sleeping_corner);
     assert_eq!(game.public.players[1].supply.wood, 0);
     game.public.active_player = 1;
-    assert!(game
-        .legal_spaces()
-        .contains(&Space::FamilyGrowthWithRoom));
+    assert!(game.legal_spaces().contains(&Space::FamilyGrowthWithRoom));
 
     // AFTER the play the same occupation no longer blocks P1.
     game.apply(Action {
@@ -1321,10 +1321,7 @@ fn a026_scenario_urgent_wish_covered_and_scope_boundaries() {
     })
     .unwrap_or_else(|e| panic!("P1 should plow Farmland: {e}"));
     assert_eq!(
-        game.public
-            .space_occupants
-            .get(&Space::Farmland)
-            .copied(),
+        game.public.space_occupants.get(&Space::Farmland).copied(),
         Some(1)
     );
     game.public.active_player = 1;
@@ -1356,12 +1353,8 @@ fn a026_scenario_urgent_wish_covered_and_scope_boundaries() {
     game.public.active_player = 0;
     assert_eq!(game.public.players[0].rooms(), 2);
     assert_eq!(game.public.players[0].family, 2);
-    assert!(!game
-        .legal_spaces()
-        .contains(&Space::FamilyGrowthWithRoom));
-    assert!(game
-        .legal_spaces()
-        .contains(&Space::FamilyGrowthNoRoom));
+    assert!(!game.legal_spaces().contains(&Space::FamilyGrowthWithRoom));
+    assert!(game.legal_spaces().contains(&Space::FamilyGrowthNoRoom));
     game.apply(Action {
         space: Space::FamilyGrowthNoRoom,
         detail: Detail::None,
@@ -1381,9 +1374,7 @@ fn a026_scenario_urgent_wish_covered_and_scope_boundaries() {
             .copied(),
         Some(2)
     );
-    assert!(!game
-        .legal_spaces()
-        .contains(&Space::FamilyGrowthNoRoom));
+    assert!(!game.legal_spaces().contains(&Space::FamilyGrowthNoRoom));
     assert!(game
         .apply(Action {
             space: Space::FamilyGrowthNoRoom,
