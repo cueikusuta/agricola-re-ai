@@ -332,11 +332,11 @@ fn choice_gain_value(
         }),
     };
     let amount = count.map_or(option.amount, |count| option.amount.saturating_mul(count));
-    let gain = card_good_value(option.good) * i64::from(amount);
+    let gain = card_choice::card_good_value(option.good) * i64::from(amount);
     let cost: i64 = option
         .cost
         .iter()
-        .map(|(good, amount)| card_good_value(*good) * i64::from(*amount))
+        .map(|(good, amount)| card_choice::card_good_value(*good) * i64::from(*amount))
         .sum();
     gain - cost
 }

@@ -8,7 +8,7 @@ use super::*;
 /// known hand and makes a deterministic choice. It never reads hidden Game.
 pub struct CardChoiceDetails;
 
-fn card_good_value(good: Good) -> i64 {
+pub(super) fn card_good_value(good: Good) -> i64 {
     match good {
         Good::Food => 3,
         Good::Grain | Good::Vegetable => 4,
