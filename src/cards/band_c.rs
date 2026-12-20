@@ -4841,6 +4841,129 @@ mod verified_band_c_tests {
         );
     }
 
+    /// C124 石材輸入業者 must not open its breeding-phase buy window during a
+    /// harvest whose breeding phase the owner skips with C108 居候: the
+    /// printed C124 condition is the breeding phase of the 1st-6th harvest,
+    /// and a C108-skipped harvest has no breeding phase for that player.
+    ///
+    /// The skip flag is armed directly here; the play-path arming of C108 is
+    /// covered by `tests/t_62a1e802_field_crop_batch3.rs`. The scenario is
+    /// otherwise the same as `c124_stone_importer_offers_breeding_phase_stone_buy_by_harvest_cost`
+    /// (which pauses on the offer when the skip is not armed).
+    #[test]
+    fn c124_stone_importer_offer_suppressed_during_c108_skipped_harvest() {
+        use crate::engine::{Action, Detail};
+        use crate::harvest::SimpleHarvestDetails;
+        use crate::model::{Config, Game};
+
+        let mut set = verified_basic_card_set(2).unwrap();
+        let c124 = verified_band_c_cards()
+            .into_iter()
+            .find(|c| c.id == "C124")
+            .unwrap();
+        let replace_idx = set
+            .definitions
+            .iter()
+            .position(|c| c.kind == CardKind::Occupation)
+            .unwrap();
+        set.definitions[replace_idx] = c124;
+        let minors: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::MinorImprovement)
+            .map(|c| c.id.clone())
+            .collect();
+        let occs: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation)
+            .map(|c| c.id.clone())
+            .collect();
+        let mut p0_occs: Vec<String> = vec!["C124".into()];
+        p0_occs.extend(
+            occs.iter()
+                .filter(|id| id.as_str() != "C124")
+                .take(6)
+                .cloned(),
+        );
+        let p1_occs: Vec<String> = occs
+            .iter()
+            .filter(|id| !p0_occs.contains(id))
+            .take(7)
+            .cloned()
+            .collect();
+        let mut p0_hand = minors[..7].to_vec();
+        p0_hand.extend(p0_occs);
+        let mut p1_hand = minors[7..14].to_vec();
+        p1_hand.extend(p1_occs);
+        let mut game = Game::with_cards_and_hands(
+            Config {
+                players: 2,
+                seed: 124,
+                ..Config::default()
+            },
+            set,
+            vec![p0_hand, p1_hand],
+        )
+        .unwrap();
+        game.public.start_player = 0;
+        game.public.active_player = 0;
+        // C108 居候's on-play effect (skip the owner's next harvest) without
+        // spending actions on the second occupation.
+        game.public.players[0].c108_next_harvest_skip.arm();
+        game.public.round = 4;
+        for _ in 0..3 {
+            let sp = game.hidden_round_deck.remove(0);
+            game.public.revealed.push(sp);
+        }
+        for p in &mut game.public.players {
+            p.supply.set(Good::Food, 10);
+        }
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "C124".into(),
+            },
+        })
+        .expect("playing C124 succeeds");
+        for sp in [Space::Forest, Space::ClayPit] {
+            game.apply(Action {
+                space: sp,
+                detail: Detail::None,
+            })
+            .unwrap();
+        }
+        game.apply_with_plans(
+            Action {
+                space: Space::Fishing,
+                detail: Detail::None,
+            },
+            None,
+            None,
+            &SimpleHarvestDetails,
+        )
+        .expect("harvest completes without a C124 breeding offer");
+
+        assert!(
+            game.pending.is_none(),
+            "C108 skips the owner's breeding phase, so C124 must not open a buy window"
+        );
+        assert_eq!(
+            game.public.players[0].supply.get(Good::Stone),
+            0,
+            "no stone may be bought during a skipped harvest"
+        );
+        assert_eq!(
+            game.public.players[0].supply.get(Good::Food),
+            10,
+            "C108 skips feeding and no C124 payment may be taken"
+        );
+        assert!(
+            !game.public.players[0].c108_next_harvest_skip.armed,
+            "the skip must be consumed by the round-4 harvest"
+        );
+    }
+
     /// C073 海藻肥料: dispatch one Sow through the shared after-sow
     /// dispatcher at `round` and return the owner.
     fn c073_after_sow(
