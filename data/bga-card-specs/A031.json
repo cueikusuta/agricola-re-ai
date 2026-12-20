@@ -87,7 +87,12 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "A031-normal",
-      "A031-capped"
+      "A031-capped",
+      "A031-not-triggered",
+      "A031-boundary-equal",
+      "A031-zero-unused",
+      "A031-play-cost",
+      "A031-live-state"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
