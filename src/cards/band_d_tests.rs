@@ -4761,4 +4761,42 @@ mod verified_band_d_tests {
         .unwrap();
         assert_eq!(players[0].supply.stone, 0);
     }
+
+    /// D025 魔女の踊り場: CardKind::MultiType keeps role counting fail-closed.
+    /// BGG #2555413 (docs/rule-decisions.md 2026-12-14 Lane-C Batch C0): the
+    /// card counts as at most ONE of its three roles per single condition
+    /// check, and the per-check role-choice foundation is not implemented yet,
+    /// so no counting helper may count the card toward a role automatically —
+    /// neither the occupation side nor the improvement side.
+    #[test]
+    fn d025_multi_type_counts_no_role_until_role_choice_exists() {
+        let set = set();
+        let mut player = Player::new(0, 0);
+        player.played_cards.push("D025".to_string());
+        assert_eq!(
+            occupation_count(&set, &player),
+            0,
+            "the occupation side of D025 must not be counted yet"
+        );
+        assert_eq!(
+            improvement_count_in_front(&set, &player),
+            0,
+            "the improvement (fireplace) side of D025 must not be counted yet"
+        );
+    }
+
+    /// D025 is registered with the printed cost/points and — per the Lookout
+    /// dev errata (BGG #2592254) and the printed text — with no effects at all
+    /// (no Fireplace conversion and no on-play plow).
+    #[test]
+    fn d025_is_a_costless_zero_point_effectless_multi_type_card() {
+        let card = set().definition("D025").expect("D025 in the band D pool");
+        assert_eq!(card.kind, CardKind::MultiType);
+        assert!(card.cost.is_empty(), "D025 has no printed cost");
+        assert_eq!(card.points, 0, "D025 prints 0 VP");
+        assert!(
+            card.effects.is_empty(),
+            "D025 must carry no effects: the errata denies the Fireplace conversion and the printed text has no on-play plow"
+        );
+    }
 }

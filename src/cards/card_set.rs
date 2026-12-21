@@ -1081,6 +1081,9 @@ impl CardState {
                         match kind {
                             CardKind::Occupation => "occupations",
                             CardKind::MinorImprovement => "minor improvements",
+                            // MultiType cards never sit in a starting hand
+                            // (from_hands counts only the two printed kinds).
+                            CardKind::MultiType => "multi type",
                         }
                     ));
                 }

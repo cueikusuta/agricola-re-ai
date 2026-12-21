@@ -69,6 +69,9 @@ PRELIMINARY_TYPES = {
 KIND_EXPRESSIONS = {
     "CardKind::Occupation": "occupation",
     "CardKind::MinorImprovement": "minor_improvement",
+    # D025 魔女の踊り場: the 3-role card (field + occupation + no-effect
+    # Fireplace). The ledger and the spec both record this as `multi_type`.
+    "CardKind::MultiType": "multi_type",
 }
 # CardEffect variant prefix -> the event the card acts on. The card vocabulary
 # names each variant after its trigger, so the two vocabularies are comparable
