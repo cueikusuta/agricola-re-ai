@@ -1804,6 +1804,47 @@ pub fn verified_band_d_three_plus_player_cards() -> Vec<CardDefinition> {
             ],
             post_play: super::PostPlayDestination::PlayedArea,
         },
+        // D163 旅する壁職人 (Journeyman Bricklayer): 4-player-only occupation,
+        // no cost, 0 printed points. On play, immediately gain 2 stone. Each
+        // time ANOTHER player renovates to a stone house, or builds a stone
+        // room, the owner gains 1 stone (per room: the Revised edition wording
+        // "builds a stone room" — docs/rule-decisions.md 2026-12-14 D162-D166
+        // batch plan A, the same per-room unit AfterRoomBuildGain applies to
+        // D123 改築準備's identical wording family). The owner's own
+        // renovation/room build and clay renovations/wood rooms never fire.
+        // Kept in the player-count-restricted deck (like D152/D154/D157): a
+        // leading MinimumPlayers(4) run covers every effect, so a raw set that
+        // still contains this card would be unprojectable at 2-3 players
+        // (tests/d002_dwelling_plan.rs pushes verified_band_d_cards into
+        // 3-4 player games). Spec: data/bga-card-specs/D163.json; contract:
+        // data/bga-card-tests/D163.json.
+        CardDefinition {
+            use_limit: None,
+            id: "D163".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Stone,
+                    amount: 2,
+                },
+                CardEffect::AfterOtherPlayerRenovationToHouseGain {
+                    house: House::Stone,
+                    good: Good::Stone,
+                    amount: 1,
+                },
+                CardEffect::AfterOtherPlayerRoomBuildGain {
+                    house: House::Stone,
+                    good: Good::Stone,
+                    amount: 1,
+                },
+            ],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
