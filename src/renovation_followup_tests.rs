@@ -799,11 +799,13 @@ fn a041_not_triggered_on_plain_fireplace_purchase() {
 
 fn c119_card_set() -> CardSet {
     let mut set = verified_basic_card_set(2).expect("verified 2-player set");
-    let card = verified_band_c_cards()
-        .into_iter()
-        .find(|card| card.id == "C119")
-        .expect("C119 definition");
-    set.definitions.push(card);
+    if !set.definitions.iter().any(|card| card.id == "C119") {
+        let card = verified_band_c_cards()
+            .into_iter()
+            .find(|card| card.id == "C119")
+            .expect("C119 definition");
+        set.definitions.push(card);
+    }
     set
 }
 
