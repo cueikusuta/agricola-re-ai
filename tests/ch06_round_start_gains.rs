@@ -138,7 +138,7 @@ fn a151_minstrel_handler_integration() {
     let cards = ch06_round_start_card_set();
     let a151 = cards.iter().find(|c| c.id == "A151").unwrap();
 
-    assert_eq!(a151.effects.len(), 2); // Prerequisite + StartRoundCopyUnusedRoundSpace
+    assert_eq!(a151.effects.len(), 3); // Prerequisite + StartRoundCopyUnusedRoundSpace + ReturningHomeCopyEffect
     assert!(matches!(
         &a151.effects[0],
         CardEffect::Prerequisite {
@@ -148,6 +148,10 @@ fn a151_minstrel_handler_integration() {
     assert!(matches!(
         &a151.effects[1],
         CardEffect::StartRoundCopyUnusedRoundSpace { max_round: 4 }
+    ));
+    assert!(matches!(
+        &a151.effects[2],
+        CardEffect::ReturningHomeCopyEffect { max_round: 4 }
     ));
 }
 
