@@ -3879,7 +3879,10 @@ mod b103_field_merchant_tests {
         let mut p = Player::new(0, 0);
         register_played_card_special_ops(&mut p, "B103");
         register_played_card_special_ops(&mut p, "B103");
-        diag("registration", format!("rules={:?}", p.special_ops.decline_improvement_grants));
+        diag(
+            "registration",
+            format!("rules={:?}", p.special_ops.decline_improvement_grants),
+        );
         assert_eq!(
             p.special_ops.decline_improvement_grants,
             vec![DeclineImprovementGrantRule::field_merchant_b103()]
