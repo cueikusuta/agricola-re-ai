@@ -57,35 +57,57 @@ fn craft_allocation(p: &Player, reserve: u32) -> CraftAllocation {
 /// Reserve 0, 1, 2 or 3 of each building material, then buy the highest
 /// legal tier at each owned craft building. Spending more within a reserve
 /// never lowers craft points or increases E124's penalty, so no lower tier
-/// can improve the result unless it reaches a higher A136 reserve.
+/// can improve the result unless it reaches a higher A136 reserve — or, with
+/// C133 兵士 in play, a higher soldier stone+wood pair count on the shared
+/// scoring pool.
 fn a136_craft_allocation(
     p: &Player,
     cards: &crate::cards::CardSet,
     reeve_rules: i64,
 ) -> CraftAllocation {
-    let wood_stone_penalties = p
+    let mut wood_stone_penalties = 0i64;
+    let mut soldier_rules = 0i64;
+    for effect in p
         .played_cards
         .iter()
         .filter_map(|id| cards.definition(id))
         .flat_map(|card| &card.effects)
-        .filter(|effect| {
-            matches!(
-                effect,
-                crate::cards::CardEffect::EndGameBonus {
-                    rule: crate::cards::ScoreBonusRule::WoodStoneSupplyPenalty
+    {
+        if let crate::cards::CardEffect::EndGameBonus { rule } = effect {
+            match rule {
+                crate::cards::ScoreBonusRule::WoodStoneSupplyPenalty => {
+                    wood_stone_penalties += 1;
                 }
-            )
-        })
-        .count() as i64;
+                crate::cards::ScoreBonusRule::StoneWoodPairExclusive => {
+                    soldier_rules += 1;
+                }
+                _ => {}
+            }
+        }
+    }
     (0..=3)
         .map(|reserve| craft_allocation(p, reserve))
         .max_by_key(|allocation| {
-            let reeve = crate::cards::building_resources_threshold_bonus(&allocation.remaining);
+            // C133 兵士 spends its automatic stone+wood pairs from the shared
+            // scoring pool before A136 reads the thresholds, so the reeve term
+            // is evaluated on the pool the exclusivity rule leaves to other
+            // scoring sources and the soldier's own bonus joins the objective.
+            let post_pair_pool = crate::cards::supply_after_soldier_pairs(
+                &allocation.remaining,
+                soldier_rules as usize,
+            );
+            let reeve = crate::cards::building_resources_threshold_bonus(&post_pair_pool);
+            let soldier_pairs = i64::from(crate::scoring_and_pair_ops::available_stone_wood_pairs(
+                &allocation.remaining,
+            )) * soldier_rules;
             let penalty = i64::from(crate::cards::wood_stone_supply_penalty(
                 &allocation.remaining,
             )) * wood_stone_penalties;
             (
-                i64::from(allocation.points) + i64::from(reeve) * reeve_rules + penalty,
+                i64::from(allocation.points)
+                    + i64::from(reeve) * reeve_rules
+                    + soldier_pairs
+                    + penalty,
                 allocation.remaining.building_total(),
                 allocation.points,
             )
