@@ -139,14 +139,15 @@ fn c088_stable_discount_requires_two_existing_stables() {
     let mut p = Player::new(0, 0);
     grant(&mut p, "C088");
     p.supply.wood = 10;
+    // Cells 0 and 5 hold the initial rooms; stables go to empty cells 1-3.
     // No stables yet: first stable costs the printed 2 wood.
-    build_stable(&mut p, 0).expect("stable 1");
+    build_stable(&mut p, 1).expect("stable 1");
     assert_eq!(p.supply.wood, 8);
     // Second stable: still only 1 stable on the farm, so no discount.
-    build_stable(&mut p, 1).expect("stable 2");
+    build_stable(&mut p, 2).expect("stable 2");
     assert_eq!(p.supply.wood, 6);
     // Third stable with two stables present: 1 wood.
-    build_stable(&mut p, 2).expect("stable 3");
+    build_stable(&mut p, 3).expect("stable 3");
     assert_eq!(p.supply.wood, 5);
     // Fence/other scopes are not covered here; see m6_passive_engine_tests.
 }
