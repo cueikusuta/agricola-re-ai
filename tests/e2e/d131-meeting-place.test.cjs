@@ -151,7 +151,11 @@ test("D131 Meeting Place enables lower-row purchase; D117 food requires an expli
       assert.deepEqual([a.wood - b.wood, a.stone - b.stone, a.food - b.food], [wood, 2, food]);
       assert.ok(after.public.players[0].improvements.includes("joinery"));
       assert.ok(!after.public.improvement_market.includes("joinery"));
-      assert.deepEqual((await load(await save())).public, after.public);
+      // CPU placements can finish the round even when the human was not the final worker.
+      const settled = after.harvest ? await finishHarvest(after) : after;
+      assert.ok(settled.public.players[0].improvements.includes("joinery"));
+      assert.ok(!settled.public.improvement_market.includes("joinery"));
+      assert.deepEqual((await load(await save())).public, settled.public);
     }
 
     const before = await load(fixture);
@@ -168,6 +172,8 @@ test("D131 Meeting Place enables lower-row purchase; D117 food requires an expli
     assert.ok(minor.public.players[0].played_cards.includes(ordinaryMinor.id));
     assert.ok(minor.public.improvement_market.includes("joinery"));
     assert.deepEqual(minor.public.players[0].supply, before.public.players[0].supply);
+    // The Hosted suite shares a server; leave no harvest choice blocking its next draft.
+    if (minor.harvest) await finishHarvest(minor);
   } finally {
     await browser.close();
   }
