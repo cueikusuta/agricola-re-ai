@@ -1382,3 +1382,102 @@ fn a152_manual_harvest_uses_the_existing_c124_web_default_after_breeding() {
     assert_eq!(game.public.returning_home, replayed.public.returning_home);
     assert_eq!(game.pending(), replayed.pending());
 }
+
+#[test]
+fn a152_round_fourteen_answer_preserves_the_final_manual_harvest_and_replay() {
+    use crate::pending::PendingResolution;
+
+    for accept in [false, true] {
+        let mut game = game_4p();
+        night_school_work(
+            &mut game,
+            Space::Lessons,
+            Detail::PlayOccupation {
+                card_id: CARD.into(),
+            },
+        );
+        for space in [
+            Space::ClayPit,
+            Space::ReedBank,
+            Space::GrainSeeds,
+            Space::DayLaborer,
+            Space::Forest,
+            Space::Copse,
+            Space::Grove,
+        ] {
+            night_school_work(&mut game, space, Detail::None);
+        }
+        for round in 2..=13 {
+            assert_eq!(game.public.round, round);
+            assert!(matches!(
+                night_school_round(&mut game, None),
+                Transition::Paused(_)
+            ));
+            answer_night_school(&mut game, serde_json::json!({"action":"decline"}));
+        }
+        assert_eq!(game.public.round, 14);
+        let last_work = night_school_final_action(&mut game, None);
+        let before = Game::load_json(&game.save_json().unwrap()).unwrap();
+        assert_eq!(before.public.returning_home, game.public.returning_home);
+        assert!(matches!(
+            game.apply_with_decisions(last_work).unwrap(),
+            Transition::Paused(_)
+        ));
+        let awaiting = Game::load_json(&game.save_json().unwrap()).unwrap();
+        assert_eq!(awaiting.pending(), game.pending());
+        assert_eq!(awaiting.public.returning_home, game.public.returning_home);
+        let card = occ_filler(1).id;
+        let index = crate::returning_home::night_school_choices(game.pending().unwrap())
+            .unwrap()
+            .iter()
+            .position(|choice| choice.card_id == card)
+            .unwrap();
+        let food = game.public.players[0].supply.food;
+        let answer = if accept {
+            serde_json::json!({"action":"choose_option","index":index,"manual_harvest":true})
+        } else {
+            serde_json::json!({"action":"decline","manual_harvest":true})
+        };
+        answer_night_school(&mut game, answer);
+        assert_eq!(
+            game.public.players[0].supply.food,
+            food - u32::from(accept)
+        );
+        assert_eq!(game.public.players[0].played_cards.contains(&card), accept);
+        assert!(!game.public.finished);
+        assert!(game
+            .pending()
+            .is_some_and(crate::returning_home::is_night_school_harvest));
+
+        let awaiting_feeding = Game::load_json(&game.save_json().unwrap()).unwrap();
+        assert_eq!(awaiting_feeding.pending(), game.pending());
+        assert_eq!(
+            awaiting_feeding.public.returning_home,
+            game.public.returning_home
+        );
+        let feeding = vec![crate::harvest::FeedingPlan::default(); 4];
+        let mut projected = game.search_clone();
+        projected.pending = None;
+        let fed = projected
+            .project_harvest_after_final_work(Some(&feeding))
+            .unwrap();
+        let breeding: Vec<_> = fed
+            .players
+            .iter()
+            .map(crate::breeding::BreedingPlan::simple)
+            .collect();
+        let step = game
+            .resolve_pending_and_resume(PendingResolution::Custom {
+                payload: serde_json::json!({"feeding":feeding,"breeding":breeding}),
+            })
+            .unwrap();
+        crate::web::finish_web_followups(&mut game, step).unwrap();
+        assert!(game.public.finished);
+        assert_eq!(game.public.round, 14);
+        assert!(!game.has_pending());
+        let replayed = Game::load_json(&game.save_json().unwrap()).unwrap();
+        assert_eq!(replayed.state_hash(), game.state_hash());
+        assert_eq!(replayed.public.returning_home, game.public.returning_home);
+        assert_eq!(replayed.pending(), game.pending());
+    }
+}
