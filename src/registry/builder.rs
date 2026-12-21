@@ -113,6 +113,7 @@ impl CardRegistryBuilder {
                 // register against WorkerPlaced (their dedicated dispatcher
                 // ships with the follow-up before-worker chapter).
                 crate::cards::CardEffect::BeforeWorkerGainIfRevealedInRounds { .. }
+                | crate::cards::CardEffect::BeforePayOccupationCostOptionalExchange { .. }
                 | crate::cards::CardEffect::AfterWorkerGainIfPreHarvestRevealedCard { .. }
                 | crate::cards::CardEffect::BeforeWorkerGainIfMostRecentRoundCard { .. }
                 | crate::cards::CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard { .. }
@@ -265,6 +266,11 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterHarvestOptionalExchange { .. } => {
                     EventKind::AfterHarvestComplete
                 }
+                // B082 資産価値: "after each harvest" — the same harvest-tail
+                // site as C113 冬場の管理人.
+                crate::cards::CardEffect::AfterHarvestOptionalPurchase => {
+                    EventKind::AfterHarvestComplete
+                }
                 crate::cards::CardEffect::HarvestFieldOptionalExchange { .. } => EventKind::Harvest,
                 crate::cards::CardEffect::AfterClayConstructionGain { .. }
                 | crate::cards::CardEffect::AfterRoomBuildGain { .. } => {
@@ -375,6 +381,8 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterOwnFamilyGrowthGain { .. }
                 | crate::cards::CardEffect::AfterOtherPlayerFifthPersonGain { .. } => EventKind::AfterFamilyGrowth,
                 crate::cards::CardEffect::AfterOtherPlayerRenovationGain { .. }
+                | crate::cards::CardEffect::AfterOtherPlayerRenovationToHouseGain { .. }
+                | crate::cards::CardEffect::AfterOtherPlayerRoomBuildGain { .. }
                 | crate::cards::CardEffect::AfterRoomBuildPerRoomFoodPoints { .. }
                 | crate::cards::CardEffect::AfterAnyWoodRoomBuildGain { .. } => EventKind::ClayConstruction,
                 crate::cards::CardEffect::StockProtectorFencing { .. } => EventKind::WorkerPlaced,
@@ -454,9 +462,6 @@ impl CardRegistryBuilder {
                     EventKind::RoundStart
                 }
                 crate::cards::CardEffect::StartRoundCopyUnusedRoundSpace { .. } => {
-                    EventKind::RoundStart
-                }
-                crate::cards::CardEffect::StartRoundPlayOccupationIfLessonsUnderused { .. } => {
                     EventKind::RoundStart
                 }
                 crate::cards::CardEffect::StartRoundPlayCardIfStoneHouse { .. } => {
@@ -568,6 +573,8 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::ExchangeCardCounterForBoarOnCard { .. }
                 | crate::cards::CardEffect::BeforeBakeBreadGainPerAccumulationWorker { .. }
                 | crate::cards::CardEffect::ReturningHomeGainIf { .. }
+                | crate::cards::CardEffect::ReturningHomeCopyEffect { .. }
+                | crate::cards::CardEffect::ReturningHomePlayOccupationIfLessonsEmpty { .. }
                 | crate::cards::CardEffect::Anytime(_) => continue,
                 crate::cards::CardEffect::SpendResource { trigger, .. } => match trigger {
                     crate::cards::SpendResourceTrigger::AfterWorkerSpaces { .. } => {
@@ -774,6 +781,10 @@ impl CardRegistryBuilder {
                             give_amount: amount,
                             ..
                         }
+                        | crate::cards::CardEffect::BeforePayOccupationCostOptionalExchange {
+                            give_amount: amount,
+                            ..
+                        }
                         | crate::cards::CardEffect::AfterWorkerOptionalPayGoodGainAnimal {
                             amount,
                             ..
@@ -936,6 +947,9 @@ impl CardRegistryBuilder {
                                                 } => {
                                                     *gain_amount
                                                 }
+                                                // B082 資産価値: each purchase option grants exactly one
+                                                // building resource; the paid food is a cost, not a grant.
+                                                crate::cards::CardEffect::AfterHarvestOptionalPurchase => 1,
                         // A041 キッチンスライサー: 一回の改良で二種の資源を得る。
                         // 両方の量が上限を超えるほど大きいことはないので、大きい量が上限となる。
                         crate::cards::CardEffect::AfterFireplaceUpgradeGain { wood, vegetable } => {
@@ -989,6 +1003,8 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterRoomBuildPerRoomFoodPoints { food: amount, .. }
                         | crate::cards::CardEffect::AfterAnyWoodRoomBuildGain { amount, .. }
                         | crate::cards::CardEffect::AfterOtherPlayerRenovationGain { amount, .. }
+                        | crate::cards::CardEffect::AfterOtherPlayerRenovationToHouseGain { amount, .. }
+                        | crate::cards::CardEffect::AfterOtherPlayerRoomBuildGain { amount, .. }
                         | crate::cards::CardEffect::OnPlayGainEachOtherPlayer { amount, .. }
                         | crate::cards::CardEffect::AfterAnyWorkerGain { amount, .. }
                         | crate::cards::CardEffect::AfterAnyWorkerPigMarketGain { amount, .. }
@@ -1068,7 +1084,8 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::OnPlayGainByHandOccupationCount { .. } => 1,
                         // A006 納屋: every matching pair grants one unit, so
                         // the per-effect ceiling is 1.
-                        crate::cards::CardEffect::OnPlayGainPerMatchingImprovement { .. } => 1,
+                        crate::cards::CardEffect::OnPlayGainPerMatchingImprovement { .. }
+                        | crate::cards::CardEffect::ReturningHomeCopyEffect { .. } => 1,
                         crate::cards::CardEffect::OnPlayExchangeGain {
                             give_amount,
                             receive_amount,
@@ -1137,12 +1154,13 @@ impl CardRegistryBuilder {
                         // A140: the amount is read from the public
                         // accumulations at resolution time, not fixed here.
                         crate::cards::CardEffect::AfterWorkerGainOtherAccumulationFood { .. }
+                        // A152: the fee is validated by the returning-home resolver.
+                        | crate::cards::CardEffect::ReturningHomePlayOccupationIfLessonsEmpty {
+                            ..
+                        }
                         // Chapter 1 round-start cards: no direct resource amount to validate
                         | crate::cards::CardEffect::StartRoundPlowFieldIfHouse { .. }
                         | crate::cards::CardEffect::StartRoundCopyUnusedRoundSpace { .. }
-                        | crate::cards::CardEffect::StartRoundPlayOccupationIfLessonsUnderused {
-                            ..
-                        }
                         | crate::cards::CardEffect::StartRoundPlayCardIfStoneHouse { .. }
                         | crate::cards::CardEffect::StartRoundGainIfGoodsOnRoundSpaces { .. }
                         | crate::cards::CardEffect::StartRoundExchangeForFoodAndPoints { .. }

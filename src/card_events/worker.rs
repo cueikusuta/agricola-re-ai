@@ -458,6 +458,28 @@ pub(super) fn handle_after_worker_optional_family_growth_for_penalty(
     Ok(EffectResult::Pending(Box::new(decision)))
 }
 
+/// Matches the Lessons trigger space (including 3–4p `ExtraLessons` when the
+/// effect watches `Space::Lessons`) and blocks self-triggering on the action
+/// that plays the card itself when a pre-action player snapshot is available.
+pub(super) fn after_worker_optional_buy_table_ready(
+    card_id: &str,
+    space: Space,
+    trigger: &PhaseTriggerData,
+) -> bool {
+    let space_matches = trigger.space.is_some_and(|used| {
+        used == space
+            || (space == Space::Lessons
+                && crate::space_use_extra_action_ops::is_lessons_space(used))
+    });
+    if !space_matches {
+        return false;
+    }
+    trigger
+        .previous_player
+        .as_ref()
+        .is_none_or(|prev| prev.played_cards.iter().any(|id| id == card_id))
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn handle_after_worker_optional_buy_animal_from_table(
     ctx: &mut DispatchContext<'_>,
@@ -468,7 +490,7 @@ pub(super) fn handle_after_worker_optional_buy_animal_from_table(
     cattle_food: u32,
     trigger: &PhaseTriggerData,
 ) -> Result<EffectResult, String> {
-    if trigger.space != Some(*space) {
+    if !after_worker_optional_buy_table_ready(card_id, *space, trigger) {
         return Ok(EffectResult::Resolved);
     }
     let min_cost = sheep_food.min(boar_food).min(cattle_food);
@@ -542,7 +564,7 @@ pub(super) fn handle_after_worker_optional_pay_good_gain_animal(
 
 /// Legal ways to use the acquired animal, in farm/card order, followed by
 /// immediate cooking. Never display a payment that can only discard it.
-pub(super) fn fixed_animal_purchase_options(
+pub(crate) fn fixed_animal_purchase_options(
     player: &Player,
     animal: Animal,
     food_cost: u32,
@@ -1295,25 +1317,11 @@ pub(super) fn handle_after_worker_pay_to_schedule_food(
     Ok(EffectResult::Resolved)
 }
 
-// C126, B063 and A108 all use this exchange. Keep the actual source in the
-// decision so the headless C126 rule cannot affect B063 on Lessons and the
-// A108 resolution can return the paid wood onto its own space.
-// B063 味見: after using the trigger space (Lessons), the owner MAY exchange
-// `give_amount` of `give` (1 grain) for `receive_amount` of `receive`
-// (4 food).
-//
-// Spec `optional: true, decision_owner: owner`: an affordable owner pauses on
-// a Custom PendingDecision; the exchange happens at resolution
-// ([`apply_after_worker_optional_decision`]). A decline changes nothing.
-//
-// Timing note (spec notes: "before paying the occupation cost"): the engine
-// dispatches card effects only AFTER the core action resolves, so the
-// exchange necessarily follows the Lessons occupation play/cost payment in
-// this implementation. The pre-cost ordering — exchanged food paying the
-// occupation cost — is recorded as an explicit unresolved item under
-// AGENTS.md §3 (issue cueikusuta/agricola-re-ai#525: the engine's pause
-// machinery is post-work-chain only, so a pre-cost pause inside the Lessons
-// arm would break the one-shot apply/replay paths), not silently dropped.
+// C126 and A108 use this after-worker exchange. Keep the actual source in the
+// decision so the headless C126 rule cannot affect A108's resolution, which
+// returns the paid wood onto its own space. B063's Lessons exchange has its
+// own before-payment trigger and is intentionally handled in the pre-work
+// dispatcher so the received food can pay the occupation fee.
 #[allow(clippy::too_many_arguments)] // mirrors the typed exchange parameters
 pub(super) fn handle_after_worker_optional_exchange(
     ctx: &mut DispatchContext<'_>,
@@ -1427,7 +1435,7 @@ pub(super) fn handle_after_worker_optional_pay_for_food_per_person_and_good(
     Ok(EffectResult::Resolved)
 }
 
-// Resolve an optional after-worker decision created by the B017/B060/B063
+// Resolve an optional after-worker decision created by the B017/B060
 // handlers ([`handle_after_worker_spend_plow_field`],
 // [`handle_after_worker_pay_to_schedule_food`],
 // [`handle_after_worker_optional_exchange`]).
@@ -1441,7 +1449,7 @@ pub(super) fn handle_after_worker_optional_pay_for_food_per_person_and_good(
 // - B060: pay the grain and reserve well food on the next N round spaces in
 //   BOTH the source of truth (`delayed_well`) and its public mirror
 //   (PR #265 Finding A), capped at round 14.
-// - B063/C126: exchange the goods.
+// - C126: exchange the goods.
 // - A108: exchange the goods AND return the paid wood onto the used
 //   accumulation space (spec `return_to: accumulation_space`).
 //
@@ -1534,7 +1542,7 @@ pub fn apply_after_worker_optional_decision(
             }
             Ok(())
         }
-        ("B063" | "C126", "optional_exchange") => {
+        ("C126", "optional_exchange") => {
             let receive_good: Good = payload
                 .get("receive_good")
                 .and_then(|v| serde_json::from_value(v.clone()).ok())
@@ -1577,7 +1585,7 @@ pub fn apply_after_worker_optional_decision(
             Ok(())
         }
         // A108 キノコ探し (Mushroom Collector): the optional wood-for-food
-        // exchange differs from B063/C126 in where the paid wood goes — the
+        // exchange differs from C126 in where the paid wood goes — the
         // exchanged wood is placed back onto the USED action space (spec
         // `return_to: accumulation_space`, data/bga-card-specs/A108.json),
         // exactly like B017's `space_return_amount` handling above. The
@@ -2229,34 +2237,23 @@ pub(super) fn handle_after_worker_space_bake_bread(
         return Ok(EffectResult::Resolved);
     }
 
-    // Check if player has any baking improvements
-    let has_baking = ctx.player.improvements.iter().any(|imp| {
-        matches!(
-            imp,
-            crate::model::Improvement::Fireplace2
-                | crate::model::Improvement::Fireplace3
-                | crate::model::Improvement::Hearth4
-                | crate::model::Improvement::Hearth5
-                | crate::model::Improvement::ClayOven
-                | crate::model::Improvement::StoneOven
-        )
-    });
-    if !has_baking {
+    // Gate on the shared `can_bake_bread` helper (engine::baking::can_bake):
+    // grain > 0 AND at least one baking improvement. This is the single
+    // baking predicate shared with the generic grant-action path
+    // (`action_timing_ops.rs::GrantedTimingAction::BakeBread` ->
+    // `bake_bread_max`); do not re-implement the improvement list inline.
+    if !crate::engine::can_bake_bread(ctx.player) {
         return Ok(EffectResult::Resolved);
     }
 
-    // Check if player has grain to bake
-    if ctx.player.supply.grain == 0 {
-        return Ok(EffectResult::Resolved);
-    }
-
-    // NOTE (design): the `has_baking` / `grain > 0` gates are not spec
-    // conditions. They are kept as guards on pending creation: a Bake Bread
-    // decision is only meaningful when the player can actually bake (has grain
-    // and a baking improvement). Creating a pending when nothing can be baked
-    // would force a meaningless decision, and the resolution would have nothing
-    // to apply. The actual bake (grain -> food) is performed by the typed
-    // `BakeBread` resolution in `Game::apply_pending_resolution`.
+    // NOTE (design): the shared baking gate is not a spec condition. It is
+    // kept as a guard on pending creation: a Bake Bread decision is only
+    // meaningful when the player can actually bake. Creating a pending when
+    // nothing can be baked would force a meaningless decision, and the
+    // resolution would have nothing to apply. The actual bake (grain -> food)
+    // is performed by the typed `BakeBread` resolution in
+    // `Game::apply_pending_resolution`, which uses the same shared
+    // grain -> food helpers (`bake_bread_max` / explicit allocation).
     let kind = crate::pending::PendingKind::BakeBread {
         source_card: "A024".to_string(),
         trigger_space: space,

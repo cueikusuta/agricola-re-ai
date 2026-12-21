@@ -3204,6 +3204,7 @@ pub fn verified_round_start_cards() -> Vec<CardDefinition> {
         // action space for that round is unused (no worker placed), copy its
         // effect. The copied effect is resolved deterministically without placing
         // a worker. Not optional (automatic when condition met). 4 players only.
+        // A151 also has returning-home phase copy effect
         CardDefinition {
             use_limit: None,
             id: "A151".into(),
@@ -3215,12 +3216,12 @@ pub fn verified_round_start_cards() -> Vec<CardDefinition> {
                     rule: CardRequirement::MinimumPlayers(4),
                 },
                 CardEffect::StartRoundCopyUnusedRoundSpace { max_round: 4 },
+                CardEffect::ReturningHomeCopyEffect { max_round: 4 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // A152 夜学生 (Night-School Student): at each round start, if the Lessons
-        // space was used by fewer players than any other action space this round,
-        // may pay 1 food to play an occupation from hand. Optional. 4 players only.
+        // A152 夜学生: during returning home, if nobody returned from Lessons,
+        // its owner may pay 1 food to play an occupation. Four players only.
         CardDefinition {
             use_limit: None,
             id: "A152".into(),
@@ -3231,7 +3232,7 @@ pub fn verified_round_start_cards() -> Vec<CardDefinition> {
                 CardEffect::Prerequisite {
                     rule: CardRequirement::MinimumPlayers(4),
                 },
-                CardEffect::StartRoundPlayOccupationIfLessonsUnderused { food_cost: 1 },
+                CardEffect::ReturningHomePlayOccupationIfLessonsEmpty { food_cost: 1 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },

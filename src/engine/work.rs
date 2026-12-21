@@ -460,6 +460,145 @@ impl Game {
         )
     }
 
+    /// Pay, move and dispatch one occupation without committing a worker placement.
+    /// The action space is optional so a granted play can retain its real timing.
+    pub(crate) fn play_occupation_with_fee(
+        &mut self,
+        id: usize,
+        card_id: &str,
+        chosen_option: Option<usize>,
+        fee: u32,
+        substitution_plan: Option<&crate::model::CostSubstitutionPlan>,
+        played_on_space: Option<Space>,
+    ) -> Result<()> {
+        if let Some(card) = self.card_set.definition(card_id) {
+            let double_spec: Option<(u8, Vec<Good>)> = card.effects.iter().find_map(|e| match e {
+                crate::cards::CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost {
+                    max_round,
+                    goods,
+                } => Some((*max_round, goods.clone())),
+                _ => None,
+            });
+            if let Some((max_round, goods)) = double_spec {
+                if let Some(opt) = chosen_option {
+                    if opt >= goods.len() {
+                        return Err("occupation choice index out of range".into());
+                    }
+                } else if self.public.round <= max_round {
+                    return Err(
+                        "card requires a choice: use PlayOccupationChoice with the chosen option"
+                            .into(),
+                    );
+                }
+            } else if chosen_option.is_some() {
+                return Err("card does not offer an occupation choice".into());
+            }
+        }
+        self.pay_for_card_play(
+            id,
+            card_id,
+            crate::cards::CardKind::Occupation,
+            fee,
+            substitution_plan,
+        )?;
+        // Canonical zone move: hand -> played (2016 Lookout p.6)
+        let mut ctx = CardMoveCtx {
+            cards: &mut self.cards,
+            players: &mut self.public.players,
+            improvement_market: &mut self.public.improvement_market,
+        };
+        play_from_hand_in_round(&mut ctx, id, card_id, self.public.round)?;
+        self.load_played_card_stacks(id, card_id);
+        // Dispatch Replace/Before phases for the new card only
+        // Lessons/ExtraLessons + PlayOccupation is an occupation action → NOT improvement action path
+        dispatch_play_with_accumulations_and_space(
+            &self.card_set,
+            id,
+            card_id,
+            fee,
+            &mut self.cards,
+            &mut self.public.players,
+            &mut self.public.card_accumulations,
+            &mut self.public.improvement_market,
+            &mut self.delayed_well,
+            self.public.round,
+            crate::model::owned_card_play_spaces(
+                &self.public.used_by_player,
+                &self.public.space_occupancy_ledger,
+                id,
+                card_id,
+                None,
+            ),
+            &mut self.event_budget,
+            &mut self.public.card_uses,
+            &self.card_use_limits,
+            &mut self.pending,
+            false, // is_improvement_action
+            played_on_space,
+        )?;
+        if let Some(opt) = chosen_option {
+            if let Some(card) = self.card_set.definition(card_id) {
+                if let Some((max_round, goods)) = card.effects.iter().find_map(|e| match e {
+                    crate::cards::CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost {
+                        max_round,
+                        goods,
+                    } => Some((*max_round, goods)),
+                    _ => None,
+                }) {
+                    if self.public.round <= max_round {
+                        let good = goods[opt];
+                        let cur = self.public.players[id].supply.get(good);
+                        self.public.players[id].supply.gain(good, cur);
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// B103 畑の取引人: whether the seat owns the played card. The decline
+    /// grant must stay a pure function of LOG_VERSION=5 hash-visible state:
+    /// `special_ops` is excluded from `state_hash` (`card_special_ops.rs`
+    /// design), so gating a hash-visible supply gain on the registered rule
+    /// lets a recorded work event replay to a different poststate than the
+    /// one committed (the paired-eval draft replay failure on #2691/#2715).
+    /// `played_cards` is part of `PlayerHashMaterialV5`, so the replay's
+    /// prestate hash check proves it identical before the grant runs.
+    fn b103_owner(&self, id: usize) -> bool {
+        self.public.players[id]
+            .played_cards
+            .iter()
+            .any(|card| card == "B103")
+    }
+
+    /// B103 畑の取引人: the owner declined an improvement action slot.
+    /// Re-derives the registered decline rule idempotently from the
+    /// hash-visible ownership fact, then grants the printed compensation
+    /// (Minor-only slot -> 1 food, Major-or-Minor slot -> 1 vegetable) via
+    /// the registered rule. No-op unless the seat has played B103.
+    fn apply_b103_decline(
+        &mut self,
+        id: usize,
+        tier: crate::card_special_ops::ImprovementActionTier,
+    ) -> Result<()> {
+        if !self.b103_owner(id) {
+            return Ok(());
+        }
+        crate::card_special_ops::register_played_card_special_ops(
+            &mut self.public.players[id],
+            "B103",
+        );
+        self.apply_decline_improvement_grants(
+            id,
+            &crate::card_special_ops::DeclineImprovementChoice {
+                tier,
+                declined: true,
+                activate_card_ids: Some(vec!["B103".to_string()]),
+            },
+        )?;
+        Ok(())
+    }
+
     pub(crate) fn execute_work(&mut self, id: usize, act: &Action) -> Result<()> {
         self.execute_work_with_action_flag(id, act, true)
     }
@@ -745,7 +884,13 @@ impl Game {
                 // legacy main-branch semantics accept the detail and rely on
                 // cards::play to reject plays when no set exists.
                 match detail {
-                    Detail::None => {}
+                    Detail::None => {
+                        // B103: declining the Meeting Place (Minor-only) action.
+                        self.apply_b103_decline(
+                            id,
+                            crate::card_special_ops::ImprovementActionTier::MinorOnly,
+                        )?;
+                    }
                     Detail::PlayMinor { card_id } | Detail::PlayMinorCostOption { card_id, .. }
                         if self.card_set.enabled() =>
                     {
@@ -1098,30 +1243,6 @@ impl Game {
                     Detail::PlayOccupationChoice { card_id, option } => (card_id, Some(*option)),
                     _ => return Err("occupation selection required".into()),
                 };
-                if let Some(card) = self.card_set.definition(card_id) {
-                    let double_spec: Option<(u8, Vec<Good>)> =
-                        card.effects.iter().find_map(|e| match e {
-                            crate::cards::CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost {
-                                max_round,
-                                goods,
-                            } => Some((*max_round, goods.clone())),
-                            _ => None,
-                        });
-                    if let Some((max_round, goods)) = double_spec {
-                        if let Some(opt) = chosen_option {
-                            if opt >= goods.len() {
-                                return Err("occupation choice index out of range".into());
-                            }
-                        } else if self.public.round <= max_round {
-                            return Err(
-                                "card requires a choice: use PlayOccupationChoice with the chosen option"
-                                    .into(),
-                            );
-                        }
-                    } else if chosen_option.is_some() {
-                        return Err("card does not offer an occupation choice".into());
-                    }
-                }
                 let count = self.public.players[id]
                     .played_cards
                     .iter()
@@ -1138,69 +1259,14 @@ impl Game {
                 } else {
                     1
                 };
-                self.pay_for_card_play(
+                self.play_occupation_with_fee(
                     id,
                     card_id,
-                    crate::cards::CardKind::Occupation,
+                    chosen_option,
                     fee,
                     substitution_plan,
-                )?;
-                // Canonical zone move: hand -> played (2016 Lookout p.6)
-                let mut ctx = CardMoveCtx {
-                    cards: &mut self.cards,
-                    players: &mut self.public.players,
-                    improvement_market: &mut self.public.improvement_market,
-                };
-                play_from_hand_in_round(&mut ctx, id, card_id, self.public.round)?;
-                self.load_played_card_stacks(id, card_id);
-                // Dispatch Replace/Before phases for the new card only
-                // Lessons/ExtraLessons + PlayOccupation is an occupation action → NOT improvement action path
-                dispatch_play_with_accumulations_and_space(
-                    &self.card_set,
-                    id,
-                    card_id,
-                    fee,
-                    &mut self.cards,
-                    &mut self.public.players,
-                    &mut self.public.card_accumulations,
-                    &mut self.public.improvement_market,
-                    &mut self.delayed_well,
-                    self.public.round,
-                    crate::model::owned_card_play_spaces(
-                        &self.public.used_by_player,
-                        &self.public.space_occupancy_ledger,
-                        id,
-                        card_id,
-                        None,
-                    ),
-                    &mut self.event_budget,
-                    &mut self.public.card_uses,
-                    &self.card_use_limits,
-                    &mut self.pending,
-                    false, // is_improvement_action
                     Some(space),
                 )?;
-                if let Some(opt) = chosen_option {
-                    if let Some(card) = self.card_set.definition(card_id) {
-                        if let Some((max_round, goods)) =
-                            card.effects.iter().find_map(|e| {
-                                match e {
-                                crate::cards::CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost {
-                                    max_round,
-                                    goods,
-                                } => Some((*max_round, goods)),
-                                _ => None,
-                            }
-                            })
-                        {
-                            if self.public.round <= max_round {
-                                let good = goods[opt];
-                                let cur = self.public.players[id].supply.get(good);
-                                self.public.players[id].supply.gain(good, cur);
-                            }
-                        }
-                    }
-                }
             }
             Space::DayLaborer => {
                 if let Detail::DayLaborerGain(good) = detail {
@@ -1849,6 +1915,13 @@ impl Game {
                         ),
                         None,
                     );
+                }
+                // B103: declining the Major Improvement (Major-or-Minor) action.
+                Detail::None if self.b103_owner(id) => {
+                    self.apply_b103_decline(
+                        id,
+                        crate::card_special_ops::ImprovementActionTier::MajorOrMinor,
+                    )?;
                 }
                 _ => return Err("improvement required".into()),
             },

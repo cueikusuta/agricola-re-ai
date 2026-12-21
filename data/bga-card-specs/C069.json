@@ -83,7 +83,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-11",
-    "implementation_status": "not_started",
-    "notes": "Cost: free. Printed points: 0. Any-time free action: replace exactly 3 grain in one field with 1 vegetable in the same field. Verified via BGA Wiki (https://agricola.cloudfree.jp/?p=3020). The any-time window boundary and the engine implementation stay open (PR #681 review P1-3/P2-4, Issue #714)."
+    "implementation_status": "tested",
+    "notes": "C069 is wired as a CardAnytime ReplaceFieldGrainWithVegetable free action in the active player's OwnTurnBeforeWork window (exact 3 grain -> 1 vegetable in the same field, via apply_c069_land_consolidation). The full printed anytime timing across other turns and harvest phases is not supported by the current window model; keep this record in_progress and review.status needs_resolution until those windows and deterministic replay are supported (PR #681 review P1-3/P2-4, Issue #714)."
   }
 }

@@ -147,7 +147,6 @@ impl RegisteredCard {
                     // a real decision and resume window exists.
                     | StartRoundPlowFieldIfHouse { .. }
                     | StartRoundCopyUnusedRoundSpace { .. }
-                    | StartRoundPlayOccupationIfLessonsUnderused { .. }
                     | StartRoundPlayCardIfStoneHouse { .. }
                     | StartRoundExchangeForFoodAndPoints { .. }
                     | StartRoundPlaceFoodOnNextRoundSpaces { .. }

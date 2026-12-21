@@ -551,6 +551,12 @@ pub enum CardEffect {
     },
     /// A024 脱穀板 (Threshing Board): after the owner uses Farmland or Cultivation,
     /// grant an additional Bake Bread action.
+    /// The handler gates on the shared `can_bake_bread` / `bake_bread_max`
+    /// engine helpers (`src/engine/baking.rs`) — the same predicates and
+    /// executor used by the generic grant-action path
+    /// (`action_timing_ops.rs::GrantedTimingAction::BakeBread`) and by the
+    /// typed `BakeBread` pending resolution — rather than a local
+    /// improvement list.
     AfterWorkerSpaceBakeBread {
         spaces: Vec<Space>,
     },
@@ -593,11 +599,11 @@ pub enum CardEffect {
     StartRoundCopyUnusedRoundSpace {
         max_round: u8,
     },
-    /// A152 夜学生 (Night-School Student): at each round start, if the Lessons
-    /// space was used by fewer players than any other action space this round,
-    /// may pay 1 food to play an occupation from hand. The condition requires
-    /// checking all players' used spaces; handled in the handler.
-    StartRoundPlayOccupationIfLessonsUnderused {
+    /// A152: play one occupation for the printed occupation fee if nobody
+    /// returns home from either Lessons space.
+    // Saved card definitions are content-hashed, including this wire name.
+    #[serde(rename = "StartRoundPlayOccupationIfLessonsUnderused")]
+    ReturningHomePlayOccupationIfLessonsEmpty {
         food_cost: u32,
     },
     /// B097 学者 (Scholar): at each round start, if the owner has a stone house,
@@ -1230,6 +1236,12 @@ pub enum CardEffect {
         condition: crate::returning_home::ReturningHomeGainCondition,
         good: Good,
         amount: u32,
+    },
+    /// A151 吟遊楽人 (Minstrel): during returning-home phase, may copy an effect
+    /// from an unused round action space. Resolved voluntarily without placing a
+    /// worker. Handled in the returning-home dispatcher.
+    ReturningHomeCopyEffect {
+        max_round: u8,
     },
     /// A019 手押し鋤 / A044 池の小屋 / A047 格子垣 / B020 鎖状農具 / B045 イチゴ花壇 / D043 ウサギ小屋
     /// (spec `place_on_round_spaces`): on play, place `payloads` on upcoming
@@ -2644,6 +2656,76 @@ pub enum CardEffect {
         good: Good,
         rows: Vec<(u8, u32)>,
     },
+    /// B082 資産価値 (Asset Value): at the end of each harvest, the owner may
+    /// buy exactly one building resource (1 food -> 1 wood, 1 food -> 1 clay,
+    /// 2 food -> 1 reed, 2 food -> 1 stone), at most one purchase per harvest.
+    /// The printed purchase table is the 収穫後任意購入トリガー vocabulary
+    /// ([`crate::harvest_and_trigger_ops::AssetValuePurchase`], main since
+    /// PR #2296); this unit variant keeps the definition declarative without
+    /// duplicating the printed costs in a second encoding. The harvest-tail
+    /// dispatch cannot carry a player decision (`pause_permitted: false`; a
+    /// pending decision created there has no resolution window — PR #385
+    /// review finding (c)), so the handler applies the fixed engine policy
+    /// (C113 冬場の管理人 / C103 青果商 / E102 獲得者 / B009 むち family): buy
+    /// the first printed option the owner can afford, and "no option is
+    /// affordable" is the printed decline. The explicit owner decision stays
+    /// available outside the dispatch through
+    /// [`crate::harvest_and_trigger_ops::PostHarvestPurchaseTrigger`]
+    /// (data/bga-card-tests/B082.json contract). Appended at the enum tail so
+    /// existing serde variants, saved-game bytes and `CardSet::content_hash`
+    /// stay byte-identical for unaffected cards.
+    AfterHarvestOptionalPurchase,
+    /// Common vocabulary (Issue #2165): each time ANOTHER player renovates
+    /// their house TO `house`, the owner gains `amount` of `good` once for
+    /// that renovation. A direct wood -> stone renovation also counts (the
+    /// gate is the post-action house, mirroring the C149 資材再生業者
+    /// Compendium reading); the owner's own renovation and a renovation to
+    /// any other house never fire. Fired from the other-player
+    /// clay-construction scan in `dispatch_other_player_renovation`, the
+    /// same site as [`CardEffect::AfterOtherPlayerRenovationGain`], so the
+    /// ordinary path and the paused-chain resume path share one award.
+    /// First application: D163 旅する壁職人's stone half (the card itself is
+    /// defined separately; this variant is not D163-specific). Appended at
+    /// the enum tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical for unaffected cards.
+    AfterOtherPlayerRenovationToHouseGain {
+        house: House,
+        good: Good,
+        amount: u32,
+    },
+    /// Common vocabulary (Issue #2165): for each room of material `house`
+    /// ANOTHER player builds in one construction action, the owner gains
+    /// `amount` of `good` per room. The per-room unit follows the Revised
+    /// edition printed wording "builds a stone room" (Compendium v4.1;
+    /// docs/rule-decisions.md 2026-12-14 D162-D166 batch, plan A) — the same
+    /// granularity [`CardEffect::AfterRoomBuildGain`] uses owner-side.
+    /// Rooms are only attributed when the pre-action snapshot and the
+    /// post-action player both live in `house` (the
+    /// `rooms_built_of_material` gate), so a same-action renovation never
+    /// double-counts as room builds. Fired from
+    /// `dispatch_other_player_renovation` alongside
+    /// [`CardEffect::AfterOtherPlayerRenovationToHouseGain`] and, for
+    /// pending granted Build Rooms actions, from
+    /// `dispatch_other_player_room_build_gains`. First application: D163
+    /// 旅する壁職人's stone-room half. Appended at the enum tail so existing
+    /// serde variants, saved-game bytes and `CardSet::content_hash` stay
+    /// byte-identical for unaffected cards.
+    AfterOtherPlayerRoomBuildGain {
+        house: House,
+        good: Good,
+        amount: u32,
+    },
+    /// B063 味見: immediately before paying an occupation's food cost, the
+    /// owner may exchange `give_amount` of `give` for `receive_amount` of
+    /// `receive`. The pre-payment work window ensures the gained food can fund
+    /// the occupation itself. Appended to preserve serialized variant indices.
+    BeforePayOccupationCostOptionalExchange {
+        space: Space,
+        give: Good,
+        give_amount: u32,
+        receive: Good,
+        receive_amount: u32,
+    },
 }
 
 impl CardEffect {
@@ -2851,6 +2933,12 @@ pub(crate) fn apply_on_play_effects_at_round(
             }
             CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { .. }
             | CardEffect::OnPlayGainPerOtherOccupationIfFirstOwn { .. } => {}
+            // Issue #2165 vocabulary: other-player renovation/room-build
+            // rewards resolve in the clay-construction dispatch scan, never
+            // as on-play effects; listed explicitly so the legacy projection
+            // drops them deliberately rather than by catch-all.
+            CardEffect::AfterOtherPlayerRenovationToHouseGain { .. }
+            | CardEffect::AfterOtherPlayerRoomBuildGain { .. } => {}
             CardEffect::OnPlayGainPerImprovementPlayed { good, amount } => {
                 let bonus = improvement_count_in_front(set, player)
                     .checked_mul(*amount)
@@ -2866,6 +2954,7 @@ pub(crate) fn apply_on_play_effects_at_round(
                     CountKind::Occupations => occupation_count(set, player) as u32,
                     CountKind::ClayRooms => clay_room_count(player) as u32,
                     CountKind::Improvements => improvement_count_in_front(set, player),
+                    CountKind::MajorImprovements => player.improvements.len() as u32,
                     CountKind::FamilyMembers => player.family as u32,
                     CountKind::MajorImprovementsBottomRow => {
                         major_improvements_bottom_row(player) as u32
@@ -3186,16 +3275,13 @@ pub(crate) fn apply_on_play_effects_at_round(
                     );
                 }
                 PassiveRule::Millwright => {
-                    for rule in
-                        crate::field_sow_occ_ops::FlexibleCostSubstitutionRule::d088_millwright()
-                    {
-                        crate::field_sow_occ_ops::register_flexible_cost_substitution(player, rule);
-                    }
+                    crate::field_sow_occ_ops::register_millwright_substitutions(player);
                 }
                 PassiveRule::CarpentersApprentice
                 | PassiveRule::Bricklayer
                 | PassiveRule::WoodenHutExtender
                 | PassiveRule::ClayPlasterer
+                | PassiveRule::ClaySupportsClayRoomCostOverride
                 | PassiveRule::ChimneySweep => {}
             },
             CardEffect::OnPlayPlowField {

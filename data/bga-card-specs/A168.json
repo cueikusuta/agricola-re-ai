@@ -108,11 +108,23 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "A168-sheep",
-      "A168-cattle"
+      "A168-boar",
+      "A168-cattle",
+      "A168-extra-lessons",
+      "A168-decline",
+      "A168-unpayable-boar",
+      "A168-unpayable-cattle",
+      "A168-pasture-plan",
+      "A168-non-lessons-space",
+      "A168-owner-only",
+      "A168-self-play-no-trigger",
+      "A168-lessons-fee-before-offer",
+      "A168-every-use",
+      "A168-4p-only"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-04",
     "implementation_status": "tested",
-    "notes": "Lessons use: may additionally buy 1 sheep/wild boar/cattle for 0/1/2 food."
+    "notes": "4-player only. After each Lessons or 4p ExtraLessons use (not when playing A168 itself): may additionally buy 1 sheep/wild boar/cattle for 0/1/2 food."
   }
 }

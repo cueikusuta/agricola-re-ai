@@ -20,14 +20,26 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=3273",
         "language": "ja",
-        "checked_on": "2026-11-09",
+        "checked_on": "2026-12-21",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-09",
+        "checked_on": "2026-12-21",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://shop.asmodee.ca/img/product/description/EN-AGRICOLA-CONSUL_DIRIGENS-RULES.pdf",
+        "language": "en",
+        "checked_on": "2026-12-20",
+        "note": "2016年改訂版Lookout公式ルール"
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf#page=11",
+        "language": "en",
+        "checked_on": "2026-12-21",
+        "note": "Both board spaces are Lessons under the revised rules"
       }
     ]
   },
@@ -39,12 +51,12 @@
   },
   "effects": [
     {
-      "trigger": "round_start",
+      "trigger": "returning_home_phase",
       "conditions": [
         {
-          "predicate": "lessons_used_by_fewer_players",
+          "predicate": "lessons_returned_count",
           "params": {
-            "n": 1
+            "equals": 0
           }
         }
       ],
@@ -61,7 +73,7 @@
           "operation": "grant_action",
           "target": "owner",
           "params": {
-            "action": "play_occupation"
+            "action": "play_occupation_from_hand"
           }
         }
       ],
@@ -77,15 +89,19 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "bga_checked",
-    "unresolved_fields": [],
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "Runtime candidate requires official Rust and browser verification of returning-home choices, harvest ordering and save replay."
+    ],
     "test_case_ids": [
       "A152-normal",
-      "A152-not-triggered"
+      "A152-not-triggered",
+      "A152-no-food",
+      "A152-decline"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-09",
-    "implementation_status": "in_progress",
-    "notes": "If Lessons was used by fewer players than the others: pay 1 food to play an occupation."
+    "checked_on": "2026-12-21",
+    "implementation_status": "tested",
+    "notes": "帰宅時、全席で通常授業・追加授業から戻った人物が0人なら、本人は職業コスト食料1で手札の職業1枚を出してよい（4人限定）。Rust・ブラウザの正式確認は未完了。"
   }
 }

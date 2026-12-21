@@ -29,6 +29,7 @@ mod on_play;
 pub use on_play::handle_moonshine;
 use on_play::*;
 mod worker;
+pub(crate) use worker::fixed_animal_purchase_options;
 use worker::*;
 pub use worker::{apply_after_worker_optional_decision, apply_resolved_spend_option};
 mod harvest;
@@ -75,7 +76,10 @@ pub use dispatch::{
     dispatch_work_phase_end_with_accumulations, dispatch_work_phase_start_with_accumulations,
     trigger_wares_salesman_for_building_resources,
 };
-pub(crate) use dispatch::{dispatch_other_player_renovation, dispatch_room_build_rewards};
+pub(crate) use dispatch::{
+    dispatch_other_player_renovation, dispatch_other_player_room_build_gains,
+    dispatch_room_build_rewards, dispatch_room_construction_reactions,
+};
 use passive_handlers::*;
 
 use crate::card_zones::CardMoveCtx;
@@ -1299,6 +1303,18 @@ mod a163_building_expert_scenario_tests;
 #[cfg(test)]
 mod a154_paymaster_scenario_tests;
 
+// A156 買い付け人 (Buyer) scenario tests: printed definition vs spec, the five
+// printed spaces vs every other action space, the 1-food cost (decline /
+// unpayable / atomic refusal), common-stock gains (reed/stone goods, sheep/boar
+// animals housed via the standard placement path), self-use and after-space-use
+// timing (post-event reward ordering, every-use repeats).
+#[cfg(test)]
+mod a156_buyer_scenario_tests;
+
+// B082 printed prices, owner choice and ordinary harvest replay.
+#[cfg(test)]
+pub(crate) mod b082_asset_value_scenario_tests;
+
 // B003 密造酒 (Moonshine) scenario tests: the registered definition against the
 // printed text, the Pay / Pass / Auto branches (including a voluntary pass
 // while the fee is affordable), the exact 2-food fee boundary for the drawn
@@ -1326,3 +1342,22 @@ mod a153_scenario_tests;
 // boundary (earlier-round and later placements never count).
 #[cfg(test)]
 mod b004_wood_pile_scenario_tests;
+// A168 動物訓練士 (Animal Teacher) scenario tests: 4p-only eligibility,
+// Lessons/ExtraLessons scope, no self-trigger on play, 0/1/2 food purchase
+// costs, decline/rollback/placement boundaries, owner-only scope, Lessons fee
+// ordering, and every-use repeats.
+#[cfg(test)]
+pub(crate) mod a168_animal_teacher_scenario_tests;
+// B041 ハウベルグ (Hauberg) scenario tests: the real play path for the printed
+// prerequisite and food-3 cost (met and unmet), the exact payment boundary,
+// the four-round delivery window at rounds 10/11, and the round-start-only
+// timing (no instant grant, once-only collection, owner-only scope).
+#[cfg(test)]
+mod b041_hauberg_scenario_tests;
+// Issue #2165 vocabulary scenarios: other-player renovation-to-house and
+// per-room build rewards (`AfterOtherPlayerRenovationToHouseGain` /
+// `AfterOtherPlayerRoomBuildGain`) through the clay-construction scan, the
+// real Renovate / Build Rooms actions, and the pending granted Build
+// Rooms path (A149).
+#[cfg(test)]
+mod other_player_stone_construction_tests;

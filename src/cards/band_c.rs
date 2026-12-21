@@ -432,6 +432,27 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
+        // C105 かご運び (Basket Carrier): occupation, no cost, no prerequisite,
+        // 0 printed points (ledger and data/bga-card-specs/C105.json).
+        // Once per harvest, the owner may pay 2 food at harvest start to buy
+        // 1 wood, 1 reed, and 1 grain. Executed plan-driven by the engine's
+        // harvest step via `FeedingPlan::c105_basket_carrier_purchase` in
+        // `src/harvest.rs` (before fields yield and before feeding), so the
+        // generic phase scan stays dormant (`HarvestStartBasketCarrierPurchase`
+        // is `continue` in the registry event index and `false` in
+        // `harvest_condition_holds`).
+        CardDefinition {
+            use_limit: None,
+            id: "C105".to_owned(),
+            kind: occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::HarvestStartBasketCarrierPurchase {
+                food_cost: 2,
+                receive_goods: vec![(Good::Wood, 1), (Good::Reed, 1), (Good::Grain, 1)],
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // C106 じゃがいも収穫者 (Potato Harvester): no cost; on play gain
         // 3 food, and in each harvest field phase gain 1 extra food per
         // vegetable taken from the fields.
@@ -538,8 +559,12 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 amount: 1,
             }],
         ),
-        // C005 改修 (Renovation): cost 1 food; on play gain 1 clay per clay room + 1 clay per improvement,
-        // then pass the card to the left neighbour's hand (spec post_play.destination = left_neighbor_hand).
+        // C005 改修 (Renovation): cost 1 food; on play gain 1 clay per clay room
+        // + 1 clay per OWNED MAJOR improvement only (not minor improvements and not
+        // C005 itself; C005 is a minor improvement that passes left), then pass the
+        // card to the left neighbour's hand (spec post_play.destination =
+        // left_neighbor_hand). Per docs/rule-decisions.md the confirmed rule is
+        // "count only owned major improvements (大きい進歩)".
         super::pass_left(card(
             "C005",
             minor,
@@ -551,7 +576,7 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                     amount: 1,
                 },
                 CardEffect::OnPlayGainPerCount {
-                    count_kind: CountKind::Improvements,
+                    count_kind: CountKind::MajorImprovements,
                     good: Good::Clay,
                     amount: 1,
                 },
@@ -852,6 +877,31 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                     requires_cultivated_fields: 3,
                     fields_to_clear: 1,
                     plow_amount: 1,
+                },
+            })],
+        ),
+        // C069 区画整理 (Land Consolidation): minor improvement, free, 0
+        // printed points. Anytime free action (V10): replace exactly 3 grain
+        // in one field with 1 vegetable in that same field. Kept out of
+        // `verified_basic_card_set` like the other band cards. Current engine
+        // windows expose this only in the active player's pre-work window;
+        // the printed anytime timing across other turns and harvest phases
+        // remains unresolved in the spec until the shared window model
+        // supports them.
+        // Spec: data/bga-card-specs/C069.json; BGA wiki
+        // agricola.cloudfree.jp ?p=3020.
+        card(
+            "C069",
+            minor,
+            vec![],
+            vec![CardEffect::Anytime(crate::cards::AnytimeSpec {
+                allowed_windows: vec![crate::cards::AnytimeWindowKind::OwnTurnBeforeWork],
+                frequency: crate::cards::AnytimeFrequency::Unlimited,
+                commit_boundary: crate::cards::CommitBoundary::HardCommitImmediate,
+                triggers_downstream: false,
+                action: crate::cards::AnytimeActionKind::ReplaceFieldGrainWithVegetable {
+                    grain_cost: 3,
+                    vegetable_gain: 1,
                 },
             })],
         ),
