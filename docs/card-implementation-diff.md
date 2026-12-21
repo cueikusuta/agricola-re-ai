@@ -18,12 +18,12 @@ python3 scripts/card_impl_diff.py \
 |---|---:|
 | 台帳の行数 | 840 |
 | 一次台帳の行数 | 840 |
-| `src/cards/*.rs` が定義するカードID | 538 |
-| 同・定義の総数（人数別バリアントを含む） | 540 |
-| 既定レジストリに登録されたID | 526 |
+| `src/cards/*.rs` が定義するカードID | 539 |
+| 同・定義の総数（人数別バリアントを含む） | 541 |
+| 既定レジストリに登録されたID | 527 |
 | 一次台帳が「実装済み」と主張するID | 52 |
-| 差分が1件以上あるカード | 507 |
-| うち**重い差分**（下記3節） | 12 |
+| 差分が1件以上あるカード | 508 |
+| うち**重い差分**（下記3節） | 13 |
 | 情報提供の差分だけのカード | 494 |
 | パーサ限界だけのカード（効果を判定していない） | 1 |
 
@@ -35,7 +35,7 @@ JSONの `implemented` は対局向けの既定レジストリへの接続を示�
 
 - コードにあり台帳に無いID: 0 件
 - 一次台帳が実装済みと主張してコードに無いID: 0 件
-- コードにあるが一次台帳が未実装と主張するID: 486 件
+- コードにあるが一次台帳が未実装と主張するID: 487 件
 - `build_default_registry()` に未接続のID: A036, B149, C016, C035, C117, C132, D009, D036, E016, E033, E036, E096
 - うち旧A/B固定回帰用のみ: B149
 
@@ -68,7 +68,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | `cost-modelled-as-requirement` | 情報提供 | 2 |
 | `effect-hook-differs-from-spec` | 情報提供 | 191 |
 | `effect-hook-not-modelled-in-parser` | パーサ限界 | 1 |
-| `effect-hook-unresolved-in-code` | **重い** | 1 |
+| `effect-hook-unresolved-in-code` | **重い** | 2 |
 | `effect-wired-outside-definition` | 情報提供 | 1 |
 | `kind-differs-from-audit-ledger` | **重い** | 1 |
 | `kind-differs-from-preliminary-ledger` | **重い** | 1 |
@@ -76,7 +76,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | `not-in-default-registry` | 情報提供 | 12 |
 | `player-count-variants` | 情報提供 | 1 |
 | `points-differ-from-spec` | **重い** | 4 |
-| `preliminary-says-unimplemented` | 情報提供 | 486 |
+| `preliminary-says-unimplemented` | 情報提供 | 487 |
 | `spec-cost-not-comparable` | 情報提供 | 10 |
 | `spec-points-pending-official-source` | 情報提供 | 1 |
 
@@ -96,6 +96,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | E038 | 釣竿集め | `points-differ-from-spec` | counter_cards.rs / pool=verified_band_e_counter_cards |
 | E052 | 小部屋 | `cost-differs-from-spec`, `points-differ-from-spec` | counter_cards.rs / pool=verified_band_e_counter_cards |
 | E056 | ローマ土器 | `cost-differs-from-spec`, `points-differ-from-spec` | counter_cards.rs / pool=verified_band_e_counter_cards |
+| E072 | アーティチョーク畑 | `effect-hook-unresolved-in-code` | band_e.rs / pool=verified_band_e_cards |
 
 各項目は `src/cards` を直接読んで確認した上で掲載している。
 **修正はカード効果エンジン側（`src/`）の範囲なので本PRでは行わない。**
@@ -603,6 +604,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | E066 | 穀物小屋 | Barn Shed | minor_improvement/minor_improvement/minor_improvement | wood2/wood2 | 0/0 | other, prerequisite/other_player_action | 未記録/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | E067 | 穀物袋 | Grain Bag | minor_improvement/minor_improvement/minor_improvement | reed1/reed1 | 1/1 | after_worker_space/after_worker_space | 未記録/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented` |
 | E071 | 牛糞 | Cow Patty | minor_improvement/minor_improvement/minor_improvement | 0/0 | 1/1 | after_sow, prerequisite/after_sow | 未記録/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented` |
+| E072 | アーティチョーク畑 | Artichoke Field | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 1/1 | prerequisite/harvest_field_phase, passive | 未記録/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented`, `effect-hook-unresolved-in-code` |
 | E074 | トネリコの木 | Ash Trees | minor_improvement/minor_improvement/minor_improvement | 0/0 | 0/0 | on_play, other/on_play, passive | 未記録/未記録 | resolved | counter_cards.rs; pool=verified_band_e_counter_cards | `effect-hook-differs-from-spec` |
 | E076 | 材木の山 | Lumber Pile | minor_improvement/minor_improvement/minor_improvement | 0/0 | 0/0 | on_play/on_play | 未記録/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented` |
 | E077 | 根掘り鍬 | Mattock | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 0/0 | after_worker_space/after_worker_space | 未記録/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented` |
