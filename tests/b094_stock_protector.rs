@@ -165,6 +165,49 @@ fn no_other_person_means_wood_only() {
 }
 
 #[test]
+fn b094_farm_redevelopment_fencing_gets_neither_wood_nor_followup() {
+    let mut game = before_fencing(2);
+    while game.public.round < 14 {
+        game.start_round().unwrap();
+    }
+    assert_eq!(
+        game.public.revealed.last(),
+        Some(&RoundCard::FarmRedevelopment)
+    );
+    game.public.players[0].supply.wood = 3;
+    game.public.players[0].supply.clay = 2;
+    game.public.players[0].supply.reed = 1;
+    let action = Action {
+        space: Space::FarmRedevelopment,
+        detail: Detail::Renovate {
+            bonus_improvement: None,
+            instant_bake: 0,
+            pastures: vec![vec![2]],
+        },
+    };
+    let before = game.save_json().unwrap();
+    assert!(game.apply_with_decisions(action.clone()).is_err());
+    assert_eq!(game.save_json().unwrap(), before);
+
+    game.public.players[0].supply.wood = 4;
+    assert!(matches!(
+        game.apply_with_decisions(action).unwrap(),
+        Transition::Completed
+    ));
+    assert_eq!(game.public.active_player, 1);
+    assert_eq!(game.public.workers_placed[0], 1);
+    assert_eq!(game.public.players[0].supply.wood, 0);
+    assert_eq!(game.public.players[0].supply.clay, 0);
+    assert_eq!(game.public.players[0].supply.reed, 0);
+    assert_eq!(game.public.players[0].pastures.len(), 1);
+    assert_eq!(
+        game.public.space_occupants.get(&Space::FarmRedevelopment),
+        Some(&1)
+    );
+    game.validate().unwrap();
+}
+
+#[test]
 fn web_offers_same_turn_and_rejects_stale_answer() {
     let game = before_fencing(3);
     let mut session = Session::new(game.config.clone()).unwrap();
