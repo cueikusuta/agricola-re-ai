@@ -92,7 +92,13 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "A163-first",
-      "A163-fifth"
+      "A163-second",
+      "A163-third",
+      "A163-fourth",
+      "A163-fifth",
+      "A163-not-resource-market",
+      "A163-sixth-person",
+      "A163-before-play"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-04",

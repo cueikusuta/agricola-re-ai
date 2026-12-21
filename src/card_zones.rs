@@ -491,7 +491,7 @@ pub fn handle_post_play_destination(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cards::{CardDefinition, CardEffect, CardKind, CardSet};
+    use crate::cards::{verified_band_a_cards, CardDefinition, CardEffect, CardKind, CardSet};
     use crate::model::{Good, Player};
 
     fn test_setup() -> (CardSet, CardState, Vec<Player>) {
@@ -867,6 +867,35 @@ mod tests {
             "player 2 hand should be empty"
         );
         validate_card_partition(&set, ctx.cards, ctx.players).unwrap();
+    }
+
+    #[test]
+    fn a002_moves_to_the_left_neighbours_hand_after_play_dispatch() {
+        let set = CardSet {
+            definitions: verified_band_a_cards(),
+        };
+        let mut cards = CardState {
+            discarded: Default::default(),
+            hands: vec![vec!["A002".into()], vec![]],
+            undealt: vec![],
+        };
+        let mut players = vec![Player::new(0, 2), Player::new(1, 0)];
+        let mut market = vec![];
+        let mut ctx = CardMoveCtx {
+            cards: &mut cards,
+            players: &mut players,
+            improvement_market: &mut market,
+        };
+
+        // The play dispatcher resolves A002's on-play effect before this
+        // post-play step; this zone scenario verifies the subsequent hand pass.
+        play_from_hand(&mut ctx, 0, "A002").unwrap();
+        assert_eq!(ctx.players[0].played_cards, vec!["A002"]);
+        assert!(ctx.cards.hands[1].is_empty());
+        crate::card_zones::handle_post_play_destination(&mut ctx, &set, 0, "A002", 2).unwrap();
+
+        assert!(ctx.players[0].played_cards.is_empty());
+        assert_eq!(ctx.cards.hands[1], vec!["A002"]);
     }
 
     #[test]
