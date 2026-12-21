@@ -3851,6 +3851,12 @@ mod b103_field_merchant_tests {
     use crate::engine::{Action, Detail};
     use crate::model::{Config, Game, Good, Player, Space};
 
+    // TEMPORARY CI diagnostics (remove before merge): surface values as
+    // GitHub annotations because the Actions log body is not readable here.
+    fn diag(name: &str, msg: String) {
+        println!("::error title=b103diag {}::{}", name, msg);
+    }
+
     fn b103_set() -> CardSet {
         CardSet {
             definitions: verified_band_b_cards(),
@@ -3861,6 +3867,13 @@ mod b103_field_merchant_tests {
     fn b103_definition_is_occupation_with_on_play_wood_and_reed() {
         let set = b103_set();
         let card = set.definition("B103").unwrap();
+        diag(
+            "definition",
+            format!(
+                "kind={:?} cost={:?} points={} effects={:?}",
+                card.kind, card.cost, card.points, card.effects
+            ),
+        );
         assert_eq!(card.kind, CardKind::Occupation);
         assert!(card.cost.is_empty());
         assert_eq!(card.points, 0);
@@ -3885,6 +3898,13 @@ mod b103_field_merchant_tests {
         let mut p = Player::new(0, 0);
         let mut hand = vec!["B103".to_owned()];
         let r = play(&set, &mut hand, &mut p, "B103", CardKind::Occupation, 0, 0);
+        diag(
+            "play",
+            format!(
+                "r={:?} wood={} reed={} played={:?}",
+                r, p.supply.wood, p.supply.reed, p.played_cards
+            ),
+        );
         r.unwrap();
         assert_eq!(p.supply.wood, 1);
         assert_eq!(p.supply.reed, 1);
@@ -3896,6 +3916,7 @@ mod b103_field_merchant_tests {
         let mut p = Player::new(0, 0);
         register_played_card_special_ops(&mut p, "B103");
         register_played_card_special_ops(&mut p, "B103");
+        diag("registration", format!("rules={:?}", p.special_ops.decline_improvement_grants));
         assert_eq!(
             p.special_ops.decline_improvement_grants,
             vec![DeclineImprovementGrantRule::field_merchant_b103()]
@@ -3907,15 +3928,18 @@ mod b103_field_merchant_tests {
         // the Meeting Place at every round start, so a Meeting Place action
         // pays that bonus even without the B103 rule and masks the decline
         // compensation under test (CI diagnosis on #2691).
-        let mut game = Game::with_cards(
+        let built = Game::with_cards(
             Config {
                 seed: 7,
                 additional_action_space_enabled: false,
                 players: 2,
             },
             crate::cards::card_set_for_game(2, true),
-        )
-        .expect("card-enabled 2-player game");
+        );
+        if let Err(err) = &built {
+            diag("game", format!("with_cards failed: {}", err));
+        }
+        let mut game = built.expect("card-enabled 2-player game");
         if with_rule {
             register_played_card_special_ops(&mut game.public.players[0], "B103");
         }
@@ -3942,6 +3966,19 @@ mod b103_field_merchant_tests {
         let r2 = without_rule.execute_work(0, &act(Space::MeetingPlace));
         let food_rule = with_rule.public.players[0].supply.food - food_before;
         let food_base = without_rule.public.players[0].supply.food - base_before;
+        diag(
+            "meeting",
+            format!(
+                "r1={:?} r2={:?} food_before={} base_before={} food_rule={} food_base={} veg={}",
+                r1,
+                r2,
+                food_before,
+                base_before,
+                food_rule,
+                food_base,
+                with_rule.public.players[0].supply.vegetable
+            ),
+        );
         r1.unwrap();
         r2.unwrap();
         assert_eq!(food_base, 0);
@@ -3957,6 +3994,13 @@ mod b103_field_merchant_tests {
         let r = game.execute_work(0, &act(Space::MajorImprovement));
         let veg_delta = game.public.players[0].supply.vegetable - veg_before;
         let food_delta = game.public.players[0].supply.food - food_before;
+        diag(
+            "major",
+            format!(
+                "r={:?} veg_before={} food_before={} veg_delta={} food_delta={}",
+                r, veg_before, food_before, veg_delta, food_delta
+            ),
+        );
         r.unwrap();
         assert_eq!(veg_delta, 1);
         assert_eq!(food_delta, 0);
@@ -3966,6 +4010,13 @@ mod b103_field_merchant_tests {
     fn b103_decline_requires_the_owner_rule() {
         let mut game = b103_game(false);
         let r = game.execute_work(0, &act(Space::MajorImprovement));
+        diag(
+            "no-rule",
+            format!(
+                "r={:?} veg={} food={}",
+                r, game.public.players[0].supply.vegetable, game.public.players[0].supply.food
+            ),
+        );
         assert!(r.is_err());
         assert_eq!(game.public.players[0].supply.vegetable, 0);
     }
