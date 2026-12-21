@@ -194,6 +194,7 @@ fn c136_band_definition_matches_printed_table() {
 
     // Shared unstarted-rounds table: the highest met 3/6/9 tier -> 2/3/4 wood,
     // no free fence spaces.
+    #[allow(clippy::type_complexity)]
     let tables: Vec<(Vec<(u8, u32)>, Good, u8)> = card
         .effects
         .iter()
@@ -385,8 +386,8 @@ fn c136_scoring_counts_one_pasture_not_the_sum() {
         quantity: 0,
     });
     split.played_cards.push("C136".to_owned());
-    let mut single = player_with_pasture(1, 0, 3, 0); // capacity 6
-    single.played_cards.push("C136".to_owned());
+    // C136 is in play once (unique occupation), so only `split` holds it.
+    let single = player_with_pasture(1, 0, 3, 0); // capacity 6
     let standings = standings_with_cards(&[split, single], &set);
     let bonuses: Vec<i32> = standings
         .scores
@@ -403,8 +404,8 @@ fn c136_scoring_stables_multiply_the_capacity() {
     let set = c136_set();
     let mut stabled = player_with_pasture(0, 0, 3, 1); // 2*3*2 = 12
     stabled.played_cards.push("C136".to_owned());
-    let mut plain = player_with_pasture(1, 0, 5, 0); // capacity 10
-    plain.played_cards.push("C136".to_owned());
+    // Only `stabled` holds C136 (unique occupation, evaluated once).
+    let plain = player_with_pasture(1, 0, 5, 0); // capacity 10
     let standings = standings_with_cards(&[stabled, plain], &set);
     let bonuses: Vec<i32> = standings
         .scores
@@ -435,13 +436,14 @@ fn c136_scoring_without_pastures_grants_nothing() {
 /// The single-player projection cannot compare tables, so it returns 0 for
 /// the all-player rule; the whole-table comparison in `standings_with_cards`
 /// is what awards the 3 points (documents the split, not a scoring bug).
+/// C136 is a unique occupation, so only the holder's copy is in play and the
+/// shared all-player rule is evaluated exactly once.
 #[test]
 fn c136_per_player_projection_returns_zero_for_cross_player_rule() {
     let set = c136_set();
     let mut holder = player_with_pasture(0, 0, 5, 0); // capacity 10
     holder.played_cards.push("C136".to_owned());
-    let mut other = player_with_pasture(1, 0, 2, 0); // capacity 4
-    other.played_cards.push("C136".to_owned());
+    let other = player_with_pasture(1, 0, 2, 0); // capacity 4, holds nothing
 
     assert_eq!(end_game_bonus(&set, &holder), 0);
 
