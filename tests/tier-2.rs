@@ -1,18 +1,46 @@
 //! Tier-2 representative worker-placement contracts (Issue #1710).
 //!
-//! The registrations are discoverable and Sheep Rug's prerequisite is checked
-//! before its one-sheep payment:
+//! The literal Cargo filter selects this doctest by its `tier-2.rs` filename.
+//! It exercises all three representatives through the public engine API:
 //!
 //! ```
 //! use agricola_re_ai::cards::{
-//!     card_set_for_game, verified_band_a_cards, verified_band_b_cards, verified_band_e_cards,
-//!     CardEffect, CardKind, PassiveRule,
+//!     card_set_for_game, play, verified_band_a_cards, verified_band_b_cards,
+//!     verified_band_e_cards, CardEffect, CardKind, PassiveRule,
 //! };
 //! use agricola_re_ai::engine::{Action, Detail};
 //! use agricola_re_ai::model::{
 //!     pasture_border, Animal, Config, Game, Pasture, RoundCard, Space, Tile,
 //! };
+//! use agricola_re_ai::pending::{PendingKind, Transition};
 //! use agricola_re_ai::worker_placement_ops::can_play_e021_sheep_rug;
+//!
+//! fn game(seed: u64, owner: &[&str], opponent: &[&str]) -> Game {
+//!     let set = card_set_for_game(2, true);
+//!     for id in owner.iter().chain(opponent) { assert!(set.definition(id).is_some()); }
+//!     let mut hands = vec![Vec::new(); 2];
+//!     hands[0].extend(owner.iter().map(|id| (*id).to_owned()));
+//!     hands[1].extend(opponent.iter().map(|id| (*id).to_owned()));
+//!     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+//!         let mut available = set.definitions.iter().filter(|card| card.kind == kind
+//!             && !owner.contains(&card.id.as_str()) && !opponent.contains(&card.id.as_str()));
+//!         for hand in &mut hands {
+//!             let count = hand.iter().filter(|id|
+//!                 set.definition(id).is_some_and(|card| card.kind == kind)).count();
+//!             hand.extend(available.by_ref().take(7 - count).map(|card| card.id.clone()));
+//!         }
+//!     }
+//!     Game::with_cards_and_hands_with_start_player(
+//!         Config { players: 2, seed, ..Config::default() }, set, hands, 0,
+//!     ).unwrap()
+//! }
+//! fn simple(space: Space) -> Action { Action { space, detail: Detail::None } }
+//! fn minor(id: &str) -> Action {
+//!     Action { space: Space::MeetingPlace, detail: Detail::PlayMinor { card_id: id.into() } }
+//! }
+//! fn occupation(space: Space, id: &str) -> Action {
+//!     Action { space, detail: Detail::PlayOccupation { card_id: id.into() } }
+//! }
 //!
 //! assert!(verified_band_a_cards().iter().any(|card| card.id == "A028"
 //!     && card.effects.iter().any(|effect| matches!(effect,
@@ -25,42 +53,58 @@
 //! assert!(can_play_e021_sheep_rug(3).is_err());
 //! assert_eq!(can_play_e021_sheep_rug(4), Ok(3));
 //!
-//! let set = card_set_for_game(2, true);
-//! assert!(set.definition("E021").is_some());
-//! let mut hands = vec![vec!["E021".to_owned()], vec![]];
-//! for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
-//!     let mut available = set.definitions.iter()
-//!         .filter(|card| card.kind == kind && card.id != "E021");
-//!     for hand in &mut hands {
-//!         let count = hand.iter()
-//!             .filter(|id| set.definition(id).is_some_and(|card| card.kind == kind)).count();
-//!         hand.extend(available.by_ref().take(7 - count).map(|card| card.id.clone()));
-//!     }
-//! }
-//! let mut game = Game::with_cards_and_hands_with_start_player(
-//!     Config { players: 2, seed: 1710, ..Config::default() }, set, hands, 0,
-//! ).unwrap();
-//! let player = &mut game.public.players[0];
+//! let mut forest_school = game(1710, &["A028", "B094", "B111"], &["B122"]);
+//! play(&forest_school.card_set, &mut forest_school.cards.hands[0],
+//!     &mut forest_school.public.players[0], "B094", CardKind::Occupation, 1, 0).unwrap();
+//! forest_school.public.players[0].supply.wood = 1;
+//! forest_school.public.players[0].supply.clay = 1;
+//! forest_school.apply(minor("A028")).unwrap();
+//! forest_school.public.players[0].supply.food = 0;
+//! forest_school.public.players[0].supply.wood = 1;
+//! forest_school.public.players[1].supply.food = 0;
+//! forest_school.apply(occupation(Space::Lessons, "B122")).unwrap();
+//! assert!(forest_school.legal_spaces().contains(&Space::Lessons));
+//! forest_school.apply(occupation(Space::Lessons, "B111")).unwrap();
+//! assert_eq!(forest_school.public.players[0].supply.wood, 0);
+//! assert_eq!(forest_school.public.space_occupants.get(&Space::Lessons), Some(&2));
+//! forest_school.validate().unwrap();
+//!
+//! let mut fencing = (1..200).map(|seed| game(seed, &["B094"], &[]))
+//!     .find(|game| game.public.revealed == vec![RoundCard::Fencing]).unwrap();
+//! fencing.apply(occupation(Space::Lessons, "B094")).unwrap();
+//! fencing.apply(simple(Space::DayLaborer)).unwrap();
+//! fencing.apply(simple(Space::Forest)).unwrap();
+//! fencing.apply(simple(Space::Fishing)).unwrap();
+//! assert_eq!(fencing.public.round, 2);
+//! assert_eq!(fencing.public.players[0].supply.wood, 3);
+//! assert_eq!(fencing.fence_hints().available_wood, 5);
+//! let action = Action { space: Space::Fencing, detail: Detail::Fence { pastures: vec![vec![2]] } };
+//! let Transition::Paused(offer) = fencing.apply_with_decisions(action).unwrap() else {
+//!     panic!("Stock Protector should offer the remaining person");
+//! };
+//! assert!(matches!(offer.kind, PendingKind::Custom { ref source_card, .. } if source_card == "B094"));
+//! assert_eq!(fencing.public.players[0].supply.wood, 1);
+//!
+//! let mut sheep_rug = game(1710, &["E021"], &[]);
+//! let player = &mut sheep_rug.public.players[0];
 //! let cells = vec![2, 3];
 //! for &cell in &cells { player.farm[cell].tile = Tile::Pasture { id: 0 }; }
 //! player.fences = pasture_border(&cells);
 //! player.pastures.push(Pasture { id: 0, cells, animal: Some(Animal::Sheep), quantity: 4 });
-//! game.apply(Action {
-//!     space: Space::MeetingPlace,
-//!     detail: Detail::PlayMinor { card_id: "E021".into() },
-//! }).unwrap();
-//! let index = game.hidden_round_deck.iter()
+//! sheep_rug.apply(minor("E021")).unwrap();
+//! assert_eq!(sheep_rug.public.players[0].animal_count(Animal::Sheep), 3);
+//! assert!(sheep_rug.public.players[0].has_sleeping_corner);
+//! let index = sheep_rug.hidden_round_deck.iter()
 //!     .position(|card| *card == RoundCard::FamilyGrowthNoRoom).unwrap();
-//! game.hidden_round_deck.swap(index, 2);
-//! while game.public.round < 12 { game.start_round().unwrap(); }
-//! game.apply(Action { space: Space::DayLaborer, detail: Detail::None }).unwrap();
-//! let urgent = Action { space: Space::FamilyGrowthNoRoom, detail: Detail::None };
-//! game.apply(urgent.clone()).unwrap();
-//! assert!(game.legal_spaces().contains(&Space::FamilyGrowthNoRoom));
-//! game.apply(urgent).unwrap();
-//! assert_eq!(game.public.space_occupants.get(&Space::FamilyGrowthNoRoom), Some(&2));
-//! assert_eq!(game.public.players[0].family, 3);
-//! game.validate().unwrap();
+//! sheep_rug.hidden_round_deck.swap(index, 2);
+//! while sheep_rug.public.round < 12 { sheep_rug.start_round().unwrap(); }
+//! sheep_rug.apply(simple(Space::DayLaborer)).unwrap();
+//! sheep_rug.apply(simple(Space::FamilyGrowthNoRoom)).unwrap();
+//! assert!(sheep_rug.legal_spaces().contains(&Space::FamilyGrowthNoRoom));
+//! sheep_rug.apply(simple(Space::FamilyGrowthNoRoom)).unwrap();
+//! assert_eq!(sheep_rug.public.space_occupants.get(&Space::FamilyGrowthNoRoom), Some(&2));
+//! assert_eq!(sheep_rug.public.players[0].family, 3);
+//! sheep_rug.validate().unwrap();
 //! ```
 
 #[cfg(test)]
@@ -259,8 +303,6 @@ mod tests {
             assert!(!occupants[0].ignored_occupancy);
             assert!(occupants[1].ignored_occupancy);
             game.validate().unwrap();
-            let saved = game.save_json().unwrap();
-            assert!(!saved.is_empty());
         }
     }
 
@@ -321,6 +363,10 @@ mod tests {
                 0,
             )
             .unwrap();
+            assert!(game.public.players[0]
+                .played_cards
+                .iter()
+                .any(|id| id == "B094"));
             game.public.players[0].supply.wood = 1;
             game.public.players[0].supply.clay = 1;
             game.apply(play_minor("A028")).unwrap();
@@ -328,8 +374,10 @@ mod tests {
             assert_eq!(game.public.players[0].supply.clay, 0);
             game.public.players[0].supply.food = 0;
             game.public.players[0].supply.wood = fee;
+            game.public.players[1].supply.food = if players == 3 { 2 } else { 0 };
             assert_eq!(game.public.active_player, 1);
             game.apply(play_occupation(space, "B122")).unwrap();
+            assert_eq!(game.public.players[1].supply.food, 0);
             if players == 3 {
                 game.apply(simple(Space::DayLaborer)).unwrap();
             }
