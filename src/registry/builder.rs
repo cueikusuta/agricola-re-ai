@@ -294,9 +294,7 @@ impl CardRegistryBuilder {
                                 | crate::cards::CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { .. } => {
                                     EventKind::ClayConstruction
                                 }
-                // C119 dynamic value is capped by the five-person family limit.
-                        crate::cards::CardEffect::AfterRenovationGainPerWorkerPlaced { .. } => 5,
-                        crate::cards::CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange { .. } => {
+                crate::cards::CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange { .. } => {
                     EventKind::ClayConstruction
                 }
                 crate::cards::CardEffect::AfterRenovationInRounds { .. } => {
@@ -987,6 +985,8 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::NonHarvestRoundEndChooseExchange { .. }
                         | crate::cards::CardEffect::NonHarvestRoundEndBakeBread
                         | crate::cards::CardEffect::NonHarvestRoundEndFoodDebt => 1,
+                        // C119 dynamic value is capped by the five-person family limit.
+                        crate::cards::CardEffect::AfterRenovationGainPerWorkerPlaced { .. } => 5,
                         // B134: the food amount bounds the resource gain; the
                         // bonus points are not a supply resource.
                         crate::cards::CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
