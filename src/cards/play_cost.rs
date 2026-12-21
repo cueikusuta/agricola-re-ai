@@ -1250,6 +1250,14 @@ fn prerequisites_met_in_context(
                     unused_farm_spaces(player) as u32,
                 )
             }
+            // A010 板張りの小屋: the printed 大きい進歩-only play channel is
+            // enforced by the play dispatcher's Replace phase
+            // (`handle_prerequisite`), which knows the space the play
+            // resolved on. This boardless card-play context cannot
+            // attribute the current action space, so it defers here like
+            // `MinimumPlayers`/`MaximumPlayers` do (documented on the
+            // variant).
+            CardRequirement::PlayViaMajorImprovementOnly => true,
         }
     })
 }

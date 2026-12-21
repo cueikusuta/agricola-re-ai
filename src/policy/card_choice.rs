@@ -1375,6 +1375,24 @@ fn preferred_card(
             {
                 return None;
             }
+            // A010 板張りの小屋: cards printed 大きい進歩-only are legal only
+            // through the Major Improvement action channel. The boardless
+            // `can_play_in_context` defers that check to the play dispatcher
+            // (documented on `CardRequirement::PlayViaMajorImprovementOnly`),
+            // so the policy must not offer the card through this space's own
+            // card-play channel (Meeting Place, Family Growth follow-ups, …).
+            if space != Space::MajorImprovement
+                && card.effects.iter().any(|effect| {
+                    matches!(
+                        effect,
+                        crate::cards::CardEffect::Prerequisite {
+                            rule: crate::cards::CardRequirement::PlayViaMajorImprovementOnly
+                        }
+                    )
+                })
+            {
+                return None;
+            }
             Some((id, card_priority(&set, card, player, fee, play_context)?))
         })
         .max_by(|a, b| a.1.cmp(&b.1).then_with(|| b.0.cmp(a.0)))
