@@ -49,6 +49,7 @@ pub(super) fn all_player_end_game_bonus_points(rule: AllPlayerScoreBonusRule) ->
         AllPlayerScoreBonusRule::MostPastures(points) => points,
         AllPlayerScoreBonusRule::MostFieldVegetables(points) => points,
         AllPlayerScoreBonusRule::MostFencedStables(points) => points,
+        AllPlayerScoreBonusRule::MostPastureCapacity(points) => points,
         // A136 監督官: the highest reached tier (1/2/3+ of each building
         // resource -> 1/3/5 points) bounds the effect sanity check.
         AllPlayerScoreBonusRule::AllBuildingResourcesThresholds => 5,
@@ -174,6 +175,15 @@ pub fn all_player_end_game_bonuses_for_definitions(
                                 })
                                 .count() as u32
                         })
+                    }
+                    // C136 牧場長: the capacity of ONE fenced pasture per
+                    // `best_single_pasture_capacity` (stables doubling it),
+                    // never the sum over the player's pastures. Every seat is
+                    // compared, holder or not; a table without any fenced
+                    // pasture has no "pasture of highest capacity", so
+                    // `require_positive` awards nothing.
+                    AllPlayerScoreBonusRule::MostPastureCapacity(points) => {
+                        award_most_metric(players, points, true, best_single_pasture_capacity)
                     }
                     AllPlayerScoreBonusRule::AllBuildingResourcesThresholds => players
                         .iter()
@@ -489,12 +499,11 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                     0
                 }
                 ScoreBonusRule::HighestAnimalCapacity => {
-                    // C136 牧場長 (Ranch Provost): the printed rule compares the
-                    // whole player table ("the player with the most capacity in one
-                    // fenced pasture"), so a single-farm projection cannot decide it
-                    // and returns 0. The all-player maximum is compared by
-                    // `highest_capacity_cross_player_bonuses` and wired into
-                    // `score::standings_with_cards`.
+                    // Former C136 牧場長 (Ranch Provost) marker; kept for
+                    // saved-game deserialization but no card uses it any more
+                    // (the rule moved to
+                    // `AllPlayerScoreBonusRule::MostPastureCapacity`). A
+                    // single-farm projection cannot compare tables anyway.
                     0
                 }
                 ScoreBonusRule::CattlePerTwo => (player.animal_count(Animal::Cattle) / 2) as i32,
@@ -790,10 +799,11 @@ pub(crate) fn compute_e135_non_holder_end_game_bonuses(
         .collect()
 }
 
-/// Highest livestock capacity of any ONE of the player's fenced pastures
-/// (stables multiply the 2 animals per cell, plus any capacity bonus). A player
-/// without a pasture has capacity 0 and therefore cannot be "the player with
-/// the most capacity in one fenced pasture".
+/// C136 牧場長 metric: highest livestock capacity of any ONE of the player's
+/// fenced pastures (stables multiply the 2 animals per cell, plus any capacity
+/// bonus). A player without a pasture has capacity 0, and a table without any
+/// fenced pasture has no "pasture of highest capacity", so nobody scores.
+/// The capacity of ONE pasture is compared, never the sum over pastures.
 fn best_single_pasture_capacity(player: &Player) -> u32 {
     player
         .pastures
@@ -801,54 +811,4 @@ fn best_single_pasture_capacity(player: &Player) -> u32 {
         .map(|pasture| player.pasture_capacity(pasture))
         .max()
         .unwrap_or(0)
-}
-
-/// C136 牧場長 (Ranch Provost): the end-game bonus that compares every player's
-/// best single-pasture livestock capacity and awards 3 points to each card
-/// holder tied for the maximum. The result is aligned with `players`; the
-/// per-player entry point (`end_game_bonus_for_definitions`) returns 0 for the
-/// rule because it sees one farm at a time.
-///
-/// Model notes: only players who actually hold the card can score, and the
-/// maximum is taken over the whole table (not only over the holders), matching
-/// the printed "the player with the most capacity in one fenced pasture".
-pub fn highest_capacity_cross_player_bonuses(
-    definitions: &[CardDefinition],
-    players: &[Player],
-) -> Vec<i32> {
-    let definition = |id: &String| definitions.iter().find(|card| &card.id == id);
-    let holds_c136 = |player: &Player| {
-        player
-            .played_cards
-            .iter()
-            .filter_map(definition)
-            .flat_map(|card| card.effects.iter())
-            .any(|effect| {
-                matches!(
-                    effect,
-                    CardEffect::EndGameBonus {
-                        rule: ScoreBonusRule::HighestAnimalCapacity
-                    }
-                )
-            })
-    };
-    let capacities: Vec<u32> = players.iter().map(best_single_pasture_capacity).collect();
-    let best = capacities.iter().copied().max().unwrap_or(0);
-    if best == 0 {
-        // Nobody owns a pasture, so nobody is "the player with the most
-        // capacity in one fenced pasture".
-        return vec![0; players.len()];
-    }
-    players
-        .iter()
-        .zip(&capacities)
-        .map(|(player, capacity)| {
-            let is_tied_for_best = *capacity == best && holds_c136(player);
-            if is_tied_for_best {
-                3
-            } else {
-                0
-            }
-        })
-        .collect()
 }

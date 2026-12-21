@@ -1031,13 +1031,14 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
         // C136 牧場長 (Ranch Provost): occupation, free, 0 printed points, 3+
         // players only (Consul Dirigens number range: eligible_2 = no,
         // agricola.cloudfree.jp ?p=2953). On play, the printed wood table
-        // (3/6/9 remaining rounds -> 2/3/4 wood) is three
-        // `OnPlayGainIfRemainingRounds` rows; exactly one row can match the
-        // owner's remaining-rounds count, so one play grants at most one wood
-        // amount. At final scoring, every player tied for the highest
-        // single-pasture livestock capacity gains 3 bonus points; that rule
-        // compares the whole player table and is resolved by
-        // `highest_capacity_cross_player_bonuses`.
+        // ("if there are still 3/6/9 complete rounds left to play") is the
+        // shared C135/D135 bureaucrat table: the highest 3/6/9+ tier over
+        // `unstarted_rounds_remaining` (14 - current round) grants 2/3/4 wood,
+        // non-cumulative (docs/rule-decisions.md C136/D135, Official Rules
+        // p.11, BGA #111957). At final scoring, every player — holder or not —
+        // whose best single fenced pasture has the highest livestock capacity
+        // (one pasture only, stables included) gains 3 bonus points through
+        // the all-seats `AllPlayerEndGameBonus` comparison.
         CardDefinition {
             use_limit: None,
             id: "C136".to_owned(),
@@ -1048,23 +1049,13 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 CardEffect::Prerequisite {
                     rule: CardRequirement::MinimumPlayers(3),
                 },
-                CardEffect::OnPlayGainIfRemainingRounds {
-                    remaining_rounds: 3,
+                CardEffect::OnPlayUnstartedRoundsWoodAndFence {
                     good: Good::Wood,
-                    amount: 2,
+                    thresholds: vec![(3, 2), (6, 3), (9, 4)],
+                    fence_spaces: 0,
                 },
-                CardEffect::OnPlayGainIfRemainingRounds {
-                    remaining_rounds: 6,
-                    good: Good::Wood,
-                    amount: 3,
-                },
-                CardEffect::OnPlayGainIfRemainingRounds {
-                    remaining_rounds: 9,
-                    good: Good::Wood,
-                    amount: 4,
-                },
-                CardEffect::EndGameBonus {
-                    rule: ScoreBonusRule::HighestAnimalCapacity,
+                CardEffect::AllPlayerEndGameBonus {
+                    rule: super::AllPlayerScoreBonusRule::MostPastureCapacity(3),
                 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,

@@ -16,7 +16,7 @@
           "wood": 2
         }
       },
-      "notes": "3 rounds remaining -> 2 wood (round 12 in the engine, 15 - 12 = 3)"
+      "notes": "3 complete unstarted rounds remaining -> 2 wood (round 11 in the engine, 14 - 11 = 3; lowest met tier)"
     },
     {
       "id": "C136-early-play",
@@ -32,7 +32,7 @@
           "wood": 4
         }
       },
-      "notes": "9 rounds remaining -> 4 wood (round 6 in the engine, 15 - 6 = 9)"
+      "notes": "9 complete unstarted rounds remaining -> 4 wood (round 5 in the engine, 14 - 5 = 9; single highest tier, non-cumulative)"
     },
     {
       "id": "C136-late-play",
@@ -48,7 +48,7 @@
           "wood": 0
         }
       },
-      "notes": "2 rounds remaining is not in the printed table (3/6/9) -> 0 wood (round 13 in the engine)"
+      "notes": "2 unstarted rounds are below the printed 3-round threshold -> 0 wood (round 12 in the engine)"
     },
     {
       "id": "C136-scoring-highest-capacity",
@@ -73,7 +73,7 @@
           "player4": 0
         }
       },
-      "notes": "Players 2 and 3 tie for the highest single-pasture capacity (10) -> each gets 3 bonus points"
+      "notes": "C136 is in play via player1 (capacity 8, scores nothing). Players 2 and 3 tie for the highest single-pasture capacity (10) and score 3 each although they do not hold the card (all seats compared, holder or not); player4 (5) gets nothing"
     }
   ]
 }

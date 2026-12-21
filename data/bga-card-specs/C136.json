@@ -34,6 +34,24 @@
         "language": "en",
         "checked_on": "2026-12-04",
         "note": "Unofficial Compendium v4.1 C136 entry; effect semantics confirmed"
+      },
+      {
+        "url": "http://playagricola.com/Agricola/Cards/index.php?id=9323",
+        "language": "en",
+        "checked_on": "2026-12-22",
+        "note": "community card database carrying the author's (uwe) original English text: \"If there are still 3/6/9 complete rounds left to play, you immediately get 2/3/4 wood. During scoring, each player with a pasture of highest capacity gets 3 bonus points.\""
+      },
+      {
+        "url": "https://agricola.playing.wiki/d/Ranch%20Provost",
+        "language": "ja",
+        "checked_on": "2026-12-22",
+        "note": "revised-edition Japanese wiki rendering with the explicit threshold reading: 未開始ラウンドが3/6/9以上あるなら木材2/3/4"
+      },
+      {
+        "url": "https://zh.boardgamearena.com/bug?id=111957",
+        "language": "en",
+        "checked_on": "2026-12-22",
+        "note": "BGA bug report for the identical sibling table (D135/D136): the printed 3/6/9 rounds table resolves as the single highest met tier, and the scoring \"most\" rule awards every tied seat"
       }
     ]
   },
@@ -73,7 +91,7 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "On play: exactly one row of the printed table resolves (3/6/9 remaining rounds -> 2/3/4 wood); any other remaining-rounds count grants nothing."
+      "notes": "On play: 3/6/9+ complete unstarted rounds remaining (14 - current round) -> 2/3/4 wood (single highest tier, non-cumulative; 0-2 unstarted rounds grant nothing)."
     },
     {
       "trigger": "end_scoring",
@@ -81,21 +99,22 @@
       "steps": [
         {
           "operation": "gain_points",
-          "target": "owner",
+          "target": "other",
           "params": {
-            "source": "highest_animal_capacity",
             "points": 3,
-            "tie_break": "shared"
+            "condition": "highest_single_pasture_capacity",
+            "applies_to": "all_players",
+            "tie_policy": "all_tied_winners"
           }
         }
       ],
       "optional": false,
-      "frequency": "once_at_scoring",
-      "duration": "instant",
+      "frequency": "end_of_game",
+      "duration": "permanent",
       "snapshot": "live_state",
       "order": 1,
       "decision_owner": "none",
-      "notes": "At scoring, the player(s) with the highest capacity in ONE fenced pasture gain 3 bonus points each (tied players share; the maximum is compared over the whole player table)."
+      "notes": "At scoring: every player (any seat, holder or not) whose best ONE fenced pasture has the highest livestock capacity receives 3 bonus points (capacity per pasture with stables included; never the sum over pastures, never the animals standing in them; tied seats all score). If no player has a fenced pasture, no one scores."
     }
   ],
   "post_play": {
@@ -111,8 +130,8 @@
       "C136-scoring-highest-capacity"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-22",
     "implementation_status": "implemented",
-    "notes": "On play: exactly one row of the printed table (3/6/9 remaining rounds -> 2/3/4 wood) resolves. At scoring: the player(s) with the highest capacity in ONE fenced pasture gain 3 bonus points (tied players share). Not available in 2-player games."
+    "notes": "解釈確定（playagricola.com 原文 / agricola.playing.wiki の「3/6/9以上」訳 / D135と同型の Official Rules p.11・BGA #111957 決定）: 未開始の完全ラウンドが3/6/9以上あるなら、すぐに木材2/3/4（単一段・最高段のみ、14−現在ラウンド）。終了時、単一の囲い牧場の家畜収容可能数（厩による倍増を含む）が最大のプレイヤー全員（同率全員、カード非所持も対象）がボーナス3点。牧場が1つもない場合は対象なし。Rust実装は src/cards/band_c.rs の C136 定義（共有語彙 OnPlayUnstartedRoundsWoodAndFence + AllPlayerEndGameBonus::MostPastureCapacity）。"
   }
 }

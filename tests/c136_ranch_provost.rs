@@ -1,28 +1,31 @@
-//! Tests for C136 牧場長 (Ranch Provost): the on-play remaining-rounds wood
-//! table and the cross-player single-pasture capacity end bonus.
+//! Tests for C136 牧場長 (Ranch Provost): the on-play unstarted-rounds wood
+//! table and the all-seats single-pasture capacity end bonus.
 //!
 //! C136 is a free occupation with 0 printed points, playable at 3+ players
 //! only (Consul Dirigens number range, eligible_2 = no). On play, the printed
-//! wood table is expressed as three `OnPlayGainIfRemainingRounds` rows
-//! (3 -> 2, 6 -> 3, 9 -> 4 wood); the remaining-rounds count is `15 - round`,
-//! and exactly one row can match, so a single play grants at most one wood
-//! amount. At final scoring, every player tied for the highest
-//! single-pasture livestock capacity (the capacity of ONE fenced pasture, not
-//! the sum over pastures and not the animals standing in them) gains 3 bonus
-//! points; that rule compares the whole player table, so it is resolved by
-//! `cards::highest_capacity_cross_player_bonuses` and wired into
-//! `score::standings_with_cards`.
+//! table ("if there are still 3/6/9 complete rounds left to play, you
+//! immediately get 2/3/4 wood") is the shared C135/D135 bureaucrat vocabulary
+//! `OnPlayUnstartedRoundsWoodAndFence` with thresholds 3/6/9 -> 2/3/4 wood:
+//! the count is `unstarted_rounds_remaining` = 14 - current round, only the
+//! highest met tier applies (non-cumulative), and 0-2 unstarted rounds grant
+//! nothing (docs/rule-decisions.md C136/D135, Official Rules p.11, BGA
+//! #111957). At final scoring, every player — holder or not — whose best
+//! single fenced pasture has the highest livestock capacity gains 3 bonus
+//! points through `AllPlayerEndGameBonus(MostPastureCapacity(3))`; the metric
+//! is the capacity of ONE fenced pasture (`Player::pasture_capacity`, stables
+//! included), never the sum over pastures, and a table without any fenced
+//! pasture has no "pasture of highest capacity", so nobody scores.
 //!
 //! Covers registry reachability, vocabulary shape, prerequisite gating, the
-//! dispatcher route (`card_events::dispatch_play`) for every printed row plus
-//! off-table rows, and the four BGA test contracts
+//! dispatcher route (`card_events::dispatch_play`) for every printed tier plus
+//! between-tier and off-table rounds, and the four BGA test contracts
 //! (`data/bga-card-tests/C136.json`): C136-normal / C136-early-play /
 //! C136-late-play / C136-scoring-highest-capacity.
 
 use agricola_re_ai::card_events::dispatch_play;
 use agricola_re_ai::cards::{
-    end_game_bonus, verified_band_c_cards, CardDefinition, CardEffect, CardKind, CardRequirement,
-    CardSet, PostPlayDestination, ScoreBonusRule,
+    end_game_bonus, verified_band_c_cards, AllPlayerScoreBonusRule, CardDefinition, CardEffect,
+    CardKind, CardRequirement, CardSet, PostPlayDestination,
 };
 use agricola_re_ai::model::{Animal, Good, Player};
 use agricola_re_ai::registry::build_default_registry;
@@ -106,7 +109,7 @@ fn assert_no_goods(player: &Player) {
         assert_eq!(
             player.supply.get(candidate),
             0,
-            "non-matching remaining rounds must not grant {candidate:?}"
+            "unstarted-rounds count below the lowest tier must not grant {candidate:?}"
         );
     }
 }
@@ -167,11 +170,11 @@ fn c136_reachable_via_default_registry() {
     assert!(card
         .effects
         .iter()
-        .any(|effect| matches!(effect, CardEffect::OnPlayGainIfRemainingRounds { .. })));
+        .any(|effect| matches!(effect, CardEffect::OnPlayUnstartedRoundsWoodAndFence { .. })));
     assert!(card
         .effects
         .iter()
-        .any(|effect| matches!(effect, CardEffect::EndGameBonus { .. })));
+        .any(|effect| matches!(effect, CardEffect::AllPlayerEndGameBonus { .. })));
 }
 
 #[test]
@@ -189,119 +192,133 @@ fn c136_band_definition_matches_printed_table() {
         })
     ));
 
-    // On-play remaining-rounds table rows: 3 -> 2, 6 -> 3, 9 -> 4 wood.
-    let rows: Vec<(u8, Good, u32)> = card
+    // Shared unstarted-rounds table: the highest met 3/6/9 tier -> 2/3/4 wood,
+    // no free fence spaces.
+    let tables: Vec<(Vec<(u8, u32)>, Good, u8)> = card
         .effects
         .iter()
         .filter_map(|effect| match effect {
-            CardEffect::OnPlayGainIfRemainingRounds {
-                remaining_rounds,
+            CardEffect::OnPlayUnstartedRoundsWoodAndFence {
                 good,
-                amount,
+                thresholds,
+                fence_spaces,
             } => {
-                assert_eq!(effect.public_tag(), "on_play_gain_if_remaining_rounds");
-                Some((*remaining_rounds, *good, *amount))
+                assert_eq!(
+                    effect.public_tag(),
+                    "on_play_unstarted_rounds_wood_and_fence"
+                );
+                Some((thresholds.clone(), *good, *fence_spaces))
             }
             _ => None,
         })
         .collect();
-    assert_eq!(
-        rows,
-        vec![(3, Good::Wood, 2), (6, Good::Wood, 3), (9, Good::Wood, 4),]
-    );
+    assert_eq!(tables.len(), 1);
+    assert_eq!(tables[0].0, vec![(3, 2), (6, 3), (9, 4)]);
+    assert_eq!(tables[0].1, Good::Wood);
+    assert_eq!(tables[0].2, 0);
 
-    // End-scoring rule: shared highest single-pasture capacity.
-    let bonus_rules: Vec<ScoreBonusRule> = card
+    // End-scoring rule: all-seats highest single-pasture capacity comparison.
+    let bonus_rules: Vec<AllPlayerScoreBonusRule> = card
         .effects
         .iter()
         .filter_map(|effect| match effect {
-            CardEffect::EndGameBonus { rule } => Some(*rule),
+            CardEffect::AllPlayerEndGameBonus { rule } => Some(*rule),
             _ => None,
         })
         .collect();
     assert_eq!(bonus_rules.len(), 1);
     assert!(matches!(
         bonus_rules[0],
-        ScoreBonusRule::HighestAnimalCapacity
+        AllPlayerScoreBonusRule::MostPastureCapacity(3)
     ));
 }
 
-/// C136-normal (`data/bga-card-tests/C136.json`): the 3-rounds-remaining row
-/// grants 2 wood (round 12 -> 15 - 12 = 3 remaining).
+/// C136-normal (`data/bga-card-tests/C136.json`): the lowest tier grants
+/// 2 wood at 3 unstarted rounds (round 11 -> 14 - 11 = 3).
 #[test]
-fn c136_normal_remaining_rounds_3_gains_2_wood() {
+fn c136_normal_unstarted_rounds_3_gains_2_wood() {
     let set = c136_set();
     let mut p = player();
-    dispatch_c136(&set, &mut p, 12);
+    dispatch_c136(&set, &mut p, 11);
     assert_only_wood(&p, 2);
 }
 
 #[test]
-fn c136_dispatcher_remaining_rounds_6_gains_3_wood() {
+fn c136_dispatcher_unstarted_rounds_6_gains_3_wood() {
     let set = c136_set();
     let mut p = player();
-    // Round 9 -> remaining_rounds = 15 - 9 = 6
-    dispatch_c136(&set, &mut p, 9);
+    // Round 8 -> unstarted_rounds = 14 - 8 = 6
+    dispatch_c136(&set, &mut p, 8);
     assert_only_wood(&p, 3);
 }
 
-/// C136-early-play: the 9-rounds-remaining row grants 4 wood (round 6 ->
-/// 15 - 6 = 9 remaining).
+/// C136-early-play: the 9-rounds tier grants 4 wood (round 5 -> 14 - 5 = 9
+/// unstarted rounds).
 #[test]
-fn c136_early_play_remaining_rounds_9_gains_4_wood() {
+fn c136_early_play_unstarted_rounds_9_gains_4_wood() {
     let set = c136_set();
     let mut p = player();
-    dispatch_c136(&set, &mut p, 6);
+    dispatch_c136(&set, &mut p, 5);
     assert_only_wood(&p, 4);
 }
 
-/// C136-late-play: 2 rounds remaining is not in the printed table, so no wood
-/// is granted. (The stored contract's `notes` already state 0 wood; only its
-/// `expected.wood` value contradicted that, resolved here in favour of the
-/// printed table, per the card text 3/6/9 -> 2/3/4.)
+/// Threshold semantics: a count above the top tier takes the highest tier
+/// only, so 13 unstarted rounds (round 1) grant 4 wood — not 2 + 3 + 4.
 #[test]
-fn c136_late_play_remaining_rounds_2_gains_no_wood() {
+fn c136_threshold_takes_the_highest_tier_only() {
     let set = c136_set();
     let mut p = player();
-    // Round 13 -> remaining_rounds = 15 - 13 = 2 (not in the table)
-    dispatch_c136(&set, &mut p, 13);
-    assert_no_goods(&p);
-}
-
-#[test]
-fn c136_not_triggered_remaining_rounds_5_gains_nothing() {
-    let set = c136_set();
-    let mut p = player();
-    // Round 10 -> remaining_rounds = 15 - 10 = 5 (not in the table)
-    dispatch_c136(&set, &mut p, 10);
-    assert_no_goods(&p);
-}
-
-#[test]
-fn c136_not_triggered_remaining_rounds_14_gains_nothing() {
-    let set = c136_set();
-    let mut p = player();
-    // Round 1 -> remaining_rounds = 15 - 1 = 14 (not in the table)
+    // Round 1 -> unstarted_rounds = 14 - 1 = 13 (>= 9 -> highest tier)
     dispatch_c136(&set, &mut p, 1);
+    assert_only_wood(&p, 4);
+}
+
+/// Between-tier counts take the highest met tier: 4 unstarted rounds
+/// (round 10) still grant the 3-tier's 2 wood.
+#[test]
+fn c136_between_tiers_unstarted_rounds_4_gains_2_wood() {
+    let set = c136_set();
+    let mut p = player();
+    // Round 10 -> unstarted_rounds = 14 - 10 = 4 (>= 3, < 6 -> 2 wood)
+    dispatch_c136(&set, &mut p, 10);
+    assert_only_wood(&p, 2);
+}
+
+/// C136-late-play: 2 unstarted rounds are below the printed 3-round threshold,
+/// so no wood is granted.
+#[test]
+fn c136_late_play_unstarted_rounds_2_gains_no_wood() {
+    let set = c136_set();
+    let mut p = player();
+    // Round 12 -> unstarted_rounds = 14 - 12 = 2 (below the lowest tier)
+    dispatch_c136(&set, &mut p, 12);
+    assert_no_goods(&p);
+}
+
+#[test]
+fn c136_not_triggered_unstarted_rounds_0_gains_nothing() {
+    let set = c136_set();
+    let mut p = player();
+    // Round 14 -> unstarted_rounds = 14 - 14 = 0 (no tier met)
+    dispatch_c136(&set, &mut p, 14);
     assert_no_goods(&p);
 }
 
 /// C136-scoring-highest-capacity: players 2 and 3 tie for the highest
 /// single-pasture capacity (10), so each gets 3 bonus points while players 1
-/// and 4 (8 and 5) get none.
+/// (the C136 holder, capacity 8) and 4 (5) get none. Non-holders can score:
+/// the comparison spans all seats.
 #[test]
 fn c136_scoring_highest_capacity_ties_share_three_points() {
     let set = c136_set();
     // Single-pasture capacities: 2 cells = 4, ..., 5 cells = 10.
     let mut players = vec![
-        player_with_pasture(0, 0, 4, 0), // capacity 8
+        player_with_pasture(0, 0, 4, 0), // capacity 8, holds C136
         player_with_pasture(1, 0, 5, 0), // capacity 10
         player_with_pasture(2, 0, 5, 0), // capacity 10 (tie)
         player_with_pasture(3, 0, 2, 0), // capacity 4
     ];
-    for p in &mut players {
-        p.played_cards.push("C136".to_owned());
-    }
+    players[0].played_cards.push("C136".to_owned());
     let standings = standings_with_cards(&players, &set);
     let bonuses: Vec<i32> = standings
         .scores
@@ -311,11 +328,28 @@ fn c136_scoring_highest_capacity_ties_share_three_points() {
     assert_eq!(bonuses, vec![0, 3, 3, 0]);
 }
 
-/// Only card holders can score, and the maximum is taken over the whole table:
-/// the capacity leader without the card gets nothing, and a holder that is not
-/// the leader gets nothing either.
+/// The card must be in play for its printed rule to exist: with pastures on
+/// the table but no C136 played anywhere, nobody scores.
 #[test]
-fn c136_scoring_requires_the_card_and_the_lead() {
+fn c136_scoring_requires_the_card_to_be_in_play() {
+    let set = c136_set();
+    let players = vec![
+        player_with_pasture(0, 0, 5, 0), // capacity 10, no C136 anywhere
+        player_with_pasture(1, 0, 2, 0), // capacity 4
+    ];
+    let standings = standings_with_cards(&players, &set);
+    let bonuses: Vec<i32> = standings
+        .scores
+        .iter()
+        .map(|score| *score.categories.get("card_bonus").unwrap_or(&0))
+        .collect();
+    assert_eq!(bonuses, vec![0, 0]);
+}
+
+/// The capacity leader scores even without holding the card, as long as C136
+/// is in play somewhere; a holder that is not the leader gets nothing.
+#[test]
+fn c136_scoring_non_holder_leader_scores() {
     let set = c136_set();
     let mut players = vec![
         player_with_pasture(0, 0, 5, 0), // capacity 10, no C136
@@ -328,7 +362,7 @@ fn c136_scoring_requires_the_card_and_the_lead() {
         .iter()
         .map(|score| *score.categories.get("card_bonus").unwrap_or(&0))
         .collect();
-    assert_eq!(bonuses, vec![0, 0]);
+    assert_eq!(bonuses, vec![3, 0]);
 }
 
 /// The capacity of ONE fenced pasture is compared, not the sum over the
@@ -380,8 +414,8 @@ fn c136_scoring_stables_multiply_the_capacity() {
     assert_eq!(bonuses, vec![3, 0]);
 }
 
-/// With no pasture anywhere, nobody is "the player with the most capacity in
-/// one fenced pasture", so holders score nothing.
+/// With no pasture anywhere, nobody "has a pasture of highest capacity", so
+/// holders score nothing (printed text requires a pasture to exist).
 #[test]
 fn c136_scoring_without_pastures_grants_nothing() {
     let set = c136_set();
@@ -398,9 +432,9 @@ fn c136_scoring_without_pastures_grants_nothing() {
     assert_eq!(bonuses, vec![0, 0, 0]);
 }
 
-/// The single-player projection cannot compare tables, so it returns 0 for the
-/// rule; the whole-player comparison in `standings_with_cards` is what awards
-/// the 3 points (documents the split, not a scoring bug).
+/// The single-player projection cannot compare tables, so it returns 0 for
+/// the all-player rule; the whole-table comparison in `standings_with_cards`
+/// is what awards the 3 points (documents the split, not a scoring bug).
 #[test]
 fn c136_per_player_projection_returns_zero_for_cross_player_rule() {
     let set = c136_set();

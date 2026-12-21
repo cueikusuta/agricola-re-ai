@@ -39,3 +39,7 @@ C136 は `main` に実装済みだが、プレイ時のラウンド条件と終�
 [Issue #2407](https://github.com/cueikusuta/agricola-re-ai/issues/2407) は、共有の未開始ラウンド表の利用、全席対象の最大単一牧場評価、保護対象テストと仕様・契約データの同期を追跡する。誰も牧場を持たない場合は、現行実装が0点としているが、この境界の一次資料確認は今回できていないため、修正時に出典を確認する。
 
 今回の差分は監査文書のみで、Rust の実装・仕様・テストは変更していない。ユーザー指示によりローカルで rustup/cargo は実行せず、PR の GitHub Actions `Rust CI` / `CI required` を確認する。文書のみの場合の変更パス判定によって Rust の各実行ジョブがスキップされることと、実装修正の検証が成功したことは区別する。
+
+## 解決記録（2026-12-22、Issue #2407／#2744 の修正）
+
+本監査で記録した不一致は Issue #2407（再発行 #2744）の修正で解消された。C136 は共有語彙 `OnPlayUnstartedRoundsWoodAndFence`（閾値 3/6/9 → 木 2/3/4、`unstarted_rounds_remaining` = 14 − 現在ラウンド、最高段のみ）と `AllPlayerEndGameBonus::MostPastureCapacity`（全席対象・単一牧場・厩含む・同率全員 3 点、牧場が 1 つもなければ対象なし）へ移行し、`tests/c136_ranch_provost.rs`・仕様 JSON・契約 JSON も同期した。プレイ時の解釈根拠は playagricola.com の作者原文（"still 3/6/9 complete rounds left to play"）と agricola.playing.wiki の「3/6/9 以上」訳、D135 と同型表の既存決定（Official Rules p.11・BGA #111957）。
