@@ -300,3 +300,125 @@ mod post_harvest_purchase_trigger_tests {
         assert_eq!(supply.get(Good::Food), 4);
     }
 }
+
+#[cfg(test)]
+mod b082_contract_integration_tests {
+    //! Representative integration test for the 収穫後任意購入トリガー vocabulary:
+    //! applies every case in `data/bga-card-tests/B082.json` (the B082 資産価値
+    //! contract) through the public `PostHarvestPurchaseTrigger` API. This is an
+    //! integration-level check (contract JSON -> trigger -> supply) rather than a
+    //! unit check of a single helper.
+    use super::*;
+
+    fn parse_good(name: &str) -> Good {
+        match name {
+            "wood" => Good::Wood,
+            "clay" => Good::Clay,
+            "reed" => Good::Reed,
+            "stone" => Good::Stone,
+            "food" => Good::Food,
+            "grain" => Good::Grain,
+            "vegetable" => Good::Vegetable,
+            other => panic!("unknown good {other}"),
+        }
+    }
+
+    fn parse_purchase(name: &str) -> AssetValuePurchase {
+        match name {
+            "wood" => AssetValuePurchase::Wood,
+            "clay" => AssetValuePurchase::Clay,
+            "reed" => AssetValuePurchase::Reed,
+            "stone" => AssetValuePurchase::Stone,
+            other => panic!("unknown buy target {other}"),
+        }
+    }
+
+    #[test]
+    fn b082_contract_json_cases_apply_through_post_harvest_purchase_trigger() {
+        let json = include_str!("../data/bga-card-tests/B082.json");
+        let spec: serde_json::Value = serde_json::from_str(json).expect("parse B082 contract JSON");
+        let cases = spec["cases"].as_array().expect("cases array");
+        assert_eq!(cases.len(), 5, "B082 contract must have 5 cases");
+
+        for case in cases {
+            let id = case["id"].as_str().expect("case id");
+            let mut supply = Supply::default();
+            let mut initial: std::collections::HashMap<Good, u32> =
+                std::collections::HashMap::new();
+            for (k, v) in case["setup"].as_object().expect("setup object") {
+                if k == "card_played" {
+                    continue;
+                }
+                let g = parse_good(k);
+                let n = v.as_u64().expect("setup amount") as u32;
+                supply.set(g, n);
+                initial.insert(g, n);
+            }
+
+            let buy = case["action"]["buy"].as_str().expect("buy target");
+            let choice = parse_purchase(buy);
+            let mut trigger = PostHarvestPurchaseTrigger::new();
+
+            let result = trigger.offer(&mut supply, PostHarvestPurchaseChoice::Buy(choice));
+            let gained = result
+                .expect("purchase must resolve")
+                .expect("purchase must gain");
+
+            assert_eq!(gained, choice.good(), "{id}: gained unexpected good");
+            assert!(trigger.is_offered(), "{id}: trigger marked offered");
+
+            if id == "B082-only-one" {
+                // 1収穫につき1回だけ購入できる: 同一収穫での2回目の提示はエラー。
+                let second = trigger.offer(
+                    &mut supply,
+                    PostHarvestPurchaseChoice::Buy(AssetValuePurchase::Clay),
+                );
+                assert!(
+                    second.is_err(),
+                    "{id}: second purchase in same harvest must fail"
+                );
+            }
+
+            for (k, v) in case["expected"].as_object().expect("expected object") {
+                let base = k.strip_suffix("_delta").expect("_delta suffix");
+                let g = parse_good(base);
+                let delta = v.as_i64().expect("delta value");
+                let actual = supply.get(g) as i64 - initial.get(&g).copied().unwrap_or(0) as i64;
+                assert_eq!(actual, delta, "{id}: {k}");
+            }
+        }
+    }
+
+    #[test]
+    fn b082_declined_harvest_leaves_supply_unchanged_then_next_harvest_buys() {
+        // First harvest: decline -> supply untouched, trigger consumed.
+        let mut supply = Supply::default();
+        supply.set(Good::Food, 4);
+        let mut first = PostHarvestPurchaseTrigger::new();
+        assert_eq!(
+            first
+                .offer(&mut supply, PostHarvestPurchaseChoice::Decline)
+                .expect("decline resolves"),
+            None
+        );
+        assert_eq!(supply.get(Good::Food), 4);
+        assert!(first.is_offered());
+        // Same harvest cannot offer again.
+        assert!(first
+            .offer(&mut supply, PostHarvestPurchaseChoice::Decline)
+            .is_err());
+
+        // Next harvest (fresh trigger): purchase works exactly once.
+        let mut second = PostHarvestPurchaseTrigger::new();
+        let bought = second
+            .offer(
+                &mut supply,
+                PostHarvestPurchaseChoice::Buy(AssetValuePurchase::Stone),
+            )
+            .expect("second harvest may buy")
+            .expect("purchase must gain");
+        assert_eq!(bought, Good::Stone);
+        assert_eq!(supply.get(Good::Food), 2);
+        assert_eq!(supply.get(Good::Stone), 1);
+    }
+}
