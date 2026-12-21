@@ -92,6 +92,12 @@ fn a088_game(a088_seat: usize) -> Game {
         .expect("an opening reveal that already contains Fencing")
 }
 
+/// TEMPORARY diagnostic: surface the last reached checkpoint as a check
+/// annotation, because the CI logs of this fork need a login to read.
+fn diag(label: &str) {
+    println!("::error title=A088-diag::{label}");
+}
+
 fn wood(game: &Game, seat: usize) -> u32 {
     game.public.players[seat].supply.wood
 }
@@ -159,6 +165,7 @@ fn take(game: &mut Game, seat: usize, action: Action) {
         game.public.active_player, seat,
         "seat {seat} must act for {action:?}"
     );
+    diag(&format!("take seat {seat} {:?}", action.space));
     game.apply(action)
         .unwrap_or_else(|err| panic!("the placement must be legal: {err}"));
     assert!(!game.has_pending(), "no decision pause is expected");
@@ -170,6 +177,7 @@ fn expect_rejected(game: &mut Game, seat: usize, action: Action, reason: &str) {
         game.public.active_player, seat,
         "seat {seat} must attempt {action:?}"
     );
+    diag(&format!("reject seat {seat} {:?}", action.space));
     let before = (game.public.clone(), game.cards.clone());
     let err = game.apply(action).expect_err("the action must be rejected");
     assert!(err.contains(reason), "expected {reason:?} in {err:?}");
@@ -198,6 +206,7 @@ fn finish_round(game: &mut Game, spaces: &[Space]) {
 
 #[test]
 fn a088_definition_matches_the_printed_card() {
+    diag("enter a088_definition_matches_the_printed_card");
     let game = a088_game(0);
     let card = game.card_set.definition(CARD).expect("A088 definition");
     assert_eq!(card.kind, CardKind::Occupation, "printed occupation");
@@ -222,6 +231,7 @@ fn a088_definition_matches_the_printed_card() {
 
 #[test]
 fn a088_the_play_registers_three_free_segments() {
+    diag("enter a088_the_play_registers_three_free_segments");
     let mut game = a088_game(0);
     assert_eq!(free_segments(&game, 0), 0);
     assert_eq!(game.fence_hints().free_fence_wood, 0);
@@ -240,6 +250,7 @@ fn a088_the_play_registers_three_free_segments() {
 
 #[test]
 fn a088_four_segments_after_the_play_cost_one_wood() {
+    diag("enter a088_four_segments_after_the_play_cost_one_wood");
     let mut game = a088_game(0);
     take(&mut game, 0, play_a088());
     finish_round(&mut game, &FILLERS[..4]);
@@ -257,6 +268,7 @@ fn a088_four_segments_after_the_play_cost_one_wood() {
 
 #[test]
 fn a088_fencing_is_rejected_before_the_play_and_allowed_after_it() {
+    diag("enter a088_fencing_is_rejected_before_the_play_and_allowed_after_it");
     let mut game = a088_game(0);
     // Round 1 passes without playing A088.
     finish_round(&mut game, &FILLERS[..4]);
@@ -283,6 +295,7 @@ fn a088_fencing_is_rejected_before_the_play_and_allowed_after_it() {
 
 #[test]
 fn a088_free_segments_belong_to_the_owner_only() {
+    diag("enter a088_free_segments_belong_to_the_owner_only");
     let mut game = a088_game(0);
     take(&mut game, 0, play_a088());
     finish_round(&mut game, &FILLERS[..4]);
@@ -304,6 +317,7 @@ fn a088_free_segments_belong_to_the_owner_only() {
 
 #[test]
 fn a088_exactly_three_new_segments_are_free() {
+    diag("enter a088_exactly_three_new_segments_are_free");
     let mut game = a088_game(0);
     take(&mut game, 0, play_a088());
     finish_round(&mut game, &FILLERS[..4]);
@@ -324,6 +338,7 @@ fn a088_exactly_three_new_segments_are_free() {
 
 #[test]
 fn a088_the_allowance_stops_at_the_third_segment() {
+    diag("enter a088_the_allowance_stops_at_the_third_segment");
     let mut game = a088_game(0);
     take(&mut game, 0, play_a088());
     finish_round(&mut game, &FILLERS[..4]);
@@ -343,6 +358,7 @@ fn a088_the_allowance_stops_at_the_third_segment() {
 
 #[test]
 fn a088_free_segments_pay_for_no_room_or_stable() {
+    diag("enter a088_free_segments_pay_for_no_room_or_stable");
     let mut game = a088_game(0);
     take(&mut game, 0, play_a088());
     finish_round(&mut game, &FILLERS[..4]);
