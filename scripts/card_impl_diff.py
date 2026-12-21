@@ -1406,6 +1406,7 @@ def compare_cards(
         )
 
     code_ids = set(grouped)
+    print("::error title=codeids::" + ",".join(sorted(code_ids)), flush=True)
     declared_ids = {
         card_id
         for card_id, row in preliminary.items()
