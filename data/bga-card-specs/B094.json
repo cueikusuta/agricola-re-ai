@@ -110,7 +110,7 @@
     ],
     "checked_by": "AI source comparison vs BGA wiki",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Only the Fencing action space grants the wood and the optional immediate use of a second available person. An equivalent build-fences operation elsewhere is not this space. Runtime registration is unchanged."
   }
 }
