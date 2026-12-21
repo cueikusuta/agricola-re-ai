@@ -562,10 +562,14 @@ mod p1_2_repro_tests {
         }
     }
 
-    /// Registry-merge forms (B121/B102 via `merge_card_variants`) carry
-    /// player-count prerequisite guards that the cards.rs raw variants do not,
-    /// so their projected effects are pinned per player count instead of being
-    /// compared against the raw catalog.
+    /// Pinned per-player-count registry projections, used instead of the raw
+    /// cards.rs catalog effects when the two legitimately diverge:
+    /// - Registry-merge forms (B121/B102 via `merge_card_variants`) carry
+    ///   player-count prerequisite guards that the raw variants do not.
+    /// - Guard-run cards (D035, B035) keep every printed player-count run in
+    ///   the raw count-independent definition, while the registry projection
+    ///   keeps only the run for the active player count (run grammar,
+    ///   `project_effects_for_players`).
     fn pinned_registry_effects(players: usize, id: &str) -> Option<Vec<CardEffect>> {
         let gain = |space: Space, good: Good, amount: u32| CardEffect::AfterWorkerGain {
             space,
@@ -651,6 +655,55 @@ mod p1_2_repro_tests {
                     },
                     CardEffect::EndGameBonus {
                         rule: ScoreBonusRule::LivestockThresholds(4),
+                    },
+                ]),
+                _ => None,
+            },
+            // B035 装蹄刀: the raw band-B definition keeps the printed
+            // 1-6-player sheep-threshold table as guarded runs; the registry
+            // projection keeps only the active player count's run (same
+            // guard-run shape as D035).
+            "B035" => match players {
+                2 => Some(vec![
+                    CardEffect::Prerequisite {
+                        rule: CardRequirement::MinimumPlayers(2),
+                    },
+                    CardEffect::Prerequisite {
+                        rule: CardRequirement::MaximumPlayers(2),
+                    },
+                    CardEffect::AfterAnimalAcquisitionBonusPoints {
+                        animal: Animal::Sheep,
+                        threshold: 8,
+                        points: 2,
+                        food: 0,
+                    },
+                ]),
+                3 => Some(vec![
+                    CardEffect::Prerequisite {
+                        rule: CardRequirement::MinimumPlayers(3),
+                    },
+                    CardEffect::Prerequisite {
+                        rule: CardRequirement::MaximumPlayers(3),
+                    },
+                    CardEffect::AfterAnimalAcquisitionBonusPoints {
+                        animal: Animal::Sheep,
+                        threshold: 7,
+                        points: 2,
+                        food: 0,
+                    },
+                ]),
+                4 => Some(vec![
+                    CardEffect::Prerequisite {
+                        rule: CardRequirement::MinimumPlayers(4),
+                    },
+                    CardEffect::Prerequisite {
+                        rule: CardRequirement::MaximumPlayers(4),
+                    },
+                    CardEffect::AfterAnimalAcquisitionBonusPoints {
+                        animal: Animal::Sheep,
+                        threshold: 6,
+                        points: 2,
+                        food: 0,
                     },
                 ]),
                 _ => None,
