@@ -81,10 +81,12 @@ fn a136_craft_allocation(
         .map(|reserve| craft_allocation(p, reserve))
         .max_by_key(|allocation| {
             let reeve = crate::cards::building_resources_threshold_bonus(&allocation.remaining);
-            let penalty = i64::from(crate::cards::wood_stone_supply_penalty(&allocation.remaining))
-                * wood_stone_penalties;
+            let penalty = i64::from(crate::cards::wood_stone_supply_penalty(
+                &allocation.remaining,
+            )) * wood_stone_penalties;
             (
                 i64::from(allocation.points) + i64::from(reeve) * reeve_rules + penalty,
+                allocation.remaining.building_total(),
                 allocation.points,
             )
         })
@@ -295,8 +297,6 @@ pub fn standings_with_cards(players: &[Player], cards: &crate::cards::CardSet) -
                 if let Some(previous) = result.categories.insert("craft_bonus".to_owned(), points) {
                     result.total += points - previous;
                 }
-                // Craft payments affect card scoring, not the tiebreak.
-                result.tiebreak_resources = players[seat].supply.building_total();
             }
             if cross_player_bonus != 0 {
                 if let Some(card_bonus) = result.categories.get_mut("card_bonus") {
@@ -441,7 +441,22 @@ mod a136_tests {
     }
 
     #[test]
-    fn a136_and_e124_read_the_same_remaining_resources() {
+    fn a136_tied_craft_allocations_keep_more_resources() {
+        let cards = crate::cards::card_set_for_game(3, true);
+        let mut potter = staffed_farm(0, 1);
+        potter.improvements.push(Improvement::Pottery);
+        potter.supply.clay = 3;
+
+        // Buying the point leaves all other materials but no clay.
+        let paid = craft_allocation(&potter, 0);
+        assert_eq!((paid.points, paid.remaining.clay), (1, 0));
+        let best = a136_craft_allocation(&potter, &cards, 1);
+        assert_eq!((best.points, best.remaining.clay), (0, 3));
+        assert_eq!(best.remaining.building_total(), 6);
+    }
+
+    #[test]
+    fn a136_and_e124_use_post_payment_resources_for_points_and_rank() {
         let cards = crate::cards::card_set_for_game(3, true);
         let mut reeve = staffed_farm(0, 3);
         reeve.played_cards.push("A136".to_owned());
@@ -449,22 +464,37 @@ mod a136_tests {
         mayor.played_cards.push("E124".to_owned());
         mayor.improvements.push(Improvement::Joinery);
         mayor.supply.wood = 7;
-        let other = staffed_farm(2, 3);
-        let players = [reeve, mayor, other];
+        let mut other = staffed_farm(2, 0);
+        other.supply.wood = 5;
+        other.supply.clay = 5;
+        other.supply.reed = 2;
+        other.bonus_points = 2;
+        let mut players = [reeve, mayor, other];
 
-        // Spending just 3 wood earns craft 1 + A136 5 but incurs E124 -7.
-        // Spending all 7 earns craft 3 + A136 0 and incurs only E124 -3.
+        // Spending 5 or 7 ties at zero net points from the three cards.
+        // Spending 5 leaves 11 resources, while spending 7 leaves just 9.
         let mut without_penalty = players[1].clone();
         without_penalty.played_cards.clear();
         let plan = a136_craft_allocation(&without_penalty, &cards, 1);
         assert_eq!((plan.points, plan.remaining.wood), (1, 4));
 
         let plan = a136_craft_allocation(&players[1], &cards, 1);
-        assert_eq!((plan.points, plan.remaining.wood), (3, 0));
-        let score = &standings_with_cards(&players, &cards).scores[1];
-        assert_eq!(score.categories["craft_bonus"], 3);
-        assert_eq!(score.categories["card_bonus"], -3);
-        assert_eq!(score.tiebreak_resources, 16);
+        assert_eq!((plan.points, plan.remaining.wood), (2, 2));
+        let result = standings_with_cards(&players, &cards);
+        let score = &result.scores[1];
+        assert_eq!(score.categories["craft_bonus"], 2);
+        assert_eq!(score.categories["card_bonus"], -2);
+        assert_eq!(score.tiebreak_resources, 11);
+        assert_eq!(score.total, result.scores[2].total);
+        assert_eq!(result.rank, vec![1, 3, 2]);
+
+        players[2].supply.wood -= 1;
+        let result = standings_with_cards(&players, &cards);
+        assert_eq!(result.rank, vec![1, 2, 2]);
+
+        players[2].supply.wood -= 1;
+        let result = standings_with_cards(&players, &cards);
+        assert_eq!(result.rank, vec![1, 2, 3]);
         assert_eq!(players[1].supply.wood, 7);
     }
 }

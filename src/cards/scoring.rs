@@ -499,9 +499,7 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                 }
                 ScoreBonusRule::CattlePerTwo => (player.animal_count(Animal::Cattle) / 2) as i32,
                 ScoreBonusRule::SheepPerThree => (player.animal_count(Animal::Sheep) / 3) as i32,
-                ScoreBonusRule::WoodStoneSupplyPenalty => {
-                    wood_stone_supply_penalty(&player.supply)
-                }
+                ScoreBonusRule::WoodStoneSupplyPenalty => wood_stone_supply_penalty(&player.supply),
                 ScoreBonusRule::OffsetNegativePoints => {
                     let printed_points = player
                         .played_cards
