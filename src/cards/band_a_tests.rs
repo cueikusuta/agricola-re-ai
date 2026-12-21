@@ -670,7 +670,7 @@ mod verified_band_a_tests {
 
         // Whole-deck partition: every definition except the played A008 starts
         // in the undealt zone so `validate_card_partition` can hold after the
-        // transfer (it requires each of the 75 band A cards in exactly one zone).
+        // transfer (it requires each of the band A cards in exactly one zone).
         let undealt: Vec<String> = set
             .definitions
             .iter()
@@ -6548,5 +6548,318 @@ mod a071_clearing_spade_tests {
                 remaining: 1,
             }
         );
+    }
+}
+
+/// A010 板張りの小屋 (Wooden Shed) contract cases (data/bga-card-tests/A010.json:
+/// A010-normal / A010-renovation / A010-wrong-action) plus the printed
+/// 「まだ木の家」 prerequisite. Engine-level like the A033/A055 modules above;
+/// the housing-capacity and renovation-gate decision paths themselves are the
+/// split-1/2 vocabulary (tests/a010_housing_renovation_contract.rs) and are
+/// only exercised, never redefined, here.
+#[cfg(test)]
+mod a010_wooden_shed_tests {
+    use super::super::super::*;
+    use crate::engine::{Action, Detail};
+    use crate::model::{Config, Game, House, Space};
+
+    fn a010_definition() -> CardDefinition {
+        verified_band_a_cards()
+            .into_iter()
+            .find(|card| card.id == "A010")
+            .expect("A010 must be registered in verified_band_a_cards")
+    }
+
+    fn reveal_round_card(game: &mut Game, card: crate::model::RoundCard) {
+        if game.public.revealed.contains(&card) {
+            return;
+        }
+        if let Some(pos) = game.hidden_round_deck.iter().position(|&c| c == card) {
+            let displaced = game.public.revealed[0];
+            game.public.revealed[0] = card;
+            game.hidden_round_deck[pos] = displaced;
+        }
+    }
+
+    /// a055-style minimal deck with explicit hands: seat 0 holds exactly A010
+    /// (plus the inert A016), all other cards are effect-less fillers, so no
+    /// other pool card can interfere with the contract assertions.
+    fn a010_game() -> Game {
+        let mut definitions: Vec<_> = verified_band_a_cards()
+            .into_iter()
+            .filter(|card| card.id == "A010" || card.id == "A016")
+            .collect();
+        let mut seat0_hand = vec!["A010".to_owned(), "A016".to_owned()];
+        let mut seat1_hand: Vec<String> = Vec::new();
+        for i in 0..14 {
+            let id = format!("M_A010_{i}");
+            definitions.push(CardDefinition {
+                use_limit: None,
+                id: id.clone(),
+                kind: CardKind::MinorImprovement,
+                cost: vec![],
+                points: 0,
+                effects: vec![],
+                post_play: crate::cards::PostPlayDestination::PlayedArea,
+            });
+            if i < 5 {
+                seat0_hand.push(id);
+            } else if i < 12 {
+                seat1_hand.push(id);
+            }
+        }
+        for i in 0..14 {
+            let id = format!("O_A010_{i}");
+            definitions.push(CardDefinition {
+                use_limit: None,
+                id: id.clone(),
+                kind: CardKind::Occupation,
+                cost: vec![],
+                points: 0,
+                effects: vec![],
+                post_play: crate::cards::PostPlayDestination::PlayedArea,
+            });
+            if i < 7 {
+                seat0_hand.push(id);
+            } else {
+                seat1_hand.push(id);
+            }
+        }
+        Game::with_cards_and_hands(
+            Config {
+                seed: 7,
+                ..Config::default()
+            },
+            CardSet { definitions },
+            vec![seat0_hand, seat1_hand],
+        )
+        .expect("A010 test game")
+    }
+
+    /// The definition mirrors the printed body (spec `data/bga-card-specs/
+    /// A010.json` + the ledger transcription): minor improvement, wood 2 +
+    /// reed 1, 0 points, played-area post-play, the 大きい進歩-only play
+    /// channel, the 「まだ木の家」 prerequisite, and the two permanent
+    /// passives (1-person card housing + no further renovation).
+    #[test]
+    fn a010_definition_matches_printed_body() {
+        let a010 = a010_definition();
+        assert_eq!(a010.kind, CardKind::MinorImprovement);
+        assert_eq!(a010.cost, vec![(Good::Wood, 2), (Good::Reed, 1)]);
+        assert_eq!(a010.points, 0);
+        assert_eq!(a010.post_play, PostPlayDestination::PlayedArea);
+        assert_eq!(
+            a010.effects,
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::PlayViaMajorImprovementOnly,
+                },
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::HouseIs(House::Wood),
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::CardHousingLatch,
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::ForbidRenovation,
+                },
+            ]
+        );
+        // The boardless card-play validator defers the play-channel check to
+        // the play dispatcher (documented on the variant): affordability and
+        // the wooden-house prerequisite alone make `can_play` true.
+        let set = CardSet {
+            definitions: verified_band_a_cards(),
+        };
+        let mut p = Player::new(0, 0);
+        p.supply.wood = 2;
+        p.supply.reed = 1;
+        assert!(
+            can_play(&set, &a010_definition(), &p, 1, 0),
+            "the boardless validator defers the play-channel restriction"
+        );
+        p.house = House::Clay;
+        assert!(
+            !can_play(&set, &a010_definition(), &p, 1, 0),
+            "the printed まだ木の家 prerequisite still fails off the board"
+        );
+        // The band pool stays out of the A/B two-player preset.
+        let preset = verified_basic_card_set(2).expect("verified 2-player preset");
+        assert!(preset.definition("A010").is_none());
+    }
+
+    /// A010-wrong-action (spec contract): the 小進歩（集会所） action rejects
+    /// the play transactionally (no cost paid, no zone move, no latch), while
+    /// the 大きい進歩 action accepts it and pays the printed cost.
+    #[test]
+    fn a010_wrong_action_is_rejected_and_major_improvement_accepts() {
+        let mut game = a010_game();
+        reveal_round_card(&mut game, crate::model::RoundCard::MajorImprovement);
+        game.public.players[0].supply.wood = 2;
+        game.public.players[0].supply.reed = 1;
+
+        let err = game
+            .apply(Action {
+                space: Space::MeetingPlace,
+                detail: Detail::PlayMinor {
+                    card_id: "A010".into(),
+                },
+            })
+            .expect_err("A010 must not be playable via the Minor Improvement action");
+        assert!(
+            err.contains("prerequisite"),
+            "the play dispatcher must reject the wrong channel: {err}"
+        );
+        assert!(
+            !game.public.players[0]
+                .played_cards
+                .iter()
+                .any(|id| id == "A010"),
+            "a rejected play never reaches the played area"
+        );
+        assert_eq!(
+            game.public.players[0].supply.wood, 2,
+            "the transactional apply rolls the cost back"
+        );
+        assert_eq!(
+            game.public.players[0].supply.reed, 1,
+            "the transactional apply rolls the reed back"
+        );
+        assert!(
+            game.public.players[0].card_housing_latches.is_empty(),
+            "a rejected play latches nothing"
+        );
+        assert_eq!(game.public.players[0].housing_capacity(), 2);
+
+        // The 大きい進歩 action channel accepts the card and pays wood 2 + reed 1.
+        game.apply(Action {
+            space: Space::MajorImprovement,
+            detail: Detail::PlayMinor {
+                card_id: "A010".into(),
+            },
+        })
+        .expect("A010 must be playable via the Major Improvement action");
+        let p0 = &game.public.players[0];
+        assert!(p0.played_cards.iter().any(|id| id == "A010"));
+        assert_eq!(p0.supply.wood, 0, "wood 2 paid");
+        assert_eq!(p0.supply.reed, 0, "reed 1 paid");
+        assert!(
+            p0.card_housing_latches.contains("A010"),
+            "the card latches itself as a person-housing slot"
+        );
+    }
+
+    /// A010-normal + A010-renovation (spec contract): +1 person housing
+    /// capacity without changing the room count, renovation blocked at the
+    /// shared gate afterwards, and normal room building still works without
+    /// double-applying the latch.
+    #[test]
+    fn a010_latches_housing_capacity_and_blocks_renovation() {
+        let mut game = a010_game();
+        reveal_round_card(&mut game, crate::model::RoundCard::MajorImprovement);
+        reveal_round_card(&mut game, crate::model::RoundCard::HouseRedevelopment);
+        let p = &mut game.public.players[0];
+        p.supply.wood = 2;
+        p.supply.reed = 1;
+        assert_eq!(p.rooms(), 2);
+        assert_eq!(p.housing_capacity(), 2);
+
+        game.apply(Action {
+            space: Space::MajorImprovement,
+            detail: Detail::PlayMinor {
+                card_id: "A010".into(),
+            },
+        })
+        .expect("A010 play");
+
+        {
+            let p = &game.public.players[0];
+            assert_eq!(p.rooms(), 2, "the card never changes the room count");
+            assert_eq!(
+                p.housing_capacity(),
+                3,
+                "A010-normal: +1 person housing capacity from the card"
+            );
+            assert!(p.renovation_forbidden);
+        }
+
+        // A010-renovation: with materials stocked the redevelopment space must
+        // disappear from legality and the action must be rejected.
+        game.public.players[0].supply.clay = 10;
+        game.public.players[0].supply.stone = 10;
+        game.public.players[0].supply.reed = 5;
+        assert!(
+            !game.legal_spaces().contains(&Space::HouseRedevelopment),
+            "after A010 the renovation space is no longer legal"
+        );
+        let err = game
+            .apply(Action {
+                space: Space::HouseRedevelopment,
+                detail: Detail::Renovate {
+                    bonus_improvement: None,
+                    instant_bake: 0,
+                    pastures: vec![],
+                },
+            })
+            .expect_err("wood -> clay renovation must be rejected after A010");
+        assert!(
+            err.contains("renovat") || err.contains("legal") || err.contains("forbid"),
+            "unexpected error: {err}"
+        );
+        assert_eq!(game.public.players[0].house, House::Wood);
+
+        // Normal room building is unaffected: capacity rises exactly per room
+        // and the latch contribution stays +1.
+        game.public.players[0].supply.wood = 8;
+        game.public.players[0].supply.reed = 4;
+        game.apply(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .expect("the opponent frees a turn");
+        let room = game.detail_hints(Space::FarmExpansion).room_cells[0];
+        game.apply(Action {
+            space: Space::FarmExpansion,
+            detail: Detail::Build {
+                rooms: vec![room],
+                stables: vec![],
+            },
+        })
+        .expect("room building stays allowed after A010");
+        let p = &game.public.players[0];
+        assert_eq!(p.rooms(), 3, "one room built");
+        assert_eq!(
+            p.housing_capacity(),
+            4,
+            "3 rooms + 1 card latch (the latch is never double-applied)"
+        );
+    }
+
+    /// The printed 「まだ木の家」 prerequisite: once the house is no longer
+    /// wooden the card cannot be played, even via the correct action channel.
+    #[test]
+    fn a010_prerequisite_requires_a_wooden_house() {
+        let mut game = a010_game();
+        reveal_round_card(&mut game, crate::model::RoundCard::MajorImprovement);
+        game.public.players[0].supply.wood = 2;
+        game.public.players[0].supply.reed = 1;
+
+        game.public.players[0].house = House::Clay;
+        game.apply(Action {
+            space: Space::MajorImprovement,
+            detail: Detail::PlayMinor {
+                card_id: "A010".into(),
+            },
+        })
+        .expect_err("A010 requires the house to still be wooden");
+
+        game.public.players[0].house = House::Wood;
+        game.apply(Action {
+            space: Space::MajorImprovement,
+            detail: Detail::PlayMinor {
+                card_id: "A010".into(),
+            },
+        })
+        .expect("a wooden house satisfies the printed prerequisite");
     }
 }

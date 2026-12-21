@@ -42,7 +42,7 @@ pub(super) fn handle_prerequisite(
     _player: usize,
     card_id: &str,
     rule: &crate::cards::CardRequirement,
-    _trigger: &PhaseTriggerData,
+    trigger: &PhaseTriggerData,
 ) -> Result<EffectResult, String> {
     let p = &mut ctx.player;
     let ok = match rule {
@@ -202,6 +202,20 @@ pub(super) fn handle_prerequisite(
                 crate::cards::unused_farm_spaces(p) as u32,
             )
         }
+        // A010 板張りの小屋 (Wooden Shed): printed 「大きい進歩」アクションで
+        // だけ出せる. This arm runs ONLY in the play dispatcher's Replace
+        // phase for the card being played, where `trigger.space` is the
+        // space the play resolved on (`played_on_space`). Only the Major
+        // Improvement action channel accepts the card; every other action
+        // channel (Meeting Place, Family Growth follow-ups, …) rejects it.
+        // A `None` space is a card-GRANTED improvement action (pending-resume
+        // plays and card-granted action executors pass no played_on_space):
+        // a granted "Major or Minor Improvement" action is still an
+        // improvement action, so it stays playable (the same unattributable
+        // reading B059 食料箱 documents for `played_on_space = None`).
+        crate::cards::CardRequirement::PlayViaMajorImprovementOnly => trigger
+            .space
+            .is_none_or(|space| space == crate::model::Space::MajorImprovement),
     };
 
     if !ok {
