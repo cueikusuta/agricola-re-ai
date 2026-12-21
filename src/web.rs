@@ -1193,11 +1193,12 @@ impl Session {
         let mut staged = Box::new(self.game.clone());
         let action = work.action().clone();
         if matches!(work, HarvestWork::Ordinary(_))
-            && staged
-                .public
-                .players
-                .iter()
-                .any(|player| player.played_cards.iter().any(|card| matches!(card.as_str(), "A151" | "A152")))
+            && staged.public.players.iter().any(|player| {
+                player
+                    .played_cards
+                    .iter()
+                    .any(|card| matches!(card.as_str(), "A151" | "A152"))
+            })
         {
             // Probe Web's deterministic defaults (notably B060). Adopt
             // this route only if it reaches an actual returning-home choice.
@@ -1298,12 +1299,12 @@ impl Session {
     }
 
     fn queue_harvest(&mut self, work: HarvestWork) -> Result<(), String> {
-        let might_offer_night_school = self
-            .game
-            .public
-            .players
-            .iter()
-            .any(|player| player.played_cards.iter().any(|card| matches!(card.as_str(), "A151" | "A152")));
+        let might_offer_night_school = self.game.public.players.iter().any(|player| {
+            player
+                .played_cards
+                .iter()
+                .any(|card| matches!(card.as_str(), "A151" | "A152"))
+        });
         if self.has_cube_cutter_rule() || might_offer_night_school {
             if let Some(staged) = self.replay_final_work_to_card_offer(&work)? {
                 if staged
@@ -1425,7 +1426,9 @@ impl Session {
                         })?;
                     continue;
                 }
-                if pending.player != 0 && crate::returning_home::is_live_returning_home_offer(pending) {
+                if pending.player != 0
+                    && crate::returning_home::is_live_returning_home_offer(pending)
+                {
                     self.game
                         .resolve_pending_and_resume(PendingResolution::Custom {
                             payload: json!({"action":"decline", "manual_harvest":true}),
@@ -3066,10 +3069,13 @@ impl Session {
             }
             let detail: Detail = serde_json::from_value(input["improvement_plan"].clone())
                 .map_err(|err| err.to_string())?;
-            let d066 = input.get("d066_exchange").map(|value|
-                value.as_bool().ok_or("invalid D066 exchange selection")
-            ).transpose()?;
-            return Ok(json!({"payments":self.game.minstrel_wood_expert_amounts(0, &detail, d066)}));
+            let d066 = input
+                .get("d066_exchange")
+                .map(|value| value.as_bool().ok_or("invalid D066 exchange selection"))
+                .transpose()?;
+            return Ok(
+                json!({"payments":self.game.minstrel_wood_expert_amounts(0, &detail, d066)}),
+            );
         }
         if input.get("kind").and_then(Value::as_str) == Some("minstrel_first") {
             let Some(pending) = self.game.pending().filter(|pending| {
@@ -3087,7 +3093,9 @@ impl Session {
             };
             let addons = serde_json::from_value(input["grain_addons"].clone())
                 .map_err(|err| err.to_string())?;
-            let preview = self.game.preview_minstrel_first_step(0, &plantings, &baking, addons);
+            let preview = self
+                .game
+                .preview_minstrel_first_step(0, &plantings, &baking, addons);
             return Ok(match preview {
                 Ok((cells, exchange)) => json!({
                     "legal":true,"d017_cells":cells,"d066_exchange":exchange,
@@ -3663,44 +3671,65 @@ impl Session {
             }
             use crate::returning_home::ReturningHomeResolution;
             let response = if crate::returning_home::is_minstrel_seed_almanac_offer(pending) {
-                let site = serde_json::from_value(input.get("plow_site").cloned()
-                    .ok_or("耕すマスを選ぶか辞退してください。")?)
-                    .map_err(|err| err.to_string())?;
+                let site = serde_json::from_value(
+                    input
+                        .get("plow_site")
+                        .cloned()
+                        .ok_or("耕すマスを選ぶか辞退してください。")?,
+                )
+                .map_err(|err| err.to_string())?;
                 ReturningHomeResolution::MinstrelSeedAlmanac { site }
             } else if crate::returning_home::is_minstrel_furrows_offer(pending) {
-                let planting = serde_json::from_value(input.get("planting").cloned()
-                    .ok_or("種をまく畑を選ぶか辞退してください。")?)
-                    .map_err(|err| err.to_string())?;
+                let planting = serde_json::from_value(
+                    input
+                        .get("planting")
+                        .cloned()
+                        .ok_or("種をまく畑を選ぶか辞退してください。")?,
+                )
+                .map_err(|err| err.to_string())?;
                 ReturningHomeResolution::MinstrelFurrows { planting }
             } else if crate::returning_home::is_minstrel_improvement_offer(pending) {
                 match input.get("improvement_plan") {
                     Some(Value::Null) => ReturningHomeResolution::Decline,
                     Some(plan) => ReturningHomeResolution::BuyMinstrelImprovement {
-                        detail: serde_json::from_value(plan.clone()).map_err(|err| err.to_string())?,
-                        d066_exchange: input.get("d066_exchange").map(|value|
-                            value.as_bool().ok_or("陶磁器を使うか辞退してください。")
-                        ).transpose()?,
+                        detail: serde_json::from_value(plan.clone())
+                            .map_err(|err| err.to_string())?,
+                        d066_exchange: input
+                            .get("d066_exchange")
+                            .map(|value| value.as_bool().ok_or("陶磁器を使うか辞退してください。"))
+                            .transpose()?,
                     },
                     None => return Err("改善と支払いを指定するか辞退してください。".into()),
                 }
             } else if let Some(kind) = crate::returning_home::minstrel_fence_child(pending) {
                 if kind == "minstrel_fence_order" {
-                    let first = input["first_card"].as_str().ok_or("先に処理するカードを選んでください。")?;
-                    ReturningHomeResolution::MinstrelFenceOrder { first: first.to_string() }
+                    let first = input["first_card"]
+                        .as_str()
+                        .ok_or("先に処理するカードを選んでください。")?;
+                    ReturningHomeResolution::MinstrelFenceOrder {
+                        first: first.to_string(),
+                    }
                 } else if kind == "minstrel_fence_stable" {
-                    let site = serde_json::from_value(input.get("stable_site").cloned()
-                        .ok_or("厩の場所を選ぶか辞退してください。")?)
-                        .map_err(|err| err.to_string())?;
+                    let site = serde_json::from_value(
+                        input
+                            .get("stable_site")
+                            .cloned()
+                            .ok_or("厩の場所を選ぶか辞退してください。")?,
+                    )
+                    .map_err(|err| err.to_string())?;
                     ReturningHomeResolution::MinstrelFenceStable { site }
                 } else {
-                    let accept = input["confirmed"].as_bool().ok_or("交換するか辞退してください。")?;
+                    let accept = input["confirmed"]
+                        .as_bool()
+                        .ok_or("交換するか辞退してください。")?;
                     ReturningHomeResolution::MinstrelFenceExchange { accept }
                 }
             } else if crate::returning_home::is_minstrel_fence_offer(pending) {
                 match input.get("fence_plan") {
                     Some(Value::Null) => ReturningHomeResolution::Decline,
                     Some(plan) => ReturningHomeResolution::BuildMinstrelFences {
-                        detail: serde_json::from_value(plan.clone()).map_err(|err| err.to_string())?,
+                        detail: serde_json::from_value(plan.clone())
+                            .map_err(|err| err.to_string())?,
                     },
                     None => return Err("牧場と支払いを指定するか辞退してください。".into()),
                 }
@@ -3708,14 +3737,22 @@ impl Session {
                 match input.get("grain_plan") {
                     Some(Value::Null) => ReturningHomeResolution::Decline,
                     Some(plan) => {
-                        let detail: Detail = serde_json::from_value(plan.clone())
-                            .map_err(|err| err.to_string())?;
+                        let detail: Detail =
+                            serde_json::from_value(plan.clone()).map_err(|err| err.to_string())?;
                         match detail {
                             Detail::SowDetailed { plantings, baking } => {
                                 let addons = serde_json::from_value(
-                                    input.get("grain_addons").cloned().ok_or("任意効果の選択が必要です。")?,
-                                ).map_err(|err| err.to_string())?;
-                                ReturningHomeResolution::ResolveMinstrelGrain { plantings, baking, addons }
+                                    input
+                                        .get("grain_addons")
+                                        .cloned()
+                                        .ok_or("任意効果の選択が必要です。")?,
+                                )
+                                .map_err(|err| err.to_string())?;
+                                ReturningHomeResolution::ResolveMinstrelGrain {
+                                    plantings,
+                                    baking,
+                                    addons,
+                                }
                             }
                             _ => return Err("播種かパン焼きの指定が必要です。".into()),
                         }
@@ -3726,7 +3763,8 @@ impl Session {
                 match input.get("sheep_plan") {
                     Some(Value::Null) => ReturningHomeResolution::Decline,
                     Some(plan) => ReturningHomeResolution::PlaceMinstrelSheep {
-                        plan: serde_json::from_value(plan.clone()).map_err(|err| err.to_string())?,
+                        plan: serde_json::from_value(plan.clone())
+                            .map_err(|err| err.to_string())?,
                     },
                     None => return Err("羊を全部割り当てるか辞退してください。".into()),
                 }
@@ -3736,7 +3774,8 @@ impl Session {
             if crate::model::HARVEST_ROUNDS.contains(&next.game.public.round) {
                 payload["manual_harvest"] = Value::Bool(true);
             }
-            next.game.resolve_pending_and_resume(PendingResolution::Custom { payload })?;
+            next.game
+                .resolve_pending_and_resume(PendingResolution::Custom { payload })?;
             next.advance_cpu()?;
             *self = next;
             return Ok(());

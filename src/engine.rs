@@ -1174,7 +1174,8 @@ impl Game {
         let payload = serde_json::json!({"action":"decline"});
         crate::returning_home::apply_returning_home_resolution(&mut projected, pending, &payload)?;
         let transition = crate::returning_home::resume_returning_home_continuation(
-            &mut projected, (**cont).clone(),
+            &mut projected,
+            (**cont).clone(),
         )?;
         if crate::returning_home::is_minstrel_offer(pending) {
             // Only the final returning-home answer carries automatic harvest
@@ -1185,7 +1186,9 @@ impl Game {
                 return Ok(crate::returning_home::night_school_decline());
             }
         } else if !matches!(transition, Transition::Completed) {
-            return Err("Night-School Student declined before the returning-home queue finished".into());
+            return Err(
+                "Night-School Student declined before the returning-home queue finished".into(),
+            );
         }
         projected.prepare_pre_harvest()?;
         let (feeding, breeding) = projected.night_school_harvest_plans(policy)?;
@@ -1236,7 +1239,11 @@ impl Game {
         let action = Action {
             space: Space::GrainUtilization,
             detail: Detail::SowDetailed {
-                plantings: vec![Plant { cell: 0, crop: Crop::Grain, extra: false }],
+                plantings: vec![Plant {
+                    cell: 0,
+                    crop: Crop::Grain,
+                    extra: false,
+                }],
                 baking: vec![],
             },
         };
@@ -1255,11 +1262,18 @@ impl Game {
                         &action,
                         &mut trial,
                         &self.public.card_uses_game,
-                    ).ok()? else { return None; };
+                    )
+                    .ok()?
+                else {
+                    return None;
+                };
                 match pending.kind {
                     crate::pending::PendingKind::PlowFields {
-                        valid_sites, amount: 1, cost: Some((Good::Food, 3)),
-                        once_per_game: false, ..
+                        valid_sites,
+                        amount: 1,
+                        cost: Some((Good::Food, 3)),
+                        once_per_game: false,
+                        ..
                     } => Some(valid_sites),
                     _ => None,
                 }
@@ -1272,15 +1286,22 @@ impl Game {
     }
 
     pub(crate) fn minstrel_owns_d066(&self, owner: usize) -> bool {
-        self.public.players[owner].played_cards.iter().any(|id| id == "D066")
+        self.public.players[owner]
+            .played_cards
+            .iter()
+            .any(|id| id == "D066")
             && self.card_set.definition("D066").is_some_and(|card| {
-                card.effects.iter().any(|effect| matches!(
-                    effect,
-                    crate::cards::CardEffect::BeforeBakeOptionalExchange {
-                        pay_good: Good::Clay, pay_amount: 1,
-                        gain_good: Good::Grain, gain_amount: 1,
-                    }
-                ))
+                card.effects.iter().any(|effect| {
+                    matches!(
+                        effect,
+                        crate::cards::CardEffect::BeforeBakeOptionalExchange {
+                            pay_good: Good::Clay,
+                            pay_amount: 1,
+                            gain_good: Good::Grain,
+                            gain_amount: 1,
+                        }
+                    )
+                })
             })
     }
 
@@ -1289,23 +1310,31 @@ impl Game {
         let player = &self.public.players[owner];
         let d017 = self.minstrel_d017_sites(owner);
         let claims_sow = |cell, crop| {
-            let plantings = vec![Plant { cell, crop, extra: false }];
+            let plantings = vec![Plant {
+                cell,
+                crop,
+                extra: false,
+            }];
             let action = Action {
                 space: Space::GrainUtilization,
-                detail: Detail::SowDetailed { plantings: plantings.clone(), baking: vec![] },
+                detail: Detail::SowDetailed {
+                    plantings: plantings.clone(),
+                    baking: vec![],
+                },
             };
             let mut trial = player.clone();
-            if d017.contains(&cell) && trial.farm[cell].tile == Tile::Empty {
-                if trial.supply.pay(Good::Food, 3).is_err()
-                    || plow_at(&mut trial, cell, true).is_err()
-                {
-                    return false;
-                }
+            if d017.contains(&cell)
+                && trial.farm[cell].tile == Tile::Empty
+                && (trial.supply.pay(Good::Food, 3).is_err()
+                    || plow_at(&mut trial, cell, true).is_err())
+            {
+                return false;
             }
             crate::sow_hooks::apply_before_sow_gains(&self.card_set, &mut trial, &action).is_ok()
                 && sow(&mut trial, &plantings).is_ok()
         };
-        if (0..FARM_CELLS).any(|cell| claims_sow(cell, Crop::Grain) || claims_sow(cell, Crop::Vegetable))
+        if (0..FARM_CELLS)
+            .any(|cell| claims_sow(cell, Crop::Grain) || claims_sow(cell, Crop::Vegetable))
             || can_bake(player)
         {
             return true;
@@ -1525,17 +1554,20 @@ impl Game {
             if self.public.returning_home.is_stage_completed(stage) {
                 continue;
             }
-            let mut effects = if allow_night_school && stage == ReturningHomeStage::AfterReturningHome {
-                crate::returning_home::night_school_effects(self)
-            } else {
-                crate::returning_home::scheduled_gains(self, stage)
-            };
+            let mut effects =
+                if allow_night_school && stage == ReturningHomeStage::AfterReturningHome {
+                    crate::returning_home::night_school_effects(self)
+                } else {
+                    crate::returning_home::scheduled_gains(self, stage)
+                };
             if allow_night_school && stage == ReturningHomeStage::ReturningHomeStart {
                 effects.extend(crate::returning_home::minstrel_effects(self));
             }
             let transition = execute_returning_home_queue(self, stage, effects)?;
             if let Transition::Paused(pending) = transition {
-                if allow_night_school && crate::returning_home::is_live_returning_home_offer(&pending) {
+                if allow_night_school
+                    && crate::returning_home::is_live_returning_home_offer(&pending)
+                {
                     return Ok(());
                 }
                 return Err(format!(
@@ -2030,8 +2062,10 @@ impl Game {
         let player = &mut next.public.players[owner];
         match detail {
             Detail::Fence { pastures } => build_pastures_with_plan(player, pastures, None, plan)?,
-            Detail::FenceDetailed { pastures, occupancy } =>
-                build_pastures_with_plan(player, pastures, Some(occupancy), plan)?,
+            Detail::FenceDetailed {
+                pastures,
+                occupancy,
+            } => build_pastures_with_plan(player, pastures, Some(occupancy), plan)?,
             _ => return Err("pasture details required".into()),
         }
         // Grain paid for a fence can shrink C086 before any fence result runs.

@@ -684,10 +684,24 @@ pub fn dispatch_play_with_accumulations_and_space<'a>(
     played_on_space: Option<Space>,
 ) -> Result<(), String> {
     dispatch_play_with_origin(
-        card_set, player, new_card_id, extra_food_paid, cards, players,
-        card_accumulations, improvement_market, delayed_well, round, used_spaces,
-        event_budget, card_uses, card_use_limits, pending, is_improvement_action,
-        played_on_space, false,
+        card_set,
+        player,
+        new_card_id,
+        extra_food_paid,
+        cards,
+        players,
+        card_accumulations,
+        improvement_market,
+        delayed_well,
+        round,
+        used_spaces,
+        event_budget,
+        card_uses,
+        card_use_limits,
+        pending,
+        is_improvement_action,
+        played_on_space,
+        false,
     )
 }
 
@@ -1280,7 +1294,8 @@ pub(crate) fn dispatch_play_with_origin<'a>(
     if let Some(card) = card_set.definition(new_card_id) {
         // D002 and D003 finish their pending choice before passing left
         // in the normal worker path; other play routes still pass here.
-        let deferred = (defer_minstrel_furrows && played_on_space.is_none()
+        let deferred = (defer_minstrel_furrows
+            && played_on_space.is_none()
             && crate::on_play_real_actions::is_furrows(card))
             || (matches!(
                 played_on_space,

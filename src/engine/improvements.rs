@@ -382,7 +382,15 @@ pub(super) fn buy_improvement_on_space(
     active_space: Option<Space>,
 ) -> Result<()> {
     buy_improvement_on_space_before_bake(
-        p, market, delayed_well, well_food_schedule, round, item, options, active_space, |_| Ok(()),
+        p,
+        market,
+        delayed_well,
+        well_food_schedule,
+        round,
+        item,
+        options,
+        active_space,
+        |_| Ok(()),
     )
 }
 

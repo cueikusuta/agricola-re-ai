@@ -265,6 +265,11 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterHarvestOptionalExchange { .. } => {
                     EventKind::AfterHarvestComplete
                 }
+                // B082 資産価値: "after each harvest" — the same harvest-tail
+                // site as C113 冬場の管理人.
+                crate::cards::CardEffect::AfterHarvestOptionalPurchase => {
+                    EventKind::AfterHarvestComplete
+                }
                 crate::cards::CardEffect::HarvestFieldOptionalExchange { .. } => EventKind::Harvest,
                 crate::cards::CardEffect::AfterClayConstructionGain { .. }
                 | crate::cards::CardEffect::AfterRoomBuildGain { .. } => {
@@ -935,6 +940,9 @@ impl CardRegistryBuilder {
                                                 } => {
                                                     *gain_amount
                                                 }
+                                                // B082 資産価値: each purchase option grants exactly one
+                                                // building resource; the paid food is a cost, not a grant.
+                                                crate::cards::CardEffect::AfterHarvestOptionalPurchase => 1,
                         // A041 キッチンスライサー: 一回の改良で二種の資源を得る。
                         // 両方の量が上限を超えるほど大きいことはないので、大きい量が上限となる。
                         crate::cards::CardEffect::AfterFireplaceUpgradeGain { wood, vegetable } => {

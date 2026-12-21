@@ -1308,6 +1308,15 @@ mod a154_paymaster_scenario_tests;
 #[cfg(test)]
 mod a156_buyer_scenario_tests;
 
+// B082 資産価値 (Asset Value) scenario tests: printed definition vs spec, the
+// harvest-tail dispatcher buying the first affordable printed option exactly
+// once per harvest (fixed engine policy, C113 冬場の管理人 family), the 0-food
+// decline, the printed-order choice over the 2-food options, non-harvest
+// dormancy, the owner-scope requirement, and the interactive vocabulary
+// decision (`PostHarvestPurchaseTrigger`) beside the engine policy.
+#[cfg(test)]
+mod b082_asset_value_scenario_tests;
+
 // B003 密造酒 (Moonshine) scenario tests: the registered definition against the
 // printed text, the Pay / Pass / Auto branches (including a voluntary pass
 // while the fee is affordable), the exact 2-food fee boundary for the drawn
@@ -1354,11 +1363,14 @@ pub(crate) use dispatch::dispatch_play_with_origin;
 // historical result predicates use the WorkerPlaced site discriminator, but
 // cannot dispatch space-use effects: only explicitly selected fence deltas run.
 pub(crate) fn is_minstrel_fence_result(effect: &CardEffect) -> bool {
-    matches!(effect, CardEffect::AfterWorkerGainIfFencesAtLeastRound { .. }
-        | CardEffect::AfterFencePlaceSheepOnLargePasture { .. }
-        | CardEffect::AfterFenceNewPastureGain { .. }
-        | CardEffect::AfterFenceBuildStable { .. }
-        | CardEffect::AfterFenceBuildExchange { .. })
+    matches!(
+        effect,
+        CardEffect::AfterWorkerGainIfFencesAtLeastRound { .. }
+            | CardEffect::AfterFencePlaceSheepOnLargePasture { .. }
+            | CardEffect::AfterFenceNewPastureGain { .. }
+            | CardEffect::AfterFenceBuildStable { .. }
+            | CardEffect::AfterFenceBuildExchange { .. }
+    )
 }
 
 pub(crate) fn dispatch_minstrel_fence_result(
@@ -1368,10 +1380,15 @@ pub(crate) fn dispatch_minstrel_fence_result(
     card_id: &str,
     effect_index: usize,
 ) -> Result<Option<PendingDecision>, String> {
-    let Some(effect) = game.card_set.definition(card_id)
-        .and_then(|card| card.effects.get(effect_index)).filter(|effect| is_minstrel_fence_result(effect))
+    let Some(effect) = game
+        .card_set
+        .definition(card_id)
+        .and_then(|card| card.effects.get(effect_index))
+        .filter(|effect| is_minstrel_fence_result(effect))
         .cloned()
-    else { return Err("unknown Minstrel fence result".into()); };
+    else {
+        return Err("unknown Minstrel fence result".into());
+    };
     let all_players = game.public.players.clone();
     let trigger = PhaseTriggerData {
         // The legacy D089/A034 payload stores a display label for the
@@ -1420,8 +1437,14 @@ pub(crate) fn dispatch_minstrel_fence_result(
         return Ok(None);
     }
     match resolve_effect(
-        &mut ctx, owner, card_id, &effect, &trigger, all_players.len(),
-        &all_players, ResolutionRoute::PhaseScan,
+        &mut ctx,
+        owner,
+        card_id,
+        &effect,
+        &trigger,
+        all_players.len(),
+        &all_players,
+        ResolutionRoute::PhaseScan,
     )? {
         EffectResult::Resolved => Ok(None),
         EffectResult::Pending(offer) => Ok(Some(*offer)),

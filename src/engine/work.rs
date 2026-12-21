@@ -585,55 +585,89 @@ impl Game {
                 Some(space),
             );
         }
-        self.execute_work_with_substitution(id, space, detail, None, major_or_minor_action, Some(space))
+        self.execute_work_with_substitution(
+            id,
+            space,
+            detail,
+            None,
+            major_or_minor_action,
+            Some(space),
+        )
     }
 
     pub(crate) fn minstrel_wood_expert_active(&self, owner: usize) -> bool {
-        self.public.players[owner].wood_expert_discount(crate::model::CostSubstitutionScope::ImprovementCost)
+        self.public.players[owner]
+            .wood_expert_discount(crate::model::CostSubstitutionScope::ImprovementCost)
     }
 
     /// Quote this exact detail, including a minor's own choice or oven plan,
     /// through the same transaction used to commit it. A failed dry-run is
     /// never offered, and neither branch changes the live state.
     pub(crate) fn minstrel_wood_expert_amounts(
-        &self, owner: usize, detail: &Detail, d066_exchange: Option<bool>,
+        &self,
+        owner: usize,
+        detail: &Detail,
+        d066_exchange: Option<bool>,
     ) -> Vec<u32> {
         use crate::model::{CostSubstitutionEntry, CostSubstitutionPlan};
         if !self.minstrel_wood_expert_active(owner) {
             return Vec::new();
         }
-        (0..=2).filter(|&amount| {
-            let plan = if amount == 0 {
-                CostSubstitutionPlan::default()
-            } else {
-                CostSubstitutionPlan::new(vec![CostSubstitutionEntry {
-                    material_from: Good::Wood, material_to: Good::Food, amount,
-                }])
-            };
-            self.clone().execute_minstrel_improvement_with_exchange(owner, &Detail::WithCostSubstitution {
-                detail: Box::new(detail.clone()), plan,
-            }, d066_exchange).is_ok()
-        }).collect()
+        (0..=2)
+            .filter(|&amount| {
+                let plan = if amount == 0 {
+                    CostSubstitutionPlan::default()
+                } else {
+                    CostSubstitutionPlan::new(vec![CostSubstitutionEntry {
+                        material_from: Good::Wood,
+                        material_to: Good::Food,
+                        amount,
+                    }])
+                };
+                self.clone()
+                    .execute_minstrel_improvement_with_exchange(
+                        owner,
+                        &Detail::WithCostSubstitution {
+                            detail: Box::new(detail.clone()),
+                            plan,
+                        },
+                        d066_exchange,
+                    )
+                    .is_ok()
+            })
+            .collect()
     }
 
     /// Use the native purchase without committing a worker or using a space.
     #[cfg(test)]
-    pub(crate) fn execute_minstrel_improvement(&mut self, owner: usize, detail: &Detail) -> Result<()> {
+    pub(crate) fn execute_minstrel_improvement(
+        &mut self,
+        owner: usize,
+        detail: &Detail,
+    ) -> Result<()> {
         self.execute_minstrel_improvement_with_exchange(owner, detail, None)
     }
 
     pub(crate) fn execute_minstrel_improvement_with_exchange(
-        &mut self, owner: usize, detail: &Detail, d066_exchange: Option<bool>,
+        &mut self,
+        owner: usize,
+        detail: &Detail,
+        d066_exchange: Option<bool>,
     ) -> Result<()> {
         let (detail, plan) = match detail {
             Detail::WithCostSubstitution { detail, plan } => (detail.as_ref(), Some(plan)),
             detail => (detail, None),
         };
-        if !matches!(detail,
-            Detail::BuyWithMode { mode: PurchaseMode::Pay | PurchaseMode::Exchange(_), .. }
-            | Detail::PlayMinor { .. } | Detail::PlayMinorChoice { .. }
-            | Detail::PlayMinorCostOption { .. }
-            | Detail::PlayMinorWithPlow { .. } | Detail::PlayMinorWithRoundSpaces { .. }
+        if !matches!(
+            detail,
+            Detail::BuyWithMode {
+                mode: PurchaseMode::Pay | PurchaseMode::Exchange(_),
+                ..
+            } | Detail::PlayMinor { .. }
+                | Detail::PlayMinorChoice { .. }
+                | Detail::PlayMinorCostOption { .. }
+                | Detail::PlayMinorWithPlow { .. }
+                | Detail::PlayMinorWithRoundSpaces { .. }
         ) {
             return Err("choose a specific improvement and payment or decline".into());
         }
@@ -641,8 +675,10 @@ impl Game {
             return Err("choose an explicit Minstrel improvement payment".into());
         }
         let minor = match detail {
-            Detail::PlayMinor { card_id } | Detail::PlayMinorChoice { card_id, .. }
-            | Detail::PlayMinorCostOption { card_id, .. } | Detail::PlayMinorWithPlow { card_id, .. }
+            Detail::PlayMinor { card_id }
+            | Detail::PlayMinorChoice { card_id, .. }
+            | Detail::PlayMinorCostOption { card_id, .. }
+            | Detail::PlayMinorWithPlow { card_id, .. }
             | Detail::PlayMinorWithRoundSpaces { card_id, .. } => Some(card_id.as_str()),
             _ => None,
         };
@@ -651,13 +687,18 @@ impl Game {
             // Ordinary post-play choices not yet connected to Returning
             // Home must not be omitted merely because no worker was used.
             if self.card_set.definition(id).is_some_and(|card| {
-                card.effects.iter().any(|effect| matches!(effect,
-                    CardEffect::OnPlayRenovate { optional: true, .. }
-                    | CardEffect::OnPlayBuildFireplace
-                    | CardEffect::OnPlaySiteManagerPurchase
-                    | CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. }
-                ))
-            }) || self.public.players[owner].played_cards.iter()
+                card.effects.iter().any(|effect| {
+                    matches!(
+                        effect,
+                        CardEffect::OnPlayRenovate { optional: true, .. }
+                            | CardEffect::OnPlayBuildFireplace
+                            | CardEffect::OnPlaySiteManagerPurchase
+                            | CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. }
+                    )
+                })
+            }) || self.public.players[owner]
+                .played_cards
+                .iter()
                 .filter_map(|id| self.card_set.definition(id))
                 .flat_map(|card| &card.effects)
                 .any(|effect| matches!(effect, CardEffect::AfterImprovementChooseGain { .. }))
@@ -672,7 +713,9 @@ impl Game {
         }
         let exchanges = d066_exchange == Some(true);
         if exchanges && !(baked && owns_d066) {
-            return Err("D066 exchange needs its owner to actually bake with a purchased oven".into());
+            return Err(
+                "D066 exchange needs its owner to actually bake with a purchased oven".into(),
+            );
         }
         let before = self.public.players[owner].clone();
         let bought = match detail {
@@ -682,7 +725,12 @@ impl Game {
         let mut next = self.clone();
         let pending_home = next.pending.take();
         if exchanges {
-            let Detail::BuyWithMode { improvement, instant_baking, mode } = detail else {
+            let Detail::BuyWithMode {
+                improvement,
+                instant_baking,
+                mode,
+            } = detail
+            else {
                 return Err("D066 needs a purchased oven".into());
             };
             next.apply_before_bake_gains_for(owner)?;
@@ -690,44 +738,86 @@ impl Game {
             // the clay left after that is eligible for D066. Its wheat is
             // available to the same bake, before the actual purchase hooks.
             buy_improvement_on_space_before_bake(
-                &mut next.public.players[owner], &mut next.public.improvement_market,
-                &mut next.delayed_well, &mut next.public.well_food_schedule, next.public.round,
-                *improvement, PurchaseArgs {
-                    instant_bake: 0, allocation: Some(instant_baking), mode: *mode,
-                    substitution_plan: plan, card_defs: &next.card_set.definitions, via_minor: false,
-                }, None, Self::pay_minstrel_d066_exchange,
+                &mut next.public.players[owner],
+                &mut next.public.improvement_market,
+                &mut next.delayed_well,
+                &mut next.public.well_food_schedule,
+                next.public.round,
+                *improvement,
+                PurchaseArgs {
+                    instant_bake: 0,
+                    allocation: Some(instant_baking),
+                    mode: *mode,
+                    substitution_plan: plan,
+                    card_defs: &next.card_set.definitions,
+                    via_minor: false,
+                },
+                None,
+                Self::pay_minstrel_d066_exchange,
             )?;
             crate::card_events::trigger_wares_salesman_for_building_resources(
-                &mut next.public.players, &next.card_set,
-                crate::card_events::building_resources_converted_to_food_by_improvement(*improvement),
+                &mut next.public.players,
+                &next.card_set,
+                crate::card_events::building_resources_converted_to_food_by_improvement(
+                    *improvement,
+                ),
                 None,
             );
         } else {
-            next.execute_work_with_substitution(owner, Space::MajorImprovement, detail, plan, true, None)?;
+            next.execute_work_with_substitution(
+                owner,
+                Space::MajorImprovement,
+                detail,
+                plan,
+                true,
+                None,
+            )?;
         }
         if next.pending.is_some() {
             return Err("this Minstrel purchase requires an unresolved on-play choice".into());
         }
         crate::card_animal_hold::enforce_capacity(
-            &mut next.public.players[owner], &next.card_set.definitions,
+            &mut next.public.players[owner],
+            &next.card_set.definitions,
         );
         if baked {
             let outcome = crate::card_events::dispatch_after_bake_bread(
-                &next.card_set, owner, &mut next.cards, &mut next.public.players,
-                &mut next.public.improvement_market, &mut next.delayed_well, next.public.round,
-                &next.public.used, &mut next.event_budget, &mut next.public.card_uses,
-                &next.card_use_limits, &mut next.pending, true,
+                &next.card_set,
+                owner,
+                &mut next.cards,
+                &mut next.public.players,
+                &mut next.public.improvement_market,
+                &mut next.delayed_well,
+                next.public.round,
+                &next.public.used,
+                &mut next.event_budget,
+                &mut next.public.card_uses,
+                &next.card_use_limits,
+                &mut next.pending,
+                true,
             )?;
             if matches!(outcome, Transition::Paused(_)) || next.pending.is_some() {
                 return Err("this Minstrel bake requires an unresolved after-bake choice".into());
             }
         }
         let outcome = crate::card_events::dispatch_after_clay_construction_with_accumulations(
-            &next.card_set, owner, &before, bought, &mut next.cards, &mut next.public.players,
-            &mut next.public.card_accumulations, &mut next.public.improvement_market,
-            &mut next.delayed_well, next.public.round, &next.public.used, &mut next.event_budget,
-            &mut next.public.card_uses, &mut next.public.card_uses_game, &next.card_use_limits,
-            &mut next.pending, true,
+            &next.card_set,
+            owner,
+            &before,
+            bought,
+            &mut next.cards,
+            &mut next.public.players,
+            &mut next.public.card_accumulations,
+            &mut next.public.improvement_market,
+            &mut next.delayed_well,
+            next.public.round,
+            &next.public.used,
+            &mut next.event_budget,
+            &mut next.public.card_uses,
+            &mut next.public.card_uses_game,
+            &next.card_use_limits,
+            &mut next.pending,
+            true,
         )?;
         if matches!(outcome, Transition::Paused(_)) || next.pending.is_some() {
             return Err("this Minstrel purchase requires an unresolved construction choice".into());

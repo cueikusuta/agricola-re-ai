@@ -530,17 +530,24 @@ impl Game {
                     }
                     let mut cont = *cont;
                     if crate::returning_home::is_minstrel_fence_offer(&pending)
-                        && answer.is_some_and(|payload| payload["action"] == "build_minstrel_fences")
+                        && answer
+                            .is_some_and(|payload| payload["action"] == "build_minstrel_fences")
                     {
                         let effects = crate::returning_home::minstrel_fence_results(
-                            self, pending.player, &state_snapshot.public.players[pending.player],
+                            self,
+                            pending.player,
+                            &state_snapshot.public.players[pending.player],
                         )?;
                         cont.pending_effects.splice(0..0, effects);
                     } else if crate::returning_home::is_minstrel_improvement_offer(&pending) {
-                        if let Some(payload) = answer.filter(|payload| payload["action"] == "buy_minstrel_improvement") {
+                        if let Some(payload) =
+                            answer.filter(|payload| payload["action"] == "buy_minstrel_improvement")
+                        {
                             let before = &state_snapshot.public.players[pending.player];
                             if let Some(effect) = crate::returning_home::minstrel_furrows_followup(
-                                self, pending.player, before,
+                                self,
+                                pending.player,
+                                before,
                             )? {
                                 // Finish D003's own sow/left handoff before
                                 // offering the owned E018 reaction.
@@ -548,23 +555,37 @@ impl Game {
                             } else {
                                 let detail = serde_json::from_value(payload["detail"].clone())
                                     .map_err(|err| err.to_string())?;
-                                if let Some(effect) = crate::returning_home::minstrel_seed_almanac_followup(
-                                    self, pending.player, before, &detail,
-                                ) {
+                                if let Some(effect) =
+                                    crate::returning_home::minstrel_seed_almanac_followup(
+                                        self,
+                                        pending.player,
+                                        before,
+                                        &detail,
+                                    )
+                                {
                                     cont.pending_effects.insert(0, effect);
                                 }
                             }
                         }
                     } else if crate::returning_home::is_minstrel_furrows_offer(&pending) {
-                        let detail = crate::engine::Detail::PlayMinor { card_id: "D003".into() };
+                        let detail = crate::engine::Detail::PlayMinor {
+                            card_id: "D003".into(),
+                        };
                         if let Some(effect) = crate::returning_home::minstrel_seed_almanac_followup(
-                            self, pending.player, &state_snapshot.public.players[pending.player], &detail,
+                            self,
+                            pending.player,
+                            &state_snapshot.public.players[pending.player],
+                            &detail,
                         ) {
                             cont.pending_effects.insert(0, effect);
                         }
-                    } else if crate::returning_home::minstrel_fence_child(&pending) == Some("minstrel_fence_order") {
+                    } else if crate::returning_home::minstrel_fence_child(&pending)
+                        == Some("minstrel_fence_order")
+                    {
                         crate::returning_home::reorder_minstrel_fence_suffix(
-                            &pending, answer.ok_or("fence order needs an answer")?, &mut cont.pending_effects,
+                            &pending,
+                            answer.ok_or("fence order needs an answer")?,
+                            &mut cont.pending_effects,
                         )?;
                     }
                     let transition =
@@ -578,8 +599,12 @@ impl Game {
                         };
                         if let Some(next) = next {
                             if manual_harvest && HARVEST_ROUNDS.contains(&self.public.round) {
-                                let pending = self.pending.as_mut().ok_or("missing returning-home continuation")?;
-                                pending.context["night_school_manual"] = serde_json::Value::Bool(true);
+                                let pending = self
+                                    .pending
+                                    .as_mut()
+                                    .ok_or("missing returning-home continuation")?;
+                                pending.context["night_school_manual"] =
+                                    serde_json::Value::Bool(true);
                                 return Ok(Transition::Paused(Box::new(pending.clone())));
                             }
                             return Ok(next);
