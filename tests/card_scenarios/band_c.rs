@@ -38,8 +38,8 @@ fn c004_zero_occupations() {
 }
 
 // ---------------------------------------------------------------------------
-// C005 改修 (Remodeling): cost 1 food; gain 1 clay per clay room and per
-// improvement; pass left.
+// C005 改修 (Remodeling): cost 1 food; gain 1 clay per clay room + 1 clay per
+// OWNED MAJOR improvement only (not minor improvements, not C005 itself); pass left.
 // ---------------------------------------------------------------------------
 
 #[test]
@@ -53,9 +53,9 @@ fn c005_normal_and_pass_left() {
         .give_hand_card(0, "C005");
 
     s.play_minor("C005").expect("C005 should play");
-    // 2 clay rooms + 1 major improvement + C005 itself in played_cards = 4 clay
-    // (per C005 spec unresolved_fields: engine currently uses improvement_count_in_front).
-    assert_eq!(s.good(0, Good::Clay), 4);
+    // 2 clay rooms + 1 owned major improvement = 3 clay. C005 itself is a minor
+    // improvement and is not counted (confirmed rule: count only major improvements).
+    assert_eq!(s.good(0, Good::Clay), 3);
 }
 
 #[test]
@@ -67,8 +67,47 @@ fn c005_zero_clay_rooms_and_improvements() {
         .give_hand_card(0, "C005");
 
     s.play_minor("C005").expect("C005 should play");
-    // C005 itself counts as 1 improvement in front under current engine semantics.
+    // Wood house -> 0 clay rooms, and C005 itself (a minor) is not counted as an
+    // improvement, so no clay is gained.
+    assert_eq!(s.good(0, Good::Clay), 0);
+}
+
+#[test]
+fn c005_counts_only_major_improvements_not_minor() {
+    // Even with a minor improvement already in front, only owned major improvements
+    // are counted (confirmed rule for C005 改修).
+    let mut s = Scenario::new(2);
+    s.set_good(0, Good::Food, 1)
+        .set_good(0, Good::Clay, 0)
+        .set_house(0, House::Clay)
+        .set_rooms(0, 2)
+        .add_major(0, Improvement::Fireplace2)
+        .place_played_card(0, "C004") // a minor improvement in front
+        .give_hand_card(0, "C005");
+
+    s.play_minor("C005").expect("C005 should play");
+    // 2 clay rooms + 1 owned major improvement = 3 clay; the placed minor (C004)
+    // and C005 itself are not counted.
+    assert_eq!(s.good(0, Good::Clay), 3);
+}
+
+#[test]
+fn c005_stone_rooms_not_counted_as_clay_rooms() {
+    // Stone rooms (石造り部屋) are not clay rooms (レンガの部屋); BGA confirms the
+    // clay-room effect counts only rooms in a clay house. A stone house yields 0
+    // clay from rooms, while owned major improvements still count.
+    let mut s = Scenario::new(2);
+    s.set_good(0, Good::Food, 1)
+        .set_good(0, Good::Clay, 0)
+        .set_house(0, House::Stone)
+        .set_rooms(0, 2)
+        .add_major(0, Improvement::Fireplace2)
+        .give_hand_card(0, "C005");
+
+    s.play_minor("C005").expect("C005 should play");
+    // 0 clay rooms (stone house) + 1 owned major improvement = 1 clay.
     assert_eq!(s.good(0, Good::Clay), 1);
+}
 }
 
 // ---------------------------------------------------------------------------
