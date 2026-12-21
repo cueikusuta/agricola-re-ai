@@ -113,6 +113,7 @@ impl CardRegistryBuilder {
                 // register against WorkerPlaced (their dedicated dispatcher
                 // ships with the follow-up before-worker chapter).
                 crate::cards::CardEffect::BeforeWorkerGainIfRevealedInRounds { .. }
+                | crate::cards::CardEffect::BeforePayOccupationCostOptionalExchange { .. }
                 | crate::cards::CardEffect::AfterWorkerGainIfPreHarvestRevealedCard { .. }
                 | crate::cards::CardEffect::BeforeWorkerGainIfMostRecentRoundCard { .. }
                 | crate::cards::CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard { .. }
