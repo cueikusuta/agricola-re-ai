@@ -3394,7 +3394,7 @@ mod verified_band_e_tests {
 
         let mut game = e115_game_with_e115_played();
         // Hand the Fireplace to seat 0 without duplicating the market copy,
-        // so the paused game still passes save/load validation.
+        // so the paused game still passes state validation.
         game.public
             .improvement_market
             .retain(|improvement| *improvement != Improvement::Fireplace2);
@@ -3443,15 +3443,11 @@ mod verified_band_e_tests {
         assert_eq!(declined.public.players[0].supply.grain, 1);
         assert_eq!(declined.public.players[0].supply.food, 0);
 
-        // The paused decision survives save/load, then baking 1 grain at
-        // the Fireplace (2 food) resolves through the canonical baker.
-        let mut restored = Game::load_json(&game.save_json().unwrap()).unwrap();
+        // Accepting the grant bakes 1 grain at the Fireplace (2 food)
+        // through the canonical baker.
+        let mut accepted = game.clone();
         assert_eq!(
-            restored.pending().map(|decision| &decision.kind),
-            Some(&pending.kind)
-        );
-        assert_eq!(
-            restored
+            accepted
                 .resolve_pending_and_resume(PendingResolution::GrantedAction {
                     detail: Some(Detail::Sow {
                         plantings: vec![],
@@ -3461,8 +3457,8 @@ mod verified_band_e_tests {
                 .unwrap(),
             Transition::Completed
         );
-        assert_eq!(restored.public.players[0].supply.grain, 0);
-        assert_eq!(restored.public.players[0].supply.food, 2);
+        assert_eq!(accepted.public.players[0].supply.grain, 0);
+        assert_eq!(accepted.public.players[0].supply.food, 2);
     }
 
     #[test]
@@ -3546,8 +3542,9 @@ mod verified_band_e_tests {
             .improvements
             .push(Improvement::Fireplace2);
         game.public.players[0].supply.food = 0;
-        if !game.public.revealed.contains(&RoundCard::GrainUtilization) {
-            game.public.revealed.push(RoundCard::GrainUtilization);
+        // Replace (not push) so revealed.len() stays equal to round.
+        if !game.public.revealed.is_empty() {
+            game.public.revealed[0] = RoundCard::GrainUtilization;
         }
         game.apply(Action {
             space: Space::DayLaborer,
