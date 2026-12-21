@@ -4800,4 +4800,30 @@ mod verified_band_d_tests {
             "D025 must carry no effects: the errata denies the Fireplace conversion and the printed text has no on-play plow"
         );
     }
+
+    /// Dealing must keep every implemented card in exactly one zone. MultiType
+    /// cards never sit in a starting hand, so `CardState::deal` has to park
+    /// them in `undealt` — otherwise the first production-path play fails
+    /// `validate_location_invariant` with "card partition is missing an
+    /// implemented card" (PR #2763 CI regression).
+    #[test]
+    fn d025_deal_keeps_the_multi_type_card_in_exactly_one_zone() {
+        let set = set();
+        let cards = CardState::deal(&set, 7, 2);
+        for hand in &cards.hands {
+            assert!(
+                !hand.iter().any(|id| id == "D025"),
+                "MultiType cards never sit in a starting hand"
+            );
+        }
+        assert_eq!(
+            cards.undealt.iter().filter(|id| *id == "D025").count(),
+            1,
+            "D025 must occupy exactly the undealt zone after the deal"
+        );
+        let players = vec![Player::new(0, 0), Player::new(1, 0)];
+        cards
+            .validate_location_invariant(&set, &players)
+            .expect("dealt card state must satisfy the location partition invariant");
+    }
 }
