@@ -2715,6 +2715,17 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// B063 味見: immediately before paying an occupation's food cost, the
+    /// owner may exchange `give_amount` of `give` for `receive_amount` of
+    /// `receive`. The pre-payment work window ensures the gained food can fund
+    /// the occupation itself. Appended to preserve serialized variant indices.
+    BeforePayOccupationCostOptionalExchange {
+        space: Space,
+        give: Good,
+        give_amount: u32,
+        receive: Good,
+        receive_amount: u32,
+    },
 }
 
 impl CardEffect {

@@ -78,7 +78,7 @@ pub use dispatch::{
 };
 pub(crate) use dispatch::{
     dispatch_other_player_renovation, dispatch_other_player_room_build_gains,
-    dispatch_room_build_rewards,
+    dispatch_room_build_rewards, dispatch_room_construction_reactions,
 };
 use passive_handlers::*;
 

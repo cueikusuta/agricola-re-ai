@@ -445,6 +445,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterWorkerOptionalExchange { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_worker_optional_exchange")
         }
+        CardEffect::BeforePayOccupationCostOptionalExchange { .. } => EffectMeta::new(
+            TriggerPhase::BeforeWorker,
+            "before_pay_occupation_cost_optional_exchange",
+        ),
         CardEffect::AfterWorkerOptionalFamilyGrowthForPenalty { .. } => EffectMeta::new(
             TriggerPhase::After,
             "after_worker_optional_family_growth_for_penalty",
