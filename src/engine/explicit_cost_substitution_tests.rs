@@ -43,6 +43,52 @@ fn setup_two_player_game(seed: u64) -> Game {
 }
 
 #[test]
+fn d088_fencing_respects_an_explicit_decline() {
+    let mut game = setup_two_player_game(101);
+    game.public.revealed.push(RoundCard::Fencing);
+    let player = &mut game.public.players[0];
+    player.supply.wood = 3;
+    player.supply.grain = 1;
+    player.flexible_cost_substitutions =
+        crate::field_sow_occ_ops::FlexibleCostSubstitutionRule::d088_millwright();
+
+    let fence = || Detail::Fence {
+        pastures: vec![vec![2]],
+    };
+    let decline = || Action {
+        space: Space::Fencing,
+        detail: Detail::WithCostSubstitution {
+            detail: Box::new(fence()),
+            plan: CostSubstitutionPlan::default(),
+        },
+    };
+
+    assert!(game.apply(decline()).is_err());
+    let player = &game.public.players[0];
+    assert_eq!((player.supply.wood, player.supply.grain), (3, 1));
+    assert_eq!(game.public.workers_placed[0], 0);
+    assert!(player.fences.is_empty());
+
+    let mut enough_wood = game.clone();
+    enough_wood.public.players[0].supply.wood = 4;
+    enough_wood
+        .apply(decline())
+        .expect("an explicit decline with enough wood pays no grain");
+    let player = &enough_wood.public.players[0];
+    assert_eq!((player.supply.wood, player.supply.grain), (0, 1));
+    assert_eq!(player.fences.len(), 4);
+
+    game.apply(Action {
+        space: Space::Fencing,
+        detail: fence(),
+    })
+    .expect("omitting a plan retains automatic fallback");
+    let player = &game.public.players[0];
+    assert_eq!((player.supply.wood, player.supply.grain), (0, 0));
+    assert_eq!(player.fences.len(), 4);
+}
+
+#[test]
 fn explicit_substitution_applies_even_when_base_materials_are_sufficient() {
     // Case (a): player has enough wood for a 4-wood fence, but chooses to
     // conserve wood by substituting 2 clay for 2 wood via A016 (Rammed Clay).
