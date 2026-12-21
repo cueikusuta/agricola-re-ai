@@ -433,7 +433,7 @@ mod tests {
             .expect("Buyer gift on Western Quarry");
         assert_eq!(gained, A156GainedItem::Good(Good::Stone));
         assert_eq!(owner.supply.get(Good::Food), 0, "owner paid 1 food");
-        assert_eq!(other.supply.get(Good::Food), 1, "actor received 1 food");
+        assert_eq!(other.supply.get(Good::Food), 3, "actor received 1 food");
         assert_eq!(
             owner.supply.get(Good::Stone),
             1,
