@@ -3052,6 +3052,18 @@ pub fn dispatch_round_end_with_accumulations(
     Ok(Transition::Completed)
 }
 
+fn is_occupation_play_detail(detail: &crate::engine::Detail) -> bool {
+    match detail {
+        crate::engine::Detail::PlayOccupation { .. }
+        | crate::engine::Detail::PlayOccupationChoice { .. }
+        | crate::engine::Detail::PlayOccupationWithRoundSpaces { .. } => true,
+        crate::engine::Detail::WithCostSubstitution { detail, .. } => {
+            is_occupation_play_detail(detail)
+        }
+        _ => false,
+    }
+}
+
 /// Scan the acting player's played cards for pre-work triggers.
 ///
 /// Stage `Actor` first runs the before-sow plow scan
@@ -3192,6 +3204,80 @@ pub fn dispatch_before_work_step(
                     serde_json::json!({
                         "card": card_id,
                         "stage": "actor_bake",
+                    }),
+                );
+                return Ok(Some((
+                    decision,
+                    crate::pending::BeforeWorkStage::OtherPlayers,
+                    start_card_index,
+                    0,
+                )));
+            }
+        }
+    }
+    // Occupation-cost triggers resolve before the core Lessons action.
+    // Existing automatic `BeforeOccupationCost` passives (D049/D152) are
+    // credited by the shared card-cost projection; optional exchanges pause
+    // here so their received food is available to that same payment path.
+    if is_occupation_play_detail(&action.detail)
+        && stage != crate::pending::BeforeWorkStage::OtherPlayers
+    {
+        for card_id in &players[actor].played_cards {
+            let Some(card) = card_set.definition(card_id) else {
+                continue;
+            };
+            for effect in &card.effects {
+                let CardEffect::BeforePayOccupationCostOptionalExchange {
+                    space,
+                    give,
+                    give_amount,
+                    receive,
+                    receive_amount,
+                } = effect
+                else {
+                    continue;
+                };
+                if action.space != *space || players[actor].supply.get(*give) < *give_amount {
+                    continue;
+                }
+                consume_budget(event_budget)?;
+                let occupation_count = players[actor]
+                    .played_cards
+                    .iter()
+                    .filter(|id| {
+                        card_set.definition(id).is_some_and(|definition| {
+                            definition.kind == crate::cards::CardKind::Occupation
+                        })
+                    })
+                    .count();
+                let food_cost = if *space == Space::Lessons {
+                    u32::from(occupation_count > 0)
+                } else if players.len() == 3 || occupation_count >= 2 {
+                    2
+                } else {
+                    1
+                };
+                let auto_take = players[actor].supply.food < food_cost
+                    && players[actor]
+                        .supply
+                        .food
+                        .saturating_add(*receive_amount)
+                        >= food_cost;
+                let decision = PendingDecision::new(
+                    0,
+                    actor,
+                    crate::pending::PendingKind::BeforeWorkerExchange {
+                        source_card: card_id.clone(),
+                        pay_good: *give,
+                        pay_amount: *give_amount,
+                        gain_good: *receive,
+                        gain_amount: *receive_amount,
+                        auto_take,
+                    },
+                    String::new(),
+                    serde_json::json!({
+                        "card": card_id,
+                        "stage": "before_pay_occupation_cost",
                     }),
                 );
                 return Ok(Some((
