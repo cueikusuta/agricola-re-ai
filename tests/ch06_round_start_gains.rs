@@ -111,6 +111,7 @@ fn chapter_cards_use_their_actual_phase_vocabulary() {
                     | CardEffect::StartRoundGainIfGoodsOnRoundSpaces { .. }
                     | CardEffect::StartRoundExchangeForFoodAndPoints { .. }
                     | CardEffect::StartRoundPlaceFoodOnNextRoundSpaces { .. }
+                    | CardEffect::StartRoundCollectOwnRoundSpace
             );
             assert!(
                 is_start_round || matches!(effect, CardEffect::Prerequisite { .. }),

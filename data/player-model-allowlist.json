@@ -89,6 +89,7 @@
     "temporary_housing_rules",
     "cost_waivers",
     "future_delivery_windows",
+    "round_start_plans",
     "action_timing_rules",
     "played_card_rounds",
     "field_sow_special",
