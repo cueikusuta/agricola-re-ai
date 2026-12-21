@@ -2248,9 +2248,15 @@ impl Game {
             {
                 self.plan_automatic_night_school_decline(pending, policy)?
             } else {
-                pending.headless_default_resolution().ok_or(
-                    "action paused on a pending decision; apply cannot represent an interrupt — use apply_with_plans and Game::resolve_pending_and_resume",
-                )?
+                // TEMPORARY diagnostic (remove before merge): include the
+                // pending kind so CI annotations identify which card's
+                // interrupt has no headless default.
+                pending.headless_default_resolution().ok_or_else(|| {
+                    format!(
+                        "action paused on a pending decision; kind={:?} context={}; apply cannot represent an interrupt — use apply_with_plans and Game::resolve_pending_and_resume",
+                        pending.kind, pending.context
+                    )
+                })?
             };
             step = self.resolve_pending_and_resume(default)?;
         }
