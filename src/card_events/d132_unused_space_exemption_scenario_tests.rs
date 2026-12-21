@@ -45,6 +45,21 @@ fn d132_dealt_game_with_owner(owner: usize) -> Game {
                     }
                     .to_string(),
                 );
+                if kind == CardKind::MinorImprovement {
+                    // The owner's minor hand slot has no other definition;
+                    // without this entry the set counts only 20 minors for
+                    // three players (validate requires 7 per player) and
+                    // from_hands rejects the unknown hand id.
+                    definitions.push(CardDefinition {
+                        id: "D132_FILLER".to_string(),
+                        kind,
+                        cost: vec![],
+                        points: 0,
+                        effects: vec![],
+                        use_limit: None,
+                        post_play: PostPlayDestination::PlayedArea,
+                    });
+                }
             }
             for n in 0..if seat == owner { 6 } else { 7 } {
                 let id = format!("D132_FIXTURE_{seat}_{kind:?}_{n}");
