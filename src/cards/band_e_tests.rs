@@ -3393,6 +3393,11 @@ mod verified_band_e_tests {
         use crate::turn_flow_ops::GrantedActionKind;
 
         let mut game = e115_game_with_e115_played();
+        // Hand the Fireplace to seat 0 without duplicating the market copy,
+        // so the paused game still passes save/load validation.
+        game.public
+            .improvement_market
+            .retain(|improvement| *improvement != Improvement::Fireplace2);
         game.public.players[0]
             .improvements
             .push(Improvement::Fireplace2);
@@ -3534,9 +3539,13 @@ mod verified_band_e_tests {
         use crate::pending::Transition;
 
         let mut game = e115_game_with_e115_played();
+        game.public
+            .improvement_market
+            .retain(|improvement| *improvement != Improvement::Fireplace2);
         game.public.players[0]
             .improvements
             .push(Improvement::Fireplace2);
+        game.public.players[0].supply.food = 0;
         if !game.public.revealed.contains(&RoundCard::GrainUtilization) {
             game.public.revealed.push(RoundCard::GrainUtilization);
         }
