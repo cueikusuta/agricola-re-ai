@@ -4158,7 +4158,8 @@ mod verified_band_c_tests {
     /// dealing pool never see it; the 3p/4p dealing pools do.
     #[test]
     fn c133_registration_and_player_count_paths() {
-        let def = set()
+        let set = set();
+        let def = set
             .definition("C133")
             .expect("C133 must be registered from verified_band_c_cards");
         assert_eq!(def.kind, CardKind::Occupation);
