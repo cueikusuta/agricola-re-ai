@@ -1097,6 +1097,17 @@ impl PendingKind {
                     None
                 }
             }
+            // #270 simultaneous card triggers (e.g. A024 + C058 firing together
+            // after Farmland): the one-shot headless path resolves them in the
+            // canonical offer order (the A023/A095 first-candidate precedent),
+            // so the m7 seeded benchmark never aborts on a trigger-order
+            // interrupt. Interactive callers still receive the choice, and the
+            // chosen order travels as a real `pending_resolution` event.
+            Self::ChooseTriggerOrder { triggers, .. } => {
+                Some(PendingResolution::ChooseTriggerOrder {
+                    chosen_order: (0..triggers.len()).collect(),
+                })
+            }
             _ => None,
         }
     }
