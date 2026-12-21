@@ -1,0 +1,100 @@
+{
+  "schema_version": 2,
+  "code_sha": "test-sha-123",
+  "matches_sha256": "dbf8a1d6040d40a09de24c093519fc5dea522e8870f985fb6015705af97c2b11",
+  "m8_rule_evidence": true,
+  "m8_legal_api_evidence": true,
+  "evaluation_observation_noninterference": true,
+  "ci_reproducible": true,
+  "attestation": {
+    "schema_version": 1,
+    "producer": "scripts/m8_evidence.py",
+    "run_url": "https://github.com/cueikusuta/agricola-re-ai/actions/runs/test-run-1",
+    "test_report_sha256": "e5585f97fa489561a9f89534a2281b907f357fc1d8aed62ab0214de00cc158d2",
+    "requirements_sha256": "34568d1ab86fcd4496d3b5bb5b2117999b20af6cc0b0f50614563bdcd5b1ee65",
+    "required_tests": 39,
+    "passed_tests": 39,
+    "failed_tests": 0,
+    "missing_tests": 0,
+    "test_ids_by_check": {
+      "m8_rule_evidence": [
+        "rule_regressions::field_count_scoring_follows_2016_appendix",
+        "rule_regressions::clay_oven_bakes_one_grain_per_action",
+        "rule_regressions::stone_oven_bakes_at_most_two_grain",
+        "rule_regressions::vegetable_conversion_uses_cooking_hearth_rate",
+        "rule_regressions::animal_market_cattle_requires_food_and_is_atomic",
+        "official_improvements::each_major_improvement_uses_its_official_cost_and_score",
+        "official_improvements::all_three_workshops_award_official_leftover_resource_bonus_tiers",
+        "harvest_feeding::only_the_six_official_rounds_have_harvest",
+        "scoring_categories::first_fields_and_animal_have_negative_zero_and_one_point",
+        "scoring_categories::tiebreaker_uses_only_unspent_building_materials",
+        "variant_action_matrix::two_player_animal_market_has_three_distinct_transactions",
+        "variant_action_matrix::resource_market_provides_stone_and_food_not_reed",
+        "round_additional::copse_accumulation_survives_use_of_other_additional_space",
+        "round_additional::modest_family_growth_requires_round_five_and_a_free_room",
+        "farm_buildings::renovation_upgrades_all_rooms_and_costs_one_reed",
+        "legal_invariants::invariants_reject_mutually_exclusive_actions_and_unrevealed_spaces"
+      ],
+      "m8_legal_api_evidence": [
+        "m8_legal_detail_api::engine_accepts_a_legal_detail_that_simple_details_never_proposes",
+        "m8_legal_detail_api::illegal_details_are_rejected_without_changing_state",
+        "m8_legal_detail_api::missing_detail_and_unrevealed_space_are_rejected",
+        "m8_legal_detail_api::human_and_ai_paths_agree_on_the_shared_validator",
+        "m8_legal_detail_api::detail_hints_list_legal_elementary_parameters",
+        "m8_legal_detail_api::detail_hints_never_include_the_opponent_hand",
+        "m8_legal_detail_api::web_view_exposes_staged_detail_hints_and_available_spaces",
+        "m8_legal_detail_api::plow_detail_can_target_a_cell_the_default_policy_never_picks",
+        "m8_legal_detail_api::plow_detail_rejects_a_room_cell_atomically",
+        "m8_legal_detail_api::sow_detail_can_choose_a_layout_the_default_policy_never_picks",
+        "m8_legal_detail_api::sow_detail_rejects_a_duplicate_or_non_field_cell",
+        "m8_legal_detail_api::animal_detail_can_place_stock_where_the_default_policy_never_does",
+        "m8_legal_detail_api::animal_detail_rejects_a_plan_that_exceeds_capacity"
+      ],
+      "evaluation_observation_noninterference": [
+        "m8_observation_noninterference::opponent_hand_order_and_identity_are_not_observable",
+        "m8_observation_noninterference::unrevealed_round_order_and_internal_rng_are_not_observable",
+        "m8_observation_noninterference::observation_contains_only_intended_public_fields_and_own_hand"
+      ],
+      "evaluation_ci_reproducible": [
+        "m8_eval_reproducibility::two_player_cardless_games_reproduce_exactly",
+        "m8_eval_reproducibility::four_player_cardless_games_reproduce_exactly",
+        "m8_eval_reproducibility::verified_card_games_reproduce_exactly",
+        "m8_eval_reproducibility::different_seeds_produce_different_games",
+        "m8_eval_reproducibility::the_seat_rotation_uses_the_same_seed_for_both_arms",
+        "m8_mcts_repro::deterministic_mcts_seat_rotation_is_reproducible",
+        "integration_acceptance::one_hundred_seeded_games_per_mode_are_replayable"
+      ]
+    },
+    "matches_rows": 2000,
+    "checks": {
+      "m8_rule_evidence": {
+        "issue": 108,
+        "required": 16,
+        "passed": 16,
+        "failed": 0,
+        "missing": 0
+      },
+      "m8_legal_api_evidence": {
+        "issue": 109,
+        "required": 13,
+        "passed": 13,
+        "failed": 0,
+        "missing": 0
+      },
+      "evaluation_observation_noninterference": {
+        "issue": 108,
+        "required": 3,
+        "passed": 3,
+        "failed": 0,
+        "missing": 0
+      },
+      "evaluation_ci_reproducible": {
+        "issue": 110,
+        "required": 7,
+        "passed": 7,
+        "failed": 0,
+        "missing": 0
+      }
+    }
+  }
+}
