@@ -105,7 +105,10 @@ pub fn apply_asset_value_purchase(
     choice: AssetValuePurchase,
 ) -> Result<Good, String> {
     let gained = choice.good();
-    let amount = supply.get(gained).checked_add(1).ok_or("resource overflow")?;
+    let amount = supply
+        .get(gained)
+        .checked_add(1)
+        .ok_or("resource overflow")?;
     supply.pay(Good::Food, choice.food_cost())?;
     supply.set(gained, amount);
     Ok(gained)
@@ -170,7 +173,9 @@ impl PostHarvestPurchaseTrigger {
         }
         let purchased = match choice {
             PostHarvestPurchaseChoice::Decline => None,
-            PostHarvestPurchaseChoice::Buy(purchase) => Some(apply_asset_value_purchase(owner, purchase)?),
+            PostHarvestPurchaseChoice::Buy(purchase) => {
+                Some(apply_asset_value_purchase(owner, purchase)?)
+            }
         };
         self.offered = true;
         Ok(purchased)

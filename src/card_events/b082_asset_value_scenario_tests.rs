@@ -13,9 +13,9 @@
 
 use super::*;
 use crate::cards::{verified_band_b_cards, verified_band_d_cards, CardKind, CardSet};
+use crate::engine::{Action, Detail};
 use crate::harvest_and_trigger_ops::{AssetValuePurchase, PostHarvestPurchaseChoice};
 use crate::model::{Config, Game, Good, Player, Space};
-use crate::engine::{Action, Detail};
 use crate::pending::{PendingKind, PendingResolution, Transition};
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
@@ -142,34 +142,56 @@ fn b082_definition_matches_printed_text_and_spec() {
     );
 }
 
-
 fn b082_dealt_game() -> Game {
     b082_dealt_game_with_owner(0)
 }
 
 fn b082_dealt_game_with_owner(owner: usize) -> Game {
-    let mut definitions = vec![b082(), verified_band_d_cards().into_iter()
-        .find(|card| card.id == "D099").unwrap()];
+    let mut definitions = vec![
+        b082(),
+        verified_band_d_cards()
+            .into_iter()
+            .find(|card| card.id == "D099")
+            .unwrap(),
+    ];
     let mut hands = vec![Vec::new(); 4];
     for (seat, hand) in hands.iter_mut().enumerate() {
         for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
             if seat == owner {
-                hand.push(match kind { CardKind::Occupation => "D099", CardKind::MinorImprovement => "B082" }.to_string());
+                hand.push(
+                    match kind {
+                        CardKind::Occupation => "D099",
+                        CardKind::MinorImprovement => "B082",
+                    }
+                    .to_string(),
+                );
             }
             for n in 0..if seat == owner { 6 } else { 7 } {
                 let id = format!("B082_FIXTURE_{seat}_{kind:?}_{n}");
                 hand.push(id.clone());
                 definitions.push(crate::cards::CardDefinition {
-                    id, kind, cost: vec![], points: 0, effects: vec![], use_limit: None,
+                    id,
+                    kind,
+                    cost: vec![],
+                    points: 0,
+                    effects: vec![],
+                    use_limit: None,
                     post_play: crate::cards::PostPlayDestination::PlayedArea,
                 });
             }
         }
     }
     Game::with_cards_and_hands_with_start_player(
-        Config { players: 4, seed: 42, additional_action_space_enabled: true },
-        CardSet { definitions }, hands, owner,
-    ).unwrap()
+        Config {
+            players: 4,
+            seed: 42,
+            additional_action_space_enabled: true,
+        },
+        CardSet { definitions },
+        hands,
+        owner,
+    )
+    .unwrap()
 }
 
 fn b082_round(game: &mut Game, extra_food: bool) -> Transition {
@@ -191,10 +213,27 @@ pub(crate) fn b082_before_r4_web_final_worker(owner: usize) -> (Game, Action) {
 fn b082_up_to_last_worker(game: &mut Game, extra_food: bool) -> Action {
     let round = game.public.round;
     let (first, detail) = match round {
-        1 => (Space::MeetingPlace, Detail::PlayMinor { card_id: "B082".into() }),
-        2 => (Space::Lessons, Detail::PlayOccupation { card_id: "D099".into() }),
+        1 => (
+            Space::MeetingPlace,
+            Detail::PlayMinor {
+                card_id: "B082".into(),
+            },
+        ),
+        2 => (
+            Space::Lessons,
+            Detail::PlayOccupation {
+                card_id: "D099".into(),
+            },
+        ),
         3 => (Space::ResourceMarket, Detail::None),
-        _ => (if round >= 5 { Space::ResourceMarket } else { Space::Grove }, Detail::None),
+        _ => (
+            if round >= 5 {
+                Space::ResourceMarket
+            } else {
+                Space::Grove
+            },
+            Detail::None,
+        ),
     };
     let second = if round == 1 || round == 4 && extra_food || round >= 5 {
         Space::DayLaborer
@@ -219,7 +258,9 @@ fn b082_up_to_last_worker(game: &mut Game, extra_food: bool) -> Action {
 }
 
 fn buy(game: &mut Game, good: Option<Good>) -> Result<Transition, String> {
-    game.resolve_pending_and_resume(PendingResolution::Custom { payload: json!({"purchase":good}) })
+    game.resolve_pending_and_resume(PendingResolution::Custom {
+        payload: json!({"purchase":good}),
+    })
 }
 
 #[test]
@@ -240,17 +281,37 @@ fn b082_four_choices_decline_and_actual_save_replay() {
     assert!(matches!(b082_round(&mut game, true), Transition::Paused(_)));
     let pending = game.pending().unwrap();
     assert_eq!(pending.player, 0);
-    assert_eq!(pending.asset_value_options().unwrap().as_array().unwrap().len(), 4);
+    assert_eq!(
+        pending
+            .asset_value_options()
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .len(),
+        4
+    );
     let saved = game.save_json().unwrap();
-    for purchase in [Some(Good::Wood), Some(Good::Clay), Some(Good::Reed), Some(Good::Stone), None] {
+    for purchase in [
+        Some(Good::Wood),
+        Some(Good::Clay),
+        Some(Good::Reed),
+        Some(Good::Stone),
+        None,
+    ] {
         let mut branch = Game::load_json(&saved).unwrap();
         let before = branch.public.players[0].supply.clone();
-        let expected_choice = AssetValuePurchase::ALL.into_iter().find(|item| Some(item.good()) == purchase);
-        assert!(matches!(buy(&mut branch, purchase).unwrap(), Transition::Completed));
+        let expected_choice = AssetValuePurchase::ALL
+            .into_iter()
+            .find(|item| Some(item.good()) == purchase);
+        assert!(matches!(
+            buy(&mut branch, purchase).unwrap(),
+            Transition::Completed
+        ));
         assert_eq!(branch.public.round, 5);
         let mut expected = before;
         if let Some(choice) = expected_choice {
-            crate::harvest_and_trigger_ops::apply_asset_value_purchase(&mut expected, choice).unwrap();
+            crate::harvest_and_trigger_ops::apply_asset_value_purchase(&mut expected, choice)
+                .unwrap();
         }
         assert_eq!(branch.public.players[0].supply, expected);
         let replay = Game::load_json(&branch.save_json().unwrap()).unwrap();
@@ -261,8 +322,13 @@ fn b082_four_choices_decline_and_actual_save_replay() {
 #[test]
 fn b082_failed_purchase_leaves_same_offer_before_eligible_retry() {
     let mut game = b082_dealt_game();
-    for _ in 1..4 { b082_round(&mut game, false); }
-    assert!(matches!(b082_round(&mut game, false), Transition::Paused(_)));
+    for _ in 1..4 {
+        b082_round(&mut game, false);
+    }
+    assert!(matches!(
+        b082_round(&mut game, false),
+        Transition::Paused(_)
+    ));
     assert_eq!(game.public.players[0].supply.food, 1);
     let before = game.save_json().unwrap();
     assert!(buy(&mut game, Some(Good::Stone)).is_err());
@@ -281,7 +347,10 @@ fn b082_last_harvest_clay_purchase_can_unlock_d099_and_replays() {
     let mut game = b082_dealt_game();
     for round in 1..14 {
         if let Transition::Paused(_) = b082_round(&mut game, true) {
-            assert!(game.pending().unwrap().asset_value_options().is_some(), "round {round}");
+            assert!(
+                game.pending().unwrap().asset_value_options().is_some(),
+                "round {round}"
+            );
             buy(&mut game, None).unwrap();
         }
     }
@@ -293,15 +362,28 @@ fn b082_last_harvest_clay_purchase_can_unlock_d099_and_replays() {
     buy(&mut declined, None).unwrap();
     assert!(declined.public.finished && !declined.has_pending());
     let mut bought = Game::load_json(&before).unwrap();
-    assert!(matches!(buy(&mut bought, Some(Good::Clay)).unwrap(), Transition::Paused(_)));
+    assert!(matches!(
+        buy(&mut bought, Some(Good::Clay)).unwrap(),
+        Transition::Paused(_)
+    ));
     assert!(matches!(bought.pending().map(|p| &p.kind),
         Some(PendingKind::FinalHarvestBonus { card_id, maximum: 1 }) if card_id == "D099"));
     assert_ne!(bought.pending().unwrap().id, game.pending().unwrap().id);
-    bought.resolve_pending_and_resume(PendingResolution::FinalHarvestBonus { count: 1 }).unwrap();
+    bought
+        .resolve_pending_and_resume(PendingResolution::FinalHarvestBonus { count: 1 })
+        .unwrap();
     assert!(bought.public.finished);
     assert_eq!(bought.public.players[0].supply.clay, 0);
-    assert_eq!(bought.public.players[0].bonus_points, declined.public.players[0].bonus_points + 1);
-    assert_eq!(Game::load_json(&bought.save_json().unwrap()).unwrap().public, bought.public);
+    assert_eq!(
+        bought.public.players[0].bonus_points,
+        declined.public.players[0].bonus_points + 1
+    );
+    assert_eq!(
+        Game::load_json(&bought.save_json().unwrap())
+            .unwrap()
+            .public,
+        bought.public
+    );
 }
 
 #[test]

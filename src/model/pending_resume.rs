@@ -2057,17 +2057,28 @@ impl Game {
                     {
                         return Err("stale B082 purchase".into());
                     }
-                    let purchase = payload.get("purchase").ok_or("choose a resource or decline")?;
+                    let purchase = payload
+                        .get("purchase")
+                        .ok_or("choose a resource or decline")?;
                     if purchase.is_null() {
                         return Ok(());
                     }
-                    let good: Good = serde_json::from_value(purchase.clone()).map_err(|err| err.to_string())?;
-                    if !options.as_array().is_some_and(|items| items.iter().any(|item| &item["good"] == purchase)) {
+                    let good: Good =
+                        serde_json::from_value(purchase.clone()).map_err(|err| err.to_string())?;
+                    if !options
+                        .as_array()
+                        .is_some_and(|items| items.iter().any(|item| &item["good"] == purchase))
+                    {
                         return Err("B082 resource not offered".into());
                     }
                     let choice = crate::harvest::asset_value_choices(&player.supply)
-                        .into_iter().find(|choice| choice.good() == good).ok_or("B082 resource is not affordable")?;
-                    crate::harvest_and_trigger_ops::apply_asset_value_purchase(&mut player.supply, choice)?;
+                        .into_iter()
+                        .find(|choice| choice.good() == good)
+                        .ok_or("B082 resource is not affordable")?;
+                    crate::harvest_and_trigger_ops::apply_asset_value_purchase(
+                        &mut player.supply,
+                        choice,
+                    )?;
                     return Ok(());
                 }
                 if pending.context.get("type").and_then(|v| v.as_str())

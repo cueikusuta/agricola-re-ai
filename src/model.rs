@@ -2096,8 +2096,14 @@ impl Game {
                 "saved Night-School Student state differs from logged action replay".into(),
             );
         }
-        if (result.pending().and_then(crate::pending::PendingDecision::asset_value_options).is_some()
-            || replayed.pending().and_then(crate::pending::PendingDecision::asset_value_options).is_some())
+        if (result
+            .pending()
+            .and_then(crate::pending::PendingDecision::asset_value_options)
+            .is_some()
+            || replayed
+                .pending()
+                .and_then(crate::pending::PendingDecision::asset_value_options)
+                .is_some())
             && result.pending != replayed.pending
         {
             return Err("saved B082 purchase differs from logged action replay".into());

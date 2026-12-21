@@ -299,9 +299,14 @@ pub fn build_harvest_window_pending_decision(
             })).collect::<Vec<_>>(),
         });
         let mut decision = PendingDecision::new(
-            decision_id, queued.offer.player,
-            PendingKind::Custom { source_card: "B082".into(), payload },
-            game.state_hash(), serde_json::Value::Null,
+            decision_id,
+            queued.offer.player,
+            PendingKind::Custom {
+                source_card: "B082".into(),
+                payload,
+            },
+            game.state_hash(),
+            serde_json::Value::Null,
         );
         decision.continuation = Continuation::HarvestWindow(Box::new(cont));
         return decision;

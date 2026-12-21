@@ -1046,9 +1046,13 @@ fn resolve_web_construction(
 fn finish_cpu_final_bonus(game: &mut Game) -> Result<(), String> {
     for _ in 0..game.public.players.len() * 2 {
         let Some(pending) = game.pending() else { break };
-        if pending.player == 0 { break; }
+        if pending.player == 0 {
+            break;
+        }
         let answer = if pending.asset_value_options().is_some() {
-            PendingResolution::Custom { payload: json!({"purchase":null}) }
+            PendingResolution::Custom {
+                payload: json!({"purchase":null}),
+            }
         } else if let PendingKind::FinalHarvestBonus { maximum, .. } = pending.kind {
             PendingResolution::FinalHarvestBonus { count: maximum }
         } else {
@@ -1069,7 +1073,9 @@ fn finish_ordinary_harvest_before_final_bonus(
         let Transition::Paused(ref pending) = transition else {
             return Ok(transition);
         };
-        if matches!(pending.kind, PendingKind::FinalHarvestBonus { .. }) || pending.asset_value_options().is_some() {
+        if matches!(pending.kind, PendingKind::FinalHarvestBonus { .. })
+            || pending.asset_value_options().is_some()
+        {
             return Ok(transition);
         }
         let default = pending
@@ -1089,7 +1095,9 @@ pub(crate) fn finish_web_followups(
         let Transition::Paused(pending) = transition else {
             return Ok(());
         };
-        if matches!(pending.kind, PendingKind::FinalHarvestBonus { .. }) || pending.asset_value_options().is_some() {
+        if matches!(pending.kind, PendingKind::FinalHarvestBonus { .. })
+            || pending.asset_value_options().is_some()
+        {
             return finish_cpu_final_bonus(game);
         }
         if crate::round_boundary::keep_live_web_round_boundary(&pending)
@@ -3471,9 +3479,14 @@ impl Session {
             if pending.player != 0 || input["decision_id"].as_u64() != Some(pending.id) {
                 return Err("現在の資産価値の選択ではありません。".into());
             }
-            let purchase = input.get("purchase").ok_or("資材を選ぶか、辞退してください。")?;
+            let purchase = input
+                .get("purchase")
+                .ok_or("資材を選ぶか、辞退してください。")?;
             let mut next = self.clone();
-            next.game.resolve_pending_and_resume(PendingResolution::Custom { payload: json!({"purchase":purchase}) })?;
+            next.game
+                .resolve_pending_and_resume(PendingResolution::Custom {
+                    payload: json!({"purchase":purchase}),
+                })?;
             next.advance_cpu()?;
             *self = next;
             return Ok(());
@@ -5873,7 +5886,9 @@ mod tests {
         assert!(session.game.log.events[start..].iter().any(|event| {
             event.player == Some(1)
                 && event.kind == "pending_resolution"
-                && event.payload.pointer("/PendingResolution/resolution/payload/purchase")
+                && event
+                    .payload
+                    .pointer("/PendingResolution/resolution/payload/purchase")
                     == Some(&Value::Null)
         }));
         let saved = session.export_save().unwrap();
