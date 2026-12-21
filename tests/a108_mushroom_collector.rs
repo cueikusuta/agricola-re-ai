@@ -609,6 +609,26 @@ fn web_a108_owner_choices_are_not_defaulted_and_replay() {
     })
     .unwrap();
 
+    // The web stages the exchange on an uncommitted clone and refuses to save
+    // while that staged choice is pending (`Session::save_block_reason`), so
+    // the supply at the offer cannot be exported. Replay the same engine pause
+    // headlessly instead: the session imports this state verbatim and stages
+    // Forest through the identical `apply_with_decisions` call, so the staged
+    // game at the offer equals this twin (Forest's own payout included).
+    let mut pause_game = game.clone();
+    let paused = pause_game
+        .apply_with_decisions(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .expect("Forest use must be legal");
+    assert!(
+        matches!(paused, Transition::Paused(_)),
+        "A108 must offer the exchange after the round-1 Forest use"
+    );
+    let pause_wood = u64::from(pause_game.public.players[0].supply.wood);
+    let pause_food = u64::from(pause_game.public.players[0].supply.food);
+
     for accept in [false, true] {
         let mut session = web_session_for(&game);
         let before = session.export_save().unwrap();
@@ -630,6 +650,9 @@ fn web_a108_owner_choices_are_not_defaulted_and_replay() {
             .resolve_decision(&json!({"decision_id":cancelled_id,"a108_exchange":accept}))
             .is_err());
         assert_eq!(session.view(), offered);
+        // Measure the exchange from the pause, not from the pre-work snapshot:
+        // `resolve_decision` also runs `advance_cpu`, so everything after the
+        // decision follows the CPU's later choices rather than this card.
         session
             .resolve_decision(&json!({"decision_id":id,"a108_exchange":accept}))
             .unwrap();
@@ -651,22 +674,18 @@ fn web_a108_owner_choices_are_not_defaulted_and_replay() {
         let resumed = Game::load_json(&saved["game"].to_string()).unwrap();
         let player = &resumed.public.players[0];
         assert_eq!(
-            player.supply.food,
-            game.public.players[0].supply.food + if accept { 2 } else { 0 }
+            u64::from(player.supply.food),
+            pause_food + if accept { 2 } else { 0 }
         );
         assert_eq!(
-            player.supply.wood,
-            game.public.players[0].supply.wood + if accept { 2 } else { 3 }
+            u64::from(player.supply.wood),
+            pause_wood - u64::from(accept)
         );
-        assert_eq!(
-            resumed
-                .public
-                .accumulations
-                .get(&Space::Forest)
-                .copied()
-                .unwrap_or(0),
-            3 + u32::from(accept)
-        );
+        // The exchanged wood's destination (back onto the space) is pinned by
+        // `a108_forest_round1_exchange_returns_wood_to_space` and
+        // `a108_normal_copse_exchange_returns_wood_to_space`. Reading the
+        // accumulation here would describe the CPU's later round instead of
+        // this decision.
         assert_eq!(web_session_from_save(&saved).export_save().unwrap(), saved);
     }
 }
