@@ -234,8 +234,7 @@ fn other_player_stone_room_builds_pay_per_room() {
     roomed(&mut after_clay, &[1]);
     let players = run_clay_construction(&set, 1, &prev_clay, after_clay, &[WATCHER]);
     assert_eq!(
-        players[0].supply.stone,
-        0,
+        players[0].supply.stone, 0,
         "clay room does not pay a stone watcher"
     );
 
@@ -262,8 +261,7 @@ fn vocabulary_is_parameterized_by_house_good_and_amount() {
     after.house = House::Clay;
     let players = run_clay_construction(&set, 1, &prev, after, &[CLAY_WATCHER]);
     assert_eq!(
-        players[0].supply.reed,
-        2,
+        players[0].supply.reed, 2,
         "clay renovation pays the clay watcher"
     );
 
@@ -274,8 +272,7 @@ fn vocabulary_is_parameterized_by_house_good_and_amount() {
     roomed(&mut after_two, &[1, 2]);
     let players = run_clay_construction(&set, 1, &prev_clay, after_two, &[CLAY_WATCHER]);
     assert_eq!(
-        players[0].supply.reed,
-        6,
+        players[0].supply.reed, 6,
         "clay rooms pay per room at the printed amount"
     );
 }
@@ -304,13 +301,11 @@ fn pending_room_build_helper_awards_other_seats_per_room() {
     )
     .unwrap();
     assert_eq!(
-        players[0].supply.stone,
-        2,
+        players[0].supply.stone, 2,
         "pending Build Rooms pays the other seat per room"
     );
     assert_eq!(
-        players[1].supply.stone,
-        0,
+        players[1].supply.stone, 0,
         "the acting seat never pays itself"
     );
 }
@@ -413,8 +408,7 @@ fn engine_renovations_pay_the_other_seat_watcher() {
     renovate(&mut game, 1);
     assert_eq!(game.public.players[1].house, House::Stone);
     assert_eq!(
-        game.public.players[0].supply.stone,
-        1,
+        game.public.players[0].supply.stone, 1,
         "clay->stone pays the watcher once"
     );
     assert!(game.pending().is_none());
@@ -438,8 +432,7 @@ fn engine_renovations_pay_the_other_seat_watcher() {
     renovate(&mut game, 1);
     assert_eq!(game.public.players[1].house, House::Stone);
     assert_eq!(
-        game.public.players[0].supply.stone,
-        1,
+        game.public.players[0].supply.stone, 1,
         "direct wood->stone pays the watcher once"
     );
     game.validate().expect("state stays valid");
@@ -454,8 +447,7 @@ fn engine_renovations_pay_the_other_seat_watcher() {
     renovate(&mut game, 1);
     assert_eq!(game.public.players[1].house, House::Clay);
     assert_eq!(
-        game.public.players[0].supply.stone,
-        0,
+        game.public.players[0].supply.stone, 0,
         "clay renovation does not pay"
     );
     game.validate().expect("state stays valid");
@@ -471,8 +463,7 @@ fn engine_renovations_pay_the_other_seat_watcher() {
     renovate(&mut game, 0);
     assert_eq!(game.public.players[0].house, House::Stone);
     assert_eq!(
-        game.public.players[0].supply.stone,
-        0,
+        game.public.players[0].supply.stone, 0,
         "own renovation never self-pays"
     );
     game.validate().expect("state stays valid");
@@ -484,7 +475,9 @@ fn engine_stone_room_builds_pay_the_other_seat_per_room() {
     {
         let actor = &mut game.public.players[1];
         actor.house = House::Stone;
-        actor.supply.stone = 2;
+        // Printed stone-room cost in the engine's house-cost table.
+        actor.room_material_cost = Some(2);
+        actor.supply.stone = 4;
         actor.supply.reed = 2;
     }
     let rooms_before = game.public.players[1].rooms();
@@ -558,7 +551,11 @@ fn pending_a149_stone_room_builds_pay_the_other_seat_watcher() {
         definitions.push(filler_card(CardKind::Occupation, "X2165_OCC", index));
     }
     for index in 0..28 {
-        definitions.push(filler_card(CardKind::MinorImprovement, "X2165_MINOR", index));
+        definitions.push(filler_card(
+            CardKind::MinorImprovement,
+            "X2165_MINOR",
+            index,
+        ));
     }
     let set = CardSet { definitions };
     let occupations: Vec<String> = set
@@ -670,8 +667,7 @@ fn pending_a149_stone_room_builds_pay_the_other_seat_watcher() {
     assert_eq!(resolved, Transition::Completed);
     assert_eq!(game.public.players[0].rooms(), rooms_before + 2);
     assert_eq!(
-        game.public.players[1].supply.stone,
-        watcher_stone_before + 2,
+        game.public.players[1].supply.stone, watcher_stone_before + 2,
         "pending Build Rooms pays the other seat per stone room"
     );
     assert!(game.pending().is_none());
