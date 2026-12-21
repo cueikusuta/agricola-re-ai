@@ -901,6 +901,28 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E132 野菜愛好家 (Veggie Lover): occupation, no cost, 0 printed points.
+        // Harvest: optionally convert 1 grain + 1 vegetable to 6 food once per harvest.
+        // End scoring: convert 1/2/3 grain+vegetable pairs to 2/4/6 bonus points
+        // (non-cumulative). Source: BGA wiki, agricola.cloudfree.jp ?p=2621.
+        CardDefinition {
+            use_limit: None,
+            id: "E132".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGain { good: Good::Food, amount: 0 },
+                CardEffect::AfterHarvestOptionalExchange {
+                    cost: Good::Grain,
+                    cost_amount: 1,
+                    gain: Good::Food,
+                    gain_amount: 6,
+                },
+                CardEffect::EndScoringGainVegetablesByCardSets,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // E121 丘の耕作者 (Hill Cultivator): no cost, 0 points. Each use of
         // the Grain Seeds action space grants 2 clay; each use of the
         // Vegetable Seeds action space grants 3 clay (agricola.cloudfree.jp
