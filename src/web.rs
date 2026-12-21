@@ -130,7 +130,8 @@ pub struct Session {
 }
 
 const STALE_TIMED_WORK: &str = "手番が変わりました。現在の盤面から手を選び直してください。";
-const TIMED_OUT_WORK: &str = "時間切れです。持ち時間を使い切ったため、現在の盤面から手を選び直してください。";
+const TIMED_OUT_WORK: &str =
+    "時間切れです。持ち時間を使い切ったため、現在の盤面から手を選び直してください。";
 
 fn next_clock_match_id() -> u64 {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
@@ -150,7 +151,10 @@ fn now_millis() -> u64 {
     LATEST.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-fn fresh_match_clock(input: &Value, players: usize) -> Result<crate::game_clock::GameClock, String> {
+fn fresh_match_clock(
+    input: &Value,
+    players: usize,
+) -> Result<crate::game_clock::GameClock, String> {
     let clock_preset: crate::game_clock::ClockPreset =
         match input.get("clock_preset").and_then(Value::as_str) {
             Some("unlimited") => crate::game_clock::ClockPreset::Unlimited,
@@ -5532,10 +5536,15 @@ mod tests {
         let mut session = seeded_session(44);
         session.clock = GameClock::new(
             2,
-            ClockMode::FischerIncrement { initial_ms: 60_000, increment_ms: 15_000, max_ms: None },
+            ClockMode::FischerIncrement {
+                initial_ms: 60_000,
+                increment_ms: 15_000,
+                max_ms: None,
+            },
             TimeoutPolicy::ProvisionalAutoLegalMove,
             0,
-        ).unwrap();
+        )
+        .unwrap();
         session.settle_match_clock_at(1_000).unwrap();
         session
     }
@@ -5546,23 +5555,47 @@ mod tests {
         let old = session.timed_work_revision().unwrap();
         let mut poll_first = session.clone();
         poll_first.enforce_match_clock_at(62_000).unwrap();
-        assert!(poll_first.human_turn(), "the CPU has already returned play to the human");
-        let space = poll_first.game.legal_spaces().into_iter().find(|space| {
-            matches!(space, Space::Forest | Space::ClayPit | Space::ReedBank | Space::GrainSeeds | Space::DayLaborer)
-        }).expect("a plain legal human action remains");
+        assert!(
+            poll_first.human_turn(),
+            "the CPU has already returned play to the human"
+        );
+        let space = poll_first
+            .game
+            .legal_spaces()
+            .into_iter()
+            .find(|space| {
+                matches!(
+                    space,
+                    Space::Forest
+                        | Space::ClayPit
+                        | Space::ReedBank
+                        | Space::GrainSeeds
+                        | Space::DayLaborer
+                )
+            })
+            .expect("a plain legal human action remains");
         let request = json!({"space":space, "detail":"None", "work_revision":old});
         assert_eq!(
-            session.play_with_match_clock_at(&request, 62_000).unwrap_err(),
+            session
+                .play_with_match_clock_at(&request, 62_000)
+                .unwrap_err(),
             TIMED_OUT_WORK
         );
         assert_eq!(session.game.log.events, poll_first.game.log.events);
         assert_eq!(session.clock.events, poll_first.clock.events);
         assert_eq!(session.clock.players[0].timeouts, 1);
-        assert_eq!(poll_first.play_with_match_clock_at(&request, 62_000).unwrap_err(), STALE_TIMED_WORK);
+        assert_eq!(
+            poll_first
+                .play_with_match_clock_at(&request, 62_000)
+                .unwrap_err(),
+            STALE_TIMED_WORK
+        );
         assert_eq!(session.game.log.events, poll_first.game.log.events);
         let mut fresh = request;
         fresh["work_revision"] = json!(session.timed_work_revision().unwrap());
-        session.play_with_match_clock_at(&fresh, 62_000).expect("the same action belongs to the new turn");
+        session
+            .play_with_match_clock_at(&fresh, 62_000)
+            .expect("the same action belongs to the new turn");
         assert!(session.game.log.events.len() > poll_first.game.log.events.len());
     }
 
@@ -5575,12 +5608,18 @@ mod tests {
         let result = session.commit_expired_turn(61_001, |trial| {
             assert_eq!(trial.clock.players[0].timeouts, 1);
             let space = match trial.game.legal_spaces().into_iter().find(|space| {
-                matches!(space, Space::Forest | Space::ClayPit | Space::ReedBank | Space::GrainSeeds)
+                matches!(
+                    space,
+                    Space::Forest | Space::ClayPit | Space::ReedBank | Space::GrainSeeds
+                )
             }) {
                 Some(space) => space,
                 None => return Err("missing legal fixture move".into()),
             };
-            trial.game.apply(Action { space, detail: crate::engine::Detail::None })?;
+            trial.game.apply(Action {
+                space,
+                detail: crate::engine::Detail::None,
+            })?;
             Err("stop after a staged automatic move".into())
         });
         assert_eq!(result.unwrap_err(), "stop after a staged automatic move");
@@ -5606,7 +5645,9 @@ mod tests {
             .unwrap();
         let mut request = json!({"space": space, "detail": "None", "work_revision": stale});
         assert_eq!(
-            session.play_with_match_clock_at(&request, 62_000).unwrap_err(),
+            session
+                .play_with_match_clock_at(&request, 62_000)
+                .unwrap_err(),
             STALE_TIMED_WORK
         );
         assert_eq!(session.game.save_json().unwrap(), before);
@@ -5623,7 +5664,9 @@ mod tests {
         let failing_auto = |_trial: &mut Session| Err("provisional move unavailable".into());
         for _ in 0..2 {
             assert_eq!(
-                session.commit_expired_turn(61_001, failing_auto).unwrap_err(),
+                session
+                    .commit_expired_turn(61_001, failing_auto)
+                    .unwrap_err(),
                 "provisional move unavailable"
             );
         }
@@ -5632,25 +5675,36 @@ mod tests {
             "detail": "None",
             "work_revision": revision,
         });
-        assert!(session.play_with_match_clock_using(&request, 62_000, failing_auto).is_err());
+        assert!(session
+            .play_with_match_clock_using(&request, 62_000, failing_auto)
+            .is_err());
         assert_eq!(session.game.save_json().unwrap(), before_game);
         assert_eq!(serde_json::to_value(&session.clock).unwrap(), before_clock);
         request["space"] = json!(Space::DayLaborer);
-        session.play_with_match_clock_using(&request, 62_000, failing_auto).unwrap();
+        session
+            .play_with_match_clock_using(&request, 62_000, failing_auto)
+            .unwrap();
         assert_eq!(session.clock.players[0].timeouts, 1);
         assert_eq!(
-            session.clock.events.iter().filter(|event| event.timed_out).count(),
+            session
+                .clock
+                .events
+                .iter()
+                .filter(|event| event.timed_out)
+                .count(),
             1
         );
         assert!(!session.game.log.events.is_empty());
         assert_eq!(
-            session.play_with_match_clock_using(&request, 62_000, failing_auto).unwrap_err(),
+            session
+                .play_with_match_clock_using(&request, 62_000, failing_auto)
+                .unwrap_err(),
             STALE_TIMED_WORK
         );
         assert_eq!(session.clock.players[0].timeouts, 1);
     }
 
-#[test]
+    #[test]
     fn recovered_final_worker_is_charged_once_through_manual_harvest() {
         use crate::game_clock::{ClockMode, GameClock, TimeoutPolicy};
 
@@ -5695,7 +5749,10 @@ mod tests {
             .play_with_match_clock_using(&input, 62_000, |_| Err("provisional failure".into()))
             .unwrap();
         assert!(matches!(session.pending, Some(PendingHarvest::Feeding(_))));
-        assert!(session.clock.active_player.is_none(), "the staged turn is already paid");
+        assert!(
+            session.clock.active_player.is_none(),
+            "the staged turn is already paid"
+        );
         assert_eq!(session.clock.events.len(), 1);
         assert_eq!(session.clock.players[0].timeouts, 1);
         session
@@ -5777,7 +5834,10 @@ mod tests {
             place(&mut game, space);
         }
         while !game.available_spaces().contains(&Space::GrainUtilization) {
-            assert!(game.public.round < 4, "first-stage Grain Utilization must open");
+            assert!(
+                game.public.round < 4,
+                "first-stage Grain Utilization must open"
+            );
             for space in [
                 Space::DayLaborer,
                 Space::Forest,
@@ -6233,7 +6293,9 @@ mod tests {
         let same_game = session.game.log.initial_state_hash.clone();
         let old_revision = session.timed_work_revision().unwrap();
         let started = session.clock.turn_started_ms.unwrap();
-        session.commit_expired_work_clock(started + 300_001).unwrap();
+        session
+            .commit_expired_work_clock(started + 300_001)
+            .unwrap();
         assert_eq!(session.clock.players[0].timeouts, 1);
 
         session.start_draft(&draft).unwrap();
@@ -6241,7 +6303,10 @@ mod tests {
         session.start_draft_game(&start).unwrap();
         assert_eq!(session.game.log.initial_hands, same_deal);
         assert_eq!(session.game.log.initial_state_hash, same_game);
-        assert_ne!(session.timed_work_revision().as_deref(), Some(old_revision.as_str()));
+        assert_ne!(
+            session.timed_work_revision().as_deref(),
+            Some(old_revision.as_str())
+        );
         assert_eq!(session.clock.players[0].timeouts, 0);
         assert!(session.clock.events.is_empty());
         assert_eq!(session.clock.players[0].remaining_ms, 300_000);
@@ -6251,7 +6316,9 @@ mod tests {
         four_players["players"] = json!(4);
         session.start_draft(&four_players).unwrap();
         drive_draft_to_completion(&mut session);
-        assert!(session.start_draft_game(&json!({"clock_preset":"invalid"})).is_err());
+        assert!(session
+            .start_draft_game(&json!({"clock_preset":"invalid"}))
+            .is_err());
         session.start_draft_game(&start).unwrap();
         assert_eq!(session.game.public.players.len(), 4);
         assert_eq!(session.clock.players.len(), 4);
