@@ -980,6 +980,12 @@ pub enum PassiveRule {
     /// accumulated on `Player::feeding_discount_per_person`. Appended at
     /// the enum tail for serde stability.
     FeedingDiscountPerPerson(u32),
+    /// D015 レンガの柱 (Clay Supports): building a clay room may pay
+    /// clay 2 + wood 1 + reed 1 instead of clay 5 + reed 2. Consulted at
+    /// the room-building charge site via `played_cards` (like D121
+    /// `ClayPlasterer`), so the passive handlers are no-ops. Appended at
+    /// the enum tail for serde stability.
+    ClaySupportsClayRoomCostOverride,
 }
 
 /// Single shared constant for the major improvements on the bottom row of the
@@ -1560,9 +1566,8 @@ pub enum ScoreBonusRule {
     /// E124 市長候補者 (Mayor Candidate): at final scoring, subtract one
     /// point for each wood and each stone remaining in the owner's supply.
     /// The value is read from the live final supply; other goods are not
-    /// included. The printed prohibition on voluntary wood/stone discards is
-    /// tracked as unresolved in the card spec because this engine has no
-    /// voluntary goods-discard action to intercept.
+    /// included. Ordinary voluntary wood/stone discards are blocked at the
+    /// free-action boundary. Card-driven discard rulings remain in the spec.
     WoodStoneSupplyPenalty,
 }
 

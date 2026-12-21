@@ -106,6 +106,37 @@ fn frame_builder_charge(
     Ok(after)
 }
 
+/// D015 レンガの柱 (Clay Supports): building a clay room may pay clay 2 +
+/// wood 1 + reed 1 instead of clay 5 + reed 2 (spec
+/// `data/bga-card-specs/D015.json`; see docs/rule-decisions.md, 2026-12-06
+/// batch). Fixed-cost overrides do not stack with D121 on the same room:
+/// the ordinary charge already reflects D121 (clay 3) via
+/// `room_build_cost_for_round`, and D015 is only tried when that charge is
+/// unaffordable, so the two bundles never combine on one room. The clay /
+/// reed components are capped at the override's 2 clay / 1 reed against
+/// the already-discounted amounts due, so earlier relative discounts and
+/// reed waivers are never overcharged. Room building only: renovations to
+/// clay keep the ordinary renovation charge. Like A123, the automatic
+/// charge pays the standard cost whenever it is affordable (the spec's
+/// `optional: true` decline case) and falls back to the override bundle.
+fn clay_supports_applies(
+    player: &Player,
+    material: Good,
+    scope: crate::field_sow_occ_ops::FlexibleCostScope,
+) -> bool {
+    scope == crate::field_sow_occ_ops::FlexibleCostScope::RoomBuilding
+        && material == Good::Clay
+        && player.played_cards.iter().any(|id| id == "D015")
+}
+
+fn clay_supports_charge(player: &Player, amount: u32, reed_due: u32) -> Result<Supply> {
+    let mut after = player.supply.clone();
+    after.pay(Good::Clay, amount.min(2))?;
+    after.pay(Good::Wood, 1)?;
+    after.pay(Good::Reed, reed_due.min(1))?;
+    Ok(after)
+}
+
 /// Batch planning for A123: prefer the substitution on an early room when
 /// paying the ordinary material due for every remaining room is impossible
 /// but a wood (not reserved for stables in the same action) is available.
@@ -164,6 +195,14 @@ fn construction_charge_with_a123_preference(
         return match ordinary {
             Ok(after) => Ok(after),
             Err(e) => {
+                // D015 first: on a clay room its bundle is never combined
+                // with D121's ordinary bundle, and trying it before A123
+                // keeps the cheaper reed component when both cards apply.
+                if clay_supports_applies(player, material, scope) {
+                    if let Ok(after) = clay_supports_charge(player, amount, reed_due) {
+                        return Ok(after);
+                    }
+                }
                 if a123_applies {
                     match frame_builder_charge(player, material, amount, reed_due) {
                         Ok(after) => Ok(after),
