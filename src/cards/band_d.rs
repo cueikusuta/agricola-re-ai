@@ -1316,6 +1316,21 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 rule: PassiveRule::ClayPlasterer,
             }],
         ),
+        // D015 レンガの柱 (Clay Supports): minor improvement, cost 2 wood,
+        // 0 points, no prerequisites. Each time a clay room is built the
+        // owner may pay clay 2 + wood 1 + reed 1 instead of clay 5 + reed 2.
+        // Spec: data/bga-card-specs/D015.json (`when_buying`, optional);
+        // non-stacking with D121 per docs/rule-decisions.md (2026-12-06
+        // batch). The charge site (`engine::construction`) consults
+        // `played_cards`, like D121, so the passive handler is a no-op.
+        card(
+            "D015",
+            CardKind::MinorImprovement,
+            vec![(Good::Wood, 2)],
+            vec![CardEffect::Passive {
+                rule: PassiveRule::ClaySupportsClayRoomCostOverride,
+            }],
+        ),
         // D091 鋤手 (Plowman): reserve a field after 4, 7, and 10 rounds.
         CardDefinition {
             id: "D091".to_owned(),
