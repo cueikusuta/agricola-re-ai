@@ -108,6 +108,14 @@ fn can_sow(p: &Player) -> bool {
             }
         ) && (p.supply.vegetable > 0
             || (p.supply.grain > 0 && !p.vegetable_only_fields.contains(&i)))
+    }) || p.card_fields.iter().any(|cf| {
+        // E072 アーティチョーク畑: played cards that ARE fields are normal sow
+        // targets too, so an empty card-field slot keeps Sow available exactly
+        // like an empty farmyard field.
+        cf.empty_slots() > 0
+            && (p.supply.vegetable > 0
+                && cf.allows_crop(crate::card_field::CardFieldCrop::Vegetable)
+                || p.supply.grain > 0 && cf.allows_crop(crate::card_field::CardFieldCrop::Grain))
     })
 }
 pub(super) fn can_exchange_fireplace_for(p: &Player, i: Improvement) -> bool {
@@ -1432,6 +1440,70 @@ impl Game {
             &mut self.pending,
         )?;
         Ok(())
+    }
+
+    /// Execute a granted-action pending resolution (e.g., E115 Seed Servant:
+    /// `CardEffect::GrantActionAfterSpace`). `None` declines the optional
+    /// granted action. The accepted `Detail` shapes mirror the ordinary
+    /// Bake Bread / Sow spaces (`Detail::Sow` / `Detail::SowDetailed`), and
+    /// execution goes through the same canonical baking / sow helpers, so a
+    /// granted action and the space action can never disagree. A granted
+    /// Sow fires the after-sow trigger exactly like `SowOneField` does; the
+    /// after-bake-bread trigger chain is not dispatched for granted bakes,
+    /// matching the existing A024 `BakeBread` pending (Issue #714).
+    pub(crate) fn execute_granted_action(
+        &mut self,
+        player: usize,
+        action: crate::turn_flow_ops::GrantedActionKind,
+        detail: Option<&Detail>,
+    ) -> Result<()> {
+        use crate::turn_flow_ops::GrantedActionKind;
+        let Some(detail) = detail else {
+            return Ok(());
+        };
+        match (action, detail) {
+            (GrantedActionKind::BakeBread, Detail::Sow { plantings, bake })
+                if plantings.is_empty() && *bake > 0 =>
+            {
+                bake_bread(&mut self.public.players[player], *bake)?;
+                Ok(())
+            }
+            (GrantedActionKind::BakeBread, Detail::SowDetailed { plantings, baking })
+                if plantings.is_empty() && !baking.is_empty() =>
+            {
+                bake_allocated(&mut self.public.players[player], baking)?;
+                Ok(())
+            }
+            (GrantedActionKind::Sow, Detail::Sow { plantings, bake: 0 })
+                if !plantings.is_empty() =>
+            {
+                sow(&mut self.public.players[player], plantings)?;
+                let payload = crate::sow_hooks::SowPayload::from_plantings(
+                    &self.public.players[player],
+                    None,
+                    false,
+                    plantings,
+                    &[],
+                );
+                self.dispatch_after_sow_with_payload(player, payload)?;
+                Ok(())
+            }
+            (GrantedActionKind::Sow, Detail::SowDetailed { plantings, baking })
+                if !plantings.is_empty() && baking.is_empty() =>
+            {
+                sow(&mut self.public.players[player], plantings)?;
+                let payload = crate::sow_hooks::SowPayload::from_plantings(
+                    &self.public.players[player],
+                    None,
+                    false,
+                    plantings,
+                    &[],
+                );
+                self.dispatch_after_sow_with_payload(player, payload)?;
+                Ok(())
+            }
+            _ => Err("invalid detail for granted action".into()),
+        }
     }
 
     /// C084 ライ麦飼料 family (A084/C084/D167) and B139 森林科学者: dispatch
@@ -3243,7 +3315,34 @@ pub(super) fn grow(p: &mut Player, room_only: bool, round: u8) -> Result<()> {
 }
 pub fn sow(p: &mut Player, assignments: &[Plant]) -> Result<()> {
     let mut visited = BTreeSet::new();
+    let mut card_field_visited = BTreeSet::new();
     for a in assignments {
+        // E072 アーティチョーク畑: cells at or above `CARD_FIELD_CELL_BASE`
+        // address a slot of a played card's virtual field (`card_as_field`,
+        // `data/bga-card-specs/E072.json`). The card field sows exactly like a
+        // normal field — pay 1 seed from the supply, place the standard stack
+        // (3 grain / 2 vegetables) — through the shared `card_field` stack
+        // rules, including the B115 extra crop.
+        if let Some((field_index, slot)) = parse_card_field_sow_cell(a.cell) {
+            if !card_field_visited.insert((field_index, slot)) {
+                return Err("invalid empty field".into());
+            }
+            let good = match a.crop {
+                Crop::Grain => Good::Grain,
+                Crop::Vegetable => Good::Vegetable,
+            };
+            let crop = crate::card_field::CardFieldCrop::from_good(good)
+                .ok_or("crop is not plantable on a card field")?;
+            let card_id = p
+                .card_fields
+                .get(field_index)
+                .ok_or("card field index out of range")?
+                .spec
+                .card_id
+                .clone();
+            crate::card_field::sow_card_field(p, &card_id, slot, crop, a.extra)?;
+            continue;
+        }
         if a.cell >= FARM_CELLS
             || !visited.insert(a.cell)
             || !matches!(

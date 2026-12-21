@@ -1619,6 +1619,18 @@ pub enum ScoreBonusRule {
     /// enum tail so existing serde variants and saved-game bytes are
     /// unchanged.
     UnusedSpaceExemption,
+    /// C133 兵士 (Soldier): at scoring, 1 bonus point per `[1 stone + 1 wood]`
+    /// pair in the owner's supply. The pairing is automatic (spec
+    /// `optional: false`, `decision_owner: none`), so every available pair
+    /// scores. The paired resources stay in the player's stock — E124's
+    /// per-wood/per-stone penalty still applies to them (BGA developer answer
+    /// #101927, docs/rule-decisions.md) — but they cannot score additional
+    /// points from other cards, so A136 監督官
+    /// (AllBuildingResourcesThresholds) reads the pool AFTER the pairs are
+    /// spent from the shared scoring pool
+    /// (`cards::supply_after_soldier_pairs`). Appended at the enum tail so
+    /// existing serde variants and saved-game bytes are unchanged.
+    StoneWoodPairExclusive,
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;
