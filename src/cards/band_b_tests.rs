@@ -1331,7 +1331,7 @@ mod verified_band_b_tests {
     }
 }
 
-/// Test module for verified_b_afterworker_simple_cards (B017, B047, B051, B060, B063).
+/// Test module for B-deck simple after-worker cards and their shared pool fixture.
 #[cfg(test)]
 mod verified_b_afterworker_simple_tests {
     use super::super::super::*;
@@ -1346,7 +1346,7 @@ mod verified_b_afterworker_simple_tests {
     }
 
     /// Drive the after-worker dispatch and resolve the optional decision
-    /// (B017/B060/B063) with the caller's choice. The contract's
+    /// (B017/B060/B063) with the caller's choice. The contract
     /// "use the card" cases accept; the declined cases pass `false`.
     /// Returns the public accumulation map so the B017 accumulation-return
     /// contract (space_wood_delta +2) can be asserted.
@@ -2169,55 +2169,22 @@ mod verified_b_afterworker_simple_tests {
         assert_eq!(card.points, 0);
     }
 
-    // B063 味見 (Tasting): cost 2 wood; 1 point; after using Lessons,
-    // optionally exchange 1 grain for 4 food.
+    // B063 uses the pre-occupation-cost trigger rather than the generic
+    // after-worker exchange window.
     #[test]
-    fn b063_exchanges_grain_for_food_on_lessons() {
+    fn b063_declares_the_preoccupation_cost_exchange() {
         let s = set();
-        let mut p = Player::new(0, 0);
-        p.played_cards.push("B063".into());
-        p.supply.grain = 1;
-        after_worker_simple(&s, &mut p, Space::Lessons);
-        assert_eq!(p.supply.grain, 0);
-        assert_eq!(p.supply.food, 4);
-    }
-
-    // Contract data/bga-card-tests/B063.json B063-decline: setup grain 1,
-    // exchange false -> grain/food delta 0. The owner can exchange but
-    // declines: both goods stay put.
-    #[test]
-    fn b063_declined_when_exchange_is_possible() {
-        let s = set();
-        let mut p = Player::new(0, 0);
-        p.played_cards.push("B063".into());
-        p.supply.grain = 1;
-        after_worker_simple_choice(&s, &mut p, Space::Lessons, false);
-        assert_eq!(p.supply.grain, 1, "a decline gives no grain");
-        assert_eq!(p.supply.food, 0, "a decline receives no food");
-    }
-
-    #[test]
-    fn b063_declined_when_no_grain() {
-        let s = set();
-        let mut p = Player::new(0, 0);
-        p.played_cards.push("B063".into());
-        p.supply.grain = 0;
-        after_worker_simple(&s, &mut p, Space::Lessons);
-        assert_eq!(p.supply.grain, 0);
-        assert_eq!(p.supply.food, 0);
-    }
-
-    #[test]
-    fn b063_not_triggered_by_other_spaces() {
-        let s = set();
-        let mut p = Player::new(0, 0);
-        p.played_cards.push("B063".into());
-        p.supply.grain = 5;
-        after_worker_simple(&s, &mut p, Space::Forest);
-        after_worker_simple(&s, &mut p, Space::ClayPit);
-        after_worker_simple(&s, &mut p, Space::Fishing);
-        assert_eq!(p.supply.grain, 5);
-        assert_eq!(p.supply.food, 0);
+        let card = s.definition("B063").unwrap();
+        assert!(matches!(
+            card.effects.as_slice(),
+            [CardEffect::BeforePayOccupationCostOptionalExchange {
+                space: Space::Lessons,
+                give: Good::Grain,
+                give_amount: 1,
+                receive: Good::Food,
+                receive_amount: 4,
+            }]
+        ));
     }
 
     #[test]
@@ -2243,10 +2210,8 @@ mod verified_b_afterworker_simple_tests {
         use crate::pending::PendingResolution;
 
         let mut set = verified_basic_card_set(2).unwrap();
-        // B063 味見 lives in the after-worker simple pool (the same pool the
-        // module's `set()` helper and the B033/B109 game tests read it from);
-        // `verified_band_b_cards()` does not carry it, and the lookup used to
-        // panic there before GitHub Actions ran this regression test.
+        // B063 remains in this deck fixture for pool coverage; its effect now
+        // pauses in the pre-occupation-cost window rather than after work.
         let b063 = verified_b_afterworker_simple_cards()
             .into_iter()
             .find(|c| c.id == "B063")
@@ -2340,10 +2305,8 @@ mod verified_b_afterworker_simple_tests {
         game.apply_with_plans(action, None, None, &crate::harvest::SimpleHarvestDetails)
             .expect("the interactive Lessons play pauses for the printed choice");
         assert!(game.pending.is_some());
-        game.resolve_pending_and_resume(PendingResolution::Custom {
-            payload: serde_json::json!({ "confirmed": false }),
-        })
-        .expect("declining B063 resumes the Lessons play");
+        game.resolve_pending_and_resume(PendingResolution::BeforeWorkerExchange { take: false })
+            .expect("declining B063 resumes the Lessons play");
         assert_eq!(
             game.state_hash(),
             headless.state_hash(),

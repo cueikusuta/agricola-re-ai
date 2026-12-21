@@ -295,6 +295,7 @@
       "C066",
       "C067",
       "C068",
+      "C069",
       "C073",
       "C074",
       "C075",
@@ -11259,13 +11260,13 @@
       "points_code": 1,
       "points_spec": 1,
       "hooks_code": [
-        "after_worker_space"
+        "before_pay_occupation_cost"
       ],
       "effects_state": [
         "resolved"
       ],
       "hooks_spec": [
-        "after_worker_space"
+        "before_pay_occupation_cost"
       ],
       "players_code": null,
       "players_spec": [
@@ -17743,6 +17744,60 @@
         "hard": [],
         "informational": [
           "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "C069",
+      "name_ja": "区画整理",
+      "name_en": "Land Consolidation",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "passive"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_c_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_c_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_c.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
       }

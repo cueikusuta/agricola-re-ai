@@ -153,6 +153,10 @@ impl CardSet {
                             give_amount: amount,
                             ..
                         }
+                        | CardEffect::BeforePayOccupationCostOptionalExchange {
+                            give_amount: amount,
+                            ..
+                        }
                         | CardEffect::AfterWorkerOptionalPayGoodGainAnimal { amount, .. } => {
                             *amount
                         }
@@ -751,6 +755,10 @@ impl CardSet {
                                 receive_amount: 0,
                                 ..
                             }
+                                | CardEffect::BeforePayOccupationCostOptionalExchange {
+                                    receive_amount: 0,
+                                    ..
+                                }
                         )
                         || matches!(
                             effect,
