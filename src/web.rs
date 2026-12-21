@@ -125,6 +125,16 @@ pub struct Session {
     pending: Option<PendingHarvest>,
     draft: Option<DraftWeb>,
     clock: crate::game_clock::GameClock,
+    // A fresh epoch invalidates work forms from before new game or restore.
+    clock_match_id: u64,
+}
+
+const STALE_TIMED_WORK: &str = "手番が変わりました。現在の盤面から手を選び直してください。";
+const TIMED_OUT_WORK: &str = "時間切れです。持ち時間を使い切ったため、現在の盤面から手を選び直してください。";
+
+fn next_clock_match_id() -> u64 {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
 
 /// Server time for the match clock. Wall-clock time can step backwards (for
@@ -138,6 +148,27 @@ fn now_millis() -> u64 {
         .as_millis() as u64;
     LATEST.fetch_max(wall, std::sync::atomic::Ordering::Relaxed);
     LATEST.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+fn fresh_match_clock(input: &Value, players: usize) -> Result<crate::game_clock::GameClock, String> {
+    let clock_preset: crate::game_clock::ClockPreset =
+        match input.get("clock_preset").and_then(Value::as_str) {
+            Some("unlimited") => crate::game_clock::ClockPreset::Unlimited,
+            Some("fast") => crate::game_clock::ClockPreset::Fast,
+            Some("standard") => crate::game_clock::ClockPreset::Standard,
+            Some("relaxed") => crate::game_clock::ClockPreset::Relaxed,
+            None => crate::game_clock::ClockPreset::Unlimited,
+            // An empty string from an external script means "not set",
+            // matching the key being absent (default: unlimited).
+            Some("") => crate::game_clock::ClockPreset::Unlimited,
+            Some(other) => return Err(format!("unknown clock preset: {other}")),
+        };
+    crate::game_clock::GameClock::from_preset(
+        players,
+        clock_preset,
+        crate::game_clock::TimeoutPolicy::default(),
+        now_millis(),
+    )
 }
 
 /// A server-owned draft session. The authoritative state stays on the server;
@@ -1129,6 +1160,7 @@ impl Session {
             pending: None,
             draft: None,
             clock,
+            clock_match_id: next_clock_match_id(),
         };
         session.advance_cpu()?;
         Ok(session)
@@ -2020,11 +2052,14 @@ impl Session {
                     .unwrap_or(false),
             }
         };
+        let clock = fresh_match_clock(input, config.players)?;
         let game = {
             let draft = next.draft.as_ref().ok_or("no draft session")?;
             start_game_from_draft(&draft.state, draft.card_set.clone(), config)?
         };
         next.game = game;
+        next.clock = clock;
+        next.clock_match_id = next_clock_match_id();
         next.pending = None;
         next.mcts = input.get("ai").and_then(Value::as_str) == Some("mcts");
         next.budget = budget as usize;
@@ -2185,7 +2220,9 @@ impl Session {
             (Some(0), false) => {
                 self.clock.commit_turn(0, now)?;
             }
-            (None, true) => self.clock.start_turn(0, now)?,
+            (None, true) if !self.waiting_after_a_charged_timeout() => {
+                self.clock.start_turn(0, now)?;
+            }
             _ => {}
         }
         Ok(())
@@ -2202,35 +2239,86 @@ impl Session {
     /// recorded), and with the default policy a provisional legal move is
     /// played for the human. A pending card or harvest choice cannot be played
     /// on the player's behalf, so it stays overdue until the player answers.
-    fn enforce_match_clock_at(&mut self, now: u64) -> Result<(), String> {
-        if self.clock.active_player != Some(0) || self.clock.paused {
-            return Ok(());
+    fn expired_work_charge_id(&self) -> String {
+        let log = &self.game.log;
+        // A committed work event never reuses its log position, even when
+        // returning a worker (e.g. E003) leaves the placement count unchanged.
+        // Staging a local feeding/breeding editor does not commit that work.
+        let work = log
+            .events
+            .iter()
+            .rposition(|event| event.kind == "work")
+            .map_or(0, |index| index + 1);
+        format!("web-timeout-work:{}:{work}", log.initial_state_hash)
+    }
+
+    fn waiting_after_a_charged_timeout(&self) -> bool {
+        self.clock.events.last().is_some_and(|event| {
+            let Some(id) = event.client_turn_id.as_deref() else {
+                return false;
+            };
+            event.player == 0
+                && event.timed_out
+                && id.starts_with("web-timeout-work:")
+                && (self.decision_pending() || id == self.expired_work_charge_id())
+        })
+    }
+
+    fn commit_expired_work_clock(&mut self, charged_at: u64) -> Result<(), String> {
+        // Persist the existing event ID in timed saves: if a worker is staged
+        // behind feeding, breeding, or a card choice, the same work must not
+        // restart its clock while the authoritative placement is unchanged.
+        let id = self.expired_work_charge_id();
+        self.clock
+            .commit_turn_with_client_id(0, charged_at, Some(&id))?;
+        Ok(())
+    }
+
+    fn expired_work_charge_at(&self, now: u64) -> Option<u64> {
+        if self.clock.active_player != Some(0)
+            || self.clock.paused
+            || matches!(self.clock.mode, crate::game_clock::ClockMode::Unlimited)
+            || self.clock.players[0].expired
+        {
+            return None;
         }
-        if matches!(self.clock.mode, crate::game_clock::ClockMode::Unlimited) {
-            return Ok(());
-        }
-        // An expired (Forfeit) player is never re-committed, so `timeouts`
-        // cannot grow on every request.
-        if self.clock.players[0].expired {
-            return Ok(());
-        }
-        let Some(started) = self.clock.turn_started_ms else {
-            return Ok(());
-        };
+        let started = self.clock.turn_started_ms?;
         let bank = self.clock.players[0].remaining_ms;
         let expiry = started.saturating_add(bank.saturating_sub(self.clock.accumulated_turn_ms));
         if now <= expiry || self.decision_pending() || !self.human_owns_clock_turn() {
+            return None;
+        }
+        // One millisecond past the bank, so the overrun is recorded.
+        Some(
+            expiry
+                .saturating_add(1)
+                .min(now)
+                .max(self.clock.last_timestamp_ms),
+        )
+    }
+
+    fn enforce_match_clock_at(&mut self, now: u64) -> Result<(), String> {
+        let Some(charged_at) = self.expired_work_charge_at(now) else {
             return Ok(());
+        };
+        self.commit_expired_turn(charged_at, Self::auto_play_timed_out_turn)
+    }
+
+    fn commit_expired_turn(
+        &mut self,
+        charged_at: u64,
+        auto_play: impl FnOnce(&mut Self) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let mut next = self.clone();
+        next.commit_expired_work_clock(charged_at)?;
+        if next.clock.timeout_policy == crate::game_clock::TimeoutPolicy::ProvisionalAutoLegalMove {
+            auto_play(&mut next)?;
         }
-        // One millisecond past the bank, so the overrun is recorded as a timeout.
-        let charged_at = (expiry + 1).min(now).max(self.clock.last_timestamp_ms);
-        self.clock.commit_turn(0, charged_at)?;
-        let policy = self.clock.timeout_policy;
-        if policy == crate::game_clock::TimeoutPolicy::ProvisionalAutoLegalMove {
-            self.auto_play_timed_out_turn()?;
-        }
-        // `advance_cpu` settles the clock around the CPU moves at server time.
-        self.advance_cpu()
+        // The timeout, auto move, pending choice and following CPU moves are
+        // one transaction. A failure leaves the original clock untouched.
+        next.advance_cpu()?;
+        *self = next;
+        Ok(())
     }
 
     /// Plays one provisional legal move for the human (same policy as the CPU).
@@ -2257,8 +2345,67 @@ impl Session {
         self.enforce_match_clock_at(now_millis())
     }
 
-    /// Compact clock snapshot for the browser view: live remaining time per
-    /// player plus mode/policy, without leaking the event log.
+    fn timed_work_revision(&self) -> Option<String> {
+        if matches!(self.clock.mode, crate::game_clock::ClockMode::Unlimited) {
+            return None;
+        }
+        Some(format!(
+            "{}:{}:{}",
+            self.clock_match_id,
+            self.game.log.events.len(),
+            self.clock.players.first()?.timeouts,
+        ))
+    }
+
+    fn play_with_match_clock_at(&mut self, input: &Value, now: u64) -> Result<(), String> {
+        self.play_with_match_clock_using(input, now, Self::auto_play_timed_out_turn)
+    }
+
+    fn play_with_match_clock_using(
+        &mut self,
+        input: &Value,
+        now: u64,
+        auto_play: impl FnOnce(&mut Self) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let supplied = input.get("work_revision");
+        let valid = match self.timed_work_revision() {
+            Some(current) => supplied.and_then(Value::as_str) == Some(current.as_str()),
+            None => supplied.is_none(),
+        };
+        if !valid {
+            return Err(STALE_TIMED_WORK.into());
+        }
+        let Some(charged_at) = self.expired_work_charge_at(now) else {
+            return self.play(input);
+        };
+        if self.clock.timeout_policy == crate::game_clock::TimeoutPolicy::RecordOnly {
+            return self.commit_manual_expired_work(input, charged_at);
+        }
+        match self.commit_expired_turn(charged_at, auto_play) {
+            Ok(()) => Err(TIMED_OUT_WORK.into()),
+            Err(error)
+                if self.clock.timeout_policy
+                    == crate::game_clock::TimeoutPolicy::ProvisionalAutoLegalMove =>
+            {
+                // The automatic transaction left the original turn intact. Let
+                // this exact revision recover with a legal manual move, while
+                // still recording the timeout once. Invalid moves leave both
+                // the clock and the game unchanged.
+                eprintln!("match clock provisional move failed: {error}");
+                self.commit_manual_expired_work(input, charged_at)
+            }
+            Err(error) => Err(error),
+        }
+    }
+
+    fn commit_manual_expired_work(&mut self, input: &Value, charged_at: u64) -> Result<(), String> {
+        let mut next = self.clone();
+        next.commit_expired_work_clock(charged_at)?;
+        next.play(input)?;
+        *self = next;
+        Ok(())
+    }
+
     fn clock_view(&self) -> Value {
         let now = now_millis();
         let players: Vec<Value> = (0..self.clock.players.len())
@@ -2277,6 +2424,7 @@ impl Session {
             "timeout_policy": self.clock.timeout_policy,
             "active_player": self.clock.active_player,
             "paused": self.clock.paused,
+            "work_revision": self.timed_work_revision(),
             "players": players,
         })
     }
@@ -2412,6 +2560,7 @@ impl Session {
             return Err("保存ファイルのシミュレーション回数が不正です".into());
         }
         self.game = game;
+        self.clock_match_id = next_clock_match_id();
         self.mcts = mcts;
         self.budget = budget as usize;
         // Restore the saved clock when present. A legacy save without a
@@ -2479,18 +2628,6 @@ impl Session {
         if !(1..=256).contains(&budget) {
             return Err("MCTS simulations must be 1..=256".into());
         }
-        let clock_preset: crate::game_clock::ClockPreset =
-            match input.get("clock_preset").and_then(Value::as_str) {
-                Some("unlimited") => crate::game_clock::ClockPreset::Unlimited,
-                Some("fast") => crate::game_clock::ClockPreset::Fast,
-                Some("standard") => crate::game_clock::ClockPreset::Standard,
-                Some("relaxed") => crate::game_clock::ClockPreset::Relaxed,
-                None => crate::game_clock::ClockPreset::Unlimited,
-                // An empty string from an external script means "not set",
-                // matching the key being absent (default: unlimited).
-                Some("") => crate::game_clock::ClockPreset::Unlimited,
-                Some(other) => return Err(format!("unknown clock preset: {other}")),
-            };
         let config = Config {
             players: players as usize,
             seed: input.get("seed").and_then(Value::as_u64).unwrap_or(42),
@@ -2516,12 +2653,7 @@ impl Session {
                 None => CardSet::default(),
             },
         };
-        let clock = crate::game_clock::GameClock::from_preset(
-            players as usize,
-            clock_preset,
-            crate::game_clock::TimeoutPolicy::default(),
-            now_millis(),
-        )?;
+        let clock = fresh_match_clock(input, config.players)?;
         let mut next = Self {
             game: Game::with_cards(config, card_set)?,
             mcts: input.get("ai").and_then(Value::as_str) == Some("mcts"),
@@ -2531,6 +2663,7 @@ impl Session {
             // pre-game phase and must not leak into a new match.
             draft: None,
             clock,
+            clock_match_id: next_clock_match_id(),
         };
         next.advance_cpu()?;
         *self = next;
@@ -3842,8 +3975,10 @@ fn handle(
     // Every request first applies a turn whose time has run out, so an
     // overdue human turn is auto-played even when no move is sent. The clock is
     // settled again after the request, which starts the next human turn.
-    if let Err(error) = session.enforce_match_clock() {
-        eprintln!("match clock timeout: {error}");
+    if (method, path) != ("POST", "/api/play") {
+        if let Err(error) = session.enforce_match_clock() {
+            eprintln!("match clock timeout: {error}");
+        }
     }
     let result: Result<Value, String> = (|| match (method, path) {
         ("GET", "/api/state") => Ok(web_view(session, store)),
@@ -3910,7 +4045,7 @@ fn handle(
             if path == "/api/new" {
                 session.reset(&value)?;
             } else if path == "/api/play" {
-                session.play(&value)?;
+                session.play_with_match_clock_at(&value, now_millis())?;
             } else if path == "/api/free" {
                 session.free(&value)?;
             } else if path == "/api/harvest" {
@@ -3931,6 +4066,17 @@ fn handle(
             "200 OK",
             "application/json; charset=utf-8",
             &value.to_string(),
+        ),
+        Err(error) if error == STALE_TIMED_WORK || error == TIMED_OUT_WORK => response(
+            &mut stream,
+            "409 Conflict",
+            "application/json; charset=utf-8",
+            &json!({
+                "error": error,
+                "reason": if error == TIMED_OUT_WORK { "work_timeout" } else { "stale_work" },
+                "state": web_view(session, store),
+            })
+            .to_string(),
         ),
         Err(error) => response(
             &mut stream,
@@ -3997,6 +4143,7 @@ mod tests {
             budget: 8,
             pending: None,
             draft: None,
+            clock_match_id: next_clock_match_id(),
             clock: crate::game_clock::GameClock::from_preset(
                 2,
                 crate::game_clock::ClockPreset::Unlimited,
@@ -5031,6 +5178,7 @@ mod tests {
             budget: 8,
             pending: None,
             draft: None,
+            clock_match_id: next_clock_match_id(),
             clock: crate::game_clock::GameClock::from_preset(
                 players,
                 crate::game_clock::ClockPreset::Unlimited,
@@ -5376,6 +5524,314 @@ mod tests {
         assert!(
             session.game.log.events.len() > before,
             "a provisional legal move was played for the human"
+        );
+    }
+
+    fn timed_work_fixture() -> Session {
+        use crate::game_clock::{ClockMode, GameClock, TimeoutPolicy};
+        let mut session = seeded_session(44);
+        session.clock = GameClock::new(
+            2,
+            ClockMode::FischerIncrement { initial_ms: 60_000, increment_ms: 15_000, max_ms: None },
+            TimeoutPolicy::ProvisionalAutoLegalMove,
+            0,
+        ).unwrap();
+        session.settle_match_clock_at(1_000).unwrap();
+        session
+    }
+
+    #[test]
+    fn timed_play_rejects_a_stale_work_turn_even_when_the_human_is_active_again() {
+        let mut session = timed_work_fixture();
+        let old = session.timed_work_revision().unwrap();
+        let mut poll_first = session.clone();
+        poll_first.enforce_match_clock_at(62_000).unwrap();
+        assert!(poll_first.human_turn(), "the CPU has already returned play to the human");
+        let space = poll_first.game.legal_spaces().into_iter().find(|space| {
+            matches!(space, Space::Forest | Space::ClayPit | Space::ReedBank | Space::GrainSeeds | Space::DayLaborer)
+        }).expect("a plain legal human action remains");
+        let request = json!({"space":space, "detail":"None", "work_revision":old});
+        assert_eq!(
+            session.play_with_match_clock_at(&request, 62_000).unwrap_err(),
+            TIMED_OUT_WORK
+        );
+        assert_eq!(session.game.log.events, poll_first.game.log.events);
+        assert_eq!(session.clock.events, poll_first.clock.events);
+        assert_eq!(session.clock.players[0].timeouts, 1);
+        assert_eq!(poll_first.play_with_match_clock_at(&request, 62_000).unwrap_err(), STALE_TIMED_WORK);
+        assert_eq!(session.game.log.events, poll_first.game.log.events);
+        let mut fresh = request;
+        fresh["work_revision"] = json!(session.timed_work_revision().unwrap());
+        session.play_with_match_clock_at(&fresh, 62_000).expect("the same action belongs to the new turn");
+        assert!(session.game.log.events.len() > poll_first.game.log.events.len());
+    }
+
+    #[test]
+    fn failing_auto_play_rolls_back_the_clock_and_the_worker_together() {
+        let mut session = timed_work_fixture();
+        let saved_game = session.game.save_json().unwrap();
+        let saved_clock = serde_json::to_value(&session.clock).unwrap();
+        let saved_revision = session.timed_work_revision();
+        let result = session.commit_expired_turn(61_001, |trial| {
+            assert_eq!(trial.clock.players[0].timeouts, 1);
+            let space = match trial.game.legal_spaces().into_iter().find(|space| {
+                matches!(space, Space::Forest | Space::ClayPit | Space::ReedBank | Space::GrainSeeds)
+            }) {
+                Some(space) => space,
+                None => return Err("missing legal fixture move".into()),
+            };
+            trial.game.apply(Action { space, detail: crate::engine::Detail::None })?;
+            Err("stop after a staged automatic move".into())
+        });
+        assert_eq!(result.unwrap_err(), "stop after a staged automatic move");
+        assert_eq!(session.game.save_json().unwrap(), saved_game);
+        assert_eq!(serde_json::to_value(&session.clock).unwrap(), saved_clock);
+        assert_eq!(session.timed_work_revision(), saved_revision);
+    }
+
+    #[test]
+    fn rejects_timed_work_from_an_old_match_after_reset_to_unlimited() {
+        let mut session = timed_work_fixture();
+        let stale = session.timed_work_revision().unwrap();
+        session
+            .reset(&json!({"players": 2, "seed": 44, "clock_preset": "unlimited"}))
+            .unwrap();
+        assert!(session.human_turn());
+        let before = session.game.save_json().unwrap();
+        let space = session
+            .game
+            .legal_spaces()
+            .into_iter()
+            .find(|space| matches!(space, Space::DayLaborer | Space::Forest | Space::ClayPit))
+            .unwrap();
+        let mut request = json!({"space": space, "detail": "None", "work_revision": stale});
+        assert_eq!(
+            session.play_with_match_clock_at(&request, 62_000).unwrap_err(),
+            STALE_TIMED_WORK
+        );
+        assert_eq!(session.game.save_json().unwrap(), before);
+        request.as_object_mut().unwrap().remove("work_revision");
+        session.play_with_match_clock_at(&request, 62_000).unwrap();
+    }
+
+    #[test]
+    fn legal_manual_work_recovers_from_a_repeated_provisional_timeout_failure() {
+        let mut session = timed_work_fixture();
+        let revision = session.timed_work_revision().unwrap();
+        let before_game = session.game.save_json().unwrap();
+        let before_clock = serde_json::to_value(&session.clock).unwrap();
+        let failing_auto = |_trial: &mut Session| Err("provisional move unavailable".into());
+        for _ in 0..2 {
+            assert_eq!(
+                session.commit_expired_turn(61_001, failing_auto).unwrap_err(),
+                "provisional move unavailable"
+            );
+        }
+        let mut request = json!({
+            "space": "not_a_space",
+            "detail": "None",
+            "work_revision": revision,
+        });
+        assert!(session.play_with_match_clock_using(&request, 62_000, failing_auto).is_err());
+        assert_eq!(session.game.save_json().unwrap(), before_game);
+        assert_eq!(serde_json::to_value(&session.clock).unwrap(), before_clock);
+        request["space"] = json!(Space::DayLaborer);
+        session.play_with_match_clock_using(&request, 62_000, failing_auto).unwrap();
+        assert_eq!(session.clock.players[0].timeouts, 1);
+        assert_eq!(
+            session.clock.events.iter().filter(|event| event.timed_out).count(),
+            1
+        );
+        assert!(!session.game.log.events.is_empty());
+        assert_eq!(
+            session.play_with_match_clock_using(&request, 62_000, failing_auto).unwrap_err(),
+            STALE_TIMED_WORK
+        );
+        assert_eq!(session.clock.players[0].timeouts, 1);
+    }
+
+#[test]
+    fn recovered_final_worker_is_charged_once_through_manual_harvest() {
+        use crate::game_clock::{ClockMode, GameClock, TimeoutPolicy};
+
+        let (mut session, mut input) = (100..116)
+            .find_map(|seed| {
+                let mut session = seeded_session(seed);
+                for _ in 0..20 {
+                    if session.game.public.round > 4 || session.decision_pending() {
+                        break;
+                    }
+                    assert!(session.human_turn());
+                    let space = session.game.legal_spaces()[0];
+                    let detail = SimpleDetails
+                        .produce(&session.game.observation(0).unwrap(), space)
+                        .unwrap()
+                        .detail;
+                    let input = json!({"space": space, "detail": detail});
+                    if session.game.public.round == 4 && session.game.will_harvest_after_work() {
+                        return Some((session, input));
+                    }
+                    session.play(&input).unwrap();
+                }
+                None
+            })
+            .expect("the human's worker must be the last placement before the R4 harvest");
+        assert_eq!(session.game.public.active_player, 0);
+        assert!(session.game.will_harvest_after_work());
+        session.clock = GameClock::new(
+            2,
+            ClockMode::FischerIncrement {
+                initial_ms: 60_000,
+                increment_ms: 15_000,
+                max_ms: None,
+            },
+            TimeoutPolicy::ProvisionalAutoLegalMove,
+            0,
+        )
+        .unwrap();
+        session.settle_match_clock_at(1_000).unwrap();
+        input["work_revision"] = json!(session.timed_work_revision().unwrap());
+        session
+            .play_with_match_clock_using(&input, 62_000, |_| Err("provisional failure".into()))
+            .unwrap();
+        assert!(matches!(session.pending, Some(PendingHarvest::Feeding(_))));
+        assert!(session.clock.active_player.is_none(), "the staged turn is already paid");
+        assert_eq!(session.clock.events.len(), 1);
+        assert_eq!(session.clock.players[0].timeouts, 1);
+        session
+            .harvest(&json!({"feeding": FeedingPlan::default()}))
+            .unwrap();
+        session.settle_match_clock().unwrap();
+        assert!(session.clock.active_player.is_none());
+        assert_eq!(session.clock.events.len(), 1);
+        let Some(PendingHarvest::Breeding(action, feeding)) = &session.pending else {
+            panic!("manual breeding must follow feeding");
+        };
+        let preview = action.preview(&session.game, Some(feeding)).unwrap();
+        let choice = BreedingPlan::simple(&preview.players[0]);
+        session.harvest(&json!({"breeding": choice})).unwrap();
+        assert_eq!(session.game.public.round, 5);
+        assert_eq!(session.clock.events.len(), 1);
+        assert_eq!(session.clock.players[0].timeouts, 1);
+        assert!(session.human_turn());
+        assert_eq!(session.clock.active_player, Some(0));
+    }
+
+    #[test]
+    fn timeout_recovery_starts_a_new_clock_after_e003_reuses_the_placement_count() {
+        use crate::cards::{CardDefinition, CardKind, CardSet, PostPlayDestination};
+        use crate::game_clock::{ClockMode, GameClock, TimeoutPolicy};
+
+        fn place(game: &mut Game, space: Space) {
+            let detail = SimpleDetails
+                .produce(&game.observation(game.public.active_player).unwrap(), space)
+                .unwrap()
+                .detail;
+            game.apply(Action { space, detail }).unwrap();
+        }
+
+        let flail = crate::cards::verified_band_e_cards()
+            .into_iter()
+            .find(|card| card.id == "E003")
+            .expect("printed E003 definition");
+        let mut definitions = vec![flail];
+        let mut hands = vec![vec!["E003".to_owned()], vec![]];
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            for (kind, count) in [
+                (CardKind::Occupation, 7),
+                (CardKind::MinorImprovement, if seat == 0 { 6 } else { 7 }),
+            ] {
+                for index in 0..count {
+                    let id = format!("CLOCK_E003_{seat}_{kind:?}_{index}");
+                    hand.push(id.clone());
+                    definitions.push(CardDefinition {
+                        id,
+                        kind,
+                        cost: vec![],
+                        points: 0,
+                        effects: vec![],
+                        post_play: PostPlayDestination::PlayedArea,
+                        use_limit: None,
+                    });
+                }
+            }
+        }
+        let config = Config {
+            players: 2,
+            seed: 44,
+            additional_action_space_enabled: false,
+        };
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            config.clone(),
+            CardSet { definitions },
+            hands,
+            0,
+        )
+        .unwrap();
+        for space in [
+            Space::Farmland,
+            Space::Forest,
+            Space::GrainSeeds,
+            Space::ClayPit,
+        ] {
+            place(&mut game, space);
+        }
+        while !game.available_spaces().contains(&Space::GrainUtilization) {
+            assert!(game.public.round < 4, "first-stage Grain Utilization must open");
+            for space in [
+                Space::DayLaborer,
+                Space::Forest,
+                Space::ReedBank,
+                Space::ClayPit,
+            ] {
+                place(&mut game, space);
+            }
+        }
+        place(&mut game, Space::GrainUtilization);
+        place(&mut game, Space::Forest);
+        assert_eq!(game.public.active_player, 0);
+        let round = game.public.round;
+        let placed = game.public.workers_placed[0];
+        let mut session = Session::new(config).unwrap();
+        session.game = game;
+        session.clock = GameClock::new(
+            2,
+            ClockMode::FischerIncrement {
+                initial_ms: 60_000,
+                increment_ms: 15_000,
+                max_ms: None,
+            },
+            TimeoutPolicy::ProvisionalAutoLegalMove,
+            0,
+        )
+        .unwrap();
+        session.settle_match_clock_at(1_000).unwrap();
+        let expired_work = session.expired_work_charge_id();
+        let request = json!({
+            "space": Space::MeetingPlace,
+            "detail": {"PlayMinor":{"card_id":"E003"}},
+            "work_revision": session.timed_work_revision().unwrap(),
+        });
+        session
+            .play_with_match_clock_using(&request, 62_000, |_| Err("provisional failure".into()))
+            .unwrap();
+        assert_eq!(session.game.public.round, round);
+        assert_eq!(session.game.public.workers_placed[0], placed);
+        assert!(!session.game.public.used_by_player[0].contains(&Space::GrainUtilization));
+        assert!(session.human_turn());
+        assert_eq!(session.clock.players[0].timeouts, 1);
+        assert_eq!(session.clock.events.len(), 1);
+        assert_eq!(
+            session.clock.events[0].client_turn_id.as_deref(),
+            Some(expired_work.as_str())
+        );
+        assert_ne!(session.expired_work_charge_id(), expired_work);
+        assert_eq!(session.clock.active_player, Some(0));
+        assert_eq!(
+            session
+                .play_with_match_clock_using(&request, 62_000, |_| Ok(()))
+                .unwrap_err(),
+            STALE_TIMED_WORK
         );
     }
 
@@ -5753,6 +6209,69 @@ mod tests {
             "\"kind_of\"".to_string(),
             "\"draft_ai\"".to_string(),
         ]
+    }
+
+    #[test]
+    fn a_new_draft_game_uses_a_fresh_clock_even_with_the_same_deal() {
+        use crate::game_clock::ClockMode;
+
+        let mut session = timed_work_fixture();
+        let draft = json!({
+            "mode": "deal_7",
+            "players": 2,
+            "seed": 606,
+            "direction_occupation": "right",
+            "direction_minor": "right",
+            "pool": "test_fixture",
+        });
+        let start = json!({"seed": 72, "clock_preset": "fast"});
+        session.start_draft(&draft).unwrap();
+        drive_draft_to_completion(&mut session);
+        session.start_draft_game(&start).unwrap();
+        assert!(session.human_turn());
+        let same_deal = session.game.log.initial_hands.clone();
+        let same_game = session.game.log.initial_state_hash.clone();
+        let old_revision = session.timed_work_revision().unwrap();
+        let started = session.clock.turn_started_ms.unwrap();
+        session.commit_expired_work_clock(started + 300_001).unwrap();
+        assert_eq!(session.clock.players[0].timeouts, 1);
+
+        session.start_draft(&draft).unwrap();
+        drive_draft_to_completion(&mut session);
+        session.start_draft_game(&start).unwrap();
+        assert_eq!(session.game.log.initial_hands, same_deal);
+        assert_eq!(session.game.log.initial_state_hash, same_game);
+        assert_ne!(session.timed_work_revision().as_deref(), Some(old_revision.as_str()));
+        assert_eq!(session.clock.players[0].timeouts, 0);
+        assert!(session.clock.events.is_empty());
+        assert_eq!(session.clock.players[0].remaining_ms, 300_000);
+        assert_eq!(session.clock.active_player, Some(0));
+
+        let mut four_players = draft;
+        four_players["players"] = json!(4);
+        session.start_draft(&four_players).unwrap();
+        drive_draft_to_completion(&mut session);
+        assert!(session.start_draft_game(&json!({"clock_preset":"invalid"})).is_err());
+        session.start_draft_game(&start).unwrap();
+        assert_eq!(session.game.public.players.len(), 4);
+        assert_eq!(session.clock.players.len(), 4);
+        assert!(session.clock.events.is_empty());
+        let before = session.game.state_hash();
+        let draft_view = session.draft_view().unwrap();
+        let save = session.export_save().unwrap();
+        let mut restored = seeded_session(80);
+        restored.import_save(&save).unwrap();
+        assert_eq!(restored.game.state_hash(), before);
+        assert_eq!(restored.clock.players.len(), 4);
+        assert_eq!(restored.clock.mode, session.clock.mode);
+        assert_eq!(restored.draft_view().unwrap(), draft_view);
+
+        restored.start_draft(&four_players).unwrap();
+        drive_draft_to_completion(&mut restored);
+        restored.start_draft_game(&json!({"seed": 72})).unwrap();
+        assert_eq!(restored.clock.mode, ClockMode::Unlimited);
+        assert!(restored.timed_work_revision().is_none());
+        assert!(restored.clock.events.is_empty());
     }
 
     #[test]
