@@ -2465,6 +2465,75 @@ pub(super) fn handle_after_worker_space_sow_one_field(
     Ok(EffectResult::Pending(Box::new(decision)))
 }
 
+/// E115 種の下僕 (Seed Servant): after the owner uses one of `spaces`,
+/// grant an additional `action`. The printed pair is Bake Bread after
+/// Grain Seeds and Sow after Vegetable Seeds (spec `grant_action`,
+/// `optional: true`, frequency `every_use`); Grain Utilization never
+/// triggers it because it is not one of the listed spaces. A decision is
+/// only opened when the granted action is currently performable (the
+/// shared `can_bake_bread` gate for baking, an empty plowed field plus a
+/// crop in supply for sowing); with nothing performable the effect
+/// resolves without pausing, so the one-shot headless path declines the
+/// optional grant through `PendingKind::default_resolution`.
+pub(super) fn handle_grant_action_after_space(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    spaces: &[Space],
+    action: crate::turn_flow_ops::GrantedActionKind,
+    optional: bool,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    use crate::turn_flow_ops::GrantedActionKind;
+    if trigger.event_kind != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !spaces.contains(&space) {
+        return Ok(EffectResult::Resolved);
+    }
+    let can_perform = match action {
+        GrantedActionKind::BakeBread => crate::engine::can_bake_bread(ctx.player),
+        GrantedActionKind::Sow => {
+            let has_empty_field = ctx.player.farm.iter().any(|cell| {
+                matches!(
+                    cell.tile,
+                    crate::model::Tile::Field {
+                        crop: None,
+                        remaining: 0
+                    }
+                )
+            });
+            has_empty_field && (ctx.player.supply.grain > 0 || ctx.player.supply.vegetable > 0)
+        }
+        _ => false,
+    };
+    // B016 precedent: the granted action is optional, so when this dispatch
+    // cannot represent a pause (one-shot headless apply, `pause_permitted
+    // == false`) the effect resolves without a decision instead of forcing
+    // the auto-decline round-trip through the post-work pause machinery.
+    // A decline is a no-op either way, so headless trajectories are
+    // unchanged, and interactive callers (pause permitted) still pause.
+    if !can_perform || !ctx.pause_permitted {
+        return Ok(EffectResult::Resolved);
+    }
+    let kind = crate::pending::PendingKind::GrantedAction {
+        source_card: card_id.to_string(),
+        action,
+        trigger_space: space,
+        optional,
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({ "card": card_id, "space": space, "action": action }),
+    );
+    Ok(EffectResult::Pending(Box::new(decision)))
+}
+
 // A050 (others half): each time ANY player uses the specified space,
 // all players EXCEPT the card owner gain `amount` of `good`.
 pub(super) fn handle_after_any_worker_others_gain(

@@ -3,6 +3,7 @@
 #[cfg(test)]
 mod verified_band_e_tests {
     use super::super::super::*;
+    use crate::model::{Config, Game};
 
     #[test]
     fn e124_on_play_gains_two_wood_and_two_stone() {
@@ -3277,6 +3278,325 @@ mod verified_band_e_tests {
             crate::score::score_with_cards(&plain, &set).categories["family"],
             12
         );
+    }
+
+    // --- E115 種の下僕 (Seed Servant) -------------------------------------
+    // Spec: data/bga-card-specs/E115.json (occupation, no cost, 0 points;
+    // after Grain Seeds -> optional Bake Bread, after Vegetable Seeds ->
+    // optional Sow, every use; Grain Utilization never triggers).
+
+    #[test]
+    fn e115_definition_matches_printed_text_and_stays_out_of_preset() {
+        let card = verified_band_e_cards()
+            .into_iter()
+            .find(|card| card.id == "E115")
+            .expect("E115 is registered in the band-E catalog");
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
+        assert_eq!(card.effects.len(), 2);
+        assert!(matches!(
+            &card.effects[0],
+            CardEffect::GrantActionAfterSpace {
+                spaces,
+                action,
+                optional
+            } if spaces == &vec![Space::GrainSeeds]
+                && *action == crate::turn_flow_ops::GrantedActionKind::BakeBread
+                && *optional
+        ));
+        assert!(matches!(
+            &card.effects[1],
+            CardEffect::GrantActionAfterSpace {
+                spaces,
+                action,
+                optional
+            } if spaces == &vec![Space::VegetableSeeds]
+                && *action == crate::turn_flow_ops::GrantedActionKind::Sow
+                && *optional
+        ));
+
+        // Band-E cards join the experimental pool only: reachable through
+        // the full catalog, absent from the A/B two-player preset.
+        let experimental = card_set_for_game(2, true);
+        assert!(experimental.definition("E115").is_some());
+        let preset = verified_basic_card_set(2).unwrap();
+        assert!(preset.definition("E115").is_none());
+    }
+
+    /// A real 2-player game from the full catalog where seat 0 has played
+    /// E115 at Lessons (free, no cost) and seat 1 is to move.
+    fn e115_game_with_e115_played() -> Game {
+        use crate::engine::{Action, Detail};
+
+        let cards = card_set_for_game(2, true);
+        assert!(cards.definition("E115").is_some());
+        let mut other_occupations: Vec<String> = cards
+            .definitions
+            .iter()
+            .filter(|card| card.kind == CardKind::Occupation && card.id != "E115")
+            .map(|card| card.id.clone())
+            .collect();
+        other_occupations.sort();
+        other_occupations.dedup();
+        let minors: Vec<String> = cards
+            .definitions
+            .iter()
+            .filter(|card| card.kind == CardKind::MinorImprovement)
+            .map(|card| card.id.clone())
+            .collect();
+        assert!(other_occupations.len() >= 13 && minors.len() >= 14);
+        let mut seat0_hand = vec!["E115".to_string()];
+        seat0_hand.extend(other_occupations.iter().take(6).cloned());
+        seat0_hand.extend(minors.iter().take(7).cloned());
+        let mut seat1_hand: Vec<String> =
+            other_occupations.iter().skip(6).take(7).cloned().collect();
+        seat1_hand.extend(minors.iter().skip(7).take(7).cloned());
+
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 7,
+                additional_action_space_enabled: false,
+            },
+            cards,
+            vec![seat0_hand, seat1_hand],
+            0,
+        )
+        .unwrap();
+        assert_eq!(game.public.active_player, 0, "seat 0 must start");
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "E115".to_string(),
+            },
+        })
+        .expect("E115 must be playable at Lessons");
+        assert!(
+            game.public.players[0]
+                .played_cards
+                .iter()
+                .any(|id| id == "E115"),
+            "E115 entered the played area"
+        );
+        assert!(!game.has_pending(), "playing E115 raises no decision");
+        assert_eq!(game.public.active_player, 1, "seat 1 moves next");
+        game
+    }
+
+    #[test]
+    fn e115_grain_seeds_grants_optional_bake_bread() {
+        use crate::engine::{Action, Detail};
+        use crate::model::Improvement;
+        use crate::pending::{PendingKind, PendingResolution, Transition};
+        use crate::turn_flow_ops::GrantedActionKind;
+
+        let mut game = e115_game_with_e115_played();
+        // Hand the Fireplace to seat 0 without duplicating the market copy,
+        // so the paused game still passes state validation.
+        game.public
+            .improvement_market
+            .retain(|improvement| *improvement != Improvement::Fireplace2);
+        game.public.players[0]
+            .improvements
+            .push(Improvement::Fireplace2);
+        game.public.players[0].supply.grain = 0;
+        game.public.players[0].supply.food = 0;
+        game.apply(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .unwrap();
+
+        let transition = game
+            .apply_with_decisions(Action {
+                space: Space::GrainSeeds,
+                detail: Detail::None,
+            })
+            .unwrap();
+        let pending = match transition {
+            Transition::Paused(decision) => decision,
+            Transition::Completed => panic!("E115 must pause with a granted Bake Bread"),
+        };
+        assert_eq!(pending.player, 0);
+        assert_eq!(
+            pending.kind,
+            PendingKind::GrantedAction {
+                source_card: "E115".to_string(),
+                action: GrantedActionKind::BakeBread,
+                trigger_space: Space::GrainSeeds,
+                optional: true,
+            }
+        );
+        // The Grain Seeds space itself paid out before the grant paused.
+        assert_eq!(game.public.players[0].supply.grain, 1);
+
+        // Declining the optional grant keeps the grain unspent.
+        let mut declined = game.clone();
+        assert_eq!(
+            declined
+                .resolve_pending_and_resume(PendingResolution::GrantedAction { detail: None })
+                .unwrap(),
+            Transition::Completed
+        );
+        assert_eq!(declined.public.players[0].supply.grain, 1);
+        assert_eq!(declined.public.players[0].supply.food, 0);
+
+        // Accepting the grant bakes 1 grain at the Fireplace (2 food)
+        // through the canonical baker.
+        let mut accepted = game.clone();
+        assert_eq!(
+            accepted
+                .resolve_pending_and_resume(PendingResolution::GrantedAction {
+                    detail: Some(Detail::Sow {
+                        plantings: vec![],
+                        bake: 1,
+                    }),
+                })
+                .unwrap(),
+            Transition::Completed
+        );
+        assert_eq!(accepted.public.players[0].supply.grain, 0);
+        assert_eq!(accepted.public.players[0].supply.food, 2);
+    }
+
+    #[test]
+    fn e115_vegetable_seeds_grants_optional_sow() {
+        use crate::engine::{Action, Detail, Plant};
+        use crate::model::RoundCard;
+        use crate::pending::{PendingKind, PendingResolution, Transition};
+        use crate::turn_flow_ops::GrantedActionKind;
+
+        let mut game = e115_game_with_e115_played();
+        game.apply(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .unwrap();
+        game.public.players[0].farm[2].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        if !game.public.revealed.contains(&RoundCard::VegetableSeeds) {
+            game.public.revealed.push(RoundCard::VegetableSeeds);
+        }
+
+        let transition = game
+            .apply_with_decisions(Action {
+                space: Space::VegetableSeeds,
+                detail: Detail::None,
+            })
+            .unwrap();
+        let pending = match transition {
+            Transition::Paused(decision) => decision,
+            Transition::Completed => panic!("E115 must pause with a granted Sow"),
+        };
+        assert_eq!(pending.player, 0);
+        assert_eq!(
+            pending.kind,
+            PendingKind::GrantedAction {
+                source_card: "E115".to_string(),
+                action: GrantedActionKind::Sow,
+                trigger_space: Space::VegetableSeeds,
+                optional: true,
+            }
+        );
+        assert_eq!(game.public.players[0].supply.vegetable, 1);
+
+        assert_eq!(
+            game.resolve_pending_and_resume(PendingResolution::GrantedAction {
+                detail: Some(Detail::Sow {
+                    plantings: vec![Plant {
+                        cell: 2,
+                        crop: Crop::Vegetable,
+                        extra: false,
+                    }],
+                    bake: 0,
+                }),
+            })
+            .unwrap(),
+            Transition::Completed
+        );
+        assert_eq!(
+            game.public.players[0].farm[2].tile,
+            Tile::Field {
+                crop: Some(Crop::Vegetable),
+                remaining: 2,
+            }
+        );
+        assert_eq!(game.public.players[0].supply.vegetable, 0);
+    }
+
+    #[test]
+    fn e115_grain_utilization_does_not_trigger_and_headless_apply_declines() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Improvement, RoundCard};
+        use crate::pending::Transition;
+
+        let mut game = e115_game_with_e115_played();
+        game.public
+            .improvement_market
+            .retain(|improvement| *improvement != Improvement::Fireplace2);
+        game.public.players[0]
+            .improvements
+            .push(Improvement::Fireplace2);
+        game.public.players[0].supply.food = 0;
+        // Swap the round-1 card for Grain Utilization so revealed.len()
+        // stays equal to round and the full deck set is preserved.
+        if !game.public.revealed.is_empty() {
+            let original = game.public.revealed[0];
+            if let Some(pos) = game
+                .hidden_round_deck
+                .iter()
+                .position(|card| *card == RoundCard::GrainUtilization)
+            {
+                game.hidden_round_deck[pos] = original;
+                game.public.revealed[0] = RoundCard::GrainUtilization;
+            }
+        }
+        game.apply(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .unwrap();
+        game.public.players[0].supply.grain = 1;
+
+        // Grain Utilization is not Grain Seeds: E115 stays silent and the
+        // space's own bake resolves without a pause.
+        let transition = game
+            .apply_with_decisions(Action {
+                space: Space::GrainUtilization,
+                detail: Detail::Sow {
+                    plantings: vec![],
+                    bake: 1,
+                },
+            })
+            .unwrap();
+        assert_eq!(
+            transition,
+            Transition::Completed,
+            "E115 must not trigger on Grain Utilization"
+        );
+        assert_eq!(game.public.players[0].supply.grain, 0);
+        assert_eq!(game.public.players[0].supply.food, 2);
+
+        // Seat 1 takes the remaining round-1 worker; the one-shot path on
+        // Grain Seeds then auto-declines the optional granted bake.
+        assert_eq!(game.public.active_player, 1);
+        game.apply(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .unwrap();
+        game.apply(Action {
+            space: Space::GrainSeeds,
+            detail: Detail::None,
+        })
+        .expect("one-shot apply must auto-decline the optional grant");
+        assert!(!game.has_pending());
+        assert_eq!(game.public.players[0].supply.grain, 1);
+        assert_eq!(game.public.players[0].supply.food, 2);
     }
 
     // ------------------------------------------------------------------
