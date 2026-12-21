@@ -594,6 +594,29 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E072 アーティチョーク畑 (Artichoke Field): cost 1 wood, prerequisite
+        // 2 occupations, 1 printed point. The played card itself IS one field
+        // (spec `data/bga-card-specs/E072.json` `card_as_field`: counts/plants
+        // as 1, any crop, normal sow/harvest stack sizes), and each harvest
+        // field phase that harvests at least 1 good from this card grants
+        // exactly 1 food (`harvested_this_card_at_least` n=1, flat — more
+        // goods never grant more food). The field registration and the
+        // harvest grant are wired in the engine (see
+        // `card_zones::play_from_hand_in_round` and
+        // `harvest::Game::harvest_fields`) because the shared `card_field`
+        // infrastructure has no `CardEffect` vocabulary yet; the hooks key on
+        // this card id, exactly like the D126 inline harvest hook.
+        CardDefinition {
+            use_limit: None,
+            id: "E072".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 1,
+            effects: vec![CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumOccupations(2),
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // E079 土起こしシャベル (Field Spade): cost 1 wood, 0 printed
         // points, no prerequisite. Each time you sow in at least 1 field,
         // gain 1 stone (ledger card_text; spec E079.json `after_sow` +

@@ -635,7 +635,23 @@ impl Game {
             // `cards::harvest_field_rewards` via
             // [`crate::cards::harvest_field_stones`].
             crate::cards::harvest_field_stones(&self.card_set, p)?;
-            let _card_field_events = crate::card_field::harvest_card_fields(p);
+            let card_field_events = crate::card_field::harvest_card_fields(p);
+            // E072 アーティチョーク畑 (Artichoke Field): the played card itself
+            // is a field; harvesting at least 1 good FROM THIS CARD during this
+            // field phase grants exactly 1 food, flat regardless of how many
+            // goods were harvested (spec `data/bga-card-specs/E072.json`,
+            // `harvested_this_card_at_least` n=1 -> gain food 1, 「品物1以上…
+            // 食料1」). The grant follows the card-field harvest inside the same
+            // field phase, like the D126 inline hook above; harvesting from any
+            // OTHER card field grants nothing.
+            if self.card_set.enabled()
+                && p.played_cards.iter().any(|id| id == "E072")
+                && card_field_events
+                    .iter()
+                    .any(|event| event.card_id == "E072" && event.amount > 0)
+            {
+                p.supply.gain(Good::Food, 1);
+            }
         }
         Ok(())
     }
