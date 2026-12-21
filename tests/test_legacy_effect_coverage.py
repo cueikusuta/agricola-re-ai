@@ -61,7 +61,7 @@ UNHANDLED_ALLOWLIST = frozenset(
     "AfterWorkerOptionalMultiExchange", "AfterWorkerOptionalPayForFoodPerPersonAndGood", "AfterWorkerOptionalPayGoodGainAnimal", "AfterWorkerOptionalTakeOtherAccumulation", "AfterWorkerOrdinalAccumulationGain", "AfterWorkerPayToScheduleFood",
     "AfterWorkerPlaceOnCard", "AfterWorkerPlowExtraFromCard", "AfterWorkerRoundGatedGain", "AfterWorkerScheduleFood", "AfterWorkerSpaceBakeBread", "AfterWorkerSpaceBuildRooms",
     "AfterWorkerSpaceBuildStable", "AfterWorkerSpaceFamilyGrowth", "AfterWorkerSpaceIfOtherSpaceAccumulationGain", "AfterWorkerSpaceImprovementAction", "AfterWorkerSpacePlaceOnRoundSpaces", "AfterWorkerSpacePlowFields",
-    "AfterWorkerSpaceSowOneField", "AfterWorkerSpendAnimalExchange", "AfterWorkerSpendPlowField", "AfterWorkerUnusedAccumulationAtLeastGain", "Anytime", "BeforeBakeBreadGainPerAccumulationWorker",
+    "AfterWorkerSpaceSowOneField", "AfterWorkerSpendAnimalExchange", "AfterWorkerSpendPlowField", "AfterWorkerUnusedAccumulationAtLeastGain", "Anytime", "BeforeBakeBread", "BeforeBakeBreadGainPerAccumulationWorker",
     "BeforeBakeBreadOptionalExchange", "BeforeBakeGainPerAccumulationWorker", "BeforeBakeOptionalExchange", "BeforeCookingImprovementMoveFromCard", "BeforeFinalHarvestCollectAllBoardGoods", "BeforeWorkerChoiceAndGainIfMostRecentRoundCard",
     # B063 resolves in the live occupation-cost decision, not while projecting on-play effects.
     "BeforePayOccupationCostOptionalExchange",

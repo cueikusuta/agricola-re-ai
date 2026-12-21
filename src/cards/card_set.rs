@@ -552,6 +552,11 @@ impl CardSet {
                         CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 1,
                         CardEffect::AfterWorkerSpaceImprovementAction { .. }
                         | CardEffect::AfterWorkerSpaceBakeBread { .. } => 1,
+                        CardEffect::BeforeBakeBread {
+                            give_amount,
+                            receive_amount,
+                            ..
+                        } => (*give_amount).max(*receive_amount),
                         CardEffect::AfterWorkerGainPerNewAnimal { amount, .. }
                         | CardEffect::AfterWorkerSpaceIfOtherSpaceAccumulationGain {
                             amount, ..

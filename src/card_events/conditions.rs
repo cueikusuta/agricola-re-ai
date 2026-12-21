@@ -460,6 +460,9 @@ pub(super) fn effect_condition_holds(
         // This decision is handled by `dispatch_before_work_step` at the
         // occupation payment boundary, not by the generic phase scan.
         CardEffect::BeforePayOccupationCostOptionalExchange { .. } => false,
+        // E063/E064 before_bake_bread is applied directly by the engine's bake
+        // path (execute_work), never via the generic phase scan.
+        CardEffect::BeforeBakeBread { .. } => false,
         CardEffect::AfterAnimalAcquisitionBonusPoints { .. } | CardEffect::Passive { .. } => {
             farm_and_other_condition_holds(effect, trigger, ctx, card_id, player_count)
         }

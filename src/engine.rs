@@ -635,6 +635,7 @@ impl Game {
                     let payer = round_space_payer(s);
                     can_sow(&payer)
                         || can_bake(&payer)
+                        || before_bake_bread_rate(&self.card_set, &payer).is_some()
                         || self.can_unlock_bake_before_work(self.public.active_player)
                 }
                 Space::MajorImprovement => {

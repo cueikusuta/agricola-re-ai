@@ -319,6 +319,10 @@ pub(super) fn resolve_effect(
         ),
         // The explicit pre-cost dispatcher owns this optional exchange.
         CardEffect::BeforePayOccupationCostOptionalExchange { .. } => Ok(EffectResult::Resolved),
+        // E063/E064 before_bake_bread exchange is applied directly by the
+        // engine's bake path (execute_work), so the generic phase scan /
+        // chosen-order execution never needs to resolve it.
+        CardEffect::BeforeBakeBread { .. } => Ok(EffectResult::Resolved),
         CardEffect::AfterOccupationGainPerFoodCost { .. }
         | CardEffect::AfterImprovementPlayedGain { .. }
         | CardEffect::AfterOccupationGain { .. }
