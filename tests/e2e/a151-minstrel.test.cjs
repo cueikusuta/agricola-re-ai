@@ -41,30 +41,19 @@ function openingWork(view) {
   const sheep = view.public.animal_accumulations.sheep_market || 0;
   const needs = player.supply;
   if (view.public.round < 4) {
-    if (needs.clay < 2) {
-      const clay = ["hollow", "clay_pit"].find(space => available(view, space));
-      if (clay) return work(clay);
-    }
-    if (!emptyFields.length && needs.grain && available(view, "farmland") && plowCell != null)
-      return work("farmland", { Plow: { cell: plowCell } });
-    if (needs.grain === 0 && available(view, "grain_seeds")) return work("grain_seeds");
     if (needs.wood < 4) {
       const wood = ["forest", "grove", "copse"].find(space => available(view, space));
       if (wood) return work(wood);
     }
+    if (!emptyFields.length && needs.grain && available(view, "farmland") && plowCell != null)
+      return work("farmland", { Plow: { cell: plowCell } });
+    if (needs.grain === 0 && available(view, "grain_seeds")) return work("grain_seeds");
   } else {
-    // Leave Major Improvement unoccupied. Give the other first-stage
-    // spaces priority once this seat can actually perform their actions.
+    // The previous official natural openings left only Fencing vacant: the
+    // human sowed and used Sheep Market, and an opponent bought an improvement.
+    // Do not put a worker on Fencing. First secure the normal sow and sheep.
     if (available(view, "grain_utilization") && crops.length && needs.grain)
       return work("grain_utilization", { SowDetailed: { plantings: [crops[0]], baking: [] } });
-    if (available(view, "fencing")) {
-      const proposals = view.fence_hints?.proposals || [];
-      if (proposals.length) {
-        const { pastures, occupancy } = proposals[0];
-        return work("fencing", occupancy?.length
-          ? { FenceDetailed: { pastures, occupancy } } : { Fence: { pastures } });
-      }
-    }
     if (available(view, "sheep_market") && sheep > 0) {
       const pet = player.pet === null;
       return work("sheep_market", { Animals: { animal: "sheep", to_pastures: [], to_stables: [],
@@ -79,7 +68,7 @@ function openingWork(view) {
   return space ? work(space) : null;
 }
 
-test("A151: copied Major Improvement, A152 and manual R4 harvest survive replay", { timeout: 160000 }, async t => {
+test("A151: copied Fencing, A152 and manual R4 harvest survive replay", { timeout: 160000 }, async t => {
   const browser = await chromium.launch({ channel: "chrome", headless: true });
   try {
     const page = await browser.newPage({ locale: "ja-JP" });
@@ -139,15 +128,18 @@ test("A151: copied Major Improvement, A152 and manual R4 harvest survive replay"
       const r4Actions = [];
       let afterA152 = false;
       for (let step = 0; step < 18 && view.public.round <= 4; step++) {
-        if (view.decision?.type === "minstrel_improvement" && view.public.round === 4) {
+        if (view.decision?.type === "minstrel_fence" && view.public.round === 4) {
           const vacant = view.public.revealed.slice(0, 4).filter(space =>
-            stageOne.has(space) && !(view.public.space_occupants[space] > 0));
-          assert.deepEqual(vacant, ["major_improvement"]);
+            stageOne.has(space) && !(view.public.space_occupants?.[space] > 0));
+          assert.deepEqual(vacant, ["fencing"]);
           const occupied = view.public.used_by_player;
           assert.ok(occupied.every(spaces => !spaces.includes("lessons") && !spaces.includes("extra_lessons")));
-          if (view.public.players[0].supply.clay >= 2 && view.public.improvement_market.includes("fireplace2"))
-            fixture = { view, seed, apprentice };
-          else missesForSeed.push(`R4 no payable Fireplace2 (clay=${view.public.players[0].supply.clay}, market=${view.public.improvement_market.join(",")})`);
+          const proposal = view.decision.hints.proposals.find(plan =>
+            plan.kind === "new" && plan.pastures.length === 1 && plan.pastures[0].length === 1
+              && plan.cost_wood === 4 && !plan.occupancy?.length);
+          if (proposal && view.public.players[0].supply.wood >= 4)
+            fixture = { view, seed, apprentice, cell: proposal.pastures[0][0] };
+          else missesForSeed.push(`R4 no payable four-edge pasture (wood=${view.public.players[0].supply.wood})`);
           break;
         }
         if (view.decision?.type === "night_school") {
@@ -179,9 +171,9 @@ test("A151: copied Major Improvement, A152 and manual R4 harvest survive replay"
       }
       if (!fixture) misses.push(`seed ${seed}: ${missesForSeed.join(", ") || "round not reached"}`);
     }
-    assert.ok(fixture, `no legal R4 Major Improvement fixture in ${testedDeals} deals: ${misses.join("; ")}`);
-    const { view, seed, apprentice } = fixture;
-    t.diagnostic(`ordinary four-seat deal seed ${seed}; only Major Improvement vacant`);
+    assert.ok(fixture, `no legal R4 Fencing fixture in ${testedDeals} deals: ${misses.join("; ")}`);
+    const { view, seed, apprentice, cell } = fixture;
+    t.diagnostic(`ordinary four-seat deal seed ${seed}; only Fencing vacant`);
     assert.ok(acts.every(id => view.public.players[0].played_cards.includes(id)));
     assert.equal(view.harvest, null);
 
@@ -196,7 +188,7 @@ test("A151: copied Major Improvement, A152 and manual R4 harvest survive replay"
       page.locator("#loadGame").setInputFiles({ name: "a151-test.json", mimeType: "application/json", buffer }));
 
     await page.reload();
-    await page.waitForFunction(() => state?.decision?.type === "minstrel_improvement");
+    await page.waitForFunction(() => state?.decision?.type === "minstrel_fence");
     const waiting = await save();
     async function assertRejectedWithoutChange(before, payload) {
       const response = await page.request.post(url("/api/decision"), { data: payload });
@@ -211,26 +203,27 @@ test("A151: copied Major Improvement, A152 and manual R4 harvest survive replay"
     }
     for (const accept of [true, false]) {
       const before = await load(waiting);
-      assert.equal(before.decision.type, "minstrel_improvement");
+      assert.equal(before.decision.type, "minstrel_fence");
       assert.deepEqual(before.public.returning_home, view.public.returning_home);
       // This ID does not match the current offer; it was not issued earlier.
       await assertRejectedWithoutChange(before, {
-        decision_id: before.decision.decision_id + 1, improvement_plan: null,
+        decision_id: before.decision.decision_id + 1, fence_plan: null,
       });
       let after;
       if (accept) {
-        await page.locator("#actions").getByRole("button", { name: "改善を選ぶ", exact: true }).click();
-        await page.locator("#buyKind").selectOption("major");
-        await page.locator("#buy").selectOption("fireplace2");
-        await page.locator("#mode").selectOption("Pay");
+        await page.locator("#actions").getByRole("button", { name: "柵を建てる", exact: true }).click();
+        await page.locator("#pastures").fill(String(cell));
         after = await clickAndRead("/api/decision", () => page.locator("#confirm").click());
       } else {
         after = await clickAndRead("/api/decision", () =>
           page.locator("#actions").getByRole("button", { name: "辞退する", exact: true }).click());
       }
-      assert.equal(after.public.players[0].improvements.includes("fireplace2"), accept);
-      assert.equal(after.public.players[0].supply.clay, before.public.players[0].supply.clay - (accept ? 2 : 0));
-      assert.equal(after.public.improvement_market.includes("fireplace2"), !accept);
+      const p0 = before.public.players[0], p1 = after.public.players[0];
+      assert.deepEqual(p1.supply, { ...p0.supply, wood: p0.supply.wood - (accept ? 4 : 0) });
+      assert.equal(p1.fences.length, p0.fences.length + (accept ? 4 : 0));
+      if (accept) assert.ok(p1.pastures.some(pasture => pasture.cells.length === 1 && pasture.cells[0] === cell));
+      else assert.deepEqual(p1.farm, p0.farm);
+      assert.deepEqual(after.public.improvement_market, before.public.improvement_market);
       assert.deepEqual(after.public.space_occupants, before.public.space_occupants);
       assert.deepEqual(after.public.returning_home.placements, before.public.returning_home.placements);
       assert.equal(after.decision.type, "night_school");
