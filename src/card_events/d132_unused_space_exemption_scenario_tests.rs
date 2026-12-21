@@ -89,35 +89,47 @@ fn d132_dealt_game_with_owner(owner: usize) -> Game {
     .unwrap()
 }
 
-/// Play one round up to (and excluding) its final placement. Seat `owner`
-/// plays D132 through the round-1 Lessons action; from round 2 the rotation
-/// feeds every seat (base spaces only, no additional spaces), leaving the
-/// owner with food to spare at the final harvest.
+/// Play one round up to (and excluding) its final placement. The six
+/// placements of a three-player round run seats 0,1,2,0,1,2, and every
+/// action space is usable only once per round, so the script never repeats a
+/// space. Round 1 opens with seat `owner` playing D132 through Lessons; from
+/// round 2 the owner feeds from Day Laborer (2 food) while the other seats
+/// split Fishing and the non-food spaces (base spaces only, no additional
+/// spaces), leaving the owner with food to spare at the final harvest. The
+/// returned action is the round's sixth placement for the caller to apply.
 fn d132_up_to_last_worker(game: &mut Game) -> crate::engine::Action {
     let round = game.public.round;
-    let first = if round == 1 {
-        (
-            Space::Lessons,
-            crate::engine::Detail::PlayOccupation {
-                card_id: "D132".into(),
-            },
-        )
+    let script: Vec<(Space, crate::engine::Detail)> = if round == 1 {
+        vec![
+            (
+                Space::Lessons,
+                crate::engine::Detail::PlayOccupation {
+                    card_id: "D132".into(),
+                },
+            ),
+            (Space::DayLaborer, crate::engine::Detail::None),
+            (Space::Fishing, crate::engine::Detail::None),
+            (Space::Forest, crate::engine::Detail::None),
+            (Space::ClayPit, crate::engine::Detail::None),
+            (Space::ReedBank, crate::engine::Detail::None),
+        ]
     } else {
-        (Space::DayLaborer, crate::engine::Detail::None)
+        vec![
+            (Space::DayLaborer, crate::engine::Detail::None),
+            (Space::Fishing, crate::engine::Detail::None),
+            (Space::Grove, crate::engine::Detail::None),
+            (Space::Hollow, crate::engine::Detail::None),
+            (Space::Forest, crate::engine::Detail::None),
+            (Space::ClayPit, crate::engine::Detail::None),
+        ]
     };
-    for (space, detail) in [
-        first,
-        (Space::DayLaborer, crate::engine::Detail::None),
-        (Space::DayLaborer, crate::engine::Detail::None),
-        (Space::Fishing, crate::engine::Detail::None),
-        (Space::DayLaborer, crate::engine::Detail::None),
-    ] {
+    let mut placements = script.into_iter();
+    for _ in 0..5 {
+        let (space, detail) = placements.next().expect("six placements per round");
         game.apply(crate::engine::Action { space, detail }).unwrap();
     }
-    crate::engine::Action {
-        space: Space::Forest,
-        detail: crate::engine::Detail::None,
-    }
+    let (space, detail) = placements.next().expect("six placements per round");
+    crate::engine::Action { space, detail }
 }
 
 /// Run every round before the final one; each ends with the round boundary
@@ -199,7 +211,9 @@ fn d132_final_harvest_offer_pays_food_and_negates_the_penalty() {
     assert_eq!(owner.unused_space_food_exemptions, 1);
 
     let standings = crate::score::standings_with_cards(&game.public.players, &game.card_set);
-    assert_eq!(standings.scores[0].categories["unused"], -14);
+    // 13 unused spaces (15 cells minus the two starting rooms) minus the one
+    // exempted space.
+    assert_eq!(standings.scores[0].categories["unused"], -12);
     // Re-reading the score never charges again.
     let again = crate::score::standings_with_cards(&game.public.players, &game.card_set);
     assert_eq!(again.scores[0], standings.scores[0]);
@@ -238,7 +252,9 @@ fn d132_final_harvest_decline_keeps_the_penalty_and_matches_the_headless_default
         crate::score::standings_with_cards(&interactive.public.players, &interactive.card_set)
             .scores[0]
             .clone();
-    assert_eq!(declined_score.categories["unused"], -15);
+    // 13 unused spaces: 15 cells minus the two starting rooms, and the
+    // decline pays nothing.
+    assert_eq!(declined_score.categories["unused"], -13);
 
     // The one-shot headless path declines the optional payment through the
     // shared default and reaches the identical finished state.
@@ -281,7 +297,8 @@ fn d132_partial_selection_exempts_only_the_chosen_spaces() {
         Transition::Paused(_)
     ));
 
-    // Two of the fifteen unused spaces: the other thirteen keep their -1.
+    // Two of the thirteen unused spaces (15 cells minus the two starting
+    // rooms): the other eleven keep their -1.
     let sites = crate::cards::unused_scoring_space_indices(&game.public.players[0]);
     let sites = vec![sites[0], sites[1]];
     let food_before = game.public.players[0].supply.get(Good::Food);
@@ -292,7 +309,7 @@ fn d132_partial_selection_exempts_only_the_chosen_spaces() {
     assert_eq!(owner.unused_space_food_exemptions, 2);
     assert_eq!(owner.supply.get(Good::Food), food_before - 2);
     let standings = crate::score::standings_with_cards(&game.public.players, &game.card_set);
-    assert_eq!(standings.scores[0].categories["unused"], -13);
+    assert_eq!(standings.scores[0].categories["unused"], -11);
 }
 
 #[test]
