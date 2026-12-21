@@ -672,6 +672,12 @@ impl Game {
             return Err("feeding plan per player required".into());
         }
         for player in &mut self.public.players {
+            // C108 居候: the owner's harvest has no feeding phase, so the
+            // automatic feeding gains must not be granted (previews and the
+            // live path share this entry point).
+            if player.c108_next_harvest_skip.armed {
+                continue;
+            }
             apply_automatic_feeding_gains(player, &self.card_set.definitions);
         }
         self.pay_feeding_costs(plans)
@@ -1160,7 +1166,12 @@ impl Game {
             let e083_grants = crate::card_events::breeding_phase_start_grants(
                 &self.card_set,
                 &self.public.players,
-            );
+            )
+            .into_iter()
+            // C108 居候: the owner's skipped harvest has no breeding phase,
+            // so the breeding-phase-start grant is not judged for them.
+            .filter(|(index, _, _)| !self.public.players[*index].c108_next_harvest_skip.armed)
+            .collect::<Vec<_>>();
             for (player, plan) in self.public.players.iter_mut().zip(breeding) {
                 if player.c108_next_harvest_skip.armed {
                     continue;
@@ -1743,6 +1754,12 @@ fn execute_harvest_feeding_exchanges(
     for (id, (player, plan)) in players.iter_mut().zip(plans.iter()).enumerate() {
         let owns =
             |card_id: &str, played_cards: &[String]| played_cards.iter().any(|c| c == card_id);
+        // C108 居候: the owner skips the whole harvest (field, feeding, and
+        // breeding phases), so the feeding phase's automatic gains and
+        // optional exchanges must not resolve for them.
+        if player.c108_next_harvest_skip.armed {
+            continue;
+        }
         apply_automatic_feeding_gains(player, card_definitions);
 
         // A062 樽詰ビール (Beer Keg): exchange n grain (1..=3) for exactly
@@ -2944,6 +2961,163 @@ mod harvest_feeding_tests {
         assert!(
             game.pending.is_none(),
             "the C034 exchange must not pause the harvest window"
+        );
+    }
+
+    /// C108 居候 (Layabout): the armed owner takes no part in the feeding
+    /// phase — no D012 automatic gain and no A062 exchange — while the other
+    /// player's feeding phase resolves normally.
+    #[test]
+    fn c108_skipped_owner_is_out_of_feeding_exchanges_and_automatic_gains() {
+        let mut skipped = make_player_with_cards(&["D012", "A062"]);
+        skipped.c108_next_harvest_skip.arm();
+        skipped.supply.grain = 3;
+        let mut other = make_player_with_cards(&["D012", "A062"]);
+        other.supply.grain = 2;
+        let plans = vec![
+            FeedingPlan {
+                a062_grain: 3,
+                ..Default::default()
+            },
+            FeedingPlan {
+                a062_grain: 2,
+                ..Default::default()
+            },
+        ];
+        let mut players = [skipped, other];
+        execute_harvest_feeding_exchanges(&mut players, &plans, &[None, None], &card_defs())
+            .unwrap();
+        let p = &players[0];
+        assert_eq!(
+            p.supply.food, 0,
+            "no D012 automatic gain may fire during a skipped harvest"
+        );
+        assert_eq!(
+            p.supply.grain, 3,
+            "no A062 exchange may run during a skipped harvest"
+        );
+        assert_eq!(p.bonus_points, 0);
+        let q = &players[1];
+        assert_eq!(
+            q.supply.food, 3,
+            "the other player's feeding phase resolves normally"
+        );
+        assert_eq!(q.supply.grain, 0);
+        assert_eq!(q.bonus_points, 1);
+    }
+
+    /// C108 居候: the feeding preview (`feed_after_fields`) must also keep the
+    /// armed owner out of the automatic gains — the preview feeds breeding
+    /// decisions, and granting D012 food to a player whose harvest is skipped
+    /// would corrupt them.
+    #[test]
+    fn c108_skipped_owner_is_out_of_the_feeding_preview_automatic_gains() {
+        let mut game = Game::new(Config::default());
+        game.card_set = std::sync::Arc::new(crate::cards::CardSet {
+            definitions: card_defs(),
+        });
+        let owner = &mut game.public.players[0];
+        owner.played_cards.push("D012".to_owned());
+        owner.c108_next_harvest_skip.arm();
+        owner.supply.food = 3;
+        owner.improvements.push(Improvement::Hearth4);
+        owner.pet = Some(Animal::Sheep);
+        owner.farm[14].stable = true;
+        owner.farm[14].stable_animal = Some(Animal::Sheep);
+        game.public.players[1].supply.food = 3;
+        let plans = vec![FeedingPlan::default(); 2];
+        let mut preview = game.clone();
+        preview.feed_after_fields(&plans).unwrap();
+        let after = &preview.public.players[0];
+        assert_eq!(
+            after.supply.food, 3,
+            "the skipped owner neither gains D012 food nor pays for meals"
+        );
+        assert_eq!(after.begging, 0);
+        let other = &preview.public.players[1];
+        assert_eq!(
+            other.supply.food, 0,
+            "the other player's preview feeding runs normally"
+        );
+        assert_eq!(other.begging, 1);
+    }
+
+    /// C108 居候: a skipped harvest has no breeding phase for the owner, so
+    /// the E083 牧人の笛 breeding-phase-start grant is not judged for them
+    /// while the other player still gains their sheep; the flag is consumed
+    /// and the next harvest grants normally again.
+    #[test]
+    fn c108_skips_the_breeding_phase_start_grant_then_recovers() {
+        let defs = vec![CardDefinition {
+            use_limit: None,
+            id: "E083".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::BreedingPhaseStartGainAnimalIfUnfencedEmptyStable {
+                    animal: Animal::Sheep,
+                    amount: 1,
+                },
+            ],
+            post_play: PostPlayDestination::PlayedArea,
+        }];
+        let mut game = Game::new(Config::default());
+        game.card_set = std::sync::Arc::new(crate::cards::CardSet { definitions: defs });
+        let owner = &mut game.public.players[0];
+        owner.played_cards.push("E083".to_owned());
+        // An unfenced stable (a stable on an Empty cell) without an animal.
+        owner.farm[14].stable = true;
+        owner.c108_next_harvest_skip.arm();
+        let other = &mut game.public.players[1];
+        other.played_cards.push("E083".to_owned());
+        other.farm[14].stable = true;
+
+        let mut breeding = Vec::new();
+        for player in &game.public.players {
+            breeding.push(BreedingPlan::simple(player));
+        }
+        game.run_harvest_from_stage(
+            crate::harvest_window_and_adjacency::HarvestSubStage::FieldPhase,
+            &[FeedingPlan::default(), FeedingPlan::default()],
+            &breeding,
+            None,
+            false,
+        )
+        .unwrap();
+        assert_eq!(
+            game.public.players[0].animal_count(Animal::Sheep),
+            0,
+            "C108 skips the owner's breeding phase, so no E083 grant may be judged"
+        );
+        assert_eq!(
+            game.public.players[1].farm[14].stable_animal,
+            Some(Animal::Sheep),
+            "the other player's breeding-phase-start grant resolves normally"
+        );
+        assert!(
+            !game.public.players[0].c108_next_harvest_skip.armed,
+            "the skip must be consumed by the harvest"
+        );
+
+        // Subsequent harvest: the owner participates normally again and the
+        // E083 grant resolves for them.
+        let mut breeding = Vec::new();
+        for player in &game.public.players {
+            breeding.push(BreedingPlan::simple(player));
+        }
+        game.run_harvest_from_stage(
+            crate::harvest_window_and_adjacency::HarvestSubStage::FieldPhase,
+            &[FeedingPlan::default(), FeedingPlan::default()],
+            &breeding,
+            None,
+            false,
+        )
+        .unwrap();
+        assert_eq!(
+            game.public.players[0].farm[14].stable_animal,
+            Some(Animal::Sheep),
+            "the next harvest is not skipped: the E083 grant resolves for the owner"
         );
     }
 }
