@@ -6432,7 +6432,7 @@ mod a071_clearing_spade_tests {
 
     #[test]
     fn a003_printed_definition() {
-        let set = CardSet {
+        let set = crate::cards::CardSet {
             definitions: verified_band_a_cards(),
         };
         let card = set
@@ -6523,7 +6523,7 @@ mod a071_clearing_spade_tests {
                 seed: 7,
                 additional_action_space_enabled: false,
             },
-            CardSet { definitions },
+            crate::cards::CardSet { definitions },
             vec![hand0, hand1],
             0,
         )
