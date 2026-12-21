@@ -3324,7 +3324,7 @@ mod verified_band_e_tests {
             definitions: vec![e072_definition()],
         });
         game.cards.hands[0] = vec!["E072".to_owned()];
-        let improvement_market = Vec::new();
+        let mut improvement_market = Vec::new();
 
         {
             let mut ctx = CardMoveCtx {
