@@ -88,6 +88,7 @@ UNHANDLED_ALLOWLIST = frozenset(
     "HarvestStartBasketCarrierPurchase",
     "PlayCost",
     "OnPlayGainByMajorImprovementsThresholds",
+    "BeforePayOccupationCostOptionalExchange",
     }
 )
 
