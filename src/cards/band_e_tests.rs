@@ -3542,9 +3542,18 @@ mod verified_band_e_tests {
             .improvements
             .push(Improvement::Fireplace2);
         game.public.players[0].supply.food = 0;
-        // Replace (not push) so revealed.len() stays equal to round.
+        // Swap the round-1 card for Grain Utilization so revealed.len()
+        // stays equal to round and the full deck set is preserved.
         if !game.public.revealed.is_empty() {
-            game.public.revealed[0] = RoundCard::GrainUtilization;
+            let original = game.public.revealed[0];
+            if let Some(pos) = game
+                .hidden_round_deck
+                .iter()
+                .position(|card| *card == RoundCard::GrainUtilization)
+            {
+                game.hidden_round_deck[pos] = original;
+                game.public.revealed[0] = RoundCard::GrainUtilization;
+            }
         }
         game.apply(Action {
             space: Space::DayLaborer,
