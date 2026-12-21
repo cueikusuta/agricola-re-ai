@@ -2590,7 +2590,6 @@ impl Game {
                 return Ok(step);
             }
             let default = if crate::returning_home::is_live_returning_home_offer(pending)
-            let default = if crate::returning_home::is_live_returning_home_offer(pending)
                 && HARVEST_ROUNDS.contains(&self.public.round)
             {
                 self.plan_automatic_returning_home_decline(pending, policy)?
