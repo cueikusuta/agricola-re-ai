@@ -71,7 +71,10 @@ mod a093_headless_regression {
             payload: serde_json::json!({"confirmed":true}),
         })
         .unwrap();
-        assert!(!game.has_pending(), "no second A093 offer for the same event");
+        assert!(
+            !game.has_pending(),
+            "no second A093 offer for the same event"
+        );
         assert_eq!(game.public.players[seat].family, 3);
         assert_eq!(game.public.players[seat].supply.grain, 0);
         assert_eq!(game.public.players[seat].rooms(), 4);
