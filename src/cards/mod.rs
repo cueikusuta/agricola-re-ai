@@ -3788,6 +3788,7 @@ pub fn apply_choice_gain(
             CountKind::Occupations => occupation_count(set, &next) as u32,
             CountKind::ClayRooms => clay_room_count(&next) as u32,
             CountKind::Improvements => improvement_count_in_front(set, &next),
+            CountKind::MajorImprovements => next.improvements.len() as u32,
             CountKind::FamilyMembers => next.family as u32,
             CountKind::MajorImprovementsBottomRow => major_improvements_bottom_row(&next) as u32,
             CountKind::SownFields => sown_field_count(&next) as u32,

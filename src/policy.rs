@@ -320,6 +320,7 @@ fn choice_gain_value(
             crate::cards::CountKind::Improvements => {
                 crate::cards::improvement_count_in_front(set, player)
             }
+            crate::cards::CountKind::MajorImprovements => player.improvements.len() as u32,
             crate::cards::CountKind::FamilyMembers => player.family as u32,
             crate::cards::CountKind::MajorImprovementsBottomRow => {
                 crate::cards::major_improvements_bottom_row(player) as u32
