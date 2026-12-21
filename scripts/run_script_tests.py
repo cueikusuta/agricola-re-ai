@@ -38,7 +38,24 @@ def main():
         suite = collect(ROOT)
     except ValueError as error:
         parser.error(str(error))
-    result = unittest.TextTestRunner(verbosity=2 if args.verbose else 1).run(suite)
+    class _DiagResult(unittest.TextTestResult):
+        def _diag(self, test, err):
+            text = "".join(__import__("traceback").format_exception(*err))[-1500:]
+            text = text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+            print(f"::error title=pyfail::{test.id()} {text}", flush=True)
+
+        def addFailure(self, test, err):
+            self._diag(test, err)
+            super().addFailure(test, err)
+
+        def addError(self, test, err):
+            self._diag(test, err)
+            super().addError(test, err)
+
+    class _DiagRunner(unittest.TextTestRunner):
+        resultclass = _DiagResult
+
+    result = _DiagRunner(verbosity=2 if args.verbose else 1).run(suite)
     return 0 if result.wasSuccessful() else 1
 
 
