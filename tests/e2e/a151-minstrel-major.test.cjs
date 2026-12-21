@@ -102,11 +102,21 @@ test("A151: copy the only vacant Major Improvement before harvest, or decline, t
           view = await api("/api/decision", { decision_id: view.decision.decision_id, [key]: null });
           continue;
         }
-        const toPlay = acts.find(id => view.hand.includes(id));
+        const seat = view.public.players[0];
+        // Official fixtures reached the R1 Major Improvement offer with zero
+        // clay because both workers were used on occupations. R1 must acquire
+        // the purchase materials and play A151; A152 is not needed here.
+        const enoughClaySpace = ["hollow", "clay_pit"].find(space =>
+          available(view, space) && (view.public.accumulations[space] ?? 0) + seat.supply.clay >= 2);
+        const collectClay = view.public.round === 1 && seat.supply.clay < 2 && enoughClaySpace;
+        const toPlay = view.hand.includes("A151") ? "A151" : null;
         const lessons = toPlay && ["lessons", "extra_lessons"].find(space => available(view, space));
-        const action = lessons ? work(lessons, { PlayOccupation: { card_id: toPlay } }) : openingWork(view);
+        const action = collectClay ? work(collectClay) :
+          lessons ? work(lessons, { PlayOccupation: { card_id: toPlay } }) : openingWork(view);
         assert.ok(action, `legal setup action in round ${view.public.round}`);
         view = await api("/api/play", action);
+        if (collectClay) assert.ok(view.public.players[0].supply.clay >= 2,
+          "collect the real printed purchase cost before using A151");
       }
       tries++;
       if (fixture) break;
