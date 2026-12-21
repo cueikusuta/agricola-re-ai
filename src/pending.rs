@@ -1834,11 +1834,12 @@ mod tests {
         };
 
         let mut headless = ready();
-        // The supply edits below are test-only out-of-band changes with no log
-        // event, so a whole-log replay cannot reproduce the recorded prestate
-        // of the final work action. Remember where they happen, replay the
-        // setup prefix, mirror the same edits there, then replay the rest
-        // through the recorded path (the episode_data.rs pattern).
+        // The supply edits below — and ready()'s wood grant before the first
+        // logged action (it funds B063's 2-wood play cost) — are test-only
+        // out-of-band changes with no log event, so a whole-log replay cannot
+        // reproduce the recorded prestate of the final work action. Rebuild
+        // the game, mirror every edit at its log position, and replay each
+        // event through the recorded path (the episode_data.rs pattern).
         let setup_event_count = headless.log.events.len();
         headless.public.players[0].supply.set(Good::Food, 0);
         headless.public.players[0].supply.set(Good::Grain, 1);
@@ -1851,14 +1852,22 @@ mod tests {
             .played_cards
             .iter()
             .any(|id| id == "A110"));
-        let mut replay = Game::replay_with_setup_and_start_player(
+        let mut replay = Game::with_cards_and_hands_with_start_player(
             headless.config.clone(),
             (*headless.card_set).clone(),
-            headless.log.initial_hands.clone(),
-            headless.log.initial_start_player_override,
-            &headless.log.events[..setup_event_count],
+            headless.log.initial_hands.clone().expect("drafted hands"),
+            headless
+                .log
+                .initial_start_player_override
+                .expect("start player override"),
         )
-        .expect("setup prefix replay");
+        .expect("replay base game");
+        replay.public.players[0].supply.set(Good::Wood, 5);
+        for index in 0..setup_event_count {
+            replay
+                .apply_recorded_at(&headless.log.events, index, false)
+                .expect("setup prefix replay");
+        }
         replay.public.players[0].supply.set(Good::Food, 0);
         replay.public.players[0].supply.set(Good::Grain, 1);
         for index in setup_event_count..headless.log.events.len() {
