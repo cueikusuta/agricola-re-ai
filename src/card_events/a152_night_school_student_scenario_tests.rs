@@ -1439,10 +1439,7 @@ fn a152_round_fourteen_answer_preserves_the_final_manual_harvest_and_replay() {
             serde_json::json!({"action":"decline","manual_harvest":true})
         };
         answer_night_school(&mut game, answer);
-        assert_eq!(
-            game.public.players[0].supply.food,
-            food - u32::from(accept)
-        );
+        assert_eq!(game.public.players[0].supply.food, food - u32::from(accept));
         assert_eq!(game.public.players[0].played_cards.contains(&card), accept);
         assert!(!game.public.finished);
         assert!(game
@@ -1480,4 +1477,17 @@ fn a152_round_fourteen_answer_preserves_the_final_manual_harvest_and_replay() {
         assert_eq!(replayed.public.returning_home, game.public.returning_home);
         assert_eq!(replayed.pending(), game.pending());
     }
+}
+
+#[test]
+fn a152_keeps_its_saved_effect_identifier() {
+    let saved = serde_json::json!({
+        "StartRoundPlayOccupationIfLessonsUnderused": {"food_cost": 1}
+    });
+    let effect: CardEffect = serde_json::from_value(saved.clone()).unwrap();
+    assert!(matches!(
+        &effect,
+        CardEffect::ReturningHomePlayOccupationIfLessonsEmpty { food_cost: 1 }
+    ));
+    assert_eq!(serde_json::to_value(effect).unwrap(), saved);
 }

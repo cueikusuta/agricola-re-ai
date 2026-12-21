@@ -601,6 +601,8 @@ pub enum CardEffect {
     },
     /// A152: play one occupation for the printed occupation fee if nobody
     /// returns home from either Lessons space.
+    // Saved card definitions are content-hashed, including this wire name.
+    #[serde(rename = "StartRoundPlayOccupationIfLessonsUnderused")]
     ReturningHomePlayOccupationIfLessonsEmpty {
         food_cost: u32,
     },
