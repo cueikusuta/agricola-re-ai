@@ -551,6 +551,12 @@ pub enum CardEffect {
     },
     /// A024 脱穀板 (Threshing Board): after the owner uses Farmland or Cultivation,
     /// grant an additional Bake Bread action.
+    /// The handler gates on the shared `can_bake_bread` / `bake_bread_max`
+    /// engine helpers (`src/engine/baking.rs`) — the same predicates and
+    /// executor used by the generic grant-action path
+    /// (`action_timing_ops.rs::GrantedTimingAction::BakeBread`) and by the
+    /// typed `BakeBread` pending resolution — rather than a local
+    /// improvement list.
     AfterWorkerSpaceBakeBread {
         spaces: Vec<Space>,
     },
@@ -593,11 +599,11 @@ pub enum CardEffect {
     StartRoundCopyUnusedRoundSpace {
         max_round: u8,
     },
-    /// A152 夜学生 (Night-School Student): at each round start, if the Lessons
-    /// space was used by fewer players than any other action space this round,
-    /// may pay 1 food to play an occupation from hand. The condition requires
-    /// checking all players' used spaces; handled in the handler.
-    StartRoundPlayOccupationIfLessonsUnderused {
+    /// A152: play one occupation for the printed occupation fee if nobody
+    /// returns home from either Lessons space.
+    // Saved card definitions are content-hashed, including this wire name.
+    #[serde(rename = "StartRoundPlayOccupationIfLessonsUnderused")]
+    ReturningHomePlayOccupationIfLessonsEmpty {
         food_cost: u32,
     },
     /// B097 学者 (Scholar): at each round start, if the owner has a stone house,
@@ -1017,7 +1023,7 @@ pub enum CardEffect {
         points: i32,
         food: u32,
     },
-    /// A065 ペレット種子: after an unconditional sow action, gain `amount` of `good`.
+    /// A065 ペレット種子: before an unconditional sow action, gain `amount` of `good`.
     /// Fired from the after-worker scan when the action space is a sow space and
     /// the action detail confirms a sow occurred (not bake-only).
     /// `trigger: before_bake_bread`: immediately before the owner executes a

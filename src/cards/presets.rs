@@ -3220,9 +3220,8 @@ pub fn verified_round_start_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // A152 夜学生 (Night-School Student): at each round start, if the Lessons
-        // space was used by fewer players than any other action space this round,
-        // may pay 1 food to play an occupation from hand. Optional. 4 players only.
+        // A152 夜学生: during returning home, if nobody returned from Lessons,
+        // its owner may pay 1 food to play an occupation. Four players only.
         CardDefinition {
             use_limit: None,
             id: "A152".into(),
@@ -3233,7 +3232,7 @@ pub fn verified_round_start_cards() -> Vec<CardDefinition> {
                 CardEffect::Prerequisite {
                     rule: CardRequirement::MinimumPlayers(4),
                 },
-                CardEffect::StartRoundPlayOccupationIfLessonsUnderused { food_cost: 1 },
+                CardEffect::ReturningHomePlayOccupationIfLessonsEmpty { food_cost: 1 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },

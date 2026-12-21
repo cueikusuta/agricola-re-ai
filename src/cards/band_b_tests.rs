@@ -995,6 +995,79 @@ mod verified_band_b_tests {
     }
 
     #[test]
+    fn b040_legal_play_requires_two_occupations_and_costs_nothing() {
+        let set = CardSet {
+            definitions: verified_band_b_cards(),
+        };
+        let card = set.definition("B040").expect("B040 implemented");
+        let mut hand = vec!["B040".to_string()];
+        let mut player = Player::new(0, 0);
+        player.supply.food = 4;
+        player.supply.wood = 3;
+        player.supply.clay = 2;
+        player.supply.reed = 1;
+        let before = player.supply.clone();
+
+        // The unmet condition rejects both availability and execution.
+        assert!(!can_play(&set, card, &player, 1, 0));
+        assert!(play(
+            &set,
+            &mut hand,
+            &mut player,
+            "B040",
+            CardKind::MinorImprovement,
+            1,
+            0,
+        )
+        .is_err());
+        assert_eq!(hand, vec!["B040".to_string()]);
+        assert_eq!(player.supply, before);
+
+        // One occupation is still below the printed 2+ threshold.
+        player.played_cards.push("B094".into());
+        assert!(!can_play(&set, card, &player, 1, 0));
+
+        // Exactly two occupations meet the boundary. The canonical play
+        // transaction charges no goods and moves B040 from hand to play.
+        player.played_cards.push("B111".into());
+        assert!(can_play(&set, card, &player, 1, 0));
+        play(
+            &set,
+            &mut hand,
+            &mut player,
+            "B040",
+            CardKind::MinorImprovement,
+            1,
+            0,
+        )
+        .expect("B040 must play with exactly two occupations");
+        assert_eq!(player.supply, before, "B040 has no printed play cost");
+        assert!(!hand.iter().any(|id| id == "B040"));
+        assert!(player.played_cards.iter().any(|id| id == "B040"));
+    }
+
+    #[test]
+    fn b040_bonus_starts_after_play_and_is_limited_to_fishing_and_reed_bank() {
+        let set = CardSet {
+            definitions: verified_band_b_cards(),
+        };
+        let mut player = Player::new(0, 0);
+
+        // A qualifying use before the card is played cannot pay retroactively.
+        after_worker(&set, &mut player, Space::Fishing).expect("pre-play Fishing dispatch");
+        assert_eq!((player.supply.grain, player.supply.wood), (0, 0));
+
+        player.played_cards.push("B040".to_string());
+        after_worker(&set, &mut player, Space::Fishing).expect("Fishing trigger");
+        after_worker(&set, &mut player, Space::ReedBank).expect("Reed Bank trigger");
+        assert_eq!((player.supply.grain, player.supply.wood), (2, 2));
+
+        // A neighboring accumulation space is outside the printed target set.
+        after_worker(&set, &mut player, Space::Forest).expect("Forest non-trigger");
+        assert_eq!((player.supply.grain, player.supply.wood), (2, 2));
+    }
+
+    #[test]
     fn b039_dispatcher_harvest_field_sheep_thresholds() {
         use crate::card_events::dispatch_harvest_field;
         use std::collections::BTreeMap;
@@ -3467,5 +3540,304 @@ mod b091_assistant_tiller_tests {
         });
         assert!(pending.is_none(), "no legal plow site means no offer");
         assert_eq!(p.fields(), 0);
+    }
+}
+
+/// B002 小牧場 (Mini Pasture) scenarios against the printed card text
+/// (`data/bga-card-base-ledger.csv`, B002 row) and `data/bga-card-specs/
+/// B002.json`: pay 2 food, immediately fence one empty farmyard cell into a
+/// pasture for free (touching an existing pasture when one exists), then
+/// pass the card to the left neighbour. Covers the required classes:
+/// trigger met, trigger not met, placement scope boundaries, cost payment,
+/// and timing before/after the play. The full-game fixtures mirror
+/// `tests/b002_mini_pasture.rs`, rebuilt inside `src/` because `tests/` is
+/// a protected path for this change.
+#[cfg(test)]
+mod b002_scenario_tests {
+    use crate::cards::{card_set_for_game, CardKind};
+    use crate::engine::{Action, Detail};
+    use crate::model::{pasture_border, Config, Game, Pasture, Space, Tile};
+
+    /// `players`-seat game with `B002` in seat 0's hand (7 minors + 7
+    /// occupations everywhere), seat 0 starting the round.
+    fn b002_game(players: usize) -> Game {
+        let config = Config {
+            players,
+            seed: 0x0B02,
+            ..Config::default()
+        };
+        let set = card_set_for_game(players, true);
+        let mut hands = vec![vec![]; players];
+        hands[0].push("B002".to_owned());
+        for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
+            let mut choices = set
+                .definitions
+                .iter()
+                .filter(|def| def.kind == kind && def.id != "B002");
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                let count = if seat == 0 && kind == CardKind::MinorImprovement {
+                    6
+                } else {
+                    7
+                };
+                hand.extend(choices.by_ref().take(count).map(|def| def.id.clone()));
+            }
+        }
+        Game::with_cards_and_hands_with_start_player(config, set, hands, 0)
+            .expect("B002 scenario fixture")
+    }
+
+    fn play_b002(game: &mut Game) -> Result<(), String> {
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "B002".to_owned(),
+            },
+        })
+    }
+
+    /// Trigger met: exactly two food buys the play, the free one-cell
+    /// pasture appears inside the same action on the first legal farm cell,
+    /// no wood is spent, only the owner is fenced in, and the card lands in
+    /// the left neighbour's hand instead of the owner's played area.
+    #[test]
+    fn b002_scenario_trigger_met_builds_one_free_cell_and_passes_left() {
+        for players in 2..=4 {
+            let mut game = b002_game(players);
+            game.public.players[0].supply.food = 2;
+            game.public.players[0].supply.wood = 7;
+            assert!(
+                game.public.players[0].pastures.is_empty(),
+                "no pasture before the play"
+            );
+            assert!(
+                game.cards.hands[0].iter().any(|id| id == "B002"),
+                "the owner starts with the card"
+            );
+
+            play_b002(&mut game).expect("B002 plays with exactly two food");
+
+            let owner = &game.public.players[0];
+            assert_eq!(owner.pastures.len(), 1, "one pasture, immediately");
+            assert_eq!(
+                owner.pastures[0].cells,
+                vec![1],
+                "first legal cell in farm order (cell 0 is the starting room)"
+            );
+            assert_eq!(owner.fences.len(), 4, "one cell needs four segments");
+            assert_eq!(owner.supply.food, 0, "the printed cost of 2 food is paid");
+            assert_eq!(owner.supply.wood, 7, "the printed fence costs no wood");
+            assert!(
+                !owner.played_cards.iter().any(|id| id == "B002"),
+                "pass left: not kept in the owner's played area"
+            );
+            assert!(
+                !game.cards.hands[0].iter().any(|id| id == "B002"),
+                "the card leaves the owner's hand"
+            );
+            assert!(
+                game.cards.hands[1].iter().any(|id| id == "B002"),
+                "the left neighbour receives the card"
+            );
+            assert_eq!(game.public.active_player, 1, "the turn passes on");
+            for player in game.public.players.iter().skip(1) {
+                assert!(player.pastures.is_empty(), "other players gain no pasture");
+            }
+            game.validate().expect("state stays valid");
+        }
+    }
+
+    /// Scope boundary (trigger not met): empty cells exist, but none of
+    /// them touches the owner's pasture, so the free build is a no-op while
+    /// the play itself, its cost and the pass-left still happen.
+    #[test]
+    fn b002_scenario_existing_pasture_without_adjacent_empty_cell_builds_nothing() {
+        let mut game = b002_game(2);
+        game.public.players[0].supply.food = 2;
+        {
+            let player = &mut game.public.players[0];
+            // Pasture on cell 1: its neighbours 0 (starting room), 2 and 6
+            // are used, while non-adjacent empty cells remain on the farm.
+            player.farm[1].tile = Tile::Pasture { id: 1 };
+            player.pastures.push(Pasture {
+                id: 1,
+                cells: vec![1],
+                animal: None,
+                quantity: 0,
+            });
+            player.fences = pasture_border(&[1]);
+            // Fields on 2, 6 and 7 close both adjacency neighbours and stay
+            // one connected field component (7 links 2 and 6).
+            for cell in [2, 6, 7] {
+                player.farm[cell].tile = Tile::Field {
+                    crop: None,
+                    remaining: 0,
+                };
+            }
+            assert!(
+                matches!(player.farm[3].tile, Tile::Empty),
+                "a non-adjacent empty cell proves the scope boundary"
+            );
+        }
+        game.validate()
+            .expect("the crafted pre-state is a valid farm");
+
+        play_b002(&mut game).expect("the play succeeds without a legal cell");
+
+        let owner = &game.public.players[0];
+        assert_eq!(owner.pastures.len(), 1, "no second pasture is built");
+        assert_eq!(owner.supply.food, 0, "the printed cost is still paid");
+        assert!(
+            game.cards.hands[1].iter().any(|id| id == "B002"),
+            "the card still passes left"
+        );
+        game.validate().expect("state stays valid");
+    }
+
+    /// Scope boundary (trigger not met): the only empty farmyard space
+    /// carries an unfenced stable, which the free build may not fence in,
+    /// so no pasture appears although the play and its cost still resolve.
+    #[test]
+    fn b002_scenario_stable_on_the_only_empty_space_blocks_the_free_build() {
+        let mut game = b002_game(2);
+        game.public.players[0].supply.food = 2;
+        {
+            let player = &mut game.public.players[0];
+            for (index, cell) in player.farm.iter_mut().enumerate() {
+                if index == 14 {
+                    cell.tile = Tile::Empty;
+                    cell.stable = true;
+                } else if matches!(cell.tile, Tile::Empty) {
+                    cell.tile = Tile::Field {
+                        crop: None,
+                        remaining: 0,
+                    };
+                }
+            }
+            assert!(
+                matches!(player.farm[14].tile, Tile::Empty) && player.farm[14].stable,
+                "the last space holds only a stable"
+            );
+        }
+        game.validate()
+            .expect("the crafted pre-state is a valid farm");
+
+        play_b002(&mut game).expect("the play succeeds without a fenceable space");
+
+        let owner = &game.public.players[0];
+        assert!(owner.pastures.is_empty(), "a stable space is out of scope");
+        assert_eq!(owner.fences.len(), 0, "no fence segment is placed");
+        assert_eq!(owner.supply.food, 0, "the printed cost is still paid");
+        game.validate().expect("state stays valid");
+    }
+
+    /// Cost boundary: one food cannot pay the printed cost of two, the
+    /// rejected play changes nothing (no substitute goods are accepted),
+    /// and exactly two food then cross the boundary and fire the effect.
+    #[test]
+    fn b002_scenario_cost_boundary_rejects_one_food_then_accepts_exactly_two() {
+        let mut game = b002_game(2);
+        game.public.players[0].supply.food = 1;
+        game.public.players[0].supply.wood = 9;
+        game.public.players[0].supply.clay = 9;
+        game.public.players[0].supply.reed = 9;
+
+        assert!(
+            play_b002(&mut game).is_err(),
+            "one food cannot pay the 2-food cost"
+        );
+        {
+            let owner = &game.public.players[0];
+            assert!(owner.pastures.is_empty(), "no pasture after the rejection");
+            assert_eq!(owner.supply.food, 1, "nothing was paid");
+            assert_eq!(owner.supply.wood, 9, "wood never substitutes for food");
+            assert_eq!(owner.supply.clay, 9, "clay never substitutes for food");
+            assert_eq!(owner.supply.reed, 9, "reed never substitutes for food");
+            assert!(
+                !owner.played_cards.iter().any(|id| id == "B002"),
+                "the card stays unplayed"
+            );
+            assert!(
+                game.cards.hands[0].iter().any(|id| id == "B002"),
+                "the card stays in the owner's hand"
+            );
+            assert!(
+                !game.cards.hands[1].iter().any(|id| id == "B002"),
+                "the card is not passed on a rejected play"
+            );
+        }
+        assert_eq!(
+            game.public.active_player, 0,
+            "the rejected action is a no-op"
+        );
+        assert_eq!(game.public.workers_placed[0], 0, "no worker was placed");
+
+        game.public.players[0].supply.food = 2;
+        play_b002(&mut game).expect("exactly two food pays the cost");
+
+        let owner = &game.public.players[0];
+        assert_eq!(owner.supply.food, 0, "both food are paid");
+        assert_eq!(owner.pastures.len(), 1, "the effect follows the payment");
+        game.validate().expect("state stays valid");
+    }
+
+    /// Timing: nothing happens while the card merely sits in hand; the
+    /// pasture exists immediately inside the play action (not deferred to
+    /// the round end); a later action by the other player does not fire it
+    /// again, and the owner can no longer replay the passed card.
+    #[test]
+    fn b002_scenario_effect_is_immediate_once_per_play_and_absent_before_play() {
+        let mut game = b002_game(2);
+        game.public.players[0].supply.food = 4;
+
+        assert!(
+            game.public.players[0].pastures.is_empty(),
+            "holding the card builds nothing"
+        );
+        assert_eq!(
+            game.public.players[0].fences.len(),
+            0,
+            "holding the card fences nothing"
+        );
+
+        play_b002(&mut game).expect("B002 plays");
+        assert_eq!(
+            game.public.players[0].pastures.len(),
+            1,
+            "the pasture exists within the same action"
+        );
+        assert_eq!(
+            game.public.players[0].supply.food, 2,
+            "two food are paid at once"
+        );
+        assert!(
+            game.cards.hands[1].iter().any(|id| id == "B002"),
+            "the pass-left happens in the same action"
+        );
+
+        game.apply(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .expect("the other player's action");
+        assert_eq!(
+            game.public.players[0].pastures.len(),
+            1,
+            "a later action does not fire B002 again"
+        );
+        assert_eq!(
+            game.public.players[0].fences.len(),
+            4,
+            "no extra fence segments appear later"
+        );
+        assert_eq!(
+            game.public.players[0].supply.food, 2,
+            "no second payment happens later"
+        );
+        assert!(
+            !game.cards.hands[0].iter().any(|id| id == "B002"),
+            "the owner no longer holds the card to replay"
+        );
+        game.validate().expect("state stays valid");
     }
 }
