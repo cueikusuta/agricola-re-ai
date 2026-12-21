@@ -545,7 +545,7 @@ fn web_game_with_mushroom(companion: Option<&str>) -> Game {
     // not part of the roster at all; the filter is a no-op for it.
     let occupations: Vec<String> = FILLER_OCCUPATIONS
         .iter()
-        .filter(|id| companion != Some((*id).as_str()))
+        .filter(|id| companion != Some(**id))
         .map(|id| (*id).to_owned())
         .collect();
     let minors: Vec<String> = FILLER_MINORS.iter().map(|id| (*id).to_owned()).collect();
