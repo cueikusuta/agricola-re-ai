@@ -2675,6 +2675,17 @@ pub enum CardEffect {
     /// existing serde variants, saved-game bytes and `CardSet::content_hash`
     /// stay byte-identical for unaffected cards.
     AfterHarvestOptionalPurchase,
+    /// B063 味見: immediately before paying an occupation's food cost, the
+    /// owner may exchange `give_amount` of `give` for `receive_amount` of
+    /// `receive`. The pre-payment work window ensures the gained food can fund
+    /// the occupation itself. Appended to preserve serialized variant indices.
+    BeforePayOccupationCostOptionalExchange {
+        space: Space,
+        give: Good,
+        give_amount: u32,
+        receive: Good,
+        receive_amount: u32,
+    },
     /// E115 種の下僕 (Seed Servant): after the owner uses one of `spaces`,
     /// grant an additional `action` (Bake Bread after Grain Seeds, Sow
     /// after Vegetable Seeds; spec `grant_action`, `optional: true`,
