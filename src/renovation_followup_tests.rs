@@ -321,6 +321,7 @@ fn b016_plays_and_pauses_for_the_optional_stable() {
     let p = &game.public.players[0];
     assert_eq!(p.supply.food, 1, "B016 grants 1 food on play");
     assert_eq!(p.supply.wood, 0);
+    game.public.players[0].supply.wood = 3;
     game.public.players[0].supply.clay = 2;
     game.public.players[0].supply.reed = 1;
 
@@ -357,6 +358,10 @@ fn b016_plays_and_pauses_for_the_optional_stable() {
     assert!(!cells.contains(&0), "a room cell is never a stable site");
     assert_eq!(pending.player, 0);
     assert!(game.pending().is_some());
+    assert_eq!(game.public.players[0].house, House::Clay);
+    assert_eq!(game.public.players[0].supply.clay, 0);
+    assert_eq!(game.public.players[0].supply.reed, 0);
+    assert!(!game.public.players[0].farm[2].stable);
 
     let outcome = game
         .resolve_pending_and_resume(PendingResolution::AfterRenovationBuildStable {
@@ -366,11 +371,127 @@ fn b016_plays_and_pauses_for_the_optional_stable() {
     assert_eq!(outcome, Transition::Completed);
     let p = &game.public.players[0];
     assert!(p.farm[2].stable, "the stable must stand at cell 2");
-    assert_eq!(p.supply.wood, 0, "the printed wood cost is 0");
+    assert_eq!(p.supply.wood, 3, "the stable costs no wood");
     assert_eq!(p.house, House::Clay);
     assert_eq!(p.supply.clay, 0);
     assert!(game.pending().is_none());
     game.validate().expect("state stays valid");
+}
+
+#[test]
+fn b016_only_triggers_for_its_owners_renovation_after_play() {
+    for owner_played in [false, true] {
+        let mut game = build_game(
+            verified_basic_card_set(2).expect("verified 2-player set"),
+            RoundCard::HouseRedevelopment,
+            &["B016"],
+        );
+        if owner_played {
+            play_minor(&mut game, "B016");
+        }
+        // Before play, the owner renovates; after play, the other player does.
+        let actor = usize::from(owner_played);
+        game.public.active_player = actor;
+        game.public.players[actor].supply.clay = 2;
+        game.public.players[actor].supply.reed = 1;
+        let transition = game
+            .apply_with_plans(
+                Action {
+                    space: Space::HouseRedevelopment,
+                    detail: Detail::Renovate {
+                        bonus_improvement: None,
+                        instant_bake: 0,
+                        pastures: vec![],
+                    },
+                },
+                None,
+                None,
+                &SimpleHarvestDetails,
+            )
+            .expect("renovation succeeds");
+        assert_eq!(transition, Transition::Completed);
+        assert!(game.pending().is_none());
+        assert_eq!(game.public.players[actor].house, House::Clay);
+        assert!(game.public.players.iter().all(|p| p.occupied_stables() == 0));
+    }
+}
+
+#[test]
+fn b016_room_addition_is_not_a_renovation() {
+    let mut game = build_game(
+        verified_basic_card_set(2).expect("verified 2-player set"),
+        RoundCard::HouseRedevelopment,
+        &["B016"],
+    );
+    play_minor(&mut game, "B016");
+    game.public.active_player = 0;
+    game.public.players[0].supply.wood = 5;
+    game.public.players[0].supply.reed = 2;
+    let transition = game
+        .apply_with_plans(
+            Action {
+                space: Space::FarmExpansion,
+                detail: Detail::Build {
+                    rooms: vec![1],
+                    stables: vec![],
+                },
+            },
+            None,
+            None,
+            &SimpleHarvestDetails,
+        )
+        .expect("room construction succeeds");
+    assert_eq!(transition, Transition::Completed);
+    assert!(game.pending().is_none());
+    assert_eq!(game.public.players[0].house, House::Wood);
+    assert_eq!(game.public.players[0].occupied_stables(), 0);
+}
+
+#[test]
+fn b016_also_triggers_on_clay_to_stone_renovation() {
+    let mut game = build_game(
+        verified_basic_card_set(2).expect("verified 2-player set"),
+        RoundCard::HouseRedevelopment,
+        &["B016"],
+    );
+    play_minor(&mut game, "B016");
+    let player = &mut game.public.players[0];
+    player.house = House::Clay;
+    player.supply.stone = 2;
+    player.supply.reed = 1;
+    game.public.active_player = 0;
+    let transition = game
+        .apply_with_plans(
+            Action {
+                space: Space::HouseRedevelopment,
+                detail: Detail::Renovate {
+                    bonus_improvement: None,
+                    instant_bake: 0,
+                    pastures: vec![],
+                },
+            },
+            None,
+            None,
+            &SimpleHarvestDetails,
+        )
+        .expect("stone renovation succeeds");
+    assert!(matches!(
+        transition,
+        Transition::Paused(ref pending)
+            if matches!(pending.kind, PendingKind::AfterRenovationBuildStable { .. })
+    ));
+    assert_eq!(game.public.players[0].house, House::Stone);
+    assert_eq!(game.public.players[0].supply.stone, 0);
+    assert_eq!(game.public.players[0].supply.reed, 0);
+    assert_eq!(
+        game.resolve_pending_and_resume(PendingResolution::AfterRenovationBuildStable {
+            cell: Some(2),
+        })
+        .expect("stable placement succeeds"),
+        Transition::Completed
+    );
+    assert!(game.public.players[0].farm[2].stable);
+    assert_eq!(game.public.players[0].supply.wood, 0);
 }
 
 #[test]
@@ -598,4 +719,124 @@ fn a041_not_triggered_on_plain_fireplace_purchase() {
         "no vegetable gain: buying a fireplace is not an upgrade"
     );
     game.validate().expect("state stays valid");
+}
+
+// Move a major improvement out of the market as if it had been bought.
+fn a041_give_improvement(game: &mut Game, player: usize, improvement: Improvement) {
+    let index = game
+        .public
+        .improvement_market
+        .iter()
+        .position(|&item| item == improvement)
+        .expect("improvement in market");
+    game.public.improvement_market.remove(index);
+    game.public.players[player].improvements.push(improvement);
+}
+
+#[test]
+fn a041_all_fireplace_and_hearth_combinations_trigger() {
+    for fireplace in [Improvement::Fireplace2, Improvement::Fireplace3] {
+        for hearth in [Improvement::Hearth4, Improvement::Hearth5] {
+            let mut game = build_game(a041_card_set(), RoundCard::MajorImprovement, &["A041"]);
+            play_minor(&mut game, "A041");
+            a041_give_improvement(&mut game, 0, fireplace);
+            game.public.active_player = 0;
+            game.apply(Action {
+                space: Space::MajorImprovement,
+                detail: Detail::Buy {
+                    improvement: hearth,
+                    instant_bake: 0,
+                },
+            })
+            .expect("fireplace exchange");
+            let player = &game.public.players[0];
+            assert!(!player.improvements.contains(&fireplace));
+            assert!(player.improvements.contains(&hearth));
+            assert_eq!((player.supply.wood, player.supply.vegetable), (2, 1));
+            game.validate().expect("valid state");
+        }
+    }
+}
+
+#[test]
+fn a041_paying_for_hearth_is_not_an_upgrade_even_with_a_fireplace() {
+    let mut game = build_game(a041_card_set(), RoundCard::MajorImprovement, &["A041"]);
+    play_minor(&mut game, "A041");
+    a041_give_improvement(&mut game, 0, Improvement::Fireplace2);
+    game.public.players[0].supply.clay = 4;
+    game.public.active_player = 0;
+    game.apply(Action {
+        space: Space::MajorImprovement,
+        detail: Detail::BuyWithMode {
+            improvement: Improvement::Hearth4,
+            instant_baking: vec![],
+            mode: crate::engine::PurchaseMode::Pay,
+        },
+    })
+    .expect("pay for hearth without exchanging fireplace");
+    let player = &game.public.players[0];
+    assert!(player.improvements.contains(&Improvement::Fireplace2));
+    assert!(player.improvements.contains(&Improvement::Hearth4));
+    assert_eq!(player.supply.clay, 0);
+    assert_eq!((player.supply.wood, player.supply.vegetable), (0, 0));
+    game.validate().expect("valid state");
+}
+
+#[test]
+fn a041_cannot_be_played_without_its_wood_cost() {
+    let mut game = build_game(a041_card_set(), RoundCard::MajorImprovement, &["A041"]);
+    game.public.players[0].supply.wood = 0;
+    assert!(game
+        .apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "A041".to_string(),
+            },
+        })
+        .is_err());
+    assert!(game.cards.hands[0].iter().any(|id| id == "A041"));
+    assert!(!game.public.players[0].played_cards.iter().any(|id| id == "A041"));
+    assert_eq!(game.public.players[0].supply.wood, 0);
+}
+
+#[test]
+fn a041_upgrade_before_play_does_not_pay_retroactively() {
+    let mut game = build_game(a041_card_set(), RoundCard::MajorImprovement, &["A041"]);
+    a041_give_improvement(&mut game, 0, Improvement::Fireplace3);
+    game.apply(Action {
+        space: Space::MajorImprovement,
+        detail: Detail::Buy {
+            improvement: Improvement::Hearth5,
+            instant_bake: 0,
+        },
+    })
+    .expect("upgrade before playing A041");
+    assert_eq!(game.public.players[0].supply.vegetable, 0);
+    game.public.active_player = 0;
+    play_minor(&mut game, "A041");
+    let player = &game.public.players[0];
+    assert!(player.improvements.contains(&Improvement::Hearth5));
+    assert_eq!((player.supply.wood, player.supply.vegetable), (0, 0));
+    game.validate().expect("valid state");
+}
+
+#[test]
+fn a041_other_players_upgrade_does_not_pay_owner() {
+    let mut game = build_game(a041_card_set(), RoundCard::MajorImprovement, &["A041"]);
+    play_minor(&mut game, "A041");
+    a041_give_improvement(&mut game, 1, Improvement::Fireplace2);
+    game.public.active_player = 1;
+    game.apply(Action {
+        space: Space::MajorImprovement,
+        detail: Detail::Buy {
+            improvement: Improvement::Hearth4,
+            instant_bake: 0,
+        },
+    })
+    .expect("other player upgrades fireplace");
+    assert!(game.public.players[1].improvements.contains(&Improvement::Hearth4));
+    for player in &game.public.players {
+        assert_eq!((player.supply.wood, player.supply.vegetable), (0, 0));
+    }
+    game.validate().expect("valid state");
 }

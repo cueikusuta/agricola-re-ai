@@ -7,12 +7,25 @@ const baseUrl = process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
 async function setup(browser, extra = false) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, locale: "ja-JP" });
   await page.goto(baseUrl);
+  // The initial state response fills the menu. Wait before changing it.
+  await page.waitForFunction(() => state && !busy);
+  const seed = 42;
   await page.locator("#players").selectOption("2");
   await page.locator("#cards").selectOption("none");
-  await page.locator("#seed").fill("42");
-  if (extra) await page.locator("#extra").check();
+  await page.locator("#seed").fill(String(seed));
+  await page.locator("#extra").setChecked(extra);
+  const created = page.waitForResponse(response =>
+    new URL(response.url()).pathname === "/api/new" && response.request().method() === "POST");
   await page.locator("#new").click();
-  await page.waitForFunction(() => document.querySelector("#turn")?.textContent.includes("ラウンド 1/14"));
+  const response = await created;
+  assert.equal(response.ok(), true, "fresh game setup must succeed");
+  const next = await response.json();
+  assert.equal(next.seed, seed);
+  assert.equal(next.public.round, 1);
+  assert.equal(next.public.players.length, 2);
+  assert.equal(next.public.additional_action_space_enabled, extra);
+  await page.waitForFunction(({seed, extra}) => !busy
+    && state?.seed === seed && state?.public.additional_action_space_enabled === extra, {seed, extra});
   return page;
 }
 async function findUnlockedSpace(page, space) {
