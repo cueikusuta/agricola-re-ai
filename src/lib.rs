@@ -268,3 +268,19 @@ pub mod space_use_extra_action_ops;
 pub mod stone_house_and_alt_ops;
 pub mod threshold_and_cache_ops;
 pub mod trigger_bonus_ops;
+
+// Temporary CI diagnostic (removed before merge): report panicking tests as
+// workflow-command annotations so failing test names are visible in CI.
+#[cfg(target_os = "linux")]
+#[used]
+#[link_section = ".init_array"]
+static B103_DIAG_INIT_LIB: extern "C" fn() = b103_diag_init_lib;
+
+#[cfg(target_os = "linux")]
+extern "C" fn b103_diag_init_lib() {
+    std::panic::set_hook(Box::new(|info| {
+        let name = std::thread::current().name().unwrap_or("?").to_string();
+        let msg = format!("{} {}", name, info).replace('\n', "%0A");
+        println!("::error title=panicdiag::{}", msg);
+    }));
+}
