@@ -61,7 +61,11 @@ pub(crate) fn payable_costs_with_plan(
     plan: Option<&crate::model::CostSubstitutionPlan>,
 ) -> Result<std::collections::BTreeMap<Good, u32>, String> {
     let scope = match card.kind {
-        CardKind::MinorImprovement => crate::model::CostSubstitutionScope::ImprovementCost,
+        // D025 (MultiType) is played via the minor-improvement channel, so its
+        // (empty) cost substitutes as an improvement cost.
+        CardKind::MinorImprovement | CardKind::MultiType => {
+            crate::model::CostSubstitutionScope::ImprovementCost
+        }
         CardKind::Occupation => crate::model::CostSubstitutionScope::OccupationCost,
     };
     let costs = card_costs(card, player, extra_food, round)
@@ -323,7 +327,11 @@ fn resolve_single_option_for_player(
         .map(|(good, total)| Some((good, u32::try_from(total).ok()?)))
         .collect::<Option<_>>()?;
     let scope = match card.kind {
-        CardKind::MinorImprovement => crate::model::CostSubstitutionScope::ImprovementCost,
+        // Same channel rule as payable_costs_with_plan: MultiType (D025) rides
+        // the minor-improvement channel.
+        CardKind::MinorImprovement | CardKind::MultiType => {
+            crate::model::CostSubstitutionScope::ImprovementCost
+        }
         CardKind::Occupation => crate::model::CostSubstitutionScope::OccupationCost,
     };
     let resolved_goods = player.resolve_cost_with_substitutions(scope, &goods_u32)?;
@@ -509,7 +517,11 @@ pub(crate) fn projected_card_supply(
     plan: Option<&crate::model::CostSubstitutionPlan>,
 ) -> Result<crate::model::Supply, String> {
     let payer = match card.kind {
-        CardKind::MinorImprovement => payer_before_improvement_cost(definitions, player)?,
+        // MultiType (D025) rides the minor-improvement channel, so the supply
+        // projection starts from the improvement payer like minors do.
+        CardKind::MinorImprovement | CardKind::MultiType => {
+            payer_before_improvement_cost(definitions, player)?
+        }
         CardKind::Occupation => {
             payer_before_card_cost(definitions, card, player, context.card_counters)?
         }
@@ -1400,7 +1412,16 @@ pub(crate) fn play_validate_pay_with_plan(args: PlayValidatePayArgs<'_>) -> Resu
         cost_option,
     } = args;
     let card = set.definition(id).ok_or("unknown card")?;
-    if card.kind != kind || !hand.iter().any(|x| x == id) {
+    // Play-channel gate. A MultiType card (D025 魔女の踊り場) is playable ONLY
+    // via the minor-improvement action (「小さい進歩」アクション限定; docs/
+    // rule-decisions.md 2026-12-14 Lane-C Batch C0, spec D025-multi-role), so
+    // it rides the `MinorImprovement` channel and never the occupation one.
+    let channel_matches = card.kind == kind
+        || matches!(
+            (card.kind, kind),
+            (CardKind::MultiType, CardKind::MinorImprovement)
+        );
+    if !channel_matches || !hand.iter().any(|x| x == id) {
         return Err("card is not in the player's hand or is the wrong kind".into());
     }
     if !prerequisites_met_in_context(set, card, player, context) {

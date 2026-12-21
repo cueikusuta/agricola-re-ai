@@ -71,6 +71,9 @@ fn new_game_with_cards(extra_defs: Vec<CardDefinition>, hand0_prefix: &[&str], r
                     min1 += 1;
                 }
             }
+            // MultiType cards (D025) never sit in a starting hand and stay
+            // out of the deal pool via the registry gate.
+            CardKind::MultiType => {}
         }
     }
     let set = CardSet { definitions };

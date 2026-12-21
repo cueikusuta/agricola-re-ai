@@ -218,6 +218,9 @@ fn sample_private_cards(obs: &Observation, rng: &mut ChaCha8Rng) -> Option<(Card
                 match def.kind {
                     CardKind::Occupation => played_per_kind[i][0] += 1,
                     CardKind::MinorImprovement => played_per_kind[i][1] += 1,
+                    // MultiType (D025) stays outside the two-kind private-card
+                    // model until the multi-role foundation lands (fail-closed).
+                    CardKind::MultiType => {}
                 }
             }
         }
@@ -230,6 +233,7 @@ fn sample_private_cards(obs: &Observation, rng: &mut ChaCha8Rng) -> Option<(Card
             match def.kind {
                 CardKind::Occupation => observer_hand_per_kind[0] += 1,
                 CardKind::MinorImprovement => observer_hand_per_kind[1] += 1,
+                CardKind::MultiType => {}
             }
         }
     }

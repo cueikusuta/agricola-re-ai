@@ -4967,4 +4967,69 @@ mod verified_band_d_tests {
         assert_eq!(after.scores[0].categories["unused"], 0);
         assert_eq!(after.scores[0].categories["cross_player_card_bonus"], 3);
     }
+
+    /// D025 魔女の踊り場: CardKind::MultiType keeps role counting fail-closed.
+    /// BGG #2555413 (docs/rule-decisions.md 2026-12-14 Lane-C Batch C0): the
+    /// card counts as at most ONE of its three roles per single condition
+    /// check, and the per-check role-choice foundation is not implemented yet,
+    /// so no counting helper may count the card toward a role automatically —
+    /// neither the occupation side nor the improvement side.
+    #[test]
+    fn d025_multi_type_counts_no_role_until_role_choice_exists() {
+        let set = set();
+        let mut player = Player::new(0, 0);
+        player.played_cards.push("D025".to_string());
+        assert_eq!(
+            occupation_count(&set, &player),
+            0,
+            "the occupation side of D025 must not be counted yet"
+        );
+        assert_eq!(
+            improvement_count_in_front(&set, &player),
+            0,
+            "the improvement (fireplace) side of D025 must not be counted yet"
+        );
+    }
+
+    /// D025 is registered with the printed cost/points and — per the Lookout
+    /// dev errata (BGG #2592254) and the printed text — with no effects at all
+    /// (no Fireplace conversion and no on-play plow).
+    #[test]
+    fn d025_is_a_costless_zero_point_effectless_multi_type_card() {
+        let set = set();
+        let card = set.definition("D025").expect("D025 in the band D pool");
+        assert_eq!(card.kind, CardKind::MultiType);
+        assert!(card.cost.is_empty(), "D025 has no printed cost");
+        assert_eq!(card.points, 0, "D025 prints 0 VP");
+        assert!(
+            card.effects.is_empty(),
+            "D025 must carry no effects: the errata denies the Fireplace conversion and the printed text has no on-play plow"
+        );
+    }
+
+    /// Dealing must keep every implemented card in exactly one zone. MultiType
+    /// cards never sit in a starting hand, so `CardState::deal` has to park
+    /// them in `undealt` — otherwise the first production-path play fails
+    /// `validate_location_invariant` with "card partition is missing an
+    /// implemented card" (PR #2763 CI regression).
+    #[test]
+    fn d025_deal_keeps_the_multi_type_card_in_exactly_one_zone() {
+        let set = set();
+        let cards = CardState::deal(&set, 7, 2);
+        for hand in &cards.hands {
+            assert!(
+                !hand.iter().any(|id| id == "D025"),
+                "MultiType cards never sit in a starting hand"
+            );
+        }
+        assert_eq!(
+            cards.undealt.iter().filter(|id| *id == "D025").count(),
+            1,
+            "D025 must occupy exactly the undealt zone after the deal"
+        );
+        let players = vec![Player::new(0, 0), Player::new(1, 0)];
+        cards
+            .validate_location_invariant(&set, &players)
+            .expect("dealt card state must satisfy the location partition invariant");
+    }
 }
