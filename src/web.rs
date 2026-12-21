@@ -1173,14 +1173,18 @@ pub(crate) fn finish_web_followups(
         if pending.player == 0 && plow_sites(&pending).is_some() {
             return Err("先に種子図鑑の支払いか辞退を確定してください。".into());
         }
+        // #2715 gave ChooseTriggerOrder a one-shot headless default (offer
+        // order) so seeded simulations never abort on a simultaneous-trigger
+        // interrupt. The interactive web contract is unchanged: an unresolved
+        // trigger order must keep refusing to finalize the move (Issue #109
+        // regression coverage in tests/e2e/d002-dwelling-plan.test.cjs), so
+        // the player can cancel instead of silently accepting the engine's
+        // offer order.
+        if matches!(pending.kind, PendingKind::ChooseTriggerOrder { .. }) {
+            return Err("効果順の選択にはまだ対応していません。この手を取り消せます。".into());
+        }
         let Some(default) = pending.kind.default_resolution() else {
-            return Err(
-                if matches!(pending.kind, PendingKind::ChooseTriggerOrder { .. }) {
-                    "効果順の選択にはまだ対応していません。この手を取り消せます。".into()
-                } else {
-                    "改築後の追加選択にはまだ対応していません。この手を取り消せます。".into()
-                },
-            );
+            return Err("改築後の追加選択にはまだ対応していません。この手を取り消せます。".into());
         };
         transition = game.resolve_pending_and_resume(default)?;
     }
