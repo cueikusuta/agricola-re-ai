@@ -1774,6 +1774,26 @@ pub fn verified_b_afterworker_simple_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B082 資産価値 (Asset Value), minor improvement, cost none, 0 points
+        // (data/bga-card-specs/B082.json): after each harvest, the owner may
+        // buy exactly one building resource (1 food -> 1 wood, 1 food ->
+        // 1 clay, 2 food -> 1 reed, 2 food -> 1 stone), at most one purchase
+        // per harvest. The printed purchase table is the 収穫後任意購入トリガー
+        // vocabulary ([`crate::harvest_and_trigger_ops::AssetValuePurchase`]);
+        // the harvest-tail dispatcher resolves
+        // [`CardEffect::AfterHarvestOptionalPurchase`] with the fixed engine
+        // policy (C113 冬場の管理人 / C103 青果商 / E102 獲得者 family), and the
+        // interactive owner decision stays in
+        // [`crate::harvest_and_trigger_ops::PostHarvestPurchaseTrigger`].
+        CardDefinition {
+            use_limit: None,
+            id: "B082".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterHarvestOptionalPurchase],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

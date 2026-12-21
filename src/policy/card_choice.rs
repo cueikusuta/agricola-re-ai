@@ -546,6 +546,16 @@ fn card_priority(
                                                                         - card_good_value(*cost) * i64::from(*cost_amount);
                                                                     net.max(0) * horizon / 2
                                                                 }
+                                                                // B082 資産価値: the fixed-policy end-of-harvest purchase
+                                                                // buys the first affordable printed option (printed
+                                                                // order: wood 1 food, clay 1 food, reed 2 food, stone
+                                                                // 2 food), so value that option's net like the sibling
+                                                                // C113 arm, halved like the optional exchanges.
+                                                                CardEffect::AfterHarvestOptionalPurchase => {
+                                                                    let net = card_good_value(Good::Wood)
+                                                                        - card_good_value(Good::Food);
+                                                                    net.max(0) * horizon / 2
+                                                                }
                                                                                                                                 // OnPlayExchange (A036/D009): value the receive resources.
                                                                 // A036: food -> points (1 point ≈ 1 food value).
                                                                 // D009: sheep -> boar + cattle (1 boar + 1 cattle ≈ 2 sheep value).

@@ -188,6 +188,9 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterHarvestOptionalExchange { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_harvest_optional_exchange")
         }
+        CardEffect::AfterHarvestOptionalPurchase => {
+            EffectMeta::new(TriggerPhase::After, "after_harvest_optional_purchase")
+        }
         CardEffect::AfterHarvestPlaceOnCard { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_harvest_place_on_card")
         }
