@@ -225,6 +225,11 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterWorkerSpaceSowOneField { .. } => {
                     EventKind::WorkerPlaced
                 }
+                // E115 種の下僕: the granted Bake Bread / Sow action follows
+                // the worker placement.
+                crate::cards::CardEffect::GrantActionAfterSpace { .. } => {
+                    EventKind::WorkerPlaced
+                }
                 crate::cards::CardEffect::HarvestFieldGainIfNoMinorPlayed { .. } => {
                     EventKind::Harvest
                 }
@@ -1270,7 +1275,8 @@ impl CardRegistryBuilder {
                             ..
                         } => *reed_discount_per_room,
                         | crate::cards::CardEffect::AfterWorkerSpaceImprovementAction { .. }
-                        | crate::cards::CardEffect::AfterWorkerSpaceBakeBread { .. } => 1,
+                        | crate::cards::CardEffect::AfterWorkerSpaceBakeBread { .. }
+                        | crate::cards::CardEffect::GrantActionAfterSpace { .. } => 1,
                                                 // Round-start / preparation-phase cards (B070/B110/A096/B116/B089/
                         // C103/E102) and the work-phase-start card (A076): fixed printed
                         // amounts, so the sanity check reports them directly.
@@ -1427,7 +1433,10 @@ impl CardRegistryBuilder {
                             ..
                         }
                         // A115 森林官's granted sow grants no good either.
-                        | crate::cards::CardEffect::AfterWorkerSpaceSowOneField { .. } => 1,
+                        // E115's granted Bake Bread / Sow action likewise
+                        // grants no good by itself.
+                        | crate::cards::CardEffect::AfterWorkerSpaceSowOneField { .. }
+                        | crate::cards::CardEffect::GrantActionAfterSpace { .. } => 1,
                         // D126 畑の耕作者: the effect places tokens on the card
                         // instead of granting them; the token count bounds the
                         // sanity check (the CardSet::validate twin).

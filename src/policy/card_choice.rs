@@ -771,6 +771,10 @@ fn card_priority(
                                     // Additional bake action; value depends on grain/improvements
                                     horizon * 6
                                 }
+                                // E115 Seed Servant: a granted Bake Bread or
+                                // Sow action after the matching seed space,
+                                // valued like the sibling granted actions.
+                                CardEffect::GrantActionAfterSpace { .. } => horizon * 5,
                                 // A095 釣り師: a granted "Major or Minor
                                 // Improvement" action. It is worth an
                                 // improvement the owner still has to pay for,

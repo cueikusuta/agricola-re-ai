@@ -608,6 +608,9 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::FreePlayRoundOneLaborStart => {
             EffectMeta::new(TriggerPhase::Before, "free_play_round_one_labor_start")
         }
+        CardEffect::GrantActionAfterSpace { .. } => {
+            EffectMeta::new(TriggerPhase::After, "grant_action_after_space")
+        }
         CardEffect::GrowFamilyNoRoom => EffectMeta::new(TriggerPhase::After, "grow_family_no_room"),
         CardEffect::HarvestBreedingOptionalBuy { .. } => {
             EffectMeta::new(TriggerPhase::After, "harvest_breeding_optional_buy")

@@ -772,6 +772,11 @@
       "tag": "free_play_round_one_labor_start"
     },
     {
+      "variant": "GrantActionAfterSpace",
+      "phase": "after",
+      "tag": "grant_action_after_space"
+    },
+    {
       "variant": "GrowFamilyNoRoom",
       "phase": "after",
       "tag": "grow_family_no_room"
