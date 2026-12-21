@@ -138,7 +138,10 @@ mod verified_band_d_tests {
                 rule: PassiveRule::ClaySupportsClayRoomCostOverride
             }
         ));
-        assert_eq!(card.post_play, crate::cards::PostPlayDestination::PlayedArea);
+        assert_eq!(
+            card.post_play,
+            crate::cards::PostPlayDestination::PlayedArea
+        );
     }
 
     /// D056 屠畜場 (Fatstock Stretcher): minor improvement, 1 wood, 0 points,
