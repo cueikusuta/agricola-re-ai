@@ -1454,10 +1454,9 @@ impl Game {
                 bake_bread(&mut self.public.players[player], *bake)?;
                 Ok(())
             }
-            (
-                GrantedActionKind::BakeBread,
-                Detail::SowDetailed { plantings, baking },
-            ) if plantings.is_empty() && !baking.is_empty() => {
+            (GrantedActionKind::BakeBread, Detail::SowDetailed { plantings, baking })
+                if plantings.is_empty() && !baking.is_empty() =>
+            {
                 bake_allocated(&mut self.public.players[player], baking)?;
                 Ok(())
             }
@@ -1475,10 +1474,9 @@ impl Game {
                 self.dispatch_after_sow_with_payload(player, payload)?;
                 Ok(())
             }
-            (
-                GrantedActionKind::Sow,
-                Detail::SowDetailed { plantings, baking },
-            ) if !plantings.is_empty() && baking.is_empty() => {
+            (GrantedActionKind::Sow, Detail::SowDetailed { plantings, baking })
+                if !plantings.is_empty() && baking.is_empty() =>
+            {
                 sow(&mut self.public.players[player], plantings)?;
                 let payload = crate::sow_hooks::SowPayload::from_plantings(
                     &self.public.players[player],
