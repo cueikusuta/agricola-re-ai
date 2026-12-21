@@ -476,7 +476,7 @@ fn ismcts_empty_discard_preserves_fixed_worlds_and_rng_position() {
     replay_set.definitions.insert(next, c141);
     let current = game_with_set(replay_set);
     // The sampler goldens also include the card-definition hash. Restore the
-    // historical A042/A077 effects for the reference side only.
+    // historical A042/A077/A121 effects for the reference side only.
     let mut legacy_set = (*current.card_set).clone();
     let hut = legacy_set
         .definitions
@@ -497,6 +497,36 @@ fn ismcts_empty_discard_preserves_fixed_worlds_and_rng_position() {
         .unwrap();
     hod.effects
         .retain(|e| !matches!(e, CardEffect::AfterAnyWorkerPigMarketGain { .. }));
+    // A121 レンガの刻印打ち also fired on 追加授業 (ExtraLessons) when the
+    // goldens were captured; #2728 removed that gain. Re-insert it at its
+    // historical position (between the Lessons and Clay Pit gains) so the
+    // legacy A121 serialization byte-matches the pre-change definition.
+    let bricks = legacy_set
+        .definitions
+        .iter_mut()
+        .find(|c| c.id == "A121")
+        .unwrap();
+    let clay_pit = bricks
+        .effects
+        .iter()
+        .position(|effect| {
+            matches!(
+                effect,
+                CardEffect::AfterWorkerGain {
+                    space: Space::ClayPit,
+                    ..
+                }
+            )
+        })
+        .expect("historical A121 Clay Pit gain");
+    bricks.effects.insert(
+        clay_pit,
+        CardEffect::AfterWorkerGain {
+            space: Space::ExtraLessons,
+            good: Good::Clay,
+            amount: 1,
+        },
+    );
     let original = game_with_set(legacy_set);
     assert_ne!(
         original.card_set.content_hash(),
