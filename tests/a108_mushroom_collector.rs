@@ -516,24 +516,39 @@ fn web_a108_game() -> Game {
     web_game_with_mushroom(None)
 }
 
+/// The exact filler roster the previous pool-index slices dealt for
+/// `card_set_for_game(2, true)`: the first 13 occupations (A108 excluded) and
+/// the first 14 minor improvements of the CardId-sorted 2-player pool, pinned
+/// by card ID. The old fixture sliced `set.definitions` by index, so inserting
+/// one new pool card (A003 ペーパーナイフ) shifted every hand, and the CPU
+/// seat's policy flow changed with it (it began playing A011 at Meeting Place
+/// and taking Forest in round 2, zeroing the accumulation the replay test
+/// asserts — Issue #2426, refiled as #2731). Pinning the roster by ID makes
+/// the fixture independent of the pool order; `CardState::from_hands` still
+/// rejects a roster card that leaves the pool, so a future pool change fails
+/// loudly here instead of silently re-shifting the hands. The roster is
+/// cross-checked against the committed browser fixture hands
+/// (`tests/e2e/fixtures/a108-mushroom-saves.json.gz`).
+const FILLER_OCCUPATIONS: [&str; 13] = [
+    "A085", "A086", "A087", "A088", "A091", "A093", "A095", "A096", "A098", "A099", "A101", "A103",
+    "A104",
+];
+const FILLER_MINORS: [&str; 14] = [
+    "A001", "A002", "A004", "A005", "A006", "A007", "A008", "A009", "A011", "A012", "A013", "A014",
+    "A015", "A016",
+];
+
 fn web_game_with_mushroom(companion: Option<&str>) -> Game {
     let set = card_set_for_game(2, true);
-    let occupations: Vec<_> = set
-        .definitions
+    // The companion (A115/A091) joins seat zero's hand explicitly, so it must
+    // not reappear among the fillers (from_hands rejects duplicates). A115 is
+    // not part of the roster at all; the filter is a no-op for it.
+    let occupations: Vec<String> = FILLER_OCCUPATIONS
         .iter()
-        .filter(|card| {
-            card.kind == CardKind::Occupation
-                && card.id != "A108"
-                && companion != Some(card.id.as_str())
-        })
-        .map(|card| card.id.clone())
+        .filter(|id| companion != Some((*id).as_str()))
+        .map(|id| (*id).to_owned())
         .collect();
-    let minors: Vec<_> = set
-        .definitions
-        .iter()
-        .filter(|card| card.kind == CardKind::MinorImprovement)
-        .map(|card| card.id.clone())
-        .collect();
+    let minors: Vec<String> = FILLER_MINORS.iter().map(|id| (*id).to_owned()).collect();
     let mut hands = [vec!["A108".to_owned()], Vec::new()];
     if let Some(id) = companion {
         hands[0].push(id.to_owned());
