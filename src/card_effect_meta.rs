@@ -237,6 +237,13 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterOtherPlayerRenovationGain { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_other_player_renovation_gain")
         }
+        CardEffect::AfterOtherPlayerRenovationToHouseGain { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "after_other_player_renovation_to_house_gain",
+        ),
+        CardEffect::AfterOtherPlayerRoomBuildGain { .. } => {
+            EffectMeta::new(TriggerPhase::After, "after_other_player_room_build_gain")
+        }
         CardEffect::AfterOtherPlayerWorkerGain { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_other_player_worker_gain")
         }
