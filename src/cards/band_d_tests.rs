@@ -4790,7 +4790,8 @@ mod verified_band_d_tests {
     /// (no Fireplace conversion and no on-play plow).
     #[test]
     fn d025_is_a_costless_zero_point_effectless_multi_type_card() {
-        let card = set().definition("D025").expect("D025 in the band D pool");
+        let set = set();
+        let card = set.definition("D025").expect("D025 in the band D pool");
         assert_eq!(card.kind, CardKind::MultiType);
         assert!(card.cost.is_empty(), "D025 has no printed cost");
         assert_eq!(card.points, 0, "D025 prints 0 VP");

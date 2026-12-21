@@ -160,6 +160,10 @@ INFORMATIONAL_FINDINGS = {
     # ENGINE_WIRED_EFFECTS below). Reported so the wiring stays visible, not
     # as a missing implementation.
     "effect-wired-outside-definition",
+    # The spec deliberately leaves printed points unrecorded pending the
+    # official printed card (see SPEC_POINTS_PENDING_OFFICIAL_SOURCE below):
+    # a documented data gap, not evidence of a wrong implementation.
+    "spec-points-pending-official-source",
 }
 # Neither a card gap nor vocabulary noise: the parser could not read the
 # expression, so the report states no opinion about the hook.
@@ -174,6 +178,19 @@ ENGINE_WIRED_EFFECTS = {
         "d_round_and_cooking_ops::apply_slaughterhouse_bonus fires from the "
         "kitchen, oven and hearth cook actions (src/d_round_and_cooking_ops.rs; "
         "tests/d056_slaughterhouse.rs; ledger status `tested`)"
+    ),
+}
+# Cards whose spec deliberately leaves printed points unrecorded because the
+# official printed source is still unconfirmed; the pending question is
+# documented in the spec's review.unresolved_fields and the ledger row carries
+# the same `unknown`. Same maintenance rule as ENGINE_WIRED_EFFECTS: once the
+# spec records the printed points, the entry must be removed — a spec that
+# records a points value never belongs here.
+SPEC_POINTS_PENDING_OFFICIAL_SOURCE = {
+    "D025": (
+        "data/bga-card-specs/D025.json review.unresolved_fields keeps "
+        "play.printed_points null pending the official printed card "
+        "(BGG #2592254 errata confirms 0 VP; ledger row carries unknown)"
     ),
 }
 # Calls that only forward an expression; expanding them as card builders would
@@ -1349,7 +1366,10 @@ def compare_cards(
                 else:
                     findings.append("cost-differs-from-spec")
             if spec_points_value is None:
-                findings.append("spec-points-unrecorded")
+                if card_id in SPEC_POINTS_PENDING_OFFICIAL_SOURCE:
+                    findings.append("spec-points-pending-official-source")
+                else:
+                    findings.append("spec-points-unrecorded")
             elif primary["points"] is not None and spec_points_value != primary["points"]:
                 findings.append("points-differ-from-spec")
 
