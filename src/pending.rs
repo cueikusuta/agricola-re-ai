@@ -1834,6 +1834,12 @@ mod tests {
         };
 
         let mut headless = ready();
+        // The supply edits below are test-only out-of-band changes with no log
+        // event, so a whole-log replay cannot reproduce the recorded prestate
+        // of the final work action. Remember where they happen, replay the
+        // setup prefix, mirror the same edits there, then replay the rest
+        // through the recorded path (the episode_data.rs pattern).
+        let setup_event_count = headless.log.events.len();
         headless.public.players[0].supply.set(Good::Food, 0);
         headless.public.players[0].supply.set(Good::Grain, 1);
         headless
@@ -1845,14 +1851,21 @@ mod tests {
             .played_cards
             .iter()
             .any(|id| id == "A110"));
-        let replay = Game::replay_with_setup_and_start_player(
+        let mut replay = Game::replay_with_setup_and_start_player(
             headless.config.clone(),
             (*headless.card_set).clone(),
             headless.log.initial_hands.clone(),
             headless.log.initial_start_player_override,
-            &headless.log.events,
+            &headless.log.events[..setup_event_count],
         )
-        .expect("pre-cost exchange and occupation payment replay");
+        .expect("setup prefix replay");
+        replay.public.players[0].supply.set(Good::Food, 0);
+        replay.public.players[0].supply.set(Good::Grain, 1);
+        for index in setup_event_count..headless.log.events.len() {
+            replay
+                .apply_recorded_at(&headless.log.events, index, false)
+                .expect("pre-cost exchange and occupation payment replay");
+        }
         assert_eq!(replay.state_hash(), headless.state_hash());
         assert_eq!(replay.integrity_hash(), headless.integrity_hash());
 
