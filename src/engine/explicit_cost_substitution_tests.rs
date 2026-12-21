@@ -42,15 +42,82 @@ fn setup_two_player_game(seed: u64) -> Game {
         .expect("game with cards and hands")
 }
 
+fn millwright_teaching_then_fencing(lessons: Space) -> Game {
+    use crate::cards::{card_set_for_game, CardKind};
+
+    let set = card_set_for_game(4, true);
+    assert!(set.definitions.iter().any(|card| card.id == "D088"));
+    let mut hands = vec![vec!["D088".to_owned()], vec![], vec![], vec![]];
+    let mut occupations = set
+        .definitions
+        .iter()
+        .filter(|card| card.kind == CardKind::Occupation && card.id != "D088");
+    let mut minors = set
+        .definitions
+        .iter()
+        .filter(|card| card.kind == CardKind::MinorImprovement);
+    for (seat, hand) in hands.iter_mut().enumerate() {
+        hand.extend(
+            occupations
+                .by_ref()
+                .take(if seat == 0 { 6 } else { 7 })
+                .map(|card| card.id.clone()),
+        );
+        hand.extend(minors.by_ref().take(7).map(|card| card.id.clone()));
+    }
+    let mut game = (0..64)
+        .map(|seed| {
+            Game::with_cards_and_hands_with_start_player(
+                Config {
+                    players: 4,
+                    seed,
+                    additional_action_space_enabled: false,
+                },
+                set.clone(),
+                hands.clone(),
+                0,
+            )
+            .expect("ordinary four-player setup with Millwright")
+        })
+        .find(|game| game.public.revealed.contains(&RoundCard::Fencing))
+        .expect("an ordinary opening with Fencing");
+    game.apply(Action {
+        space: lessons,
+        detail: Detail::PlayOccupation {
+            card_id: "D088".into(),
+        },
+    })
+    .expect("play Millwright through the normal occupation action");
+    for space in [
+        Space::ClayPit,
+        Space::ReedBank,
+        Space::GrainSeeds,
+        Space::Forest,
+        Space::Copse,
+        Space::Grove,
+        Space::Hollow,
+    ] {
+        game.apply(Action {
+            space,
+            detail: Detail::None,
+        })
+        .expect("finish the opening round through ordinary placements");
+    }
+    assert_eq!(game.public.active_player, 0);
+    assert_eq!(game.public.round, 2);
+    game
+}
+
 #[test]
 fn d088_fencing_respects_an_explicit_decline() {
-    let mut game = setup_two_player_game(101);
-    game.public.revealed.push(RoundCard::Fencing);
-    let player = &mut game.public.players[0];
-    player.supply.wood = 3;
-    crate::cards::apply_on_play_effects(&crate::cards::card_set_full_catalog(), player, "D088")
-        .expect("apply the real Millwright effects");
-    assert_eq!(player.supply.grain, 1);
+    for lessons in [Space::Lessons, Space::ExtraLessons] {
+        assert_millwright_fencing(millwright_teaching_then_fencing(lessons));
+    }
+}
+
+fn assert_millwright_fencing(mut game: Game) {
+    let player = &game.public.players[0];
+    assert_eq!((player.supply.wood, player.supply.grain), (3, 1));
     assert_eq!(player.fence_material_budget(), 4);
     assert!(!game.fence_hints().proposals.is_empty());
 
@@ -80,9 +147,6 @@ fn d088_fencing_respects_an_explicit_decline() {
     assert_eq!((player.supply.wood, player.supply.grain), (0, 1));
     assert_eq!(player.fences.len(), 4);
 
-    let mut explicit = game.clone();
-    explicit.public.players[0].supply.wood = 4;
-    explicit.public.players[0].supply.grain = 3;
     let grain_plan = |amount| Action {
         space: Space::Fencing,
         detail: Detail::WithCostSubstitution {
@@ -94,6 +158,19 @@ fn d088_fencing_respects_an_explicit_decline() {
             }]),
         },
     };
+    let mut ordinary = game.clone();
+    ordinary
+        .apply(grain_plan(1))
+        .expect("explicit grain payment after an ordinary occupation play");
+    let saved = ordinary.save_json().expect("save the ordinary game");
+    let restored = Game::load_json(&saved).expect("replay the chosen payment");
+    assert_eq!(restored.public.players[0].fences.len(), 4);
+    assert_eq!(restored.public.players[0].supply.wood, 0);
+    assert_eq!(restored.public.players[0].supply.grain, 0);
+
+    let mut explicit = game.clone();
+    explicit.public.players[0].supply.wood = 4;
+    explicit.public.players[0].supply.grain = 3;
     assert!(explicit.apply(grain_plan(3)).is_err());
     explicit
         .apply(grain_plan(2))
