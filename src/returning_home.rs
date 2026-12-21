@@ -2366,7 +2366,8 @@ mod tests {
             },
         );
         let seeds = (Space::GrainSeeds, Detail::None);
-        let (first_sower_move, second_sower_move) = if extend { (seeds, sow) } else { (sow, seeds) };
+        let (first_sower_move, second_sower_move) =
+            if extend { (seeds, sow) } else { (sow, seeds) };
         for (space, detail) in [
             (Space::DayLaborer, Detail::None),
             (

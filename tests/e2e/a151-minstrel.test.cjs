@@ -12,14 +12,30 @@ const basic = ["day_laborer", "fishing", "traveling_players", "forest", "grove",
 const acts = ["A151", "A152"];
 const work = (space, detail = "None") => ({ space, detail });
 
+function openingFacts(board) {
+  const seat = board.players[0];
+  return {
+    stageOneOccupants: Object.fromEntries(board.revealed.slice(0, 4).filter(id => stageOne.has(id))
+      .map(id => [id, board.space_occupants[id] ?? 0])),
+    stageOneSeats: board.used_by_player.map(spaces => spaces.filter(id => stageOne.has(id))),
+    lessonSeats: board.used_by_player.map(spaces => spaces.filter(id => id === "lessons" || id === "extra_lessons")),
+    played: seat.played_cards.filter(id => acts.includes(id)),
+    grain: seat.supply.grain, wood: seat.supply.wood, clay: seat.supply.clay,
+    emptyFields: seat.farm.flatMap((slot, cell) => slot.tile?.Field?.crop === null ? [cell] : []),
+    fireplace2: board.improvement_market.includes("fireplace2"),
+  };
+}
+
 function available(view, space) {
   return view.legal.includes(space);
 }
 
 function openingWork(view) {
   const player = view.public.players[0];
-  const crops = player.farm.flatMap((slot, cell) => slot.tile?.Field?.crop === null
-    ? [{ cell, crop: "grain", extra: false }] : []);
+  const emptyFields = player.farm.flatMap((slot, cell) => slot.tile?.Field?.crop === null ? [cell] : []);
+  const sowFields = view.detail_hints?.grain_utilization?.sow_fields ?? [];
+  const crops = emptyFields.filter(cell => sowFields.includes(cell))
+    .map(cell => ({ cell, crop: "grain", extra: false }));
   const plowCell = view.detail_hints?.farmland?.plow_cells?.[0];
   const sheep = view.public.animal_accumulations.sheep_market || 0;
   const needs = player.supply;
@@ -28,7 +44,7 @@ function openingWork(view) {
       const clay = ["hollow", "clay_pit"].find(space => available(view, space));
       if (clay) return work(clay);
     }
-    if (!crops.length && needs.grain && available(view, "farmland") && plowCell != null)
+    if (!emptyFields.length && needs.grain && available(view, "farmland") && plowCell != null)
       return work("farmland", { Plow: { cell: plowCell } });
     if (needs.grain === 0 && available(view, "grain_seeds")) return work("grain_seeds");
     if (needs.wood < 4) {
@@ -38,6 +54,8 @@ function openingWork(view) {
   } else {
     // Leave Major Improvement unoccupied. Give the other first-stage
     // spaces priority once this seat can actually perform their actions.
+    if (available(view, "grain_utilization") && crops.length && needs.grain)
+      return work("grain_utilization", { SowDetailed: { plantings: [crops[0]], baking: [] } });
     if (available(view, "fencing")) {
       const proposals = view.fence_hints?.proposals || [];
       if (proposals.length) {
@@ -46,8 +64,6 @@ function openingWork(view) {
           ? { FenceDetailed: { pastures, occupancy } } : { Fence: { pastures } });
       }
     }
-    if (available(view, "grain_utilization") && crops.length && needs.grain)
-      return work("grain_utilization", { SowDetailed: { plantings: [crops[0]], baking: [] } });
     if (available(view, "sheep_market") && sheep > 0) {
       const pet = player.pet === null;
       return work("sheep_market", { Animals: { animal: "sheep", to_pastures: [], to_stables: [],
@@ -119,6 +135,8 @@ test("A151: copied Major Improvement, A152 and manual R4 harvest survive replay"
       view = await reset(seed, apprentice);
       assert.ok([...acts, apprentice].every(id => view.hand.includes(id)));
       const missesForSeed = [];
+      const r4Actions = [];
+      let afterA152 = false;
       for (let step = 0; step < 18 && view.public.round <= 4; step++) {
         if (view.decision?.type === "minstrel_improvement" && view.public.round === 4) {
           const vacant = view.public.revealed.slice(0, 4).filter(space =>
@@ -132,6 +150,7 @@ test("A151: copied Major Improvement, A152 and manual R4 harvest survive replay"
           break;
         }
         if (view.decision?.type === "night_school") {
+          afterA152 = view.public.round === 4;
           view = await api("/api/decision", { decision_id: view.decision.decision_id, occupation: null });
           continue;
         }
@@ -141,13 +160,20 @@ test("A151: copied Major Improvement, A152 and manual R4 harvest survive replay"
           continue;
         }
         if (view.decision || view.harvest) {
-          missesForSeed.push(`R${view.public.round} ${view.decision?.type || view.harvest.phase}`);
+          const revealed = view.harvest?.preview ?? view.public;
+          missesForSeed.push(JSON.stringify({
+            round: view.public.round, stop: view.decision?.type || view.harvest.phase,
+            afterA152, lastHumanActions: r4Actions, committed: openingFacts(view.public),
+            withHarvestWork: openingFacts(revealed),
+          }));
           break;
         }
         const toPlay = acts.find(id => view.hand.includes(id));
         const lessons = toPlay && ["lessons", "extra_lessons"].find(space => available(view, space));
         const action = lessons ? work(lessons, { PlayOccupation: { card_id: toPlay } }) : openingWork(view);
         if (!action) { missesForSeed.push("no target-opening action"); break; }
+        if (view.public.round === 4)
+          r4Actions.push({ action, legal: view.legal, facts: openingFacts(view.public) });
         view = await api("/api/play", action);
       }
       if (!fixture) misses.push(`seed ${seed}: ${missesForSeed.join(", ") || "round not reached"}`);
