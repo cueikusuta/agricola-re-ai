@@ -3192,11 +3192,7 @@ pub(crate) fn apply_on_play_effects_at_round(
                     );
                 }
                 PassiveRule::Millwright => {
-                    for rule in
-                        crate::field_sow_occ_ops::FlexibleCostSubstitutionRule::d088_millwright()
-                    {
-                        crate::field_sow_occ_ops::register_flexible_cost_substitution(player, rule);
-                    }
+                    crate::field_sow_occ_ops::register_millwright_substitutions(player);
                 }
                 PassiveRule::CarpentersApprentice
                 | PassiveRule::Bricklayer
