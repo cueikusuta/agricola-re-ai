@@ -779,6 +779,10 @@ impl CardRegistryBuilder {
                             give_amount: amount,
                             ..
                         }
+                        | crate::cards::CardEffect::BeforePayOccupationCostOptionalExchange {
+                            give_amount: amount,
+                            ..
+                        }
                         | crate::cards::CardEffect::AfterWorkerOptionalPayGoodGainAnimal {
                             amount,
                             ..
