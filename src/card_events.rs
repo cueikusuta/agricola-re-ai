@@ -1300,6 +1300,14 @@ mod a163_building_expert_scenario_tests;
 #[cfg(test)]
 mod a154_paymaster_scenario_tests;
 
+// A156 買い付け人 (Buyer) scenario tests: printed definition vs spec, the five
+// printed spaces vs every other action space, the 1-food cost (decline /
+// unpayable / atomic refusal), common-stock gains (reed/stone goods, sheep/boar
+// animals housed via the standard placement path), self-use and after-space-use
+// timing (post-event reward ordering, every-use repeats).
+#[cfg(test)]
+mod a156_buyer_scenario_tests;
+
 // B003 密造酒 (Moonshine) scenario tests: the registered definition against the
 // printed text, the Pay / Pass / Auto branches (including a voluntary pass
 // while the fee is affordable), the exact 2-food fee boundary for the drawn
