@@ -121,6 +121,51 @@ pub(crate) fn wood_stone_supply_penalty(supply: &crate::model::Supply) -> i32 {
     -i32::try_from(supply.wood.saturating_add(supply.stone)).unwrap_or(i32::MAX)
 }
 
+/// Number of `C133` Soldier (兵士) end-game effects the player has in play
+/// (at most one copy of the occupation, but the count keeps the helper
+/// total-agnostic for shared pool arithmetic).
+fn soldier_effect_count(player: &Player, definitions: &[CardDefinition]) -> usize {
+    let definition = |id: &String| definitions.iter().find(|card| &card.id == id);
+    player
+        .played_cards
+        .iter()
+        .filter_map(definition)
+        .flat_map(|card| card.effects.iter())
+        .filter(|effect| {
+            matches!(
+                effect,
+                CardEffect::EndGameBonus {
+                    rule: ScoreBonusRule::StoneWoodPairExclusive
+                }
+            )
+        })
+        .count()
+}
+
+/// The scoring pool visible to sources OTHER than `C133` Soldier (兵士) after
+/// the soldier spends its automatic `[1 stone + 1 wood]` pairs.
+///
+/// C133's exclusivity rule (「このカードでボーナス点にした資材では追加の得点を
+/// 得られない」) removes the paired stone and wood from every further positive
+/// scoring read — concretely A136 監督官's all-building-resources tiers —
+/// while the resources themselves stay in the player's stock, so E124's
+/// per-wood/per-stone penalty still applies to them (BGA developer answer
+/// #101927, docs/rule-decisions.md). `soldier_rules` is the owner's count of
+/// C133 effects; any positive count spends `min(stone, wood)` once (further
+/// copies would find no pairs left).
+pub(crate) fn supply_after_soldier_pairs(
+    supply: &crate::model::Supply,
+    soldier_rules: usize,
+) -> crate::model::Supply {
+    let mut pool = supply.clone();
+    if soldier_rules > 0 {
+        let pairs = crate::scoring_and_pair_ops::available_stone_wood_pairs(&pool);
+        pool.stone = pool.stone.saturating_sub(pairs);
+        pool.wood = pool.wood.saturating_sub(pairs);
+    }
+    pool
+}
+
 /// Compute per-player end-game bonuses from all `CardEffect::AllPlayerEndGameBonus`
 /// cards played by ANY player in `players` (owner and opponents alike). Each
 /// in-play card's rule is evaluated independently and summed.
@@ -177,7 +222,17 @@ pub fn all_player_end_game_bonuses_for_definitions(
                     }
                     AllPlayerScoreBonusRule::AllBuildingResourcesThresholds => players
                         .iter()
-                        .map(|p| building_resources_threshold_bonus(&p.supply))
+                        .map(|p| {
+                            // C133 兵士 exclusivity: A136 tiers read the pool
+                            // after the soldier's automatic stone+wood pairs
+                            // are spent (C133's scored resources cannot score
+                            // additional points elsewhere).
+                            let soldier_rules = soldier_effect_count(p, definitions);
+                            building_resources_threshold_bonus(&supply_after_soldier_pairs(
+                                &p.supply,
+                                soldier_rules,
+                            ))
+                        })
                         .collect(),
                 };
                 for (slot, add) in totals.iter_mut().zip(delta) {
@@ -580,6 +635,19 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                     } else {
                         0
                     }
+                }
+                ScoreBonusRule::StoneWoodPairExclusive => {
+                    // C133 兵士 (Soldier): 1 point per `[1 stone + 1 wood]`
+                    // pair in the live final supply. The pairing is automatic,
+                    // so every available pair scores. The pairs are spent from
+                    // the shared scoring pool only — the resources stay in the
+                    // stock (E124's penalty still sees them, BGA developer
+                    // answer #101927) and other positive scoring reads the
+                    // post-pair pool via `supply_after_soldier_pairs`.
+                    i32::try_from(crate::scoring_and_pair_ops::available_stone_wood_pairs(
+                        &player.supply,
+                    ))
+                    .unwrap_or(i32::MAX)
                 }
             },
             _ => 0,
