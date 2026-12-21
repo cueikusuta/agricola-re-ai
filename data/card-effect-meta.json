@@ -217,6 +217,16 @@
       "tag": "after_other_player_renovation_gain"
     },
     {
+      "variant": "AfterOtherPlayerRenovationToHouseGain",
+      "phase": "after",
+      "tag": "after_other_player_renovation_to_house_gain"
+    },
+    {
+      "variant": "AfterOtherPlayerRoomBuildGain",
+      "phase": "after",
+      "tag": "after_other_player_room_build_gain"
+    },
+    {
       "variant": "AfterOtherPlayerWorkerGain",
       "phase": "after",
       "tag": "after_other_player_worker_gain"
@@ -1332,14 +1342,14 @@
       "tag": "replant_last_crop_after_harvest"
     },
     {
-      "variant": "ReturningHomeCopyEffect",
-      "phase": "after",
-      "tag": "returning_home_copy_effect"
-    },
-    {
       "variant": "ReturningHomeGainIf",
       "phase": "after",
       "tag": "returning_home_gain_if"
+    },
+    {
+      "variant": "ReturningHomeCopyEffect",
+      "phase": "after",
+      "tag": "returning_home_copy_effect"
     },
     {
       "variant": "RoundEndGainIfBoardWoodEmpty",
