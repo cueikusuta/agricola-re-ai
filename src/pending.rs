@@ -1811,13 +1811,13 @@ mod tests {
                 },
             })
             .unwrap();
+            // Forest is seat 1's second round-1 worker, so the round boundary
+            // runs inside this apply: round 2 opens with the start player
+            // (seat 0; no automatic marker rotation and seat 0 holds the
+            // marker). Copse would be illegal here — it is an additional
+            // action space and `Config::default()` keeps those disabled.
             game.apply(Action {
                 space: Space::Forest,
-                detail: Detail::None,
-            })
-            .unwrap();
-            game.apply(Action {
-                space: Space::Copse,
                 detail: Detail::None,
             })
             .unwrap();
