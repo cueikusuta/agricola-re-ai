@@ -262,11 +262,12 @@ fn a088_fencing_is_rejected_before_the_play_and_allowed_after_it() {
     finish_round(&mut game, &FILLERS[..4]);
     assert_eq!(game.public.round, 2, "round two starts");
 
-    // Four segments with one wood and no card: the Fencing space is not even
-    // offered, and the attempted placement is rejected without a trace.
+    // Four segments with one wood and no card: the Fencing space itself stays
+    // offered once its round card is face up (A088 changes the wood bill, not
+    // the offer), and the unaffordable placement is rejected without a trace.
     set_wood(&mut game, 0, 1);
-    assert!(!game.available_spaces().contains(&Space::Fencing));
-    expect_rejected(&mut game, 0, fence_one(2), "illegal space");
+    assert!(game.available_spaces().contains(&Space::Fencing));
+    expect_rejected(&mut game, 0, fence_one(2), "insufficient goods to pay cost");
     assert_eq!(free_segments(&game, 0), 0, "no play, no allowance");
 
     // Playing the card later in the same round makes the identical fencing
@@ -289,9 +290,9 @@ fn a088_free_segments_belong_to_the_owner_only() {
     take(&mut game, 0, filler(FILLERS[0]));
 
     // The owner's allowance never reaches the other seat: with three wood the
-    // non-owner cannot fence four segments, and pays all four with four wood.
+    // non-owner cannot pay for four segments, and pays all four with four wood.
     set_wood(&mut game, 1, 3);
-    expect_rejected(&mut game, 1, fence_one(2), "illegal space");
+    expect_rejected(&mut game, 1, fence_one(2), "insufficient goods to pay cost");
 
     set_wood(&mut game, 1, 4);
     take(&mut game, 1, fence_one(2));
@@ -331,7 +332,7 @@ fn a088_the_allowance_stops_at_the_third_segment() {
     // With no wood the played card still cannot pay for the fourth segment of
     // a one-cell pasture: three free segments are a cap, not a free pasture.
     set_wood(&mut game, 0, 0);
-    expect_rejected(&mut game, 0, fence_one(2), "illegal space");
+    expect_rejected(&mut game, 0, fence_one(2), "insufficient goods to pay cost");
     assert_eq!(free_segments(&game, 0), 3, "the allowance survived");
 
     set_wood(&mut game, 0, 1);
