@@ -27,6 +27,8 @@
 //!   no discount on MajorImprovement) plus `tests/t_d9a0173b_cost_discounts.rs`.
 //! - D121 (Clay Plasterer): clay renovation / clay room override here;
 //!   non-clay targets excluded here.
+//! - D015 (Clay Supports): optional clay-room substitute bundle here;
+//!   wood-room and renovation exclusions and non-stacking with D121 here.
 //! - D154 (Chimney Sweep): stone renovation discount here; clay renovation
 //!   exclusion here; end-game scoring covered by `tests/t_d9a0173b`.
 //!
@@ -294,4 +296,96 @@ fn d154_discount_floors_at_zero_stone() {
         can_renovate(&p),
         "discount saturates at 0 stone, never negative"
     );
+}
+
+// ---------- D015 Clay Supports ----------
+
+#[test]
+fn d015_clay_room_substitute_cost_when_standard_unaffordable() {
+    let mut p = Player::new(0, 0);
+    p.house = House::Clay;
+    grant(&mut p, "D015");
+    // Standard clay room: 5 clay + 2 reed. Substitute: 2 clay + 1 wood + 1 reed.
+    p.supply.clay = 2;
+    p.supply.wood = 1;
+    p.supply.reed = 1;
+    assert!(can_build_room_with_reed_discount(&p, 0));
+    build_room_with_reed_discount(&mut p, 1, 0).expect("D015 substitute pays");
+    assert_eq!(p.supply.clay, 0);
+    assert_eq!(p.supply.wood, 0);
+    assert_eq!(p.supply.reed, 0);
+    assert!(matches!(p.farm[1].tile, Tile::Room));
+}
+
+#[test]
+fn d015_pays_standard_cost_when_affordable() {
+    // Spec case D015-decline: the substitution is optional, so the automatic
+    // charge pays the standard 5 clay + 2 reed when it is affordable.
+    let mut p = Player::new(0, 0);
+    p.house = House::Clay;
+    grant(&mut p, "D015");
+    p.supply.clay = 5;
+    p.supply.reed = 2;
+    p.supply.wood = 1;
+    build_room_with_reed_discount(&mut p, 1, 0).expect("standard clay room");
+    assert_eq!(p.supply.clay, 0);
+    assert_eq!(p.supply.reed, 0);
+    assert_eq!(p.supply.wood, 1, "no wood spent on the standard cost");
+}
+
+#[test]
+fn d015_does_not_apply_to_wood_room() {
+    let mut p = Player::new(0, 0);
+    grant(&mut p, "D015");
+    // Wood room standard cost 5 wood + 2 reed; the D015 bundle must not
+    // substitute clay/wood/reed for a wooden room.
+    p.supply.wood = 5;
+    p.supply.clay = 2;
+    p.supply.reed = 1;
+    assert!(!can_build_room_with_reed_discount(&p, 0));
+    assert!(build_room_with_reed_discount(&mut p, 1, 0).is_err());
+    assert_eq!(p.supply.wood, 5);
+    assert_eq!(p.supply.clay, 2);
+}
+
+#[test]
+fn d015_does_not_apply_to_renovation() {
+    let mut p = Player::new(0, 0);
+    set_built_rooms(&mut p, &[1]); // 3 rooms -> clay renovation needs 3 clay + 1 reed
+    grant(&mut p, "D015");
+    p.supply.clay = 2;
+    p.supply.wood = 1;
+    p.supply.reed = 1;
+    assert!(
+        !can_renovate(&p),
+        "D015 only replaces the clay-room building cost, never a renovation"
+    );
+}
+
+#[test]
+fn d015_does_not_stack_with_d121() {
+    // D121 bundle (3 clay + 2 reed) when it is affordable.
+    let mut p = Player::new(0, 0);
+    p.house = House::Clay;
+    grant(&mut p, "D015");
+    grant(&mut p, "D121");
+    p.supply.clay = 3;
+    p.supply.reed = 2;
+    build_room_with_reed_discount(&mut p, 1, 0).expect("D121 clay room");
+    assert_eq!(p.supply.clay, 0);
+    assert_eq!(p.supply.reed, 0);
+
+    // D015 bundle (2 clay + 1 wood + 1 reed) only is never combined with
+    // D121: the leftover reed proves exactly 1 reed was paid, not 2.
+    let mut p = Player::new(0, 0);
+    p.house = House::Clay;
+    grant(&mut p, "D015");
+    grant(&mut p, "D121");
+    p.supply.clay = 2;
+    p.supply.wood = 1;
+    p.supply.reed = 2;
+    build_room_with_reed_discount(&mut p, 1, 0).expect("D015 substitute clay room");
+    assert_eq!(p.supply.clay, 0);
+    assert_eq!(p.supply.wood, 0);
+    assert_eq!(p.supply.reed, 1, "D015 paid exactly 1 reed, once");
 }

@@ -432,6 +432,27 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
+        // C105 かご運び (Basket Carrier): occupation, no cost, no prerequisite,
+        // 0 printed points (ledger and data/bga-card-specs/C105.json).
+        // Once per harvest, the owner may pay 2 food at harvest start to buy
+        // 1 wood, 1 reed, and 1 grain. Executed plan-driven by the engine's
+        // harvest step via `FeedingPlan::c105_basket_carrier_purchase` in
+        // `src/harvest.rs` (before fields yield and before feeding), so the
+        // generic phase scan stays dormant (`HarvestStartBasketCarrierPurchase`
+        // is `continue` in the registry event index and `false` in
+        // `harvest_condition_holds`).
+        CardDefinition {
+            use_limit: None,
+            id: "C105".to_owned(),
+            kind: occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::HarvestStartBasketCarrierPurchase {
+                food_cost: 2,
+                receive_goods: vec![(Good::Wood, 1), (Good::Reed, 1), (Good::Grain, 1)],
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // C106 じゃがいも収穫者 (Potato Harvester): no cost; on play gain
         // 3 food, and in each harvest field phase gain 1 extra food per
         // vegetable taken from the fields.

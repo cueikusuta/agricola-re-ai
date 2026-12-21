@@ -165,7 +165,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects.1: 残論点 — 他カード効果による木・石の破棄（例: D129 材木の名手）まで禁止するか、通常フリーアクションの任意破棄のみ禁止するか一次裁定未確認（docs/rule-decisions.md 参照）"
+      "effects.1: 残論点 — 他カード効果による木・石の破棄（例: D129 材木の名手）の扱いは一次裁定未確認。通常フリーアクションの任意破棄は禁止済み（docs/rule-decisions.md 参照）"
     ],
     "test_case_ids": [
       "E124-normal",
@@ -176,6 +176,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
     "implementation_status": "tested",
-    "notes": "主効果解釈確定（Compendium v4.1 / BGA wiki ?p=2629 / BGA #101927, #121892）: プレイ時に木2・石2獲得。ゲーム終了まで個人ストックの木・石の任意破棄を禁止（コスト支払い・交換は可）。得点計算時に個人ストックに残る木・石1個につき-1点（C133 兵士のようにストック参照のみで消費しないカードとは重複計上）。Rust実装と単体テストは完了（src/cards/band_e.rs: E124のOnPlayGainとScoreBonusRule::WoodStoneSupplyPenalty、e124_*）。残課題は、他カード効果による木・石破棄まで禁止するかの一次裁定と、任意破棄操作を将来追加する場合の制約配線。現行エンジンには物資を任意破棄する経路がないため、現在の合法なコスト支払い・交換は妨げない。"
+    "notes": "主効果解釈確定（Compendium v4.1 / BGA wiki ?p=2629 / BGA #101927, #121892）: プレイ時に木2・石2獲得。ゲーム終了まで個人ストックの木・石の任意破棄を禁止（コスト支払い・交換は可）。得点計算時に個人ストックに残る木・石1個につき-1点（C133 兵士のようにストック参照のみで消費しないカードとは重複計上）。Rust実装と単体テストは完了（src/cards/band_e.rs: E124のOnPlayGainとScoreBonusRule::WoodStoneSupplyPenalty、e124_*）。通常フリーアクションの任意破棄は所有者の木・石だけを拒否する。合法なコスト支払い・交換は対象外。残課題は他カード効果による木・石破棄まで禁止するかの一次裁定。"
   }
 }
