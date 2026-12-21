@@ -472,14 +472,13 @@ impl Game {
         played_on_space: Option<Space>,
     ) -> Result<()> {
         if let Some(card) = self.card_set.definition(card_id) {
-            let double_spec: Option<(u8, Vec<Good>)> =
-                card.effects.iter().find_map(|e| match e {
-                    crate::cards::CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost {
-                        max_round,
-                        goods,
-                    } => Some((*max_round, goods.clone())),
-                    _ => None,
-                });
+            let double_spec: Option<(u8, Vec<Good>)> = card.effects.iter().find_map(|e| match e {
+                crate::cards::CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost {
+                    max_round,
+                    goods,
+                } => Some((*max_round, goods.clone())),
+                _ => None,
+            });
             if let Some((max_round, goods)) = double_spec {
                 if let Some(opt) = chosen_option {
                     if opt >= goods.len() {
@@ -539,17 +538,13 @@ impl Game {
         )?;
         if let Some(opt) = chosen_option {
             if let Some(card) = self.card_set.definition(card_id) {
-                if let Some((max_round, goods)) =
-                    card.effects.iter().find_map(|e| {
-                        match e {
-                        crate::cards::CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost {
-                            max_round,
-                            goods,
-                        } => Some((*max_round, goods)),
-                        _ => None,
-                    }
-                    })
-                {
+                if let Some((max_round, goods)) = card.effects.iter().find_map(|e| match e {
+                    crate::cards::CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost {
+                        max_round,
+                        goods,
+                    } => Some((*max_round, goods)),
+                    _ => None,
+                }) {
                     if self.public.round <= max_round {
                         let good = goods[opt];
                         let cur = self.public.players[id].supply.get(good);

@@ -2092,7 +2092,9 @@ impl Game {
             && (result.public.returning_home != replayed.public.returning_home
                 || result.pending != replayed.pending)
         {
-            return Err("saved Night-School Student state differs from logged action replay".into());
+            return Err(
+                "saved Night-School Student state differs from logged action replay".into(),
+            );
         }
         if replayed.public.c129_urgent_wish_first_worker
             != result.public.c129_urgent_wish_first_worker

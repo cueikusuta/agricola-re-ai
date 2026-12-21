@@ -304,7 +304,9 @@ impl Game {
             }
         };
         let transition = match continuation {
-            crate::pending::Continuation::None if crate::returning_home::is_night_school_harvest(&pending) => {
+            crate::pending::Continuation::None
+                if crate::returning_home::is_night_school_harvest(&pending) =>
+            {
                 self.pending().map_or(Transition::Completed, |next| {
                     Transition::Paused(Box::new(next.clone()))
                 })
@@ -343,7 +345,8 @@ impl Game {
                     step.map(|mut transition| {
                         if night_school {
                             if let Some(next) = self.pending.as_mut() {
-                                next.context["night_school_field_choices"] = serde_json::Value::Bool(true);
+                                next.context["night_school_field_choices"] =
+                                    serde_json::Value::Bool(true);
                                 transition = Transition::Paused(Box::new(next.clone()));
                             }
                         }
@@ -446,7 +449,8 @@ impl Game {
             crate::pending::Continuation::ReturningHome(cont) => {
                 let night_school = crate::returning_home::is_night_school_offer(&pending);
                 let paper_maker = crate::returning_home::is_night_school_paper_maker(&pending);
-                let follow_up = crate::returning_home::night_school_site_manager(&pending).is_some()
+                let follow_up = crate::returning_home::night_school_site_manager(&pending)
+                    .is_some()
                     || crate::returning_home::night_school_fireplace(&pending).is_some();
                 let answer = match &resolution {
                     PendingResolution::Custom { payload } => Some(payload),
@@ -459,10 +463,16 @@ impl Game {
                         .filter(|payload| payload["action"] == "choose_option")
                         .and_then(|payload| payload["index"].as_u64())
                         .and_then(|index| usize::try_from(index).ok())
-                        .and_then(|index| crate::returning_home::night_school_choices(&pending)?.get(index).cloned())
+                        .and_then(|index| {
+                            crate::returning_home::night_school_choices(&pending)?
+                                .get(index)
+                                .cloned()
+                        })
                         .map(|choice| choice.card_id)
                 } else if paper_maker {
-                    pending.context["night_school_deferred_play"].as_str().map(str::to_owned)
+                    pending.context["night_school_deferred_play"]
+                        .as_str()
+                        .map(str::to_owned)
                 } else {
                     None
                 };
@@ -471,7 +481,9 @@ impl Game {
                     if night_school || paper_maker {
                         let child = if let Some(mut child) = self.pending.take() {
                             if !child.is_b109_occupation_offer() {
-                                return Err("unexpected child of the Night-School Student decision".into());
+                                return Err(
+                                    "unexpected child of the Night-School Student decision".into(),
+                                );
                             }
                             child.context["night_school_parent"] = serde_json::Value::Bool(true);
                             child.context["night_school_deferred_play"] = serde_json::json!(source);
@@ -505,9 +517,11 @@ impl Game {
                         };
                         if let Some(mut child) = child {
                             child.id = self.next_decision_id;
-                            self.next_decision_id = child.id.checked_add(1).ok_or("decision ID overflow")?;
+                            self.next_decision_id =
+                                child.id.checked_add(1).ok_or("decision ID overflow")?;
                             child.state_hash_before = self.state_hash();
-                            child.context["night_school_manual"] = serde_json::Value::Bool(manual_harvest);
+                            child.context["night_school_manual"] =
+                                serde_json::Value::Bool(manual_harvest);
                             child.continuation = crate::pending::Continuation::ReturningHome(cont);
                             self.pending = Some(child.clone());
                             return Ok(Transition::Paused(Box::new(child)));
@@ -515,24 +529,36 @@ impl Game {
                     }
                     let transition =
                         crate::returning_home::resume_returning_home_continuation(self, *cont)?;
-                    if (night_school || paper_maker || follow_up) && matches!(transition, Transition::Completed) {
+                    if (night_school || paper_maker || follow_up)
+                        && matches!(transition, Transition::Completed)
+                    {
                         if manual_harvest && HARVEST_ROUNDS.contains(&self.public.round) {
                             return self.open_night_school_harvest();
                         }
                         if let Some(payload) = answer.filter(|payload| {
                             payload.get("feeding").is_some() || payload.get("breeding").is_some()
                         }) {
-                            if !night_school || payload["action"] != "decline"
+                            if !night_school
+                                || payload["action"] != "decline"
                                 || !HARVEST_ROUNDS.contains(&self.public.round)
                             {
-                                return Err("unexpected automatic Night-School Student harvest plans".into());
+                                return Err(
+                                    "unexpected automatic Night-School Student harvest plans"
+                                        .into(),
+                                );
                             }
                             let feeding: Vec<crate::harvest::FeedingPlan> =
-                                serde_json::from_value(payload["feeding"].clone()).map_err(|err| err.to_string())?;
+                                serde_json::from_value(payload["feeding"].clone())
+                                    .map_err(|err| err.to_string())?;
                             let breeding: Vec<crate::breeding::BreedingPlan> =
-                                serde_json::from_value(payload["breeding"].clone()).map_err(|err| err.to_string())?;
-                            if feeding.len() != self.public.players.len() || breeding.len() != feeding.len() {
-                                return Err("Night-School Student harvest plan count mismatch".into());
+                                serde_json::from_value(payload["breeding"].clone())
+                                    .map_err(|err| err.to_string())?;
+                            if feeding.len() != self.public.players.len()
+                                || breeding.len() != feeding.len()
+                            {
+                                return Err(
+                                    "Night-School Student harvest plan count mismatch".into()
+                                );
                             }
                             for plan in &feeding {
                                 plan.validate()?;
@@ -1967,30 +1993,53 @@ impl Game {
                 }
 
                 if let Some(options) = crate::returning_home::night_school_fireplace(pending) {
-                    if payload.get("option").is_some_and(serde_json::Value::is_null) {
+                    if payload
+                        .get("option")
+                        .is_some_and(serde_json::Value::is_null)
+                    {
                         return Ok(());
                     }
-                    let index = payload["option"].as_u64()
+                    let index = payload["option"]
+                        .as_u64()
                         .and_then(|value| usize::try_from(value).ok())
                         .ok_or("invalid Hollow Warden option")?;
-                    return self.buy_offered_major_improvement(pending.player, &options, index, false);
+                    return self.buy_offered_major_improvement(
+                        pending.player,
+                        &options,
+                        index,
+                        false,
+                    );
                 }
                 if let Some(options) = crate::returning_home::night_school_site_manager(pending) {
-                    if payload.get("option").is_some_and(serde_json::Value::is_null) {
+                    if payload
+                        .get("option")
+                        .is_some_and(serde_json::Value::is_null)
+                    {
                         return Ok(());
                     }
-                    let index = payload["option"].as_u64()
+                    let index = payload["option"]
+                        .as_u64()
                         .and_then(|value| usize::try_from(value).ok())
                         .ok_or("invalid Site Manager option")?;
-                    let baking: Vec<crate::engine::BakeAllocation> = serde_json::from_value(payload["baking"].clone()).map_err(|error| error.to_string())?;
-                    return self.resolve_site_manager_purchase(pending.player, &options, index, &baking);
+                    let baking: Vec<crate::engine::BakeAllocation> =
+                        serde_json::from_value(payload["baking"].clone())
+                            .map_err(|error| error.to_string())?;
+                    return self.resolve_site_manager_purchase(
+                        pending.player,
+                        &options,
+                        index,
+                        &baking,
+                    );
                 }
                 if crate::returning_home::is_night_school_harvest(pending) {
                     let feeding: Vec<crate::harvest::FeedingPlan> =
-                        serde_json::from_value(payload["feeding"].clone()).map_err(|e| e.to_string())?;
+                        serde_json::from_value(payload["feeding"].clone())
+                            .map_err(|e| e.to_string())?;
                     let breeding: Vec<crate::breeding::BreedingPlan> =
-                        serde_json::from_value(payload["breeding"].clone()).map_err(|e| e.to_string())?;
-                    if feeding.len() != self.public.players.len() || breeding.len() != feeding.len() {
+                        serde_json::from_value(payload["breeding"].clone())
+                            .map_err(|e| e.to_string())?;
+                    if feeding.len() != self.public.players.len() || breeding.len() != feeding.len()
+                    {
                         return Err("Night-School Student harvest plan count mismatch".into());
                     }
                     for plan in &feeding {

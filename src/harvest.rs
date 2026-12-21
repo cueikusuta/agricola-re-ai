@@ -1383,7 +1383,9 @@ impl Game {
         mut cont: crate::harvest_window_and_adjacency::HarvestWindowContinuation,
     ) -> Result<crate::pending::Transition> {
         use crate::harvest_window_and_adjacency::HarvestSubStage;
-        if cont.round != self.public.round || cont.paused_stage != HarvestSubStage::FieldPhaseAfterFields {
+        if cont.round != self.public.round
+            || cont.paused_stage != HarvestSubStage::FieldPhaseAfterFields
+        {
             return Err("Night-School Student field choices have the wrong harvest timing".into());
         }
         if let Some(next) = self.advance_existing_harvest_offer(&mut cont) {

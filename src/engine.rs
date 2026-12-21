@@ -1074,24 +1074,40 @@ impl Game {
             || self.public.workers_placed != self.public.work_quota
             || !(0..self.public.players.len())
                 .any(|owner| crate::returning_home::night_school_cost(self, owner).is_some())
-            || self.public.returning_home.is_stage_completed(ReturningHomeStage::AfterReturningHome)
+            || self
+                .public
+                .returning_home
+                .is_stage_completed(ReturningHomeStage::AfterReturningHome)
         {
             return Ok(None);
         }
-        if !self.public.returning_home.is_stage_completed(ReturningHomeStage::ReturningHomeStart) {
+        if !self
+            .public
+            .returning_home
+            .is_stage_completed(ReturningHomeStage::ReturningHomeStart)
+        {
             self.dispatch_work_phase_end()?;
         }
         self.run_returning_home_stages(true)?;
-        Ok(self.pending.as_ref().map(|p| Transition::Paused(Box::new(p.clone()))))
+        Ok(self
+            .pending
+            .as_ref()
+            .map(|p| Transition::Paused(Box::new(p.clone()))))
     }
 
     pub(crate) fn open_night_school_harvest(&mut self) -> Result<Transition> {
         use crate::pending::{Continuation, PendingDecision, PendingKind};
         self.prepare_pre_harvest()?;
-        if self.public.players.iter().flat_map(|p| &p.played_cards).any(|card| {
-            matches!(card.as_str(), "C029" | "C098")
-                && crate::harvest::field_bonus_exchange_rule(&self.card_set, card).is_some()
-        }) {
+        if self
+            .public
+            .players
+            .iter()
+            .flat_map(|p| &p.played_cards)
+            .any(|card| {
+                matches!(card.as_str(), "C029" | "C098")
+                    && crate::harvest::field_bonus_exchange_rule(&self.card_set, card).is_some()
+            })
+        {
             // Let the harvest engine collect and order all genuine field bonuses.
             // Its provisional feeding/breeding plans will not be executed.
             let mut trial = self.clone();
@@ -1111,7 +1127,10 @@ impl Game {
         let pending = PendingDecision {
             id,
             player: 0,
-            kind: PendingKind::Custom { source_card: "A152".into(), payload: context.clone() },
+            kind: PendingKind::Custom {
+                source_card: "A152".into(),
+                payload: context.clone(),
+            },
             state_hash_before: self.state_hash(),
             context,
             continuation: Continuation::None,
@@ -1129,9 +1148,11 @@ impl Game {
         }) {
             return Ok(false);
         }
-        self.resolve_pending_and_resume(crate::pending::PendingResolution::HarvestBonusAndRefreshPlans {
-            choice: crate::harvest_window_and_adjacency::HarvestDecisionChoice::Decline,
-        })?;
+        self.resolve_pending_and_resume(
+            crate::pending::PendingResolution::HarvestBonusAndRefreshPlans {
+                choice: crate::harvest_window_and_adjacency::HarvestDecisionChoice::Decline,
+            },
+        )?;
         Ok(true)
     }
 
@@ -1151,10 +1172,15 @@ impl Game {
         let payload = serde_json::json!({"action":"decline"});
         crate::returning_home::apply_returning_home_resolution(&mut projected, pending, &payload)?;
         if !matches!(
-            crate::returning_home::resume_returning_home_continuation(&mut projected, (**cont).clone())?,
+            crate::returning_home::resume_returning_home_continuation(
+                &mut projected,
+                (**cont).clone()
+            )?,
             Transition::Completed
         ) {
-            return Err("Night-School Student declined before the returning-home queue finished".into());
+            return Err(
+                "Night-School Student declined before the returning-home queue finished".into(),
+            );
         }
         projected.prepare_pre_harvest()?;
         let (feeding, breeding) = projected.night_school_harvest_plans(policy)?;
@@ -1924,19 +1950,23 @@ impl Game {
             {
                 if !allow_pause {
                     let original = self.clone();
-                    let result = self.commit_before_work_pause_decision(
-                        next,
-                        Box::new(before_decision),
-                        player,
-                        &action,
-                        &forced,
-                        &forced_breeding,
-                        next_card_index,
-                        next_stage,
-                        next_owner,
-                        before,
-                        record,
-                    ).and_then(|step| self.finish_automatic_work_choices(step, resolution, policy));
+                    let result = self
+                        .commit_before_work_pause_decision(
+                            next,
+                            Box::new(before_decision),
+                            player,
+                            &action,
+                            &forced,
+                            &forced_breeding,
+                            next_card_index,
+                            next_stage,
+                            next_owner,
+                            before,
+                            record,
+                        )
+                        .and_then(|step| {
+                            self.finish_automatic_work_choices(step, resolution, policy)
+                        });
                     if result.is_err() {
                         *self = original;
                     }
@@ -1991,18 +2021,20 @@ impl Game {
                 // byte-for-byte unchanged.
                 let original = self.clone();
                 let post_work_stamp = PostWorkStamp::from_headless(action.space, &pending);
-                let result = self.commit_pause_decision(
-                    next,
-                    pending,
-                    player,
-                    &action,
-                    &forced,
-                    &forced_breeding,
-                    pause_step,
-                    before,
-                    record,
-                    post_work_stamp,
-                ).and_then(|step| self.finish_automatic_work_choices(step, resolution, policy));
+                let result = self
+                    .commit_pause_decision(
+                        next,
+                        pending,
+                        player,
+                        &action,
+                        &forced,
+                        &forced_breeding,
+                        pause_step,
+                        before,
+                        record,
+                        post_work_stamp,
+                    )
+                    .and_then(|step| self.finish_automatic_work_choices(step, resolution, policy));
                 if result.is_err() {
                     *self = original;
                 }

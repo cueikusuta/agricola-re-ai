@@ -1044,7 +1044,10 @@ fn finish_ordinary_harvest_before_final_bonus(
     Err("card decisions before final harvest did not converge".into())
 }
 
-pub(crate) fn finish_web_followups(game: &mut Game, mut transition: Transition) -> Result<(), String> {
+pub(crate) fn finish_web_followups(
+    game: &mut Game,
+    mut transition: Transition,
+) -> Result<(), String> {
     for _ in 0..crate::model::DEFAULT_EVENT_BUDGET {
         let Transition::Paused(pending) = transition else {
             return Ok(());
@@ -1145,16 +1148,27 @@ impl Session {
 
     /// Bring genuine recorded work and its explicit pre-harvest answer to an
     /// owned C098 offer. Never adopt this clone if the ordinary route applies.
-    fn replay_final_work_to_card_offer(&self, work: &HarvestWork) -> Result<Option<Box<Game>>, String> {
+    fn replay_final_work_to_card_offer(
+        &self,
+        work: &HarvestWork,
+    ) -> Result<Option<Box<Game>>, String> {
         let mut staged = Box::new(self.game.clone());
         let action = work.action().clone();
         if matches!(work, HarvestWork::Ordinary(_))
-            && staged.public.players.iter().any(|player| player.played_cards.iter().any(|card| card == "A152"))
+            && staged
+                .public
+                .players
+                .iter()
+                .any(|player| player.played_cards.iter().any(|card| card == "A152"))
         {
             // Probe Web's deterministic defaults (notably B060). Adopt
             // this route only if it reaches an actual A152 owner decision.
-            if staged.apply_web_round_boundary(action.clone(), &SimpleHarvestDetails).is_ok()
-                && staged.pending().is_some_and(crate::returning_home::is_night_school_offer)
+            if staged
+                .apply_web_round_boundary(action.clone(), &SimpleHarvestDetails)
+                .is_ok()
+                && staged
+                    .pending()
+                    .is_some_and(crate::returning_home::is_night_school_offer)
             {
                 return Ok(Some(staged));
             }
@@ -1210,7 +1224,10 @@ impl Session {
         if self.pending.is_some() {
             return Ok(());
         }
-        let direct_feeding = self.game.pending().is_some_and(crate::returning_home::is_night_school_harvest);
+        let direct_feeding = self
+            .game
+            .pending()
+            .is_some_and(crate::returning_home::is_night_school_harvest);
         let cube_cutter = self.game.pending().is_some_and(|offer| {
             offer.context["night_school_field_choices"] == true
                 && (CubeCutterHarvest::is_offer(&self.game)
@@ -1219,7 +1236,13 @@ impl Session {
         if !direct_feeding && !cube_cutter {
             return Ok(());
         }
-        let work = self.game.log.events.iter().rev().find(|event| event.kind == "work")
+        let work = self
+            .game
+            .log
+            .events
+            .iter()
+            .rev()
+            .find(|event| event.kind == "work")
             .ok_or("Night-School Student harvest is missing its last work action")?;
         let action = serde_json::from_value(work.payload["Work"]["action"].clone())
             .map_err(|error| error.to_string())?;
@@ -1237,12 +1260,18 @@ impl Session {
     }
 
     fn queue_harvest(&mut self, work: HarvestWork) -> Result<(), String> {
-        let might_offer_night_school = self.game.public.players.iter().any(|player| {
-            player.played_cards.iter().any(|card| card == "A152")
-        });
+        let might_offer_night_school = self
+            .game
+            .public
+            .players
+            .iter()
+            .any(|player| player.played_cards.iter().any(|card| card == "A152"));
         if self.has_cube_cutter_rule() || might_offer_night_school {
             if let Some(staged) = self.replay_final_work_to_card_offer(&work)? {
-                if staged.pending().is_some_and(crate::returning_home::is_night_school_offer) {
+                if staged
+                    .pending()
+                    .is_some_and(crate::returning_home::is_night_school_offer)
+                {
                     self.game = *staged;
                     self.pending = None;
                     return Ok(());
@@ -1343,21 +1372,26 @@ impl Session {
                     && (crate::returning_home::night_school_site_manager(pending).is_some()
                         || crate::returning_home::night_school_fireplace(pending).is_some())
                 {
-                    self.game.resolve_pending_and_resume(PendingResolution::Custom {
-                        payload: json!({"option":null}),
-                    })?;
+                    self.game
+                        .resolve_pending_and_resume(PendingResolution::Custom {
+                            payload: json!({"option":null}),
+                        })?;
                     continue;
                 }
-                if pending.player != 0 && crate::returning_home::is_night_school_paper_maker(pending) {
-                    self.game.resolve_pending_and_resume(PendingResolution::Custom {
-                        payload: json!({"confirmed":false}),
-                    })?;
+                if pending.player != 0
+                    && crate::returning_home::is_night_school_paper_maker(pending)
+                {
+                    self.game
+                        .resolve_pending_and_resume(PendingResolution::Custom {
+                            payload: json!({"confirmed":false}),
+                        })?;
                     continue;
                 }
                 if pending.player != 0 && crate::returning_home::is_night_school_offer(pending) {
-                    self.game.resolve_pending_and_resume(PendingResolution::Custom {
-                        payload: json!({"action":"decline", "manual_harvest":true}),
-                    })?;
+                    self.game
+                        .resolve_pending_and_resume(PendingResolution::Custom {
+                            payload: json!({"action":"decline", "manual_harvest":true}),
+                        })?;
                     continue;
                 }
                 if pending.player != 0 && crate::round_boundary::acquirer_offer(pending).is_some() {
@@ -2836,13 +2870,17 @@ impl Session {
                 };
                 let transition = match action {
                     HarvestWork::NightSchool(_) => {
-                        let transition = next.game.resolve_pending_and_resume(PendingResolution::Custom {
-                            payload: json!({ "feeding": feeding, "breeding": breeding }),
-                        })?;
+                        let transition =
+                            next.game
+                                .resolve_pending_and_resume(PendingResolution::Custom {
+                                    payload: json!({ "feeding": feeding, "breeding": breeding }),
+                                })?;
                         finish_web_followups(&mut next.game, transition)?;
-                        next.game.pending().map_or(Transition::Completed, |pending| {
-                            Transition::Paused(Box::new(pending.clone()))
-                        })
+                        next.game
+                            .pending()
+                            .map_or(Transition::Completed, |pending| {
+                                Transition::Paused(Box::new(pending.clone()))
+                            })
                     }
                     work @ (HarvestWork::PaidPlow { .. }
                     | HarvestWork::CattleSequence { .. }
@@ -3216,7 +3254,8 @@ impl Session {
                 json!({"option":improvement_index})
             };
             let mut next = self.clone();
-            next.game.resolve_pending_and_resume(PendingResolution::Custom { payload })?;
+            next.game
+                .resolve_pending_and_resume(PendingResolution::Custom { payload })?;
             next.advance_cpu()?;
             *self = next;
             return Ok(());
@@ -3228,15 +3267,18 @@ impl Session {
             let payload = if input.get("option").is_some_and(Value::is_null) {
                 json!({"option":null})
             } else {
-                let PendingResolution::SiteManagerPurchase { option_index, baking } =
-                    ConstructionOffer::SiteManager(options).resolve(input, pending.id)?
+                let PendingResolution::SiteManagerPurchase {
+                    option_index,
+                    baking,
+                } = ConstructionOffer::SiteManager(options).resolve(input, pending.id)?
                 else {
                     return Err("この支払いは選べません。".into());
                 };
                 json!({"option":option_index,"baking":baking})
             };
             let mut next = self.clone();
-            next.game.resolve_pending_and_resume(PendingResolution::Custom { payload })?;
+            next.game
+                .resolve_pending_and_resume(PendingResolution::Custom { payload })?;
             next.advance_cpu()?;
             *self = next;
             return Ok(());
@@ -3245,11 +3287,14 @@ impl Session {
             if pending.player != 0 || input["decision_id"].as_u64() != Some(pending.id) {
                 return Err("現在の紙すきの選択ではありません。".into());
             }
-            let confirmed = input["confirmed"].as_bool().ok_or("支払うか辞退してください。")?;
+            let confirmed = input["confirmed"]
+                .as_bool()
+                .ok_or("支払うか辞退してください。")?;
             let mut next = self.clone();
-            next.game.resolve_pending_and_resume(PendingResolution::Custom {
-                payload: json!({"confirmed":confirmed}),
-            })?;
+            next.game
+                .resolve_pending_and_resume(PendingResolution::Custom {
+                    payload: json!({"confirmed":confirmed}),
+                })?;
             next.advance_cpu()?;
             *self = next;
             return Ok(());
@@ -3258,7 +3303,9 @@ impl Session {
             if pending.player != 0 || input["decision_id"].as_u64() != Some(pending.id) {
                 return Err("現在の夜学生の選択ではありません。".into());
             }
-            let option = input.get("occupation").ok_or("職業を選ぶか辞退してください。")?;
+            let option = input
+                .get("occupation")
+                .ok_or("職業を選ぶか辞退してください。")?;
             let resolution = if option.is_null() {
                 PendingResolution::Custom {
                     payload: json!({"action":"decline", "manual_harvest":true}),
