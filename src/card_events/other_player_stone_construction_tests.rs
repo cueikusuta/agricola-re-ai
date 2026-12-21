@@ -667,7 +667,8 @@ fn pending_a149_stone_room_builds_pay_the_other_seat_watcher() {
     assert_eq!(resolved, Transition::Completed);
     assert_eq!(game.public.players[0].rooms(), rooms_before + 2);
     assert_eq!(
-        game.public.players[1].supply.stone, watcher_stone_before + 2,
+        game.public.players[1].supply.stone,
+        watcher_stone_before + 2,
         "pending Build Rooms pays the other seat per stone room"
     );
     assert!(game.pending().is_none());
