@@ -492,7 +492,6 @@ pub(super) fn effect_condition_holds(
         }
         CardEffect::StartRoundPlowFieldIfHouse { .. }
         | CardEffect::StartRoundCopyUnusedRoundSpace { .. }
-        | CardEffect::StartRoundPlayOccupationIfLessonsUnderused { .. }
         | CardEffect::StartRoundPlayCardIfStoneHouse { .. }
         | CardEffect::StartRoundGainIfGoodsOnRoundSpaces { .. }
         | CardEffect::StartRoundCollectOwnRoundSpace
@@ -526,6 +525,7 @@ pub(super) fn effect_condition_holds(
             farm_and_other_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
         CardEffect::ReturningHomeGainIf { .. }
+        | CardEffect::ReturningHomePlayOccupationIfLessonsEmpty { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. }
         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. }
         | CardEffect::StartRoundBuyCropsIfHarvestRound { .. }
@@ -1147,7 +1147,6 @@ fn round_phase_condition_holds(
         }
         CardEffect::StartRoundPlowFieldIfHouse { .. } => false,
         CardEffect::StartRoundCopyUnusedRoundSpace { .. } => false,
-        CardEffect::StartRoundPlayOccupationIfLessonsUnderused { .. } => false,
         CardEffect::StartRoundPlayCardIfStoneHouse { .. } => false,
         CardEffect::StartRoundGainIfGoodsOnRoundSpaces { .. } => {
             trigger.site == EventKind::RoundStart
@@ -1161,6 +1160,7 @@ fn round_phase_condition_holds(
                 && crate::engine::can_bake_bread(player)
         }
         CardEffect::ReturningHomeGainIf { .. }
+        | CardEffect::ReturningHomePlayOccupationIfLessonsEmpty { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. } => false,
         CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { spaces, .. } => {
             trigger.site == EventKind::WorkPhaseEnd
