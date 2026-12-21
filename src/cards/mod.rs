@@ -3195,7 +3195,24 @@ pub(crate) fn apply_on_play_effects_at_round(
                     for rule in
                         crate::field_sow_occ_ops::FlexibleCostSubstitutionRule::d088_millwright()
                     {
-                        crate::field_sow_occ_ops::register_flexible_cost_substitution(player, rule);
+                        // Fencing only pays wood. Register its equivalent 1:1 rule
+                        // where fence hints and explicit payment both look for it.
+                        if rule.scope == crate::field_sow_occ_ops::FlexibleCostScope::FenceBuilding
+                        {
+                            let fence_rule = crate::model::CostSubstitutionRule {
+                                scope: crate::model::CostSubstitutionScope::FenceBuilding,
+                                material_from: Good::Wood,
+                                material_to: Good::Grain,
+                                max_per_action: Some(2),
+                            };
+                            if !player.cost_substitutions.contains(&fence_rule) {
+                                player.cost_substitutions.push(fence_rule);
+                            }
+                        } else {
+                            crate::field_sow_occ_ops::register_flexible_cost_substitution(
+                                player, rule,
+                            );
+                        }
                     }
                 }
                 PassiveRule::CarpentersApprentice

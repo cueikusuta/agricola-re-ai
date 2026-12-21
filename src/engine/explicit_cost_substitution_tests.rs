@@ -48,9 +48,11 @@ fn d088_fencing_respects_an_explicit_decline() {
     game.public.revealed.push(RoundCard::Fencing);
     let player = &mut game.public.players[0];
     player.supply.wood = 3;
-    player.supply.grain = 1;
-    player.flexible_cost_substitutions =
-        crate::field_sow_occ_ops::FlexibleCostSubstitutionRule::d088_millwright();
+    crate::cards::apply_on_play_effects(&crate::cards::card_set_full_catalog(), player, "D088")
+        .expect("apply the real Millwright effects");
+    assert_eq!(player.supply.grain, 1);
+    assert_eq!(player.fence_material_budget(), 4);
+    assert!(!game.fence_hints().proposals.is_empty());
 
     let fence = || Detail::Fence {
         pastures: vec![vec![2]],
@@ -76,6 +78,28 @@ fn d088_fencing_respects_an_explicit_decline() {
         .expect("an explicit decline with enough wood pays no grain");
     let player = &enough_wood.public.players[0];
     assert_eq!((player.supply.wood, player.supply.grain), (0, 1));
+    assert_eq!(player.fences.len(), 4);
+
+    let mut explicit = game.clone();
+    explicit.public.players[0].supply.wood = 4;
+    explicit.public.players[0].supply.grain = 3;
+    let grain_plan = |amount| Action {
+        space: Space::Fencing,
+        detail: Detail::WithCostSubstitution {
+            detail: Box::new(fence()),
+            plan: CostSubstitutionPlan::new(vec![CostSubstitutionEntry {
+                material_from: Good::Wood,
+                material_to: Good::Grain,
+                amount,
+            }]),
+        },
+    };
+    assert!(explicit.apply(grain_plan(3)).is_err());
+    explicit
+        .apply(grain_plan(2))
+        .expect("owner can substitute two grain even with enough wood");
+    let player = &explicit.public.players[0];
+    assert_eq!((player.supply.wood, player.supply.grain), (2, 1));
     assert_eq!(player.fences.len(), 4);
 
     game.apply(Action {
