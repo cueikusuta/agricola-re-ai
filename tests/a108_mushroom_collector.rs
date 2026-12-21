@@ -516,33 +516,51 @@ fn web_a108_game() -> Game {
     web_game_with_mushroom(None)
 }
 
+/// The web fixtures' deal, pinned by card id (issues #2426 / #2730).
+///
+/// The pool orders cards by `CardId` (the canonical A001–E168 position), so a
+/// hand sliced out of it (`minors[..7]`) re-deals every card after an
+/// insertion point. Adding A003 ペーパーナイフ to the pool shifted the minor
+/// improvements by one card, which changed the CPU's round-1 play and broke
+/// `web_a108_owner_choices_are_not_defaulted_and_replay` even though A108
+/// itself was untouched. These lists hold the deal the web cases were written
+/// against, so the fixtures no longer read the pool's contents or order. A
+/// pinned card that leaves the pool fails loudly in `CardState::from_hands`
+/// (unknown card, or a hand of the wrong size) instead of silently re-dealing
+/// both hands.
+const FIXTURE_OCCUPATIONS: [&str; 13] = [
+    "A085", "A086", "A087", "A088", "A090", "A091", "A093", "A095", "A096", "A098", "A099", "A101",
+    "A103",
+];
+const FIXTURE_MINORS: [&str; 14] = [
+    "A001", "A002", "A004", "A005", "A006", "A007", "A008", "A009", "A011", "A012", "A013", "A014",
+    "A015", "A016",
+];
+
 fn web_game_with_mushroom(companion: Option<&str>) -> Game {
     let set = card_set_for_game(2, true);
-    let occupations: Vec<_> = set
-        .definitions
+    let occupations: Vec<&str> = FIXTURE_OCCUPATIONS
         .iter()
-        .filter(|card| {
-            card.kind == CardKind::Occupation
-                && card.id != "A108"
-                && companion != Some(card.id.as_str())
-        })
-        .map(|card| card.id.clone())
-        .collect();
-    let minors: Vec<_> = set
-        .definitions
-        .iter()
-        .filter(|card| card.kind == CardKind::MinorImprovement)
-        .map(|card| card.id.clone())
+        .copied()
+        .filter(|id| *id != "A108" && Some(*id) != companion)
         .collect();
     let mut hands = [vec!["A108".to_owned()], Vec::new()];
     if let Some(id) = companion {
         hands[0].push(id.to_owned());
     }
     let remaining = 7 - hands[0].len();
-    hands[0].extend_from_slice(&occupations[..remaining]);
-    hands[1].extend_from_slice(&occupations[remaining..remaining + 7]);
-    hands[0].extend_from_slice(&minors[..7]);
-    hands[1].extend_from_slice(&minors[7..14]);
+    assert!(
+        occupations.len() >= remaining + 7,
+        "the pinned occupation deal no longer fills both hands: {occupations:?}"
+    );
+    hands[0].extend(occupations[..remaining].iter().map(|id| (*id).to_owned()));
+    hands[1].extend(
+        occupations[remaining..remaining + 7]
+            .iter()
+            .map(|id| (*id).to_owned()),
+    );
+    hands[0].extend(FIXTURE_MINORS[..7].iter().map(|id| (*id).to_owned()));
+    hands[1].extend(FIXTURE_MINORS[7..14].iter().map(|id| (*id).to_owned()));
     let mut game = Game::with_cards_and_hands_with_start_player(
         config(2, 0xA108, false),
         set,
@@ -615,6 +633,13 @@ fn web_a108_owner_choices_are_not_defaulted_and_replay() {
             .resolve_decision(&json!({"decision_id":cancelled_id,"a108_exchange":accept}))
             .is_err());
         assert_eq!(session.view(), offered);
+        // Measure the exchange from the pause, not from the pre-work snapshot:
+        // `resolve_decision` also runs `advance_cpu`, so everything after the
+        // decision follows the CPU's later choices rather than this card.
+        let pause = session.export_save().unwrap();
+        let pause_supply = &pause["game"]["public"]["players"][0]["supply"];
+        let pause_wood = pause_supply["wood"].as_u64().unwrap();
+        let pause_food = pause_supply["food"].as_u64().unwrap();
         session
             .resolve_decision(&json!({"decision_id":id,"a108_exchange":accept}))
             .unwrap();
@@ -636,22 +661,18 @@ fn web_a108_owner_choices_are_not_defaulted_and_replay() {
         let resumed = Game::load_json(&saved["game"].to_string()).unwrap();
         let player = &resumed.public.players[0];
         assert_eq!(
-            player.supply.food,
-            game.public.players[0].supply.food + if accept { 2 } else { 0 }
+            u64::from(player.supply.food),
+            pause_food + if accept { 2 } else { 0 }
         );
         assert_eq!(
-            player.supply.wood,
-            game.public.players[0].supply.wood + if accept { 2 } else { 3 }
+            u64::from(player.supply.wood),
+            pause_wood - u64::from(accept)
         );
-        assert_eq!(
-            resumed
-                .public
-                .accumulations
-                .get(&Space::Forest)
-                .copied()
-                .unwrap_or(0),
-            3 + u32::from(accept)
-        );
+        // The exchanged wood's destination (back onto the space) is pinned by
+        // `a108_forest_round1_exchange_returns_wood_to_space` and
+        // `a108_normal_copse_exchange_returns_wood_to_space`. Reading the
+        // accumulation here would describe the CPU's later round instead of
+        // this decision.
         assert_eq!(web_session_from_save(&saved).export_save().unwrap(), saved);
     }
 }
