@@ -854,7 +854,7 @@ impl Game {
         } else {
             None
         };
-        let result = crate::card_events::dispatch_after_clay_construction_with_accumulations(
+        let result = crate::card_events::dispatch_after_clay_construction_with_worker_ordinal(
             &self.card_set,
             player,
             previous,
@@ -872,6 +872,7 @@ impl Game {
             &self.card_use_limits,
             &mut self.pending,
             allow_pause, // post-work chain: allow ChooseTriggerOrder pause only when allow_pause=true
+            self.public.workers_placed[player] + 1,
         )?;
         if let Transition::Paused(_) = result {
             return Ok((

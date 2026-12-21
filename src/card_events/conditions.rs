@@ -310,6 +310,7 @@ pub(super) fn effect_condition_holds(
             worker_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
         CardEffect::AfterRenovationGain { .. }
+        | CardEffect::AfterRenovationGainPerWorkerPlaced { .. }
         | CardEffect::AfterRenovationBuildStable { .. }
         | CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange { .. }
         | CardEffect::AfterRenovationPlaceOnRoundSpaces { .. }
@@ -1307,6 +1308,9 @@ fn farm_and_other_condition_holds(
                     .previous_player
                     .as_ref()
                     .is_some_and(|previous| rooms_built_of_material(previous, player, *house) > 0)
+        }
+        CardEffect::AfterRenovationGainPerWorkerPlaced { .. } => {
+            renovation_qualifies(player, trigger) && ctx.worker_ordinal > 0
         }
         CardEffect::AfterRenovationGain { .. } | CardEffect::AfterRenovationBuildStable { .. } => {
             renovation_qualifies(player, trigger)

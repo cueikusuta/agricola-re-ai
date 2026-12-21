@@ -2726,6 +2726,13 @@ pub enum CardEffect {
         receive: Good,
         receive_amount: u32,
     },
+    /// C119 熟練改築屋 (Skillful Renovator): after each renovation, gain the
+    /// specified good equal to this round's 1-indexed worker placement ordinal.
+    /// The after-worker dispatcher supplies the ordinal after the current
+    /// placement; missing ordinals fail closed.
+    AfterRenovationGainPerWorkerPlaced {
+        good: Good,
+    },
 }
 
 impl CardEffect {

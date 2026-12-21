@@ -331,6 +331,8 @@ impl CardSet {
                             amount, ..
                         } => *amount,
                         CardEffect::AfterRenovationGain { amount, .. } => *amount,
+// C119 dynamic value is capped by the five-person family limit.
+CardEffect::AfterRenovationGainPerWorkerPlaced { .. } => 5,
                         CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
                             food, ..
                         } => *food,

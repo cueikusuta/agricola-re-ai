@@ -2352,7 +2352,7 @@ pub(crate) fn dispatch_other_player_renovation(
                     {
                         award_other_player_gain(
                             &mut owner.supply,
-                            id,
+                        id,
                             good,
                             amount,
                             event_budget,
@@ -2540,6 +2540,49 @@ pub fn dispatch_after_clay_construction_with_accumulations(
     pending: &mut Option<PendingDecision>,
     allow_choose_trigger_order_pause: bool,
 ) -> Result<Transition, String> {
+    dispatch_after_clay_construction_with_worker_ordinal(
+        card_set,
+        player,
+        previous,
+        improvement,
+        cards,
+        players,
+        card_accumulations,
+        improvement_market,
+        delayed_well,
+        round,
+        used_spaces,
+        event_budget,
+        card_uses,
+        card_uses_game,
+        card_use_limits,
+        pending,
+        allow_choose_trigger_order_pause,
+        0,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn dispatch_after_clay_construction_with_worker_ordinal(
+    card_set: &CardSet,
+    player: usize,
+    previous: &Player,
+    improvement: Option<crate::model::Improvement>,
+    cards: &mut crate::cards::CardState,
+    players: &mut [Player],
+    card_accumulations: &mut BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
+    improvement_market: &mut Vec<crate::model::Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    used_spaces: &std::collections::BTreeSet<Space>,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_uses_game: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
+    allow_choose_trigger_order_pause: bool,
+    worker_ordinal: u8,
+) -> Result<Transition, String> {
     dispatch_other_player_renovation(
         card_set,
         player,
@@ -2579,7 +2622,7 @@ pub fn dispatch_after_clay_construction_with_accumulations(
         pause_permitted: allow_choose_trigger_order_pause,
         previous_accumulations: None,
         previous_animal_accumulations: None,
-        worker_ordinal: 0,
+        worker_ordinal,
     };
 
     let trigger = PhaseTriggerData {

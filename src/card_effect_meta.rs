@@ -264,6 +264,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterRenovationGain { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_renovation_gain")
         }
+        CardEffect::AfterRenovationGainPerWorkerPlaced { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "after_renovation_gain_per_worker_placed",
+        ),
         CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange { .. } => EffectMeta::new(
             TriggerPhase::After,
             "after_renovation_gain_food_and_points_if_round_in_range",

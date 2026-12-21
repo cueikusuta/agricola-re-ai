@@ -3765,6 +3765,31 @@ mod verified_band_c_tests {
         assert_eq!(p.supply.vegetable, 0);
     }
 
+    #[test]
+    fn c119_definition_and_on_play_gains_match_printed_text() {
+        let set = set();
+        let card = set.definition("C119").expect("C119 is registered");
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        assert!(card.effects.contains(&CardEffect::OnPlayGain {
+            good: Good::Wood,
+            amount: 1,
+        }));
+        assert!(card.effects.contains(&CardEffect::OnPlayGain {
+            good: Good::Clay,
+            amount: 1,
+        }));
+        assert!(card
+            .effects
+            .contains(&CardEffect::AfterRenovationGainPerWorkerPlaced { good: Good::Wood }));
+
+        let mut player = Player::new(0, 0);
+        play_via_dispatch(&set, &mut player, "C119", CardKind::Occupation, 1);
+        assert_eq!(player.supply.wood, 1);
+        assert_eq!(player.supply.clay, 1);
+    }
+
     // ------------------------------------------------------------------
     // C105 かご運び (Basket Carrier)
     // ------------------------------------------------------------------

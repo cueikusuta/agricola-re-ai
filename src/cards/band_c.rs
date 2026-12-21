@@ -1543,6 +1543,25 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 alternate_from_round: 11,
             }],
         ),
+        // C119 熟練改築屋 (Skillful Renovator): no cost or prerequisite;
+        // gain 1 wood and 1 clay on play, then wood equal to the current
+        // round's worker placement ordinal after each renovation.
+        card(
+            "C119",
+            occupation,
+            vec![],
+            vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Wood,
+                    amount: 1,
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Clay,
+                    amount: 1,
+                },
+                CardEffect::AfterRenovationGainPerWorkerPlaced { good: Good::Wood },
+            ],
+        ),
     ]
 }
 

@@ -334,6 +334,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterBuildRoomOptionalFamilyGrowth { .. }
         | CardEffect::AfterRoomBuildGain { .. }
         | CardEffect::AfterRenovationGain { .. }
+        | CardEffect::AfterRenovationGainPerWorkerPlaced { .. }
         | CardEffect::AfterRenovationPlaceOnRoundSpaces { .. }
         | CardEffect::AfterRenovationPlaceOnRoundSpacesRepeating { .. }
         | CardEffect::AfterRoomBuildPlaceOnRoundSpaces { .. }
@@ -2052,6 +2053,11 @@ fn resolve_build_and_card_hooks(
         }
         // D081 屋根梯子 (Roof Ladder): fixed 1-stone gain after each
         // renovation; unconditional once the condition holds.
+        // C119 熟練改築屋: worker_ordinal is the number of this owner placements made this round.
+        CardEffect::AfterRenovationGainPerWorkerPlaced { good } => {
+            let amount = u32::from(ctx.worker_ordinal);
+            handle_after_renovation_gain(ctx, good, amount, trigger_data)?
+        }
         CardEffect::AfterRenovationGain { good, amount } => {
             handle_after_renovation_gain(ctx, good, *amount, trigger_data)?
         }

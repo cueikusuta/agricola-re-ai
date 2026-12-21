@@ -279,6 +279,7 @@ impl CardRegistryBuilder {
                 // D081 / B016 renovation follow-ups fire from the same clay
                                 // construction dispatch as the legacy family.
                                 crate::cards::CardEffect::AfterRenovationGain { .. }
+                                | crate::cards::CardEffect::AfterRenovationGainPerWorkerPlaced { .. }
                                 | crate::cards::CardEffect::AfterRenovationBuildStable { .. }
                                 // A120 レンガ大工: the renovation half writes the round-space
                                 // schedule, so it is indexed under the same clay-construction
@@ -991,6 +992,8 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::NonHarvestRoundEndChooseExchange { .. }
                         | crate::cards::CardEffect::NonHarvestRoundEndBakeBread
                         | crate::cards::CardEffect::NonHarvestRoundEndFoodDebt => 1,
+                        // C119 dynamic value is capped by the five-person family limit.
+                        crate::cards::CardEffect::AfterRenovationGainPerWorkerPlaced { .. } => 5,
                         // B134: the food amount bounds the resource gain; the
                         // bonus points are not a supply resource.
                         crate::cards::CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
