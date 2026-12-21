@@ -1487,6 +1487,36 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E115 種の下僕 (Seed Servant): occupation, no cost, 0 points.
+        // Each time the owner uses Grain Seeds, gain a Bake Bread action;
+        // each time the owner uses Vegetable Seeds, gain a Sow action
+        // (spec `grant_action`, `optional: true`, `every_use`). Grain
+        // Utilization is a different space and never triggers it. Source:
+        // BGA Agricola card wiki (https://agricola.cloudfree.jp/?p=2638),
+        // recorded in data/bga-card-specs/E115.json. Kept out of the A/B
+        // two-player preset like the other band-E cards; player-count
+        // eligibility stays as recorded in the ledger (unknown), and the
+        // review gate keeps the card out of official pools.
+        CardDefinition {
+            use_limit: None,
+            id: "E115".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::GrantActionAfterSpace {
+                    spaces: vec![Space::GrainSeeds],
+                    action: crate::turn_flow_ops::GrantedActionKind::BakeBread,
+                    optional: true,
+                },
+                CardEffect::GrantActionAfterSpace {
+                    spaces: vec![Space::VegetableSeeds],
+                    action: crate::turn_flow_ops::GrantedActionKind::Sow,
+                    optional: true,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

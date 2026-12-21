@@ -682,6 +682,11 @@
       "tag": "before_harvest_discard_field_grain_for_boars"
     },
     {
+      "variant": "BeforePayOccupationCostOptionalExchange",
+      "phase": "beforeworker",
+      "tag": "before_pay_occupation_cost_optional_exchange"
+    },
+    {
       "variant": "BeforeWorkerChoiceAndGainIfMostRecentRoundCard",
       "phase": "beforeworker",
       "tag": "before_worker_choice_and_gain_if_most_recent_round_card"
@@ -770,6 +775,11 @@
       "variant": "FreePlayRoundOneLaborStart",
       "phase": "before",
       "tag": "free_play_round_one_labor_start"
+    },
+    {
+      "variant": "GrantActionAfterSpace",
+      "phase": "after",
+      "tag": "grant_action_after_space"
     },
     {
       "variant": "GrowFamilyNoRoom",

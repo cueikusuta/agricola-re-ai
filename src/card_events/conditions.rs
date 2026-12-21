@@ -450,11 +450,15 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AfterWorkerSpaceBakeBread { .. }
         | CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction { .. }
         | CardEffect::AfterWorkerSpaceSowOneField { .. }
+        | CardEffect::GrantActionAfterSpace { .. }
         | CardEffect::AfterWorkerGainIfOwnsAnimal { .. }
         | CardEffect::AfterWorkerGainIfFencesAtLeastRound { .. }
         | CardEffect::AfterWorkerGainIfAnimalAccumulationAtLeast { .. } => {
             worker_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
+        // This decision is handled by `dispatch_before_work_step` at the
+        // occupation payment boundary, not by the generic phase scan.
+        CardEffect::BeforePayOccupationCostOptionalExchange { .. } => false,
         CardEffect::AfterAnimalAcquisitionBonusPoints { .. } | CardEffect::Passive { .. } => {
             farm_and_other_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
@@ -916,6 +920,12 @@ fn worker_condition_holds(
             trigger.event_kind == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
         CardEffect::AfterWorkerSpaceSowOneField { spaces, .. } => {
+            trigger.event_kind == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| spaces.contains(&s))
+        }
+        // E115 種の下僕: the granted action follows the same worker-space
+        // placement gate as the sibling Bake Bread / Sow grants.
+        CardEffect::GrantActionAfterSpace { spaces, .. } => {
             trigger.event_kind == EventKind::WorkerPlaced
                 && trigger.space.is_some_and(|s| spaces.contains(&s))
         }

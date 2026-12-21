@@ -113,6 +113,7 @@ impl CardRegistryBuilder {
                 // register against WorkerPlaced (their dedicated dispatcher
                 // ships with the follow-up before-worker chapter).
                 crate::cards::CardEffect::BeforeWorkerGainIfRevealedInRounds { .. }
+                | crate::cards::CardEffect::BeforePayOccupationCostOptionalExchange { .. }
                 | crate::cards::CardEffect::AfterWorkerGainIfPreHarvestRevealedCard { .. }
                 | crate::cards::CardEffect::BeforeWorkerGainIfMostRecentRoundCard { .. }
                 | crate::cards::CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard { .. }
@@ -223,6 +224,11 @@ impl CardRegistryBuilder {
                 // A115 森林官: the granted one-field sow follows the worker
                 // placement.
                 crate::cards::CardEffect::AfterWorkerSpaceSowOneField { .. } => {
+                    EventKind::WorkerPlaced
+                }
+                // E115 種の下僕: the granted Bake Bread / Sow action follows
+                // the worker placement.
+                crate::cards::CardEffect::GrantActionAfterSpace { .. } => {
                     EventKind::WorkerPlaced
                 }
                 crate::cards::CardEffect::HarvestFieldGainIfNoMinorPlayed { .. } => {
@@ -778,6 +784,10 @@ impl CardRegistryBuilder {
                             give_amount: amount,
                             ..
                         }
+                        | crate::cards::CardEffect::BeforePayOccupationCostOptionalExchange {
+                            give_amount: amount,
+                            ..
+                        }
                         | crate::cards::CardEffect::AfterWorkerOptionalPayGoodGainAnimal {
                             amount,
                             ..
@@ -1270,7 +1280,8 @@ impl CardRegistryBuilder {
                             ..
                         } => *reed_discount_per_room,
                         | crate::cards::CardEffect::AfterWorkerSpaceImprovementAction { .. }
-                        | crate::cards::CardEffect::AfterWorkerSpaceBakeBread { .. } => 1,
+                        | crate::cards::CardEffect::AfterWorkerSpaceBakeBread { .. }
+                        | crate::cards::CardEffect::GrantActionAfterSpace { .. } => 1,
                                                 // Round-start / preparation-phase cards (B070/B110/A096/B116/B089/
                         // C103/E102) and the work-phase-start card (A076): fixed printed
                         // amounts, so the sanity check reports them directly.

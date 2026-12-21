@@ -196,6 +196,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterWorkerSpaceBakeBread { .. }
         | CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction { .. }
         | CardEffect::AfterWorkerSpaceSowOneField { .. }
+        | CardEffect::GrantActionAfterSpace { .. }
         | CardEffect::AfterWorkerSpaceBuildRooms { .. }
         | CardEffect::AfterWorkerGainIfOwnsAnimal { .. }
         | CardEffect::AfterWorkerOrdinalAccumulationGain { .. }
@@ -317,6 +318,8 @@ pub(super) fn resolve_effect(
             all_players,
             route,
         ),
+        // The explicit pre-cost dispatcher owns this optional exchange.
+        CardEffect::BeforePayOccupationCostOptionalExchange { .. } => Ok(EffectResult::Resolved),
         CardEffect::AfterOccupationGainPerFoodCost { .. }
         | CardEffect::AfterImprovementPlayedGain { .. }
         | CardEffect::AfterOccupationGain { .. }
@@ -1252,6 +1255,14 @@ fn resolve_after_worker(
         // A115 森林官
         CardEffect::AfterWorkerSpaceSowOneField { spaces } => {
             handle_after_worker_space_sow_one_field(ctx, spaces, trigger_data)?
+        }
+        // E115 種の下僕
+        CardEffect::GrantActionAfterSpace {
+            spaces,
+            action,
+            optional,
+        } => {
+            handle_grant_action_after_space(ctx, card_id, spaces, *action, *optional, trigger_data)?
         }
         // A149 塗装美術家: grant the discounted extra Build Rooms action.
         CardEffect::AfterWorkerSpaceBuildRooms {

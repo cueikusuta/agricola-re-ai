@@ -153,6 +153,10 @@ impl CardSet {
                             give_amount: amount,
                             ..
                         }
+                        | CardEffect::BeforePayOccupationCostOptionalExchange {
+                            give_amount: amount,
+                            ..
+                        }
                         | CardEffect::AfterWorkerOptionalPayGoodGainAnimal { amount, .. } => {
                             *amount
                         }
@@ -545,7 +549,8 @@ impl CardSet {
                         // B132: no good-amount to validate (points only)
                         CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 1,
                         CardEffect::AfterWorkerSpaceImprovementAction { .. }
-                        | CardEffect::AfterWorkerSpaceBakeBread { .. } => 1,
+                        | CardEffect::AfterWorkerSpaceBakeBread { .. }
+                        | CardEffect::GrantActionAfterSpace { .. } => 1,
                         CardEffect::AfterWorkerGainPerNewAnimal { amount, .. }
                         | CardEffect::AfterWorkerSpaceIfOtherSpaceAccumulationGain {
                             amount, ..
@@ -751,6 +756,10 @@ impl CardSet {
                                 receive_amount: 0,
                                 ..
                             }
+                                | CardEffect::BeforePayOccupationCostOptionalExchange {
+                                    receive_amount: 0,
+                                    ..
+                                }
                         )
                         || matches!(
                             effect,

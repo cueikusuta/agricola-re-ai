@@ -2675,6 +2675,34 @@ pub enum CardEffect {
     /// existing serde variants, saved-game bytes and `CardSet::content_hash`
     /// stay byte-identical for unaffected cards.
     AfterHarvestOptionalPurchase,
+    /// B063 味見: immediately before paying an occupation's food cost, the
+    /// owner may exchange `give_amount` of `give` for `receive_amount` of
+    /// `receive`. The pre-payment work window ensures the gained food can fund
+    /// the occupation itself. Appended to preserve serialized variant indices.
+    BeforePayOccupationCostOptionalExchange {
+        space: Space,
+        give: Good,
+        give_amount: u32,
+        receive: Good,
+        receive_amount: u32,
+    },
+    /// E115 種の下僕 (Seed Servant): after the owner uses one of `spaces`,
+    /// grant an additional `action` (Bake Bread after Grain Seeds, Sow
+    /// after Vegetable Seeds; spec `grant_action`, `optional: true`,
+    /// frequency `every_use`, in `data/bga-card-specs/E115.json`). The
+    /// owner answers through `PendingKind::GrantedAction`, which pauses
+    /// only when the granted action is currently performable and declines
+    /// on the one-shot headless path when `optional`. This is the E115-only
+    /// subset of PR #2153's V05 `GrantActionAfterSpace`; unifying the
+    /// granted-action pendings with `AfterWorkerSpaceBakeBread` /
+    /// `AfterWorkerSpaceSowOneField` stays open (Issue #714). Appended at
+    /// the enum tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical for unaffected cards.
+    GrantActionAfterSpace {
+        spaces: Vec<Space>,
+        action: crate::turn_flow_ops::GrantedActionKind,
+        optional: bool,
+    },
 }
 
 impl CardEffect {
@@ -3382,6 +3410,10 @@ pub(crate) fn apply_on_play_effects_at_round(
                     crate::bonus_scoring_ops::record_card_play_round(player, id, round);
                 }
             }
+            // E115 種の下僕: the granted Bake Bread / Sow action is an
+            // after-worker decision (`PendingKind::GrantedAction`), so the
+            // on-play projection intentionally does nothing here.
+            CardEffect::GrantActionAfterSpace { .. } => {}
             _ => {}
         }
     }

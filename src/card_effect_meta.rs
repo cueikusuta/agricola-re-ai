@@ -438,6 +438,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterWorkerOptionalExchange { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_worker_optional_exchange")
         }
+        CardEffect::BeforePayOccupationCostOptionalExchange { .. } => EffectMeta::new(
+            TriggerPhase::BeforeWorker,
+            "before_pay_occupation_cost_optional_exchange",
+        ),
         CardEffect::AfterWorkerOptionalFamilyGrowthForPenalty { .. } => EffectMeta::new(
             TriggerPhase::After,
             "after_worker_optional_family_growth_for_penalty",
@@ -607,6 +611,9 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         }
         CardEffect::FreePlayRoundOneLaborStart => {
             EffectMeta::new(TriggerPhase::Before, "free_play_round_one_labor_start")
+        }
+        CardEffect::GrantActionAfterSpace { .. } => {
+            EffectMeta::new(TriggerPhase::After, "grant_action_after_space")
         }
         CardEffect::GrowFamilyNoRoom => EffectMeta::new(TriggerPhase::After, "grow_family_no_room"),
         CardEffect::HarvestBreedingOptionalBuy { .. } => {
