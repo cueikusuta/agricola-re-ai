@@ -682,6 +682,11 @@
       "tag": "before_harvest_discard_field_grain_for_boars"
     },
     {
+      "variant": "BeforePayOccupationCostOptionalExchange",
+      "phase": "beforeworker",
+      "tag": "before_pay_occupation_cost_optional_exchange"
+    },
+    {
       "variant": "BeforeWorkerChoiceAndGainIfMostRecentRoundCard",
       "phase": "beforeworker",
       "tag": "before_worker_choice_and_gain_if_most_recent_round_card"
@@ -1325,6 +1330,11 @@
       "variant": "ReturningHomeGainIf",
       "phase": "after",
       "tag": "returning_home_gain_if"
+    },
+    {
+      "variant": "ReturningHomeCopyEffect",
+      "phase": "after",
+      "tag": "returning_home_copy_effect"
     },
     {
       "variant": "RoundEndGainIfBoardWoodEmpty",

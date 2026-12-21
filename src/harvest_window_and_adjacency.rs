@@ -29,6 +29,8 @@ pub enum HarvestSubStage {
     FeedingPhaseBeforeFeed,
     FeedingPhaseAfterFeed,
     BreedingPhase,
+    /// Owner purchases settle before D099 is quoted, including newly bought clay.
+    PostHarvestPurchase,
     EndOfHarvest,
 }
 
@@ -91,6 +93,7 @@ pub enum HarvestFollowUpAction {
     /// A single resource-for-point exchange from the owner's played card.
     BonusPointExchange,
     FinalBonusPointExchange,
+    AssetValuePurchase,
 }
 
 /// An individual harvest-phase decision offer queued for a player.
@@ -287,6 +290,27 @@ pub fn build_harvest_window_pending_decision(
     decision_id: u64,
 ) -> PendingDecision {
     let player = &game.public.players[queued.offer.player];
+    if queued.offer.follow_up == Some(HarvestFollowUpAction::AssetValuePurchase) {
+        let options = crate::harvest::asset_value_choices(&player.supply);
+        let payload = serde_json::json!({
+            "type":"asset_value_purchase",
+            "options": options.iter().map(|item| serde_json::json!({
+                "good": item.good(), "food": item.food_cost(),
+            })).collect::<Vec<_>>(),
+        });
+        let mut decision = PendingDecision::new(
+            decision_id,
+            queued.offer.player,
+            PendingKind::Custom {
+                source_card: "B082".into(),
+                payload,
+            },
+            game.state_hash(),
+            serde_json::Value::Null,
+        );
+        decision.continuation = Continuation::HarvestWindow(Box::new(cont));
+        return decision;
+    }
     if queued.offer.follow_up == Some(HarvestFollowUpAction::FinalBonusPointExchange) {
         let maximum =
             crate::harvest::final_bonus_exchange_rule(&game.card_set, &queued.offer.card_id)

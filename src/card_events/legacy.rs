@@ -166,6 +166,10 @@ pub fn apply_on_play_effects_legacy(
                 }
                 crate::cards::PassiveRule::StoneDiscount(n) => player.stone_cost_discount += n,
                 crate::cards::PassiveRule::HousingSpace(n) => player.extra_housing += n,
+                crate::cards::PassiveRule::FeedingDiscountPerPerson(n) => {
+                    player.feeding_discount_per_person =
+                        player.feeding_discount_per_person.saturating_add(*n)
+                }
                 crate::cards::PassiveRule::BassinetFirstOccupied => {}
                 // B151 小百姓: continuous rule, read live by the engine's
                 // availability gates; nothing to accumulate on play.
@@ -307,6 +311,7 @@ pub fn apply_on_play_effects_legacy(
                 | crate::cards::PassiveRule::Bricklayer
                 | crate::cards::PassiveRule::WoodenHutExtender
                 | crate::cards::PassiveRule::ClayPlasterer
+                | crate::cards::PassiveRule::ClaySupportsClayRoomCostOverride
                 | crate::cards::PassiveRule::ChimneySweep => {}
             },
             CardEffect::AnimalHolding { .. } | CardEffect::OnPlayGainAnimal { .. } => {}

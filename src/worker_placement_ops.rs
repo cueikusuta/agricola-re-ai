@@ -80,6 +80,19 @@ impl SpaceOccupancyLedger {
         self.occupants_of(space).len()
     }
 
+    pub(crate) fn count_player_workers_on(
+        &self,
+        player: usize,
+        matches_space: impl Fn(Space) -> bool,
+    ) -> usize {
+        self.occupants
+            .iter()
+            .filter(|(space, _)| matches_space(**space))
+            .flat_map(|(_, tokens)| tokens)
+            .filter(|token| token.player == player)
+            .count()
+    }
+
     /// Places a worker on `space`. Rejects placement on an already-occupied space
     /// unless `allow_co_occupancy` is `true` (e.g. occupancy-ignoring card effect).
     pub fn place_worker(

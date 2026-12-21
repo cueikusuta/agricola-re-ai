@@ -390,9 +390,8 @@ pub(crate) fn build_pastures_with_plan_on_space(
         substitution_plan,
     );
     if let Err(err) = sub_result {
-        if !p.flexible_cost_substitutions.is_empty()
-            && substitution_plan.is_none_or(|plan| plan.is_empty())
-        {
+        // An empty plan explicitly declines all substitutions.
+        if !p.flexible_cost_substitutions.is_empty() && substitution_plan.is_none() {
             let costs = BTreeMap::from([(Good::Wood, effective_wood)]);
             let payment = crate::field_sow_occ_ops::resolve_flexible_cost(
                 &p.supply,
