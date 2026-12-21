@@ -2726,6 +2726,39 @@ pub enum CardEffect {
         receive: Good,
         receive_amount: u32,
     },
+    /// E026 日時計 (Sundial), end-of-work-phase offer (PR #919 split port,
+    /// its end-of-work-phase trigger chapter): at the end of the work phase
+    /// the owner MAY perform a sow action without placing a worker (printed:
+    /// 「ラウンド7と9の労働フェイズの終わりに、人物を配置せずに「種をまく」
+    /// アクションを行うことができる」). The offered sow is a FULL sow action
+    /// (`max_plantings: 2`, `allow_bake: true` — up to two plantings with
+    /// baking); the round window is `allowed_rounds: Some(vec![7, 9])`: the
+    /// printed rounds 7 and 9 ONLY, never the closed range 7..=9.
+    /// `round_min`/`round_max` express open ranges and stay `None` here
+    /// (kept from the PR #919 vocabulary shape so its narrower E023 single-
+    /// planting offer can share the same variant later).
+    ///
+    /// The effect is dispatched from `EventKind::WorkPhaseEnd` (before
+    /// workers return home and before the harvest). The optional accept/
+    /// decline needs the work-phase-end pending-decision mechanism
+    /// (Issue #2168 / #2171; E026 wiring: Issue #2700); until that lands the
+    /// effect resolves as the printed decline (「～ことができる」 permits
+    /// doing nothing). Appended at the enum tail so existing serde variants,
+    /// saved-game bytes and `CardSet::content_hash` stay byte-identical for
+    /// unaffected cards.
+    WorkPhaseEndOfferSow {
+        /// Full sow action for E026 is up to two plantings.
+        max_plantings: u32,
+        /// Full sow action for E026 includes the optional Bake Bread.
+        allow_bake: bool,
+        /// Open round range floor (inclusive). `None` = no lower bound.
+        round_min: Option<u8>,
+        /// Open round range ceiling (inclusive). `None` = no upper bound.
+        round_max: Option<u8>,
+        /// Explicit round set (E026: `Some(vec![7, 9])`); takes precedence
+        /// over `round_min`/`round_max` when present.
+        allowed_rounds: Option<Vec<u8>>,
+    },
 }
 
 impl CardEffect {
@@ -3439,6 +3472,12 @@ pub(crate) fn apply_on_play_effects_at_round(
                     crate::bonus_scoring_ops::record_card_play_round(player, id, round);
                 }
             }
+            // E026 日時計 (WorkPhaseEndOfferSow): not an on-play effect. The
+            // printed end-of-work-phase sow offer is dispatched by the
+            // work-phase-end dispatcher (`card_events` `EventKind::WorkPhaseEnd`
+            // path; its accept/decline offer is Issue #2700), so the legacy
+            // on-play projection intentionally applies nothing here.
+            CardEffect::WorkPhaseEndOfferSow { .. } => {}
             _ => {}
         }
     }
