@@ -253,15 +253,7 @@ impl Game {
             }
         }
         if self.state_hash() != event.after {
-            return Err(format!(
-                "replay poststate hash mismatch DIAG kind={} player={:?} after={} now={} payload={}",
-                event.kind,
-                event.player,
-                event.after,
-                self.state_hash(),
-                event.payload.to_string().chars().take(1500).collect::<String>()
-            )
-            .into());
+            return Err("replay poststate hash mismatch".into());
         }
         Ok(())
     }
@@ -358,15 +350,7 @@ impl Game {
             }
         }
         if self.state_hash() != event.after {
-            return Err(format!(
-                "replay poststate hash mismatch DIAG kind={} player={:?} after={} now={} payload={}",
-                event.kind,
-                event.player,
-                event.after,
-                self.state_hash(),
-                event.payload.to_string().chars().take(1500).collect::<String>()
-            )
-            .into());
+            return Err("replay poststate hash mismatch".into());
         }
         Ok(())
     }
@@ -413,15 +397,7 @@ impl Game {
             }
         }
         if self.state_hash() != event.after {
-            return Err(format!(
-                "replay poststate hash mismatch DIAG kind={} player={:?} after={} now={} payload={}",
-                event.kind,
-                event.player,
-                event.after,
-                self.state_hash(),
-                event.payload.to_string().chars().take(1500).collect::<String>()
-            )
-            .into());
+            return Err("replay poststate hash mismatch".into());
         }
         Ok(())
     }

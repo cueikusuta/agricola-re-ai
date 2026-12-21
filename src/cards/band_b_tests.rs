@@ -3842,18 +3842,14 @@ mod b002_scenario_tests {
     }
 }
 
-/// B103 畑の取引人 (Field Merchant): on-play wood/reed gain and the owner-side
-/// decline compensation (Meeting Place -> 1 food, Major Improvement -> 1 vegetable).
+/// B103 畑の取引人 (Field Merchant) effect tests. Food and vegetable amounts are
+/// compared as deltas, because the base Meeting Place action pays its own food.
 #[cfg(test)]
 mod b103_field_merchant_tests {
     use super::super::super::*;
     use crate::card_special_ops::{register_played_card_special_ops, DeclineImprovementGrantRule};
     use crate::engine::{Action, Detail};
     use crate::model::{Config, Game, Good, Player, Space};
-
-    fn diag(name: &str, msg: String) {
-        println!("::error title=b103diag {}::{}", name, msg);
-    }
 
     fn b103_set() -> CardSet {
         CardSet {
@@ -3868,7 +3864,6 @@ mod b103_field_merchant_tests {
         assert_eq!(card.kind, CardKind::Occupation);
         assert!(card.cost.is_empty());
         assert_eq!(card.points, 0);
-        diag("definition", format!("effects={:?}", card.effects));
         assert_eq!(
             card.effects,
             vec![
@@ -3884,28 +3879,24 @@ mod b103_field_merchant_tests {
         );
     }
 
+    /// B103-normal: playing the occupation grants 1 wood and 1 reed.
     #[test]
     fn b103_play_grants_one_wood_and_one_reed() {
         let set = b103_set();
         let mut p = Player::new(0, 0);
         let mut hand = vec!["B103".to_owned()];
-        let r = play(&set, &mut hand, &mut p, "B103", CardKind::Occupation, 0, 0);
-        diag(
-            "play",
-            format!("{:?} wood={} reed={}", r, p.supply.wood, p.supply.reed),
-        );
-        r.unwrap();
+        play(&set, &mut hand, &mut p, "B103", CardKind::Occupation, 0, 0).unwrap();
         assert_eq!(p.supply.wood, 1);
         assert_eq!(p.supply.reed, 1);
         assert_eq!(p.played_cards, vec!["B103"]);
     }
 
+    /// Registration on play adds exactly one B103 decline rule (idempotent).
     #[test]
     fn b103_registration_is_idempotent_and_matches_field_merchant_rule() {
         let mut p = Player::new(0, 0);
         register_played_card_special_ops(&mut p, "B103");
         register_played_card_special_ops(&mut p, "B103");
-        diag("registration", format!("{:?}", p.special_ops.decline_improvement_grants));
         assert_eq!(
             p.special_ops.decline_improvement_grants,
             vec![DeclineImprovementGrantRule::field_merchant_b103()]
@@ -3931,64 +3922,38 @@ mod b103_field_merchant_tests {
         }
     }
 
+    /// B103-minor: declining the Meeting Place (Minor-only) action grants 1 food
+    /// on top of what the same action yields without the rule.
     #[test]
     fn b103_declined_meeting_place_grants_one_food() {
-        // The base Meeting Place action pays its own goods, so compare the
-        // owner's game against a game without the rule instead of absolute values.
         let mut with_rule = b103_game(true);
         let mut without_rule = b103_game(false);
-        let food_before = with_rule.public.players[0].supply.food;
+        let rule_before = with_rule.public.players[0].supply.food;
         let base_before = without_rule.public.players[0].supply.food;
-        let r1 = with_rule.execute_work(0, &act(Space::MeetingPlace));
-        let r2 = without_rule.execute_work(0, &act(Space::MeetingPlace));
-        let food_rule = with_rule.public.players[0].supply.food - food_before;
+        with_rule.execute_work(0, &act(Space::MeetingPlace)).unwrap();
+        without_rule.execute_work(0, &act(Space::MeetingPlace)).unwrap();
+        let food_with_rule = with_rule.public.players[0].supply.food - rule_before;
         let food_base = without_rule.public.players[0].supply.food - base_before;
-        diag(
-            "meeting",
-            format!("r1={:?} r2={:?} food_rule={} food_base={}", r1, r2, food_rule, food_base),
-        );
-        r1.unwrap();
-        r2.unwrap();
-        assert_eq!(food_rule, food_base + 1);
+        assert_eq!(food_with_rule, food_base + 1);
         assert_eq!(with_rule.public.players[0].supply.vegetable, 0);
     }
 
+    /// B103-major: declining the Major Improvement (Major-or-Minor) action grants 1 vegetable.
     #[test]
     fn b103_declined_major_improvement_grants_one_vegetable() {
         let mut game = b103_game(true);
         let veg_before = game.public.players[0].supply.vegetable;
         let food_before = game.public.players[0].supply.food;
-        let r = game.execute_work(0, &act(Space::MajorImprovement));
-        let veg_delta = game.public.players[0].supply.vegetable - veg_before;
-        let food_delta = game.public.players[0].supply.food - food_before;
-        diag("major", format!("r={:?} veg_delta={} food_delta={}", r, veg_delta, food_delta));
-        r.unwrap();
-        assert_eq!(veg_delta, 1);
-        assert_eq!(food_delta, 0);
+        game.execute_work(0, &act(Space::MajorImprovement)).unwrap();
+        assert_eq!(game.public.players[0].supply.vegetable - veg_before, 1);
+        assert_eq!(game.public.players[0].supply.food, food_before);
     }
 
+    /// Without the B103 rule an empty Major Improvement action stays illegal.
     #[test]
     fn b103_decline_requires_the_owner_rule() {
         let mut game = b103_game(false);
-        let r = game.execute_work(0, &act(Space::MajorImprovement));
-        diag("no-rule", format!("major={:?}", r));
-        assert!(r.is_err());
+        assert!(game.execute_work(0, &act(Space::MajorImprovement)).is_err());
         assert_eq!(game.public.players[0].supply.vegetable, 0);
     }
-}
-
-// Temporary CI diagnostic (removed before merge): report every panicking unit
-// test as a workflow-command annotation so the failing test name is visible.
-#[cfg(target_os = "linux")]
-#[used]
-#[link_section = ".init_array"]
-static B103_DIAG_INIT: extern "C" fn() = b103_diag_init;
-
-#[cfg(target_os = "linux")]
-extern "C" fn b103_diag_init() {
-    std::panic::set_hook(Box::new(|info| {
-        let name = std::thread::current().name().unwrap_or("?").to_string();
-        let msg = format!("{} {}", name, info).replace('\n', "%0A");
-        println!("::error title=panicdiag::{}", msg);
-    }));
 }
