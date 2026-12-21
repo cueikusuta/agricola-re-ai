@@ -1327,6 +1327,11 @@
       "tag": "returning_home_gain_if"
     },
     {
+      "variant": "ReturningHomeCopyEffect",
+      "phase": "after",
+      "tag": "returning_home_copy_effect"
+    },
+    {
       "variant": "RoundEndGainIfBoardWoodEmpty",
       "phase": "after",
       "tag": "round_end_gain_if_board_wood_empty"

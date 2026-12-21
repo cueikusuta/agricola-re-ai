@@ -3204,6 +3204,7 @@ pub fn verified_round_start_cards() -> Vec<CardDefinition> {
         // action space for that round is unused (no worker placed), copy its
         // effect. The copied effect is resolved deterministically without placing
         // a worker. Not optional (automatic when condition met). 4 players only.
+        // A151 also has returning-home phase copy effect
         CardDefinition {
             use_limit: None,
             id: "A151".into(),
@@ -3215,6 +3216,7 @@ pub fn verified_round_start_cards() -> Vec<CardDefinition> {
                     rule: CardRequirement::MinimumPlayers(4),
                 },
                 CardEffect::StartRoundCopyUnusedRoundSpace { max_round: 4 },
+                CardEffect::ReturningHomeCopyEffect { max_round: 4 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },

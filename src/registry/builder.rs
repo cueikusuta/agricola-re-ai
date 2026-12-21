@@ -565,6 +565,7 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::ExchangeCardCounterForBoarOnCard { .. }
                 | crate::cards::CardEffect::BeforeBakeBreadGainPerAccumulationWorker { .. }
                 | crate::cards::CardEffect::ReturningHomeGainIf { .. }
+                | crate::cards::CardEffect::ReturningHomeCopyEffect { .. }
                 | crate::cards::CardEffect::ReturningHomePlayOccupationIfLessonsEmpty { .. }
                 | crate::cards::CardEffect::Anytime(_) => continue,
                 crate::cards::CardEffect::SpendResource { trigger, .. } => match trigger {
@@ -1066,7 +1067,8 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::OnPlayGainByHandOccupationCount { .. } => 1,
                         // A006 納屋: every matching pair grants one unit, so
                         // the per-effect ceiling is 1.
-                        crate::cards::CardEffect::OnPlayGainPerMatchingImprovement { .. } => 1,
+                        crate::cards::CardEffect::OnPlayGainPerMatchingImprovement { .. }
+                        | crate::cards::CardEffect::ReturningHomeCopyEffect { .. } => 1,
                         crate::cards::CardEffect::OnPlayExchangeGain {
                             give_amount,
                             receive_amount,

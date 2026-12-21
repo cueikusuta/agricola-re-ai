@@ -466,6 +466,7 @@ impl CardSet {
                         | CardEffect::AfterWorkerOptionalTakeOtherAccumulation { .. }
                         | CardEffect::StartRoundPlowFieldIfHouse { .. }
                         | CardEffect::StartRoundCopyUnusedRoundSpace { .. }
+                        | CardEffect::ReturningHomeCopyEffect { .. }
                         | CardEffect::ReturningHomePlayOccupationIfLessonsEmpty { .. }
                         | CardEffect::StartRoundPlayCardIfStoneHouse { .. }
                         | CardEffect::StartRoundGainIfGoodsOnRoundSpaces { .. }

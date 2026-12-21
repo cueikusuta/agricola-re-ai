@@ -1237,6 +1237,12 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// A151 吟遊楽人 (Minstrel): during returning-home phase, may copy an effect
+    /// from an unused round action space. Resolved voluntarily without placing a
+    /// worker. Handled in the returning-home dispatcher.
+    ReturningHomeCopyEffect {
+        max_round: u8,
+    },
     /// A019 手押し鋤 / A044 池の小屋 / A047 格子垣 / B020 鎖状農具 / B045 イチゴ花壇 / D043 ウサギ小屋
     /// (spec `place_on_round_spaces`): on play, place `payloads` on upcoming
     /// round spaces and record them on the owner
