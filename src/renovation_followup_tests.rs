@@ -818,6 +818,7 @@ fn c119_after_renovation_gains_wood_per_worker_placed_this_round() {
         .iter()
         .any(|h| h.iter().any(|id| id == "C119"))
     {
+        game.cards.undealt.retain(|id| id != "C119");
         game.cards.hands[0].push("C119".to_string());
     }
     play_card_by_zone_move(&mut game, "C119");
