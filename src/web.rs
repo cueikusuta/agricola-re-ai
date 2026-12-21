@@ -3408,29 +3408,6 @@ impl Session {
             *self = next;
             return Ok(());
         }
-        if let Some((id, entry, _, cells)) = d091_offer(&self.game) {
-            if input["decision_id"].as_u64() != Some(id) {
-                return Err("現在の鋤手の選択ではありません。".into());
-            }
-            let detail = match input.get("d091_cell") {
-                Some(Value::Null) => None,
-                Some(value) => {
-                    let cell = value
-                        .as_u64()
-                        .and_then(|v| usize::try_from(v).ok())
-                        .filter(|cell| cells.contains(cell))
-                        .ok_or("鋤手で選べる空きマスを指定してください。")?;
-                    Some(Detail::Plow { cell })
-                }
-                None => return Err("鋤手の耕作か辞退を指定してください。".into()),
-            };
-            let mut next = self.clone();
-            next.game
-                .resolve_pending_and_resume(PendingResolution::RoundSpace { entry, detail })?;
-            next.advance_cpu()?;
-            *self = next;
-            return Ok(());
-        }
         if let Some((id, entry, cells)) = a019_plow_offer(&self.game) {
             if input["decision_id"].as_u64() != Some(id) {
                 return Err("現在の手押し鋤の選択ではありません。".into());
@@ -3446,6 +3423,29 @@ impl Session {
                     Some(Detail::Plow { cell })
                 }
                 None => return Err("手押し鋤の耕作か辞退を指定してください。".into()),
+            };
+            let mut next = self.clone();
+            next.game
+                .resolve_pending_and_resume(PendingResolution::RoundSpace { entry, detail })?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if let Some((id, entry, _, cells)) = d091_offer(&self.game) {
+            if input["decision_id"].as_u64() != Some(id) {
+                return Err("現在の鋤手の選択ではありません。".into());
+            }
+            let detail = match input.get("d091_cell") {
+                Some(Value::Null) => None,
+                Some(value) => {
+                    let cell = value
+                        .as_u64()
+                        .and_then(|v| usize::try_from(v).ok())
+                        .filter(|cell| cells.contains(cell))
+                        .ok_or("鋤手で選べる空きマスを指定してください。")?;
+                    Some(Detail::Plow { cell })
+                }
+                None => return Err("鋤手の耕作か辞退を指定してください。".into()),
             };
             let mut next = self.clone();
             next.game
