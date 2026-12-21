@@ -614,25 +614,6 @@ pub(super) fn handle_start_round_copy_unused_round_space(
     Ok(EffectResult::Resolved)
 }
 
-// A152 夜学生 (Night-School Student): at each round start, if the Lessons
-// space was used by fewer players than any other action space this round,
-// may pay 1 food to play an occupation from hand.
-// ENGINE LIMITATION: dormant — needs all players' used-space analysis plus
-// a hand-card choice channel.
-pub(super) fn handle_start_round_play_occupation_if_lessons_underused(
-    _ctx: &mut DispatchContext<'_>,
-    _player: usize,
-    _food_cost: u32,
-    _trigger_data: &PhaseTriggerData,
-) -> Result<EffectResult, String> {
-    // Dormant by design: the condition ("Lessons used by fewer players than
-    // any other space") needs every player's used-space set, and the effect
-    // needs a hand-card choice the round-start dispatcher cannot represent
-    // (see the `effect_condition_holds` note). Resolved no-op, never an
-    // unresolvable pending decision (PR #385 finding (c)).
-    Ok(EffectResult::Resolved)
-}
-
 // B097 学者 (Scholar): at each round start, if the owner has a stone house,
 // may either pay 1 food to play an occupation from hand, or pay the normal
 // cost to play a minor improvement from hand. Optional; two distinct choices.

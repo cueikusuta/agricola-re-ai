@@ -20,13 +20,13 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=3273",
         "language": "ja",
-        "checked_on": "2026-11-09",
+        "checked_on": "2026-12-21",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-09",
+        "checked_on": "2026-12-21",
         "note": "English list page row used to cross-check the card id and name"
       },
       {
@@ -34,6 +34,12 @@
         "language": "en",
         "checked_on": "2026-12-20",
         "note": "2016年改訂版Lookout公式ルール"
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf#page=11",
+        "language": "en",
+        "checked_on": "2026-12-21",
+        "note": "Both board spaces are Lessons under the revised rules"
       }
     ]
   },
@@ -85,17 +91,17 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "trigger: spec uses 'round_start' but printed text specifies 'returning_home_phase'. Requires returning_home_phase trigger and EventKind::ReturningHome.",
-      "conditions[0].predicate: spec uses 'lessons_used_by_fewer_players(n:1)' but printed text requires '0 players returned from Lessons'. Requires predicate to count players who returned from Lessons space during returning home phase.",
-      "steps[1].params.action: spec grants 'play_occupation' action, but returning-home phase lacks player-decision channel for hand occupation selection. Requires new returning-home phase action window that supports hand occupation selection with cost payment."
+      "Runtime candidate requires official Rust and browser verification of returning-home choices, harvest ordering and save replay."
     ],
     "test_case_ids": [
       "A152-normal",
-      "A152-not-triggered"
+      "A152-not-triggered",
+      "A152-no-food",
+      "A152-decline"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-09",
+    "checked_on": "2026-12-21",
     "implementation_status": "not_started",
-    "notes": "A152夜学生（4人限定）。各帰宅フェイズにアクションスペース「授業」から人物を戻したプレイヤーが1人もいなければ、職業コストとして食料1を払って職業を1枚出せる。完了条件：条件を満たす場合・戻した人物がいる場合・食料が足りない場合のテストで固定されること。"
+    "notes": "帰宅時、全席で通常授業・追加授業から戻った人物が0人なら、本人は職業コスト食料1で手札の職業1枚を出してよい（4人限定）。Rust・ブラウザの正式確認は未完了。"
   }
 }

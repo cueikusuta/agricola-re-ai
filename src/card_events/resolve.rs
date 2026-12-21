@@ -236,7 +236,6 @@ pub(super) fn resolve_effect(
         | CardEffect::StartRoundGainInRounds { .. }
         | CardEffect::StartRoundPlowFieldIfHouse { .. }
         | CardEffect::StartRoundCopyUnusedRoundSpace { .. }
-        | CardEffect::StartRoundPlayOccupationIfLessonsUnderused { .. }
         | CardEffect::StartRoundPlayCardIfStoneHouse { .. }
         | CardEffect::StartRoundGainIfGoodsOnRoundSpaces { .. }
         | CardEffect::StartRoundExchangeForFoodAndPoints { .. }
@@ -397,6 +396,7 @@ pub(super) fn resolve_effect(
         | CardEffect::PostPlayPassLeft
         | CardEffect::AfterWorkPhaseGainIfResourceGreaterThan { .. }
         | CardEffect::ReturningHomeGainIf { .. }
+        | CardEffect::ReturningHomePlayOccupationIfLessonsEmpty { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. }
         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. }
         | CardEffect::SpecialBreed { .. }
@@ -1584,14 +1584,6 @@ fn resolve_start_round(
                 player,
                 *max_round,
                 round_now,
-                trigger_data,
-            )?
-        }
-        CardEffect::StartRoundPlayOccupationIfLessonsUnderused { food_cost } => {
-            handle_start_round_play_occupation_if_lessons_underused(
-                ctx,
-                player,
-                *food_cost,
                 trigger_data,
             )?
         }
