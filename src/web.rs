@@ -841,12 +841,10 @@ fn cattle_sequence_offer(game: &Game, id: u64) -> Option<Value> {
             gain_good: Good::Food,
             gain_amount,
             ..
-        } if source_card == "B063" => {
-            Some(json!({
-                "type":"a168_b063_exchange", "player":0, "source_card":"B063",
-                "decision_id":id, "grain":pay_amount, "food":gain_amount,
-            }))
-        }
+        } if source_card == "B063" => Some(json!({
+            "type":"a168_b063_exchange", "player":0, "source_card":"B063",
+            "decision_id":id, "grain":pay_amount, "food":gain_amount,
+        })),
         PendingKind::Custom {
             source_card,
             payload,

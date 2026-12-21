@@ -1886,7 +1886,8 @@ mod tests {
         declining.public.players[0].supply.set(Good::Food, 1);
         declining.public.players[0].supply.set(Good::Grain, 1);
         assert!(matches!(
-            declining.apply_with_plans(action, None, None, &crate::harvest::SimpleHarvestDetails)
+            declining
+                .apply_with_plans(action, None, None, &crate::harvest::SimpleHarvestDetails)
                 .unwrap(),
             Transition::Paused(_)
         ));
