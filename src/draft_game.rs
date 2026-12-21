@@ -11,9 +11,14 @@
 //! Production (officially reviewed) and test-fixture pools stay separated by
 //! the caller: this module can only accept ids that the supplied `CardSet`
 //! actually defines, so a fixture id can never silently become a verified card.
+//! Draft *starts* are wired here too: [`draft_setup_from_card_set`] applies the
+//! decided conventions as defaults (Issue #155, 2026-12-18), so a caller no
+//! longer has to state a pass direction or the 7-7 phase order to begin.
 
 use crate::cards::{CardEffect, CardKind as DefinitionKind, CardSet};
-use crate::draft::{CardKind, DraftCardInfo, DraftPool, DraftState};
+use crate::draft::{
+    CardKind, DraftCardInfo, DraftMode, DraftPool, DraftRuleset, DraftSetup, DraftState,
+};
 use crate::model::{Config, Game, Good};
 
 /// Public, non-secret catalog for a card set. It is safe to attach to a
@@ -62,6 +67,35 @@ pub fn pool_from_card_set(set: &CardSet) -> DraftPool {
         ids(DefinitionKind::Occupation),
         ids(DefinitionKind::MinorImprovement),
     )
+}
+
+/// Build a start-ready [`DraftSetup`] from a card set with the project-adopted
+/// conventions as defaults ([`DraftRuleset::default`], Issue #155 decided
+/// 2026-12-18). This is the draft-start wiring for the card-set-aware layer: a
+/// caller that states no pass direction and no 7-7 phase order gets the decided
+/// values (clockwise for both kinds, occupations first) instead of a start
+/// refusal, and the pool is exactly the supplied card set. The setup is
+/// validated before it is returned, so a supply shortage, an unsupported player
+/// count, or an empty label is rejected before any draft state exists.
+/// Deliberately customized conventions still go through
+/// [`DraftRuleset::explicit`] and a literally built `DraftSetup`.
+pub fn draft_setup_from_card_set(
+    set: &CardSet,
+    mode: DraftMode,
+    player_count: usize,
+    seed: u64,
+    deck_version: impl Into<String>,
+) -> Result<DraftSetup, String> {
+    let setup = DraftSetup {
+        mode,
+        ruleset: DraftRuleset::default(),
+        pool: pool_from_card_set(set),
+        player_count,
+        seed,
+        deck_version: deck_version.into(),
+    };
+    setup.validate()?;
+    Ok(setup)
 }
 
 /// Validate a completed draft against a card set and return the per-seat hands

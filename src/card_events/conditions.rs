@@ -259,6 +259,8 @@ pub(super) fn effect_condition_holds(
         | CardEffect::StockProtectorFencing { .. }
         | CardEffect::AfterAnyWoodRoomBuildGain { .. }
         | CardEffect::AfterOtherPlayerRenovationGain { .. }
+        | CardEffect::AfterOtherPlayerRenovationToHouseGain { .. }
+        | CardEffect::AfterOtherPlayerRoomBuildGain { .. }
         | CardEffect::AfterAnyWorkerWoodlandPairGain { .. }
         | CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => {
             worker_condition_holds(effect, trigger, ctx, card_id, player_count)
@@ -684,6 +686,11 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterWorkerGainPerBuildingResourceTaken { .. } => {
             worker_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
+        // E026 日時計: the end-of-work-phase sow offer; the round gate is
+        // judged in `farm_and_other_condition_holds`.
+        CardEffect::WorkPhaseEndOfferSow { .. } => {
+            farm_and_other_condition_holds(effect, trigger, ctx, card_id, player_count)
+        }
         #[cfg(test)]
         CardEffect::PendingProbe { .. } => true,
     }
@@ -794,6 +801,8 @@ fn worker_condition_holds(
         | CardEffect::StockProtectorFencing { .. }
         | CardEffect::AfterAnyWoodRoomBuildGain { .. }
         | CardEffect::AfterOtherPlayerRenovationGain { .. }
+        | CardEffect::AfterOtherPlayerRenovationToHouseGain { .. }
+        | CardEffect::AfterOtherPlayerRoomBuildGain { .. }
         | CardEffect::AfterAnyWorkerWoodlandPairGain { .. } => false,
         CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => false,
         CardEffect::AfterPlacementGainIfImprovementsEqualOccupations { .. } => false,
@@ -1426,6 +1435,22 @@ fn farm_and_other_condition_holds(
         CardEffect::AfterWorkPhaseGainIfResourceGreaterThan { good, than, .. } => {
             trigger.site == EventKind::WorkPhaseEnd
                 && player.supply.get(*good) > player.supply.get(*than)
+        }
+        // E026 日時計 (end-of-work-phase offer; PR #919 chapter t_7b45f356
+        // split port): the round gate is enforced here so the effect is not
+        // even considered on other rounds. E026 is ledger rounds 7 and 9
+        // ONLY — not the range [7,9] — so round 8 must evaluate false here.
+        CardEffect::WorkPhaseEndOfferSow {
+            allowed_rounds,
+            round_min,
+            round_max,
+            ..
+        } => {
+            trigger.site == EventKind::WorkPhaseEnd
+                && match allowed_rounds {
+                    Some(allowed) => allowed.contains(&round),
+                    None => round >= round_min.unwrap_or(0) && round <= round_max.unwrap_or(14),
+                }
         }
         CardEffect::RoundEndGainIfBoardWoodEmpty { .. } => {
             trigger.site == EventKind::RoundEnd

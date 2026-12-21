@@ -827,6 +827,38 @@ impl PendingDecision {
                 payload: serde_json::json!({ "confirmed": false }),
             });
         }
+        // A019 手押し鋤: the free round-start plow offer keeps the engine's
+        // deterministic auto-placement on the one-shot headless path.
+        // `queue_due_round_space` freezes the first legal cell into the
+        // decision context (`a019_default_cell`), so the default accepts the
+        // free offer exactly where the pre-#2723 action-less delivery plowed.
+        // Without the stored cell (no legal cell at queue time) the decision
+        // falls through to the shared decline default below; the reservation
+        // is consumed once either way. Interactive callers never reach this
+        // method.
+        if let PendingKind::RoundSpace { entries, .. } = &self.kind {
+            let cell = self
+                .context
+                .get("a019_default_cell")
+                .and_then(serde_json::Value::as_u64)
+                .and_then(|cell| usize::try_from(cell).ok());
+            if let Some(cell) = cell {
+                let entry = entries.iter().position(|entry| {
+                    entry.card_id == "A019"
+                        && matches!(entry.payload, crate::model::RoundSpacePayload::FieldTile)
+                        && matches!(
+                            entry.action,
+                            Some(crate::model::RoundSpaceAction::Plow { food_cost: 0 })
+                        )
+                });
+                if let Some(entry) = entry {
+                    return Some(PendingResolution::RoundSpace {
+                        entry,
+                        detail: Some(crate::engine::Detail::Plow { cell }),
+                    });
+                }
+            }
+        }
         // Animal-placement decisions carry a fully derived `auto_plan` in
         // their context (see `auto_animal_plan`); the one-shot headless path
         // takes it, so simulations and the seeded benchmarks never stall on
@@ -906,10 +938,15 @@ impl PendingKind {
     /// and the re-run hash stay exact.
     ///
     /// Returns `None` for decisions that genuinely need a player choice
-    /// (payment selection, trigger order, animal placement): those keep the
-    /// precise "cannot represent an interrupt" error on the one-shot path.
+    /// (payment selection, animal placement): those keep the precise
+    /// "cannot represent an interrupt" error on the one-shot path.
     /// Choose-gain decisions have a default since PR #1892: their options are
     /// the printed free gains, so the first one is always a legal answer.
+    /// ChooseTriggerOrder has a default since the m7 seeded-benchmark fix: a
+    /// resumed post-work chain can re-derive a simultaneous-trigger group
+    /// (e.g. A024 + C058 after Farmland) mid-transaction, and the one-shot
+    /// path resolves it in offer order — the same order the dispatcher's own
+    /// non-interactive fallback uses — instead of aborting the run.
     pub fn default_resolution(&self) -> Option<PendingResolution> {
         match self {
             Self::Custom {
@@ -1126,6 +1163,17 @@ impl PendingKind {
                 } else {
                     None
                 }
+            }
+            // #270 simultaneous card triggers (e.g. A024 + C058 firing together
+            // after Farmland): the one-shot headless path resolves them in the
+            // canonical offer order (the A023/A095 first-candidate precedent),
+            // so the m7 seeded benchmark never aborts on a trigger-order
+            // interrupt. Interactive callers still receive the choice, and the
+            // chosen order travels as a real `pending_resolution` event.
+            Self::ChooseTriggerOrder { triggers, .. } => {
+                Some(PendingResolution::ChooseTriggerOrder {
+                    chosen_order: (0..triggers.len()).collect(),
+                })
             }
             _ => None,
         }
@@ -3126,6 +3174,58 @@ mod tests {
             }
             other => panic!("expected ChooseTriggerOrder, got: {other:?}"),
         }
+    }
+
+    /// The m7 seeded-benchmark fix: ChooseTriggerOrder has a headless default
+    /// that resolves the group in offer order, so a one-shot `apply` whose
+    /// resumed post-work chain re-derives a simultaneous-trigger group
+    /// (A024 + C058 after Farmland) no longer aborts. The interactive path
+    /// still receives the choice; replay re-derives the same default, so the
+    /// recorded `pending_resolution` event stays hash-stable.
+    #[test]
+    fn choose_trigger_order_headless_default_is_offer_order() {
+        let kind = PendingKind::ChooseTriggerOrder {
+            phase: TriggerPhase::After,
+            site: EventKind::WorkerPlaced,
+            triggers: vec![
+                (
+                    "A024".into(),
+                    1,
+                    "AfterWorkerSpaceBakeBread { spaces: [Farmland, Cultivation] }".into(),
+                ),
+                (
+                    "C058".into(),
+                    1,
+                    "AfterWorkerGainIfStockAtMost { matcher: Wood, good: Wood, max: 5 }".into(),
+                ),
+            ],
+        };
+        let resolution = kind
+            .default_resolution()
+            .expect("trigger order must resolve headlessly after the m7 fix");
+        match resolution {
+            PendingResolution::ChooseTriggerOrder { chosen_order } => {
+                assert_eq!(chosen_order, vec![0, 1], "offer order must be identity");
+            }
+            other => panic!("expected ChooseTriggerOrder resolution, got: {other:?}"),
+        }
+        // The default must stay a legal answer for the same decision.
+        let decision = PendingDecision::new(
+            1,
+            0,
+            kind,
+            "hash".into(),
+            serde_json::json!({ "phase": "After" }),
+        );
+        let PendingResolution::ChooseTriggerOrder { chosen_order } = decision
+            .headless_default_resolution()
+            .expect("decision-level default exists")
+        else {
+            panic!("expected ChooseTriggerOrder resolution");
+        };
+        decision
+            .validate_resolution(&PendingResolution::ChooseTriggerOrder { chosen_order })
+            .expect("the identity order must validate against the pending");
     }
 
     /// PhaseTriggerData deserializes with legacy `event_kind` field only.

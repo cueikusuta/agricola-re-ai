@@ -63,6 +63,9 @@ pub type Result<T> = std::result::Result<T, String>;
 #[cfg(test)]
 mod future_round_reservation_tests;
 
+#[cfg(test)]
+mod a019_handplow_tests;
+
 pub(crate) fn is_bake_bread_detail(detail: &Detail) -> bool {
     match detail {
         Detail::Sow { bake, .. }

@@ -1288,13 +1288,21 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
         },
         // A019 手押し鋤 (Handplow): minor improvement costing 1 wood, 0 points,
         // no prerequisites. On play, place a field tile on the round space
-        // five rounds ahead (current round + 5) and take it to plow when that
-        // round starts. Source: agricola.cloudfree.jp ?p=3406 (BGA card page
-        // referenced by data/bga-card-specs/A019.json): 「現在のラウンドに5を足し、
+        // five rounds ahead (current round + 5); when that round starts the
+        // owner chooses a legal farm cell to plow for free or declines, and
+        // the reservation is consumed exactly once either way. Source:
+        // agricola.cloudfree.jp ?p=3406 (BGA card page referenced by
+        // data/bga-card-specs/A019.json): 「現在のラウンドに5を足し、
         // そのラウンドスペースに畑タイルを1枚置く。そのラウンドのはじめにその畑を
-        // 自分の農場に置ける。」 The card table of the planning document
-        // (wood 1 / rounds=remaining) disagrees with the spec JSON; the spec
-        // JSON is the source of truth (recorded human decision, 2026-11-30).
+        // 自分の農場に置ける。」 The Unofficial Compendium v4.1 renders the
+        // round-start half as "you can plow the field (optional)", so the
+        // delivery carries the D091 鋤手 paid-plow reservation shape with
+        // food_cost 0: it queues a `PendingKind::RoundSpace` choice (web
+        // offer, decline channel, save/resume) instead of the action-less
+        // auto-placement B020 鎖状農具 keeps (Issue #2723). The card table of
+        // the planning document (wood 1 / rounds=remaining) disagrees with
+        // the spec JSON; the spec JSON is the source of truth (recorded human
+        // decision, 2026-11-30).
         CardDefinition {
             use_limit: None,
             id: "A019".to_owned(),
@@ -1304,7 +1312,7 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             effects: vec![
                 CardEffect::OnPlayPlaceOnRoundSpaces {
                     targets: crate::cards::RoundSpaceTargets::Offsets(vec![5]),
-                    action: None,
+                    action: Some(crate::model::RoundSpaceAction::Plow { food_cost: 0 }),
                     from_supply: false,
                     payloads: vec![crate::model::RoundSpacePayload::FieldTile],
                 },
@@ -1671,6 +1679,70 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                     receive_amount: 1,
                 },
                 CardEffect::PostPlayPassLeft,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A010 板張りの小屋 (Wooden Shed): minor improvement, cost wood 2 +
+        // reed 1, 0 points, prerequisite 「まだ木の家」 (`HouseIs(Wood)`; the
+        // base ledger prerequisite column is the authoritative transcription,
+        // the same A044/A052 precedent for the spec JSON's empty
+        // play.prerequisites gap the housing-vocabulary audit recorded as
+        // D-1 §4.4/U-9). The printed body is two permanent passives plus a
+        // play-channel restriction:
+        // - the card itself houses 1 person — the D-4 `CardHousingLatch`
+        //   mechanism (+1 on `Player::card_housing_latches`, counted by
+        //   `Player::housing_capacity` without changing `rooms()` or room
+        //   scoring);
+        // - the owner may no longer renovate — the D-1 `ForbidRenovation`
+        //   rule at the shared renovation gate (room building stays allowed;
+        //   the same rule B033 暖炉 uses);
+        // - 「大きい進歩」アクションでだけ出せる — the play-channel restriction
+        //   rides `CardRequirement::PlayViaMajorImprovementOnly`, enforced at
+        //   the play dispatcher's Replace phase, which knows the space the
+        //   play resolved on. The pre-payment card-play validator defers
+        //   (documented on the variant); card-GRANTED improvement actions
+        //   (`played_on_space = None`) stay playable.
+        // Spec: data/bga-card-specs/A010.json, tests:
+        // data/bga-card-tests/A010.json, wiki: agricola.cloudfree.jp/?p=3415.
+        // Official/OSS consultation (same method as the split-1/2 housing
+        // contract, tests/a010_housing_renovation_contract.rs):
+        // - 2016 Lookout official rule book
+        //   (https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf):
+        //   rooms = family capacity and renovation is all-or-nothing —
+        //   adopted (the latch keeps capacity board-derived and `ForbidRenovation`
+        //   stays at the single shared renovation gate).
+        // - BGG rules thread #2848763
+        //   (https://boardgamegeek.com/thread/2848763/question-about-major-improvement-action-space-and):
+        //   the printed restriction reads on the "Major Improvement" ACTION,
+        //   not on the physical action space, so a granted improvement action
+        //   also qualifies — adopted as the `played_on_space = None`
+        //   (card-granted) reading.
+        // - Fan implementations github.com/titanxxh/open-agricola and
+        //   github.com/e2crawfo/agricola (cross-check only, NOT
+        //   authoritative): both derive housing capacity from the player
+        //   board rather than per-card latches. Same separation as this
+        //   repo's split-1/2 model; not adopted: their hand-coded per-card
+        //   play-channel checks (this repo keeps the restriction declarative
+        //   on the card definition so `CardSet::content_hash` covers it).
+        CardDefinition {
+            use_limit: None,
+            id: "A010".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 2), (Good::Reed, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::PlayViaMajorImprovementOnly,
+                },
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::HouseIs(House::Wood),
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::CardHousingLatch,
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::ForbidRenovation,
+                },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },

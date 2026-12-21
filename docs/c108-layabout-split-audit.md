@@ -27,3 +27,13 @@ PR #908 のファイル単位の差分を確認した。古いブランチと ma
 - `execute_harvest_feeding_exchanges` は skip フラグを確認せず給餌時の自動獲得・交換を処理し、プレビュー用 `feed_after_fields` の自動獲得も同様。繁殖時には `breeding_phase_start_grants` が skip した所有者も評価する。これらと他の収穫イベントの相互作用を Issue #2438 で扱う。
 - 仕様 JSON の `unresolved_fields` は収穫スキップや中断・再開等の基盤上の懸念を記録している。現行コードに基本経路は存在するが、上述の未解決経路もあり、仕様の状態を完了へ昇格しない。
 - 保護対象 `tests/` は変更しない。Rust の導入・ローカル実行は禁止のため、GitHub Actions の `Rust CI` に検証を委ねる。docs のみの差分では Rust ジョブはパス判定でスキップされうる。実際のチェック結果は PR に記録する。
+
+## 横断的修正の実装（Issue #2438 を #2729 として出し直し）
+
+2026-12-21。上記の残課題を `src/harvest.rs` の共通経路に実装した。カード定義は変更しない。
+
+- `execute_harvest_feeding_exchanges`: skip フラグが立った所有者は給餌フェイズの自動獲得（D012 等）と任意交換（A062・C055・C059・C063・D062・D084・E153・C109・D108）の対象外。
+- `feed_after_fields`: プレビューと本番が共有する自動獲得でも skip 中の所有者を対象外（給餌支払いは既存どおり対象外）。
+- 繁殖フェイズ開始付与: `run_harvest_from_stage` 内で E083 `breeding_phase_start_grants` の結果を skip 中の所有者についてフィルタし、判定自体を行わない。畑フェイズ・給餌支払い・繁殖計画・C124 購入・B082 購入の既存 skip 判定は変更しない。
+- 回帰テストは `src/harvest.rs` の `harvest_feeding_tests` に追加し、`cargo nextest run c108` で実行する。所有者のみ対象外、他プレイヤーと後続収穫が通常どおりであることを検査する。
+- 仕様 JSON の `unresolved_fields` と `implementation_status` は本監査の方針どおり更新しない。
