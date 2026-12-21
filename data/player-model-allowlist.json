@@ -50,6 +50,7 @@
     "prohibit_hand_discard",
     "orthogonal_adjacent_wood",
     "field_goods_before_final_harvest",
+    "unused_space_food_exemptions",
     "vegetable_only_fields",
     "round_space_deliveries",
     "feeding_discount_per_person",

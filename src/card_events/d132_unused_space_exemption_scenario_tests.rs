@@ -35,10 +35,13 @@ fn d132_dealt_game_with_owner(owner: usize) -> Game {
     for (seat, hand) in hands.iter_mut().enumerate() {
         for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
             if seat == owner {
+                // The dealt kinds are only Occupation/MinorImprovement, so an
+                // equality check keeps this exhaustive as CardKind grows.
                 hand.push(
-                    match kind {
-                        CardKind::Occupation => "D132",
-                        CardKind::MinorImprovement => "D132_FILLER",
+                    if kind == CardKind::Occupation {
+                        "D132"
+                    } else {
+                        "D132_FILLER"
                     }
                     .to_string(),
                 );
