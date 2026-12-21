@@ -27,7 +27,7 @@ use agricola_re_ai::model::{
     Config, Good, Improvement, Player, RoundCard, RoundSpaceAction, RoundSpaceDelivery,
     RoundSpacePayload,
 };
-use agricola_re_ai::pending::{PendingDecision, PendingKind};
+use agricola_re_ai::pending::PendingDecision;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The five chapter cards in one set, so per-card separation can be tested
@@ -586,14 +586,17 @@ fn a019_plows_one_field_at_the_scheduled_round_start() {
         "A019 defers placement to the owner's RoundSpace choice (#2723)"
     );
     assert_eq!(after.supply.food, 0, "a field tile grants no food");
-    let pending = pending.expect("the round-6 start queues a RoundSpace plow choice");
-    assert_eq!(pending.player, 0);
-    let PendingKind::RoundSpace { round, entries } = pending.kind else {
-        panic!("expected PendingKind::RoundSpace for A019");
-    };
-    assert_eq!(round, 6);
+    assert!(
+        pending.is_none(),
+        "dispatch_start_round leaves action-bearing reservations for round_boundary"
+    );
+    let entries = after
+        .round_space_deliveries
+        .get(&6)
+        .expect("the action-bearing A019 reservation stays queued for round_boundary");
     assert_eq!(entries.len(), 1);
     assert_eq!(entries[0].card_id, "A019");
+    assert_eq!(entries[0].payload, RoundSpacePayload::FieldTile);
     assert_eq!(
         entries[0].action,
         Some(RoundSpaceAction::Plow { food_cost: 0 })
