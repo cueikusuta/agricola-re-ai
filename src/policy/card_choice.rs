@@ -546,6 +546,16 @@ fn card_priority(
                                                                         - card_good_value(*cost) * i64::from(*cost_amount);
                                                                     net.max(0) * horizon / 2
                                                                 }
+                                                                // B082 資産価値: the fixed-policy end-of-harvest purchase
+                                                                // buys the first affordable printed option (printed
+                                                                // order: wood 1 food, clay 1 food, reed 2 food, stone
+                                                                // 2 food), so value that option's net like the sibling
+                                                                // C113 arm, halved like the optional exchanges.
+                                                                CardEffect::AfterHarvestOptionalPurchase => {
+                                                                    let net = card_good_value(Good::Wood)
+                                                                        - card_good_value(Good::Food);
+                                                                    net.max(0) * horizon / 2
+                                                                }
                                                                                                                                 // OnPlayExchange (A036/D009): value the receive resources.
                                                                 // A036: food -> points (1 point ≈ 1 food value).
                                                                 // D009: sheep -> boar + cattle (1 boar + 1 cattle ≈ 2 sheep value).
@@ -836,12 +846,12 @@ fn card_priority(
                                 // Chapter 1 round-start cards: complex conditional effects not evaluated by heuristic
                                 CardEffect::StartRoundPlowFieldIfHouse { .. }
                                 | CardEffect::StartRoundCopyUnusedRoundSpace { .. }
-                                | CardEffect::StartRoundPlayOccupationIfLessonsUnderused { .. }
                                 | CardEffect::StartRoundPlayCardIfStoneHouse { .. }
                                 | CardEffect::StartRoundGainIfGoodsOnRoundSpaces { .. }
                                 | CardEffect::StartRoundExchangeForFoodAndPoints { .. }
                                 | CardEffect::StartRoundPlaceFoodOnNextRoundSpaces { .. } => 0,
-                                CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 0,
+                                CardEffect::ReturningHomePlayOccupationIfLessonsEmpty { .. }
+                                | CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 0,
                                 // B114/A157/A049/C067: conditional round-start gains
                                 // (B114 family+rooms, A157 Lessons occupants, A049
                                 // accumulation grew, C067 non-harvest + pasture
@@ -923,6 +933,7 @@ fn card_priority(
                                                                                                                                 } => card_good_value(*gain) * i64::from(*amount) * horizon / 2,
                                 CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { good, amount, .. } => card_good_value(*good) * i64::from(*amount) * horizon / 6,
                                 CardEffect::ReturningHomeGainIf { good, amount, .. } => card_good_value(*good) * i64::from(*amount) * horizon / 6,
+                                CardEffect::ReturningHomeCopyEffect { max_round } => i64::from(*max_round).min(horizon) * 20,
                                 // B139 森林科学者: conditional return-home gain
                                 // (board wood empty); value the larger printed
                                 // tier per remaining round at the conditional

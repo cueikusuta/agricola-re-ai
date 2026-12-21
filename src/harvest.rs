@@ -1348,10 +1348,10 @@ impl Game {
         }
     }
 
-    pub(crate) fn resume_harvest_window(
+    fn advance_existing_harvest_offer(
         &mut self,
-        mut cont: crate::harvest_window_and_adjacency::HarvestWindowContinuation,
-    ) -> std::result::Result<crate::pending::Transition, String> {
+        cont: &mut crate::harvest_window_and_adjacency::HarvestWindowContinuation,
+    ) -> Option<crate::pending::Transition> {
         if !cont.remaining_offers.is_empty() {
             let next_offer = cont.remaining_offers.remove(0);
             let decision_id = cont.next_decision_id.max(1);
@@ -1368,11 +1368,38 @@ impl Game {
                 crate::harvest_window_and_adjacency::build_harvest_window_pending_decision(
                     self,
                     &next_offer,
-                    cont,
+                    cont.clone(),
                     decision_id,
                 );
             self.pending = Some(decision.clone());
-            return Ok(crate::pending::Transition::Paused(Box::new(decision)));
+            return Some(crate::pending::Transition::Paused(Box::new(decision)));
+        }
+        None
+    }
+
+    /// Finish every existing post-field choice before requesting manual feeding.
+    pub(crate) fn continue_night_school_field_bonuses(
+        &mut self,
+        mut cont: crate::harvest_window_and_adjacency::HarvestWindowContinuation,
+    ) -> Result<crate::pending::Transition> {
+        use crate::harvest_window_and_adjacency::HarvestSubStage;
+        if cont.round != self.public.round
+            || cont.paused_stage != HarvestSubStage::FieldPhaseAfterFields
+        {
+            return Err("Night-School Student field choices have the wrong harvest timing".into());
+        }
+        if let Some(next) = self.advance_existing_harvest_offer(&mut cont) {
+            return Ok(next);
+        }
+        self.begin_harvest_replan(0, cont)
+    }
+
+    pub(crate) fn resume_harvest_window(
+        &mut self,
+        mut cont: crate::harvest_window_and_adjacency::HarvestWindowContinuation,
+    ) -> std::result::Result<crate::pending::Transition, String> {
+        if let Some(next) = self.advance_existing_harvest_offer(&mut cont) {
+            return Ok(next);
         }
         self.run_harvest_from_stage(
             cont.paused_stage,
@@ -1503,7 +1530,13 @@ fn feed_animals(p: &mut Player, owed: &mut u32, species: Animal, preserve_pair: 
 }
 fn feed(p: &mut Player, plan: &FeedingPlan) -> Result<()> {
     plan.validate()?;
-    let mut owed = (p.family - p.newborns) as u32 * 2 + p.newborns as u32;
+    // E159 老いた守銭奴 (Old Miser): each family member needs 1 less food
+    // (adults 2→1, newborns 1→0). The discounted owed amount is computed
+    // once before the priority passes so preserved breeding pairs and the
+    // extra-crafting pass reuse the same figure.
+    let adult_cost = 2u32.saturating_sub(p.feeding_discount_per_person);
+    let newborn_cost = 1u32.saturating_sub(p.feeding_discount_per_person);
+    let mut owed = (p.family - p.newborns) as u32 * adult_cost + p.newborns as u32 * newborn_cost;
     let mut used_workshops = BTreeSet::new();
     for source in &plan.priorities {
         if owed == 0 {
@@ -1928,6 +1961,42 @@ mod tests {
         feed(&mut player, &FeedingPlan::default()).unwrap();
         assert_eq!(player.begging, 2);
     }
+    #[test]
+    fn e159_feeding_discount_reduces_food_owed_per_family_member() {
+        // E159 老いた守銭奴: each family member needs 1 less food —
+        // adults 2→1, newborns 1→0 (printed 「家族1人あたり…1つ減る」).
+        // 3 adults + 1 newborn: normal owed = 3*2 + 1 = 7;
+        // with E159 owed = 3*1 + 1*0 = 3 (PR #778 scenario).
+        let mut player = Player::new(0, 5);
+        player.family = 4;
+        player.newborns = 1;
+        player.played_cards.push("E159".into());
+        player.feeding_discount_per_person = 1;
+        feed(&mut player, &FeedingPlan::default()).unwrap();
+        assert_eq!(player.supply.food, 2, "5 stored - 3 owed");
+        assert_eq!(player.begging, 0);
+
+        // Control: the same family without the discount still owes 7.
+        let mut plain = Player::new(0, 5);
+        plain.family = 4;
+        plain.newborns = 1;
+        feed(&mut plain, &FeedingPlan::default()).unwrap();
+        assert_eq!(plain.supply.food, 0);
+        assert_eq!(plain.begging, 2, "7 owed - 5 stored");
+    }
+
+    #[test]
+    fn e159_feeding_discount_costs_saturate_at_zero() {
+        // A discount of 2 floors both the adult cost (2-2) and the newborn
+        // cost (1-2) at zero instead of underflowing.
+        let mut player = Player::new(0, 0);
+        player.family = 3;
+        player.newborns = 1;
+        player.feeding_discount_per_person = 2;
+        feed(&mut player, &FeedingPlan::default()).unwrap();
+        assert_eq!(player.begging, 0, "owed = 2*0 + 1*0 = 0");
+    }
+
     #[test]
     fn edible_breeding_pair_must_be_used_to_feed() {
         let mut player = Player::new(0, 0);

@@ -566,12 +566,22 @@ pub fn dispatch_work_phase_end_with_accumulations(
 //
 // `is_improvement_action` indicates whether this play originates from a "Major or Minor
 // Improvement" action (2016 Lookout p.8: "Each time you take a 'Major or Minor Improvement'
-// action to play an improvement from your hand, you also get 3 food."). Only when true does
-// the Phase 4b scan for `AfterImprovementPlayedGain` (A109 小商人) run. This excludes
-// FamilyGrowthWithRoom/ModestFamilyGrowth + GrowWithMinor (family growth action) and
-// Lessons/ExtraLessons + PlayOccupation (occupation action).
+// action to play an improvement from your hand, you also get 3 food."; Issue #390 decision in
+// docs/rule-decisions.md). Only when true does the Phase 4b scan fire
+// `AfterImprovementPlayedGain` (A109 小商人). This excludes MeetingPlace,
+// FamilyGrowthWithRoom/ModestFamilyGrowth + GrowWithMinor, Lessons/ExtraLessons +
+// PlayOccupation, and card-granted Minor-only actions. B049 天秤
+// (`AfterPlacementGainIfImprovementsEqualOccupations`) runs for every minor-improvement play
+// regardless of `is_improvement_action`.
+//
+// `used_spaces` is the ACTOR's own round-scoped placement history
+// (`PublicState::used_by_player[actor]`, `model::owned_used_spaces`), NOT the
+// global `PublicState::used`: B004 薪の山 resolves it as the number of the
+// owner's own persons standing on accumulation spaces (printed card text;
+// `person_on_accumulation_space` in `docs/bga-card-effect-vocabulary.md`), and
+// the CardPlayed path has no other reader of the set.
 #[allow(clippy::too_many_arguments)] // threads the same storages as the legacy cards.rs fns
-pub fn dispatch_play(
+pub fn dispatch_play<'a>(
     card_set: &CardSet,
     player: usize,
     new_card_id: &str,
@@ -581,7 +591,7 @@ pub fn dispatch_play(
     improvement_market: &mut Vec<crate::model::Improvement>,
     delayed_well: &mut BTreeMap<u8, Vec<usize>>,
     round: u8,
-    used_spaces: &std::collections::BTreeSet<Space>,
+    used_spaces: impl Into<super::CardPlaySpaces<'a>>,
     event_budget: &mut u32,
     card_uses: &mut BTreeMap<String, u32>,
     card_use_limits: &BTreeMap<String, u32>,
@@ -610,7 +620,7 @@ pub fn dispatch_play(
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn dispatch_play_with_accumulations(
+pub fn dispatch_play_with_accumulations<'a>(
     card_set: &CardSet,
     player: usize,
     new_card_id: &str,
@@ -621,7 +631,7 @@ pub fn dispatch_play_with_accumulations(
     improvement_market: &mut Vec<crate::model::Improvement>,
     delayed_well: &mut BTreeMap<u8, Vec<usize>>,
     round: u8,
-    used_spaces: &std::collections::BTreeSet<Space>,
+    used_spaces: impl Into<super::CardPlaySpaces<'a>>,
     event_budget: &mut u32,
     card_uses: &mut BTreeMap<String, u32>,
     card_use_limits: &BTreeMap<String, u32>,
@@ -649,8 +659,12 @@ pub fn dispatch_play_with_accumulations(
     )
 }
 
+/// Same play dispatch as `dispatch_play`, additionally threading the public
+/// card accumulations and the space the play resolved on. `used_spaces` keeps
+/// the same meaning: the actor's own round-scoped placements (B004's
+/// per-person accumulation count).
 #[allow(clippy::too_many_arguments)]
-pub fn dispatch_play_with_accumulations_and_space(
+pub fn dispatch_play_with_accumulations_and_space<'a>(
     card_set: &CardSet,
     player: usize,
     new_card_id: &str,
@@ -661,7 +675,7 @@ pub fn dispatch_play_with_accumulations_and_space(
     improvement_market: &mut Vec<crate::model::Improvement>,
     delayed_well: &mut BTreeMap<u8, Vec<usize>>,
     round: u8,
-    used_spaces: &std::collections::BTreeSet<Space>,
+    used_spaces: impl Into<super::CardPlaySpaces<'a>>,
     event_budget: &mut u32,
     card_uses: &mut BTreeMap<String, u32>,
     card_use_limits: &BTreeMap<String, u32>,
@@ -669,6 +683,8 @@ pub fn dispatch_play_with_accumulations_and_space(
     is_improvement_action: bool,
     played_on_space: Option<Space>,
 ) -> Result<(), String> {
+    let placements = used_spaces.into();
+    let used_spaces = placements.spaces;
     // Clone players for all_players parameter to avoid borrow checker issues
     let all_players = players.to_vec();
     let improvement_count_before = players[player].improvements.len();
@@ -817,6 +833,7 @@ pub fn dispatch_play_with_accumulations_and_space(
         &trigger,
         new_card_id,
         &all_players,
+        placements.accumulation_people,
     )? {
         // A prerequisite cannot require a choice; treat as an engine error.
         return Err("play prerequisites must resolve immediately".into());
@@ -830,6 +847,7 @@ pub fn dispatch_play_with_accumulations_and_space(
         &trigger,
         new_card_id,
         &all_players,
+        placements.accumulation_people,
     )? {
         // A choice in a play's Before phase is a play-time interrupt. The play
         // transaction (cost payment + hand->played zone move) is already applied
@@ -1094,60 +1112,64 @@ pub fn dispatch_play_with_accumulations_and_space(
     }
 
     // Phase 4b: After — improvement-play dependent triggers owned by EARLIER
-    // played cards. A109 小商人 (`AfterImprovementPlayedGain`): each time the
-    // owner takes a "Major or Minor Improvement" action to play an improvement
-    // from hand (official 2016 Lookout wording), it grants food. The new card is
-    // already last in `played_cards` (the caller ran the zone move), so the scan
-    // covers exactly the cards played "before this one". This scan ONLY runs for
-    // improvement action paths (MeetingPlace+PlayMinor, MajorImprovement+PlayMinor),
-    // not for FamilyGrowthWithRoom/ModestFamilyGrowth+GrowWithMinor (family growth
-    // action) or Lessons/ExtraLessons+PlayOccupation (occupation action).
-    if is_improvement_action {
-        if let Some(new_card) = card_set.definition(new_card_id) {
-            if new_card.kind == crate::cards::CardKind::MinorImprovement {
-                let played = ctx.player.played_cards.clone();
-                let owned = played.len().saturating_sub(1); // exclude the new card
-                for id in &played[..owned] {
-                    let Some(card) = card_set.definition(id) else {
-                        continue;
-                    };
-                    for effect in &card.effects {
-                        match effect {
-                            CardEffect::AfterImprovementPlayedGain { good, amount } => {
-                                consume_budget(ctx.event_budget)?;
-                                let limit = ctx
-                                    .card_use_limits
-                                    .get(id.as_str())
-                                    .copied()
-                                    .unwrap_or(u32::MAX);
-                                check_card_use(ctx.card_uses, id, trigger.event_kind, limit)?;
-                                let p = &mut ctx.player;
-                                let next = p
-                                    .supply
-                                    .get(*good)
-                                    .checked_add(*amount)
-                                    .ok_or("resource overflow")?;
-                                p.supply.set(*good, next);
-                            }
-                            // B049 天秤: after this improvement's zone move, if
-                            // the improvements in front and the occupations are
-                            // equal (both counts include the new improvement),
-                            // gain food.
-                            CardEffect::AfterPlacementGainIfImprovementsEqualOccupations {
-                                good,
-                                amount,
-                            } => {
-                                handle_after_placement_gain_if_improvements_equal_occupations(
-                                    &mut ctx,
-                                    id,
-                                    trigger.event_kind,
-                                    *good,
-                                    *amount,
-                                )?;
-                            }
-                            _ => {}
-                        }
+    // played cards. The new card is already last in `played_cards` (the caller
+    // ran the zone move), so the scan covers exactly the cards played "before
+    // this one".
+    // - A109 小商人 (`AfterImprovementPlayedGain`): gated on
+    //   `is_improvement_action` ("Major or Minor Improvement" action only;
+    //   Issue #390 decision in docs/rule-decisions.md). This excludes
+    //   MeetingPlace, FamilyGrowthWithRoom/ModestFamilyGrowth + GrowWithMinor,
+    //   Lessons/ExtraLessons + PlayOccupation, and card-granted Minor-only
+    //   actions.
+    // - B049 天秤 (`AfterPlacementGainIfImprovementsEqualOccupations`): fires
+    //   whenever a minor improvement is placed, independent of action type.
+    if card_set
+        .definition(new_card_id)
+        .is_some_and(|card| card.kind == crate::cards::CardKind::MinorImprovement)
+    {
+        let played = ctx.player.played_cards.clone();
+        let owned = played.len().saturating_sub(1); // exclude the new card
+        for id in &played[..owned] {
+            let Some(card) = card_set.definition(id) else {
+                continue;
+            };
+            for effect in &card.effects {
+                match effect {
+                    CardEffect::AfterImprovementPlayedGain { good, amount }
+                        if is_improvement_action =>
+                    {
+                        consume_budget(ctx.event_budget)?;
+                        let limit = ctx
+                            .card_use_limits
+                            .get(id.as_str())
+                            .copied()
+                            .unwrap_or(u32::MAX);
+                        check_card_use(ctx.card_uses, id, trigger.event_kind, limit)?;
+                        let p = &mut ctx.player;
+                        let next = p
+                            .supply
+                            .get(*good)
+                            .checked_add(*amount)
+                            .ok_or("resource overflow")?;
+                        p.supply.set(*good, next);
                     }
+                    // B049 天秤: after this improvement's zone move, if
+                    // the improvements in front and the occupations are
+                    // equal (both counts include the new improvement),
+                    // gain food.
+                    CardEffect::AfterPlacementGainIfImprovementsEqualOccupations {
+                        good,
+                        amount,
+                    } => {
+                        handle_after_placement_gain_if_improvements_equal_occupations(
+                            &mut ctx,
+                            id,
+                            trigger.event_kind,
+                            *good,
+                            *amount,
+                        )?;
+                    }
+                    _ => {}
                 }
             }
         }
@@ -1163,6 +1185,7 @@ pub fn dispatch_play_with_accumulations_and_space(
         &trigger,
         new_card_id,
         &all_players,
+        placements.accumulation_people,
     )? {
         *ctx.pending = Some(*decision);
     }

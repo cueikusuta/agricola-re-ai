@@ -14,25 +14,6 @@ fn is_sow_space(space: Option<Space>) -> bool {
     )
 }
 
-// Check if the sow detail represents an unconditional sow action.
-// For pure sow spaces (GrainSeeds, VegetableSeeds, Cultivation, Farmland),
-// any sow detail qualifies. For GrainUtilization, it must have plantings
-// and no bake component.
-fn is_unconditional_sow(detail: Option<&Detail>) -> bool {
-    use crate::engine::Detail;
-    match detail {
-        Some(Detail::Sow { plantings, bake }) => !plantings.is_empty() && *bake == 0,
-        Some(Detail::SowDetailed { plantings, baking }) => {
-            !plantings.is_empty() && baking.is_empty()
-        }
-        Some(Detail::Cultivate { plantings, .. } | Detail::CultivateTwo { plantings, .. }) => {
-            !plantings.is_empty()
-        }
-        Some(Detail::Plow { .. }) => false, // Plow only, no sow
-        _ => false,                         // Other details or None
-    }
-}
-
 // A068 アスパラガスの贈り物: the printed "build a number of fences" count is
 /// Number of fences newly placed during the triggering work action, computed as
 /// a pre-action snapshot difference (`D-1` / `D-7` in
@@ -381,6 +362,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AfterHarvestGainPointsIfHouse { .. }
         | CardEffect::AfterHarvestChooseGainIfAtLeast { .. }
         | CardEffect::AfterHarvestOptionalExchange { .. }
+        | CardEffect::AfterHarvestOptionalPurchase
         | CardEffect::HarvestFieldOptionalExchange { .. } => {
             harvest_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
@@ -511,7 +493,6 @@ pub(super) fn effect_condition_holds(
         }
         CardEffect::StartRoundPlowFieldIfHouse { .. }
         | CardEffect::StartRoundCopyUnusedRoundSpace { .. }
-        | CardEffect::StartRoundPlayOccupationIfLessonsUnderused { .. }
         | CardEffect::StartRoundPlayCardIfStoneHouse { .. }
         | CardEffect::StartRoundGainIfGoodsOnRoundSpaces { .. }
         | CardEffect::StartRoundCollectOwnRoundSpace
@@ -545,6 +526,8 @@ pub(super) fn effect_condition_holds(
             farm_and_other_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
         CardEffect::ReturningHomeGainIf { .. }
+        | CardEffect::ReturningHomeCopyEffect { .. }
+        | CardEffect::ReturningHomePlayOccupationIfLessonsEmpty { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. }
         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. }
         | CardEffect::StartRoundBuyCropsIfHarvestRound { .. }
@@ -762,13 +745,20 @@ fn worker_condition_holds(
                 && used_spaces.contains(required_space)
         }
         CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed { .. } => {
+            // A161 菜園の世話人: classify with the canonical accumulation
+            // vocabulary (`space_accum_kind`) so MeetingPlace — which
+            // accumulates food only in the cardless layout and is
+            // non-accumulating in the card game (`Space::is_accumulation_space`)
+            // — can neither satisfy the current-space condition nor seed the
+            // prior same-good history. The current space must also be a
+            // different space than the prior use ("another accumulation
+            // space", Compendium v4.1 A161).
             trigger.site == EventKind::WorkerPlaced
                 && trigger.space.is_some_and(|space| {
-                    space.accumulation().is_some_and(|(trigger_good, _)| {
+                    crate::space_accum::space_accum_kind(space).is_some_and(|kind| {
                         player.work_phase_used_spaces.iter().any(|prior| {
-                            prior
-                                .accumulation()
-                                .is_some_and(|(prior_good, _)| prior_good == trigger_good)
+                            *prior != space
+                                && crate::space_accum::space_accum_kind(*prior) == Some(kind)
                         })
                     })
                 })
@@ -880,7 +870,8 @@ fn worker_condition_holds(
                     .is_empty()
         }
         CardEffect::AfterWorkerOptionalBuyAnimalFromTable { space, .. } => {
-            trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
+            trigger.site == EventKind::WorkerPlaced
+                && worker::after_worker_optional_buy_table_ready(card_id, *space, trigger)
         }
         CardEffect::AfterWorkerGainPerAnimal { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
@@ -1155,7 +1146,6 @@ fn round_phase_condition_holds(
         }
         CardEffect::StartRoundPlowFieldIfHouse { .. } => false,
         CardEffect::StartRoundCopyUnusedRoundSpace { .. } => false,
-        CardEffect::StartRoundPlayOccupationIfLessonsUnderused { .. } => false,
         CardEffect::StartRoundPlayCardIfStoneHouse { .. } => false,
         CardEffect::StartRoundGainIfGoodsOnRoundSpaces { .. } => {
             trigger.site == EventKind::RoundStart
@@ -1169,6 +1159,8 @@ fn round_phase_condition_holds(
                 && crate::engine::can_bake_bread(player)
         }
         CardEffect::ReturningHomeGainIf { .. }
+        | CardEffect::ReturningHomeCopyEffect { .. }
+        | CardEffect::ReturningHomePlayOccupationIfLessonsEmpty { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. } => false,
         CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { spaces, .. } => {
             trigger.site == EventKind::WorkPhaseEnd
@@ -1248,6 +1240,12 @@ fn harvest_condition_holds(
                 && crate::model::HARVEST_ROUNDS.contains(&round)
         }
         CardEffect::AfterHarvestOptionalExchange { .. } => {
+            trigger.site == EventKind::AfterHarvestComplete
+                && crate::model::HARVEST_ROUNDS.contains(&round)
+        }
+        // B082 資産価値: "after each harvest" — the same harvest-tail site as
+        // C113 冬場の管理人 and the A145/C066 family.
+        CardEffect::AfterHarvestOptionalPurchase => {
             trigger.site == EventKind::AfterHarvestComplete
                 && crate::model::HARVEST_ROUNDS.contains(&round)
         }
@@ -1341,11 +1339,9 @@ fn farm_and_other_condition_holds(
                 && rounds.matches(round)
                 && house.is_none_or(|h| player.house == h)
         }
-        CardEffect::AfterSowGain { .. } => {
-            trigger.site == EventKind::WorkerPlaced
-                && is_sow_space(trigger.space)
-                && is_unconditional_sow(trigger.sow_detail.as_ref())
-        }
+        // A065's printed wording grants the seed before the Sow resolves;
+        // it is handled at the sow payment boundary, never in this post-work scan.
+        CardEffect::AfterSowGain { .. } => false,
         CardEffect::AfterSowGainPerDistinctCropIncludingGrants { .. }
             if trigger.site == EventKind::AfterSow =>
         {

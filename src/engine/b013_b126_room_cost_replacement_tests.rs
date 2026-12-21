@@ -105,6 +105,42 @@ fn b013_fires_from_play_onward_and_persists() {
 }
 
 #[test]
+fn b013_unplayed_card_does_not_change_wooden_room_cost() {
+    let p = Player::new(0, 0);
+    assert_eq!(room_build_cost(&p), 5);
+    assert_eq!(p.supply.wood, 0);
+}
+
+#[test]
+fn b013_wooden_room_payment_is_exact_and_does_not_touch_other_materials() {
+    let mut p = Player::new(0, 0);
+    p.supply.wood = 8;
+    p.supply.reed = 6;
+    p.supply.clay = 4;
+    p.supply.stone = 1;
+    activate("B013", &mut p);
+    let before = (p.supply.wood, p.supply.reed, p.supply.clay, p.supply.stone);
+    build_room(&mut p, 1).unwrap();
+    assert_eq!(p.supply.wood, before.0 - 2);
+    assert_eq!(p.supply.reed, before.1 - 2);
+    assert_eq!((p.supply.clay, p.supply.stone), (before.2, before.3));
+}
+
+#[test]
+fn b013_wooden_room_is_not_discounted_before_play_but_is_after_play() {
+    let mut p = Player::new(0, 0);
+    p.supply.wood = 10;
+    p.supply.reed = 10;
+    p.supply.stone = 1;
+    assert_eq!(room_build_cost(&p), 5);
+    activate("B013", &mut p);
+    assert_eq!(room_build_cost(&p), 2);
+    let wood = p.supply.wood;
+    build_room(&mut p, 1).unwrap();
+    assert_eq!(p.supply.wood, wood - 2);
+}
+
+#[test]
 fn b126_room_is_fixed_three_material_and_two_reed_per_house_type() {
     for house in [House::Wood, House::Clay, House::Stone] {
         let mut p = Player::new(0, 0);

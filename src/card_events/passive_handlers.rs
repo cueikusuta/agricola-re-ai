@@ -228,6 +228,9 @@ pub(super) fn handle_passive(
         }
         crate::cards::PassiveRule::StoneDiscount(n) => p.stone_cost_discount += n,
         crate::cards::PassiveRule::HousingSpace(n) => p.extra_housing += n,
+        crate::cards::PassiveRule::FeedingDiscountPerPerson(n) => {
+            p.feeding_discount_per_person = p.feeding_discount_per_person.saturating_add(*n)
+        }
         crate::cards::PassiveRule::FutureBuildingSite => p.future_building_site = true,
         crate::cards::PassiveRule::FrameBuilderRoomAndRenovationSubstitution => {
             p.frame_builder_substitution = true
@@ -363,9 +366,7 @@ pub(super) fn handle_passive(
             );
         }
         crate::cards::PassiveRule::Millwright => {
-            for rule in crate::field_sow_occ_ops::FlexibleCostSubstitutionRule::d088_millwright() {
-                crate::field_sow_occ_ops::register_flexible_cost_substitution(p, rule);
-            }
+            crate::field_sow_occ_ops::register_millwright_substitutions(p);
         }
         crate::cards::PassiveRule::CarpentersApprentice
         | crate::cards::PassiveRule::Bricklayer

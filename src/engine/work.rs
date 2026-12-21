@@ -158,12 +158,18 @@ impl Game {
                             &mut self.public.improvement_market,
                             &mut self.delayed_well,
                             self.public.round,
-                            &self.public.used,
+                            crate::model::owned_card_play_spaces(
+                                &self.public.used_by_player,
+                                &self.public.space_occupancy_ledger,
+                                player,
+                                card_id,
+                                None,
+                            ),
                             &mut self.event_budget,
                             &mut self.public.card_uses,
                             &self.card_use_limits,
                             &mut self.pending,
-                            true,
+                            false, // is_improvement_action: Minor-only grant, not Major or Minor
                             None,
                         )?;
                         return Ok(());
@@ -246,7 +252,13 @@ impl Game {
                             &mut self.public.improvement_market,
                             &mut self.delayed_well,
                             self.public.round,
-                            &self.public.used,
+                            crate::model::owned_card_play_spaces(
+                                &self.public.used_by_player,
+                                &self.public.space_occupancy_ledger,
+                                player,
+                                card_id,
+                                None,
+                            ),
                             &mut self.event_budget,
                             &mut self.public.card_uses,
                             &self.card_use_limits,
@@ -288,7 +300,13 @@ impl Game {
                             &mut self.public.improvement_market,
                             &mut self.delayed_well,
                             self.public.round,
-                            &self.public.used,
+                            crate::model::owned_card_play_spaces(
+                                &self.public.used_by_player,
+                                &self.public.space_occupancy_ledger,
+                                player,
+                                card_id,
+                                None,
+                            ),
                             &mut self.event_budget,
                             &mut self.public.card_uses,
                             &self.card_use_limits,
@@ -302,18 +320,16 @@ impl Game {
                 if !options.contains(&required) {
                     return Err("action not granted by reservation".into());
                 }
-                if required == RoundSpaceGrantedAction::Sow {
-                    self.dispatch_granted_sow_effects(player, detail, true)?;
-                }
-                self.execute_work(
+                self.execute_work_with_action_flag(
                     player,
                     &Action {
                         space,
                         detail: detail.clone(),
                     },
+                    required != RoundSpaceGrantedAction::MinorImprovement,
                 )?;
                 if required == RoundSpaceGrantedAction::Sow {
-                    self.dispatch_granted_sow_effects(player, detail, false)?;
+                    self.dispatch_granted_sow_effects(player, detail)?;
                 }
                 Ok(())
             }
@@ -321,26 +337,17 @@ impl Game {
         }
     }
 
-    fn dispatch_granted_sow_effects(
-        &mut self,
-        player: usize,
-        detail: &Detail,
-        before: bool,
-    ) -> Result<()> {
-        // Legacy effects share WorkerPlaced dispatch. Filter to the applicable
-        // sow timing so no worker-space effect fires for a worker-free action.
+    fn dispatch_granted_sow_effects(&mut self, player: usize, detail: &Detail) -> Result<()> {
+        // Rich-payload effects remain post-sow. A065's seed grant is applied
+        // directly at the sow payment boundary in `execute_work_with_substitution`.
         let mut sow_cards = (*self.card_set).clone();
         for card in &mut sow_cards.definitions {
             card.effects.retain(|effect| {
-                if before {
-                    matches!(effect, crate::cards::CardEffect::AfterSowGain { .. })
-                } else {
-                    matches!(
-                        effect,
-                        crate::cards::CardEffect::AfterSowGainPerDistinctCrop { .. }
-                        | crate::cards::CardEffect::AfterSowGainPerDistinctCropIncludingGrants { .. }
-                    )
-                }
+                matches!(
+                    effect,
+                    crate::cards::CardEffect::AfterSowGainPerDistinctCrop { .. }
+                    | crate::cards::CardEffect::AfterSowGainPerDistinctCropIncludingGrants { .. }
+                )
             });
         }
         crate::card_events::dispatch_after_worker_with_accumulations(
@@ -453,7 +460,112 @@ impl Game {
         )
     }
 
+    /// Pay, move and dispatch one occupation without committing a worker placement.
+    /// The action space is optional so a granted play can retain its real timing.
+    pub(crate) fn play_occupation_with_fee(
+        &mut self,
+        id: usize,
+        card_id: &str,
+        chosen_option: Option<usize>,
+        fee: u32,
+        substitution_plan: Option<&crate::model::CostSubstitutionPlan>,
+        played_on_space: Option<Space>,
+    ) -> Result<()> {
+        if let Some(card) = self.card_set.definition(card_id) {
+            let double_spec: Option<(u8, Vec<Good>)> = card.effects.iter().find_map(|e| match e {
+                crate::cards::CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost {
+                    max_round,
+                    goods,
+                } => Some((*max_round, goods.clone())),
+                _ => None,
+            });
+            if let Some((max_round, goods)) = double_spec {
+                if let Some(opt) = chosen_option {
+                    if opt >= goods.len() {
+                        return Err("occupation choice index out of range".into());
+                    }
+                } else if self.public.round <= max_round {
+                    return Err(
+                        "card requires a choice: use PlayOccupationChoice with the chosen option"
+                            .into(),
+                    );
+                }
+            } else if chosen_option.is_some() {
+                return Err("card does not offer an occupation choice".into());
+            }
+        }
+        self.pay_for_card_play(
+            id,
+            card_id,
+            crate::cards::CardKind::Occupation,
+            fee,
+            substitution_plan,
+        )?;
+        // Canonical zone move: hand -> played (2016 Lookout p.6)
+        let mut ctx = CardMoveCtx {
+            cards: &mut self.cards,
+            players: &mut self.public.players,
+            improvement_market: &mut self.public.improvement_market,
+        };
+        play_from_hand_in_round(&mut ctx, id, card_id, self.public.round)?;
+        self.load_played_card_stacks(id, card_id);
+        // Dispatch Replace/Before phases for the new card only
+        // Lessons/ExtraLessons + PlayOccupation is an occupation action → NOT improvement action path
+        dispatch_play_with_accumulations_and_space(
+            &self.card_set,
+            id,
+            card_id,
+            fee,
+            &mut self.cards,
+            &mut self.public.players,
+            &mut self.public.card_accumulations,
+            &mut self.public.improvement_market,
+            &mut self.delayed_well,
+            self.public.round,
+            crate::model::owned_card_play_spaces(
+                &self.public.used_by_player,
+                &self.public.space_occupancy_ledger,
+                id,
+                card_id,
+                None,
+            ),
+            &mut self.event_budget,
+            &mut self.public.card_uses,
+            &self.card_use_limits,
+            &mut self.pending,
+            false, // is_improvement_action
+            played_on_space,
+        )?;
+        if let Some(opt) = chosen_option {
+            if let Some(card) = self.card_set.definition(card_id) {
+                if let Some((max_round, goods)) = card.effects.iter().find_map(|e| match e {
+                    crate::cards::CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost {
+                        max_round,
+                        goods,
+                    } => Some((*max_round, goods)),
+                    _ => None,
+                }) {
+                    if self.public.round <= max_round {
+                        let good = goods[opt];
+                        let cur = self.public.players[id].supply.get(good);
+                        self.public.players[id].supply.gain(good, cur);
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub(crate) fn execute_work(&mut self, id: usize, act: &Action) -> Result<()> {
+        self.execute_work_with_action_flag(id, act, true)
+    }
+
+    fn execute_work_with_action_flag(
+        &mut self,
+        id: usize,
+        act: &Action,
+        major_or_minor_action: bool,
+    ) -> Result<()> {
         let space = act.space;
         let detail = &act.detail;
         if let Detail::WithCostSubstitution {
@@ -464,9 +576,15 @@ impl Game {
             if matches!(inner.as_ref(), Detail::WithCostSubstitution { .. }) {
                 return Err("nested cost substitution details are not allowed".into());
             }
-            return self.execute_work_with_substitution(id, space, inner, Some(plan));
+            return self.execute_work_with_substitution(
+                id,
+                space,
+                inner,
+                Some(plan),
+                major_or_minor_action,
+            );
         }
-        self.execute_work_with_substitution(id, space, detail, None)
+        self.execute_work_with_substitution(id, space, detail, None, major_or_minor_action)
     }
 
     fn pay_for_card_play(
@@ -520,6 +638,7 @@ impl Game {
         space: Space,
         detail: &Detail,
         substitution_plan: Option<&crate::model::CostSubstitutionPlan>,
+        major_or_minor_action: bool,
     ) -> Result<()> {
         // Keep the old 1:1 payment wrapper independent: on redevelopment it
         // pays only for the improvement/fences after the renovation.
@@ -583,8 +702,13 @@ impl Game {
             }
             *chosen = Some(cells.clone());
             let original = std::mem::replace(&mut self.card_set, std::sync::Arc::new(temporary));
-            let result =
-                self.execute_work_with_substitution(id, space, &ordinary, substitution_plan);
+            let result = self.execute_work_with_substitution(
+                id,
+                space,
+                &ordinary,
+                substitution_plan,
+                major_or_minor_action,
+            );
             self.card_set = original;
             return result;
         }
@@ -602,8 +726,13 @@ impl Game {
             let ordinary = Detail::PlayMinor {
                 card_id: card_id.clone(),
             };
-            let result =
-                self.execute_work_with_substitution(id, space, &ordinary, substitution_plan);
+            let result = self.execute_work_with_substitution(
+                id,
+                space,
+                &ordinary,
+                substitution_plan,
+                major_or_minor_action,
+            );
             self.card_set = original;
             return result;
         }
@@ -630,8 +759,13 @@ impl Game {
             let temporary =
                 selected_round_space_card_set(&self.card_set, card_id, self.public.round, rounds)?;
             let original = std::mem::replace(&mut self.card_set, std::sync::Arc::new(temporary));
-            let result =
-                self.execute_work_with_substitution(id, space, &ordinary, substitution_plan);
+            let result = self.execute_work_with_substitution(
+                id,
+                space,
+                &ordinary,
+                substitution_plan,
+                major_or_minor_action,
+            );
             self.card_set = original;
             return result;
         }
@@ -768,7 +902,9 @@ impl Game {
                         play_from_hand_in_round(&mut ctx, id, card_id, self.public.round)?;
                         self.load_played_card_stacks(id, card_id);
                         // Dispatch Replace/Before phases for the new card only
-                        // MeetingPlace + PlayMinor is a "Minor Improvement" action → improvement action path
+                        // MeetingPlace grants "Minor Improvement" only (not
+                        // "Major or Minor Improvement"), so A109 does not fire
+                        // (Issue #390 decision in docs/rule-decisions.md).
                         dispatch_play_with_accumulations_and_space(
                             &self.card_set,
                             id,
@@ -780,12 +916,18 @@ impl Game {
                             &mut self.public.improvement_market,
                             &mut self.delayed_well,
                             self.public.round,
-                            &self.public.used,
+                            crate::model::owned_card_play_spaces(
+                                &self.public.used_by_player,
+                                &self.public.space_occupancy_ledger,
+                                id,
+                                card_id,
+                                None,
+                            ),
                             &mut self.event_budget,
                             &mut self.public.card_uses,
                             &self.card_use_limits,
                             &mut self.pending,
-                            true, // is_improvement_action
+                            false, // is_improvement_action
                             Some(space),
                         )?;
                         self.apply_post_play_engine_effects(id, card_id)?;
@@ -864,7 +1006,13 @@ impl Game {
                             &mut self.public.improvement_market,
                             &mut self.delayed_well,
                             self.public.round,
-                            &self.public.used,
+                            crate::model::owned_card_play_spaces(
+                                &self.public.used_by_player,
+                                &self.public.space_occupancy_ledger,
+                                id,
+                                card_id,
+                                None,
+                            ),
                             &mut self.event_budget,
                             &mut self.public.card_uses,
                             &self.card_use_limits,
@@ -1046,30 +1194,6 @@ impl Game {
                     Detail::PlayOccupationChoice { card_id, option } => (card_id, Some(*option)),
                     _ => return Err("occupation selection required".into()),
                 };
-                if let Some(card) = self.card_set.definition(card_id) {
-                    let double_spec: Option<(u8, Vec<Good>)> =
-                        card.effects.iter().find_map(|e| match e {
-                            crate::cards::CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost {
-                                max_round,
-                                goods,
-                            } => Some((*max_round, goods.clone())),
-                            _ => None,
-                        });
-                    if let Some((max_round, goods)) = double_spec {
-                        if let Some(opt) = chosen_option {
-                            if opt >= goods.len() {
-                                return Err("occupation choice index out of range".into());
-                            }
-                        } else if self.public.round <= max_round {
-                            return Err(
-                                "card requires a choice: use PlayOccupationChoice with the chosen option"
-                                    .into(),
-                            );
-                        }
-                    } else if chosen_option.is_some() {
-                        return Err("card does not offer an occupation choice".into());
-                    }
-                }
                 let count = self.public.players[id]
                     .played_cards
                     .iter()
@@ -1086,63 +1210,14 @@ impl Game {
                 } else {
                     1
                 };
-                self.pay_for_card_play(
+                self.play_occupation_with_fee(
                     id,
                     card_id,
-                    crate::cards::CardKind::Occupation,
+                    chosen_option,
                     fee,
                     substitution_plan,
-                )?;
-                // Canonical zone move: hand -> played (2016 Lookout p.6)
-                let mut ctx = CardMoveCtx {
-                    cards: &mut self.cards,
-                    players: &mut self.public.players,
-                    improvement_market: &mut self.public.improvement_market,
-                };
-                play_from_hand_in_round(&mut ctx, id, card_id, self.public.round)?;
-                self.load_played_card_stacks(id, card_id);
-                // Dispatch Replace/Before phases for the new card only
-                // Lessons/ExtraLessons + PlayOccupation is an occupation action → NOT improvement action path
-                dispatch_play_with_accumulations_and_space(
-                    &self.card_set,
-                    id,
-                    card_id,
-                    fee,
-                    &mut self.cards,
-                    &mut self.public.players,
-                    &mut self.public.card_accumulations,
-                    &mut self.public.improvement_market,
-                    &mut self.delayed_well,
-                    self.public.round,
-                    &self.public.used,
-                    &mut self.event_budget,
-                    &mut self.public.card_uses,
-                    &self.card_use_limits,
-                    &mut self.pending,
-                    false, // is_improvement_action
                     Some(space),
                 )?;
-                if let Some(opt) = chosen_option {
-                    if let Some(card) = self.card_set.definition(card_id) {
-                        if let Some((max_round, goods)) =
-                            card.effects.iter().find_map(|e| {
-                                match e {
-                                crate::cards::CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost {
-                                    max_round,
-                                    goods,
-                                } => Some((*max_round, goods)),
-                                _ => None,
-                            }
-                            })
-                        {
-                            if self.public.round <= max_round {
-                                let good = goods[opt];
-                                let cur = self.public.players[id].supply.get(good);
-                                self.public.players[id].supply.gain(good, cur);
-                            }
-                        }
-                    }
-                }
             }
             Space::DayLaborer => {
                 if let Detail::DayLaborerGain(good) = detail {
@@ -1334,7 +1409,13 @@ impl Game {
                         &mut self.public.improvement_market,
                         &mut self.delayed_well,
                         self.public.round,
-                        &self.public.used,
+                        crate::model::owned_card_play_spaces(
+                            &self.public.used_by_player,
+                            &self.public.space_occupancy_ledger,
+                            id,
+                            card_id,
+                            None,
+                        ),
                         &mut self.event_budget,
                         &mut self.public.card_uses,
                         &self.card_use_limits,
@@ -1359,6 +1440,14 @@ impl Game {
                         return Err("must sow or bake".into());
                     }
                     let sowed = !plantings.is_empty();
+                    crate::sow_hooks::apply_before_sow_gains(
+                        &self.card_set,
+                        p,
+                        &Action {
+                            space,
+                            detail: detail.clone(),
+                        },
+                    )?;
                     sow(p, plantings)?;
                     let payload = sowed.then(|| {
                         crate::sow_hooks::SowPayload::from_plantings(
@@ -1384,6 +1473,14 @@ impl Game {
                         return Err("must sow or bake".into());
                     }
                     let sowed = !plantings.is_empty();
+                    crate::sow_hooks::apply_before_sow_gains(
+                        &self.card_set,
+                        p,
+                        &Action {
+                            space,
+                            detail: detail.clone(),
+                        },
+                    )?;
                     sow(p, plantings)?;
                     let payload = sowed.then(|| {
                         crate::sow_hooks::SowPayload::from_plantings(
@@ -1425,6 +1522,14 @@ impl Game {
                         plow(p, cell)?;
                     }
                     let sowed = !plantings.is_empty();
+                    crate::sow_hooks::apply_before_sow_gains(
+                        &self.card_set,
+                        p,
+                        &Action {
+                            space,
+                            detail: detail.clone(),
+                        },
+                    )?;
                     sow(p, plantings)?;
                     let payload = sowed.then(|| {
                         crate::sow_hooks::SowPayload::from_plantings(
@@ -1506,7 +1611,8 @@ impl Game {
                     play_from_hand_in_round(&mut ctx, id, card_id, self.public.round)?;
                     self.load_played_card_stacks(id, card_id);
                     // Dispatch Replace/Before phases
-                    // MajorImprovement + PlayMinor is a "Minor Improvement" action (on Major Improvement space) → improvement action path
+                    // MajorImprovement space is a "Major or Minor Improvement"
+                    // action; delegated Minor-only grants pass false.
                     dispatch_play_with_accumulations_and_space(
                         &self.card_set,
                         id,
@@ -1518,12 +1624,18 @@ impl Game {
                         &mut self.public.improvement_market,
                         &mut self.delayed_well,
                         self.public.round,
-                        &self.public.used,
+                        crate::model::owned_card_play_spaces(
+                            &self.public.used_by_player,
+                            &self.public.space_occupancy_ledger,
+                            id,
+                            card_id,
+                            None,
+                        ),
                         &mut self.event_budget,
                         &mut self.public.card_uses,
                         &self.card_use_limits,
                         &mut self.pending,
-                        true, // is_improvement_action
+                        major_or_minor_action, // is_improvement_action
                         Some(space),
                     )?;
                     self.apply_post_play_engine_effects(id, card_id)?;
@@ -1595,6 +1707,8 @@ impl Game {
                     play_from_hand_in_round(&mut ctx, id, card_id, self.public.round)?;
                     self.load_played_card_stacks(id, card_id);
                     // Dispatch Replace/Before phases
+                    // MajorImprovement + PlayMinorChoice is a "Major or Minor
+                    // Improvement" action; delegated Minor-only grants pass false.
                     dispatch_play_with_accumulations_and_space(
                         &self.card_set,
                         id,
@@ -1606,12 +1720,18 @@ impl Game {
                         &mut self.public.improvement_market,
                         &mut self.delayed_well,
                         self.public.round,
-                        &self.public.used,
+                        crate::model::owned_card_play_spaces(
+                            &self.public.used_by_player,
+                            &self.public.space_occupancy_ledger,
+                            id,
+                            card_id,
+                            None,
+                        ),
                         &mut self.event_budget,
                         &mut self.public.card_uses,
                         &self.card_use_limits,
                         &mut self.pending,
-                        false,
+                        major_or_minor_action, // is_improvement_action
                         Some(space),
                     )?;
                     // Apply the chosen on-play gain or stable-return option

@@ -267,20 +267,33 @@ fn dispatch_after_worker_triggers_gain() {
     assert_eq!(players[0].supply.wood, 1);
 }
 
-/// A065 + E050 on one sow action: two simultaneous After triggers pause
-/// with ChooseTriggerOrder in the post-work chain. The paused context
-/// carries the trigger data through serialization (save/load), so the
-/// resume must still see the sow payload and fire BOTH effects. This
-/// pins the `#[serde(default, skip_serializing_if)]` contract on
+/// A worker-space gain and E050 on one sow action: two simultaneous After
+/// triggers pause with ChooseTriggerOrder in the post-work chain. The paused
+/// context carries the trigger data through serialization (save/load), so the
+/// resume must still see the sow payload and fire BOTH effects. This pins the
+/// `#[serde(default, skip_serializing_if)]` contract on
 /// `PhaseTriggerData::sow_detail`: a skipped field would deserialize to
-/// `None` at resolution time and silently disable both sow effects.
+/// `None` at resolution time and silently disable E050's sow effect.
 #[test]
 fn sow_choose_trigger_order_pause_survives_serialization_round_trip() {
     let mut definitions = verified_band_a_cards();
     definitions.extend(crate::cards::verified_band_e_cards());
+    definitions.push(CardDefinition {
+        use_limit: None,
+        id: "SOW_WORKER_GAIN".into(),
+        kind: CardKind::Occupation,
+        cost: vec![],
+        points: 0,
+        effects: vec![CardEffect::AfterWorkerGain {
+            space: Space::GrainUtilization,
+            good: Good::Wood,
+            amount: 1,
+        }],
+        post_play: crate::cards::PostPlayDestination::PlayedArea,
+    });
     let set = CardSet { definitions };
     let mut players = vec![Player::new(0, 0), Player::new(1, 0)];
-    players[0].played_cards.push("A065".into());
+    players[0].played_cards.push("SOW_WORKER_GAIN".into());
     players[0].played_cards.push("E050".into());
     let mut cards = crate::cards::CardState::default();
     let mut improvement_market = vec![];
@@ -302,7 +315,7 @@ fn sow_choose_trigger_order_pause_survives_serialization_round_trip() {
     let transition = dispatch_after_worker(
         &set,
         0,
-        Space::GrainSeeds,
+        Space::GrainUtilization,
         sow_detail,
         &mut cards,
         &mut players,
@@ -356,7 +369,9 @@ fn sow_choose_trigger_order_pause_survives_serialization_round_trip() {
     // Resume exactly as model.rs does: rebuild the dispatch context and
     // execute the chosen order over the restored trigger data.
     let mut resumed_players = [Player::new(0, 0), Player::new(1, 0)];
-    resumed_players[0].played_cards.push("A065".into());
+    resumed_players[0]
+        .played_cards
+        .push("SOW_WORKER_GAIN".into());
     resumed_players[0].played_cards.push("E050".into());
     let mut resumed_cards = crate::cards::CardState::default();
     let mut resumed_market = vec![];
@@ -408,8 +423,8 @@ fn sow_choose_trigger_order_pause_survives_serialization_round_trip() {
         .unwrap();
     }
     assert_eq!(
-        resumed_players[0].supply.grain, 1,
-        "A065 must fire on resume (1 grain)"
+        resumed_players[0].supply.wood, 1,
+        "the worker-space effect must fire on resume"
     );
     assert_eq!(
         resumed_players[0].supply.food, 1,

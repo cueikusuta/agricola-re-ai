@@ -319,6 +319,11 @@ pub enum AnytimeActionKind {
         fields_to_clear: u8,
         plow_amount: u8,
     },
+    /// A071 掘り返しシャベル (Clearing Spade): move 1 crop token from a field
+    /// holding at least `min_source_crops` crops onto an empty field. Appended
+    /// at the enum tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay identical.
+    MoveCropBetweenFields { min_source_crops: u8 },
 }
 
 /// V10 anytime free-action specification attached to a card via
@@ -970,6 +975,11 @@ pub enum PassiveRule {
     /// or renovating to clay/stone (once per action), replace 2 clay or 2 stone
     /// with 1 wood. Appended at the enum tail for serde stability.
     FrameBuilderRoomAndRenovationSubstitution,
+    /// E159 老いた守銭奴 (Old Miser): each family member requires `n` fewer
+    /// food in the feeding phase (adults 2→1, newborn 1→0 at `n = 1`),
+    /// accumulated on `Player::feeding_discount_per_person`. Appended at
+    /// the enum tail for serde stability.
+    FeedingDiscountPerPerson(u32),
 }
 
 /// Single shared constant for the major improvements on the bottom row of the
@@ -1530,6 +1540,13 @@ pub enum ScoreBonusRule {
     /// own sheep (`sheep / 3`, truncated). Appended at the enum tail so
     /// existing serde variants and saved-game bytes are unchanged.
     SheepPerThree,
+    /// E159 老いた守銭奴 (Old Miser): family members are worth 2 points each
+    /// instead of 3. Applied as the `-family` delta in
+    /// `end_game_bonus_for_definitions` (a `card_bonus` adjustment, never a
+    /// negative-points category, so C135's zero-negative-points test does
+    /// not see it). Appended at the enum tail so existing serde variants
+    /// and saved-game bytes are unchanged.
+    FamilyWorthTwoInsteadOfThree,
     /// B031 製陶所の敷地 (Pottery Yard): at final scoring, +2 bonus points
     /// when at least two unused farmyard spaces are orthogonally adjacent
     /// (「隣接する未使用の農場スペースが2つ以上」). Unused follows the
