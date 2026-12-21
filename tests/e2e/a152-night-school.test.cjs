@@ -96,6 +96,7 @@ test("A152: a legally dealt Night-School Student can play or decline before manu
       assert.equal(feeding.public.players[0].played_cards.includes(apprentice.id), accept);
       assert.equal(feeding.public.players[0].supply.food, before.public.players[0].supply.food - Number(accept));
       assert.equal(feeding.harvest.phase, "feeding");
+      assert.equal(feeding.decision, null, "feeding must not be covered by another decision");
       // The existing Web save policy rejects an intermediate feeding editor.
       const blockedSave = await page.request.post(new URL("/api/save", base).href, { data: {} });
       assert.equal(blockedSave.status(), 400);
@@ -105,6 +106,7 @@ test("A152: a legally dealt Night-School Student can play or decline before manu
       }
       const breeding = await confirmHarvest();
       assert.equal(breeding.harvest.phase, "breeding");
+      assert.equal(breeding.decision, null, "breeding must not be covered by another decision");
       const next = await confirmHarvest();
       assert.equal(next.public.round, 5);
       assert.equal(next.harvest, null);

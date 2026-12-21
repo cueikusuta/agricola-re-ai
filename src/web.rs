@@ -1514,6 +1514,16 @@ impl Session {
                         .unwrap_or("C098");
                     json!({"type":"cube_cutter","player":0,"source_card":source,"decision_id":id})
                 }),
+            // These Night-School stages already have a complete harvest UI.
+            // Do not project the engine's backing continuation as an
+            // unsupported decision ahead of the feeding/breeding editor.
+            Some(PendingHarvest::Feeding(HarvestWork::NightSchool(_)))
+            | Some(PendingHarvest::Breeding(HarvestWork::NightSchool(_), _)) => None,
+            Some(PendingHarvest::CubeCutter(stage))
+                if matches!(&stage.work, HarvestWork::NightSchool(_)) =>
+            {
+                None
+            }
             Some(PendingHarvest::Furrows {
                 decision_id,
                 options,
