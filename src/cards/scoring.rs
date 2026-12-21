@@ -560,6 +560,20 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                         0
                     }
                 }
+                ScoreBonusRule::GoodsPairsToPoints {
+                    good_a,
+                    good_b,
+                    points_per_pair,
+                    max_pairs,
+                } => {
+                    // E132: each (good_a, good_b) pair scores points_per_pair,
+                    // capped at max_pairs. A resource counts in at most one pair
+                    // (min), so there is no double use.
+                    let a = player.supply.get(*good_a);
+                    let b = player.supply.get(*good_b);
+                    let pairs = a.min(b).min(*max_pairs);
+                    (pairs as i32) * *points_per_pair
+                }
             },
             _ => 0,
         })

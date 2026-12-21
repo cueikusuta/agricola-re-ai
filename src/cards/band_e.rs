@@ -17,6 +17,26 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        // E132 野菜愛好家 (Veggie Lover): occupation, cost 0, 0 VP.
+        // Harvest: once per harvest, optionally pay 1 grain + 1 vegetable to
+        // gain 6 food (wired via FeedingPlan::e132_convert in harvest.rs).
+        // Scoring: convert up to 3 grain+vegetable pairs to 2 points each.
+        CardDefinition {
+            use_limit: None,
+            id: "E132".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::EndGameBonus {
+                rule: ScoreBonusRule::GoodsPairsToPoints {
+                    good_a: Good::Grain,
+                    good_b: Good::Vegetable,
+                    points_per_pair: 2,
+                    max_pairs: 3,
+                },
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         CardDefinition {
             use_limit: None,
             id: "E165".into(),

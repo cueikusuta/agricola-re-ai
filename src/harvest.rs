@@ -128,6 +128,11 @@ pub struct FeedingPlan {
     /// end-of-harvest choice. Default false.
     #[serde(default)]
     pub c034_reed_exchange: bool,
+    /// E132 野菜愛好家 (Veggie Lover): at the end of each harvest the owner
+    /// may optionally pay 1 grain + 1 vegetable to gain 6 food, once per
+    /// harvest. Default `false` declines.
+    #[serde(default)]
+    pub e132_convert: bool,
     /// D070 わら肥料 (Straw Manure): before the harvest field phase begins,
     /// optionally pay 1 grain from supply to choose up to 2 distinct fields
     /// currently planted with vegetables and place 1 vegetable on each
@@ -175,6 +180,7 @@ impl Default for FeedingPlan {
             c109_cook: false,
             d108_exchange: false,
             c034_reed_exchange: false,
+            e132_convert: false,
             d070_fields: vec![],
             d071_replants: vec![],
             d072_extra_harvest_fields: vec![],
@@ -1221,6 +1227,20 @@ impl Game {
             // EndOfHarvest window, so a final-harvest D099 offer never
             // swallows it. Plan-driven and best-effort.
             apply_c034_post_harvest_exchange(&mut self.public.players, feeding)?;
+            // E132 野菜愛好家: 収穫後すぐに、任意で穀物1＋野菜1を食料6に変換
+            // （各収穫1回）。未所持・資源不足時は黙ってスキップする。
+            for (player, plan) in self.public.players.iter_mut().zip(feeding.iter()) {
+                if !plan.e132_convert
+                    || !player.played_cards.iter().any(|card| card == "E132")
+                    || player.supply.grain < 1
+                    || player.supply.vegetable < 1
+                {
+                    continue;
+                }
+                player.supply.pay(Good::Grain, 1)?;
+                player.supply.pay(Good::Vegetable, 1)?;
+                player.supply.gain(Good::Food, 6);
+            }
         }
 
         if start_stage <= HarvestSubStage::EndOfHarvest

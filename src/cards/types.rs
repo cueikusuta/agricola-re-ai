@@ -1547,6 +1547,17 @@ pub enum ScoreBonusRule {
     /// tracked as unresolved in the card spec because this engine has no
     /// voluntary goods-discard action to intercept.
     WoodStoneSupplyPenalty,
+    /// E132 野菜愛好家 (Veggie Lover): at end-game scoring, convert up to
+    /// `max_pairs` pairs of `good_a` + `good_b` into `points_per_pair` points
+    /// each (printed: 1 pair = 2pts, 2 pairs = 4pts, 3 pairs = 6pts). Each
+    /// resource counts at most once (no double use). Appended at the enum
+    /// tail so existing serde variants and saved-game bytes are unchanged.
+    GoodsPairsToPoints {
+        good_a: Good,
+        good_b: Good,
+        points_per_pair: i32,
+        max_pairs: u32,
+    },
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;
