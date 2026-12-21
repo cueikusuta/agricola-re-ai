@@ -493,8 +493,9 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                     // whole player table ("the player with the most capacity in one
                     // fenced pasture"), so a single-farm projection cannot decide it
                     // and returns 0. The all-player maximum is compared by
-                    // `highest_capacity_cross_player_bonuses` and wired into
-                    // `score::standings_with_cards`.
+                    // `highest_capacity_cross_player_bonuses` — which awards every
+                    // tied player (holder or not) while at least one C136 is in
+                    // play — and wired into `score::standings_with_cards`.
                     0
                 }
                 ScoreBonusRule::CattlePerTwo => (player.animal_count(Animal::Cattle) / 2) as i32,
@@ -804,14 +805,20 @@ fn best_single_pasture_capacity(player: &Player) -> u32 {
 }
 
 /// C136 牧場長 (Ranch Provost): the end-game bonus that compares every player's
-/// best single-pasture livestock capacity and awards 3 points to each card
-/// holder tied for the maximum. The result is aligned with `players`; the
-/// per-player entry point (`end_game_bonus_for_definitions`) returns 0 for the
-/// rule because it sees one farm at a time.
+/// best single-pasture livestock capacity and awards 3 points to each player
+/// tied for the maximum whenever C136 is in play at the table. The result is
+/// aligned with `players`; the per-player entry point
+/// (`end_game_bonus_for_definitions`) returns 0 for the rule because it sees
+/// one farm at a time.
 ///
-/// Model notes: only players who actually hold the card can score, and the
-/// maximum is taken over the whole table (not only over the holders), matching
-/// the printed "the player with the most capacity in one fenced pasture".
+/// Model notes: the printed award is not restricted to card holders (台帳本文:
+/// 「家畜の収容可能数が最も多いひと囲いの牧場を持つプレイヤーはそれぞれボーナス3点」).
+/// As long as at least one C136 is in play, every player tied for the
+/// table-wide maximum scores 3, holder or not — the same "at least one copy in
+/// play" policy as the sibling `AllPlayerEndGameBonus` rules. With no C136 in
+/// play the occupation's bonus does not exist and nobody scores, and when
+/// nobody owns a fenced pasture nobody is "the player with the most capacity
+/// in one fenced pasture" (印刷本文の「持つ」).
 pub fn highest_capacity_cross_player_bonuses(
     definitions: &[CardDefinition],
     players: &[Player],
@@ -832,23 +839,20 @@ pub fn highest_capacity_cross_player_bonuses(
                 )
             })
     };
+    if !players.iter().any(holds_c136) {
+        // No C136 in play: the occupation's end-game bonus does not exist.
+        return vec![0; players.len()];
+    }
     let capacities: Vec<u32> = players.iter().map(best_single_pasture_capacity).collect();
     let best = capacities.iter().copied().max().unwrap_or(0);
     if best == 0 {
-        // Nobody owns a pasture, so nobody is "the player with the most
-        // capacity in one fenced pasture".
+        // Nobody owns a fenced pasture, so nobody is "the player with the
+        // most capacity in one fenced pasture".
         return vec![0; players.len()];
     }
     players
         .iter()
         .zip(&capacities)
-        .map(|(player, capacity)| {
-            let is_tied_for_best = *capacity == best && holds_c136(player);
-            if is_tied_for_best {
-                3
-            } else {
-                0
-            }
-        })
+        .map(|(_, capacity)| if *capacity == best { 3 } else { 0 })
         .collect()
 }
