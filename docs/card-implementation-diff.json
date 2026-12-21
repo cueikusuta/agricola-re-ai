@@ -2,15 +2,15 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 528,
-    "default_registry_cards": 516,
-    "code_definitions": 530,
+    "code_cards": 529,
+    "default_registry_cards": 517,
+    "code_definitions": 531,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 497,
+    "cards_with_findings": 498,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 484,
+    "cards_with_informational_findings_only": 485,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 8,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 12,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 476,
+      "preliminary-says-unimplemented": 477,
       "spec-cost-not-comparable": 10
     },
     "hard_finding_counts": {
@@ -414,6 +414,7 @@
       "D125",
       "D126",
       "D127",
+      "D131",
       "D135",
       "D136",
       "D140",
@@ -24916,6 +24917,59 @@
       ],
       "enclosing_functions": [
         "verified_band_d_three_plus_player_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_d.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "D131",
+      "name_ja": "職人技術奨励者",
+      "name_en": "Craftsmanship Promoter",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "on_play",
+        "passive"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "on_play",
+        "passive"
+      ],
+      "players_code": null,
+      "players_spec": [
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_d_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_d_cards"
       ],
       "implemented": true,
       "files": [
