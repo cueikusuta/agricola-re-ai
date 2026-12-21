@@ -324,6 +324,11 @@ pub enum AnytimeActionKind {
     /// at the enum tail so existing serde variants, saved-game bytes and
     /// `CardSet::content_hash` stay identical.
     MoveCropBetweenFields { min_source_crops: u8 },
+    /// C069 区画整理 (Land Consolidation): replace exactly `grain_cost` grain
+    /// stacked in one field with `vegetable_gain` vegetable in that same field.
+    /// Appended at the enum tail so existing serde variants, saved-game bytes
+    /// and `CardSet::content_hash` stay identical.
+    ReplaceFieldGrainWithVegetable { grain_cost: u8, vegetable_gain: u8 },
 }
 
 /// V10 anytime free-action specification attached to a card via

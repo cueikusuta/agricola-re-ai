@@ -1331,7 +1331,7 @@ mod verified_band_b_tests {
     }
 }
 
-/// Test module for verified_b_afterworker_simple_cards (B017, B047, B051, B060, B063).
+/// Test module for B-deck simple after-worker cards and their shared pool fixture.
 #[cfg(test)]
 mod verified_b_afterworker_simple_tests {
     use super::super::super::*;
@@ -1346,7 +1346,7 @@ mod verified_b_afterworker_simple_tests {
     }
 
     /// Drive the after-worker dispatch and resolve the optional decision
-    /// (B017/B060/B063) with the caller's choice. The contract's
+    /// (B017/B060/B063) with the caller's choice. The contract
     /// "use the card" cases accept; the declined cases pass `false`.
     /// Returns the public accumulation map so the B017 accumulation-return
     /// contract (space_wood_delta +2) can be asserted.
@@ -2169,55 +2169,22 @@ mod verified_b_afterworker_simple_tests {
         assert_eq!(card.points, 0);
     }
 
-    // B063 味見 (Tasting): cost 2 wood; 1 point; after using Lessons,
-    // optionally exchange 1 grain for 4 food.
+    // B063 uses the pre-occupation-cost trigger rather than the generic
+    // after-worker exchange window.
     #[test]
-    fn b063_exchanges_grain_for_food_on_lessons() {
+    fn b063_declares_the_preoccupation_cost_exchange() {
         let s = set();
-        let mut p = Player::new(0, 0);
-        p.played_cards.push("B063".into());
-        p.supply.grain = 1;
-        after_worker_simple(&s, &mut p, Space::Lessons);
-        assert_eq!(p.supply.grain, 0);
-        assert_eq!(p.supply.food, 4);
-    }
-
-    // Contract data/bga-card-tests/B063.json B063-decline: setup grain 1,
-    // exchange false -> grain/food delta 0. The owner can exchange but
-    // declines: both goods stay put.
-    #[test]
-    fn b063_declined_when_exchange_is_possible() {
-        let s = set();
-        let mut p = Player::new(0, 0);
-        p.played_cards.push("B063".into());
-        p.supply.grain = 1;
-        after_worker_simple_choice(&s, &mut p, Space::Lessons, false);
-        assert_eq!(p.supply.grain, 1, "a decline gives no grain");
-        assert_eq!(p.supply.food, 0, "a decline receives no food");
-    }
-
-    #[test]
-    fn b063_declined_when_no_grain() {
-        let s = set();
-        let mut p = Player::new(0, 0);
-        p.played_cards.push("B063".into());
-        p.supply.grain = 0;
-        after_worker_simple(&s, &mut p, Space::Lessons);
-        assert_eq!(p.supply.grain, 0);
-        assert_eq!(p.supply.food, 0);
-    }
-
-    #[test]
-    fn b063_not_triggered_by_other_spaces() {
-        let s = set();
-        let mut p = Player::new(0, 0);
-        p.played_cards.push("B063".into());
-        p.supply.grain = 5;
-        after_worker_simple(&s, &mut p, Space::Forest);
-        after_worker_simple(&s, &mut p, Space::ClayPit);
-        after_worker_simple(&s, &mut p, Space::Fishing);
-        assert_eq!(p.supply.grain, 5);
-        assert_eq!(p.supply.food, 0);
+        let card = s.definition("B063").unwrap();
+        assert!(matches!(
+            card.effects.as_slice(),
+            [CardEffect::BeforePayOccupationCostOptionalExchange {
+                space: Space::Lessons,
+                give: Good::Grain,
+                give_amount: 1,
+                receive: Good::Food,
+                receive_amount: 4,
+            }]
+        ));
     }
 
     #[test]
@@ -2243,10 +2210,8 @@ mod verified_b_afterworker_simple_tests {
         use crate::pending::PendingResolution;
 
         let mut set = verified_basic_card_set(2).unwrap();
-        // B063 味見 lives in the after-worker simple pool (the same pool the
-        // module's `set()` helper and the B033/B109 game tests read it from);
-        // `verified_band_b_cards()` does not carry it, and the lookup used to
-        // panic there before GitHub Actions ran this regression test.
+        // B063 remains in this deck fixture for pool coverage; its effect now
+        // pauses in the pre-occupation-cost window rather than after work.
         let b063 = verified_b_afterworker_simple_cards()
             .into_iter()
             .find(|c| c.id == "B063")
@@ -2340,9 +2305,7 @@ mod verified_b_afterworker_simple_tests {
         game.apply_with_plans(action, None, None, &crate::harvest::SimpleHarvestDetails)
             .expect("the interactive Lessons play pauses for the printed choice");
         assert!(game.pending.is_some());
-        game.resolve_pending_and_resume(PendingResolution::Custom {
-            payload: serde_json::json!({ "confirmed": false }),
-        })
+        game.resolve_pending_and_resume(PendingResolution::BeforeWorkerExchange { take: false })
         .expect("declining B063 resumes the Lessons play");
         assert_eq!(
             game.state_hash(),
@@ -3967,5 +3930,172 @@ mod b002_scenario_tests {
             "the owner no longer holds the card to replay"
         );
         game.validate().expect("state stays valid");
+    }
+}
+
+/// B103 畑の取引人 (Field Merchant): on-play wood/reed gain and the owner-side
+/// decline compensation (Meeting Place -> 1 food, Major Improvement -> 1 vegetable).
+#[cfg(test)]
+mod b103_field_merchant_tests {
+    use super::super::super::*;
+    use crate::card_special_ops::{register_played_card_special_ops, DeclineImprovementGrantRule};
+    use crate::engine::{Action, Detail};
+    use crate::model::{Config, Game, Good, Player, Space};
+
+    fn b103_set() -> CardSet {
+        CardSet {
+            definitions: verified_band_b_cards(),
+        }
+    }
+
+    #[test]
+    fn b103_definition_is_occupation_with_on_play_wood_and_reed() {
+        let set = b103_set();
+        let card = set.definition("B103").unwrap();
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        assert_eq!(
+            card.effects,
+            vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Wood,
+                    amount: 1,
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Reed,
+                    amount: 1,
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn b103_play_grants_one_wood_and_one_reed() {
+        let set = b103_set();
+        let mut p = Player::new(0, 0);
+        let mut hand = vec!["B103".to_owned()];
+        let r = play(&set, &mut hand, &mut p, "B103", CardKind::Occupation, 0, 0);
+        r.unwrap();
+        assert_eq!(p.supply.wood, 1);
+        assert_eq!(p.supply.reed, 1);
+        assert_eq!(p.played_cards, vec!["B103"]);
+    }
+
+    #[test]
+    fn b103_registration_is_idempotent_and_matches_field_merchant_rule() {
+        let mut p = Player::new(0, 0);
+        register_played_card_special_ops(&mut p, "B103");
+        register_played_card_special_ops(&mut p, "B103");
+        assert_eq!(
+            p.special_ops.decline_improvement_grants,
+            vec![DeclineImprovementGrantRule::field_merchant_b103()]
+        );
+    }
+
+    fn b103_game(with_rule: bool) -> Game {
+        // Card-enabled game: the cardless legacy mode accumulates 1 food on
+        // the Meeting Place at every round start, so a Meeting Place action
+        // pays that bonus even without the B103 rule and masks the decline
+        // compensation under test (CI diagnosis on #2691).
+        let mut game = Game::with_cards(
+            Config {
+                seed: 7,
+                additional_action_space_enabled: false,
+                players: 2,
+            },
+            crate::cards::card_set_for_game(2, true),
+        )
+        .expect("card-enabled 2-player game");
+        if with_rule {
+            // The engine decline grant is gated on the played-card fact, not
+            // the registered rule alone: `special_ops` is excluded from the
+            // LOG_VERSION=5 state hash, so a hash-visible supply gain must be
+            // derivable from `played_cards` to stay replay-identical (see
+            // `engine::work::b103_owner`). Mirror a played B103 the way a real
+            // play leaves the seat, then register the rule the play dispatcher
+            // registers.
+            game.public.players[0].played_cards.push("B103".to_owned());
+            register_played_card_special_ops(&mut game.public.players[0], "B103");
+        }
+        game
+    }
+
+    fn act(space: Space) -> Action {
+        Action {
+            space,
+            detail: Detail::None,
+        }
+    }
+
+    #[test]
+    fn b103_declined_meeting_place_grants_one_food() {
+        // Without the rule the card-enabled Meeting Place grants nothing, so
+        // compare the owner's game against a game without the rule instead of
+        // absolute values.
+        let mut with_rule = b103_game(true);
+        let mut without_rule = b103_game(false);
+        let food_before = with_rule.public.players[0].supply.food;
+        let base_before = without_rule.public.players[0].supply.food;
+        let r1 = with_rule.execute_work(0, &act(Space::MeetingPlace));
+        let r2 = without_rule.execute_work(0, &act(Space::MeetingPlace));
+        let food_rule = with_rule.public.players[0].supply.food - food_before;
+        let food_base = without_rule.public.players[0].supply.food - base_before;
+        r1.unwrap();
+        r2.unwrap();
+        assert_eq!(food_base, 0);
+        assert_eq!(food_rule, food_base + 1);
+        assert_eq!(with_rule.public.players[0].supply.vegetable, 0);
+    }
+
+    #[test]
+    fn b103_declined_major_improvement_grants_one_vegetable() {
+        let mut game = b103_game(true);
+        let veg_before = game.public.players[0].supply.vegetable;
+        let food_before = game.public.players[0].supply.food;
+        let r = game.execute_work(0, &act(Space::MajorImprovement));
+        let veg_delta = game.public.players[0].supply.vegetable - veg_before;
+        let food_delta = game.public.players[0].supply.food - food_before;
+        r.unwrap();
+        assert_eq!(veg_delta, 1);
+        assert_eq!(food_delta, 0);
+    }
+
+    #[test]
+    fn b103_decline_requires_the_played_card() {
+        // Without a played B103 (no ownership, no registered rule) the
+        // Major Improvement action still demands a real improvement and the
+        // decline compensation never fires.
+        let mut game = b103_game(false);
+        let r = game.execute_work(0, &act(Space::MajorImprovement));
+        assert!(r.is_err());
+        assert_eq!(game.public.players[0].supply.vegetable, 0);
+    }
+
+    #[test]
+    fn b103_decline_grant_is_derivable_from_played_cards_alone() {
+        // Replay-safety regression (#2691/#2715 paired-eval draft replay): the
+        // grant must fire from the hash-visible played-card fact even when the
+        // registered rule was never seeded, because the engine re-derives the
+        // registration at the decline site.
+        let mut game = Game::with_cards(
+            Config {
+                seed: 7,
+                additional_action_space_enabled: false,
+                players: 2,
+            },
+            crate::cards::card_set_for_game(2, true),
+        )
+        .expect("card-enabled 2-player game");
+        game.public.players[0].played_cards.push("B103".to_owned());
+        let food_before = game.public.players[0].supply.food;
+        game.execute_work(0, &act(Space::MeetingPlace)).unwrap();
+        assert_eq!(game.public.players[0].supply.food, food_before + 1);
+        assert_eq!(
+            game.public.players[0]
+                .special_ops
+                .decline_improvement_grants,
+            vec![DeclineImprovementGrantRule::field_merchant_b103()]
+        );
     }
 }

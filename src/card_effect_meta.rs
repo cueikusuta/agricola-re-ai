@@ -237,6 +237,13 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterOtherPlayerRenovationGain { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_other_player_renovation_gain")
         }
+        CardEffect::AfterOtherPlayerRenovationToHouseGain { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "after_other_player_renovation_to_house_gain",
+        ),
+        CardEffect::AfterOtherPlayerRoomBuildGain { .. } => {
+            EffectMeta::new(TriggerPhase::After, "after_other_player_room_build_gain")
+        }
         CardEffect::AfterOtherPlayerWorkerGain { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_other_player_worker_gain")
         }
@@ -438,6 +445,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterWorkerOptionalExchange { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_worker_optional_exchange")
         }
+        CardEffect::BeforePayOccupationCostOptionalExchange { .. } => EffectMeta::new(
+            TriggerPhase::BeforeWorker,
+            "before_pay_occupation_cost_optional_exchange",
+        ),
         CardEffect::AfterWorkerOptionalFamilyGrowthForPenalty { .. } => EffectMeta::new(
             TriggerPhase::After,
             "after_worker_optional_family_growth_for_penalty",

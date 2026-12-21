@@ -888,6 +888,31 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 },
             })],
         ),
+        // C069 区画整理 (Land Consolidation): minor improvement, free, 0
+        // printed points. Anytime free action (V10): replace exactly 3 grain
+        // in one field with 1 vegetable in that same field. Kept out of
+        // `verified_basic_card_set` like the other band cards. Current engine
+        // windows expose this only in the active player's pre-work window;
+        // the printed anytime timing across other turns and harvest phases
+        // remains unresolved in the spec until the shared window model
+        // supports them.
+        // Spec: data/bga-card-specs/C069.json; BGA wiki
+        // agricola.cloudfree.jp ?p=3020.
+        card(
+            "C069",
+            minor,
+            vec![],
+            vec![CardEffect::Anytime(crate::cards::AnytimeSpec {
+                allowed_windows: vec![crate::cards::AnytimeWindowKind::OwnTurnBeforeWork],
+                frequency: crate::cards::AnytimeFrequency::Unlimited,
+                commit_boundary: crate::cards::CommitBoundary::HardCommitImmediate,
+                triggers_downstream: false,
+                action: crate::cards::AnytimeActionKind::ReplaceFieldGrainWithVegetable {
+                    grain_cost: 3,
+                    vegetable_gain: 1,
+                },
+            })],
+        ),
         // C058 木彫 (Woodcraft): cost 1 occupation played, 0 points. Each time
         // the owner uses a wood accumulation space, if immediately afterward
         // the owner's own supply holds at most 5 wood, gain 1 food (BGA wiki
