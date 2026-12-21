@@ -19,7 +19,7 @@ use crate::room_renovation_events::{
 };
 
 /// E049-like rule: any player building >= 1 wooden room -> owner gains 1 food.
-fn twibil_rule(owner: usize) -> RoomRenovationTriggerRule {
+fn twibil_rule(_owner: usize) -> RoomRenovationTriggerRule {
     RoomRenovationTriggerRule {
         card_id: "E049".to_string(),
         event_kind: RoomRenovationEventKind::RoomConstruction,
