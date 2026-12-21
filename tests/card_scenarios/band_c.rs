@@ -108,7 +108,6 @@ fn c005_stone_rooms_not_counted_as_clay_rooms() {
     // 0 clay rooms (stone house) + 1 owned major improvement = 1 clay.
     assert_eq!(s.good(0, Good::Clay), 1);
 }
-}
 
 // ---------------------------------------------------------------------------
 // C013 木製スライドハンマー (Wood Slide Hammer): cost 1 wood; on first
