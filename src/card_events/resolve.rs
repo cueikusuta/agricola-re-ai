@@ -1832,7 +1832,8 @@ fn resolve_harvest_and_sow(
             gain,
             gain_amount,
         } => handle_after_harvest_optional_exchange(ctx, cost, *cost_amount, gain, *gain_amount)?,
-        CardEffect::AfterHarvestOptionalPurchase => handle_after_harvest_optional_purchase(ctx)?,
+        // B082 is offered by the resumable harvest window, never by the tail scan.
+        CardEffect::AfterHarvestOptionalPurchase => EffectResult::Resolved,
         CardEffect::HarvestFieldOptionalExchange {
             cost,
             cost_amount,
