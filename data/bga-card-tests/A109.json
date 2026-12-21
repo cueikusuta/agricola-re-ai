@@ -18,6 +18,27 @@
       }
     },
     {
+      "id": "A109-major-play-minor-choice",
+      "scope": "integration",
+      "setup": {
+        "card_played": true,
+        "used_major_or_minor_action": true,
+        "improvement_played_from_hand": true,
+        "minor_cost_food": 2,
+        "owner_food_before": 2
+      },
+      "action": {
+        "space": "major_improvement",
+        "detail": "play_minor_choice"
+      },
+      "expected": {
+        "owner_food_after": 3,
+        "owner_food_delta_from_a109": 3,
+        "choice_gain_applied": true
+      },
+      "notes": "Major Improvement space with Detail::PlayMinorChoice is a Major or Minor Improvement action, so A109 fires after paying the minor's cost and applying the choice gain."
+    },
+    {
       "id": "A109-renovation-combined",
       "scope": "effect_only",
       "setup": {
@@ -31,7 +52,7 @@
       "expected": {
         "owner_food_delta": 3
       },
-      "notes": "The follow-up \"Major or Minor Improvement\" action granted after the mandatory renovation on House Redevelopment qualifies (official appendix: \"1 Renovation and afterward Major or Minor Improvement\"). Decision: docs/rule-decisions.md, Issue #390."
+      "notes": "The follow-up \"Major or Minor Improvement\" action granted after the mandatory renovation on House Redevelopment qualifies (official appendix: \"1 Renovation and afterward Major or Minor Improvement\"). Decision: docs/rule-decisions.md, Issue #390. Engine hand-minor path tracked in Issue #2553."
     },
     {
       "id": "A109-meeting-place-not-triggered",
@@ -50,6 +71,96 @@
       "notes": "Meeting Place grants \"Become the Starting Player and afterward Minor Improvement\", not a Major or Minor Improvement action, so the card does not fire (official appendix action names; Issue #390 decision)."
     },
     {
+      "id": "A109-meeting-place-choice-not-triggered",
+      "scope": "integration",
+      "setup": {
+        "card_played": true,
+        "used_minor_only_action": true,
+        "improvement_played_from_hand": true,
+        "minor_cost_food": 2,
+        "owner_food_before": 2
+      },
+      "action": {
+        "space": "meeting_place",
+        "detail": "play_minor_choice"
+      },
+      "expected": {
+        "owner_food_delta_from_a109": 0,
+        "choice_gain_applied": true
+      },
+      "notes": "Meeting Place with Detail::PlayMinorChoice grants Minor Improvement only, so A109 does not fire."
+    },
+    {
+      "id": "A109-granted-minor-only-not-triggered",
+      "scope": "integration",
+      "setup": {
+        "card_played": true,
+        "used_card_granted_minor_only": true,
+        "improvement_played_from_hand": true
+      },
+      "action": {
+        "round_space_granted_action": "minor_improvement",
+        "detail": "play_minor_or_choice"
+      },
+      "expected": {
+        "owner_food_delta_from_a109": 0
+      },
+      "notes": "Card-granted RoundSpaceGrantedAction::MinorImprovement grants Minor Improvement only (not Major or Minor), so A109 does not fire for either PlayMinor or PlayMinorChoice."
+    },
+    {
+      "id": "A109-granted-major-or-minor-triggers",
+      "scope": "integration",
+      "setup": {
+        "card_played": true,
+        "used_card_granted_major_or_minor": true,
+        "improvement_played_from_hand": true,
+        "minor_cost_wood": 1
+      },
+      "action": {
+        "pending_kind": "major_or_minor_improvement_action",
+        "source_card": "A095"
+      },
+      "expected": {
+        "owner_food_delta_from_a109": 3,
+        "owner_wood_delta": -1
+      },
+      "notes": "A card-granted Major or Minor Improvement action (e.g. A095 Angler) qualifies, so playing a hand minor triggers A109 after paying its cost."
+    },
+    {
+      "id": "A109-family-growth-not-triggered",
+      "scope": "integration",
+      "setup": {
+        "card_played": true,
+        "improvement_played_from_hand": true
+      },
+      "action": {
+        "space": "family_growth_with_room",
+        "detail": "grow_with_minor"
+      },
+      "expected": {
+        "owner_food_delta_from_a109": 0
+      },
+      "notes": "Family Growth with Room Only grants a Minor Improvement follow-up only, so A109 does not fire."
+    },
+    {
+      "id": "A109-lessons-not-triggered",
+      "scope": "integration",
+      "setup": {
+        "card_played": true,
+        "occupation_played_from_hand": true,
+        "owner_food_before": 1
+      },
+      "action": {
+        "space": "lessons",
+        "detail": "play_occupation"
+      },
+      "expected": {
+        "owner_food_after": 0,
+        "owner_food_delta_from_a109": 0
+      },
+      "notes": "Lessons is an occupation action (paying the 2nd-occupation food fee), not an improvement action."
+    },
+    {
       "id": "A109-major-purchase-not-triggered",
       "scope": "effect_only",
       "setup": {
@@ -64,6 +175,77 @@
         "owner_food_delta": 0
       },
       "notes": "Buying a major improvement from the supply board is not playing an improvement from hand, so the card does not fire (Issue #390 decision)."
+    },
+    {
+      "id": "A109-cost-before-gain",
+      "scope": "integration",
+      "setup": {
+        "card_played": true,
+        "used_major_or_minor_action": true,
+        "minor_cost_food": 3,
+        "owner_food_before": 2
+      },
+      "action": {
+        "space": "major_improvement",
+        "detail": "play_minor"
+      },
+      "expected": {
+        "rejected_when_food_is_2": true,
+        "owner_food_after_when_food_is_3": 3
+      },
+      "notes": "The minor's printed cost is paid before A109 grants 3 food, so A109 cannot fund a 3-food minor from 2 food."
+    },
+    {
+      "id": "A109-multiple-uses",
+      "scope": "integration",
+      "setup": {
+        "card_played": true,
+        "qualifying_minor_plays": 2
+      },
+      "action": {
+        "space": "major_improvement",
+        "detail": "play_minor"
+      },
+      "expected": {
+        "owner_food_delta": 6
+      },
+      "notes": "A109 triggers on every qualifying play with no per-game cap."
+    },
+    {
+      "id": "A109-before-after-play",
+      "scope": "integration",
+      "setup": {
+        "minor_played_before_a109": true,
+        "a109_played_between": true,
+        "minor_played_after_a109": true
+      },
+      "action": {
+        "space": "major_improvement",
+        "detail": "play_minor"
+      },
+      "expected": {
+        "owner_food_delta_before_a109": 0,
+        "owner_food_delta_on_a109_play": 0,
+        "owner_food_delta_after_a109": 3
+      },
+      "notes": "A109 is non-retroactive and grants nothing when played itself."
+    },
+    {
+      "id": "A109-owner-only",
+      "scope": "integration",
+      "setup": {
+        "card_played_by": "player_0",
+        "acting_player": "player_1"
+      },
+      "action": {
+        "space": "major_improvement",
+        "detail": "play_minor"
+      },
+      "expected": {
+        "player_0_food_delta": 0,
+        "player_1_food_delta": 0
+      },
+      "notes": "Only the owner's qualifying minor-improvement plays trigger A109."
     },
     {
       "id": "A109-not-triggered",

@@ -1,1 +1,9 @@
-{"stop_reason": "ops_issue", "recommended_action": "complete_self", "canonical_card": "", "summary": "PR #2332 のユニークな意図（Issue #2325: 相手の破棄IDが観測へ漏れないこと・公開破棄枚数の一致を検証する検査を verification に追加）は、既に main へマージ済みの #2336 (ee58108d5, 'Check discarded-card privacy and public pile counts', Closes #2325) で実装済み。HEAD (d9acfdf41) は #2336 を含み、src/verification.rs の privacy_check が check_discard_observations を呼び、own_discarded の一致・discard_counts の一致・JSON 直列化観測内に他席の破棄IDが現れないことを検査し、非空虚コントロール付きテスト (discard_observation_checks_real_zones_and_non_vacuous_controls) も含まれる。#2332 を再適用すると同一意図の重複実装になるため、リビルド不要。atelier/rebuild-pr-2332 は main と同一内容のままコミットなし。"}
+{
+  "stop_reason": "missing_infrastructure",
+  "infra_key": "after_improvement_cost_gate",
+  "infra_title": "進歩建設時トリガーの配線（コストにレンガ2以上を含む進歩の建設直後に発火する語彙）",
+  "infra_body": "D080 レンガハンマーは『レンガ2以上をコストとする進歩を建設するたび、その後石材1を得る』。発火条件に『建設された進歩のコストに含まれるレンガ量 >= 2』というコスト条件が必要。origin/main には ImprovementFilter / major_improvement_matches / minor_card_matches（src/predicate_expr.rs、PR #1262）の純粋関数とテスト（tests/v02_predicate_expr_foundation.rs）だけが存在し、CardEffect / card_events への配線は一切ない（git grep improvement_matches = predicate_expr.rs とそのテストのみ）。AfterImprovementGain / AfterImprovementChooseGain はコスト条件を持たず、resolve.rs は ClayConstruction 時・dispatch.rs は CardPlayed 時に無条件で発火する。具体的に必要なもの: (1) 進歩建設完了直後（ClayConstruction 経路＝大進歩、および小進歩を手札から出す CardPlayed 経路の双方）に、建設された進歩のコストを判定して発火するトリガー配線、または cost_min_amount 付き improvement filter を条件に取る条件付き AfterImprovement 系効果。(2) 小進歩側は played card の CardDefinition.cost（ORコストは OnPlayPayAlternativeCost 経由の実支払い分も含むか要決定）を、大進歩側は major_improvement_cost(Improvement, Clay) を参照する経路。(3) 代表カードの統合テスト。現状この語彙が無いため D080 は近似（全進歩で発火等）になり、カード定義の正確な実装が不可能。依存先: GitHub issue #2596（tier-3、未着手）。",
+  "existing_infra_card": "issue #2596",
+  "related_cards": ["A160 D080"],
+  "summary": "D080の効果（レンガ2以上をコストとする進歩の建設後に石材1獲得）を main の機構で表現する配線が main に存在しない。issue #2600 は『前提語彙の着地後に着手』が前提条件であり、その前提（issue #2596、語彙の実装）は未着手・未マージ（origin/main を git grep で確認済み）。本カードの触ってはいけない範囲は『前提語彙の作り替え・他カード定義』であり、語彙配線の実装は #2596 の担当。近似実装は禁止事項のため停止。"
+}

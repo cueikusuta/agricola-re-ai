@@ -222,6 +222,16 @@
       "tag": "after_other_player_renovation_gain"
     },
     {
+      "variant": "AfterOtherPlayerRenovationToHouseGain",
+      "phase": "after",
+      "tag": "after_other_player_renovation_to_house_gain"
+    },
+    {
+      "variant": "AfterOtherPlayerRoomBuildGain",
+      "phase": "after",
+      "tag": "after_other_player_room_build_gain"
+    },
+    {
       "variant": "AfterOtherPlayerWorkerGain",
       "phase": "after",
       "tag": "after_other_player_worker_gain"
@@ -687,6 +697,11 @@
       "tag": "before_harvest_discard_field_grain_for_boars"
     },
     {
+      "variant": "BeforePayOccupationCostOptionalExchange",
+      "phase": "beforeworker",
+      "tag": "before_pay_occupation_cost_optional_exchange"
+    },
+    {
       "variant": "BeforeWorkerChoiceAndGainIfMostRecentRoundCard",
       "phase": "beforeworker",
       "tag": "before_worker_choice_and_gain_if_most_recent_round_card"
@@ -1042,6 +1057,11 @@
       "tag": "on_play_gain_by_major_improvements_thresholds"
     },
     {
+      "variant": "OnPlayGainByRemainingRounds",
+      "phase": "before",
+      "tag": "on_play_gain_by_remaining_rounds"
+    },
+    {
       "variant": "OnPlayGainBySpace",
       "phase": "before",
       "tag": "on_play_gain_by_space"
@@ -1325,6 +1345,11 @@
       "variant": "ReturningHomeGainIf",
       "phase": "after",
       "tag": "returning_home_gain_if"
+    },
+    {
+      "variant": "ReturningHomeCopyEffect",
+      "phase": "after",
+      "tag": "returning_home_copy_effect"
     },
     {
       "variant": "RoundEndGainIfBoardWoodEmpty",
