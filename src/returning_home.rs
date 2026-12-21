@@ -2340,6 +2340,13 @@ mod tests {
             sheep_plan.pet = true;
             sheep_plan.discard -= 1;
         }
+        let sower = &game.public.players[2];
+        let sow_cell = sower
+            .farm
+            .iter()
+            .position(|cell| matches!(cell.tile, Tile::Field { crop: None, remaining: 0 }))
+            .expect("the scheduled sower has an empty field");
+        assert!(sower.supply.grain > 0);
         for (space, detail) in [
             (Space::DayLaborer, Detail::None),
             (
@@ -2352,7 +2359,7 @@ mod tests {
                 Space::GrainUtilization,
                 Detail::SowDetailed {
                     plantings: vec![Plant {
-                        cell: 1,
+                        cell: sow_cell,
                         crop: Crop::Grain,
                         extra: false,
                     }],
@@ -2364,8 +2371,14 @@ mod tests {
             (Space::Forest, Detail::None),
             (Space::GrainSeeds, Detail::None),
         ] {
-            assert!(game.legal_spaces().contains(&space));
-            game.apply(Action { space, detail }).unwrap();
+            let round = game.public.round;
+            let actor = game.public.active_player;
+            assert!(
+                game.available_spaces().contains(&space),
+                "round {round}, seat {actor}: planned {space:?} must be revealed and unused"
+            );
+            game.apply(Action { space, detail })
+                .unwrap_or_else(|err| panic!("round {round}, seat {actor}, {space:?}: {err}"));
         }
         assert!(!game.public.used.contains(&Space::MajorImprovement));
         Action {
@@ -2444,11 +2457,19 @@ mod tests {
                 Space::Hollow,
                 Space::Copse,
             ] {
-                game.apply(Action {
-                    space,
-                    detail: Detail::None,
-                })
-                .unwrap();
+                let action = if game.public.round == 13 && space == Space::GrainSeeds {
+                    assert_eq!(game.public.active_player, 2);
+                    Action {
+                        space: Space::Farmland,
+                        detail: Detail::Plow { cell: 2 },
+                    }
+                } else {
+                    Action {
+                        space,
+                        detail: Detail::None,
+                    }
+                };
+                game.apply(action).unwrap();
             }
         };
         ordinary_round(&mut game);
