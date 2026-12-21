@@ -317,6 +317,8 @@ pub(super) fn resolve_effect(
             all_players,
             route,
         ),
+        // The explicit pre-cost dispatcher owns this optional exchange.
+        CardEffect::BeforePayOccupationCostOptionalExchange { .. } => Ok(EffectResult::Resolved),
         CardEffect::AfterOccupationGainPerFoodCost { .. }
         | CardEffect::AfterImprovementPlayedGain { .. }
         | CardEffect::AfterOccupationGain { .. }
@@ -350,6 +352,8 @@ pub(super) fn resolve_effect(
         | CardEffect::StockProtectorFencing { .. }
         | CardEffect::AfterAnyWoodRoomBuildGain { .. }
         | CardEffect::AfterOtherPlayerRenovationGain { .. }
+        | CardEffect::AfterOtherPlayerRenovationToHouseGain { .. }
+        | CardEffect::AfterOtherPlayerRoomBuildGain { .. }
         | CardEffect::AfterOtherPlayerWorkerGain { .. }
         | CardEffect::AfterAnyWorkerWoodlandPairGain { .. }
         | CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. }

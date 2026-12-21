@@ -468,6 +468,15 @@ impl Game {
             &mut self.event_budget,
             &mut self.public.card_uses,
             &self.card_use_limits,
+        )?;
+        // Issue #2694: fire generic room-construction reaction rules (e.g. E049-like
+        // "any player builds a wood room -> owner gains goods") once per action.
+        let round = self.public.round;
+        crate::card_events::dispatch_room_construction_reactions(
+            actor,
+            previous,
+            &mut self.public.players,
+            round,
         )
     }
 

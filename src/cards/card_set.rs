@@ -153,6 +153,10 @@ impl CardSet {
                             give_amount: amount,
                             ..
                         }
+                        | CardEffect::BeforePayOccupationCostOptionalExchange {
+                            give_amount: amount,
+                            ..
+                        }
                         | CardEffect::AfterWorkerOptionalPayGoodGainAnimal { amount, .. } => {
                             *amount
                         }
@@ -257,6 +261,8 @@ impl CardSet {
                         | CardEffect::OnPlayGainIfPlayerCount { amount, .. }
                         | CardEffect::AfterAnyWoodRoomBuildGain { amount, .. }
                         | CardEffect::AfterOtherPlayerRenovationGain { amount, .. }
+                        | CardEffect::AfterOtherPlayerRenovationToHouseGain { amount, .. }
+                        | CardEffect::AfterOtherPlayerRoomBuildGain { amount, .. }
                         | CardEffect::OnPlayGainEachOtherPlayer { amount, .. } => *amount,
                         CardEffect::OnPlayGainAmountEqualRound { .. } => 1,
                         CardEffect::AfterWorkerSpacePlowFields { amount, .. } => *amount,
@@ -753,6 +759,10 @@ CardEffect::AfterRenovationGainPerWorkerPlaced { .. } => 5,
                                 receive_amount: 0,
                                 ..
                             }
+                                | CardEffect::BeforePayOccupationCostOptionalExchange {
+                                    receive_amount: 0,
+                                    ..
+                                }
                         )
                         || matches!(
                             effect,
