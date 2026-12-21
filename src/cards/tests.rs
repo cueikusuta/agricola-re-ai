@@ -837,7 +837,8 @@ mod p1_2_repro_tests {
         // PR #452 union（D081/B016/A037、+3 minors: 48 -> 51 defs）後に再計測。
         // PR #472 merge（A025/A026 minors + A085/A087 occupations: 51 -> 55 defs）
         // 後に再計測。
-        // A121 の ExtraLessons 発火追加後と、B050 の印刷点・B061 の職業前提の修正後に再計測。
+        // A121 の ExtraLessons 非発動化（印刷本文どおり、#2728）後に再計測。
+        // 過去の再計測: A121 の ExtraLessons 発火追加、B050 の印刷点・B061 の職業前提の修正。
         let preset = verified_basic_card_set(2).unwrap();
         // PR #671 merge (A040/B030/B038/B100: 55 -> 59 defs) 後に再計測。
         // #782: A042/A077の効果を印刷どおりに修正。59枚のIDと順序は不変。
@@ -846,7 +847,7 @@ mod p1_2_repro_tests {
         // #2161 removes the 3+ C141 from this preset only (59 -> 58).
         assert_eq!(
             preset.content_hash(),
-            "1d4473224954066808d6a845ce90bd2dc689789e60221959c7209cfbcfc7ecd5",
+            "45d2d032d31c384084dd09a0f6e8164d82f761690272a2dacecca5f961efc07a",
             "2-player preset content hash"
         );
 
