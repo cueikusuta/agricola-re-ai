@@ -1,4 +1,6 @@
 use super::*;
+use crate::future_delivery_ops::{execute_optional_payment_schedule, OptionalPaymentScheduleRule};
+use crate::model::RoundSpacePayload;
 
 pub(super) fn handle_start_round_gain(
     ctx: &mut DispatchContext<'_>,
@@ -707,18 +709,17 @@ pub(super) fn handle_start_round_place_food_on_next_round_spaces(
     grain_cost: u32,
     food_per_space: u32,
     num_spaces: u8,
-    trigger_data: &PhaseTriggerData,
+    _trigger_data: &PhaseTriggerData,
 ) -> Result<EffectResult, String> {
-    let player = &mut ctx.player;
     let current_round = ctx.round;
 
-    // Build the payment rule: 1 grain cost, schedule food on next 4 rounds.
+    // Build the payment rule: pay grain_cost, schedule food on next num_spaces rounds.
     let rule = OptionalPaymentScheduleRule {
         card_id: "C064".to_owned(),
         cost_good: Good::Grain,
-        cost_amount: 1,
+        cost_amount: grain_cost,
         max_uses_per_round: 1,
-        offsets: vec![1, 2, 3, 4],
+        offsets: (1..=num_spaces).collect(),
         payload: RoundSpacePayload::Good {
             good: Good::Food,
             amount: food_per_space,
@@ -730,10 +731,8 @@ pub(super) fn handle_start_round_place_food_on_next_round_spaces(
     // Attempt to execute the optional payment schedule.
     // If the player cannot pay (insufficient grain) or the round is invalid,
     // the function returns Resolved without changes — nothing is recorded.
-    match execute_optional_payment_schedule(player, &rule, current_round) {
-        Ok(_) => Ok(EffectResult::Resolved),
-        Err(_) => Ok(EffectResult::Resolved),
-    }
+    let _ = execute_optional_payment_schedule(ctx.player, &rule, current_round);
+    Ok(EffectResult::Resolved)
 }
 
 /// Round-start half of `OnPlayPlaceOnRoundSpaces` (A019/B020 spec steps
