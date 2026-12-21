@@ -619,6 +619,26 @@ fn web_a108_owner_choices_are_not_defaulted_and_replay() {
     })
     .unwrap();
 
+    // The web stages the exchange on an uncommitted clone and refuses to save
+    // while that staged choice is pending (`Session::save_block_reason`), so
+    // the supply at the offer cannot be exported. Replay the same engine pause
+    // headlessly instead: the session imports this state verbatim and stages
+    // Forest through the identical `apply_with_decisions` call, so the staged
+    // game at the offer equals this twin (Forest's own payout included).
+    let mut pause_game = game.clone();
+    let paused = pause_game
+        .apply_with_decisions(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .expect("Forest use must be legal");
+    assert!(
+        matches!(paused, Transition::Paused(_)),
+        "A108 must offer the exchange after the round-1 Forest use"
+    );
+    let pause_wood = u64::from(pause_game.public.players[0].supply.wood);
+    let pause_food = u64::from(pause_game.public.players[0].supply.food);
+
     for accept in [false, true] {
         let mut session = web_session_for(&game);
         let before = session.export_save().unwrap();
@@ -643,10 +663,6 @@ fn web_a108_owner_choices_are_not_defaulted_and_replay() {
         // Measure the exchange from the pause, not from the pre-work snapshot:
         // `resolve_decision` also runs `advance_cpu`, so everything after the
         // decision follows the CPU's later choices rather than this card.
-        let pause = session.export_save().unwrap();
-        let pause_supply = &pause["game"]["public"]["players"][0]["supply"];
-        let pause_wood = pause_supply["wood"].as_u64().unwrap();
-        let pause_food = pause_supply["food"].as_u64().unwrap();
         session
             .resolve_decision(&json!({"decision_id":id,"a108_exchange":accept}))
             .unwrap();
