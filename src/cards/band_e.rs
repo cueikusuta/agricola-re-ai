@@ -643,6 +643,34 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E026 日時計 (Sundial): minor improvement, 1 wood, 0 points. In
+        // rounds 7 and 9, at the end of the work phase, the owner MAY
+        // perform a full sow action (up to 2 plantings + baking) without
+        // placing a person — harvest rounds included, the crops land BEFORE
+        // the feeding (spec data/bga-card-specs/E026.json / builder table /
+        // ledger card_text: 「ラウンド7と9の労働フェイズの終わりに、人物を
+        // 配置せずに「種をまく」アクションを行うことができる」). The round
+        // window is the SET {7, 9} — never the closed range 7..=9.
+        // No player-count prerequisite: the spec carries none and the ledger
+        // eligibility is unknown (kept out of the two-player preset like the
+        // rest of band E). Ported from PR #919's end-of-work-phase chapter;
+        // the optional accept/decline offer is Issue #2700 (until then the
+        // effect resolves as the printed decline).
+        CardDefinition {
+            use_limit: None,
+            id: "E026".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![CardEffect::WorkPhaseEndOfferSow {
+                max_plantings: 2,
+                allow_bake: true,
+                round_min: None,
+                round_max: None,
+                allowed_rounds: Some(vec![7, 9]),
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // E059 刃付き櫛 (Comb and Cutter): cost 1 wood, 0 points. Each time the
         // owner uses the Day Laborer action space, gain 1 food per sheep
         // standing on the Sheep Market accumulation space, up to 4 (BGA wiki

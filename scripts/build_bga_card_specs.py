@@ -2881,6 +2881,7 @@ CARDS = {
         ],
     },
     "E026": {
+        "implementation_status": "in_progress",
         "post": "played_area",
         "effects": [
             effect("after_work_phase", [action("sow")],

@@ -1072,6 +1072,12 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::WorkPhaseStartOptionalExchange { .. } => {
             EffectMeta::new(TriggerPhase::After, "work_phase_start_optional_exchange")
         }
+        // E026 日時計: end-of-work-phase sow offer, After phase of
+        // `EventKind::WorkPhaseEnd`. Tag kept from PR #919's
+        // end-of-work-phase trigger chapter.
+        CardEffect::WorkPhaseEndOfferSow { .. } => {
+            EffectMeta::new(TriggerPhase::After, "work_phase_end_offer")
+        }
     }
 }
 
