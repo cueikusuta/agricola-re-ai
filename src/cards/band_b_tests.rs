@@ -3885,9 +3885,7 @@ mod b103_field_merchant_tests {
         let set = b103_set();
         let mut p = Player::new(0, 0);
         let mut hand = vec!["B103".to_owned()];
-        let r = play(&set, &mut hand, &mut p, "B103", CardKind::Occupation, 0, 0);
-        println!("::error title=b103-diag play::{:?} wood={} reed={} food={}", r, p.supply.wood, p.supply.reed, p.supply.food);
-        r.unwrap();
+        play(&set, &mut hand, &mut p, "B103", CardKind::Occupation, 0, 0).unwrap();
         assert_eq!(p.supply.wood, 1);
         assert_eq!(p.supply.reed, 1);
         assert_eq!(p.played_cards, vec!["B103"]);
@@ -3922,15 +3920,14 @@ mod b103_field_merchant_tests {
     fn b103_declined_meeting_place_grants_one_food() {
         let mut game = b103_game(true);
         let food_before = game.public.players[0].supply.food;
-        let r = game.execute_work(
+        game.execute_work(
             0,
             &Action {
                 space: Space::MeetingPlace,
                 detail: Detail::None,
             },
-        );
-        println!("::error title=b103-diag meeting::{:?} food_before={} food_after={}", r, food_before, game.public.players[0].supply.food);
-        r.unwrap();
+        )
+        .unwrap();
         assert_eq!(game.public.players[0].supply.food, food_before + 1);
         assert_eq!(game.public.players[0].supply.vegetable, 0);
     }
@@ -3940,15 +3937,14 @@ mod b103_field_merchant_tests {
     fn b103_declined_major_improvement_grants_one_vegetable() {
         let mut game = b103_game(true);
         let veg_before = game.public.players[0].supply.vegetable;
-        let r = game.execute_work(
+        game.execute_work(
             0,
             &Action {
                 space: Space::MajorImprovement,
                 detail: Detail::None,
             },
-        );
-        println!("::error title=b103-diag major::{:?} veg_before={} veg_after={}", r, veg_before, game.public.players[0].supply.vegetable);
-        r.unwrap();
+        )
+        .unwrap();
         assert_eq!(game.public.players[0].supply.vegetable, veg_before + 1);
         assert_eq!(game.public.players[0].supply.food, 0);
     }
@@ -3957,25 +3953,28 @@ mod b103_field_merchant_tests {
     /// and an empty Meeting Place action grants nothing.
     #[test]
     fn b103_decline_requires_the_owner_rule() {
-        let mut game = b103_game(false);
-        let result = game.execute_work(
+        // A failed action may leave partial state behind, so the Meeting Place
+        // check uses its own fresh game.
+        let mut major_game = b103_game(false);
+        let result = major_game.execute_work(
             0,
             &Action {
                 space: Space::MajorImprovement,
                 detail: Detail::None,
             },
         );
-        println!("::error title=b103-diag no-rule-major::{:?}", result);
         assert!(result.is_err());
-        let food_before = game.public.players[0].supply.food;
-        game.execute_work(
-            0,
-            &Action {
-                space: Space::MeetingPlace,
-                detail: Detail::None,
-            },
-        )
-        .unwrap();
-        assert_eq!(game.public.players[0].supply.food, food_before);
+        let mut minor_game = b103_game(false);
+        let food_before = minor_game.public.players[0].supply.food;
+        minor_game
+            .execute_work(
+                0,
+                &Action {
+                    space: Space::MeetingPlace,
+                    detail: Detail::None,
+                },
+            )
+            .unwrap();
+        assert_eq!(minor_game.public.players[0].supply.food, food_before);
     }
 }
