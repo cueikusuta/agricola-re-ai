@@ -3812,7 +3812,7 @@ mod b103_field_merchant_tests {
     use super::super::super::*;
     use crate::card_special_ops::{register_played_card_special_ops, DeclineImprovementGrantRule};
     use crate::engine::{Action, Detail};
-    use crate::model::{Config, Game, Good, Player, Space};
+    use crate::model::{pasture_border, Config, Game, Good, Pasture, Player, Space};
 
     fn b103_set() -> CardSet {
         CardSet {
@@ -3969,5 +3969,264 @@ mod b103_field_merchant_tests {
                 .decline_improvement_grants,
             vec![DeclineImprovementGrantRule::field_merchant_b103()]
         );
+    }
+
+    // ---- B035 装蹄刀 (Hook Knife): 人数別の羊しきい値で即時に2点 ----
+
+    /// A `CardSet` holding only B035, projected for `players` through the
+    /// shared player-count guard grammar, so the other band cards' own guards
+    /// (MinimumPlayers(3)/(4) cards that lose every effect at low counts) stay
+    /// out of the way.
+    fn b035_projected(players: usize) -> CardSet {
+        let raw = verified_band_b_cards()
+            .into_iter()
+            .find(|card| card.id == "B035")
+            .expect("B035 must be defined in verified_band_b_cards");
+        CardSet {
+            definitions: vec![raw],
+        }
+        .projected_for_players(players)
+        .expect("B035 projects for every printed player count")
+    }
+
+    /// The surviving sheep threshold after projection (exactly one run stays).
+    fn b035_threshold(set: &CardSet) -> u32 {
+        let card = set.definition("B035").expect("B035 in the projected set");
+        let mut thresholds = Vec::new();
+        for effect in &card.effects {
+            if let CardEffect::AfterAnimalAcquisitionBonusPoints {
+                animal: Animal::Sheep,
+                threshold,
+                points,
+                food,
+            } = effect
+            {
+                assert_eq!(*points, 2, "B035 pays two bonus points");
+                assert_eq!(*food, 0, "B035 pays no food");
+                thresholds.push(*threshold);
+            }
+        }
+        assert_eq!(
+            thresholds.len(),
+            1,
+            "exactly one sheep threshold survives the player-count projection"
+        );
+        thresholds[0]
+    }
+
+    #[test]
+    fn b035_thresholds_follow_the_printed_player_count_table() {
+        // Printed table: 9/8/7/6/5/5 sheep for 1/2/3/4/5/6 players.
+        for (players, expected) in [(1usize, 9u32), (2, 8), (3, 7), (4, 6), (5, 5), (6, 5)] {
+            assert_eq!(
+                b035_threshold(&b035_projected(players)),
+                expected,
+                "B035 threshold at {players} players"
+            );
+        }
+    }
+
+    #[test]
+    fn b035_is_reachable_in_the_two_player_pool_with_the_eight_sheep_threshold() {
+        let set = crate::cards::card_set_for_game(2, true);
+        let card = set
+            .definition("B035")
+            .expect("B035 joins the two-player registry pool");
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![(Good::Wood, 1)], "printed cost is 1 wood");
+        assert_eq!(card.points, 0, "printed points are 0");
+        assert_eq!(b035_threshold(&set), 8, "two-player threshold is 8 sheep");
+    }
+
+    fn b035_game(players: usize) -> Game {
+        Game::with_cards(
+            Config {
+                seed: 7,
+                // The animal-market acquisition route (the A153 scenario
+                // shape) needs the additional action spaces on: AnimalMarket
+                // is an extra space at every supported player count, so the
+                // two-player threshold case exercises it with the flag on.
+                additional_action_space_enabled: true,
+                players,
+            },
+            crate::cards::card_set_for_game(players, true),
+        )
+        .expect("card-enabled game")
+    }
+
+    /// Mirror a played B035: the acquisition scan reads `played_cards` only.
+    /// Seat 0 is forced active (tests/a010 precedent) so the seat-0 setup and
+    /// assertions below hold at every player count regardless of the
+    /// seed-drawn start player.
+    fn b035_played_game(players: usize) -> Game {
+        let mut game = b035_game(players);
+        game.public.active_player = 0;
+        game.public.players[0].played_cards.push("B035".to_owned());
+        game
+    }
+
+    /// Seat 0 keeps `count` sheep in one four-cell pasture (capacity 8, enough
+    /// for the one-sheep acquisitions used here).
+    fn give_seat0_sheep(game: &mut Game, count: u32) {
+        let player = &mut game.public.players[0];
+        for &cell in &[5, 6, 7, 8] {
+            player.farm[cell].tile = Tile::Pasture { id: 2 };
+        }
+        player.fences.extend(pasture_border(&[5, 6, 7, 8]));
+        player.pastures.push(Pasture {
+            id: 2,
+            cells: vec![5, 6, 7, 8],
+            animal: Some(Animal::Sheep),
+            quantity: count,
+        });
+    }
+
+    /// Acquire exactly one sheep through the AnimalMarket space, placed into
+    /// pasture id 2.
+    fn acquire_one_sheep_via_market(game: &mut Game) {
+        game.apply(Action {
+            space: Space::AnimalMarket,
+            detail: Detail::Animals(crate::engine::AnimalPlan {
+                animal: Animal::Sheep,
+                to_pastures: vec![(2, 1)],
+                to_stables: vec![],
+                pet: false,
+                cook: 0,
+                discard: 0,
+                to_cards: vec![],
+            }),
+        })
+        .expect("one sheep via the animal market");
+    }
+
+    #[test]
+    fn b035_pays_two_points_immediately_on_the_eighth_sheep_at_two_players() {
+        let mut game = b035_played_game(2);
+        give_seat0_sheep(&mut game, 7);
+        assert_eq!(game.public.players[0].animal_count(Animal::Sheep), 7);
+        assert_eq!(
+            game.public.players[0].animal_acquisition_bonus_points, 0,
+            "seven sheep are below the two-player threshold"
+        );
+
+        acquire_one_sheep_via_market(&mut game);
+
+        assert_eq!(game.public.players[0].animal_count(Animal::Sheep), 8);
+        assert_eq!(
+            game.public.players[0].animal_acquisition_bonus_points, 2,
+            "B035: +2 bonus points as soon as the eighth sheep arrives"
+        );
+        assert!(game.public.players[0]
+            .animal_acquisition_bonus_fired
+            .contains("B035"));
+    }
+
+    #[test]
+    fn b035_stays_silent_below_the_two_player_threshold() {
+        let mut game = b035_played_game(2);
+        give_seat0_sheep(&mut game, 6);
+
+        acquire_one_sheep_via_market(&mut game);
+
+        assert_eq!(game.public.players[0].animal_count(Animal::Sheep), 7);
+        assert_eq!(
+            game.public.players[0].animal_acquisition_bonus_points, 0,
+            "seven sheep still miss the eight-sheep threshold"
+        );
+        assert!(!game.public.players[0]
+            .animal_acquisition_bonus_fired
+            .contains("B035"));
+    }
+
+    #[test]
+    fn b035_uses_the_six_sheep_threshold_at_four_players() {
+        let mut game = b035_played_game(4);
+        give_seat0_sheep(&mut game, 5);
+
+        acquire_one_sheep_via_market(&mut game);
+
+        assert_eq!(game.public.players[0].animal_count(Animal::Sheep), 6);
+        assert_eq!(
+            game.public.players[0].animal_acquisition_bonus_points, 2,
+            "B035: the fourth-player threshold is six sheep"
+        );
+        assert!(game.public.players[0]
+            .animal_acquisition_bonus_fired
+            .contains("B035"));
+    }
+
+    #[test]
+    fn b035_pays_only_once_when_the_flock_drops_and_recovers() {
+        let set = b035_projected(2);
+        let mut player = Player::new(0, 0);
+        player.played_cards.push("B035".to_owned());
+        player.fences.extend(pasture_border(&[5, 6, 7, 8]));
+        player.pastures.push(Pasture {
+            id: 2,
+            cells: vec![5, 6, 7, 8],
+            animal: Some(Animal::Sheep),
+            quantity: 8,
+        });
+
+        crate::card_events::award_animal_acquisition_bonuses(&set, &mut player)
+            .expect("scan must not fail");
+        assert_eq!(player.animal_acquisition_bonus_points, 2);
+        assert!(player.animal_acquisition_bonus_fired.contains("B035"));
+
+        // Count drops below the threshold: the award is not repeated.
+        player
+            .pastures
+            .iter_mut()
+            .find(|p| p.id == 2)
+            .unwrap()
+            .quantity = 7;
+        crate::card_events::award_animal_acquisition_bonuses(&set, &mut player)
+            .expect("scan must not fail");
+        // ... and recovering to eight sheep again stays at the single award.
+        player
+            .pastures
+            .iter_mut()
+            .find(|p| p.id == 2)
+            .unwrap()
+            .quantity = 8;
+        crate::card_events::award_animal_acquisition_bonuses(&set, &mut player)
+            .expect("scan must not fail");
+
+        assert_eq!(
+            player.animal_acquisition_bonus_points, 2,
+            "once per game: no second award after recovery"
+        );
+        assert_eq!(
+            player.animal_acquisition_bonus_fired.len(),
+            1,
+            "B035 recorded as fired exactly once"
+        );
+    }
+
+    #[test]
+    fn b035_does_not_score_retroactively_for_sheep_kept_before_the_play() {
+        // Same settled rule as A153/B154: the threshold is observed on an
+        // acquisition after the card is in play, so a flock that already
+        // exceeds it pays nothing when the card itself is played.
+        let set = b035_projected(2);
+        let mut player = Player::new(0, 0);
+        player.fences.extend(pasture_border(&[5, 6, 7, 8]));
+        player.pastures.push(Pasture {
+            id: 2,
+            cells: vec![5, 6, 7, 8],
+            animal: Some(Animal::Sheep),
+            quantity: 8,
+        });
+        crate::card_events::award_animal_acquisition_bonuses(&set, &mut player)
+            .expect("scan must not fail");
+        assert_eq!(
+            player.animal_acquisition_bonus_points, 0,
+            "B035 is not in play yet"
+        );
+
+        player.played_cards.push("B035".to_owned());
+        crate::card_events::award_animal_acquisition_bonuses(&set, &mut player)
+            .expect("scan must not fail");
+        assert_eq!(player.animal_acquisition_bonus_points, 2);
     }
 }

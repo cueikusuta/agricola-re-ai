@@ -226,6 +226,11 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterWorkerSpaceSowOneField { .. } => {
                     EventKind::WorkerPlaced
                 }
+                // E115 種の下僕: the granted Bake Bread / Sow action follows
+                // the worker placement.
+                crate::cards::CardEffect::GrantActionAfterSpace { .. } => {
+                    EventKind::WorkerPlaced
+                }
                 crate::cards::CardEffect::HarvestFieldGainIfNoMinorPlayed { .. } => {
                     EventKind::Harvest
                 }
@@ -1289,7 +1294,8 @@ impl CardRegistryBuilder {
                             ..
                         } => *reed_discount_per_room,
                         | crate::cards::CardEffect::AfterWorkerSpaceImprovementAction { .. }
-                        | crate::cards::CardEffect::AfterWorkerSpaceBakeBread { .. } => 1,
+                        | crate::cards::CardEffect::AfterWorkerSpaceBakeBread { .. }
+                        | crate::cards::CardEffect::GrantActionAfterSpace { .. } => 1,
                                                 // Round-start / preparation-phase cards (B070/B110/A096/B116/B089/
                         // C103/E102) and the work-phase-start card (A076): fixed printed
                         // amounts, so the sanity check reports them directly.

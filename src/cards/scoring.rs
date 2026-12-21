@@ -49,6 +49,7 @@ pub(super) fn all_player_end_game_bonus_points(rule: AllPlayerScoreBonusRule) ->
         AllPlayerScoreBonusRule::MostPastures(points) => points,
         AllPlayerScoreBonusRule::MostFieldVegetables(points) => points,
         AllPlayerScoreBonusRule::MostFencedStables(points) => points,
+        AllPlayerScoreBonusRule::MostPastureCapacity(points) => points,
         // A136 監督官: the highest reached tier (1/2/3+ of each building
         // resource -> 1/3/5 points) bounds the effect sanity check.
         AllPlayerScoreBonusRule::AllBuildingResourcesThresholds => 5,
@@ -121,6 +122,51 @@ pub(crate) fn wood_stone_supply_penalty(supply: &crate::model::Supply) -> i32 {
     -i32::try_from(supply.wood.saturating_add(supply.stone)).unwrap_or(i32::MAX)
 }
 
+/// Number of `C133` Soldier (兵士) end-game effects the player has in play
+/// (at most one copy of the occupation, but the count keeps the helper
+/// total-agnostic for shared pool arithmetic).
+fn soldier_effect_count(player: &Player, definitions: &[CardDefinition]) -> usize {
+    let definition = |id: &String| definitions.iter().find(|card| &card.id == id);
+    player
+        .played_cards
+        .iter()
+        .filter_map(definition)
+        .flat_map(|card| card.effects.iter())
+        .filter(|effect| {
+            matches!(
+                effect,
+                CardEffect::EndGameBonus {
+                    rule: ScoreBonusRule::StoneWoodPairExclusive
+                }
+            )
+        })
+        .count()
+}
+
+/// The scoring pool visible to sources OTHER than `C133` Soldier (兵士) after
+/// the soldier spends its automatic `[1 stone + 1 wood]` pairs.
+///
+/// C133's exclusivity rule (「このカードでボーナス点にした資材では追加の得点を
+/// 得られない」) removes the paired stone and wood from every further positive
+/// scoring read — concretely A136 監督官's all-building-resources tiers —
+/// while the resources themselves stay in the player's stock, so E124's
+/// per-wood/per-stone penalty still applies to them (BGA developer answer
+/// #101927, docs/rule-decisions.md). `soldier_rules` is the owner's count of
+/// C133 effects; any positive count spends `min(stone, wood)` once (further
+/// copies would find no pairs left).
+pub(crate) fn supply_after_soldier_pairs(
+    supply: &crate::model::Supply,
+    soldier_rules: usize,
+) -> crate::model::Supply {
+    let mut pool = supply.clone();
+    if soldier_rules > 0 {
+        let pairs = crate::scoring_and_pair_ops::available_stone_wood_pairs(&pool);
+        pool.stone = pool.stone.saturating_sub(pairs);
+        pool.wood = pool.wood.saturating_sub(pairs);
+    }
+    pool
+}
+
 /// Compute per-player end-game bonuses from all `CardEffect::AllPlayerEndGameBonus`
 /// cards played by ANY player in `players` (owner and opponents alike). Each
 /// in-play card's rule is evaluated independently and summed.
@@ -175,9 +221,28 @@ pub fn all_player_end_game_bonuses_for_definitions(
                                 .count() as u32
                         })
                     }
+                    // C136 牧場長: the capacity of ONE fenced pasture per
+                    // `best_single_pasture_capacity` (stables doubling it),
+                    // never the sum over the player's pastures. Every seat is
+                    // compared, holder or not; a table without any fenced
+                    // pasture has no "pasture of highest capacity", so
+                    // `require_positive` awards nothing.
+                    AllPlayerScoreBonusRule::MostPastureCapacity(points) => {
+                        award_most_metric(players, points, true, best_single_pasture_capacity)
+                    }
                     AllPlayerScoreBonusRule::AllBuildingResourcesThresholds => players
                         .iter()
-                        .map(|p| building_resources_threshold_bonus(&p.supply))
+                        .map(|p| {
+                            // C133 兵士 exclusivity: A136 tiers read the pool
+                            // after the soldier's automatic stone+wood pairs
+                            // are spent (C133's scored resources cannot score
+                            // additional points elsewhere).
+                            let soldier_rules = soldier_effect_count(p, definitions);
+                            building_resources_threshold_bonus(&supply_after_soldier_pairs(
+                                &p.supply,
+                                soldier_rules,
+                            ))
+                        })
                         .collect(),
                 };
                 for (slot, add) in totals.iter_mut().zip(delta) {
@@ -489,13 +554,11 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                     0
                 }
                 ScoreBonusRule::HighestAnimalCapacity => {
-                    // C136 牧場長 (Ranch Provost): the printed rule compares the
-                    // whole player table ("the player with the most capacity in one
-                    // fenced pasture"), so a single-farm projection cannot decide it
-                    // and returns 0. The all-player maximum is compared by
-                    // `highest_capacity_cross_player_bonuses` — which awards every
-                    // tied player (holder or not) while at least one C136 is in
-                    // play — and wired into `score::standings_with_cards`.
+                    // Former C136 牧場長 (Ranch Provost) marker; kept for
+                    // saved-game deserialization but no card uses it any more
+                    // (the rule moved to
+                    // `AllPlayerScoreBonusRule::MostPastureCapacity`). A
+                    // single-farm projection cannot compare tables anyway.
                     0
                 }
                 ScoreBonusRule::CattlePerTwo => (player.animal_count(Animal::Cattle) / 2) as i32,
@@ -580,6 +643,19 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                     } else {
                         0
                     }
+                }
+                ScoreBonusRule::StoneWoodPairExclusive => {
+                    // C133 兵士 (Soldier): 1 point per `[1 stone + 1 wood]`
+                    // pair in the live final supply. The pairing is automatic,
+                    // so every available pair scores. The pairs are spent from
+                    // the shared scoring pool only — the resources stay in the
+                    // stock (E124's penalty still sees them, BGA developer
+                    // answer #101927) and other positive scoring reads the
+                    // post-pair pool via `supply_after_soldier_pairs`.
+                    i32::try_from(crate::scoring_and_pair_ops::available_stone_wood_pairs(
+                        &player.supply,
+                    ))
+                    .unwrap_or(i32::MAX)
                 }
             },
             _ => 0,
@@ -791,10 +867,11 @@ pub(crate) fn compute_e135_non_holder_end_game_bonuses(
         .collect()
 }
 
-/// Highest livestock capacity of any ONE of the player's fenced pastures
-/// (stables multiply the 2 animals per cell, plus any capacity bonus). A player
-/// without a pasture has capacity 0 and therefore cannot be "the player with
-/// the most capacity in one fenced pasture".
+/// C136 牧場長 metric: highest livestock capacity of any ONE of the player's
+/// fenced pastures (stables multiply the 2 animals per cell, plus any capacity
+/// bonus). A player without a pasture has capacity 0, and a table without any
+/// fenced pasture has no "pasture of highest capacity", so nobody scores.
+/// The capacity of ONE pasture is compared, never the sum over pastures.
 fn best_single_pasture_capacity(player: &Player) -> u32 {
     player
         .pastures
@@ -802,57 +879,4 @@ fn best_single_pasture_capacity(player: &Player) -> u32 {
         .map(|pasture| player.pasture_capacity(pasture))
         .max()
         .unwrap_or(0)
-}
-
-/// C136 牧場長 (Ranch Provost): the end-game bonus that compares every player's
-/// best single-pasture livestock capacity and awards 3 points to each player
-/// tied for the maximum whenever C136 is in play at the table. The result is
-/// aligned with `players`; the per-player entry point
-/// (`end_game_bonus_for_definitions`) returns 0 for the rule because it sees
-/// one farm at a time.
-///
-/// Model notes: the printed award is not restricted to card holders (台帳本文:
-/// 「家畜の収容可能数が最も多いひと囲いの牧場を持つプレイヤーはそれぞれボーナス3点」).
-/// As long as at least one C136 is in play, every player tied for the
-/// table-wide maximum scores 3, holder or not — the same "at least one copy in
-/// play" policy as the sibling `AllPlayerEndGameBonus` rules. With no C136 in
-/// play the occupation's bonus does not exist and nobody scores, and when
-/// nobody owns a fenced pasture nobody is "the player with the most capacity
-/// in one fenced pasture" (印刷本文の「持つ」).
-pub fn highest_capacity_cross_player_bonuses(
-    definitions: &[CardDefinition],
-    players: &[Player],
-) -> Vec<i32> {
-    let definition = |id: &String| definitions.iter().find(|card| &card.id == id);
-    let holds_c136 = |player: &Player| {
-        player
-            .played_cards
-            .iter()
-            .filter_map(definition)
-            .flat_map(|card| card.effects.iter())
-            .any(|effect| {
-                matches!(
-                    effect,
-                    CardEffect::EndGameBonus {
-                        rule: ScoreBonusRule::HighestAnimalCapacity
-                    }
-                )
-            })
-    };
-    if !players.iter().any(holds_c136) {
-        // No C136 in play: the occupation's end-game bonus does not exist.
-        return vec![0; players.len()];
-    }
-    let capacities: Vec<u32> = players.iter().map(best_single_pasture_capacity).collect();
-    let best = capacities.iter().copied().max().unwrap_or(0);
-    if best == 0 {
-        // Nobody owns a fenced pasture, so nobody is "the player with the
-        // most capacity in one fenced pasture".
-        return vec![0; players.len()];
-    }
-    players
-        .iter()
-        .zip(&capacities)
-        .map(|(_, capacity)| if *capacity == best { 3 } else { 0 })
-        .collect()
 }
