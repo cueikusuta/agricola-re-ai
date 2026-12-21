@@ -128,6 +128,7 @@ fn to_draft_kind(kind: DefinitionKind) -> CardKind {
     match kind {
         DefinitionKind::Occupation => CardKind::Occupation,
         DefinitionKind::MinorImprovement => CardKind::MinorImprovement,
+        DefinitionKind::MultiType => unreachable!("MultiType cards are not draftable"),
     }
 }
 

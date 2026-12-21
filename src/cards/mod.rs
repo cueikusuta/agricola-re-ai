@@ -41,6 +41,11 @@ pub use presets::*;
 pub enum CardKind {
     Occupation,
     MinorImprovement,
+    /// A single card that represents several roles at once (D025 魔女の踊り場:
+    /// a field that is also an occupation and a furnace). Counting helpers must
+    /// opt in to counting MultiType cards so existing single-kind cards keep
+    /// their exact role-judgment meaning.
+    MultiType,
 }
 
 /// When a [`CardEffect::PlaceOnRoundSpaces`] effect fires.
@@ -3215,6 +3220,7 @@ impl CardState {
                         match kind {
                             CardKind::Occupation => "occupations",
                             CardKind::MinorImprovement => "minor improvements",
+                            CardKind::MultiType => "multi type",
                         }
                     ));
                 }
@@ -3428,7 +3434,7 @@ pub(crate) fn occupation_count(set: &CardSet, player: &Player) -> usize {
         .iter()
         .filter(|id| {
             set.definition(id)
-                .is_some_and(|card| card.kind == CardKind::Occupation)
+                .is_some_and(|card| matches!(card.kind, CardKind::Occupation | CardKind::MultiType))
         })
         .count()
 }
@@ -5005,7 +5011,7 @@ pub fn improvement_count_in_front(set: &CardSet, player: &Player) -> u32 {
         .iter()
         .filter(|id| {
             set.definition(id)
-                .is_some_and(|card| card.kind == CardKind::MinorImprovement)
+                .is_some_and(|card| matches!(card.kind, CardKind::MinorImprovement | CardKind::MultiType))
         })
         .count() as u32;
     minor + player.improvements.len() as u32

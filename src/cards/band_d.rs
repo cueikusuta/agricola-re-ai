@@ -588,6 +588,24 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             use_limit: None,
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // D025 魔女の踊り場 (Witch's Dance Floor): a field that is also an
+        // occupation and a furnace (big improvement) with no ongoing effect.
+        // Playable only via the small-improvement action. On play, plows 1
+        // field (オンプレイ畑生成). CardKind::MultiType makes it count toward
+        // occupation, improvement and field roles.
+        CardDefinition {
+            use_limit: None,
+            id: "D025".to_owned(),
+            kind: CardKind::MultiType,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayPlowField {
+                fields: 1,
+                adjacent: false,
+                vegetable_only: false,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
