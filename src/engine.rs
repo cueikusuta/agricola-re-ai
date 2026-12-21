@@ -108,6 +108,14 @@ fn can_sow(p: &Player) -> bool {
             }
         ) && (p.supply.vegetable > 0
             || (p.supply.grain > 0 && !p.vegetable_only_fields.contains(&i)))
+    }) || p.card_fields.iter().any(|cf| {
+        // E072 アーティチョーク畑: played cards that ARE fields are normal sow
+        // targets too, so an empty card-field slot keeps Sow available exactly
+        // like an empty farmyard field.
+        cf.empty_slots() > 0
+            && (p.supply.vegetable > 0
+                && cf.allows_crop(crate::card_field::CardFieldCrop::Vegetable)
+                || p.supply.grain > 0 && cf.allows_crop(crate::card_field::CardFieldCrop::Grain))
     })
 }
 pub(super) fn can_exchange_fireplace_for(p: &Player, i: Improvement) -> bool {
@@ -3230,7 +3238,34 @@ pub(super) fn grow(p: &mut Player, room_only: bool, round: u8) -> Result<()> {
 }
 pub fn sow(p: &mut Player, assignments: &[Plant]) -> Result<()> {
     let mut visited = BTreeSet::new();
+    let mut card_field_visited = BTreeSet::new();
     for a in assignments {
+        // E072 アーティチョーク畑: cells at or above `CARD_FIELD_CELL_BASE`
+        // address a slot of a played card's virtual field (`card_as_field`,
+        // `data/bga-card-specs/E072.json`). The card field sows exactly like a
+        // normal field — pay 1 seed from the supply, place the standard stack
+        // (3 grain / 2 vegetables) — through the shared `card_field` stack
+        // rules, including the B115 extra crop.
+        if let Some((field_index, slot)) = parse_card_field_sow_cell(a.cell) {
+            if !card_field_visited.insert((field_index, slot)) {
+                return Err("invalid empty field".into());
+            }
+            let good = match a.crop {
+                Crop::Grain => Good::Grain,
+                Crop::Vegetable => Good::Vegetable,
+            };
+            let crop = crate::card_field::CardFieldCrop::from_good(good)
+                .ok_or("crop is not plantable on a card field")?;
+            let card_id = p
+                .card_fields
+                .get(field_index)
+                .ok_or("card field index out of range")?
+                .spec
+                .card_id
+                .clone();
+            crate::card_field::sow_card_field(p, &card_id, slot, crop, a.extra)?;
+            continue;
+        }
         if a.cell >= FARM_CELLS
             || !visited.insert(a.cell)
             || !matches!(
