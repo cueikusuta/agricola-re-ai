@@ -8,27 +8,16 @@
 //! may buy exactly one building resource — 1 food -> 1 wood, 1 food -> 1 clay,
 //! 2 food -> 1 reed, or 2 food -> 1 stone.
 //!
-//! - definition/spec: minor improvement, cost none, 0 points, played area
-//! - the harvest-tail dispatcher (`dispatch_after_harvest_complete`, the same
-//!   `EventKind::AfterHarvestComplete` site as C113 冬場の管理人) resolves the
-//!   purchase with the fixed engine policy (first affordable printed option in
-//!   printed order; B009 むち / C103 青果商 / E102 獲得者 lineage), because the
-//!   harvest tail cannot carry a player decision (`pause_permitted: false`,
-//!   PR #385 review finding (c))
-//! - the payment and gain run through the vocabulary
-//!   (`apply_asset_value_purchase`), so the contract cases of
-//!   `data/bga-card-tests/B082.json` (already pinned in
-//!   `harvest_and_trigger_ops.rs`) and the engine path share one rule source
-//! - 0 food declines: nothing is spent and nothing is gained
-//! - once per harvest: the engine fires the tail dispatch once per harvest per
-//!   player (src/harvest.rs), so one dispatch resolves exactly one purchase;
-//!   the next harvest (fresh dispatch) may buy again
-//! - non-harvest rounds never fire (condition gate: HARVEST_ROUNDS)
+//! The ordinary end-of-harvest tail no longer buys on the player's behalf.
+//! A dedicated resumable purchase precedes final harvest exchanges.
 
 use super::*;
-use crate::cards::{verified_band_b_cards, CardKind, CardSet};
+use crate::cards::{verified_band_b_cards, verified_band_d_cards, CardKind, CardSet};
+use crate::engine::{Action, Detail};
 use crate::harvest_and_trigger_ops::{AssetValuePurchase, PostHarvestPurchaseChoice};
-use crate::model::{Good, Player};
+use crate::model::{Config, Game, Good, Player, Space};
+use crate::pending::{PendingKind, PendingResolution, Transition};
+use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
 
 const SPEC: &str = include_str!("../../data/bga-card-specs/B082.json");
@@ -153,109 +142,250 @@ fn b082_definition_matches_printed_text_and_spec() {
     );
 }
 
-/// The dispatcher's purchase rules and the vocabulary agree on the printed
-/// table: the first affordable printed option is wood (1 food), and the
-/// engine-side choice values match `AssetValuePurchase` exactly.
-#[test]
-fn b082_engine_policy_matches_vocabulary_purchase_table() {
-    for (choice, food_cost, good) in [
-        (AssetValuePurchase::Wood, 1u32, Good::Wood),
-        (AssetValuePurchase::Clay, 1u32, Good::Clay),
-        (AssetValuePurchase::Reed, 2u32, Good::Reed),
-        (AssetValuePurchase::Stone, 2u32, Good::Stone),
-    ] {
-        assert_eq!(
-            choice.food_cost(),
-            food_cost,
-            "vocabulary food cost matches the printed table"
-        );
-        assert_eq!(choice.good(), good, "vocabulary gain matches the table");
+fn b082_dealt_game() -> Game {
+    b082_dealt_game_with_owner(0)
+}
+
+fn b082_dealt_game_with_owner(owner: usize) -> Game {
+    let mut definitions = vec![
+        b082(),
+        verified_band_d_cards()
+            .into_iter()
+            .find(|card| card.id == "D099")
+            .unwrap(),
+    ];
+    let mut hands = vec![Vec::new(); 4];
+    for (seat, hand) in hands.iter_mut().enumerate() {
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            if seat == owner {
+                hand.push(
+                    match kind {
+                        CardKind::Occupation => "D099",
+                        CardKind::MinorImprovement => "B082",
+                    }
+                    .to_string(),
+                );
+            }
+            for n in 0..if seat == owner { 6 } else { 7 } {
+                let id = format!("B082_FIXTURE_{seat}_{kind:?}_{n}");
+                hand.push(id.clone());
+                definitions.push(crate::cards::CardDefinition {
+                    id,
+                    kind,
+                    cost: vec![],
+                    points: 0,
+                    effects: vec![],
+                    use_limit: None,
+                    post_play: crate::cards::PostPlayDestination::PlayedArea,
+                });
+            }
+        }
     }
-    // Printed order: wood, clay, reed, stone — the engine buys the first
-    // affordable one, so 1 food must always resolve to wood.
-    let mut tail = Tail::new(1);
-    tail.fire(4);
-    assert_eq!(tail.supply().get(Good::Wood), 1, "1 food buys wood");
-    assert_eq!(tail.supply().get(Good::Food), 0, "wood costs 1 food");
-    assert_eq!(tail.supply().get(Good::Clay), 0, "clay is not bought first");
+    Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 4,
+            seed: 42,
+            additional_action_space_enabled: true,
+        },
+        CardSet { definitions },
+        hands,
+        owner,
+    )
+    .unwrap()
 }
 
-/// At the harvest tail the owner buys the first affordable printed option,
-/// exactly once per harvest dispatch: 5 food buys 1 wood (1 food), leaving
-/// clay, reed and stone untouched.
+fn b082_round(game: &mut Game, extra_food: bool) -> Transition {
+    let last = b082_up_to_last_worker(game, extra_food);
+    game.apply_with_decisions(last).unwrap()
+}
+
+pub(crate) fn b082_before_r4_web_final_worker(owner: usize) -> (Game, Action) {
+    let mut game = b082_dealt_game_with_owner(owner);
+    for _ in 1..4 {
+        assert_eq!(b082_round(&mut game, true), Transition::Completed);
+    }
+    let last = b082_up_to_last_worker(&mut game, true);
+    assert_eq!(game.public.round, 4);
+    assert!(game.will_harvest_after_work());
+    (game, last)
+}
+
+fn b082_up_to_last_worker(game: &mut Game, extra_food: bool) -> Action {
+    let round = game.public.round;
+    let (first, detail) = match round {
+        1 => (
+            Space::MeetingPlace,
+            Detail::PlayMinor {
+                card_id: "B082".into(),
+            },
+        ),
+        2 => (
+            Space::Lessons,
+            Detail::PlayOccupation {
+                card_id: "D099".into(),
+            },
+        ),
+        3 => (Space::ResourceMarket, Detail::None),
+        _ => (
+            if round >= 5 {
+                Space::ResourceMarket
+            } else {
+                Space::Grove
+            },
+            Detail::None,
+        ),
+    };
+    let second = if round == 1 || round == 4 && extra_food || round >= 5 {
+        Space::DayLaborer
+    } else {
+        Space::Copse
+    };
+    for (space, detail) in [
+        (first, detail),
+        (Space::ClayPit, Detail::None),
+        (Space::ReedBank, Detail::None),
+        (Space::GrainSeeds, Detail::None),
+        (second, Detail::None),
+        (Space::Fishing, Detail::None),
+        (Space::TravelingPlayers, Detail::None),
+    ] {
+        game.apply(Action { space, detail }).unwrap();
+    }
+    Action {
+        space: Space::Forest,
+        detail: Detail::None,
+    }
+}
+
+fn buy(game: &mut Game, good: Option<Good>) -> Result<Transition, String> {
+    game.resolve_pending_and_resume(PendingResolution::Custom {
+        payload: json!({"purchase":good}),
+    })
+}
+
 #[test]
-fn b082_buys_first_affordable_option_once_per_harvest() {
+fn b082_no_implicit_buy_in_the_harvest_tail() {
     let mut tail = Tail::new(5);
+    let before = tail.supply().clone();
     tail.fire(4);
-    assert_eq!(tail.supply().get(Good::Wood), 1, "wood is bought");
-    assert_eq!(tail.supply().get(Good::Food), 4, "wood costs 1 food");
-    assert_eq!(tail.supply().get(Good::Clay), 0, "exactly one purchase");
-    assert_eq!(tail.supply().get(Good::Reed), 0, "exactly one purchase");
-    assert_eq!(tail.supply().get(Good::Stone), 0, "exactly one purchase");
-}
-
-/// With food 3 the first affordable option is still wood (1 food); reed and
-/// stone (2 food) stay unpurchased even though they are affordable.
-#[test]
-fn b082_printed_order_beats_more_expensive_options() {
-    let mut tail = Tail::new(3);
-    tail.fire(7);
-    assert_eq!(tail.supply().get(Good::Wood), 1, "wood first");
-    assert_eq!(tail.supply().get(Good::Food), 2, "only wood is paid");
-    assert_eq!(tail.supply().get(Good::Reed), 0, "reed is not bought");
-    assert_eq!(tail.supply().get(Good::Stone), 0, "stone is not bought");
-}
-
-/// 0 food declines the purchase window: nothing is spent, nothing is gained,
-/// and the dispatch still completes normally (the printed decline).
-#[test]
-fn b082_declines_without_food_and_buys_on_the_next_harvest() {
-    let mut tail = Tail::new(0);
-    tail.fire(4);
-    assert_eq!(tail.supply().get(Good::Wood), 0, "decline gains nothing");
-    assert_eq!(tail.supply().get(Good::Food), 0, "decline spends nothing");
-    assert_eq!(tail.supply().get(Good::Clay), 0, "decline gains nothing");
-    assert_eq!(tail.supply().get(Good::Reed), 0, "decline gains nothing");
-    assert_eq!(tail.supply().get(Good::Stone), 0, "decline gains nothing");
-
-    // The next harvest (fresh dispatch) presents the window again.
-    tail.players[0].supply.set(Good::Food, 2);
-    tail.fire(7);
-    assert_eq!(
-        tail.supply().get(Good::Wood),
-        1,
-        "the next harvest buys again"
-    );
-    assert_eq!(tail.supply().get(Good::Food), 1, "1 food paid for wood");
-}
-
-/// Non-harvest rounds never fire the purchase (the condition gate pins the
-/// printed "after each harvest" to the harvest tail only).
-#[test]
-fn b082_does_not_fire_outside_harvest_rounds() {
-    let mut tail = Tail::new(5);
     tail.fire(5);
-    assert_eq!(tail.supply().get(Good::Wood), 0, "round 5 has no harvest");
-    assert_eq!(tail.supply().get(Good::Food), 5, "nothing is spent");
-    tail.fire(6);
-    assert_eq!(tail.supply().get(Good::Clay), 0, "round 6 has no harvest");
-    assert_eq!(tail.supply().get(Good::Food), 5, "nothing is spent");
+    assert_eq!(tail.supply(), &before);
 }
 
-/// The B082 owner without the played card is never touched by another
-/// player's harvest tail (owner-scope: the dispatch only reads played cards).
 #[test]
-fn b082_requires_the_card_in_play() {
-    let mut tail = Tail::new(5);
-    tail.players[0].played_cards.clear();
-    tail.fire(4);
-    assert_eq!(tail.supply().get(Good::Wood), 0, "no card, no purchase");
-    assert_eq!(tail.supply().get(Good::Food), 5, "nothing is spent");
+fn b082_four_choices_decline_and_actual_save_replay() {
+    let mut game = b082_dealt_game();
+    for _ in 1..4 {
+        assert!(matches!(b082_round(&mut game, true), Transition::Completed));
+    }
+    assert!(matches!(b082_round(&mut game, true), Transition::Paused(_)));
+    let pending = game.pending().unwrap();
+    assert_eq!(pending.player, 0);
+    assert_eq!(
+        pending
+            .asset_value_options()
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .len(),
+        4
+    );
+    let saved = game.save_json().unwrap();
+    for purchase in [
+        Some(Good::Wood),
+        Some(Good::Clay),
+        Some(Good::Reed),
+        Some(Good::Stone),
+        None,
+    ] {
+        let mut branch = Game::load_json(&saved).unwrap();
+        let before = branch.public.players[0].supply.clone();
+        let expected_choice = AssetValuePurchase::ALL
+            .into_iter()
+            .find(|item| Some(item.good()) == purchase);
+        assert!(matches!(
+            buy(&mut branch, purchase).unwrap(),
+            Transition::Completed
+        ));
+        assert_eq!(branch.public.round, 5);
+        let mut expected = before;
+        if let Some(choice) = expected_choice {
+            crate::harvest_and_trigger_ops::apply_asset_value_purchase(&mut expected, choice)
+                .unwrap();
+        }
+        assert_eq!(branch.public.players[0].supply, expected);
+        let replay = Game::load_json(&branch.save_json().unwrap()).unwrap();
+        assert_eq!(replay.public, branch.public);
+    }
 }
 
-/// The interactive owner decision of the 収穫後任意購入トリガー vocabulary
-/// stays available beside the engine's fixed policy: buying clay explicitly
-/// pays 1 food for 1 clay, and declining changes nothing.
+#[test]
+fn b082_failed_purchase_leaves_same_offer_before_eligible_retry() {
+    let mut game = b082_dealt_game();
+    for _ in 1..4 {
+        b082_round(&mut game, false);
+    }
+    assert!(matches!(
+        b082_round(&mut game, false),
+        Transition::Paused(_)
+    ));
+    assert_eq!(game.public.players[0].supply.food, 1);
+    let before = game.save_json().unwrap();
+    assert!(buy(&mut game, Some(Good::Stone)).is_err());
+    assert_eq!(game.save_json().unwrap(), before);
+    let clone = Game::load_json(&before).unwrap();
+    assert_eq!(clone.pending(), game.pending());
+    let mut decline = clone;
+    buy(&mut decline, None).unwrap();
+    assert_eq!(decline.public.round, 5);
+    buy(&mut game, Some(Good::Clay)).unwrap();
+    assert_eq!(game.public.players[0].supply.clay, 1);
+}
+
+#[test]
+fn b082_last_harvest_clay_purchase_can_unlock_d099_and_replays() {
+    let mut game = b082_dealt_game();
+    for round in 1..14 {
+        if let Transition::Paused(_) = b082_round(&mut game, true) {
+            assert!(
+                game.pending().unwrap().asset_value_options().is_some(),
+                "round {round}"
+            );
+            buy(&mut game, None).unwrap();
+        }
+    }
+    assert_eq!(game.public.round, 14);
+    assert!(matches!(b082_round(&mut game, true), Transition::Paused(_)));
+    assert_eq!(game.public.players[0].supply.clay, 0);
+    let before = game.save_json().unwrap();
+    let mut declined = Game::load_json(&before).unwrap();
+    buy(&mut declined, None).unwrap();
+    assert!(declined.public.finished && !declined.has_pending());
+    let mut bought = Game::load_json(&before).unwrap();
+    assert!(matches!(
+        buy(&mut bought, Some(Good::Clay)).unwrap(),
+        Transition::Paused(_)
+    ));
+    assert!(matches!(bought.pending().map(|p| &p.kind),
+        Some(PendingKind::FinalHarvestBonus { card_id, maximum: 1 }) if card_id == "D099"));
+    assert_ne!(bought.pending().unwrap().id, game.pending().unwrap().id);
+    bought
+        .resolve_pending_and_resume(PendingResolution::FinalHarvestBonus { count: 1 })
+        .unwrap();
+    assert!(bought.public.finished);
+    assert_eq!(bought.public.players[0].supply.clay, 0);
+    assert_eq!(
+        bought.public.players[0].bonus_points,
+        declined.public.players[0].bonus_points + 1
+    );
+    assert_eq!(
+        Game::load_json(&bought.save_json().unwrap())
+            .unwrap()
+            .public,
+        bought.public
+    );
+}
+
 #[test]
 fn b082_vocabulary_keeps_the_explicit_owner_decision() {
     use crate::harvest_and_trigger_ops::PostHarvestPurchaseTrigger;

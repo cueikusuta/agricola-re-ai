@@ -2048,6 +2048,39 @@ impl Game {
                     return self.next_worker_or_round(Some(&feeding), Some(&breeding));
                 }
 
+                if let Some(options) = pending.asset_value_options() {
+                    let player = &mut self.public.players[pending.player];
+                    if !crate::harvest::asset_value_is_played(&self.card_set, player)
+                        || player.c108_next_harvest_skip.armed
+                        || !matches!(&pending.continuation, crate::pending::Continuation::HarvestWindow(cont)
+                            if cont.round == self.public.round)
+                    {
+                        return Err("stale B082 purchase".into());
+                    }
+                    let purchase = payload
+                        .get("purchase")
+                        .ok_or("choose a resource or decline")?;
+                    if purchase.is_null() {
+                        return Ok(());
+                    }
+                    let good: Good =
+                        serde_json::from_value(purchase.clone()).map_err(|err| err.to_string())?;
+                    if !options
+                        .as_array()
+                        .is_some_and(|items| items.iter().any(|item| &item["good"] == purchase))
+                    {
+                        return Err("B082 resource not offered".into());
+                    }
+                    let choice = crate::harvest::asset_value_choices(&player.supply)
+                        .into_iter()
+                        .find(|choice| choice.good() == good)
+                        .ok_or("B082 resource is not affordable")?;
+                    crate::harvest_and_trigger_ops::apply_asset_value_purchase(
+                        &mut player.supply,
+                        choice,
+                    )?;
+                    return Ok(());
+                }
                 if pending.context.get("type").and_then(|v| v.as_str())
                     == Some(crate::returning_home::RETURNING_HOME_DECISION_TYPE)
                 {
