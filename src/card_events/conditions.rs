@@ -362,6 +362,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AfterHarvestGainPointsIfHouse { .. }
         | CardEffect::AfterHarvestChooseGainIfAtLeast { .. }
         | CardEffect::AfterHarvestOptionalExchange { .. }
+        | CardEffect::AfterHarvestOptionalPurchase
         | CardEffect::HarvestFieldOptionalExchange { .. } => {
             harvest_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
@@ -525,6 +526,7 @@ pub(super) fn effect_condition_holds(
             farm_and_other_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
         CardEffect::ReturningHomeGainIf { .. }
+        | CardEffect::ReturningHomeCopyEffect { .. }
         | CardEffect::ReturningHomePlayOccupationIfLessonsEmpty { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. }
         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. }
@@ -1157,6 +1159,7 @@ fn round_phase_condition_holds(
                 && crate::engine::can_bake_bread(player)
         }
         CardEffect::ReturningHomeGainIf { .. }
+        | CardEffect::ReturningHomeCopyEffect { .. }
         | CardEffect::ReturningHomePlayOccupationIfLessonsEmpty { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. } => false,
         CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { spaces, .. } => {
@@ -1237,6 +1240,12 @@ fn harvest_condition_holds(
                 && crate::model::HARVEST_ROUNDS.contains(&round)
         }
         CardEffect::AfterHarvestOptionalExchange { .. } => {
+            trigger.site == EventKind::AfterHarvestComplete
+                && crate::model::HARVEST_ROUNDS.contains(&round)
+        }
+        // B082 資産価値: "after each harvest" — the same harvest-tail site as
+        // C113 冬場の管理人 and the A145/C066 family.
+        CardEffect::AfterHarvestOptionalPurchase => {
             trigger.site == EventKind::AfterHarvestComplete
                 && crate::model::HARVEST_ROUNDS.contains(&round)
         }

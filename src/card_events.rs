@@ -1308,6 +1308,10 @@ mod a154_paymaster_scenario_tests;
 #[cfg(test)]
 mod a156_buyer_scenario_tests;
 
+// B082 printed prices, owner choice and ordinary harvest replay.
+#[cfg(test)]
+pub(crate) mod b082_asset_value_scenario_tests;
+
 // B003 密造酒 (Moonshine) scenario tests: the registered definition against the
 // printed text, the Pay / Pass / Auto branches (including a voluntary pass
 // while the fee is affordable), the exact 2-food fee boundary for the drawn

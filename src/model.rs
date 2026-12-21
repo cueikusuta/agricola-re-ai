@@ -2109,6 +2109,18 @@ impl Game {
                 "saved Night-School Student state differs from logged action replay".into(),
             );
         }
+        if (result
+            .pending()
+            .and_then(crate::pending::PendingDecision::asset_value_options)
+            .is_some()
+            || replayed
+                .pending()
+                .and_then(crate::pending::PendingDecision::asset_value_options)
+                .is_some())
+            && result.pending != replayed.pending
+        {
+            return Err("saved B082 purchase differs from logged action replay".into());
+        }
         if replayed.public.c129_urgent_wish_first_worker
             != result.public.c129_urgent_wish_first_worker
         {

@@ -1237,6 +1237,12 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// A151 吟遊楽人 (Minstrel): during returning-home phase, may copy an effect
+    /// from an unused round action space. Resolved voluntarily without placing a
+    /// worker. Handled in the returning-home dispatcher.
+    ReturningHomeCopyEffect {
+        max_round: u8,
+    },
     /// A019 手押し鋤 / A044 池の小屋 / A047 格子垣 / B020 鎖状農具 / B045 イチゴ花壇 / D043 ウサギ小屋
     /// (spec `place_on_round_spaces`): on play, place `payloads` on upcoming
     /// round spaces and record them on the owner
@@ -2650,6 +2656,25 @@ pub enum CardEffect {
         good: Good,
         rows: Vec<(u8, u32)>,
     },
+    /// B082 資産価値 (Asset Value): at the end of each harvest, the owner may
+    /// buy exactly one building resource (1 food -> 1 wood, 1 food -> 1 clay,
+    /// 2 food -> 1 reed, 2 food -> 1 stone), at most one purchase per harvest.
+    /// The printed purchase table is the 収穫後任意購入トリガー vocabulary
+    /// ([`crate::harvest_and_trigger_ops::AssetValuePurchase`], main since
+    /// PR #2296); this unit variant keeps the definition declarative without
+    /// duplicating the printed costs in a second encoding. The harvest-tail
+    /// dispatch cannot carry a player decision (`pause_permitted: false`; a
+    /// pending decision created there has no resolution window — PR #385
+    /// review finding (c)), so the handler applies the fixed engine policy
+    /// (C113 冬場の管理人 / C103 青果商 / E102 獲得者 / B009 むち family): buy
+    /// the first printed option the owner can afford, and "no option is
+    /// affordable" is the printed decline. The explicit owner decision stays
+    /// available outside the dispatch through
+    /// [`crate::harvest_and_trigger_ops::PostHarvestPurchaseTrigger`]
+    /// (data/bga-card-tests/B082.json contract). Appended at the enum tail so
+    /// existing serde variants, saved-game bytes and `CardSet::content_hash`
+    /// stay byte-identical for unaffected cards.
+    AfterHarvestOptionalPurchase,
 }
 
 impl CardEffect {

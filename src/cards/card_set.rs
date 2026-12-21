@@ -466,6 +466,7 @@ impl CardSet {
                         | CardEffect::AfterWorkerOptionalTakeOtherAccumulation { .. }
                         | CardEffect::StartRoundPlowFieldIfHouse { .. }
                         | CardEffect::StartRoundCopyUnusedRoundSpace { .. }
+                        | CardEffect::ReturningHomeCopyEffect { .. }
                         | CardEffect::ReturningHomePlayOccupationIfLessonsEmpty { .. }
                         | CardEffect::StartRoundPlayCardIfStoneHouse { .. }
                         | CardEffect::StartRoundGainIfGoodsOnRoundSpaces { .. }
@@ -705,6 +706,9 @@ impl CardSet {
                         CardEffect::AfterHarvestOptionalExchange { gain_amount, .. } => {
                             *gain_amount
                         }
+                        // B082 資産価値: each purchase option grants exactly one
+                        // building resource; the paid food is a cost, not a grant.
+                        CardEffect::AfterHarvestOptionalPurchase => 1,
                         // CardStackLoad places tokens on the card instead of
                         // granting them; the token count bounds the sanity
                         // check the same way a grant amount would.

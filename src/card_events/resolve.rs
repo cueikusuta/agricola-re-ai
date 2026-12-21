@@ -279,6 +279,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterHarvestGainPointsIfHouse { .. }
         | CardEffect::AfterHarvestChooseGainIfAtLeast { .. }
         | CardEffect::AfterHarvestOptionalExchange { .. }
+        | CardEffect::AfterHarvestOptionalPurchase
         | CardEffect::HarvestFieldOptionalExchange { .. }
         | CardEffect::HarvestStartGainIfFields { .. }
         | CardEffect::HarvestStartGain { .. }
@@ -396,6 +397,7 @@ pub(super) fn resolve_effect(
         | CardEffect::PostPlayPassLeft
         | CardEffect::AfterWorkPhaseGainIfResourceGreaterThan { .. }
         | CardEffect::ReturningHomeGainIf { .. }
+        | CardEffect::ReturningHomeCopyEffect { .. }
         | CardEffect::ReturningHomePlayOccupationIfLessonsEmpty { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. }
         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. }
@@ -1830,6 +1832,8 @@ fn resolve_harvest_and_sow(
             gain,
             gain_amount,
         } => handle_after_harvest_optional_exchange(ctx, cost, *cost_amount, gain, *gain_amount)?,
+        // B082 is offered by the resumable harvest window, never by the tail scan.
+        CardEffect::AfterHarvestOptionalPurchase => EffectResult::Resolved,
         CardEffect::HarvestFieldOptionalExchange {
             cost,
             cost_amount,
@@ -2412,6 +2416,7 @@ fn resolve_misc_effects(
             amount,
         } => handle_after_work_phase_gain_if_resource_greater_than(ctx, good, than, gain, *amount)?,
         CardEffect::ReturningHomeGainIf { .. }
+        | CardEffect::ReturningHomeCopyEffect { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. } => EffectResult::Resolved,
         CardEffect::EndOfWorkPhaseGainIfSpacesOccupied {
             spaces,
