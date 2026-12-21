@@ -1433,10 +1433,7 @@ impl CardRegistryBuilder {
                             ..
                         }
                         // A115 森林官's granted sow grants no good either.
-                        // E115's granted Bake Bread / Sow action likewise
-                        // grants no good by itself.
-                        | crate::cards::CardEffect::AfterWorkerSpaceSowOneField { .. }
-                        | crate::cards::CardEffect::GrantActionAfterSpace { .. } => 1,
+                        | crate::cards::CardEffect::AfterWorkerSpaceSowOneField { .. } => 1,
                         // D126 畑の耕作者: the effect places tokens on the card
                         // instead of granting them; the token count bounds the
                         // sanity check (the CardSet::validate twin).

@@ -1259,14 +1259,9 @@ fn resolve_after_worker(
             spaces,
             action,
             optional,
-        } => handle_grant_action_after_space(
-            ctx,
-            card_id,
-            spaces,
-            *action,
-            *optional,
-            trigger_data,
-        )?,
+        } => {
+            handle_grant_action_after_space(ctx, card_id, spaces, *action, *optional, trigger_data)?
+        }
         // A149 塗装美術家: grant the discounted extra Build Rooms action.
         CardEffect::AfterWorkerSpaceBuildRooms {
             space,

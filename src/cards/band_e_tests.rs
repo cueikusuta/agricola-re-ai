@@ -3,6 +3,7 @@
 #[cfg(test)]
 mod verified_band_e_tests {
     use super::super::super::*;
+    use crate::model::{Config, Game};
 
     #[test]
     fn e124_on_play_gains_two_wood_and_two_stone() {
@@ -3349,7 +3350,8 @@ mod verified_band_e_tests {
         let mut seat0_hand = vec!["E115".to_string()];
         seat0_hand.extend(other_occupations.iter().take(6).cloned());
         seat0_hand.extend(minors.iter().take(7).cloned());
-        let mut seat1_hand: Vec<String> = other_occupations.iter().skip(6).take(7).cloned().collect();
+        let mut seat1_hand: Vec<String> =
+            other_occupations.iter().skip(6).take(7).cloned().collect();
         seat1_hand.extend(minors.iter().skip(7).take(7).cloned());
 
         let mut game = Game::with_cards_and_hands_with_start_player(
@@ -3536,9 +3538,7 @@ mod verified_band_e_tests {
             .improvements
             .push(Improvement::Fireplace2);
         if !game.public.revealed.contains(&RoundCard::GrainUtilization) {
-            game.public
-                .revealed
-                .push(RoundCard::GrainUtilization);
+            game.public.revealed.push(RoundCard::GrainUtilization);
         }
         game.apply(Action {
             space: Space::DayLaborer,
