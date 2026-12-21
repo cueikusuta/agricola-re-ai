@@ -2306,7 +2306,7 @@ mod verified_b_afterworker_simple_tests {
             .expect("the interactive Lessons play pauses for the printed choice");
         assert!(game.pending.is_some());
         game.resolve_pending_and_resume(PendingResolution::BeforeWorkerExchange { take: false })
-        .expect("declining B063 resumes the Lessons play");
+            .expect("declining B063 resumes the Lessons play");
         assert_eq!(
             game.state_hash(),
             headless.state_hash(),
