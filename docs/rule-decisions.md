@@ -308,7 +308,7 @@ A109 の判定は `dispatch_play` の `is_improvement_action` 引数（`src/card
   - BGA アグリコラカード情報 wiki：https://agricola.cloudfree.jp/?p=3274
 
 ### A152 夜学生（Night-School Student）
-- **現在の仕様JSON記録（`data/bga-card-specs/A152.json`）**：`trigger: "round_start"`、条件 `lessons_used_by_fewer_players(n: 1)`。
+- **仕様JSON（`data/bga-card-specs/A152.json`）**：`returning_home_phase`、`lessons_returned_count(equals: 0)`。
 - **正しい解釈**：発動タイミングは**各帰宅フェイズ**（`returning_home_phase`）。条件は「アクションスペース『授業』から人物を戻したプレイヤーが**0人（1人もいない）**」であること。条件を満たせば、任意で職業コストとして食料1を払って職業を1枚出せる。
 - **出典**：
   - Unofficial Agricola (Revised Edition) Compendium v4.1（`https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1`）：*"Each returning home phase in which no player returns a person from a "Lessons" action space, you can play an occupation for an occupation cost of 1 food."*
@@ -368,6 +368,12 @@ A109 の判定は `dispatch_play` の `is_improvement_action` 引数（`src/card
 ## 2026-12-04 A帯 `needs_resolution` カードの効果解釈整理（A089/A092/A094/A097/A103）
 
 A帯で `review.status: needs_resolution` となっていたカード（対象外 A060 を除く10枚）を精査し、解釈の問題（A）に該当する5枚について英語原文（Unofficial Agricola Revised Edition Compendium v4.1）、Lookout 公式ルールブック・公式付録、BGA バグレポートを照合した。`AGENTS.md` §6 に従い、カード原文・公式PDFの抜粋は収録せず、要点と出典URLのみを残す。残る5枚（A004/A009/A020/A064/A071）は語彙・基盤不足（B）のため `needs_resolution` を維持する。
+
+### A009 子供の動物市場（Young Animal Market、小進歩）
+
+- **シナリオ契約の解釈**：印刷本文の記録（`data/bga-card-base-ledger.csv` の A009 行）は、プレイ時に羊1を牛1へ交換し、その後カードを左隣の手札へ渡す内容である。羊1は交換の入力として一度だけ消費する。`play.cost_expr` はその同じ羊1の代替支払いを記録するメタデータであり、交換ステップに加えて別途もう1頭を請求する意味ではない。交換対象は所有者自身で、効果はプレイ時に一度だけ解決する。
+- **仕様・契約の修正**：A009 の仕様に羊1以上の実行要件と効果条件を明記し、`play.cost_expr` の羊1は交換の同じ支払いを指すと注記した。基本の印刷プレイコストは台帳で `unknown` のままのため、`review.status: needs_resolution` として保持する。これは公式照合済みへの昇格を意味しない。
+- **根拠と出典の区別**：Lookout / Asmodee の『Agricola: Consul Dirigens』カード資料（台帳の `consul_dirigens_rule` 出典欄: https://shop.asmodee.ca/img/product/description/EN-AGRICOLA-CONSUL_DIRIGENS-RULES.pdf）を印刷本文の出典として扱う。A009 の BGA Wiki ページ（https://agricola.cloudfree.jp/?p=3416）は二次資料であり、羊1を二重に消費する根拠には用いない。資料のページ番号は確認できていないため記載しない。
 
 ### A089 厩設計士（Stable Planner、職業）
 
@@ -565,7 +571,7 @@ C帯で `review.status: needs_resolution` となっていたカード（PR #641 
   - E153は各収穫1回限りちょうど1石→1食料＋1点（傍証: https://br.boardgamearena.com/bug?id=101727 ）。
   - E155はラウンド11以降解禁（R10まで家族成長不可、他全員が成長済みなら解除、傍証: https://br.boardgamearena.com/bug?id=168788 ）。
   - E164は耕作（plow）による畑獲得限定。E166は小劇場と漁（使用前に食料1以上必要）。E168は空き部屋の材質に応じて木=羊1／レンガ=猪1／石=牛1。
-- **E123–E125 / E127–E136**: E123は下から石・レンガ・石・葦・木・レンガのスタック最上位使用。E124は木・石の任意破棄不可（支払いは可）、終了時個人ストックの木・石1個につき-1点。E125は全プレイヤーの配置終了後にストックから1人配置。E127は柵内厩を独立カテゴリ扱いとして最大4点カテゴリ3つ以上で無料部屋。E128は大進歩建設ごとに任意食料1→畑1耕作。E129は日雇い配置中にR1–9の既占有非累積スペース使用可。E130は家族を増やす使用時に任意資材1軽減で大小進歩。E131は自分の最後の人物で小劇場（3人戦推奨エラッタは資材市場）使用時に食料1で職業。E132は収穫時1小麦+1野菜→6食料＋終了時非累積1/2/3組→2/4/6点（傍証: https://en.boardgamearena.com/bug?id=98497 ）。E133は繁殖フェイズで農場に配置された新生家畜2頭→1点・3頭以上→2点（分数や種類数ではない）。E134は各収穫で作物または新生家畜1個を保管しゲーム中1回限り異種2/3/4/5種で3/5/7/9点。E135/E136は単一段階木材＋終了時最多タイ全員2点（Official Rules p.11）。
+- **E123–E125 / E127–E136**: E123は下から石・レンガ・石・葦・木・レンガのスタック最上位使用。E124は木・石の任意破棄不可（支払いは可）、終了時個人ストックの木・石1個につき-1点。E125は全プレイヤーの配置終了後にストックから1人配置。E127は柵内厩を独立カテゴリ扱いとして最大4点カテゴリ3つ以上で無料部屋。E128は大進歩建設ごとに任意食料1→畑1耕作。E129は日雇い配置中にR1–9の既占有非累積スペース使用可。E130は家族を増やす使用時に任意資材1軽減で大小進歩。E131は自分の最後の人物で小劇場（3人戦推奨エラッタは資材市場）使用時に食料1で職業。E132は収穫時1小麦+1野菜→6食料＋終了時非累積1/2/3組→2/4/6点（傍証: https://en.boardgamearena.com/bug?id=98497 ）。E133は繁殖フェイズで農場に配置された新生家畜2頭→1点・3頭以上→2点（分数や種類数ではない）。E134は各収穫で作物または新生家畜1個を保管しゲーム中1回限り異種2/3/4/5種で3/5/7/9点。E135はカード本文どおりコストなし・印刷点0。プレイ時に未開始完全ラウンド1/3/6/9以上の最高段階だけ木1/2/3/4（累積しない）、終了時は全席の総野菜数を比べ最多タイ全員（E135非保持者を含む）に3点（0同率も対象、供給・畑・カード畑の野菜は各1回計上、`data/bga-card-base-ledger.csv` の E135 `card_text` と `data/bga-card-specs/E135.json` を参照）。E136は単一段階木材＋終了時最多タイ全員2点（Official Rules p.11）。
 - **E138–E140 / E142–E152**: 全14枚の未構造化職業効果を Compendium v4.1（および E144 傍証: https://en.boardgamearena.com/bug?id=110323 ）に基づき確定。いずれも動的倍増・任意未来ラウンド予約・翌ラウンド限定効果・カード能力タグ参照・スペース上トークン配置・他プレイヤー柵取得等の基盤不足により `needs_resolution` 維持。
 
 ## 2026-12-04 D帯 `bga_checked` 仕様の再照合（対象9枚、進行中PR重複33枚除外）
@@ -1590,7 +1596,15 @@ AI の強さの正式計測は「4人戦・10-7ドラフト」を前提として
      - 軽減対象資源の範囲（未確認選択肢）：(A) 公式付録 §5 の `resources` 定義どおり「建築資材4種＋農作物2種（小麦・野菜）」（食料・家畜は除外）、(B) BGA 日本語訳「資材」に沿い「建築資材4種のみ」。2026-12-04 方針に従い BGA 実機挙動の確認待ちとして fail-closed 維持。
    - **出典**：Compendium v4.1、BGA wiki (`?p=2623`)、公式付録 PDF (§5–§6)、BGA バグ報告 (`#188362`, `#112336`)。
 
-4. **E134 総合農家（Omnifarmer）— `needs_resolution` 維持（得点テスト誤記・発動窓修正）**
+4. **E144 セールスマン（Wares Salesman）— 出典確定・裁定記録**
+   - **確定した意味論**：(あなたを含む)いずれかのプレイヤーが建築資材を食料に変換する効果を持つカードを出すか建設するたびに、その建築資材ちょうど1つと葦1を得る。変換対象が複数資源種のときは所有者が1種を選ぶ。BGA bug `#168281`（2026-07 開発者裁定：Not a bug）により、変換カードが複数の建築資材を対象とする場合、資材を選択するのはカードの所有者であることが確認されている。この効果は、27枚のBGA qualifying cards一覧（agricola.cloudfree.jp/?p=2609）に該当するカードがプレイ・建設されたトリガーで発動する。
+   - **確認済み一次資料**: BGA公式バグ報告 `#168281` 開発者裁定、BGAカードウィキ（?p=2609、27枚一覧）、印刷カード本文（`data/bga-card-base-ledger.csv` E144行の台帳転記）。
+   - **裁定の要点**: 変換対象が複数資源種のとき所有者が1種を選択することは一次資料で確定。
+   - **残存ブロッカー（語彙・基盤境界）**: エンジン実装の選択メカニズム（`choice_when_multiple` 動作）は別タスクで対応。本作業は語彙・裁定の記録に限定。
+   - **出典**: BGA bug `#168281`（`https://en.boardgamearena.com/bug?id=168281`）、BGA card wiki (`?p=2609`)、Agricola Revised Edition Unofficial Compendium v4.1、印刷カード本文
+
+
+5. **E134 総合農家（Omnifarmer）— `needs_resolution` 維持（得点テスト誤記・発動窓修正）**
    - **確定した意味論**：各収穫において、畑フェイズの収穫作物（小麦・野菜）1個または繁殖フェイズの新生家畜（羊・猪・牛）1頭の合計最大1個を、**返却不可（irretrievable）** でカード上に置ける（カード上の品物は他の用途や通常得点に使えない；収穫外の繁殖は対象外、BGA `#112699`）。ゲーム中1回限り任意時点（`anytime`）で、カード上の異なる2/3/4/5種類をボーナス3/5/7/9点へ交換できる。
    - **修正した誤記**：(a) `data/bga-card-tests/E134.json` の `E134-scoring` が3種で `points_delta: 7` となっていた誤記を **5点** へ修正（4種=7点のケースも追加）、(b) `effects[1].trigger` が `end_scoring` 限定になっていた誤記を `anytime`（ゲーム中1回）へ修正。
    - **残るブロッカー（語彙・基盤・境界）**：
@@ -1598,7 +1612,7 @@ AI の強さの正式計測は「4人戦・10-7ドラフト」を前提として
      - 境界論点：繁殖フェイズで農場に収容枠がない場合の新生家畜を直接カードへ置けるか。BGA バグ報告 `#156603` では「破棄された家畜は誕生していないため総合農家で使えない」旨が言及されており、通常繁殖で誕生・収容可能な個体に限られる可能性が高い（エンジン実装時に最終確認）。
    - **出典**：Compendium v4.1、BGA wiki (`?p=2619`)、BGA バグ報告 (`#112699`, `#156603`)。
 
-5. **E150 石打ち（Rock Beater）— `needs_resolution` 維持（意味論・境界整理）**
+6. **E150 石打ち（Rock Beater）— `needs_resolution` 維持（意味論・境界整理）**
    - **確定した意味論**：(1) 石材と別の建築資材（木・レンガ・葦）の両方を与えるアクションスペース（4人戦の「資材市場（Resource Market）」等；石材のみの「西／東の採石場」は対象外）を、**他プレイヤー**に占有されていても使用できる（自分自身の人物が占有中の場合は不可；BGA `#122906` でも資材市場での適用を確認）。(2) 石の部屋を建設する際、1部屋ごとに石材コストが2軽減される（公式付録 §6 の通常コスト 石5＋葦2 → 石3＋葦2）。
    - **残るブロッカー（語彙・基盤・未確認選択肢）**：
      - 語彙・基盤：動的スペース選択付きの `ignore_occupation`（V03/V05）および `discount_cost` の `scope: "stone_room"`（V04）が未定義のため、運用ルール5に従い `effects: null` を維持。
@@ -2851,3 +2865,42 @@ Issue #155 の未決定4点が2026-12-18に本人決定された。パス方向�
   - BGA バグ #42953（コスト2 wood、Fixed 2021-06-15）: https://boardgamearena.com/bug?id=42953
   - BGA アグリコラカード情報 wiki（B039 機織り機）: https://agricola.cloudfree.jp/?p=3218 （コスト表記「1 木」は修正前レフ）
   - PR #778（B039 切り分け元、review.notes に Lookout 付録PDF・Compendium v4.1 の照合記録）
+## E159 老いた守銭奴（Old Miser）：4人戦限定・食料軽減と家族2点化の実装裁定（2026-12-19、PR #778 からの切り分け）
+
+- **出典**: `data/bga-card-specs/E159.json` の印刷本文（「各収穫の食糧供給フェイズで、家族1人あたりに必要となる食料が1つ減る。得点計算時、家族はそれぞれ3点ではなく2点として扱われる。」、BGA wiki `?p=2594`、第三者的照合）と PR #778 の仕様確定ブロック。
+- **食料軽減（Passive）**: 収穫食料フェイズで各家族の必要食料を1軽減（大人2→1、新生児1→0）。プレイ時に `PassiveRule::FeedingDiscountPerPerson(1)` が `Player::feeding_discount_per_person` へ加算され、`harvest::feed` の `owed` 計算（大人 `2u32.saturating_sub(d)`、新生児 `1u32.saturating_sub(d)`、`owed = 大人数*大人料 + 新生児数*新生児料`）が優先順位ループ前に一度だけ参照する。
+- **終了時得点（EndGameBonus）**: 家族1人あたり2点。通常の家族カテゴリ（3点/人）はそのままに、差分 `-family` を `end_game_bonus_for_definitions` の `ScoreBonusRule::FamilyWorthTwoInsteadOfThree` として `card_bonus` に計上する。負の得点カテゴリにしないので `C135` 村長の「減点なし」判定には影響しない。
+- **4人戦限定の実装方式**: 台帳の `eligible_2/3/4` は一次資料に人数記載がなく（BGA wiki・カードリストに人数欄なし）`unknown` のまま維持する。プール除外は `verified_band_e_cards()` 冒頭の `Prerequisite { MinimumPlayers(4) }` が `registry::merge_card_variants` の既定導出で eligibility `{4}` を作り、2/3人戦の `CardPool` から外す方式（`A155`/`B153` と同じ）に依拠する。
+- **C3a 遵守**: 新規 `Player` フィールド `feeding_discount_per_person` は `data/player-model-allowlist.json` に登録した。既存の型付き拡張スロット（`cost_waivers` 等）に食料要求の修正を表現する場所がないためで、理由は当該 PR 本文に記録する。フィールドは `u32_is_zero` でゼロ時スキップ、`PlayerHashMaterialV5` には含めない（`LOG_VERSION=5` のまま）。
+
+## 2026-12-20 A150 舞台の裏方（Stagehand）— 仕様の農地/耕作誤転記を小劇場＋柵/厩/部屋へ修正（シナリオテスト追加PR）
+
+- **確定した解釈（印刷本文どおり）**: 他のプレイヤーが累積スペース「小劇場」（`traveling_players`、4人盤面のみ）を使うたびに、所有者は任意で「柵の建設」「厩の建設」「部屋の建設」から1つを選んで実行できる。発動は他者のみ（`other_player_only`）、頻度は使うたび（`every_use`）、任意（`optional: true`、`decision_owner: owner`）。
+- **修正内容**: 仕様 `data/bga-card-specs/A150.json` のトリガー `worker_space_used: farmland` → `traveling_players`、選択肢 `cultivation`/`fencing`/`build_stables` → `fencing`/`build_stables`/`build_rooms`（`build_rooms` の欠落と `cultivation` の誤混入を是正）。実装 `src/other_player_interrupt_t3_ops.rs` のハンドラ `a150_on_other_farmland` → `a150_on_other_traveling_players`（`Space::TravelingPlayers` のみ受理）、`A150ActionChoice::Sow` → `BuildRoom`。契約 `data/bga-card-tests/A150.json` と `scripts/build_bga_card_specs.py` の A150 エントリも同期。
+- **出典**: 台帳 `data/bga-card-base-ledger.csv` の A150 行 `card_text`（AGENTS §6 の台帳例外による収録）。`card_text` 側が正しいことは `docs/a-band-a085-a168-selection-2026-12-08.md` §6.1 が BGA カードページ（`?p=3275`）を再取得して確認した（2026-12-08）。是正方針は `docs/open-pr-triage-2026-12-04.md` の A150 行に記録済み。同型の農地/耕作誤転記は A149（本ファイル 2026-12-04 A帯節）で既に修正済み。
+- **整合の傍証**: 小劇場は4人盤面にのみ存在し（`src/rule_invariants.rs` の盤面在否アサーション）、台帳・仕様の `eligible_4=yes / 3=no / 2=no` と一致する。農地トリガーのままではこの4人限定条件と整合しない。
+- **実装の残件（本PRの範囲外）**: `OtherPlayerInterruptCard` は未配線ヘルパのため A150 は `CardPool` に入らず、柵・部屋のサブアクション即時解決を含む実動配線は決定キュー等の新機構が必要（新Issue対象）。共有プリミティブ `StagehandAction::Cultivation` の列挙名とテスト名は保護 `tests/other_player_interrupt_ops.rs` がピン留めしているため据え置き。監査記録: `docs/audit/A150-scenario-coverage-2026-12-20.md`。
+
+## 2026-12-21 Issue #1971: 複合種別カードの配布枚数の数え方（D025 ほか `multi_type` 4枚）
+
+台帳 `data/bga-card-base-ledger.csv` で `kind=multi_type` なのは A060 東洋かまど（A帯 L61）・D025 魔女の踊り場（D帯 L530）・D059 掘り土窯（D帯 L564）・D060 大製陶所（D帯 L565）の4枚のみ。本節は、これら複合種別カードを配布・ドラフト・検証ゲートでどう数えるかを決定記録として残すものである（2026-12-14 C0 記録の `multi_type_counting` 結論を正式化・明文化したもので、内容の変更ではない）。カード実装・台帳CSVは変更しない。
+
+### 決定
+
+1. **配布・ドラフト時のデッキ枠：複合種別カードはすべて「小進歩1枚」として数える。** 職業枠には数えず、大進歩供給ボードにも置かない。根拠は、これらがいずれも小進歩帯（001–084）のカード裏面を持ち、Artifex / Dulcinaria 等の拡張デッキは小進歩60枚＋職業60枚で構成されるため（PlayAgricola `id=8237`・拡張デッキ構成仕様、Lookout Farmers of the Moor RE Rules EN、Compendium v4.1）。
+2. **場に出た後の効果判定・条件充足では同時に複数役を数えない。** A060 / D059 / D060 は「小進歩1枚または大進歩1枚の有利な方」いずれか一方として数える（Compendium v4.1、A060 に関する Lookout 裁定 BGG `#1993849`）。D025 は「種をまける畑（畑タイルではない）・職業・効果を持たない大進歩かまど」の3役を持つが、単一の条件判定では1役のみを申告する（BGG `#2555413`）。
+3. **大進歩としての側面は「プレイ後の場での数え方」と「かまど等の返却交換コスト」にのみ関わる。** 配布枚数・ドラフトプール構成・デッキ構築・40+40 検証ゲートのカウントには影響しない。
+4. **40+40 検証ゲート：** `multi_type` は公式実物照合およびエンジン対応が完了するまで加算しない（`scripts/card_verification_blockers.py` の fail-closed 扱いを維持）。
+5. **D025 固有：** BGA では未実装で、BGA wiki の未実装一覧（`/unimplemented/`）にのみ掲載される（2026-12-21 再確認）。印刷本文は「小さい進歩」アクションでのみ出せること、かまどの変換・パン焼き効果は持たないこと（Lookout 開発チームエラッタ BGG `#2592254`、調理場等への返却交換は可）を確認済み。配布は小進歩1枚として数える。
+
+### 適用範囲
+
+- **適用する**：初期配布・10-7 ドラフトを含むデッキ構築時の枚数カウント、ドラフトプール構成、デッキ枚数の内訳、40+40 検証ゲートのカウント。
+- **適用しない**：プレイ後の場での役判定・条件充足判定（決定2を適用）、コストとしての返却交換処理、印刷カードの実物照合（`docs/card-catalog-ae-audit.csv` は `unverified` 維持）。
+- 本決定はカード実装・エンジン語彙・台帳CSVを変更しない。複合ロールの語彙・基盤（`multi_type` のエンジン表現等）は別途の基盤課題として扱う。
+
+### 根拠（台帳とBGA）
+
+- 台帳（`data/bga-card-base-ledger.csv`）：4枚とも `kind=multi_type`・`action=special`・`source_url` は BGA wiki（D025 のみ未実装一覧）。A060 `?p=3365`・D059 `?p=2862`・D060 `?p=2861` は BGA wiki の基本情報で区分が「小進歩|大進歩」と表示されることを 2026-12-21 に再確認した。D025 は `/unimplemented/` 掲載のみ（2026-12-21 再確認）。
+- BGA 印刷本文（台帳 `card_text` および BGA wiki）：A060「いつでも: 野菜1→食料4 … パンを焼く: 小麦1→食料2」、D059「いつでも: 野菜1→食料3 …」、D060「いつでも: レンガ1→食料2 …」、D025「このカードは種をまける畑であり、職業であり、また、効果を持たない大きい進歩の『かまど』である。このカードは『小さい進歩』アクションでのみ出せる。」
+- 一次出典・裁定：Lookout Farmers of the Moor RE Rules EN、Unofficial Compendium v4.1、BGG `#2592254`（D025 エラッタ）・`#2555413`（D025 単一役制約）・`#1993849`（A060 有利な方1つ）。詳細な照合経緯は 2026-12-14 C0 記録（本ファイル）を参照。

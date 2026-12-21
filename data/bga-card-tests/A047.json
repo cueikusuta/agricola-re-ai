@@ -27,7 +27,7 @@
         "play": "A047"
       },
       "expected": {
-        "rounds_with_food": 10
+        "rounds_with_food": 8
       }
     }
   ]

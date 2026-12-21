@@ -458,6 +458,28 @@ pub(super) fn handle_after_worker_optional_family_growth_for_penalty(
     Ok(EffectResult::Pending(Box::new(decision)))
 }
 
+/// Matches the Lessons trigger space (including 3–4p `ExtraLessons` when the
+/// effect watches `Space::Lessons`) and blocks self-triggering on the action
+/// that plays the card itself when a pre-action player snapshot is available.
+pub(super) fn after_worker_optional_buy_table_ready(
+    card_id: &str,
+    space: Space,
+    trigger: &PhaseTriggerData,
+) -> bool {
+    let space_matches = trigger.space.is_some_and(|used| {
+        used == space
+            || (space == Space::Lessons
+                && crate::space_use_extra_action_ops::is_lessons_space(used))
+    });
+    if !space_matches {
+        return false;
+    }
+    trigger
+        .previous_player
+        .as_ref()
+        .is_none_or(|prev| prev.played_cards.iter().any(|id| id == card_id))
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn handle_after_worker_optional_buy_animal_from_table(
     ctx: &mut DispatchContext<'_>,
@@ -468,7 +490,7 @@ pub(super) fn handle_after_worker_optional_buy_animal_from_table(
     cattle_food: u32,
     trigger: &PhaseTriggerData,
 ) -> Result<EffectResult, String> {
-    if trigger.space != Some(*space) {
+    if !after_worker_optional_buy_table_ready(card_id, *space, trigger) {
         return Ok(EffectResult::Resolved);
     }
     let min_cost = sheep_food.min(boar_food).min(cattle_food);
@@ -542,7 +564,7 @@ pub(super) fn handle_after_worker_optional_pay_good_gain_animal(
 
 /// Legal ways to use the acquired animal, in farm/card order, followed by
 /// immediate cooking. Never display a payment that can only discard it.
-pub(super) fn fixed_animal_purchase_options(
+pub(crate) fn fixed_animal_purchase_options(
     player: &Player,
     animal: Animal,
     food_cost: u32,
@@ -2110,8 +2132,39 @@ pub(super) fn handle_after_worker_space_family_growth(
     Ok(EffectResult::Resolved)
 }
 
+fn payable_stone_company_minor_options(
+    card_set: &CardSet,
+    hand: &[String],
+    player: &Player,
+    round: u8,
+    must_spend_stone: bool,
+) -> Vec<crate::pending::MinorImprovementOption> {
+    hand.iter()
+        .filter_map(|card_id| {
+            let card = card_set.definition(card_id)?;
+            if card.kind != crate::cards::CardKind::MinorImprovement
+                || card
+                    .effects
+                    .iter()
+                    .any(|effect| matches!(effect, CardEffect::OnPlayChoiceGain { .. }))
+                || !crate::cards::can_play(card_set, card, player, round, 0)
+            {
+                return None;
+            }
+            let cost = crate::cards::payable_costs(card, player, 0, Some(round))?;
+            if must_spend_stone && cost.get(&Good::Stone).copied().unwrap_or(0) == 0 {
+                return None;
+            }
+            Some(crate::pending::MinorImprovementOption {
+                card_id: card_id.clone(),
+                cost,
+            })
+        })
+        .collect()
+}
+
 // A023 採石事業所 (Stone Company): after using Western/Eastern Quarry,
-// grant an Improvement action that must spend at least 1 stone.
+// grant a Major or Minor Improvement action that must spend at least 1 stone.
 pub(super) fn handle_after_worker_space_improvement_action(
     ctx: &mut DispatchContext<'_>,
     spaces: &[Space],
@@ -2128,16 +2181,12 @@ pub(super) fn handle_after_worker_space_improvement_action(
         return Ok(EffectResult::Resolved);
     }
 
-    // Available improvements as typed options (stable ID + effective payable
-    // cost), not a `Debug` string. Candidates are narrowed to improvements the
-    // player can actually pay for right now (engine affordability, discounts and
-    // substitutions included) and — when the spec requires spending stone — to
-    // those whose effective cost still spends at least 1 stone. With no legal
-    // candidate there is no meaningful decision, so the effect simply resolves
-    // (this also keeps the headless default well-defined: every offered
-    // candidate is payable).
+    // This printed grant is a Major OR Minor Improvement action. Majors come
+    // from the market; minors come from the owner's hand. Keep the historic
+    // `ImprovementAction` pending variant (A023 integration clients address
+    // its major indices) and append affordable minor candidates after those
+    // majors in the same resolution index space.
     let payer = crate::cards::payer_before_improvement_cost(&ctx.card_set.definitions, ctx.player)?;
-    let must = must_spend_stone;
     let available: Vec<crate::pending::ImprovementOption> = ctx
         .improvement_market
         .iter()
@@ -2146,7 +2195,7 @@ pub(super) fn handle_after_worker_space_improvement_action(
             let mut cost = crate::engine::payable_major_cost(&payer, *imp)?;
             cost.retain(|_, amt| *amt > 0);
             let stone_cost = cost.get(&Good::Stone).copied().unwrap_or(0);
-            if must && stone_cost == 0 {
+            if must_spend_stone && stone_cost == 0 {
                 return None;
             }
             Some(crate::pending::ImprovementOption {
@@ -2157,13 +2206,21 @@ pub(super) fn handle_after_worker_space_improvement_action(
             })
         })
         .collect();
-    if available.is_empty() {
+    let available_minors = payable_stone_company_minor_options(
+        ctx.card_set,
+        &ctx.cards.hands[ctx.card_owner],
+        ctx.player,
+        ctx.round,
+        must_spend_stone,
+    );
+    if available.is_empty() && available_minors.is_empty() {
         return Ok(EffectResult::Resolved);
     }
 
     let kind = crate::pending::PendingKind::ImprovementAction {
         source_card: "A023".to_string(),
         available_improvements: available,
+        available_minors,
         trigger_space: space,
         must_spend_stone,
     };
@@ -2194,34 +2251,23 @@ pub(super) fn handle_after_worker_space_bake_bread(
         return Ok(EffectResult::Resolved);
     }
 
-    // Check if player has any baking improvements
-    let has_baking = ctx.player.improvements.iter().any(|imp| {
-        matches!(
-            imp,
-            crate::model::Improvement::Fireplace2
-                | crate::model::Improvement::Fireplace3
-                | crate::model::Improvement::Hearth4
-                | crate::model::Improvement::Hearth5
-                | crate::model::Improvement::ClayOven
-                | crate::model::Improvement::StoneOven
-        )
-    });
-    if !has_baking {
+    // Gate on the shared `can_bake_bread` helper (engine::baking::can_bake):
+    // grain > 0 AND at least one baking improvement. This is the single
+    // baking predicate shared with the generic grant-action path
+    // (`action_timing_ops.rs::GrantedTimingAction::BakeBread` ->
+    // `bake_bread_max`); do not re-implement the improvement list inline.
+    if !crate::engine::can_bake_bread(ctx.player) {
         return Ok(EffectResult::Resolved);
     }
 
-    // Check if player has grain to bake
-    if ctx.player.supply.grain == 0 {
-        return Ok(EffectResult::Resolved);
-    }
-
-    // NOTE (design): the `has_baking` / `grain > 0` gates are not spec
-    // conditions. They are kept as guards on pending creation: a Bake Bread
-    // decision is only meaningful when the player can actually bake (has grain
-    // and a baking improvement). Creating a pending when nothing can be baked
-    // would force a meaningless decision, and the resolution would have nothing
-    // to apply. The actual bake (grain -> food) is performed by the typed
-    // `BakeBread` resolution in `Game::apply_pending_resolution`.
+    // NOTE (design): the shared baking gate is not a spec condition. It is
+    // kept as a guard on pending creation: a Bake Bread decision is only
+    // meaningful when the player can actually bake. Creating a pending when
+    // nothing can be baked would force a meaningless decision, and the
+    // resolution would have nothing to apply. The actual bake (grain -> food)
+    // is performed by the typed `BakeBread` resolution in
+    // `Game::apply_pending_resolution`, which uses the same shared
+    // grain -> food helpers (`bake_bread_max` / explicit allocation).
     let kind = crate::pending::PendingKind::BakeBread {
         source_card: "A024".to_string(),
         trigger_space: space,
@@ -2846,5 +2892,39 @@ mod tests {
         };
         assert!(super::built_fences_in_action(&trigger, &player));
         assert!(!super::built_fences_in_action(&trigger, &prev_player));
+    }
+
+    #[test]
+    fn a023_minor_options_require_an_affordable_effective_stone_cost() {
+        let minor = |id: &str, cost: Vec<(Good, u32)>| crate::cards::CardDefinition {
+            use_limit: None,
+            id: id.to_owned(),
+            kind: crate::cards::CardKind::MinorImprovement,
+            cost,
+            points: 0,
+            effects: Vec::new(),
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        };
+        let card_set = CardSet {
+            definitions: vec![
+                minor("TEST_STONE_MINOR", vec![(Good::Stone, 1)]),
+                minor("TEST_NO_STONE_MINOR", vec![(Good::Clay, 1)]),
+                minor("TEST_UNAFFORDABLE_STONE_MINOR", vec![(Good::Stone, 2)]),
+            ],
+        };
+        let mut player = Player::new(0, 0);
+        player.supply.stone = 1;
+        player.supply.clay = 1;
+        let hand = vec![
+            "TEST_STONE_MINOR".to_owned(),
+            "TEST_NO_STONE_MINOR".to_owned(),
+            "TEST_UNAFFORDABLE_STONE_MINOR".to_owned(),
+        ];
+
+        let options =
+            super::payable_stone_company_minor_options(&card_set, &hand, &player, 1, true);
+        assert_eq!(options.len(), 1);
+        assert_eq!(options[0].card_id, "TEST_STONE_MINOR");
+        assert_eq!(options[0].cost.get(&Good::Stone), Some(&1));
     }
 }
