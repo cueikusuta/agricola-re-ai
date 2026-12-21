@@ -427,6 +427,9 @@ pub enum AnytimePayload {
         from_field: usize,
         to_field: usize,
     },
+    /// C069 区画整理 (Land Consolidation): field cell holding exactly 3 grain
+    /// to replace with 1 vegetable in place.
+    FieldGrainToVegetable { field: usize },
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RecordedAction {
