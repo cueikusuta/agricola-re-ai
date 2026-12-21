@@ -589,6 +589,9 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::ReturningHomeGainIf { .. } => {
             EffectMeta::new(TriggerPhase::After, "returning_home_gain_if")
         }
+        CardEffect::ReturningHomeCopyEffect { .. } => {
+            EffectMeta::new(TriggerPhase::After, "returning_home_copy_effect")
+        }
         CardEffect::ExchangeCardCounterForBoarOnCard { .. } => EffectMeta::new(
             TriggerPhase::After,
             "exchange_card_counter_for_boar_on_card",
