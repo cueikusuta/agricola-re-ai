@@ -1,0 +1,32 @@
+{
+  "total": 4,
+  "finished": 4,
+  "schema_versions": [
+    1
+  ],
+  "player_counts": [
+    2
+  ],
+  "duplicate_seeds": [],
+  "corrupt": [],
+  "seed_min": 100,
+  "seed_max": 101,
+  "distinct_seeds": 4,
+  "total_turns": 1000,
+  "total_events": 1000,
+  "formats": [
+    "agricola-episode"
+  ],
+  "engine_versions": [
+    "0.1.0"
+  ],
+  "rules_versions": [
+    "agricola-revised-2016-beginner"
+  ],
+  "card_modes": [
+    "none"
+  ],
+  "code_shas": [
+    "test-sha-123"
+  ]
+}

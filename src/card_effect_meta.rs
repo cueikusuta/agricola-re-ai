@@ -289,7 +289,7 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             TriggerPhase::After,
             "after_sow_extra_crop_on_pasture_adjacent",
         ),
-        CardEffect::AfterSowGain { .. } => EffectMeta::new(TriggerPhase::After, "after_sow_gain"),
+        CardEffect::AfterSowGain { .. } => EffectMeta::new(TriggerPhase::Before, "before_sow_gain"),
         CardEffect::AfterSowGainIfSownAtLeast { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_sow_gain_if_sown_at_least")
         }
@@ -1017,9 +1017,9 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::StartRoundPlayCardIfStoneHouse { .. } => {
             EffectMeta::new(TriggerPhase::After, "start_round_play_card_if_stone_house")
         }
-        CardEffect::StartRoundPlayOccupationIfLessonsUnderused { .. } => EffectMeta::new(
+        CardEffect::ReturningHomePlayOccupationIfLessonsEmpty { .. } => EffectMeta::new(
             TriggerPhase::After,
-            "start_round_play_occupation_if_lessons_underused",
+            "returning_home_play_occupation_if_lessons_empty",
         ),
         CardEffect::StartRoundPlowFieldIfHouse { .. } => {
             EffectMeta::new(TriggerPhase::After, "start_round_plow_field_if_house")

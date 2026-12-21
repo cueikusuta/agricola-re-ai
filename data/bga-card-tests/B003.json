@@ -16,7 +16,8 @@
       "expected": {
         "food_delta": -2,
         "occupation_played": 1
-      }
+      },
+      "notes": "The drawn occupation is played for the printed 2-food fee; the fee replaces that card's own play cost."
     },
     {
       "id": "B003-pass",
@@ -31,7 +32,95 @@
       },
       "expected": {
         "occupation_passed": true
-      }
+      },
+      "notes": "Passing the drawn occupation to the left neighbour is not a play, so nothing is paid."
+    },
+    {
+      "id": "B003-voluntary-pass",
+      "scope": "effect_only",
+      "setup": {
+        "hand_occupations": 1,
+        "food": 7
+      },
+      "action": {
+        "play": "B003",
+        "pay": false
+      },
+      "expected": {
+        "food_delta": 0,
+        "occupation_passed": true
+      },
+      "notes": "The printed text offers a choice; an affordable fee does not force the play branch."
+    },
+    {
+      "id": "B003-fee-boundary",
+      "scope": "effect_only",
+      "setup": {
+        "hand_occupations": 1,
+        "food": 1
+      },
+      "action": {
+        "play": "B003",
+        "pay": "auto"
+      },
+      "expected": {
+        "food_delta": 0,
+        "occupation_passed": true
+      },
+      "notes": "1 food is one short of the printed fee, so the auto policy passes the drawn occupation without charging; with exactly 2 food the same policy pays."
+    },
+    {
+      "id": "B003-no-occupation",
+      "scope": "effect_only",
+      "setup": {
+        "hand_occupations": 0,
+        "food": 5
+      },
+      "action": {
+        "play": "B003",
+        "pay": "auto"
+      },
+      "expected": {
+        "food_delta": 0,
+        "occupation_played": 0,
+        "occupation_passed": false
+      },
+      "notes": "No occupation in hand means no draw, no fee and no card for the left neighbour."
+    },
+    {
+      "id": "B003-draw-order",
+      "scope": "effect_only",
+      "setup": {
+        "hand_occupations": 3,
+        "food": 2
+      },
+      "action": {
+        "play": "B003",
+        "pay": true
+      },
+      "expected": {
+        "occupation_played": 1,
+        "drawn": "id_sorted_first"
+      },
+      "notes": "The printed draw is random; deterministic replay takes the ID-sorted first occupation of the hand (same policy as A003)."
+    },
+    {
+      "id": "B003-forbidden",
+      "scope": "effect_only",
+      "setup": {
+        "hand_occupations": 1,
+        "food": 5,
+        "occupation_play_forbidden": true
+      },
+      "action": {
+        "play": "B003",
+        "pay": "auto"
+      },
+      "expected": {
+        "food_delta": 0,
+        "occupation_passed": true
+      },
+      "notes": "Under ForbidOccupationPlay the paid branch is unavailable, so the draw is passed unpaid."
     }
   ]
 }

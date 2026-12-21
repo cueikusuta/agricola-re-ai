@@ -573,8 +573,15 @@ pub fn dispatch_work_phase_end_with_accumulations(
 // PlayOccupation, and card-granted Minor-only actions. B049 天秤
 // (`AfterPlacementGainIfImprovementsEqualOccupations`) runs for every minor-improvement play
 // regardless of `is_improvement_action`.
+//
+// `used_spaces` is the ACTOR's own round-scoped placement history
+// (`PublicState::used_by_player[actor]`, `model::owned_used_spaces`), NOT the
+// global `PublicState::used`: B004 薪の山 resolves it as the number of the
+// owner's own persons standing on accumulation spaces (printed card text;
+// `person_on_accumulation_space` in `docs/bga-card-effect-vocabulary.md`), and
+// the CardPlayed path has no other reader of the set.
 #[allow(clippy::too_many_arguments)] // threads the same storages as the legacy cards.rs fns
-pub fn dispatch_play(
+pub fn dispatch_play<'a>(
     card_set: &CardSet,
     player: usize,
     new_card_id: &str,
@@ -584,7 +591,7 @@ pub fn dispatch_play(
     improvement_market: &mut Vec<crate::model::Improvement>,
     delayed_well: &mut BTreeMap<u8, Vec<usize>>,
     round: u8,
-    used_spaces: &std::collections::BTreeSet<Space>,
+    used_spaces: impl Into<super::CardPlaySpaces<'a>>,
     event_budget: &mut u32,
     card_uses: &mut BTreeMap<String, u32>,
     card_use_limits: &BTreeMap<String, u32>,
@@ -613,7 +620,7 @@ pub fn dispatch_play(
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn dispatch_play_with_accumulations(
+pub fn dispatch_play_with_accumulations<'a>(
     card_set: &CardSet,
     player: usize,
     new_card_id: &str,
@@ -624,7 +631,7 @@ pub fn dispatch_play_with_accumulations(
     improvement_market: &mut Vec<crate::model::Improvement>,
     delayed_well: &mut BTreeMap<u8, Vec<usize>>,
     round: u8,
-    used_spaces: &std::collections::BTreeSet<Space>,
+    used_spaces: impl Into<super::CardPlaySpaces<'a>>,
     event_budget: &mut u32,
     card_uses: &mut BTreeMap<String, u32>,
     card_use_limits: &BTreeMap<String, u32>,
@@ -652,8 +659,12 @@ pub fn dispatch_play_with_accumulations(
     )
 }
 
+/// Same play dispatch as `dispatch_play`, additionally threading the public
+/// card accumulations and the space the play resolved on. `used_spaces` keeps
+/// the same meaning: the actor's own round-scoped placements (B004's
+/// per-person accumulation count).
 #[allow(clippy::too_many_arguments)]
-pub fn dispatch_play_with_accumulations_and_space(
+pub fn dispatch_play_with_accumulations_and_space<'a>(
     card_set: &CardSet,
     player: usize,
     new_card_id: &str,
@@ -664,7 +675,7 @@ pub fn dispatch_play_with_accumulations_and_space(
     improvement_market: &mut Vec<crate::model::Improvement>,
     delayed_well: &mut BTreeMap<u8, Vec<usize>>,
     round: u8,
-    used_spaces: &std::collections::BTreeSet<Space>,
+    used_spaces: impl Into<super::CardPlaySpaces<'a>>,
     event_budget: &mut u32,
     card_uses: &mut BTreeMap<String, u32>,
     card_use_limits: &BTreeMap<String, u32>,
@@ -672,6 +683,8 @@ pub fn dispatch_play_with_accumulations_and_space(
     is_improvement_action: bool,
     played_on_space: Option<Space>,
 ) -> Result<(), String> {
+    let placements = used_spaces.into();
+    let used_spaces = placements.spaces;
     // Clone players for all_players parameter to avoid borrow checker issues
     let all_players = players.to_vec();
     let improvement_count_before = players[player].improvements.len();
@@ -820,6 +833,7 @@ pub fn dispatch_play_with_accumulations_and_space(
         &trigger,
         new_card_id,
         &all_players,
+        placements.accumulation_people,
     )? {
         // A prerequisite cannot require a choice; treat as an engine error.
         return Err("play prerequisites must resolve immediately".into());
@@ -833,6 +847,7 @@ pub fn dispatch_play_with_accumulations_and_space(
         &trigger,
         new_card_id,
         &all_players,
+        placements.accumulation_people,
     )? {
         // A choice in a play's Before phase is a play-time interrupt. The play
         // transaction (cost payment + hand->played zone move) is already applied
@@ -1170,6 +1185,7 @@ pub fn dispatch_play_with_accumulations_and_space(
         &trigger,
         new_card_id,
         &all_players,
+        placements.accumulation_people,
     )? {
         *ctx.pending = Some(*decision);
     }

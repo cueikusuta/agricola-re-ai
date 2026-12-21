@@ -236,7 +236,6 @@ pub(super) fn resolve_effect(
         | CardEffect::StartRoundGainInRounds { .. }
         | CardEffect::StartRoundPlowFieldIfHouse { .. }
         | CardEffect::StartRoundCopyUnusedRoundSpace { .. }
-        | CardEffect::StartRoundPlayOccupationIfLessonsUnderused { .. }
         | CardEffect::StartRoundPlayCardIfStoneHouse { .. }
         | CardEffect::StartRoundGainIfGoodsOnRoundSpaces { .. }
         | CardEffect::StartRoundExchangeForFoodAndPoints { .. }
@@ -398,6 +397,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterWorkPhaseGainIfResourceGreaterThan { .. }
         | CardEffect::ReturningHomeGainIf { .. }
         | CardEffect::ReturningHomeCopyEffect { .. }
+        | CardEffect::ReturningHomePlayOccupationIfLessonsEmpty { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. }
         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. }
         | CardEffect::SpecialBreed { .. }
@@ -817,6 +817,9 @@ fn resolve_on_play(
             EffectResult::Resolved
         }
         CardEffect::OnPlayGainWoodPerAccumulationSpace => {
+            // Legacy direct callers only supply distinct used spaces. The live
+            // card-play dispatcher resolves the effect with the worker count
+            // from the occupancy ledger before this fallback is needed.
             let count = ctx
                 .used_spaces
                 .iter()
@@ -1582,14 +1585,6 @@ fn resolve_start_round(
                 player,
                 *max_round,
                 round_now,
-                trigger_data,
-            )?
-        }
-        CardEffect::StartRoundPlayOccupationIfLessonsUnderused { food_cost } => {
-            handle_start_round_play_occupation_if_lessons_underused(
-                ctx,
-                player,
-                *food_cost,
                 trigger_data,
             )?
         }

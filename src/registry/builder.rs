@@ -456,9 +456,6 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::StartRoundCopyUnusedRoundSpace { .. } => {
                     EventKind::RoundStart
                 }
-                crate::cards::CardEffect::StartRoundPlayOccupationIfLessonsUnderused { .. } => {
-                    EventKind::RoundStart
-                }
                 crate::cards::CardEffect::StartRoundPlayCardIfStoneHouse { .. } => {
                     EventKind::RoundStart
                 }
@@ -503,7 +500,9 @@ impl CardRegistryBuilder {
                                 }
                                 // Paid in the canonical bake settlement, including granted bakes.
                                 crate::cards::CardEffect::AfterBakeBreadGainIfAnimal { .. } => continue,
-                crate::cards::CardEffect::AfterSowGain { .. } => EventKind::WorkerPlaced,
+                // A065 is applied directly before the Sow payment; it is not
+                // an after-worker event despite the legacy variant name.
+                crate::cards::CardEffect::AfterSowGain { .. } => continue,
                 crate::cards::CardEffect::AfterSowGainPerDistinctCrop { .. } => {
                     EventKind::WorkerPlaced
                 }
@@ -567,6 +566,7 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::BeforeBakeBreadGainPerAccumulationWorker { .. }
                 | crate::cards::CardEffect::ReturningHomeGainIf { .. }
                 | crate::cards::CardEffect::ReturningHomeCopyEffect { .. }
+                | crate::cards::CardEffect::ReturningHomePlayOccupationIfLessonsEmpty { .. }
                 | crate::cards::CardEffect::Anytime(_) => continue,
                 crate::cards::CardEffect::SpendResource { trigger, .. } => match trigger {
                     crate::cards::SpendResourceTrigger::AfterWorkerSpaces { .. } => {
@@ -1137,12 +1137,13 @@ impl CardRegistryBuilder {
                         // A140: the amount is read from the public
                         // accumulations at resolution time, not fixed here.
                         crate::cards::CardEffect::AfterWorkerGainOtherAccumulationFood { .. }
+                        // A152: the fee is validated by the returning-home resolver.
+                        | crate::cards::CardEffect::ReturningHomePlayOccupationIfLessonsEmpty {
+                            ..
+                        }
                         // Chapter 1 round-start cards: no direct resource amount to validate
                         | crate::cards::CardEffect::StartRoundPlowFieldIfHouse { .. }
                         | crate::cards::CardEffect::StartRoundCopyUnusedRoundSpace { .. }
-                        | crate::cards::CardEffect::StartRoundPlayOccupationIfLessonsUnderused {
-                            ..
-                        }
                         | crate::cards::CardEffect::StartRoundPlayCardIfStoneHouse { .. }
                         | crate::cards::CardEffect::StartRoundGainIfGoodsOnRoundSpaces { .. }
                         | crate::cards::CardEffect::StartRoundExchangeForFoodAndPoints { .. }
