@@ -3930,8 +3930,12 @@ mod b103_field_merchant_tests {
         let mut without_rule = b103_game(false);
         let rule_before = with_rule.public.players[0].supply.food;
         let base_before = without_rule.public.players[0].supply.food;
-        with_rule.execute_work(0, &act(Space::MeetingPlace)).unwrap();
-        without_rule.execute_work(0, &act(Space::MeetingPlace)).unwrap();
+        with_rule
+            .execute_work(0, &act(Space::MeetingPlace))
+            .unwrap();
+        without_rule
+            .execute_work(0, &act(Space::MeetingPlace))
+            .unwrap();
         let food_with_rule = with_rule.public.players[0].supply.food - rule_before;
         let food_base = without_rule.public.players[0].supply.food - base_before;
         assert_eq!(food_with_rule, food_base + 1);
