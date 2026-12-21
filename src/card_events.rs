@@ -76,7 +76,10 @@ pub use dispatch::{
     dispatch_work_phase_end_with_accumulations, dispatch_work_phase_start_with_accumulations,
     trigger_wares_salesman_for_building_resources,
 };
-pub(crate) use dispatch::{dispatch_other_player_renovation, dispatch_room_build_rewards};
+pub(crate) use dispatch::{
+    dispatch_other_player_renovation, dispatch_room_build_rewards,
+    dispatch_room_construction_reactions,
+};
 use passive_handlers::*;
 
 use crate::card_zones::CardMoveCtx;

@@ -282,6 +282,28 @@ impl Game {
                             }
                         }
                     }
+                    crate::cards::AnytimeActionKind::ReplaceFieldGrainWithVegetable {
+                        grain_cost,
+                        vegetable_gain,
+                    } => {
+                        if *grain_cost == 3 && *vegetable_gain == 1 {
+                            for (field, cell) in p.farm.iter().enumerate() {
+                                if matches!(
+                                    cell.tile,
+                                    Tile::Field {
+                                        crop: Some(Crop::Grain),
+                                        remaining
+                                    } if remaining == *grain_cost
+                                ) {
+                                    out.push(FreeAction::CardAnytime {
+                                        card_id: card_id.clone(),
+                                        effect_index,
+                                        payload: AnytimePayload::FieldGrainToVegetable { field },
+                                    });
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -905,6 +927,28 @@ impl Game {
                     *from_field,
                     *to_field,
                     *min_source_crops,
+                )?;
+            }
+            crate::cards::AnytimeActionKind::ReplaceFieldGrainWithVegetable {
+                grain_cost,
+                vegetable_gain,
+            } => {
+                let AnytimePayload::FieldGrainToVegetable { field } = payload else {
+                    return Err("expected field grain to vegetable payload".into());
+                };
+                if *grain_cost != 3 || *vegetable_gain != 1 {
+                    return Err("unsupported grain-to-vegetable replacement parameters".into());
+                }
+                if *field >= FARM_CELLS {
+                    return Err("field index out of range for grain replacement".into());
+                }
+                let is_own_turn = self.public.active_player == id;
+                let p = &mut self.public.players[id];
+                crate::field_crop_batch2_ops::apply_c069_land_consolidation(
+                    &mut p.farm,
+                    *field,
+                    is_own_turn,
+                    crate::field_crop_batch2_ops::AnytimeFieldActionPolicy::AnytimeFreeAction,
                 )?;
             }
             crate::cards::AnytimeActionKind::RenovateToStone { extra_cost } => {

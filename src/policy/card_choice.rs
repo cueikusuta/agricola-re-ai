@@ -115,6 +115,7 @@ fn card_priority(
                                 | CardEffect::OnPlayBuildMajorImprovement { .. } => 0,
                 | CardEffect::PlaceClayOnUnusedFarmyard
                 | CardEffect::FreePlayRoundOneLaborStart
+                | CardEffect::BeforePayOccupationCostOptionalExchange { .. }
                 | CardEffect::AfterWorkerBonusPoints { .. }
                 | CardEffect::OpenAirFarmer
                 | CardEffect::AfterClaySpacePlaceClayToPlow
