@@ -1816,11 +1816,6 @@ mod tests {
                 detail: Detail::None,
             })
             .unwrap();
-            game.apply(Action {
-                space: Space::Copse,
-                detail: Detail::None,
-            })
-            .unwrap();
             assert_eq!(game.public.round, 2);
             assert_eq!(game.public.active_player, 0);
             game
