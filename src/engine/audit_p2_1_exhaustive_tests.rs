@@ -735,6 +735,13 @@ fn m6_passive_branches_produce_observable_effects_via_production_path() {
                     card_id: card_id.to_string(),
                 },
             },
+            // MultiType rides the minor-improvement channel (D025 gate).
+            crate::cards::CardKind::MultiType => Action {
+                space: Space::MeetingPlace,
+                detail: Detail::PlayMinor {
+                    card_id: card_id.to_string(),
+                },
+            },
         };
         game.apply_with_plans(action, None, None, &SimpleHarvestDetails)
             .expect("passive card must be playable through the production path");
@@ -864,6 +871,13 @@ fn m2_on_play_handlers_produce_observable_gains_via_production_path() {
                 },
             },
             crate::cards::CardKind::MinorImprovement => Action {
+                space: Space::MeetingPlace,
+                detail: Detail::PlayMinor {
+                    card_id: case.card.to_string(),
+                },
+            },
+            // MultiType rides the minor-improvement channel (D025 gate).
+            crate::cards::CardKind::MultiType => Action {
                 space: Space::MeetingPlace,
                 detail: Detail::PlayMinor {
                     card_id: case.card.to_string(),

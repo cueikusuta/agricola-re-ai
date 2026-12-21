@@ -1037,6 +1037,15 @@ impl CardState {
             }
             undealt.extend(pool);
         }
+        // MultiType cards never sit in a starting hand, but every implemented
+        // card must still occupy exactly one zone (validate_location_invariant),
+        // so the undistributed remainder starts as undealt.
+        undealt.extend(
+            set.definitions
+                .iter()
+                .filter(|c| c.kind == CardKind::MultiType)
+                .map(|c| c.id.clone()),
+        );
         Self {
             hands,
             undealt,
@@ -1081,6 +1090,9 @@ impl CardState {
                         match kind {
                             CardKind::Occupation => "occupations",
                             CardKind::MinorImprovement => "minor improvements",
+                            // MultiType cards never sit in a starting hand
+                            // (from_hands counts only the two printed kinds).
+                            CardKind::MultiType => "multi type",
                         }
                     ));
                 }
