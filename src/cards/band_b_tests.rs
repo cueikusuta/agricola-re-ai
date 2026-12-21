@@ -4042,9 +4042,11 @@ mod b103_field_merchant_tests {
         Game::with_cards(
             Config {
                 seed: 7,
-                // The A153/B154 scenarios use the same shape: the extra spaces
-                // stay off at two players and on at four.
-                additional_action_space_enabled: players > 2,
+                // The animal-market acquisition route (the A153 scenario
+                // shape) needs the additional action spaces on: AnimalMarket
+                // is an extra space at every supported player count, so the
+                // two-player threshold case exercises it with the flag on.
+                additional_action_space_enabled: true,
                 players,
             },
             crate::cards::card_set_for_game(players, true),
