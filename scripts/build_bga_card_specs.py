@@ -4829,6 +4829,9 @@ CARDS = {
         "tests": [
             case("A121-normal", {"clay": 0}, {"play": "A121"}, {"clay_delta": 1}),
             case("A121-lessons", {"clay": 0}, {"use_space": "lessons"}, {"clay_delta": 1}),
+            case("A121-clay-pit", {"clay": 0}, {"use_space": "clay_pit"}, {"clay_delta": 1}),
+            case("A121-extra-lessons", {"clay": 0}, {"use_space": "extra_lessons"},
+                 {"clay_delta": 0}),
             case("A121-not-triggered", {"clay": 0}, {"use_space": "forest"},
                  {"clay_delta": 0}),
         ],
