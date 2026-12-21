@@ -42,6 +42,71 @@ mod a093_headless_regression {
         assert_eq!(automatic.public.players[seat].rooms(), 3);
         assert_eq!(automatic.state_hash(), interactive.state_hash());
     }
+
+    /// A093 boundary (spec case A093-boundary): one construction event
+    /// adding 2 rooms still offers the optional Family Growth only once.
+    #[test]
+    fn a093_boundary_two_rooms_grants_at_most_one_family_growth() {
+        let mut game =
+            Game::with_cards(Config::default(), crate::cards::card_set_for_game(2, true)).unwrap();
+        let seat = game.public.active_player;
+        let owner = &mut game.public.players[seat];
+        owner.played_cards.push("A093".into());
+        owner.supply.wood = 12;
+        owner.supply.reed = 4;
+        owner.supply.grain = 1;
+        let cells = game.detail_hints(Space::FarmExpansion).room_cells;
+        let action = Action {
+            space: Space::FarmExpansion,
+            detail: Detail::Build {
+                rooms: vec![cells[0], cells[1]],
+                stables: vec![],
+            },
+        };
+        let Transition::Paused(pending) = game.apply_with_decisions(action).unwrap() else {
+            panic!("building 2 rooms must pause once for A093");
+        };
+        assert_eq!(pending.player, seat);
+        game.resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({"confirmed":true}),
+        })
+        .unwrap();
+        assert!(!game.has_pending(), "no second A093 offer for the same event");
+        assert_eq!(game.public.players[seat].family, 3);
+        assert_eq!(game.public.players[seat].supply.grain, 0);
+        assert_eq!(game.public.players[seat].rooms(), 4);
+    }
+
+    /// A093 not-triggered (spec case A093-not-triggered): a Farm Expansion
+    /// action that builds no room (one stable only) never fires A093.
+    #[test]
+    fn a093_does_not_trigger_when_no_room_is_built() {
+        let mut game =
+            Game::with_cards(Config::default(), crate::cards::card_set_for_game(2, true)).unwrap();
+        let seat = game.public.active_player;
+        let owner = &mut game.public.players[seat];
+        owner.played_cards.push("A093".into());
+        owner.supply.wood = 6;
+        owner.supply.reed = 2;
+        owner.supply.grain = 1;
+        let cell = game.detail_hints(Space::FarmExpansion).stable_cells[0];
+        let transition = game
+            .apply_with_decisions(Action {
+                space: Space::FarmExpansion,
+                detail: Detail::Build {
+                    rooms: vec![],
+                    stables: vec![cell],
+                },
+            })
+            .unwrap();
+        assert!(
+            !matches!(transition, Transition::Paused(_)),
+            "building no room must not pause for A093"
+        );
+        assert!(!game.has_pending());
+        assert_eq!(game.public.players[seat].family, 2);
+        assert_eq!(game.public.players[seat].supply.grain, 1);
+    }
 }
 
 #[cfg(test)]
@@ -2899,6 +2964,69 @@ mod verified_band_a_tests {
         assert_eq!(game.public.round, 3);
         // Round 3 collects BOTH stacked food markers (1 from R1 build + 1 from R2 build).
         assert_eq!(game.public.players[0].supply.food, food_before + 3);
+    }
+
+    /// A111 boundary (spec case A111-boundary): one construction event
+    /// building 2 rooms still places a single batch of 1 food on each of
+    /// the next four round spaces, collecting exactly 1 food next round.
+    #[test]
+    fn a111_boundary_two_rooms_in_one_event_place_single_batch() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game};
+
+        let mut set = verified_basic_card_set(2).unwrap();
+        let def = verified_band_a_cards()
+            .into_iter()
+            .find(|c| c.id == "A111")
+            .unwrap();
+        set.definitions.push(def);
+        set.definitions.sort_by_key(|card| card.id != "A111");
+        let mut hands = vec![Vec::new(); 2];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut cards = set.definitions.iter().filter(|c| c.kind == kind);
+            for hand in &mut hands {
+                hand.extend(cards.by_ref().take(7).map(|c| c.id.clone()));
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 0,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .unwrap();
+        game.cards.hands[0].retain(|id| id != "A111");
+        game.public.players[0].played_cards.push("A111".into());
+        game.public.players[0].supply.wood = 10;
+        game.public.players[0].supply.reed = 4;
+        let food_before = game.public.players[0].supply.food;
+
+        // Round 1: one event builds 2 rooms -> a single placement batch.
+        game.apply(Action {
+            space: Space::FarmExpansion,
+            detail: Detail::Build {
+                rooms: vec![1, 2],
+                stables: vec![],
+            },
+        })
+        .unwrap();
+        for sp in [Space::Forest, Space::ClayPit, Space::ReedBank] {
+            game.apply(Action {
+                space: sp,
+                detail: Detail::None,
+            })
+            .unwrap();
+        }
+        assert_eq!(game.public.round, 2);
+        assert_eq!(
+            game.public.players[0].supply.food,
+            food_before + 1,
+            "2 rooms in one event place one batch, not one batch per room"
+        );
     }
 
     #[test]

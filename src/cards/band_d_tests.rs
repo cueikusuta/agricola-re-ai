@@ -119,6 +119,28 @@ mod verified_band_d_tests {
         ));
     }
 
+    /// D015 レンガの柱 (Clay Supports): minor improvement, cost 2 wood,
+    /// 0 points, no prerequisites. Building a clay room may pay clay 2 +
+    /// wood 1 + reed 1 instead of clay 5 + reed 2 (optional, non-stacking
+    /// with D121). Spec: data/bga-card-specs/D015.json; the payment-time
+    /// behaviour is pinned in `engine::discount_cost_boundary_tests`.
+    #[test]
+    fn d015_definition_clay_room_cost_override() {
+        let set = set();
+        let card = set.definition("D015").expect("D015 is in the band D pool");
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![(Good::Wood, 2)]);
+        assert_eq!(card.points, 0);
+        assert_eq!(card.effects.len(), 1);
+        assert!(matches!(
+            &card.effects[0],
+            CardEffect::Passive {
+                rule: PassiveRule::ClaySupportsClayRoomCostOverride
+            }
+        ));
+        assert_eq!(card.post_play, crate::cards::PostPlayDestination::PlayedArea);
+    }
+
     /// D056 屠畜場 (Fatstock Stretcher): minor improvement, 1 wood, 0 points,
     /// no prerequisite; the printed grant is applied at the engine
     /// cooking-conversion sites (anytime cook, market-take cooking, harvest

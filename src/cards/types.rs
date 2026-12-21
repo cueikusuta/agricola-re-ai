@@ -980,6 +980,12 @@ pub enum PassiveRule {
     /// accumulated on `Player::feeding_discount_per_person`. Appended at
     /// the enum tail for serde stability.
     FeedingDiscountPerPerson(u32),
+    /// D015 レンガの柱 (Clay Supports): building a clay room may pay
+    /// clay 2 + wood 1 + reed 1 instead of clay 5 + reed 2. Consulted at
+    /// the room-building charge site via `played_cards` (like D121
+    /// `ClayPlasterer`), so the passive handlers are no-ops. Appended at
+    /// the enum tail for serde stability.
+    ClaySupportsClayRoomCostOverride,
 }
 
 /// Single shared constant for the major improvements on the bottom row of the
