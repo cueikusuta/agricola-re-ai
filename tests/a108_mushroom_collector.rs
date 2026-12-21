@@ -528,9 +528,16 @@ fn web_a108_game() -> Game {
 /// pinned card that leaves the pool fails loudly in `CardState::from_hands`
 /// (unknown card, or a hand of the wrong size) instead of silently re-dealing
 /// both hands.
+///
+/// The lists snapshot the 2-player pool's own deal order, so they must be
+/// copied from the pool, not from the implemented-card lists: A090 鋤職人 is
+/// implemented, but its round-start effect is unwired, so
+/// `has_unwired_gameplay_effect` keeps it out of every deal pool (pinned by
+/// `tests/unified_deal_pool.rs`) and listing it here made `CardState::from_hands`
+/// reject seat 0's hand with "unknown card A090".
 const FIXTURE_OCCUPATIONS: [&str; 13] = [
-    "A085", "A086", "A087", "A088", "A090", "A091", "A093", "A095", "A096", "A098", "A099", "A101",
-    "A103",
+    "A085", "A086", "A087", "A088", "A091", "A093", "A095", "A096", "A098", "A099", "A101", "A103",
+    "A104",
 ];
 const FIXTURE_MINORS: [&str; 14] = [
     "A001", "A002", "A004", "A005", "A006", "A007", "A008", "A009", "A011", "A012", "A013", "A014",
