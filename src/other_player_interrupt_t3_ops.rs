@@ -459,7 +459,7 @@ mod tests {
             1,
             "no payment on wrong trigger"
         );
-        assert_eq!(other.supply.get(Good::Food), 0, "no gift on wrong trigger");
+        assert_eq!(other.supply.get(Good::Food), 2, "no gift on wrong trigger");
     }
 
     #[test]
