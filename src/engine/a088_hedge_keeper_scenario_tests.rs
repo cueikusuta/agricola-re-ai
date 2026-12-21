@@ -19,6 +19,11 @@
 //! - the timing (nothing before the play, everything from the play onward,
 //!   including a play made later in the same round as the fencing attempt).
 //!
+//! The Fencing space is offered as soon as its round card is face up, whether
+//! or not A088 is in play: the card changes the wood bill of the action, not
+//! the offer. An unaffordable fence plan is therefore rejected by the payment
+//! ("insufficient goods to pay cost"), not by the space list.
+//!
 //! Lives in `src/` because the `tests/` integration tree is a protected path
 //! for this task; `cargo nextest` runs it with the rest of the lib tests.
 
@@ -273,7 +278,6 @@ fn a088_fencing_is_rejected_before_the_play_and_allowed_after_it() {
     // Playing the card later in the same round makes the identical fencing
     // action legal: the trigger is the play, not the round.
     take(&mut game, 0, play_a088());
-    assert!(game.available_spaces().contains(&Space::Fencing));
     take(&mut game, 1, filler(FILLERS[3]));
     take(&mut game, 0, fence_one(2));
 
@@ -329,8 +333,9 @@ fn a088_the_allowance_stops_at_the_third_segment() {
     take(&mut game, 0, play_a088());
     finish_round(&mut game, &FILLERS[..4]);
 
-    // With no wood the played card still cannot pay for the fourth segment of
-    // a one-cell pasture: three free segments are a cap, not a free pasture.
+    // The space stays offered and the card is played, but with no wood the
+    // fourth segment of a one-cell pasture is still unpayable: three free
+    // segments are a cap, not a free pasture.
     set_wood(&mut game, 0, 0);
     expect_rejected(&mut game, 0, fence_one(2), "insufficient goods to pay cost");
     assert_eq!(free_segments(&game, 0), 3, "the allowance survived");
