@@ -391,6 +391,24 @@ impl Game {
         self.apply_free_with_transition(player, free).map(|_| ())
     }
 
+    /// The source of a restriction on discarding goods from personal supply.
+    ///
+    /// Use this only for voluntary discard, never for costs, exchanges or a
+    /// mandatory loss. Card-granted voluntary discard can share this guard
+    /// once that pathway is specified.
+    fn voluntary_discard_restriction(
+        player: &crate::model::Player,
+        good: Good,
+    ) -> Option<&'static str> {
+        const RESTRICTIONS: &[(&str, &[Good])] = &[("E124", &[Good::Wood, Good::Stone])];
+        RESTRICTIONS
+            .iter()
+            .find(|(card, goods)| {
+                goods.contains(&good) && player.played_cards.iter().any(|id| id.as_str() == *card)
+            })
+            .map(|&(card, _)| card)
+    }
+
     fn execute_free(&mut self, id: usize, act: &FreeAction) -> Result<()> {
         let p = &mut self.public.players[id];
         match act {
@@ -426,6 +444,9 @@ impl Game {
             FreeAction::DiscardGood { good, quantity } => {
                 if *quantity == 0 {
                     return Err("discard zero".into());
+                }
+                if let Some(card) = Self::voluntary_discard_restriction(p, *good) {
+                    return Err(format!("{card} forbids voluntarily discarding this good"));
                 }
                 p.supply.pay(*good, *quantity)?;
             }

@@ -1560,9 +1560,8 @@ pub enum ScoreBonusRule {
     /// E124 市長候補者 (Mayor Candidate): at final scoring, subtract one
     /// point for each wood and each stone remaining in the owner's supply.
     /// The value is read from the live final supply; other goods are not
-    /// included. The printed prohibition on voluntary wood/stone discards is
-    /// tracked as unresolved in the card spec because this engine has no
-    /// voluntary goods-discard action to intercept.
+    /// included. Ordinary voluntary wood/stone discards are blocked at the
+    /// free-action boundary. Card-driven discard rulings remain in the spec.
     WoodStoneSupplyPenalty,
 }
 
