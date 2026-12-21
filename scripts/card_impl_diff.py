@@ -81,6 +81,7 @@ VARIANT_FAMILIES = (
     ("AfterImprovement", "after_improvement"),
     ("AfterRoomBuildPerRoomFoodPoints", "build_room"),
     ("AfterOccupation", "after_occupation"),
+    ("BeforePayOccupationCostOptionalExchange", "before_pay_occupation_cost"),
     ("BeforeBakeBread", "before_bake_bread"),
     ("BeforeBakeGain", "before_bake_bread"),
     ("BeforeBakeOptionalExchange", "before_bake_bread"),
