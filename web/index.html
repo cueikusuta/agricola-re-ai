@@ -1076,6 +1076,24 @@ if(decision){
    cancel.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cancel:true});
    $("actions").append(cancel);
   }
+ }else if(decision.type==="night_school_paper_maker"){
+  $("notice").textContent="紙すき：木材1を払って食料を得るか、辞退してください。";
+  for(const confirmed of [true,false]){
+   const b=document.createElement("button");b.type="button";b.textContent=confirmed?"支払う":"辞退する";
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed});
+   $("actions").append(b);
+  }
+ }else if(decision.type==="night_school"){
+  $("notice").textContent="夜学生：食料1で職業を1枚出すか、辞退してください。";
+  for(const [occupation,choice] of decision.options.entries()){
+   const b=document.createElement("button");b.type="button";
+   b.textContent=cardLabel(choice.card_id)+(choice.good?"（"+choice.good+"）":"");
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,occupation});
+   $("actions").append(b);
+  }
+  const decline=document.createElement("button");decline.type="button";decline.textContent="辞退する";
+  decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,occupation:null});
+  $("actions").append(decline);
  }else if(decision.type==="acquirer_purchase"){
   const names={wood:"木材",clay:"レンガ",reed:"葦",stone:"石材",sheep:"羊",boar:"猪",cattle:"牛",grain:"小麦",vegetable:"野菜",cook_sheep:"羊",cook_boar:"猪",cook_cattle:"牛"};
   $("notice").textContent=`獲得者：食料${decision.cost}で品物1つを買うか、辞退してください。`;
@@ -1095,11 +1113,14 @@ if(decision){
    $("actions").append(b);
   }
  }else if(decision.type==="cube_cutter"){
-  $("notice").textContent="サイコロ彫り：木材1と食料1でボーナス1点を得るか、辞退してください。";
+  const beerTable=decision.source_card==="C029";
+  $("notice").textContent=beerTable
+   ?"ビアテーブル：小麦1で2点を得ます。他の各プレイヤーは食料1を得ます。"
+   :"サイコロ彫り：木材1と食料1でボーナス1点を得るか、辞退してください。";
   for(const confirmed of [true,false]){
    const b=document.createElement("button");b.type="button";
    b.id=confirmed?"acceptCubeCutter":"declineCubeCutter";
-   b.textContent=confirmed?"木材1・食料1を払う（＋1点）":"辞退する";
+   b.textContent=confirmed?(beerTable?"小麦1を払う（＋2点）":"木材1・食料1を払う（＋1点）"):"辞退する";
    b.onclick=()=>request("/api/decision",{cube_cutter:true,decision_id:decision.decision_id,confirmed});
    $("actions").append(b);
   }
@@ -1117,9 +1138,19 @@ if(decision){
  }else if(decision.type==="site_manager_purchase"){
   $("notice").textContent="現場監督：建てる大きい進歩と支払いを選んでください。";
   const b=document.createElement("button");b.type="button";b.id="siteManagerDecision";b.textContent="現場監督：進歩と支払いを選ぶ";b.onclick=openSiteManager;$("actions").append(b);
+  if(decision.night_school){
+   const decline=document.createElement("button");decline.type="button";decline.textContent="辞退する";
+   decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,option:null});
+   $("actions").append(decline);
+  }
  }else if(decision.type==="hollow_warden_fireplace"){
   $("notice").textContent="窪地のみはり：買うかまどを選んでください。確定までは職業もかまども出していません。";
   const b=document.createElement("button");b.type="button";b.id="fireplaceDecision";b.textContent="窪地のみはり：かまどを選ぶ";b.onclick=openFireplace;$("actions").append(b);
+  if(decision.night_school){
+   const decline=document.createElement("button");decline.type="button";decline.textContent="辞退する";
+   decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,option:null});
+   $("actions").append(decline);
+  }
  }else if(decision.type==="a023_improvement_action"){
   $("notice").textContent="採石事業所：建てる大進歩または手札の小進歩を選んでください。石材を1つ以上使う進歩だけが提示されています。";
   const b=document.createElement("button");b.type="button";b.id="stoneCompanyDecision";b.textContent="採石事業所：進歩を選ぶ";b.onclick=openStoneCompany;$("actions").append(b);
@@ -1376,11 +1407,12 @@ case "lessons":case "extra_lessons":return {"PlayOccupation":{card_id:val("occup
 case "meeting_place":case "family_growth_with_room":case "modest_family_growth":return ordinaryMinorDetail(space);
 default:return "None";
 }}
-let editorRestoreFocus=null;
+let editorRestoreFocus=null, editorWorkRevision=null;
 function openEditor(title,hint,what,space){
 pendingEditorFocus=null;
 editorRestoreFocus={element:document.activeElement,space:what==="work"?space:null};
 mode=what;selectedSpace=space;
+editorWorkRevision=what==="work"?(state?.clock?.work_revision??null):null;
 invalidateActionPreview();$("actionPreview").hidden=what!=="work"&&what!=="free";
 $("fields").oninput=null;$("fields").onchange=null;$("fields").replaceChildren();$("editorTitle").textContent=title;$("editorHint").textContent=hint;$("editor").showModal();const first=$("fields").querySelector("input:not([disabled]),select:not([disabled]),textarea:not([disabled])");if(first)first.focus();}
 function plowOfferName(decision){
@@ -1796,7 +1828,8 @@ function invalidateActionPreview(){
   $("actionPreviewStatus").textContent="";
 }
 function editorPayload(){
-  if(mode==="work")return {space:selectedSpace,detail:workDetailWithPayments(selectedSpace)};
+  if(mode==="work")return {space:selectedSpace,detail:workDetailWithPayments(selectedSpace),
+   ...(editorWorkRevision===null?{}:{work_revision:editorWorkRevision})};
   if(mode==="free")return {action:freeAction()};
   if(mode==="build_rooms"){
     const id=state.decision.decision_id;
@@ -1873,7 +1906,17 @@ $("fields").addEventListener("click",event=>{if(event.target.closest("button"))i
 async function request(path,payload,rawBody){
 if(busy)return false;invalidateActionPreview();busy=true;let refreshed=false;$("new").disabled=true;$("confirm").disabled=true;
 try{const opts=rawBody!==undefined?{method:"POST",headers:{"Content-Type":"application/json"},body:rawBody}:payload===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)};
-const response=await fetch(path,opts),result=await response.json();if(!response.ok)throw Error(result.error||"通信エラー");
+const response=await fetch(path,opts),result=await response.json();
+if(!response.ok){
+ if(path==="/api/play"&&response.status===409&&result.state){
+  state=result.state;clockSeen=performance.now();refreshed=true;
+  if($("editor").open)$("editor").close();
+  if(result.reason==="work_timeout"){
+   throw Error(result.error||"時間切れです。現在の盤面から手を選び直してください。");
+  }
+ }
+ throw Error(result.error||"通信エラー");
+}
 const first=state===null;
 const oldSupply=state?.public?.players?.[0]?.supply||null;
 const prevTimeouts=state?.clock?.players?.[0]?.timeouts??null;
@@ -1892,7 +1935,7 @@ if(["/api/play","/api/free","/api/harvest","/api/decision"].includes(path)){
  $("actionFeedback").classList.add("changed");
 }else if(path==="/api/new")$("actionFeedback").textContent="新しい対戦を開始";
 if(first){$("players").value=String(state.public.players.length);$("extra").checked=state.public.additional_action_space_enabled;$("ai").value=state.mcts?"mcts":"eval";$("seed").value=String(state.seed);}
-viewPlayer=Math.min(viewPlayer,state.public.players.length-1);if(path!=="/api/state")actionPage=0;refreshed=true;clearAlert();if(timedOut)showAlert("時間切れ: 持ち時間を使い切ったため、合法手が自動で指されました。");return true;
+viewPlayer=Math.min(viewPlayer,state.public.players.length-1);if(path!=="/api/state")actionPage=0;refreshed=true;clearAlert();if(timedOut)showAlert("時間切れ: 持ち時間を使い切りました。");return true;
 }catch(e){$("notice").textContent=e.message;$("editorHint").textContent=e.message;showAlert(e.message);return false;
 }finally{busy=false;$("new").disabled=false;$("confirm").disabled=false;if(refreshed)render();restoreEditorFocus();}
 }
@@ -2021,7 +2064,7 @@ if(d.complete){
     const done=document.createElement("p");done.className="minor";done.textContent="このドラフトの手札でゲームを開始済みです。盤面で操作してください。";offered.append(done);
   }else{
     const start=document.createElement("button");start.id="draftStartGame";start.className="primary";start.textContent="この手札でゲーム開始";
-    start.onclick=async()=>{await request("/api/draft/start-game",{seed:Number(val("seed")),extra:checked("extra"),ai:val("ai"),budget:Number(val("aiBudget"))});};
+    start.onclick=async()=>{await request("/api/draft/start-game",{seed:Number(val("seed")),extra:checked("extra"),ai:val("ai"),budget:Number(val("aiBudget")),clock_preset:val("clockPreset")});};
     actions.append(start);
   }
   renderDraftHistory(log,d.history||[],"ドラフト完了");

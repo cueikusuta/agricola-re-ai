@@ -1067,6 +1067,164 @@ impl Game {
         Ok(())
     }
 
+    pub(crate) fn pause_at_night_school(&mut self) -> Result<Option<Transition>> {
+        use crate::returning_home::ReturningHomeStage;
+        if self.config.players != 4
+            || self.pending.is_some()
+            || self.public.workers_placed != self.public.work_quota
+            || !(0..self.public.players.len())
+                .any(|owner| crate::returning_home::night_school_cost(self, owner).is_some())
+            || self
+                .public
+                .returning_home
+                .is_stage_completed(ReturningHomeStage::AfterReturningHome)
+        {
+            return Ok(None);
+        }
+        if !self
+            .public
+            .returning_home
+            .is_stage_completed(ReturningHomeStage::ReturningHomeStart)
+        {
+            self.dispatch_work_phase_end()?;
+        }
+        self.run_returning_home_stages(true)?;
+        Ok(self
+            .pending
+            .as_ref()
+            .map(|p| Transition::Paused(Box::new(p.clone()))))
+    }
+
+    pub(crate) fn open_night_school_harvest(&mut self) -> Result<Transition> {
+        use crate::pending::{Continuation, PendingDecision, PendingKind};
+        self.prepare_pre_harvest()?;
+        if self
+            .public
+            .players
+            .iter()
+            .flat_map(|p| &p.played_cards)
+            .any(|card| {
+                matches!(card.as_str(), "C029" | "C098")
+                    && crate::harvest::field_bonus_exchange_rule(&self.card_set, card).is_some()
+            })
+        {
+            // Let the harvest engine collect and order all genuine field bonuses.
+            // Its provisional feeding/breeding plans will not be executed.
+            let mut trial = self.clone();
+            trial.finish_night_school_round()?;
+            if let Some(offer) = trial.pending.as_mut().filter(|pending| {
+                crate::returning_home::night_school_field_bonus(pending).is_some()
+            }) {
+                offer.context["night_school_field_choices"] = serde_json::Value::Bool(true);
+                let transition = Transition::Paused(Box::new(offer.clone()));
+                *self = trial;
+                return Ok(transition);
+            }
+        }
+        let id = self.next_decision_id;
+        self.next_decision_id = id.checked_add(1).ok_or("decision ID overflow")?;
+        let context = serde_json::json!({"type":crate::returning_home::NIGHT_SCHOOL_HARVEST_TYPE});
+        let pending = PendingDecision {
+            id,
+            player: 0,
+            kind: PendingKind::Custom {
+                source_card: "A152".into(),
+                payload: context.clone(),
+            },
+            state_hash_before: self.state_hash(),
+            context,
+            continuation: Continuation::None,
+        };
+        self.pending = Some(pending.clone());
+        Ok(Transition::Paused(Box::new(pending)))
+    }
+
+    /// CPU-owned C098 still precedes the human's feeding handoff.
+    pub(crate) fn decline_night_school_cpu_field_choices(&mut self) -> Result<bool> {
+        if !self.pending().is_some_and(|pending| {
+            pending.player != 0
+                && pending.context["night_school_field_choices"] == true
+                && crate::returning_home::night_school_field_bonus(pending).is_some()
+        }) {
+            return Ok(false);
+        }
+        self.resolve_pending_and_resume(
+            crate::pending::PendingResolution::HarvestBonusAndRefreshPlans {
+                choice: crate::harvest_window_and_adjacency::HarvestDecisionChoice::Decline,
+            },
+        )?;
+        Ok(true)
+    }
+
+    /// A synchronous caller owns its policy; record the plans it chose so
+    /// replay need not reconstruct that caller. Project the same decline and
+    /// returning-home continuation, without resolving or advancing real work.
+    fn plan_automatic_night_school_decline(
+        &self,
+        pending: &crate::pending::PendingDecision,
+        policy: &dyn HarvestDetailPolicy,
+    ) -> Result<crate::pending::PendingResolution> {
+        let crate::pending::Continuation::ReturningHome(cont) = &pending.continuation else {
+            return Err("Night-School Student is not in the returning-home phase".into());
+        };
+        let mut projected = self.search_clone();
+        projected.pending = None;
+        let payload = serde_json::json!({"action":"decline"});
+        crate::returning_home::apply_returning_home_resolution(&mut projected, pending, &payload)?;
+        if !matches!(
+            crate::returning_home::resume_returning_home_continuation(
+                &mut projected,
+                (**cont).clone()
+            )?,
+            Transition::Completed
+        ) {
+            return Err(
+                "Night-School Student declined before the returning-home queue finished".into(),
+            );
+        }
+        projected.prepare_pre_harvest()?;
+        let (feeding, breeding) = projected.night_school_harvest_plans(policy)?;
+        Ok(crate::pending::PendingResolution::Custom {
+            payload: serde_json::json!({
+                "action":"decline",
+                "feeding":feeding,
+                "breeding":breeding,
+            }),
+        })
+    }
+
+    fn night_school_harvest_plans(
+        &self,
+        policy: &dyn HarvestDetailPolicy,
+    ) -> Result<(Vec<FeedingPlan>, Vec<BreedingPlan>)> {
+        let mut fields = self.search_clone();
+        fields.harvest_fields()?;
+        let feeding = (0..self.public.players.len())
+            .map(|owner| policy.plan_feeding(&fields.observation(owner).expect("valid player")))
+            .collect::<Vec<_>>();
+        for plan in &feeding {
+            plan.validate()?;
+        }
+        let mut fed = self.search_clone();
+        fed.apply_before_harvest_plans(&feeding)?;
+        fed.harvest_fields_with_plan(&feeding)?;
+        fed.feed_after_fields(&feeding)?;
+        let breeding = (0..self.public.players.len())
+            .map(|owner| policy.plan_breeding(&fed.observation(owner).expect("valid player")))
+            .collect::<Vec<_>>();
+        Ok((feeding, breeding))
+    }
+
+    /// Finish the end of the round after the returning-home answer.
+    pub(crate) fn finish_night_school_round(&mut self) -> Result<()> {
+        self.prepare_pre_harvest()?;
+        if !HARVEST_ROUNDS.contains(&self.public.round) {
+            return self.next_worker_or_round(None, None);
+        }
+        let (feeding, breeding) = self.night_school_harvest_plans(&SimpleHarvestDetails)?;
+        self.next_worker_or_round(Some(&feeding), Some(&breeding))
+    }
+
     /// Execute the ordered pre-harvest returning-home stages (`ReturningHomeStart` ->
     /// `WorkerReturning` + real worker-return boundary -> `DuringReturningHome` ->
     /// `AfterReturningHome`). Idempotent per round via `completed_stages`.
@@ -1078,6 +1236,10 @@ impl Game {
     /// skipping the harvest. Only mandatory gains are collected here today;
     /// optional cards need resume chaining before they can be collected.
     pub fn run_pre_harvest_returning_home_stages(&mut self) -> Result<()> {
+        self.run_returning_home_stages(false)
+    }
+
+    fn run_returning_home_stages(&mut self, allow_night_school: bool) -> Result<()> {
         use crate::returning_home::{execute_returning_home_queue, ReturningHomeStage};
         let stages = [
             ReturningHomeStage::ReturningHomeStart,
@@ -1089,9 +1251,16 @@ impl Game {
             if self.public.returning_home.is_stage_completed(stage) {
                 continue;
             }
-            let effects = crate::returning_home::scheduled_gains(self, stage);
+            let effects = if allow_night_school && stage == ReturningHomeStage::AfterReturningHome {
+                crate::returning_home::night_school_effects(self)
+            } else {
+                crate::returning_home::scheduled_gains(self, stage)
+            };
             let transition = execute_returning_home_queue(self, stage, effects)?;
-            if let Transition::Paused(_) = transition {
+            if let Transition::Paused(pending) = transition {
+                if allow_night_school && crate::returning_home::is_night_school_offer(&pending) {
+                    return Ok(());
+                }
                 return Err(format!(
                     "returning-home stage {stage:?} paused for a decision; paused returning-home decisions are not yet wired into this path"
                 ));
@@ -1780,39 +1949,28 @@ impl Game {
                 )?
             {
                 if !allow_pause {
-                    let Some(default) = before_decision.headless_default_resolution() else {
-                        return Err(
-                            "action paused on a pending decision; apply cannot represent an                              interrupt — use apply_with_plans and Game::resolve_pending_and_resume"
-                                .into(),
-                        );
-                    };
-                    self.commit_before_work_pause_decision(
-                        next,
-                        Box::new(before_decision),
-                        player,
-                        &action,
-                        &forced,
-                        &forced_breeding,
-                        next_card_index,
-                        next_stage,
-                        next_owner,
-                        before,
-                        record,
-                    )?;
-                    let mut transition = self.resolve_pending_and_resume(default)?;
-                    for _ in 0..crate::model::DEFAULT_EVENT_BUDGET {
-                        let Transition::Paused(ref second) = transition else {
-                            return Ok(transition);
-                        };
-                        let Some(next_default) = second.headless_default_resolution() else {
-                            return Err(
-                                "action paused on a pending decision; apply cannot represent an                                  interrupt — use apply_with_plans and Game::resolve_pending_and_resume"
-                                    .into(),
-                            );
-                        };
-                        transition = self.resolve_pending_and_resume(next_default)?;
+                    let original = self.clone();
+                    let result = self
+                        .commit_before_work_pause_decision(
+                            next,
+                            Box::new(before_decision),
+                            player,
+                            &action,
+                            &forced,
+                            &forced_breeding,
+                            next_card_index,
+                            next_stage,
+                            next_owner,
+                            before,
+                            record,
+                        )
+                        .and_then(|step| {
+                            self.finish_automatic_work_choices(step, resolution, policy)
+                        });
+                    if result.is_err() {
+                        *self = original;
                     }
-                    return Err("headless default resolution did not converge".into());
+                    return result;
                 }
                 return self.commit_before_work_pause_decision(
                     next,
@@ -1861,46 +2019,26 @@ impl Game {
                 // re-run hash stay exact. Every other decision keeps the
                 // precise Err below: `next` is NOT committed, so the game is
                 // byte-for-byte unchanged.
-                let Some(default) = pending.headless_default_resolution() else {
-                    return Err(
-                        "action paused on a pending decision; apply cannot represent an \
-                         interrupt — use apply_with_plans and Game::resolve_pending_and_resume"
-                            .into(),
-                    );
-                };
+                let original = self.clone();
                 let post_work_stamp = PostWorkStamp::from_headless(action.space, &pending);
-                self.commit_pause_decision(
-                    next,
-                    pending,
-                    player,
-                    &action,
-                    &forced,
-                    &forced_breeding,
-                    pause_step,
-                    before,
-                    record,
-                    post_work_stamp,
-                )?;
-                // Resolve the default and run its continuation. The resumed
-                // chain may pause again on another default-resolvable decision
-                // (two A-deck cards in play at once); keep resolving those so
-                // the one-shot contract still completes, but refuse a decision
-                // that genuinely needs a player rather than guessing.
-                let mut transition = self.resolve_pending_and_resume(default)?;
-                for _ in 0..crate::model::DEFAULT_EVENT_BUDGET {
-                    let Transition::Paused(ref second) = transition else {
-                        return Ok(transition);
-                    };
-                    let Some(next_default) = second.headless_default_resolution() else {
-                        return Err(
-                            "action paused on a pending decision; apply cannot represent an \
-                             interrupt — use apply_with_plans and Game::resolve_pending_and_resume"
-                                .into(),
-                        );
-                    };
-                    transition = self.resolve_pending_and_resume(next_default)?;
+                let result = self
+                    .commit_pause_decision(
+                        next,
+                        pending,
+                        player,
+                        &action,
+                        &forced,
+                        &forced_breeding,
+                        pause_step,
+                        before,
+                        record,
+                        post_work_stamp,
+                    )
+                    .and_then(|step| self.finish_automatic_work_choices(step, resolution, policy));
+                if result.is_err() {
+                    *self = original;
                 }
-                return Err("headless default resolution did not converge".into());
+                return result;
             }
             Transition::Paused(pending) => {
                 // Preserve the original headless post-work entry in replayed saves.
@@ -1936,6 +2074,37 @@ impl Game {
         next.record_work_phase_commit(player, action.space, &self.public.players[player]);
         let will_harvest = next.public.workers_placed == next.public.work_quota
             && HARVEST_ROUNDS.contains(&next.public.round);
+        if let Some(transition) = next.pause_at_night_school()? {
+            crate::validation::check_full(&next)?;
+            if forced.is_some() || forced_breeding.is_some() {
+                return Err("harvest plans precede the Night-School Student decision".into());
+            }
+            if matches!(resolution, WorkResolution::ReplayComplete) {
+                return Err("recorded Night-School Student decision is missing".into());
+            }
+            if record {
+                next.log.events.push(Event {
+                    player: Some(player),
+                    kind: "work".into(),
+                    payload: serde_json::to_value(RecordedAction::Work {
+                        player,
+                        action,
+                        harvest_plans: None,
+                        breeding_plans: None,
+                    })
+                    .map_err(|error| error.to_string())?,
+                    before,
+                    after: next.state_hash(),
+                });
+            }
+            if allow_pause || matches!(resolution, WorkResolution::LiveWebRoundBoundary) {
+                *self = next;
+                return Ok(transition);
+            }
+            let transition = next.finish_automatic_work_choices(transition, resolution, policy)?;
+            *self = next;
+            return Ok(transition);
+        }
         if matches!(resolution, WorkResolution::ReplayComplete)
             && (forced.is_some() != will_harvest || forced_breeding.is_some() != will_harvest)
         {
@@ -2053,6 +2222,41 @@ impl Game {
         }
         *self = next;
         Ok(transition)
+    }
+
+    /// Drain deterministic decisions as part of the staged work transaction.
+    /// The caller commits the complete result, or restores the pre-work state.
+    fn finish_automatic_work_choices(
+        &mut self,
+        mut step: Transition,
+        mode: WorkResolution,
+        policy: &dyn HarvestDetailPolicy,
+    ) -> Result<Transition> {
+        for _ in 0..crate::model::DEFAULT_EVENT_BUDGET {
+            let Transition::Paused(pending) = &step else {
+                return Ok(step);
+            };
+            if matches!(mode, WorkResolution::LiveWebRoundBoundary)
+                && crate::returning_home::is_night_school_offer(pending)
+            {
+                return Ok(step);
+            }
+            let default = if crate::returning_home::is_night_school_offer(pending)
+                && HARVEST_ROUNDS.contains(&self.public.round)
+            {
+                self.plan_automatic_night_school_decline(pending, policy)?
+            } else {
+                pending.headless_default_resolution().ok_or(
+                    "action paused on a pending decision; apply cannot represent an interrupt — use apply_with_plans and Game::resolve_pending_and_resume",
+                )?
+            };
+            step = self.resolve_pending_and_resume(default)?;
+        }
+        if matches!(step, Transition::Completed) {
+            Ok(step)
+        } else {
+            Err("headless default resolution did not converge".into())
+        }
     }
 
     /// Returns true if `player` owns a `before_bake_bread` card (B067 手押し台車,

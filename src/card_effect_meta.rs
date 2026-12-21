@@ -1014,9 +1014,9 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::StartRoundPlayCardIfStoneHouse { .. } => {
             EffectMeta::new(TriggerPhase::After, "start_round_play_card_if_stone_house")
         }
-        CardEffect::StartRoundPlayOccupationIfLessonsUnderused { .. } => EffectMeta::new(
+        CardEffect::ReturningHomePlayOccupationIfLessonsEmpty { .. } => EffectMeta::new(
             TriggerPhase::After,
-            "start_round_play_occupation_if_lessons_underused",
+            "returning_home_play_occupation_if_lessons_empty",
         ),
         CardEffect::StartRoundPlowFieldIfHouse { .. } => {
             EffectMeta::new(TriggerPhase::After, "start_round_plow_field_if_house")

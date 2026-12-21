@@ -460,6 +460,102 @@ impl Game {
         )
     }
 
+    /// Pay, move and dispatch one occupation without committing a worker placement.
+    /// The action space is optional so a granted play can retain its real timing.
+    pub(crate) fn play_occupation_with_fee(
+        &mut self,
+        id: usize,
+        card_id: &str,
+        chosen_option: Option<usize>,
+        fee: u32,
+        substitution_plan: Option<&crate::model::CostSubstitutionPlan>,
+        played_on_space: Option<Space>,
+    ) -> Result<()> {
+        if let Some(card) = self.card_set.definition(card_id) {
+            let double_spec: Option<(u8, Vec<Good>)> = card.effects.iter().find_map(|e| match e {
+                crate::cards::CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost {
+                    max_round,
+                    goods,
+                } => Some((*max_round, goods.clone())),
+                _ => None,
+            });
+            if let Some((max_round, goods)) = double_spec {
+                if let Some(opt) = chosen_option {
+                    if opt >= goods.len() {
+                        return Err("occupation choice index out of range".into());
+                    }
+                } else if self.public.round <= max_round {
+                    return Err(
+                        "card requires a choice: use PlayOccupationChoice with the chosen option"
+                            .into(),
+                    );
+                }
+            } else if chosen_option.is_some() {
+                return Err("card does not offer an occupation choice".into());
+            }
+        }
+        self.pay_for_card_play(
+            id,
+            card_id,
+            crate::cards::CardKind::Occupation,
+            fee,
+            substitution_plan,
+        )?;
+        // Canonical zone move: hand -> played (2016 Lookout p.6)
+        let mut ctx = CardMoveCtx {
+            cards: &mut self.cards,
+            players: &mut self.public.players,
+            improvement_market: &mut self.public.improvement_market,
+        };
+        play_from_hand_in_round(&mut ctx, id, card_id, self.public.round)?;
+        self.load_played_card_stacks(id, card_id);
+        // Dispatch Replace/Before phases for the new card only
+        // Lessons/ExtraLessons + PlayOccupation is an occupation action → NOT improvement action path
+        dispatch_play_with_accumulations_and_space(
+            &self.card_set,
+            id,
+            card_id,
+            fee,
+            &mut self.cards,
+            &mut self.public.players,
+            &mut self.public.card_accumulations,
+            &mut self.public.improvement_market,
+            &mut self.delayed_well,
+            self.public.round,
+            crate::model::owned_card_play_spaces(
+                &self.public.used_by_player,
+                &self.public.space_occupancy_ledger,
+                id,
+                card_id,
+                None,
+            ),
+            &mut self.event_budget,
+            &mut self.public.card_uses,
+            &self.card_use_limits,
+            &mut self.pending,
+            false, // is_improvement_action
+            played_on_space,
+        )?;
+        if let Some(opt) = chosen_option {
+            if let Some(card) = self.card_set.definition(card_id) {
+                if let Some((max_round, goods)) = card.effects.iter().find_map(|e| match e {
+                    crate::cards::CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost {
+                        max_round,
+                        goods,
+                    } => Some((*max_round, goods)),
+                    _ => None,
+                }) {
+                    if self.public.round <= max_round {
+                        let good = goods[opt];
+                        let cur = self.public.players[id].supply.get(good);
+                        self.public.players[id].supply.gain(good, cur);
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub(crate) fn execute_work(&mut self, id: usize, act: &Action) -> Result<()> {
         self.execute_work_with_action_flag(id, act, true)
     }
@@ -1098,30 +1194,6 @@ impl Game {
                     Detail::PlayOccupationChoice { card_id, option } => (card_id, Some(*option)),
                     _ => return Err("occupation selection required".into()),
                 };
-                if let Some(card) = self.card_set.definition(card_id) {
-                    let double_spec: Option<(u8, Vec<Good>)> =
-                        card.effects.iter().find_map(|e| match e {
-                            crate::cards::CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost {
-                                max_round,
-                                goods,
-                            } => Some((*max_round, goods.clone())),
-                            _ => None,
-                        });
-                    if let Some((max_round, goods)) = double_spec {
-                        if let Some(opt) = chosen_option {
-                            if opt >= goods.len() {
-                                return Err("occupation choice index out of range".into());
-                            }
-                        } else if self.public.round <= max_round {
-                            return Err(
-                                "card requires a choice: use PlayOccupationChoice with the chosen option"
-                                    .into(),
-                            );
-                        }
-                    } else if chosen_option.is_some() {
-                        return Err("card does not offer an occupation choice".into());
-                    }
-                }
                 let count = self.public.players[id]
                     .played_cards
                     .iter()
@@ -1138,69 +1210,14 @@ impl Game {
                 } else {
                     1
                 };
-                self.pay_for_card_play(
+                self.play_occupation_with_fee(
                     id,
                     card_id,
-                    crate::cards::CardKind::Occupation,
+                    chosen_option,
                     fee,
                     substitution_plan,
-                )?;
-                // Canonical zone move: hand -> played (2016 Lookout p.6)
-                let mut ctx = CardMoveCtx {
-                    cards: &mut self.cards,
-                    players: &mut self.public.players,
-                    improvement_market: &mut self.public.improvement_market,
-                };
-                play_from_hand_in_round(&mut ctx, id, card_id, self.public.round)?;
-                self.load_played_card_stacks(id, card_id);
-                // Dispatch Replace/Before phases for the new card only
-                // Lessons/ExtraLessons + PlayOccupation is an occupation action → NOT improvement action path
-                dispatch_play_with_accumulations_and_space(
-                    &self.card_set,
-                    id,
-                    card_id,
-                    fee,
-                    &mut self.cards,
-                    &mut self.public.players,
-                    &mut self.public.card_accumulations,
-                    &mut self.public.improvement_market,
-                    &mut self.delayed_well,
-                    self.public.round,
-                    crate::model::owned_card_play_spaces(
-                        &self.public.used_by_player,
-                        &self.public.space_occupancy_ledger,
-                        id,
-                        card_id,
-                        None,
-                    ),
-                    &mut self.event_budget,
-                    &mut self.public.card_uses,
-                    &self.card_use_limits,
-                    &mut self.pending,
-                    false, // is_improvement_action
                     Some(space),
                 )?;
-                if let Some(opt) = chosen_option {
-                    if let Some(card) = self.card_set.definition(card_id) {
-                        if let Some((max_round, goods)) =
-                            card.effects.iter().find_map(|e| {
-                                match e {
-                                crate::cards::CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost {
-                                    max_round,
-                                    goods,
-                                } => Some((*max_round, goods)),
-                                _ => None,
-                            }
-                            })
-                        {
-                            if self.public.round <= max_round {
-                                let good = goods[opt];
-                                let cur = self.public.players[id].supply.get(good);
-                                self.public.players[id].supply.gain(good, cur);
-                            }
-                        }
-                    }
-                }
             }
             Space::DayLaborer => {
                 if let Detail::DayLaborerGain(good) = detail {

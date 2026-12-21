@@ -5651,17 +5651,29 @@ CARDS = {
     },
     "A152": {
         "post": "played_area",
+        "checked_on": "2026-12-21",
+        "extra_references": [
+            {
+                "url": "https://shop.asmodee.ca/img/product/description/EN-AGRICOLA-CONSUL_DIRIGENS-RULES.pdf",
+                "language": "en",
+                "checked_on": "2026-12-20",
+                "note": "2016年改訂版Lookout公式ルール",
+            },
+            {"url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf#page=11", "language": "en", "checked_on": "2026-12-21", "note": "Both board spaces are Lessons under the revised rules"},
+        ],
         "effects": [
-            effect("round_start", [spend("food", 1), action("play_occupation")],
-                   cond=[cond("lessons_used_by_fewer_players", n=1)],
+            effect("returning_home_phase", [spend("food", 1), action("play_occupation_from_hand")],
+                   cond=[cond("lessons_returned_count", equals=0)],
                    optional=True, freq="every_round", dur="permanent", decision="owner"),
         ],
-        "notes": "If Lessons was used by fewer players than the others: pay 1 food to play an occupation.",
+        "status": "needs_resolution",
+        "unresolved": ["Runtime candidate requires official Rust and browser verification of returning-home choices, harvest ordering and save replay."],
+        "notes": "帰宅時、全席で通常授業・追加授業から戻った人物が0人なら、本人は職業コスト食料1で手札の職業1枚を出してよい（4人限定）。Rust・ブラウザの正式確認は未完了。",
         "tests": [
-            case("A152-normal", {"lessons_users": 1, "players": 3, "food": 1}, {"use_card": True},
-                 {"food_delta": -1, "occupation_granted": True}),
-            case("A152-not-triggered", {"lessons_users": 3, "players": 3, "food": 1},
-                 {"use_card": True}, {"occupation_granted": False}),
+            case("A152-normal", {"lessons_returned_count":0,"players":4,"food":1}, {"use_card": True}, {"food_delta":-1,"occupation_granted": True}),
+            case("A152-not-triggered", {"lessons_returned_count":1,"players":4,"food":1}, {"use_card": True}, {"occupation_granted": False}),
+            case("A152-no-food", {"lessons_returned_count":0,"players":4,"food":0}, {"use_card": True}, {"occupation_granted": False}),
+            case("A152-decline", {"lessons_returned_count":0,"players":4,"food":1}, {"use_card": False}, {"food_delta":0,"occupation_granted": False}),
         ],
     },
     "A154": {

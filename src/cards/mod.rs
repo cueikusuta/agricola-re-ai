@@ -599,11 +599,11 @@ pub enum CardEffect {
     StartRoundCopyUnusedRoundSpace {
         max_round: u8,
     },
-    /// A152 夜学生 (Night-School Student): at each round start, if the Lessons
-    /// space was used by fewer players than any other action space this round,
-    /// may pay 1 food to play an occupation from hand. The condition requires
-    /// checking all players' used spaces; handled in the handler.
-    StartRoundPlayOccupationIfLessonsUnderused {
+    /// A152: play one occupation for the printed occupation fee if nobody
+    /// returns home from either Lessons space.
+    // Saved card definitions are content-hashed, including this wire name.
+    #[serde(rename = "StartRoundPlayOccupationIfLessonsUnderused")]
+    ReturningHomePlayOccupationIfLessonsEmpty {
         food_cost: u32,
     },
     /// B097 学者 (Scholar): at each round start, if the owner has a stone house,
