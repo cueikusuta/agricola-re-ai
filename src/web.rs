@@ -7,7 +7,9 @@ use crate::draft::{
     DraftState,
 };
 use crate::draft_ai::{decision_rng, DraftAiKind};
-use crate::draft_game::{card_catalog, pool_from_card_set, start_game_from_draft};
+use crate::draft_game::{
+    card_catalog, hands_from_completed_draft, pool_from_card_set, start_game_from_draft,
+};
 use crate::engine::{Action, Detail, FreeAction, Plant};
 use crate::harvest::{FeedingPlan, HarvestDetailPolicy, SimpleHarvestDetails};
 use crate::harvest_window_and_adjacency::{
@@ -2134,10 +2136,13 @@ impl Session {
                 "収穫の給餌・繁殖を選択している間は保存できません。選択を完了してから保存してください。",
             );
         }
-        // A draft checkpoint is not an ordinary game save, and draft-derived
-        // games are not supported by either save format.
-        if self.draft.is_some() {
-            return Some("ドラフト由来の対戦は履歴を復元できないため、現在は保存できません。通常対戦の保存をご利用ください。");
+        // A draft that has not seeded a game yet is not a game save at all.
+        // A draft-derived game whose draft completed is saved together with
+        // the draft observation history, so only an unfinished draft blocks.
+        if let Some(draft) = &self.draft {
+            if !draft.game_started {
+                return Some("ドラフトが完了してゲームが始まるまで保存できません。ドラフトを完了してから保存してください。");
+            }
         }
         None
     }
@@ -2300,6 +2305,33 @@ impl Session {
             save["clock"] =
                 serde_json::to_value(&clock).map_err(|e| format!("clock serialize failed: {e}"))?;
         }
+        // A draft-derived game carries its draft observation history so a
+        // restored session can render the draft view. `save_blocker` already
+        // refused to reach here while the draft was unfinished, so a draft
+        // still present means its game has started. The payload contains the
+        // authoritative (hidden) draft state — like the rest of this file it
+        // is the owner's private save, never a per-viewer projection.
+        if let Some(draft) = &self.draft {
+            let mut sidecar = serde_json::Map::new();
+            sidecar.insert(
+                "setup".into(),
+                serde_json::to_value(&draft.setup).map_err(|e| e.to_string())?,
+            );
+            sidecar.insert(
+                "state".into(),
+                serde_json::to_value(&draft.state).map_err(|e| e.to_string())?,
+            );
+            sidecar.insert("pool_kind".into(), Value::from(draft.pool_kind.clone()));
+            sidecar.insert(
+                "draft_ai".into(),
+                serde_json::to_value(draft.draft_ai).map_err(|e| e.to_string())?,
+            );
+            sidecar.insert(
+                "card_set".into(),
+                serde_json::to_value(&draft.card_set).map_err(|e| e.to_string())?,
+            );
+            save["draft"] = Value::Object(sidecar);
+        }
         Ok(save)
     }
 
@@ -2318,7 +2350,9 @@ impl Session {
     /// Accepts either `{"save": <save>}` or the save object itself. The second
     /// form is what the browser sends: the file is posted verbatim, because a
     /// JavaScript `JSON.parse`/`JSON.stringify` round trip would silently round
-    /// the 64-bit seeds to the nearest double.
+    /// the 64-bit seeds to the nearest double. A save that carries a `draft`
+    /// sidecar also restores the draft observation history; the sidecar is
+    /// cross-checked against the replayed engine state before anything is applied.
     ///
     /// Transactional: the whole payload is validated into a copy first, so a
     /// corrupted or tampered file leaves the running match untouched.
@@ -2413,11 +2447,17 @@ impl Session {
             )
             .expect("default clock is valid"),
         };
+        // Restore the draft sidecar when present. The engine state is already
+        // verified at this point, so the draft must agree with it: the same
+        // player count, start player, and drafted hands.
+        self.draft = match save.get("draft") {
+            Some(value) => Some(restore_draft_section(value, &self.game)?),
+            None => None,
+        };
         // Recreate only a real, committed engine choice, never a Web preview.
         self.pending = None;
         self.sync_night_school_harvest()?;
         self.bind_stage_id();
-        self.draft = None;
         Ok(())
     }
     pub fn reset(&mut self, input: &Value) -> Result<(), String> {
@@ -3435,6 +3475,82 @@ fn auto_commit_cpus(draft: &mut DraftWeb) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// Rebuild a draft session from the sidecar stored by [`Session::export_save`].
+///
+/// The engine state is loaded and verified before this runs, so the draft is
+/// cross-checked against it: player count, start player, and the drafted
+/// hands must match the replay-verified initial state. Any mismatch aborts
+/// the restore, leaving the running session untouched.
+fn restore_draft_section(value: &Value, game: &Game) -> Result<DraftWeb, String> {
+    let setup: DraftSetup = serde_json::from_value(
+        value
+            .get("setup")
+            .cloned()
+            .ok_or("保存ファイルのドラフト情報に setup がありません")?,
+    )
+    .map_err(|e| format!("ドラフト設定が不正です: {e}"))?;
+    let state_text = serde_json::to_string(
+        value
+            .get("state")
+            .ok_or("保存ファイルのドラフト情報に state がありません")?,
+    )
+    .map_err(|e| e.to_string())?;
+    let state = DraftState::from_json_verified(&state_text)
+        .map_err(|e| format!("ドラフト状態が不正です: {e}"))?;
+    if !state.is_complete() {
+        return Err("完了していないドラフトは復元できません".into());
+    }
+    if setup.mode != state.mode
+        || setup.player_count != state.player_count
+        || setup.seed != state.seed
+        || setup.deck_version != state.deck_version
+        || setup.ruleset != state.ruleset
+    {
+        return Err("保存ファイルのドラフト設定とドラフト状態が一致しません".into());
+    }
+    if state.player_count != game.public.players.len() {
+        return Err("ドラフトの人数が対局の人数と一致しません".into());
+    }
+    if game.log.initial_start_player_override != Some(state.start_player) {
+        return Err("ドラフトの開始プレイヤーが対局の記録と一致しません".into());
+    }
+    let card_set: CardSet = serde_json::from_value(
+        value
+            .get("card_set")
+            .cloned()
+            .ok_or("保存ファイルのドラフト情報に card_set がありません")?,
+    )
+    .map_err(|e| format!("ドラフトのカードセットが不正です: {e}"))?;
+    let hands = hands_from_completed_draft(&state, &card_set)
+        .map_err(|e| format!("ドラフトの手札を復元できません: {e}"))?;
+    match &game.log.initial_hands {
+        Some(saved) if *saved == hands => {}
+        _ => return Err("ドラフトの手札が対局の初期手札と一致しません".into()),
+    }
+    let pool_kind = value
+        .get("pool_kind")
+        .and_then(Value::as_str)
+        .unwrap_or("unknown")
+        .to_string();
+    let draft_ai: DraftAiKind = match value.get("draft_ai") {
+        Some(v) => serde_json::from_value(v.clone())
+            .map_err(|e| format!("ドラフトAIの指定が不正です: {e}"))?,
+        None => DraftAiKind::Random,
+    };
+    // The catalog is public vocabulary; rebuild it from the card set instead
+    // of trusting the file so a tampered catalog cannot inject fake cards.
+    let catalog = card_catalog(&card_set);
+    Ok(DraftWeb {
+        setup,
+        state,
+        card_set,
+        pool_kind,
+        catalog,
+        game_started: true,
+        draft_ai,
+    })
 }
 
 /// Build the observable draft payload for the browser. It contains only the
@@ -5601,7 +5717,36 @@ mod tests {
     }
 
     #[test]
-    fn a_completed_draft_game_must_not_save_without_its_observation_history() {
+    fn a_draft_in_progress_still_cannot_be_saved() {
+        let mut session = seeded_session(55);
+        session
+            .start_draft(&json!({
+                "mode":"draft_7_7", "players":2, "seed":606,
+                "direction_occupation":"right", "direction_minor":"right",
+                "occupation_phase_first":true
+            }))
+            .unwrap();
+        let error = session.export_save().unwrap_err();
+        assert!(error.contains("ドラフト"), "unexpected error: {error}");
+        // A completed draft whose game has not started is not a game save either.
+        drive_draft_to_completion(&mut session);
+        let error = session.export_save().unwrap_err();
+        assert!(error.contains("ドラフト"), "unexpected error: {error}");
+    }
+
+    fn hidden_info_markers() -> Vec<String> {
+        vec![
+            "\"seed\"".to_string(),
+            "\"packets\"".to_string(),
+            "\"discarded\"".to_string(),
+            "\"commitments\"".to_string(),
+            "\"kind_of\"".to_string(),
+            "\"draft_ai\"".to_string(),
+        ]
+    }
+
+    #[test]
+    fn a_draft_game_save_restores_observation_history_and_replays() {
         let mut session = seeded_session(55);
         session
             .start_draft(&json!({
@@ -5612,15 +5757,61 @@ mod tests {
             .unwrap();
         drive_draft_to_completion(&mut session);
         session.start_draft_game(&json!({})).unwrap();
+        play_turns(&mut session, 6);
+
         let before = session.draft_view().unwrap();
         assert!(before["history"]
             .as_array()
             .is_some_and(|history| !history.is_empty()));
+        let before_view = serde_json::to_string(&before).unwrap();
+        for marker in hidden_info_markers() {
+            assert!(
+                !before_view.contains(&marker),
+                "observation leaks hidden key {marker}: {before_view}"
+            );
+        }
         let hash = session.game.state_hash();
-        let error = session.export_save().unwrap_err();
-        assert!(error.contains("ドラフト"), "unexpected error: {error}");
-        assert_eq!(session.game.state_hash(), hash);
-        assert_eq!(session.draft_view().unwrap(), before);
+
+        let save = session.export_save().unwrap();
+        assert!(save.get("draft").is_some(), "draft sidecar must be saved");
+
+        // A fresh process must restore the game and the observation history.
+        let mut restored = seeded_session(9);
+        restored
+            .import_save(&json!({ "save": save.clone() }))
+            .unwrap();
+        assert_eq!(restored.game.state_hash(), hash);
+        assert_eq!(restored.draft_view().unwrap(), before);
+        let restored_view = serde_json::to_string(&restored.draft_view().unwrap()).unwrap();
+        for marker in hidden_info_markers() {
+            assert!(
+                !restored_view.contains(&marker),
+                "restored observation leaks hidden key {marker}: {restored_view}"
+            );
+        }
+        // The opponent's full final hand must not appear in the viewer's observation.
+        let opponent_hand = &restored.game.cards.hands[1];
+        let opponent_hand_json = serde_json::to_string(opponent_hand).unwrap();
+        assert!(!restored_view.contains(&opponent_hand_json));
+
+        // Replay from the recorded setup reproduces the restored state exactly.
+        let replay = crate::model::Game::replay_with_setup_and_start_player(
+            restored.game.config.clone(),
+            (*restored.game.card_set).clone(),
+            restored.game.log.initial_hands.clone(),
+            restored.game.log.initial_start_player_override,
+            &restored.game.log.events,
+        )
+        .unwrap();
+        assert_eq!(replay.state_hash(), hash);
+
+        // A tampered draft sidecar is rejected and leaves the running session alone.
+        let mut tampered = save.clone();
+        tampered["draft"]["state"]["seed"] = json!(123456u64);
+        let err = seeded_session(9)
+            .import_save(&json!({ "save": tampered }))
+            .unwrap_err();
+        assert!(err.contains("ドラフト"), "unexpected error: {err}");
     }
 
     #[test]
