@@ -4272,12 +4272,17 @@ mod verified_band_c_tests {
         p.supply.reed = 2;
         let standings = crate::score::standings_with_cards(&[p], &set);
         let score = &standings.scores[0];
-        // Reserve 0 wins: paying 3 wood to the Joinery (3 craft points) beats
-        // withholding it for a pre-pair A136 tier the soldier voids (2 pairs
-        // minus the voided tier). The pre-pair objective would have picked
-        // the reserve-1 allocation instead.
-        assert_eq!(score.categories["craft_bonus"], 3);
-        assert_eq!(score.categories["card_bonus"], 0);
+        // Optimal play under the pair-exclusive rule: keeping the 3 wood and
+        // 2 stone scores 2 soldier pairs (2 points) and leaves nothing in the
+        // post-pair pool, so the A136 tier the soldier voids is not worth
+        // chasing. Paying the 3 wood for the Joinery (tier 1, 1 craft point,
+        // 0 pairs left) would yield only 1 point, so the allocator withholds
+        // the wood. A pre-pair objective (A136 read before the soldier spends
+        // the pool) would have overvalued the withheld-wood allocation for the
+        // wrong reason; the pair-exclusive objective reaches the same reserve
+        // through the pairs themselves.
+        assert_eq!(score.categories["craft_bonus"], 0);
+        assert_eq!(score.categories["card_bonus"], 2);
     }
 
     /// E124's per-wood/per-stone penalty still applies to the resources C133
