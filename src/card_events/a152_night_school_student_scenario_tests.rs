@@ -232,12 +232,12 @@ fn a152_definition_and_spec_record_dormant_round_start() {
     assert_eq!(spec["play"]["prerequisites"], serde_json::json!([]));
     assert_eq!(spec["play"]["printed_points"], 0);
     assert_eq!(spec["post_play"]["destination"], "played_area");
-    assert_eq!(spec["effects"][0]["trigger"], "round_start");
+    assert_eq!(spec["effects"][0]["trigger"], "returning_home_phase");
     assert_eq!(
         spec["effects"][0]["conditions"][0]["predicate"],
-        "lessons_used_by_fewer_players"
+        "lessons_returned_count"
     );
-    assert_eq!(spec["effects"][0]["conditions"][0]["params"]["n"], 1);
+    assert_eq!(spec["effects"][0]["conditions"][0]["params"]["equals"], 0);
     assert_eq!(
         spec["effects"][0]["steps"][0]["operation"],
         "spend_resource"
@@ -249,13 +249,13 @@ fn a152_definition_and_spec_record_dormant_round_start() {
     assert_eq!(spec["effects"][0]["steps"][1]["target"], "owner");
     assert_eq!(
         spec["effects"][0]["steps"][1]["params"]["action"],
-        "play_occupation"
+        "play_occupation_from_hand"
     );
     assert_eq!(spec["effects"][0]["optional"], serde_json::json!(true));
     assert_eq!(spec["effects"][0]["frequency"], "every_round");
     assert_eq!(spec["effects"][0]["duration"], "permanent");
     assert_eq!(spec["effects"][0]["decision_owner"], "owner");
-    assert_eq!(spec["review"]["status"], "bga_checked");
+    assert_eq!(spec["review"]["status"], "needs_resolution");
     assert_eq!(
         spec["review"]["test_case_ids"],
         serde_json::json!(["A152-normal", "A152-not-triggered"])
