@@ -119,6 +119,31 @@ mod verified_band_d_tests {
         ));
     }
 
+    /// D015 レンガの柱 (Clay Supports): minor improvement, cost 2 wood,
+    /// 0 points, no prerequisites. Building a clay room may pay clay 2 +
+    /// wood 1 + reed 1 instead of clay 5 + reed 2 (optional, non-stacking
+    /// with D121). Spec: data/bga-card-specs/D015.json; the payment-time
+    /// behaviour is pinned in `engine::discount_cost_boundary_tests`.
+    #[test]
+    fn d015_definition_clay_room_cost_override() {
+        let set = set();
+        let card = set.definition("D015").expect("D015 is in the band D pool");
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![(Good::Wood, 2)]);
+        assert_eq!(card.points, 0);
+        assert_eq!(card.effects.len(), 1);
+        assert!(matches!(
+            &card.effects[0],
+            CardEffect::Passive {
+                rule: PassiveRule::ClaySupportsClayRoomCostOverride
+            }
+        ));
+        assert_eq!(
+            card.post_play,
+            crate::cards::PostPlayDestination::PlayedArea
+        );
+    }
+
     /// D056 屠畜場 (Fatstock Stretcher): minor improvement, 1 wood, 0 points,
     /// no prerequisite; the printed grant is applied at the engine
     /// cooking-conversion sites (anytime cook, market-take cooking, harvest
@@ -4560,5 +4585,180 @@ mod verified_band_d_tests {
             vec![0, 0, 0],
             "no award while no seat has D136 in play"
         );
+    }
+
+    // D163 旅する壁職人 (Journeyman Bricklayer): definition pin and the
+    // contract cases of data/bga-card-tests/D163.json driven through the
+    // clay-construction dispatcher (the site both `engine::renovate` and the
+    // Build Rooms action reach). These pins cover the five contract ids plus
+    // the per-room unit for a two-stone-room action.
+    #[test]
+    fn d163_definition_and_other_player_stone_construction_gains() {
+        use std::collections::BTreeMap;
+
+        // D163 lives in the player-count-restricted deck (a leading
+        // MinimumPlayers(4) run covers every effect, so it must not sit in
+        // `verified_band_d_cards`, which 3-player raw-set fixtures project).
+        let set = CardSet {
+            definitions: verified_band_d_cards()
+                .into_iter()
+                .chain(verified_band_d_three_plus_player_cards())
+                .collect(),
+        };
+        let def = set
+            .definitions
+            .iter()
+            .find(|c| c.id == "D163")
+            .expect("D163 must be in verified_band_d_three_plus_player_cards");
+        assert_eq!(def.kind, CardKind::Occupation);
+        assert!(def.cost.is_empty());
+        assert_eq!(def.points, 0);
+        assert_eq!(
+            def.effects,
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4)
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Stone,
+                    amount: 2
+                },
+                CardEffect::AfterOtherPlayerRenovationToHouseGain {
+                    house: House::Stone,
+                    good: Good::Stone,
+                    amount: 1
+                },
+                CardEffect::AfterOtherPlayerRoomBuildGain {
+                    house: House::Stone,
+                    good: Good::Stone,
+                    amount: 1
+                },
+            ]
+        );
+
+        // Contract D163-on-play-stone: playing D163 grants 2 stone.
+        let mut hand = vec!["D163".to_string()];
+        let mut p = Player::new(0, 0);
+        play(&set, &mut hand, &mut p, "D163", CardKind::Occupation, 1, 0).unwrap();
+        assert_eq!(p.supply.stone, 2);
+        assert_eq!(p.played_cards, vec!["D163"]);
+
+        // Seat 0 owns D163; seat 1 is the acting player (seat 2 pads the
+        // table so the other-player scan has a third seat to skip).
+        fn run_clay_construction(
+            set: &CardSet,
+            owner: &Player,
+            prev_actor: &Player,
+            after_actor: Player,
+        ) -> Vec<Player> {
+            let mut players = vec![owner.clone(), after_actor, Player::new(2, 0)];
+            let mut cards = CardState::default();
+            let mut market = vec![];
+            let mut delayed_well = BTreeMap::new();
+            let used_spaces = std::collections::BTreeSet::new();
+            let mut event_budget = crate::model::DEFAULT_EVENT_BUDGET;
+            let mut card_uses = BTreeMap::new();
+            let mut card_uses_game = BTreeMap::new();
+            let card_use_limits = BTreeMap::new();
+            let mut pending = None;
+            crate::card_events::dispatch_after_clay_construction(
+                set,
+                1,
+                prev_actor,
+                None,
+                &mut cards,
+                &mut players,
+                &mut market,
+                &mut delayed_well,
+                1,
+                &used_spaces,
+                &mut event_budget,
+                &mut card_uses,
+                &mut card_uses_game,
+                &card_use_limits,
+                &mut pending,
+                false,
+            )
+            .unwrap();
+            players
+        }
+
+        let owner = {
+            let mut p = Player::new(0, 0);
+            p.played_cards.push("D163".into());
+            p
+        };
+
+        // Contract D163-other-player-stone-action: another player renovates
+        // clay -> stone and the owner gains 1 stone. (A direct wood -> stone
+        // renovation fires the same way; the gate is the post-action house.)
+        let mut prev_clay = Player::new(1, 0);
+        prev_clay.house = House::Clay;
+        let mut after_stone = prev_clay.clone();
+        after_stone.house = House::Stone;
+        let players = run_clay_construction(&set, &owner, &prev_clay, after_stone);
+        assert_eq!(players[0].supply.stone, 1);
+
+        // Contract D163-other-player-clay-renovation-no-trigger: wood -> clay
+        // fires nothing (the printed target is the stone house).
+        let prev_wood = Player::new(1, 0);
+        let mut after_clay = prev_wood.clone();
+        after_clay.house = House::Clay;
+        let players = run_clay_construction(&set, &owner, &prev_wood, after_clay);
+        assert_eq!(players[0].supply.stone, 0);
+
+        // Contract D163-other-player-stone-room: another player already in a
+        // stone house builds one stone room; 1 stone per room.
+        let mut prev_stone = Player::new(1, 0);
+        prev_stone.house = House::Stone;
+        let mut after_room = prev_stone.clone();
+        after_room.farm[1].tile = Tile::Room;
+        let players = run_clay_construction(&set, &owner, &prev_stone, after_room);
+        assert_eq!(players[0].supply.stone, 1);
+
+        // The printed "builds a stone room" is per room: a two-room action
+        // pays twice (docs/rule-decisions.md 2026-12-14 D162-D166 plan A).
+        let mut after_two_rooms = prev_stone.clone();
+        after_two_rooms.farm[1].tile = Tile::Room;
+        after_two_rooms.farm[2].tile = Tile::Room;
+        let players = run_clay_construction(&set, &owner, &prev_stone, after_two_rooms);
+        assert_eq!(players[0].supply.stone, 2);
+
+        // Contract D163-own-stone-renovation-no-trigger: the owner's own
+        // renovation never fires (seat 0 acts while D163 sits on seat 0).
+        let mut owner_clay = owner.clone();
+        owner_clay.house = House::Clay;
+        let mut owner_stone = owner_clay.clone();
+        owner_stone.house = House::Stone;
+        let mut players = vec![owner_stone, Player::new(1, 0)];
+        let mut cards = CardState::default();
+        let mut market = vec![];
+        let mut delayed_well = BTreeMap::new();
+        let used_spaces = std::collections::BTreeSet::new();
+        let mut event_budget = crate::model::DEFAULT_EVENT_BUDGET;
+        let mut card_uses = BTreeMap::new();
+        let mut card_uses_game = BTreeMap::new();
+        let card_use_limits = BTreeMap::new();
+        let mut pending = None;
+        crate::card_events::dispatch_after_clay_construction(
+            &set,
+            0,
+            &owner_clay,
+            None,
+            &mut cards,
+            &mut players,
+            &mut market,
+            &mut delayed_well,
+            1,
+            &used_spaces,
+            &mut event_budget,
+            &mut card_uses,
+            &mut card_uses_game,
+            &card_use_limits,
+            &mut pending,
+            false,
+        )
+        .unwrap();
+        assert_eq!(players[0].supply.stone, 0);
     }
 }

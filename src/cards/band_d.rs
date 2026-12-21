@@ -1316,6 +1316,21 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 rule: PassiveRule::ClayPlasterer,
             }],
         ),
+        // D015 レンガの柱 (Clay Supports): minor improvement, cost 2 wood,
+        // 0 points, no prerequisites. Each time a clay room is built the
+        // owner may pay clay 2 + wood 1 + reed 1 instead of clay 5 + reed 2.
+        // Spec: data/bga-card-specs/D015.json (`when_buying`, optional);
+        // non-stacking with D121 per docs/rule-decisions.md (2026-12-06
+        // batch). The charge site (`engine::construction`) consults
+        // `played_cards`, like D121, so the passive handler is a no-op.
+        card(
+            "D015",
+            CardKind::MinorImprovement,
+            vec![(Good::Wood, 2)],
+            vec![CardEffect::Passive {
+                rule: PassiveRule::ClaySupportsClayRoomCostOverride,
+            }],
+        ),
         // D091 鋤手 (Plowman): reserve a field after 4, 7, and 10 rounds.
         CardDefinition {
             id: "D091".to_owned(),
@@ -1785,6 +1800,47 @@ pub fn verified_band_d_three_plus_player_cards() -> Vec<CardDefinition> {
                 CardEffect::SpecialBreed {
                     grain: 0,
                     allow_field_grain: false,
+                },
+            ],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
+        // D163 旅する壁職人 (Journeyman Bricklayer): 4-player-only occupation,
+        // no cost, 0 printed points. On play, immediately gain 2 stone. Each
+        // time ANOTHER player renovates to a stone house, or builds a stone
+        // room, the owner gains 1 stone (per room: the Revised edition wording
+        // "builds a stone room" — docs/rule-decisions.md 2026-12-14 D162-D166
+        // batch plan A, the same per-room unit AfterRoomBuildGain applies to
+        // D123 改築準備's identical wording family). The owner's own
+        // renovation/room build and clay renovations/wood rooms never fire.
+        // Kept in the player-count-restricted deck (like D152/D154/D157): a
+        // leading MinimumPlayers(4) run covers every effect, so a raw set that
+        // still contains this card would be unprojectable at 2-3 players
+        // (tests/d002_dwelling_plan.rs pushes verified_band_d_cards into
+        // 3-4 player games). Spec: data/bga-card-specs/D163.json; contract:
+        // data/bga-card-tests/D163.json.
+        CardDefinition {
+            use_limit: None,
+            id: "D163".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Stone,
+                    amount: 2,
+                },
+                CardEffect::AfterOtherPlayerRenovationToHouseGain {
+                    house: House::Stone,
+                    good: Good::Stone,
+                    amount: 1,
+                },
+                CardEffect::AfterOtherPlayerRoomBuildGain {
+                    house: House::Stone,
+                    good: Good::Stone,
+                    amount: 1,
                 },
             ],
             post_play: super::PostPlayDestination::PlayedArea,

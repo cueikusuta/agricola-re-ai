@@ -808,6 +808,38 @@ impl PendingDecision {
                 payload: serde_json::json!({ "confirmed": false }),
             });
         }
+        // A019 手押し鋤: the free round-start plow offer keeps the engine's
+        // deterministic auto-placement on the one-shot headless path.
+        // `queue_due_round_space` freezes the first legal cell into the
+        // decision context (`a019_default_cell`), so the default accepts the
+        // free offer exactly where the pre-#2723 action-less delivery plowed.
+        // Without the stored cell (no legal cell at queue time) the decision
+        // falls through to the shared decline default below; the reservation
+        // is consumed once either way. Interactive callers never reach this
+        // method.
+        if let PendingKind::RoundSpace { entries, .. } = &self.kind {
+            let cell = self
+                .context
+                .get("a019_default_cell")
+                .and_then(serde_json::Value::as_u64)
+                .and_then(|cell| usize::try_from(cell).ok());
+            if let Some(cell) = cell {
+                let entry = entries.iter().position(|entry| {
+                    entry.card_id == "A019"
+                        && matches!(entry.payload, crate::model::RoundSpacePayload::FieldTile)
+                        && matches!(
+                            entry.action,
+                            Some(crate::model::RoundSpaceAction::Plow { food_cost: 0 })
+                        )
+                });
+                if let Some(entry) = entry {
+                    return Some(PendingResolution::RoundSpace {
+                        entry,
+                        detail: Some(crate::engine::Detail::Plow { cell }),
+                    });
+                }
+            }
+        }
         // Animal-placement decisions carry a fully derived `auto_plan` in
         // their context (see `auto_animal_plan`); the one-shot headless path
         // takes it, so simulations and the seeded benchmarks never stall on
@@ -887,10 +919,15 @@ impl PendingKind {
     /// and the re-run hash stay exact.
     ///
     /// Returns `None` for decisions that genuinely need a player choice
-    /// (payment selection, trigger order, animal placement): those keep the
-    /// precise "cannot represent an interrupt" error on the one-shot path.
+    /// (payment selection, animal placement): those keep the precise
+    /// "cannot represent an interrupt" error on the one-shot path.
     /// Choose-gain decisions have a default since PR #1892: their options are
     /// the printed free gains, so the first one is always a legal answer.
+    /// ChooseTriggerOrder has a default since the m7 seeded-benchmark fix: a
+    /// resumed post-work chain can re-derive a simultaneous-trigger group
+    /// (e.g. A024 + C058 after Farmland) mid-transaction, and the one-shot
+    /// path resolves it in offer order — the same order the dispatcher's own
+    /// non-interactive fallback uses — instead of aborting the run.
     pub fn default_resolution(&self) -> Option<PendingResolution> {
         match self {
             Self::Custom {
@@ -945,7 +982,7 @@ impl PendingKind {
             // without choosing a resource or spending anything. Other cards sharing these
             // payload shapes keep their interactive interrupt contract.
             // A108 キノコ探し (Mushroom Collector) rides the same optional
-            // after-worker exchange shape (B063/C126 vocabulary); the
+            // after-worker exchange shape (C126 vocabulary); the
             // one-shot headless path declines the printed "may" exchange so
             // simulations never spend wood without a decision (B017
             // precedent). Interactive callers confirm the exchange and the
@@ -954,14 +991,6 @@ impl PendingKind {
             // optional wood-accumulation-space exchange, so headless one-shot
             // `apply` / AI simulations must never stall on it (the interactive
             // path still offers the owner the choice).
-            // B063 味見 (Tasting) is in the two-player pool and offers the
-            // printed 「1穀物を食料4個に変えてもよい」 exchange after every
-            // Lessons use; without the decline default the one-shot `apply`
-            // contract (batch runs, the AI and the m7 seeded benchmark) aborts
-            // the whole Lessons play with "action paused on a pending
-            // decision", so the optional exchange keeps the B063-decline
-            // contract answer (data/bga-card-tests/B063.json) as its headless
-            // default.
             Self::Custom {
                 source_card,
                 payload,
@@ -973,7 +1002,6 @@ impl PendingKind {
                 (
                     "B017"
                         | "B060"
-                        | "B063"
                         | "B147"
                         | "A108"
                         | "A056"
@@ -1108,6 +1136,17 @@ impl PendingKind {
                 } else {
                     None
                 }
+            }
+            // #270 simultaneous card triggers (e.g. A024 + C058 firing together
+            // after Farmland): the one-shot headless path resolves them in the
+            // canonical offer order (the A023/A095 first-candidate precedent),
+            // so the m7 seeded benchmark never aborts on a trigger-order
+            // interrupt. Interactive callers still receive the choice, and the
+            // chosen order travels as a real `pending_resolution` event.
+            Self::ChooseTriggerOrder { triggers, .. } => {
+                Some(PendingResolution::ChooseTriggerOrder {
+                    chosen_order: (0..triggers.len()).collect(),
+                })
             }
             _ => None,
         }
@@ -1641,14 +1680,10 @@ mod tests {
         assert_ne!(opt1, opt3);
     }
 
-    /// Regression (port of the PR #1857 B063 headless-decline fix, kept here
-    /// with a distinct name so the sibling PR's band_b test cannot collide on
-    /// merge): every Lessons use of a B063 owner holding grain pauses for the
-    /// printed 「1穀物を食料4個に変えてもよい」 exchange, and the one-shot
-    /// `apply` contract (batch runs, the AI policies and the seeded benchmark)
-    /// cannot represent that pause. The headless default now declines the
-    /// optional exchange (contract B063-decline) while the interactive path
-    /// keeps the real decision; both answers land on the same state hash.
+    /// Regression for B063's before-payment Lessons exchange: when the owner
+    /// holds grain, the interactive path pauses before the occupation cost and
+    /// the one-shot `apply` path uses the safe decline default when the fee is
+    /// already affordable. Both paths must land on the same state hash.
     #[test]
     fn b063_lessons_exchange_headless_decline_matches_interactive_decline() {
         use crate::cards::{
@@ -1743,15 +1778,194 @@ mod tests {
         game.apply_with_plans(action, None, None, &crate::harvest::SimpleHarvestDetails)
             .expect("the interactive Lessons play pauses for the printed choice");
         assert!(game.pending.is_some());
-        game.resolve_pending_and_resume(PendingResolution::Custom {
-            payload: serde_json::json!({ "confirmed": false }),
-        })
-        .expect("declining B063 resumes the Lessons play");
+        game.resolve_pending_and_resume(PendingResolution::BeforeWorkerExchange { take: false })
+            .expect("declining B063 resumes the Lessons play");
         assert_eq!(
             game.state_hash(),
             headless.state_hash(),
             "declined interactive play and the headless default agree"
         );
+    }
+
+    /// B063's pre-cost answer is applied before the occupation fee, and the
+    /// resulting work action remains byte-replayable. Declining is legal when
+    /// the player can already afford the fee; with no food the headless path
+    /// takes the exchange so Lessons remains payable.
+    #[test]
+    fn b063_preoccupation_exchange_funds_cost_and_replays() {
+        use crate::cards::{
+            verified_b_afterworker_simple_cards, verified_basic_card_set,
+            verified_simple_occupations, CardKind,
+        };
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game, Good, Space};
+        use crate::pending::{PendingKind, PendingResolution, Transition};
+
+        let ready = || {
+            let mut set = verified_basic_card_set(2).unwrap();
+            set.definitions.extend(
+                verified_b_afterworker_simple_cards()
+                    .into_iter()
+                    .filter(|card| card.id == "B063"),
+            );
+            if set.definition("A110").is_none() {
+                set.definitions.extend(
+                    verified_simple_occupations(2)
+                        .into_iter()
+                        .filter(|card| card.id == "A110"),
+                );
+            }
+            let mut minors: Vec<_> = set
+                .definitions
+                .iter()
+                .filter(|card| card.kind == CardKind::MinorImprovement && card.id != "B063")
+                .map(|card| card.id.clone())
+                .collect();
+            minors.sort();
+            let mut occupations: Vec<_> = set
+                .definitions
+                .iter()
+                .filter(|card| card.kind == CardKind::Occupation)
+                .map(|card| card.id.clone())
+                .collect();
+            occupations.sort();
+            occupations.retain(|id| id != "B107" && id != "A110");
+            let mut p0 = vec!["B063".to_owned(), "B107".to_owned(), "A110".to_owned()];
+            p0.extend(minors.iter().take(6).cloned());
+            p0.extend(occupations.iter().take(5).cloned());
+            let mut p1: Vec<_> = minors.iter().skip(6).take(7).cloned().collect();
+            p1.extend(occupations.iter().skip(5).take(7).cloned());
+            let mut game = Game::with_cards_and_hands_with_start_player(
+                Config::default(),
+                set,
+                vec![p0, p1],
+                0,
+            )
+            .unwrap();
+            game.public.players[0].supply.set(Good::Wood, 5);
+            game.apply(Action {
+                space: Space::MeetingPlace,
+                detail: Detail::PlayMinor {
+                    card_id: "B063".into(),
+                },
+            })
+            .unwrap();
+            game.apply(Action {
+                space: Space::DayLaborer,
+                detail: Detail::None,
+            })
+            .unwrap();
+            game.apply(Action {
+                space: Space::Lessons,
+                detail: Detail::PlayOccupation {
+                    card_id: "B107".into(),
+                },
+            })
+            .unwrap();
+            // Forest is seat 1's second round-1 worker, so the round boundary
+            // runs inside this apply: round 2 opens with the start player
+            // (seat 0; no automatic marker rotation and seat 0 holds the
+            // marker). Copse would be illegal here — it is an additional
+            // action space and `Config::default()` keeps those disabled.
+            game.apply(Action {
+                space: Space::Forest,
+                detail: Detail::None,
+            })
+            .unwrap();
+            assert_eq!(game.public.round, 2);
+            assert_eq!(game.public.active_player, 0);
+            game
+        };
+
+        let action = Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "A110".into(),
+            },
+        };
+
+        let mut headless = ready();
+        // The supply edits below — and ready()'s wood grant before the first
+        // logged action (it funds B063's 2-wood play cost) — are test-only
+        // out-of-band changes with no log event, so a whole-log replay cannot
+        // reproduce the recorded prestate of the final work action. Rebuild
+        // the game, mirror every edit at its log position, and replay each
+        // event through the recorded path (the episode_data.rs pattern).
+        let setup_event_count = headless.log.events.len();
+        headless.public.players[0].supply.set(Good::Food, 0);
+        headless.public.players[0].supply.set(Good::Grain, 1);
+        headless
+            .apply(action.clone())
+            .expect("exchange funds the fee");
+        assert_eq!(headless.public.players[0].supply.grain, 0);
+        assert_eq!(headless.public.players[0].supply.food, 3);
+        assert!(headless.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == "A110"));
+        let mut replay = Game::with_cards_and_hands_with_start_player(
+            headless.config.clone(),
+            (*headless.card_set).clone(),
+            headless.log.initial_hands.clone().expect("drafted hands"),
+            headless
+                .log
+                .initial_start_player_override
+                .expect("start player override"),
+        )
+        .expect("replay base game");
+        replay.public.players[0].supply.set(Good::Wood, 5);
+        for index in 0..setup_event_count {
+            replay
+                .apply_recorded_at(&headless.log.events, index, false)
+                .expect("setup prefix replay");
+        }
+        replay.public.players[0].supply.set(Good::Food, 0);
+        replay.public.players[0].supply.set(Good::Grain, 1);
+        for index in setup_event_count..headless.log.events.len() {
+            replay
+                .apply_recorded_at(&headless.log.events, index, false)
+                .expect("pre-cost exchange and occupation payment replay");
+        }
+        assert_eq!(replay.state_hash(), headless.state_hash());
+        assert_eq!(replay.integrity_hash(), headless.integrity_hash());
+
+        let mut interactive = ready();
+        interactive.public.players[0].supply.set(Good::Food, 0);
+        interactive.public.players[0].supply.set(Good::Grain, 1);
+        assert!(matches!(
+            interactive
+                .apply_with_plans(
+                    action.clone(),
+                    None,
+                    None,
+                    &crate::harvest::SimpleHarvestDetails,
+                )
+                .unwrap(),
+            Transition::Paused(_)
+        ));
+        assert!(matches!(
+            interactive.pending().map(|pending| &pending.kind),
+            Some(PendingKind::BeforeWorkerExchange { source_card, .. }) if source_card == "B063"
+        ));
+        interactive
+            .resolve_pending_and_resume(PendingResolution::BeforeWorkerExchange { take: true })
+            .expect("accepted exchange precedes the fee");
+        assert_eq!(interactive.state_hash(), headless.state_hash());
+
+        let mut declining = ready();
+        declining.public.players[0].supply.set(Good::Food, 1);
+        declining.public.players[0].supply.set(Good::Grain, 1);
+        assert!(matches!(
+            declining
+                .apply_with_plans(action, None, None, &crate::harvest::SimpleHarvestDetails)
+                .unwrap(),
+            Transition::Paused(_)
+        ));
+        declining
+            .resolve_pending_and_resume(PendingResolution::BeforeWorkerExchange { take: false })
+            .expect("decline still pays the affordable fee");
+        assert_eq!(declining.public.players[0].supply.grain, 1);
+        assert_eq!(declining.public.players[0].supply.food, 0);
     }
 
     /// End-to-end PendingDecision lifecycle: create -> save -> load -> resume,
@@ -2923,6 +3137,58 @@ mod tests {
             }
             other => panic!("expected ChooseTriggerOrder, got: {other:?}"),
         }
+    }
+
+    /// The m7 seeded-benchmark fix: ChooseTriggerOrder has a headless default
+    /// that resolves the group in offer order, so a one-shot `apply` whose
+    /// resumed post-work chain re-derives a simultaneous-trigger group
+    /// (A024 + C058 after Farmland) no longer aborts. The interactive path
+    /// still receives the choice; replay re-derives the same default, so the
+    /// recorded `pending_resolution` event stays hash-stable.
+    #[test]
+    fn choose_trigger_order_headless_default_is_offer_order() {
+        let kind = PendingKind::ChooseTriggerOrder {
+            phase: TriggerPhase::After,
+            site: EventKind::WorkerPlaced,
+            triggers: vec![
+                (
+                    "A024".into(),
+                    1,
+                    "AfterWorkerSpaceBakeBread { spaces: [Farmland, Cultivation] }".into(),
+                ),
+                (
+                    "C058".into(),
+                    1,
+                    "AfterWorkerGainIfStockAtMost { matcher: Wood, good: Wood, max: 5 }".into(),
+                ),
+            ],
+        };
+        let resolution = kind
+            .default_resolution()
+            .expect("trigger order must resolve headlessly after the m7 fix");
+        match resolution {
+            PendingResolution::ChooseTriggerOrder { chosen_order } => {
+                assert_eq!(chosen_order, vec![0, 1], "offer order must be identity");
+            }
+            other => panic!("expected ChooseTriggerOrder resolution, got: {other:?}"),
+        }
+        // The default must stay a legal answer for the same decision.
+        let decision = PendingDecision::new(
+            1,
+            0,
+            kind,
+            "hash".into(),
+            serde_json::json!({ "phase": "After" }),
+        );
+        let PendingResolution::ChooseTriggerOrder { chosen_order } = decision
+            .headless_default_resolution()
+            .expect("decision-level default exists")
+        else {
+            panic!("expected ChooseTriggerOrder resolution");
+        };
+        decision
+            .validate_resolution(&PendingResolution::ChooseTriggerOrder { chosen_order })
+            .expect("the identity order must validate against the pending");
     }
 
     /// PhaseTriggerData deserializes with legacy `event_kind` field only.

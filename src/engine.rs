@@ -64,6 +64,9 @@ pub type Result<T> = std::result::Result<T, String>;
 #[cfg(test)]
 mod future_round_reservation_tests;
 
+#[cfg(test)]
+mod a019_handplow_tests;
+
 pub(crate) fn is_bake_bread_detail(detail: &Detail) -> bool {
     match detail {
         Detail::Sow { bake, .. }
@@ -3823,6 +3826,12 @@ mod d126_field_cultivator_tests;
 // tests/ tree is protected for this task.
 #[cfg(test)]
 mod a065_scenario_tests;
+
+// A088 生け垣管理人 (Hedge Keeper) scenario coverage through real two-player
+// games: play through the occupation action, then fence. Also lives in src/
+// because the external tests/ tree is protected for this task.
+#[cfg(test)]
+mod a088_hedge_keeper_scenario_tests;
 
 pub(crate) fn action_accommodated_all_accumulated_animals(action: &Action) -> bool {
     matches!(

@@ -109,6 +109,19 @@
   - BGA カード Wiki（https://agricola.cloudfree.jp/?p=3084）：「すぐに、レンガの部屋1つにつきレンガ1を得て、所有する大きい進歩1つにつきレンガ1を得る。このカードを出したあと、あなたの前に置かず、左隣のプレイヤーの手札に入れる。」
 - **実装・仕様反映（未実施・語彙拡張を要する後続タスク）**：未実施。現行 `src/cards/band_c.rs` の C005 は `CountKind::Improvements` のまま（プレイ済み小進歩＋所有大進歩＋C005 自身を数えるため、確定ルール「大進歩のみ」と不一致）。`CountKind::MajorImprovements` バリアントは存在せず、`docs/agents/card-worker.md` §3および AGENTS.md §3により既存語彙への新バリアント追加は語彙拡張タスクとして分離するため、本PRでは実施しない。`data/bga-card-specs/C005.json` は `review.status: "partial"`、`unresolved_fields` に `count[improvement]` 語義不一致を残し、`bga_checked` へ昇格していない。`band_c.rs` / `C005.json` / `scripts/build_bga_card_specs.py` の実装・テスト追従および `bga_checked` 昇格は、`CountKind::MajorImprovements` の語彙拡張を含む別Issue/PR に譲る。
 
+### C005 改修（Remodeling）の実装（Issue #1967：大進歩のみ数え・石造り部屋確定、2026-12-21）
+
+- **実装済み**：Issue #1967 により、上記「確定内容（大進歩のみ）」を実装した。
+  - `src/cards/types.rs` の `CountKind` に `MajorImprovements` バリアントを追加。`CountKind::Improvements`（小進歩＋大進歩を数える既存語彙）は他カード向けに維持し、C005 のみが新バリアントを使用する。
+  - `src/cards/band_c.rs` の C005 は第2エフェクトを `CountKind::Improvements` → `CountKind::MajorImprovements` に変更。カウント対象は `player.improvements.len()`（所有する大進歩のみ）。小進歩（C005 自身を含む）は数えない。
+  - ディスパッチ腕を `src/cards/mod.rs`・`src/card_events/on_play.rs`・`src/policy/card_choice.rs`（AI 評価用推定）に追加。
+- **石造り部屋（石室）の扱いを BGA で確定・記録**：
+  - BGA カード Wiki（https://agricola.cloudfree.jp/?p=3084）の C005 本文は「レンガの部屋1つにつきレンガ1」と明記。レンガの部屋（clay room）は石造り部屋（stone room）を含まない。石の家は石の部屋を持ち、レンガの部屋ではない。
+  - これに基づき `src/cards/play_cost.rs` の `clay_room_count` を「`House::Clay` のみ」に変更（`House::Clay | House::Stone` → `House::Clay`）。石造り部屋はレンガの部屋として数えない（石の家では部屋からのレンガは0）。
+  - 確定：C005 の「レンガの部屋」カウントは石造り部屋を含まず、BGA の扱い（石室はレンガ室に非該当）に合致する。
+- **テスト**：`tests/card_scenarios/band_c.rs` の `c005_normal_and_pass_left`（2部屋＋大進歩1 → レンガ3、C005 自身は不参入）、`c005_zero_clay_rooms_and_improvements`（木の家・大進歩なし → 0）、新規 `c005_counts_only_major_improvements_not_minor`（小進歩を前に置いても大進歩のみ計上 → 3）、`c005_stone_rooms_not_counted_as_clay_rooms`（石の家・大進歩1 → 部屋0＋大進歩1＝レンガ1）で「数える場合／数えない場合」を検証。
+- **仕様 JSON の残課題**：`data/bga-card-specs/C005.json` の `review.unresolved_fields`（count[improvement] 語義不一致）は本実装で解消されたが、本 PR では spec/ビルダの再現性担保（bga-card-contract）を乱さないよう JSON を手動更新せず、解決事実を本記録に残す。spec の `count[improvement]` → `count[major_improvement]` への書き換えと `bga_checked` 昇格は別途実施する。
+
 ### D109 種まきの達人（Sowing Master）の発火主体
 
 - **確定内容**：D109 の「種をまく」アクションを持つアクションスペース使用時の食料2獲得は**所有者本人の使用のみ**で発動し、他のプレイヤーの使用では発動しない。
@@ -2848,11 +2861,12 @@ Issue #155 の未決定4点が2026-12-18に本人決定された。パス方向�
 | 2人戦・3人戦 | **同じ循環ルールで採用し、人数別の例外は作らない** | 同上 |
 | `ruleset_id` | **`draft-10-7-clockwise`（採用ルールが読める名前）。旧ID `issue-155-4p-10-7-v1` は読み取り互換を保つ** | 同上 |
 
-実装上の対応（PR #2176 でコード導入、#2063 で既定値化と記録）:
+実装上の対応（PR #2176 でコード導入、#2063分割1/2 で既定値化と記録、#2063分割2/2・Issue #2173 でドラフト開始配線）:
 
 - `DraftRuleset::default()` / `DraftRuleset::project_default()` が確定値（右回り・右回り・職業先行・`draft-10-7-clockwise`）を返す。方向・フェーズ順の明示入力がなくてもドラフトを開始でき、#104残件の「明示入力がない場合の開始拒否」をエンジン層で解消した。カスタム慣行は `DraftRuleset::explicit` で明示する。
 - 時間切れ補完は canonical ruleset ではドラフトseed由来の乱数で各席の提示束から1枚ずつ選び、記録アクションだけで完全再演できる。旧ID・独自 `ruleset_id` は従来の辞書順フォールバックを維持し、過去の再演結果を変えない（保存形式の互換は変更しない）。
 - ブラウザUIは確定値を既定表示（職業先行チェックボックス既定ON、受渡方向は右回りのみ）。`/api/draft/new` が `draft_7_7` の `occupation_phase_first` 明示を要求する契約は#104の「設定として明示」仕様に基づく現行のままとした。詳細は `docs/draft-protocol-m11.md` §13。
+- ドラフト開始の適用配線（#2063分割2/2、Issue #2173）: `draft_game::draft_setup_from_card_set` がカードセットから `DraftRuleset::default()` を用いた開始準備済み `DraftSetup` を構築し、方向・フェーズ順の明示入力がなくても検証込みでドラフトを開始できる。供給不足・人数範囲外・空ラベルは構築時に拒否する。7-7の既定値での開始から実ゲーム移行と再演の統合テストを `tests/m11_draft_game.rs`・`tests/m11_draft_observation.rs` に追加した。`/api/draft/new` の契約は従来どおり。
 
 ## 2026-12-19 B039 機織り機（Loom）— コスト2 woodの確定と実装（#778 切り分け移植）
 

@@ -449,13 +449,14 @@
 | `after_take_from_accumulation` | いずれかのプレイヤーが累積スペースから品物を取得した直後 | `any_player` / `other_player_only`、`snapshot=before_event` で取得前在庫を参照 | `C081` 資源拠点「木5/レンガ4/葦3/石3以上の取得を監視」、`C163` 素材運び「累積スペースから5/6/7/8以上を取るたび」、`D140` 大口たたき、`D143` 木材裁断師、`D146` 荷物運搬人 |
 | `after_cooking_conversion` | 家畜または野菜を食料に変換（調理）した直後 | `conditions` に `cooking_conversion_goods` 指定 | `C053` 三つ足やかん「調理変換の直後」 |
 | `after_good_gain` | 資源・家畜・作物を獲得した直後（汎用獲得イベント） | `conditions` に `good` / `exclude_sources`（例 `harvest_breeding`） | `C120` 農作業従事者「小麦を獲得するたび」、`E053` ボアスピア「収穫の繁殖フェイズ以外で猪を得るたび」、`E103` 狼「カード最上段と同じ品物を得るたび」 |
-| `before_pay_occupation_cost` | 職業カードのプレイコスト支払い直前 | `snapshot=before_event` | `D152` パトロン「職業を出すたびコスト支払い前に食料を得る」、`E060` 軍手「職業コスト支払い時に食料2までを建築資材1で代用」 |
+| `before_pay_occupation_cost` | 職業カードのプレイコスト支払い直前。任意交換は職業プレイより先に選択・適用し、交換後の食料を同じ支払いに利用できる | `snapshot=before_event` | `D049` 本棚・`D152` パトロンの食料付与、`B063` 味見の任意交換、`E060` 軍手の費用代用 |
 | `after_field_plowed` | 「畑を耕す」操作で畑タイルを得た直後（非耕作の畑獲得と区別） | `after_field_gained`（全獲得）と使い分け | `E164` 山の耕作者「畑を耕すたびに」、`D104` 耕作者「新しい畑タイル1枚につき」 |
 
 #### 既存 `trigger` のスコープ・頻度拡張
 
 - `after_renovation` / `after_improvement`: `conditions` の `any_player` / `other_player_only` との併用を正式許可（根拠: `C149` 資材再生業者、`C153` 原型製作者、`D077` 再生レンガ、`D163` 旅する壁職人、`E154` 辺境伯、`E156` 粘土坑所有者）。
 - `frequency`: `once_per_work_phase`（1労働フェイズにつき1回まで。根拠: `B124` 整地人、`D093` 羊調査員）および `once_per_harvest`（1収穫につき1回まで。根拠: `C124` 石材輸入業者、`D133` ビール露店経営者、`D155` 黒檀細工職人、`E109` 編みひも作り、`E153` 石の彫刻家）を追加。
+- **実装着地（Issue #2165）**: `after_renovation` + `other_player_only` + `renovation_target_is: {house}` は共通語彙 `CardEffect::AfterOtherPlayerRenovationToHouseGain { house, good, amount }`（改築1回につき1回。木の家からの石の家への直接改築も含み、所有者自身の改築と別材質への改築では発火しない）に、`after_room_construction` + `other_player_only` + `house_is: {house}` は `CardEffect::AfterOtherPlayerRoomBuildGain { house, good, amount }`（建設した部屋数ぶん、部屋ごとに発火。改訂版英文 "builds a stone room" の読みで `docs/rule-decisions.md` 2026-12-14 D162-D166 バッチ案Aに従う）に着地した。両語彙とも `D163` 専用ではなく指定材質・品物・数量をパラメタ化した共通語彙で、`card_events::dispatch_other_player_renovation`（通常の clay-construction 経路と保留チェーン再開経路の双方）および pending 付与の Build Rooms 経路（`dispatch_other_player_room_build_gains`）から解決される。`D163` のカード定義・仕様JSONの確定は本語彙の利用側であり本項の範囲外。
 
 - **この語彙のみで確定可能になるカード（単独13件）**: `B027` 工具箱 / `B124` 整地人 / `C110` 自家醸造師 / `C153` 原型製作者 / `C155` 食料供給人 / `D089` 厩番 / `D104` 耕作者 / `D123` 改築準備 / `D129` 材木の名手 / `D133` ビール露店経営者 / `D155` 黒檀細工職人 / `D160` 助産師 / `D163` 旅する壁職人。複合関与を含む全133件は [`docs/needs-resolution-vocabulary-gap-summary.md`](needs-resolution-vocabulary-gap-summary.md) を参照。
 

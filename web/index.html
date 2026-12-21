@@ -571,6 +571,8 @@ function cardEffectLabel(effect){
  if(t==="OnPlayGain")return "使用時："+good(v.good)+v.amount+"個";
  if(t==="OnPlayGainIfPlayerCount")return v.players+"人対戦で出したとき："+good(v.good)+v.amount+"個";
  if(t==="AfterOtherPlayerRenovationGain")return "ほかのプレイヤーが改築するたび："+good(v.good)+v.amount+"個";
+ if(t==="AfterOtherPlayerRenovationToHouseGain")return "ほかのプレイヤーが指定の家に改築するたび："+good(v.good)+v.amount+"個";
+ if(t==="AfterOtherPlayerRoomBuildGain")return "ほかのプレイヤーが指定の材質の部屋を建設するたび（1部屋につき）："+good(v.good)+v.amount+"個";
  if(t==="AfterRoomBuildPerRoomFoodPoints")return "レンガの部屋を新しく増築すると、1部屋につき食料"+v.food+"・ボーナス"+v.points+"点（改築は対象外）";
  if(t==="AfterWorkerOptionalBuySpecificAnimal")return "「小麦の種」を使った後：食料"+v.food_cost+"で牛1頭を買える";
  if(t==="AfterAnyWoodRoomBuildGain")return "誰かが木の部屋を1部屋以上増築するたび："+good(v.good)+v.amount+"個";
@@ -945,15 +947,22 @@ if(choosingCubeCutter){
  $("actions").append(b);
 }
 if(decision){
- if(decision.type==="d091_plow"||decision.type==="d091_stable"){
-  if(decision.type==="d091_plow"){
-  $("notice").textContent=`鋤手：食料${decision.cost}で畑1つを耕せます。`;
-  for(const cell of [...decision.cells,null]){
-   const b=document.createElement("button");b.type="button";b.textContent=cell===null?"辞退する":`マス${cell}を耕す`;
-   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,d091_cell:cell});
-   $("actions").append(b);
-  }
-  }
+if(decision.type==="a019_plow"){
+ $("notice").textContent="手押し鋤：予約した畑1つを無料で置けます。";
+ for(const cell of [...decision.cells,null]){
+  const b=document.createElement("button");b.type="button";b.textContent=cell===null?"辞退する":`マス${cell}に畑`;
+  b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,a019_cell:cell});
+  $("actions").append(b);
+ }
+}else if(decision.type==="d091_plow"||decision.type==="d091_stable"){
+ if(decision.type==="d091_plow"){
+ $("notice").textContent=`鋤手：食料${decision.cost}で畑1つを耕せます。`;
+ for(const cell of [...decision.cells,null]){
+  const b=document.createElement("button");b.type="button";b.textContent=cell===null?"辞退する":`マス${cell}を耕す`;
+  b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,d091_cell:cell});
+  $("actions").append(b);
+ }
+ }
   for(const item of decision.stables||[]){
    for(const cell of [...item.cells,null]){
     const b=document.createElement("button");b.type="button";b.textContent=cardLabel(item.card_id)+"："+ (cell===null?"厩を辞退":"マス"+cell+"に厩");

@@ -1112,7 +1112,12 @@ CARDS = {
                    optional=True, freq="every_use", dur="permanent", order=2,
                    decision="owner"),
         ],
-        "notes": "Gain 1 wood and 1 reed on play; declining a minor/major improvement action gives 1 food/vegetable instead.",
+        "notes": ("Gain 1 wood and 1 reed on play (implemented). Declining the Meeting Place (Minor-only) or "
+                  "Major Improvement (Major-or-Minor) action gives 1 food / 1 vegetable via the owner-side decline rule "
+                  "registered on play (implemented). Held: the other ways of receiving a Minor/Major improvement action "
+                  "(e.g. A023/A095 and other card-granted improvement actions) do not yet offer the decline; the "
+                  "decline choice is only offered on the two action spaces. Not a claim for those sources."),
+        "implementation_status": "in_progress",
         "tests": [
             case("B103-normal", {"wood": 0, "reed": 0}, {"play": "B103"},
                  {"wood_delta": 1, "reed_delta": 1}),
@@ -2881,6 +2886,7 @@ CARDS = {
         ],
     },
     "E026": {
+        "implementation_status": "in_progress",
         "post": "played_area",
         "effects": [
             effect("after_work_phase", [action("sow")],
@@ -3990,6 +3996,7 @@ CARDS = {
         ],
     },
     "A010": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("passive", [capacity(scope="card", person_capacity=1)],
@@ -3999,7 +4006,13 @@ CARDS = {
             effect("passive", [special("play_via_major_improvement_only")],
                    freq="always", dur="permanent", snap="live_state", order=2),
         ],
-        "notes": "Playable only via a Major Improvement action; houses 1 person; may no longer renovate.",
+        "notes": ("Playable only via a Major Improvement action; houses 1 person; may no longer "
+                  "renovate. Implementation (Issue #2344): CardEffect::Prerequisite"
+                  "{PlayViaMajorImprovementOnly} + CardEffect::Prerequisite{HouseIs(Wood)} "
+                  "(printed まだ木の家 from the base ledger, the U-9 spec gap) + "
+                  "Passive{CardHousingLatch} + Passive{ForbidRenovation} in src/cards/band_a.rs; "
+                  "the play-channel restriction is enforced at the play dispatcher's Replace "
+                  "phase (played_on_space), card-granted improvement actions stay allowed."),
         "tests": [
             case("A010-normal", {"family": 2, "rooms": 2}, {"play": "A010"},
                  {"housing_capacity": 3}),
@@ -4079,16 +4092,49 @@ CARDS = {
         ],
         "effects": [
             effect("on_play", [special("place_on_round_spaces", marker_kind="field_tile", rounds=5)]),
-            effect("round_start", [special("take_field_from_round_space")],
+            effect("round_start", [choice(
+                       options=[
+                           {
+                               "action": "plow_reserved_field",
+                               "effect": {
+                                   "operation": "exchange",
+                                   "params": {
+                                       "receive": {
+                                           "operation": "plow_field",
+                                           "params": {"amount": 1},
+                                       },
+                                   },
+                               },
+                           },
+                           {"action": "decline", "effect": None},
+                       ],
+                       consume_marker=True,
+                   )],
                    cond=[cond("round_space_has_marker", kind="field_tile")],
-                   optional=True, freq="every_round", dur="permanent", order=1, decision="owner"),
+                   optional=True, freq="every_round", dur="permanent", order=1, decision="owner",
+                   notes="At the start of the marked round the owner may plow the reserved tile onto a legal farm cell (free, D091 鋤手's plow_reserved_field shape without the food cost) or decline; the marker is consumed either way and no later round re-asks."),
         ],
-        "notes": "Place 1 field tile on the round 5 rounds ahead; at its start, take it to plow.",
-        "implementation_status": "in_progress",
+        "notes": "Place 1 field tile on the round 5 rounds ahead; at its start, the owner chooses a legal farm cell to plow (free) or declines, and the reservation is consumed exactly once in every case.",
+        "implementation_status": "tested",
         "tests": [
             case("A019-normal", {"round": 3}, {"play": "A019"}, {"marked_round": 8}),
             case("A019-round", {"current_round": 8, "marker": True}, {"start_round": 8},
                  {"field_tile_taken": True}),
+            case("A019-round-choice", {"current_round": 6, "marker": True},
+                 {"start_round": 6, "choose": "plow_reserved_field", "cell": 2},
+                 {"plowed_cell": 2, "marker_consumed": True, "retrigger": False},
+                 scope="integration",
+                 notes="Issue #2723: the owner picks a legal farm cell (free); the reservation is consumed once."),
+            case("A019-round-decline", {"current_round": 6, "marker": True},
+                 {"start_round": 6, "choose": "decline"},
+                 {"plowed_cells": 0, "marker_consumed": True, "retrigger": False},
+                 scope="integration",
+                 notes="Issue #2723: declining places nothing and still consumes the reservation once."),
+            case("A019-round-no-legal", {"current_round": 6, "marker": True, "farm": "full"},
+                 {"start_round": 6},
+                 {"plowed_cells": 0, "marker_consumed": True, "retrigger": False},
+                 scope="integration",
+                 notes="Issue #2723: with no legal cell the reservation is consumed without an error and never re-asked."),
         ],
     },
     "A020": {
@@ -4168,6 +4214,7 @@ CARDS = {
     },
     "A028": {
         "post": "played_area",
+        "implementation_status": "tested",
         "effects": [
             effect("passive", [special("ignore_occupation", space="lessons")],
                    freq="always", dur="permanent", snap="live_state"),
@@ -4823,6 +4870,9 @@ CARDS = {
         "tests": [
             case("A121-normal", {"clay": 0}, {"play": "A121"}, {"clay_delta": 1}),
             case("A121-lessons", {"clay": 0}, {"use_space": "lessons"}, {"clay_delta": 1}),
+            case("A121-clay-pit", {"clay": 0}, {"use_space": "clay_pit"}, {"clay_delta": 1}),
+            case("A121-extra-lessons", {"clay": 0}, {"use_space": "extra_lessons"},
+                 {"clay_delta": 0}),
             case("A121-not-triggered", {"clay": 0}, {"use_space": "forest"},
                  {"clay_delta": 0}),
         ],

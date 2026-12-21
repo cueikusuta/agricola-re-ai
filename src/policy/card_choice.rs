@@ -111,6 +111,7 @@ fn card_priority(
                                 | CardEffect::OnPlayBuildMajorImprovement { .. } => 0,
                 | CardEffect::PlaceClayOnUnusedFarmyard
                 | CardEffect::FreePlayRoundOneLaborStart
+                | CardEffect::BeforePayOccupationCostOptionalExchange { .. }
                 | CardEffect::AfterWorkerBonusPoints { .. }
                 | CardEffect::OpenAirFarmer
                 | CardEffect::AfterClaySpacePlaceClayToPlow
@@ -120,6 +121,10 @@ fn card_priority(
                 CardEffect::BeforeWorkerGainIfAccumulatedWood { food, .. } => {
                     card_good_value(Good::Food) * i64::from(*food) * horizon
                 }
+                // E026 日時計: the end-of-work-phase sow offer's realized
+                // value is decision-dependent; this static projection
+                // reports 0 (PR #919 chapter convention).
+                CardEffect::WorkPhaseEndOfferSow { .. } => 0,
                 #[cfg(test)]
                 // Test-only probe; never part of a real evaluated pool.
                 CardEffect::PendingProbe { .. } => 0,
@@ -370,6 +375,7 @@ fn card_priority(
                         crate::cards::CountKind::Occupations => 2, // ~2 occupations mid-game
                         crate::cards::CountKind::ClayRooms => 1, // ~1 clay room after upgrade
                         crate::cards::CountKind::Improvements => 3, // ~3 improvements (base + 2 minor)
+                        crate::cards::CountKind::MajorImprovements => 1, // ~1 owned major improvement
                         crate::cards::CountKind::FamilyMembers => 3, // ~3 family members
                         crate::cards::CountKind::MajorImprovementsBottomRow => 1,
                         crate::cards::CountKind::SownFields => 2, // ~2 sown fields
@@ -673,6 +679,14 @@ fn card_priority(
                                         * i64::from(5u8.saturating_sub(after.family))
                                 }
                                 CardEffect::AfterOtherPlayerFifthPersonGain { good, amount } => card_good_value(*good) * i64::from(*amount),
+                                // Issue #2165 vocabulary: both halves watch another
+                                // player's construction; value them with the same
+                                // conservative horizon share as the generic
+                                // other-player renovation reward below.
+                                CardEffect::AfterOtherPlayerRenovationToHouseGain { good, amount, .. }
+                                | CardEffect::AfterOtherPlayerRoomBuildGain { good, amount, .. } => {
+                                    card_good_value(*good) * i64::from(*amount) * horizon / 3
+                                }
                                 CardEffect::AfterRoomBuildPerRoomFoodPoints { .. } => 0,
                                 CardEffect::AfterAnyWoodRoomBuildGain { good, amount } | CardEffect::AfterOtherPlayerRenovationGain { good, amount } => card_good_value(*good) * i64::from(*amount) * horizon / 3,
                                 CardEffect::AfterAnyWorkerGain { good, amount, .. }
@@ -1362,6 +1376,24 @@ fn preferred_card(
             };
             if card.kind != kind
                 || !crate::cards::can_play_in_context(&set, card, player, play_context, fee)
+            {
+                return None;
+            }
+            // A010 板張りの小屋: cards printed 大きい進歩-only are legal only
+            // through the Major Improvement action channel. The boardless
+            // `can_play_in_context` defers that check to the play dispatcher
+            // (documented on `CardRequirement::PlayViaMajorImprovementOnly`),
+            // so the policy must not offer the card through this space's own
+            // card-play channel (Meeting Place, Family Growth follow-ups, …).
+            if space != Space::MajorImprovement
+                && card.effects.iter().any(|effect| {
+                    matches!(
+                        effect,
+                        crate::cards::CardEffect::Prerequisite {
+                            rule: crate::cards::CardRequirement::PlayViaMajorImprovementOnly
+                        }
+                    )
+                })
             {
                 return None;
             }

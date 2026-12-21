@@ -40,6 +40,11 @@ pub(crate) fn live_web_round_space_entry(pending: &PendingDecision) -> Option<us
         };
         match (entry.card_id.as_str(), &entry.payload, action) {
             ("D091", RoundSpacePayload::FieldTile, RoundSpaceAction::Plow { food_cost: 1 }) => true,
+            // A019 手押し鋤: the free plow choice keeps the boundary paused so
+            // the owner can pick the cell or decline (Issue #2723). The web
+            // CPU path resolves this shape separately — a free placement is
+            // accepted, not declined (D091's paid plow declines).
+            ("A019", RoundSpacePayload::FieldTile, RoundSpaceAction::Plow { food_cost: 0 }) => true,
             ("E028", RoundSpacePayload::Marker, RoundSpaceAction::ChooseAction { options }) => {
                 options.as_slice() == [RoundSpaceGrantedAction::FreeOccupation]
             }

@@ -3202,7 +3202,23 @@ impl Game {
                         &mut projected,
                     )?;
                 }
+                // Issue #2165: the granted Build Rooms path never reaches
+                // the clay-construction scan, so the other seats' per-room
+                // rewards (`AfterOtherPlayerRoomBuildGain`) are awarded
+                // here against the pre-action snapshot, once per room.
+                let previous = self.public.players[pending.player].clone();
                 self.public.players[pending.player] = projected;
+                if !sites.is_empty() {
+                    crate::card_events::dispatch_other_player_room_build_gains(
+                        &self.card_set,
+                        pending.player,
+                        &previous,
+                        &mut self.public.players,
+                        &mut self.event_budget,
+                        &mut self.public.card_uses,
+                        &self.card_use_limits,
+                    )?;
+                }
                 Ok(())
             }
             (
