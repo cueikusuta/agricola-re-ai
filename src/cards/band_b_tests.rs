@@ -4055,8 +4055,12 @@ mod b103_field_merchant_tests {
     }
 
     /// Mirror a played B035: the acquisition scan reads `played_cards` only.
+    /// Seat 0 is forced active (tests/a010 precedent) so the seat-0 setup and
+    /// assertions below hold at every player count regardless of the
+    /// seed-drawn start player.
     fn b035_played_game(players: usize) -> Game {
         let mut game = b035_game(players);
+        game.public.active_player = 0;
         game.public.players[0].played_cards.push("B035".to_owned());
         game
     }
