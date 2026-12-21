@@ -882,6 +882,7 @@ PR #681（B5 V05/V10 基盤 + 対象9枚）の差分から **Rust 実装を除�
 - 既存統合テスト: `tests/harvest_and_trigger_ops.rs` の `b082_asset_value_purchases_single_building_resource_after_harvest`（B082 の4購入択と食料不足時のエラーを検証。既存の確認記録とし、本追補では tests/ は変更しない）。
 - 本追補で追加: `src/harvest_and_trigger_ops.rs` 内の契約JSON駆動統合テスト（`b082_contract_integration_tests`、`data/bga-card-tests/B082.json` の5ケースを `PostHarvestPurchaseTrigger` 経由で適用し、`_delta` 期待値とトリガー提示済み性を検証）と、decline→次の収穫で再提示するテスト。
 - 触る範囲の明記: `B082` のカード定義・収穫処理そのものは変更しない（本語彙の限定範囲）。
+- カード定義の着地（Issue #2595、2026-12-21）: `src/cards/band_b.rs` に `CardDefinition`（小進歩・コストなし・0点）を登録し、新規 `CardEffect::AfterHarvestOptionalPurchase`（enum 末尾追記）を収穫テール dispatch（`EventKind::AfterHarvestComplete`、C113 冬場の管理人と同一サイト）で解決。印刷の4択表は本語彙の `AssetValuePurchase` が単一の正。収穫テールは決定チャネルを持たないため、エンジンは C103 青果商 / E102 獲得者（B009 むち系）と同じ固定ポリシーで印刷順に最初に払える1択を買い、食料0は辞退として扱う。対話的な所有者決定は本語彙 `PostHarvestPurchaseTrigger` に残る。統合テスト: `src/card_events/b082_asset_value_scenario_tests.rs`（`tests/` は保護パスのため scenario スイートとして配置）。詳細は `docs/b082-asset-value-mechanism-2026-12-21.md`。
 
 ### 著名OSS公式資料の確認と採否
 - 確認先: open-agricola（Apache-2.0、`https://github.com/titanxxh/open-agricola`）と Lehi-Innovation boardgame-rules の Agricola ページ（`https://lehi-innovation.github.io/boardgame-rules/rules/agricola/`）。
