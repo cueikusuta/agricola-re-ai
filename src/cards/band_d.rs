@@ -1,8 +1,8 @@
 //! D-deck band card definitions.
 use super::{
     AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
-    CardRequirement, CountKind, FeedingExchangeOption, HarvestFieldRule, PassiveRule,
-    ScoreBonusRule,
+    CardRequirement, CountKind, FeedingExchangeOption, HarvestFieldRule, MajorCostOverrideMode,
+    MajorViaMinorScope, PassiveRule, ScoreBonusRule,
 };
 use crate::card_stack::CardStackToken;
 use crate::model::{Animal, Good, House, Space};
@@ -1529,6 +1529,30 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 },
                 CardEffect::OnPlayPlowZigzagField,
                 CardEffect::PostPlayPassLeft,
+            ],
+        ),
+        // D131 職人技術奨励者 (Craftsmanship Promoter): occupation, no cost, 0 VP.
+        // On play, gain 1 stone. The lower-row Major Improvements
+        // (ClayOven, StoneOven, Joinery, Pottery, Basketry) may be built via
+        // Minor Improvement action (Meeting Place). Spec: data/bga-card-specs/D131.json.
+        // Contract: data/bga-card-tests/D131.json.
+        // Source: 2016 Revised Lookout Official Rules p.169.
+        card(
+            "D131",
+            CardKind::Occupation,
+            vec![],
+            vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Stone,
+                    amount: 1,
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::AllowMajorViaMinorScoped {
+                        scope: MajorViaMinorScope::SupplyBoardBottomRow,
+                        cost_override: None,
+                        cost_mode: Some(MajorCostOverrideMode::Override),
+                    },
+                },
             ],
         ),
     ]
