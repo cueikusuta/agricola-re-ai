@@ -456,6 +456,15 @@ pub enum PendingKind {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         gain_per_stable: Option<(Good, u32)>,
     },
+    /// Work phase end optional-action offer (Issue #2168 / old Issue #1949
+    /// split 1/2): the player chooses whether to execute the granted free
+    /// action at the end of the work phase. The decision carries only the
+    /// free action; presentation and application wiring are split 2/2.
+    /// Appended at the enum tail so pre-existing saves keep loading.
+    WorkPhaseEndOptionalAction {
+        source_card: String,
+        action: crate::work_phase_end_triggers::FreeWorkPhaseEndAction,
+    },
 }
 
 /// A single gain option.
@@ -662,6 +671,11 @@ pub enum PendingResolution {
     /// Optional return of built farm stables back to supply (D-4 / §5.5).
     ReturnStables {
         site_indices: Vec<usize>,
+    },
+    /// Resolution for `PendingKind::WorkPhaseEndOptionalAction`: `true` means
+    /// the player accepted the optional action; `false` declines.
+    WorkPhaseEndOptionalAction {
+        accepted: bool,
     },
 }
 
@@ -1431,6 +1445,10 @@ impl PendingDecision {
             | (
                 PendingKind::AfterBakeBreadOptionalExchange { .. },
                 PendingResolution::AfterBakeBreadOptionalExchange { .. },
+            ) => Ok(()),
+            (
+                PendingKind::WorkPhaseEndOptionalAction { .. },
+                PendingResolution::WorkPhaseEndOptionalAction { .. },
             ) => Ok(()),
             _ => Err("resolution kind does not match pending decision kind".into()),
         }
@@ -2915,5 +2933,31 @@ mod tests {
         let trigger: crate::card_events::PhaseTriggerData = serde_json::from_str(json).unwrap();
         assert_eq!(trigger.site, EventKind::WorkerPlaced);
         assert_eq!(trigger.event_kind, EventKind::WorkerPlaced);
+    }
+    #[test]
+    fn work_phase_end_optional_action_roundtrip() {
+        use crate::work_phase_end_triggers::FreeWorkPhaseEndAction;
+        let decision = PendingDecision::new(
+            42,
+            1,
+            PendingKind::WorkPhaseEndOptionalAction {
+                source_card: "D130".into(),
+                action: FreeWorkPhaseEndAction::BuildRoom,
+            },
+            "hash".into(),
+            serde_json::json!({}),
+        );
+        let json = serde_json::to_string(&decision).unwrap();
+        let restored: PendingDecision = serde_json::from_str(&json).unwrap();
+        assert_eq!(restored, decision);
+        restored
+            .validate_resolution(&PendingResolution::WorkPhaseEndOptionalAction { accepted: true })
+            .unwrap();
+        // Wrong-kind resolution must be refused.
+        assert!(restored
+            .validate_resolution(&PendingResolution::BakeBread {
+                confirmed: true,
+            })
+            .is_err());
     }
 }

@@ -168,6 +168,77 @@ pub fn evaluate_player_rules(
     out
 }
 
+/// Pending-decision payload for a work-phase-end optional free action.
+///
+/// Built only from resolutions whose effect is an *optional* free action;
+/// non-optional effects and goods gains are not decisions (Issue #2168 / old
+/// Issue #1949 split 1/2). The engine is not wired to this type yet — the
+/// display and application wiring is split 2/2.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorkPhaseEndDecision {
+    pub card_id: String,
+    pub player_id: usize,
+    pub action: FreeWorkPhaseEndAction,
+}
+
+impl WorkPhaseEndDecision {
+    /// Builds the decision for a single resolution. Returns `None` when the
+    /// resolution is not an optional free action (gains, mandatory actions).
+    pub fn from_resolution(resolution: &WorkPhaseEndResolution) -> Option<Self> {
+        match resolution.effect {
+            WorkPhaseEndEffect::FreeAction {
+                action,
+                optional: true,
+            } => Some(Self {
+                card_id: resolution.card_id.clone(),
+                player_id: resolution.player_id,
+                action,
+            }),
+            _ => None,
+        }
+    }
+
+    /// First optional free action in the (already turn-ordered) resolution
+    /// stream. Returns `None` when no optional free action fires.
+    pub fn from_resolutions(resolutions: &[WorkPhaseEndResolution]) -> Option<Self> {
+        resolutions.iter().find_map(Self::from_resolution)
+    }
+}
+
+/// State transition of a work-phase-end optional action.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum WorkPhaseEndTransition {
+    /// No optional free action fired: nothing was offered.
+    NotOffered,
+    /// The player declined the optional action.
+    Declined { card_id: String, player_id: usize },
+    /// The player accepted: the caller must execute the action.
+    Accepted {
+        card_id: String,
+        player_id: usize,
+        action: FreeWorkPhaseEndAction,
+    },
+}
+
+/// Resolves the pending decision with the player's answer.
+pub fn resolve_work_phase_end_decision(
+    decision: Option<&WorkPhaseEndDecision>,
+    accepted: bool,
+) -> WorkPhaseEndTransition {
+    match decision {
+        None => WorkPhaseEndTransition::NotOffered,
+        Some(d) if accepted => WorkPhaseEndTransition::Accepted {
+            card_id: d.card_id.clone(),
+            player_id: d.player_id,
+            action: d.action,
+        },
+        Some(d) => WorkPhaseEndTransition::Declined {
+            card_id: d.card_id.clone(),
+            player_id: d.player_id,
+        },
+    }
+}
+
 /// Orders work-phase-end resolutions deterministically by player turn order
 /// starting from `start_player` (modulo `player_count`), then by `card_id`.
 pub fn sort_resolutions_by_turn_order(
@@ -436,6 +507,108 @@ mod tests {
 
         snap.round = 10;
         assert!(evaluate_player_rules(&snap, std::slice::from_ref(&rule)).is_empty());
+    }
+
+    #[test]
+    fn optional_action_decision_selected() {
+        let res = WorkPhaseEndResolution {
+            player_id: 1,
+            card_id: "D130".to_string(),
+            effect: WorkPhaseEndEffect::FreeAction {
+                action: FreeWorkPhaseEndAction::BuildRoom,
+                optional: true,
+            },
+        };
+        let decision = WorkPhaseEndDecision::from_resolution(&res).unwrap();
+        assert_eq!(decision.action, FreeWorkPhaseEndAction::BuildRoom);
+        assert_eq!(
+            resolve_work_phase_end_decision(Some(&decision), true),
+            WorkPhaseEndTransition::Accepted {
+                card_id: "D130".to_string(),
+                player_id: 1,
+                action: FreeWorkPhaseEndAction::BuildRoom,
+            }
+        );
+    }
+
+    #[test]
+    fn optional_action_decision_declined() {
+        let res = WorkPhaseEndResolution {
+            player_id: 1,
+            card_id: "D130".to_string(),
+            effect: WorkPhaseEndEffect::FreeAction {
+                action: FreeWorkPhaseEndAction::BuildRoom,
+                optional: true,
+            },
+        };
+        let decision = WorkPhaseEndDecision::from_resolution(&res).unwrap();
+        assert_eq!(
+            resolve_work_phase_end_decision(Some(&decision), false),
+            WorkPhaseEndTransition::Declined {
+                card_id: "D130".to_string(),
+                player_id: 1,
+            }
+        );
+    }
+
+    #[test]
+    fn optional_action_decision_no_target() {
+        // Gain effects are not decisions.
+        let gain = WorkPhaseEndResolution {
+            player_id: 0,
+            card_id: "B140".to_string(),
+            effect: WorkPhaseEndEffect::GainGood {
+                good: Good::Food,
+                amount: 2,
+            },
+        };
+        assert_eq!(WorkPhaseEndDecision::from_resolution(&gain), None);
+        // Mandatory free actions are not decisions either.
+        let mandatory = WorkPhaseEndResolution {
+            player_id: 0,
+            card_id: "E087".to_string(),
+            effect: WorkPhaseEndEffect::FreeAction {
+                action: FreeWorkPhaseEndAction::Renovate {
+                    discount: None,
+                },
+                optional: false,
+            },
+        };
+        assert_eq!(WorkPhaseEndDecision::from_resolution(&mandatory), None);
+        assert_eq!(WorkPhaseEndDecision::from_resolutions(&[]), None);
+        assert_eq!(
+            resolve_work_phase_end_decision(None, true),
+            WorkPhaseEndTransition::NotOffered
+        );
+        assert_eq!(
+            resolve_work_phase_end_decision(None, false),
+            WorkPhaseEndTransition::NotOffered
+        );
+    }
+
+    #[test]
+    fn optional_action_decision_picks_first_optional_in_order() {
+        let gain = WorkPhaseEndResolution {
+            player_id: 0,
+            card_id: "B140".to_string(),
+            effect: WorkPhaseEndEffect::GainGood {
+                good: Good::Food,
+                amount: 2,
+            },
+        };
+        let optional = WorkPhaseEndResolution {
+            player_id: 1,
+            card_id: "E020".to_string(),
+            effect: WorkPhaseEndEffect::FreeAction {
+                action: FreeWorkPhaseEndAction::PlowField,
+                optional: true,
+            },
+        };
+        let picked =
+            WorkPhaseEndDecision::from_resolutions(&[gain, optional]).unwrap();
+        assert_eq!(picked.card_id, "E020");
+        assert_eq!(picked.player_id, 1);
+        assert_eq!(picked.action, FreeWorkPhaseEndAction::PlowField);
     }
 
     #[test]
