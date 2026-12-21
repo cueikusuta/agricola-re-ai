@@ -3851,6 +3851,10 @@ mod b103_field_merchant_tests {
     use crate::engine::{Action, Detail};
     use crate::model::{Config, Game, Good, Player, Space};
 
+    fn diag(name: &str, msg: String) {
+        println!("::error title=b103diag {}::{}", name, msg);
+    }
+
     fn b103_set() -> CardSet {
         CardSet {
             definitions: verified_band_b_cards(),
@@ -3879,19 +3883,22 @@ mod b103_field_merchant_tests {
         );
     }
 
-    /// B103-normal: playing the occupation grants 1 wood and 1 reed.
     #[test]
     fn b103_play_grants_one_wood_and_one_reed() {
         let set = b103_set();
         let mut p = Player::new(0, 0);
         let mut hand = vec!["B103".to_owned()];
-        play(&set, &mut hand, &mut p, "B103", CardKind::Occupation, 0, 0).unwrap();
+        let r = play(&set, &mut hand, &mut p, "B103", CardKind::Occupation, 0, 0);
+        diag(
+            "play",
+            format!("{:?} wood={} reed={}", r, p.supply.wood, p.supply.reed),
+        );
+        r.unwrap();
         assert_eq!(p.supply.wood, 1);
         assert_eq!(p.supply.reed, 1);
         assert_eq!(p.played_cards, vec!["B103"]);
     }
 
-    /// Registration on play adds exactly one B103 decline rule (idempotent).
     #[test]
     fn b103_registration_is_idempotent_and_matches_field_merchant_rule() {
         let mut p = Player::new(0, 0);
@@ -3915,66 +3922,72 @@ mod b103_field_merchant_tests {
         game
     }
 
-    /// B103-minor: declining the Meeting Place (Minor-only) action grants 1 food.
+    fn act(space: Space) -> Action {
+        Action {
+            space,
+            detail: Detail::None,
+        }
+    }
+
     #[test]
     fn b103_declined_meeting_place_grants_one_food() {
         let mut game = b103_game(true);
         let food_before = game.public.players[0].supply.food;
-        game.execute_work(
-            0,
-            &Action {
-                space: Space::MeetingPlace,
-                detail: Detail::None,
-            },
-        )
-        .unwrap();
+        let r = game.execute_work(0, &act(Space::MeetingPlace));
+        diag(
+            "meeting",
+            format!(
+                "{:?} food_before={} food_after={} veg={}",
+                r,
+                food_before,
+                game.public.players[0].supply.food,
+                game.public.players[0].supply.vegetable
+            ),
+        );
+        r.unwrap();
         assert_eq!(game.public.players[0].supply.food, food_before + 1);
         assert_eq!(game.public.players[0].supply.vegetable, 0);
     }
 
-    /// B103-major: declining the Major Improvement (Major-or-Minor) action grants 1 vegetable.
     #[test]
     fn b103_declined_major_improvement_grants_one_vegetable() {
         let mut game = b103_game(true);
         let veg_before = game.public.players[0].supply.vegetable;
-        game.execute_work(
-            0,
-            &Action {
-                space: Space::MajorImprovement,
-                detail: Detail::None,
-            },
-        )
-        .unwrap();
+        let r = game.execute_work(0, &act(Space::MajorImprovement));
+        diag(
+            "major",
+            format!(
+                "{:?} veg_before={} veg_after={} food={}",
+                r,
+                veg_before,
+                game.public.players[0].supply.vegetable,
+                game.public.players[0].supply.food
+            ),
+        );
+        r.unwrap();
         assert_eq!(game.public.players[0].supply.vegetable, veg_before + 1);
         assert_eq!(game.public.players[0].supply.food, 0);
     }
 
-    /// Without the B103 rule an empty Major Improvement action stays illegal,
-    /// and an empty Meeting Place action grants nothing.
     #[test]
     fn b103_decline_requires_the_owner_rule() {
-        // A failed action may leave partial state behind, so the Meeting Place
-        // check uses its own fresh game.
         let mut major_game = b103_game(false);
-        let result = major_game.execute_work(
-            0,
-            &Action {
-                space: Space::MajorImprovement,
-                detail: Detail::None,
-            },
-        );
-        assert!(result.is_err());
+        let r_major = major_game.execute_work(0, &act(Space::MajorImprovement));
         let mut minor_game = b103_game(false);
         let food_before = minor_game.public.players[0].supply.food;
-        minor_game
-            .execute_work(
-                0,
-                &Action {
-                    space: Space::MeetingPlace,
-                    detail: Detail::None,
-                },
-            )
-            .unwrap();
+        let r_meeting = minor_game.execute_work(0, &act(Space::MeetingPlace));
+        diag(
+            "no-rule",
+            format!(
+                "major={:?} meeting={:?} food_before={} food_after={}",
+                r_major,
+                r_meeting,
+                food_before,
+                minor_game.public.players[0].supply.food
+            ),
+        );
+        assert!(r_major.is_err());
+        r_meeting.unwrap();
         assert_eq!(minor_game.public.players[0].supply.food, food_before);
     }
 }
