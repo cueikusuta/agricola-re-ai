@@ -77,8 +77,8 @@ pub use dispatch::{
     trigger_wares_salesman_for_building_resources,
 };
 pub(crate) use dispatch::{
-    dispatch_other_player_renovation, dispatch_room_build_rewards,
-    dispatch_room_construction_reactions,
+    dispatch_other_player_renovation, dispatch_other_player_room_build_gains,
+    dispatch_room_build_rewards, dispatch_room_construction_reactions,
 };
 use passive_handlers::*;
 
@@ -1360,3 +1360,10 @@ mod b041_hauberg_scenario_tests;
 // no-plan / explicit-Skip dormancy and the atomic no-grain rejection.
 #[cfg(test)]
 mod c064_distillery_scenario_tests;
+// Issue #2165 vocabulary scenarios: other-player renovation-to-house and
+// per-room build rewards (`AfterOtherPlayerRenovationToHouseGain` /
+// `AfterOtherPlayerRoomBuildGain`) through the clay-construction scan, the
+// real Renovate / Build Rooms actions, and the pending granted Build
+// Rooms path (A149).
+#[cfg(test)]
+mod other_player_stone_construction_tests;
