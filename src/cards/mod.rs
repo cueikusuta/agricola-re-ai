@@ -3413,6 +3413,12 @@ pub(crate) fn apply_on_play_effects_at_round(
                     crate::bonus_scoring_ops::record_card_play_round(player, id, round);
                 }
             }
+            // E026 日時計 (WorkPhaseEndOfferSow): not an on-play effect. The
+            // printed end-of-work-phase sow offer is dispatched by the
+            // work-phase-end dispatcher (`card_events` `EventKind::WorkPhaseEnd`
+            // path; its accept/decline offer is Issue #2700), so the legacy
+            // on-play projection intentionally applies nothing here.
+            CardEffect::WorkPhaseEndOfferSow { .. } => {}
             _ => {}
         }
     }
