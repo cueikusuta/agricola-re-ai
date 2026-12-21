@@ -705,6 +705,19 @@ pub struct Player {
         skip_serializing_if = "crate::future_delivery_ops::FutureDeliveryWindowState::is_empty"
     )]
     pub future_delivery_windows: crate::future_delivery_ops::FutureDeliveryWindowState,
+    /// Pre-recorded owner choices for optional round-start card effects
+    /// (A090/B097/B135/C064; see
+    /// `future_delivery_ops::RoundStartPlanChoice`). The round-start
+    /// dispatcher cannot pause for a decision, so the choice is set before
+    /// the round opens and consumed by the card's round-start handler.
+    /// Excluded from `PlayerHashMaterialV5` and skipped when empty so
+    /// `LOG_VERSION=5` `state_hash`, saves, and MCTS digests stay
+    /// byte-identical when unused.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::future_delivery_ops::RoundStartPlanState::is_empty"
+    )]
+    pub round_start_plans: crate::future_delivery_ops::RoundStartPlanState,
     /// Active action-timing rules granted by played cards (Issue #833:
     /// before-worker-space, on-action-space-use, and positional triggers).
     /// Excluded from `PlayerHashMaterialV5` and skipped when empty for
