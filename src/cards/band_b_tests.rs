@@ -3931,63 +3931,46 @@ mod b103_field_merchant_tests {
 
     #[test]
     fn b103_declined_meeting_place_grants_one_food() {
-        let mut game = b103_game(true);
-        let food_before = game.public.players[0].supply.food;
-        let r = game.execute_work(0, &act(Space::MeetingPlace));
+        // The base Meeting Place action pays its own goods, so compare the
+        // owner's game against a game without the rule instead of absolute values.
+        let mut with_rule = b103_game(true);
+        let mut without_rule = b103_game(false);
+        let food_before = with_rule.public.players[0].supply.food;
+        let base_before = without_rule.public.players[0].supply.food;
+        let r1 = with_rule.execute_work(0, &act(Space::MeetingPlace));
+        let r2 = without_rule.execute_work(0, &act(Space::MeetingPlace));
+        let food_rule = with_rule.public.players[0].supply.food - food_before;
+        let food_base = without_rule.public.players[0].supply.food - base_before;
         diag(
             "meeting",
-            format!(
-                "{:?} food_before={} food_after={} veg={}",
-                r,
-                food_before,
-                game.public.players[0].supply.food,
-                game.public.players[0].supply.vegetable
-            ),
+            format!("r1={:?} r2={:?} food_rule={} food_base={}", r1, r2, food_rule, food_base),
         );
-        r.unwrap();
-        assert_eq!(game.public.players[0].supply.food, food_before + 1);
-        assert_eq!(game.public.players[0].supply.vegetable, 0);
+        r1.unwrap();
+        r2.unwrap();
+        assert_eq!(food_rule, food_base + 1);
+        assert_eq!(with_rule.public.players[0].supply.vegetable, 0);
     }
 
     #[test]
     fn b103_declined_major_improvement_grants_one_vegetable() {
         let mut game = b103_game(true);
         let veg_before = game.public.players[0].supply.vegetable;
+        let food_before = game.public.players[0].supply.food;
         let r = game.execute_work(0, &act(Space::MajorImprovement));
-        diag(
-            "major",
-            format!(
-                "{:?} veg_before={} veg_after={} food={}",
-                r,
-                veg_before,
-                game.public.players[0].supply.vegetable,
-                game.public.players[0].supply.food
-            ),
-        );
+        let veg_delta = game.public.players[0].supply.vegetable - veg_before;
+        let food_delta = game.public.players[0].supply.food - food_before;
+        diag("major", format!("r={:?} veg_delta={} food_delta={}", r, veg_delta, food_delta));
         r.unwrap();
-        assert_eq!(game.public.players[0].supply.vegetable, veg_before + 1);
-        assert_eq!(game.public.players[0].supply.food, 0);
+        assert_eq!(veg_delta, 1);
+        assert_eq!(food_delta, 0);
     }
 
     #[test]
     fn b103_decline_requires_the_owner_rule() {
-        let mut major_game = b103_game(false);
-        let r_major = major_game.execute_work(0, &act(Space::MajorImprovement));
-        let mut minor_game = b103_game(false);
-        let food_before = minor_game.public.players[0].supply.food;
-        let r_meeting = minor_game.execute_work(0, &act(Space::MeetingPlace));
-        diag(
-            "no-rule",
-            format!(
-                "major={:?} meeting={:?} food_before={} food_after={}",
-                r_major,
-                r_meeting,
-                food_before,
-                minor_game.public.players[0].supply.food
-            ),
-        );
-        assert!(r_major.is_err());
-        r_meeting.unwrap();
-        assert_eq!(minor_game.public.players[0].supply.food, food_before);
+        let mut game = b103_game(false);
+        let r = game.execute_work(0, &act(Space::MajorImprovement));
+        diag("no-rule", format!("major={:?}", r));
+        assert!(r.is_err());
+        assert_eq!(game.public.players[0].supply.vegetable, 0);
     }
 }
