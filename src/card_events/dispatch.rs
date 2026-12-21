@@ -2256,32 +2256,6 @@ fn award_other_player_gain(
     Ok(())
 }
 
-/// Award the other seats' mandatory gains before the actor's pending
-/// renovation benefits.
-///
-/// Two triggers ride this one clay-construction site:
-///
-/// - Renovation rewards fire once per action when the actor actually
-///   changed house material. [`CardEffect::AfterOtherPlayerRenovationGain`]
-///   fires for any material change;
-///   [`CardEffect::AfterOtherPlayerRenovationToHouseGain`] only when the
-///   post-action house is the watched `house`, so a direct wood -> stone
-///   renovation counts and a clay renovation never fires a stone watcher.
-/// - Room-build rewards
-///   ([`CardEffect::AfterOtherPlayerRoomBuildGain`]) fire once per room of
-///   the watched material built in this action (Issue #2165, plan A: the
-///   Revised edition wording "builds a stone room" is one room per firing,
-///   the same unit the owner-side `AfterRoomBuildGain` uses). The
-///   `rooms_built_of_material` gate requires the pre-action snapshot and
-///   the post-action player to both live in that house, so rooms are never
-///   attributed across a same-action material change.
-///
-/// The actor's own seat never fires, and effects resolve in printed card
-/// order per owner. This scan is reached both from
-/// `dispatch_after_clay_construction` and from the paused post-work chain
-/// resume (`ChainStep::AfterClayConstruction`), so a ChooseTriggerOrder
-/// pause cannot lose or repeat the award.
-
 /// Dispatch generic post-room-construction reaction rules (Issue #2694).
 ///
 /// Builds the room-construction event from the pre/post actor snapshot,
@@ -2316,6 +2290,31 @@ pub(crate) fn dispatch_room_construction_reactions(
     Ok(())
 }
 
+/// Award the other seats' mandatory gains before the actor's pending
+/// renovation benefits.
+///
+/// Two triggers ride this one clay-construction site:
+///
+/// - Renovation rewards fire once per action when the actor actually
+///   changed house material. [`CardEffect::AfterOtherPlayerRenovationGain`]
+///   fires for any material change;
+///   [`CardEffect::AfterOtherPlayerRenovationToHouseGain`] only when the
+///   post-action house is the watched `house`, so a direct wood -> stone
+///   renovation counts and a clay renovation never fires a stone watcher.
+/// - Room-build rewards
+///   ([`CardEffect::AfterOtherPlayerRoomBuildGain`]) fire once per room of
+///   the watched material built in this action (Issue #2165, plan A: the
+///   Revised edition wording "builds a stone room" is one room per firing,
+///   the same unit the owner-side `AfterRoomBuildGain` uses). The
+///   `rooms_built_of_material` gate requires the pre-action snapshot and
+///   the post-action player to both live in that house, so rooms are never
+///   attributed across a same-action material change.
+///
+/// The actor's own seat never fires, and effects resolve in printed card
+/// order per owner. This scan is reached both from
+/// `dispatch_after_clay_construction` and from the paused post-work chain
+/// resume (`ChainStep::AfterClayConstruction`), so a ChooseTriggerOrder
+/// pause cannot lose or repeat the award.
 pub(crate) fn dispatch_other_player_renovation(
     card_set: &CardSet,
     actor: usize,

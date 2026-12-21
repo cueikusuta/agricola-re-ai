@@ -478,7 +478,8 @@ fn engine_stone_room_builds_pay_the_other_seat_per_room() {
         // Printed stone-room cost in the engine's house-cost table.
         actor.room_material_cost = Some(2);
         actor.supply.stone = 4;
-        actor.supply.reed = 2;
+        // The engine charges 2 reed per room built.
+        actor.supply.reed = 4;
     }
     let rooms_before = game.public.players[1].rooms();
     game.public.active_player = 1;
