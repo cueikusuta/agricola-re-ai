@@ -162,6 +162,12 @@ fn to_draft_kind(kind: DefinitionKind) -> CardKind {
     match kind {
         DefinitionKind::Occupation => CardKind::Occupation,
         DefinitionKind::MinorImprovement => CardKind::MinorImprovement,
+        // D025 (MultiType) carries the minor-improvement card back, so the
+        // public card catalog reports it as a minor. It never enters a draft
+        // pool: pool_from_card_set and the deal pool both split by exact kind
+        // (registry keeps MultiType out of the deal pool until the multi-role
+        // foundation lands).
+        DefinitionKind::MultiType => CardKind::MinorImprovement,
     }
 }
 

@@ -1038,12 +1038,11 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
         // decided for the identically worded D135/D136 (play-agricola:
         // "If there are still 3/6/9 complete rounds left to play, you
         // immediately get 2/3/4 wood"; docs/rule-decisions.md C136). At
-        // final scoring, as long as C136 is in play, EVERY player tied for
-        // the highest single-pasture livestock capacity gains 3 bonus points
-        // (holder or not; the capacity of ONE fenced pasture, stables
-        // included, never the sum over pastures); that rule compares the
-        // whole player table and is resolved by
-        // `highest_capacity_cross_player_bonuses`.
+        // final scoring, every player — holder or not — whose best single
+        // fenced pasture has the highest livestock capacity gains 3 bonus
+        // points (the capacity of ONE fenced pasture, stables included, never
+        // the sum over pastures); that rule compares the whole player table
+        // and is resolved by the all-seats `AllPlayerEndGameBonus` comparison.
         CardDefinition {
             use_limit: None,
             id: "C136".to_owned(),
@@ -1059,8 +1058,8 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                     thresholds: vec![(3, 2), (6, 3), (9, 4)],
                     fence_spaces: 0,
                 },
-                CardEffect::EndGameBonus {
-                    rule: ScoreBonusRule::HighestAnimalCapacity,
+                CardEffect::AllPlayerEndGameBonus {
+                    rule: super::AllPlayerScoreBonusRule::MostPastureCapacity(3),
                 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
