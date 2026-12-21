@@ -18,8 +18,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::cards::{
-    verified_band_a_cards, verified_basic_card_set, CardDefinition, CardEffect, CardKind,
-    CardSet, PostPlayDestination,
+    verified_band_a_cards, verified_basic_card_set, CardDefinition, CardEffect, CardKind, CardSet,
+    PostPlayDestination,
 };
 use crate::engine::{Action, Detail};
 use crate::model::{Config, Game, Good, House, Player, RoundCard, Space, Tile};
@@ -146,7 +146,10 @@ fn other_player_stone_renovation_fires_once_including_direct_wood_to_stone() {
     let mut after = prev.clone();
     after.house = House::Stone;
     let players = run_clay_construction(&set, 1, &prev, after, &[WATCHER]);
-    assert_eq!(players[0].supply.stone, 1, "clay->stone renovation pays once");
+    assert_eq!(
+        players[0].supply.stone, 1,
+        "clay->stone renovation pays once"
+    );
 
     // Wood -> stone directly: still one firing (the gate is the
     // post-action house).
@@ -161,7 +164,10 @@ fn other_player_stone_renovation_fires_once_including_direct_wood_to_stone() {
     let mut after = prev.clone();
     after.house = House::Clay;
     let players = run_clay_construction(&set, 1, &prev, after, &[WATCHER]);
-    assert_eq!(players[0].supply.stone, 0, "clay renovation does not pay a stone watcher");
+    assert_eq!(
+        players[0].supply.stone, 0,
+        "clay renovation does not pay a stone watcher"
+    );
 
     // The owner's own clay -> stone renovation never fires.
     let mut prev_owner = Player::new(0, 0);
@@ -197,7 +203,10 @@ fn other_player_stone_renovation_fires_once_including_direct_wood_to_stone() {
         false,
     )
     .unwrap();
-    assert_eq!(players[0].supply.stone, 0, "own renovation never pays the owner");
+    assert_eq!(
+        players[0].supply.stone, 0,
+        "own renovation never pays the owner"
+    );
 }
 
 #[test]
@@ -387,11 +396,18 @@ fn engine_renovations_pay_the_other_seat_watcher() {
     assert!(game.pending().is_none());
     game.validate().expect("state stays valid");
 
-    // Other player wood -> stone directly.
+    // Other player wood -> stone directly. The engine only targets stone
+    // from a wooden house when a played card grants the direct first
+    // renovation (`first_renovation_stone`); seed that grant directly.
     let mut game = two_player_game();
     {
         let actor = &mut game.public.players[1];
         assert_eq!(actor.house, House::Wood);
+        actor.first_renovation_stone = Some(crate::model::FirstRenovationStoneDiscount {
+            min_wooden_rooms: 0,
+            discount: 0,
+            direct_to_stone: true,
+        });
         actor.supply.stone = 2;
         actor.supply.reed = 1;
     }

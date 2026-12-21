@@ -2353,9 +2353,7 @@ pub(crate) fn dispatch_other_player_renovation(
                         if rooms == 0 {
                             continue;
                         }
-                        let total = amount
-                            .checked_mul(rooms)
-                            .ok_or("room reward overflow")?;
+                        let total = amount.checked_mul(rooms).ok_or("room reward overflow")?;
                         award_other_player_gain(
                             &mut owner.supply,
                             id,
@@ -2392,9 +2390,18 @@ pub(crate) fn dispatch_other_player_room_build_gains(
 ) -> Result<(), String> {
     // Copied out before the mutable seat loop (see above).
     let rooms_by_house = [
-        (House::Wood, rooms_built_of_material(previous, &players[actor], House::Wood)),
-        (House::Clay, rooms_built_of_material(previous, &players[actor], House::Clay)),
-        (House::Stone, rooms_built_of_material(previous, &players[actor], House::Stone)),
+        (
+            House::Wood,
+            rooms_built_of_material(previous, &players[actor], House::Wood),
+        ),
+        (
+            House::Clay,
+            rooms_built_of_material(previous, &players[actor], House::Clay),
+        ),
+        (
+            House::Stone,
+            rooms_built_of_material(previous, &players[actor], House::Stone),
+        ),
     ];
     for (seat, owner) in players.iter_mut().enumerate() {
         if seat == actor {
@@ -2418,8 +2425,7 @@ pub(crate) fn dispatch_other_player_room_build_gains(
                     if rooms == 0 {
                         continue;
                     }
-                    let total =
-                        amount.checked_mul(rooms).ok_or("room reward overflow")?;
+                    let total = amount.checked_mul(rooms).ok_or("room reward overflow")?;
                     award_other_player_gain(
                         &mut owner.supply,
                         id,
