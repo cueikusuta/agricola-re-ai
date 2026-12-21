@@ -1030,13 +1030,19 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
         },
         // C136 牧場長 (Ranch Provost): occupation, free, 0 printed points, 3+
         // players only (Consul Dirigens number range: eligible_2 = no,
-        // agricola.cloudfree.jp ?p=2953). On play, the printed wood table
-        // (3/6/9 remaining rounds -> 2/3/4 wood) is three
-        // `OnPlayGainIfRemainingRounds` rows; exactly one row can match the
-        // owner's remaining-rounds count, so one play grants at most one wood
-        // amount. At final scoring, every player tied for the highest
-        // single-pasture livestock capacity gains 3 bonus points; that rule
-        // compares the whole player table and is resolved by
+        // agricola.cloudfree.jp ?p=2953). On play, the highest 3/6/9+
+        // complete-unstarted-round tier grants 2/3/4 wood (`14 -
+        // current_round`, non-cumulative single tier; 0-2 unstarted rounds
+        // grant nothing) through the shared C135/E136 bureaucrat table with
+        // zero free fence spaces — the same series interpretation already
+        // decided for the identically worded D135/D136 (play-agricola:
+        // "If there are still 3/6/9 complete rounds left to play, you
+        // immediately get 2/3/4 wood"; docs/rule-decisions.md C136). At
+        // final scoring, as long as C136 is in play, EVERY player tied for
+        // the highest single-pasture livestock capacity gains 3 bonus points
+        // (holder or not; the capacity of ONE fenced pasture, stables
+        // included, never the sum over pastures); that rule compares the
+        // whole player table and is resolved by
         // `highest_capacity_cross_player_bonuses`.
         CardDefinition {
             use_limit: None,
@@ -1048,20 +1054,10 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 CardEffect::Prerequisite {
                     rule: CardRequirement::MinimumPlayers(3),
                 },
-                CardEffect::OnPlayGainIfRemainingRounds {
-                    remaining_rounds: 3,
+                CardEffect::OnPlayUnstartedRoundsWoodAndFence {
                     good: Good::Wood,
-                    amount: 2,
-                },
-                CardEffect::OnPlayGainIfRemainingRounds {
-                    remaining_rounds: 6,
-                    good: Good::Wood,
-                    amount: 3,
-                },
-                CardEffect::OnPlayGainIfRemainingRounds {
-                    remaining_rounds: 9,
-                    good: Good::Wood,
-                    amount: 4,
+                    thresholds: vec![(3, 2), (6, 3), (9, 4)],
+                    fence_spaces: 0,
                 },
                 CardEffect::EndGameBonus {
                     rule: ScoreBonusRule::HighestAnimalCapacity,

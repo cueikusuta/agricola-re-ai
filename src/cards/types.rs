@@ -1384,6 +1384,20 @@ pub enum CardRequirement {
     /// enum tail so existing variants' serialized representation is
     /// unaffected.
     HasFireplaceAndCookingHearth,
+    /// A010 板張りの小屋 (Wooden Shed): the printed 「大きい進歩」アクションで
+    /// だけ出せる play-channel restriction — the card may only be played
+    /// through the Major Improvement action. The boardless card-play
+    /// validator (`prerequisites_met_in_context`) cannot attribute the
+    /// CURRENT action space (`CardPlayContext` only knows the owner's prior
+    /// placements; the worker for the current action is committed after the
+    /// play), so this requirement defers to the play dispatcher's Replace
+    /// phase (`handle_prerequisite`), where the played-on space is
+    /// available — the same deference `MinimumPlayers`/`MaximumPlayers`
+    /// document there. Card-GRANTED improvement actions (the dispatcher's
+    /// `played_on_space = None`: A095-style grants and pending-resume plays)
+    /// keep working. Appended at the enum tail so existing variants'
+    /// serialized representation is unaffected.
+    PlayViaMajorImprovementOnly,
 }
 
 /// How a card-triggered `operation: renovate` pays for the renovation.
