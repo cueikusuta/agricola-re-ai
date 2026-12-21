@@ -16,59 +16,79 @@ fn at_least(n: u32, threshold: &[u32]) -> i32 {
         threshold.iter().filter(|&&x| n >= x).count() as i32
     }
 }
-const CRAFT_SCORING: [(Improvement, Good, [u32; 3]); 3] = [
-    (Improvement::Joinery, Good::Wood, [3, 5, 7]),
-    (Improvement::Pottery, Good::Clay, [3, 5, 7]),
-    (Improvement::Basketry, Good::Reed, [2, 4, 5]),
+
+const CRAFT_SCORING: [(Improvement, Good, [u32; 4]); 3] = [
+    (Improvement::Joinery, Good::Wood, [0, 3, 5, 7]),
+    (Improvement::Pottery, Good::Clay, [0, 3, 5, 7]),
+    (Improvement::Basketry, Good::Reed, [0, 2, 4, 5]),
 ];
 
-fn craft_tier(available: u32, thresholds: &[u32]) -> (i32, u32) {
-    let levels = thresholds.partition_point(|&amount| available >= amount);
-    (
-        levels as i32,
-        levels.checked_sub(1).map_or(0, |index| thresholds[index]),
-    )
+fn craft_tier(available: u32, thresholds: &[u32; 4]) -> usize {
+    thresholds.partition_point(|&amount| available >= amount) - 1
 }
 
 fn craft_bonus(p: &Player) -> i32 {
     CRAFT_SCORING
         .iter()
         .filter(|(improvement, _, _)| p.improvements.contains(improvement))
-        .map(|(_, good, thresholds)| craft_tier(p.supply.get(*good), thresholds).0)
+        .map(|(_, good, thresholds)| craft_tier(p.supply.get(*good), thresholds) as i32)
         .sum()
 }
 
-fn a136_craft_allocation(p: &Player, reserve: u32) -> (i32, i32) {
-    let mut craft = 0;
-    let mut remaining = p.supply.stone;
-    for (improvement, good, thresholds) in &CRAFT_SCORING {
-        let owned = p.supply.get(*good);
-        let (points, spent) = if p.improvements.contains(improvement) {
-            craft_tier(owned.saturating_sub(reserve), thresholds)
-        } else {
-            (0, 0)
-        };
-        craft += points;
-        remaining = remaining.min(owned - spent);
-    }
-    let reeve = match remaining {
-        0 => 0,
-        1 => 1,
-        2 => 3,
-        _ => 5,
-    };
-    (craft, reeve)
+struct CraftAllocation {
+    remaining: Supply,
+    points: i32,
 }
 
-/// Each A136 tier needs the same reserve of every resource. For each reserve
-/// 0..=3, buy the best affordable bonus at each craft building independently.
-/// This includes declining any craft payment and covers every possible
-/// A136 tier without allocating or changing the player's supply.
-pub(crate) fn a136_craft_and_card_bonus(p: &Player) -> (i32, i32) {
+fn craft_allocation(p: &Player, reserve: u32) -> CraftAllocation {
+    let mut remaining = p.supply.clone();
+    let mut points = 0;
+    for (improvement, good, thresholds) in &CRAFT_SCORING {
+        if p.improvements.contains(improvement) {
+            let owned = p.supply.get(*good);
+            let tier = craft_tier(owned.saturating_sub(reserve), thresholds);
+            remaining.set(*good, owned - thresholds[tier]);
+            points += tier as i32;
+        }
+    }
+    CraftAllocation { remaining, points }
+}
+
+/// Reserve 0, 1, 2 or 3 of each building material, then buy the highest
+/// legal tier at each owned craft building. Spending more within a reserve
+/// never lowers craft points or increases E124's penalty, so no lower tier
+/// can improve the result unless it reaches a higher A136 reserve.
+fn a136_craft_allocation(
+    p: &Player,
+    cards: &crate::cards::CardSet,
+    reeve_rules: i64,
+) -> CraftAllocation {
+    let wood_stone_penalties = p
+        .played_cards
+        .iter()
+        .filter_map(|id| cards.definition(id))
+        .flat_map(|card| &card.effects)
+        .filter(|effect| {
+            matches!(
+                effect,
+                crate::cards::CardEffect::EndGameBonus {
+                    rule: crate::cards::ScoreBonusRule::WoodStoneSupplyPenalty
+                }
+            )
+        })
+        .count() as i64;
     (0..=3)
-        .map(|reserve| a136_craft_allocation(p, reserve))
-        .max_by_key(|&(craft, reeve)| (craft + reeve, craft))
-        .unwrap_or_default()
+        .map(|reserve| craft_allocation(p, reserve))
+        .max_by_key(|allocation| {
+            let reeve = crate::cards::building_resources_threshold_bonus(&allocation.remaining);
+            let penalty = i64::from(crate::cards::wood_stone_supply_penalty(&allocation.remaining))
+                * wood_stone_penalties;
+            (
+                i64::from(allocation.points) + i64::from(reeve) * reeve_rules + penalty,
+                allocation.points,
+            )
+        })
+        .expect("the no-reserve craft allocation is always available")
 }
 pub fn score(p: &Player) -> Score {
     let mut c = BTreeMap::new();
@@ -228,33 +248,55 @@ pub fn score_with_cards(player: &Player, cards: &crate::cards::CardSet) -> Score
 }
 
 pub fn standings_with_cards(players: &[Player], cards: &crate::cards::CardSet) -> Standings {
+    let reeve_rules = crate::cards::building_resources_threshold_rule_count(cards, players);
+    let (allocations, adjusted_players) = if reeve_rules > 0 {
+        let allocations = players
+            .iter()
+            .map(|p| a136_craft_allocation(p, cards, reeve_rules))
+            .collect::<Vec<_>>();
+        let adjusted = players
+            .iter()
+            .zip(&allocations)
+            .map(|(p, allocation)| {
+                let mut adjusted = p.clone();
+                adjusted.supply = allocation.remaining.clone();
+                adjusted
+            })
+            .collect::<Vec<_>>();
+        (Some(allocations), Some(adjusted))
+    } else {
+        (None, None)
+    };
+    let scoring_players = adjusted_players.as_deref().unwrap_or(players);
+
     // Cross-player rules that belong in `card_bonus` are computed before the
     // per-player scores: C136 compares the best single-pasture capacity and
     // E136's AllPlayerEndGameBonus compares every seat. Single-farm projection
     // cannot decide either rule, so their all-player maxima are folded in here.
     let mut cross_player_bonuses =
-        crate::cards::highest_capacity_cross_player_bonuses(&cards.definitions, players);
+        crate::cards::highest_capacity_cross_player_bonuses(&cards.definitions, scoring_players);
     // E136's "most pastures" (and every CardEffect::AllPlayerEndGameBonus rule)
     // compares ALL players, so the shared bonuses are computed up front and
     // folded into the same cross-player `card_bonus` total.
-    let shared_bonuses = crate::cards::all_player_end_game_bonuses(cards, players);
+    let shared_bonuses = crate::cards::all_player_end_game_bonuses(cards, scoring_players);
     for (slot, shared) in cross_player_bonuses.iter_mut().zip(shared_bonuses) {
         *slot += shared;
     }
 
-    let a136_in_play = crate::cards::a136_building_resource_bonus_in_play(cards, players);
-
     // First compute base scores for all players
-    let mut scores = players
+    let mut scores = scoring_players
         .iter()
         .zip(cross_player_bonuses)
-        .map(|(p, cross_player_bonus)| {
+        .enumerate()
+        .map(|(seat, (p, cross_player_bonus))| {
             let mut result = score_with_cards(p, cards);
-            if a136_in_play {
-                let (craft, _) = a136_craft_and_card_bonus(p);
-                if let Some(previous) = result.categories.insert("craft_bonus".to_owned(), craft) {
-                    result.total += craft - previous;
+            if let Some(allocations) = &allocations {
+                let points = allocations[seat].points;
+                if let Some(previous) = result.categories.insert("craft_bonus".to_owned(), points) {
+                    result.total += points - previous;
                 }
+                // Craft payments affect card scoring, not the tiebreak.
+                result.tiebreak_resources = players[seat].supply.building_total();
             }
             if cross_player_bonus != 0 {
                 if let Some(card_bonus) = result.categories.get_mut("card_bonus") {
@@ -266,8 +308,10 @@ pub fn standings_with_cards(players: &[Player], cards: &crate::cards::CardSet) -
         })
         .collect::<Vec<_>>();
 
-    // Compute and apply cross-player end-game bonuses (e.g., E135 MostTotalVegetables)
-    let adjusted_players: Vec<Player> = players
+    // Compute and apply cross-player end-game bonuses (e.g., E135 MostTotalVegetables).
+    // Awards to E135 holders stay in `cross_player_card_bonus`; tied non-holders
+    // are folded into the general `card_bonus` total below.
+    let adjusted_players: Vec<Player> = scoring_players
         .iter()
         .map(|p| {
             let bonus_veg = crate::cards::end_scoring_bonus_vegetables(cards, p);
@@ -286,13 +330,27 @@ pub fn standings_with_cards(players: &[Player], cards: &crate::cards::CardSet) -
             }
         })
         .collect();
+    let e135_non_holder_bonuses = crate::cards::compute_e135_non_holder_end_game_bonuses(
+        &adjusted_players,
+        &cards.definitions,
+    );
     let cross_bonuses =
         crate::cards::compute_cross_player_end_game_bonuses(&adjusted_players, &cards.definitions);
     for (i, bonus) in cross_bonuses.into_iter().enumerate() {
-        if bonus != 0 {
+        let holder_cross_bonus = bonus - e135_non_holder_bonuses[i];
+        if holder_cross_bonus != 0 {
             scores[i]
                 .categories
-                .insert("cross_player_card_bonus".to_owned(), bonus);
+                .insert("cross_player_card_bonus".to_owned(), holder_cross_bonus);
+            scores[i].total += holder_cross_bonus;
+        }
+    }
+    for (i, bonus) in e135_non_holder_bonuses.into_iter().enumerate() {
+        if bonus != 0 {
+            *scores[i]
+                .categories
+                .entry("card_bonus".to_owned())
+                .or_default() += bonus;
             scores[i].total += bonus;
         }
     }
@@ -330,8 +388,18 @@ mod a136_tests {
         owner.played_cards.push("A136".to_owned());
         let mut potter = staffed_farm(1, 3);
         potter.improvements.push(Improvement::Pottery);
-        assert_eq!(a136_craft_allocation(&potter, 0), (1, 0));
-        assert_eq!(a136_craft_allocation(&potter, 3), (0, 5));
+        let paid = craft_allocation(&potter, 0);
+        assert_eq!(paid.points, 1);
+        assert_eq!(
+            crate::cards::building_resources_threshold_bonus(&paid.remaining),
+            0
+        );
+        let skipped = craft_allocation(&potter, 3);
+        assert_eq!(skipped.points, 0);
+        assert_eq!(
+            crate::cards::building_resources_threshold_bonus(&skipped.remaining),
+            5
+        );
         let mut rich_crafter = staffed_farm(2, 10);
         rich_crafter.improvements.extend([
             Improvement::Joinery,
@@ -360,10 +428,43 @@ mod a136_tests {
         let mut player = staffed_farm(0, 3);
         player.supply.clay = 5;
         player.improvements.push(Improvement::Pottery);
-        assert_eq!(a136_craft_allocation(&player, 0), (2, 0));
-        assert_eq!(a136_craft_allocation(&player, 2), (1, 3));
-        assert_eq!(a136_craft_and_card_bonus(&player), (0, 5));
+        let cards = crate::cards::card_set_for_game(3, true);
+        let paid = craft_allocation(&player, 0);
+        assert_eq!((paid.points, paid.remaining.clay), (2, 0));
+        let lower = craft_allocation(&player, 2);
+        assert_eq!((lower.points, lower.remaining.clay), (1, 2));
+        let best = a136_craft_allocation(&player, &cards, 1);
+        assert_eq!((best.points, best.remaining.clay), (0, 5));
         player.supply.clay = 6;
-        assert_eq!(a136_craft_and_card_bonus(&player), (1, 5));
+        let best = a136_craft_allocation(&player, &cards, 1);
+        assert_eq!((best.points, best.remaining.clay), (1, 3));
+    }
+
+    #[test]
+    fn a136_and_e124_read_the_same_remaining_resources() {
+        let cards = crate::cards::card_set_for_game(3, true);
+        let mut reeve = staffed_farm(0, 3);
+        reeve.played_cards.push("A136".to_owned());
+        let mut mayor = staffed_farm(1, 3);
+        mayor.played_cards.push("E124".to_owned());
+        mayor.improvements.push(Improvement::Joinery);
+        mayor.supply.wood = 7;
+        let other = staffed_farm(2, 3);
+        let players = [reeve, mayor, other];
+
+        // Spending just 3 wood earns craft 1 + A136 5 but incurs E124 -7.
+        // Spending all 7 earns craft 3 + A136 0 and incurs only E124 -3.
+        let mut without_penalty = players[1].clone();
+        without_penalty.played_cards.clear();
+        let plan = a136_craft_allocation(&without_penalty, &cards, 1);
+        assert_eq!((plan.points, plan.remaining.wood), (1, 4));
+
+        let plan = a136_craft_allocation(&players[1], &cards, 1);
+        assert_eq!((plan.points, plan.remaining.wood), (3, 0));
+        let score = &standings_with_cards(&players, &cards).scores[1];
+        assert_eq!(score.categories["craft_bonus"], 3);
+        assert_eq!(score.categories["card_bonus"], -3);
+        assert_eq!(score.tiebreak_resources, 16);
+        assert_eq!(players[1].supply.wood, 7);
     }
 }

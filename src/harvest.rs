@@ -737,6 +737,7 @@ impl Game {
                 action,
                 HarvestFollowUpAction::BonusPointExchange
                     | HarvestFollowUpAction::FinalBonusPointExchange
+                    | HarvestFollowUpAction::AssetValuePurchase
             )
         };
         if due.iter().any(|offer| {
@@ -782,6 +783,28 @@ impl Game {
                         follow_up_choices: vec![],
                     });
                 }
+            }
+        }
+        if stage == HarvestSubStage::PostHarvestPurchase {
+            for player in &self.public.players {
+                if player.c108_next_harvest_skip.armed
+                    || !asset_value_is_played(&self.card_set, player)
+                    || asset_value_choices(&player.supply).is_empty()
+                {
+                    continue;
+                }
+                due.push(QueuedHarvestOffer {
+                    offer: HarvestDecisionOffer {
+                        offer_id: format!("B082:{round}:{}", player.id),
+                        card_id: "B082".into(),
+                        player: player.id,
+                        stage,
+                        discard_down_to: vec![],
+                        follow_up: Some(HarvestFollowUpAction::AssetValuePurchase),
+                        optional: true,
+                    },
+                    follow_up_choices: vec![],
+                });
             }
         }
         if stage == HarvestSubStage::BreedingPhase {
@@ -830,10 +853,12 @@ impl Game {
             self.public.players.len(),
         );
         let first = due.remove(0);
-        let decision_id = if stage == HarvestSubStage::FieldPhaseAfterFields
-            || std::iter::once(&first).chain(&due).any(|queued| {
-                queued.offer.follow_up == Some(HarvestFollowUpAction::FinalBonusPointExchange)
-            }) {
+        let decision_id = if matches!(
+            stage,
+            HarvestSubStage::FieldPhaseAfterFields | HarvestSubStage::PostHarvestPurchase
+        ) || std::iter::once(&first).chain(&due).any(|queued| {
+            queued.offer.follow_up == Some(HarvestFollowUpAction::FinalBonusPointExchange)
+        }) {
             let next = self.next_decision_id.max(1);
             self.next_decision_id = next.saturating_add(1);
             next
@@ -1223,6 +1248,18 @@ impl Game {
             apply_c034_post_harvest_exchange(&mut self.public.players, feeding)?;
         }
 
+        if start_stage <= HarvestSubStage::PostHarvestPurchase
+            && !(skip_window_at_start && start_stage == HarvestSubStage::PostHarvestPurchase)
+            && self.maybe_pause_harvest_window(
+                HarvestSubStage::PostHarvestPurchase,
+                feeding,
+                breeding,
+                &c063_field_cell,
+            )?
+        {
+            return Ok(());
+        }
+
         if start_stage <= HarvestSubStage::EndOfHarvest
             && !(skip_window_at_start && start_stage == HarvestSubStage::EndOfHarvest)
             && self.maybe_pause_harvest_window(
@@ -1348,17 +1385,19 @@ impl Game {
         }
     }
 
-    pub(crate) fn resume_harvest_window(
+    fn advance_existing_harvest_offer(
         &mut self,
-        mut cont: crate::harvest_window_and_adjacency::HarvestWindowContinuation,
-    ) -> std::result::Result<crate::pending::Transition, String> {
+        cont: &mut crate::harvest_window_and_adjacency::HarvestWindowContinuation,
+    ) -> Option<crate::pending::Transition> {
         if !cont.remaining_offers.is_empty() {
             let next_offer = cont.remaining_offers.remove(0);
             let decision_id = cont.next_decision_id.max(1);
             cont.next_decision_id = decision_id.saturating_add(1);
-            if cont.paused_stage
-                == crate::harvest_window_and_adjacency::HarvestSubStage::FieldPhaseAfterFields
-                || next_offer.offer.follow_up == Some(
+            if matches!(
+                cont.paused_stage,
+                crate::harvest_window_and_adjacency::HarvestSubStage::FieldPhaseAfterFields
+                    | crate::harvest_window_and_adjacency::HarvestSubStage::PostHarvestPurchase
+            ) || next_offer.offer.follow_up == Some(
                     crate::harvest_window_and_adjacency::HarvestFollowUpAction::FinalBonusPointExchange
                 )
             {
@@ -1368,11 +1407,38 @@ impl Game {
                 crate::harvest_window_and_adjacency::build_harvest_window_pending_decision(
                     self,
                     &next_offer,
-                    cont,
+                    cont.clone(),
                     decision_id,
                 );
             self.pending = Some(decision.clone());
-            return Ok(crate::pending::Transition::Paused(Box::new(decision)));
+            return Some(crate::pending::Transition::Paused(Box::new(decision)));
+        }
+        None
+    }
+
+    /// Finish every existing post-field choice before requesting manual feeding.
+    pub(crate) fn continue_night_school_field_bonuses(
+        &mut self,
+        mut cont: crate::harvest_window_and_adjacency::HarvestWindowContinuation,
+    ) -> Result<crate::pending::Transition> {
+        use crate::harvest_window_and_adjacency::HarvestSubStage;
+        if cont.round != self.public.round
+            || cont.paused_stage != HarvestSubStage::FieldPhaseAfterFields
+        {
+            return Err("Night-School Student field choices have the wrong harvest timing".into());
+        }
+        if let Some(next) = self.advance_existing_harvest_offer(&mut cont) {
+            return Ok(next);
+        }
+        self.begin_harvest_replan(0, cont)
+    }
+
+    pub(crate) fn resume_harvest_window(
+        &mut self,
+        mut cont: crate::harvest_window_and_adjacency::HarvestWindowContinuation,
+    ) -> std::result::Result<crate::pending::Transition, String> {
+        if let Some(next) = self.advance_existing_harvest_offer(&mut cont) {
+            return Ok(next);
         }
         self.run_harvest_from_stage(
             cont.paused_stage,
@@ -1406,6 +1472,29 @@ impl Game {
             .unwrap_or(crate::pending::Transition::Completed))
     }
 }
+pub(crate) fn asset_value_is_played(set: &crate::cards::CardSet, player: &Player) -> bool {
+    player.played_cards.iter().any(|id| id == "B082")
+        && set.definition("B082").is_some_and(|card| {
+            card.effects.iter().any(|effect| {
+                matches!(
+                    effect,
+                    crate::cards::CardEffect::AfterHarvestOptionalPurchase
+                )
+            })
+        })
+}
+
+pub(crate) fn asset_value_choices(
+    supply: &crate::model::Supply,
+) -> Vec<crate::harvest_and_trigger_ops::AssetValuePurchase> {
+    crate::harvest_and_trigger_ops::AssetValuePurchase::ALL
+        .into_iter()
+        .filter(|choice| {
+            supply.get(Good::Food) >= choice.food_cost() && supply.get(choice.good()) < u32::MAX
+        })
+        .collect()
+}
+
 fn use_food(p: &mut Player, owed: &mut u32, created: u32) {
     let spent = created.min(*owed);
     *owed -= spent;
@@ -1503,7 +1592,13 @@ fn feed_animals(p: &mut Player, owed: &mut u32, species: Animal, preserve_pair: 
 }
 fn feed(p: &mut Player, plan: &FeedingPlan) -> Result<()> {
     plan.validate()?;
-    let mut owed = (p.family - p.newborns) as u32 * 2 + p.newborns as u32;
+    // E159 老いた守銭奴 (Old Miser): each family member needs 1 less food
+    // (adults 2→1, newborns 1→0). The discounted owed amount is computed
+    // once before the priority passes so preserved breeding pairs and the
+    // extra-crafting pass reuse the same figure.
+    let adult_cost = 2u32.saturating_sub(p.feeding_discount_per_person);
+    let newborn_cost = 1u32.saturating_sub(p.feeding_discount_per_person);
+    let mut owed = (p.family - p.newborns) as u32 * adult_cost + p.newborns as u32 * newborn_cost;
     let mut used_workshops = BTreeSet::new();
     for source in &plan.priorities {
         if owed == 0 {
@@ -1929,6 +2024,42 @@ mod tests {
         assert_eq!(player.begging, 2);
     }
     #[test]
+    fn e159_feeding_discount_reduces_food_owed_per_family_member() {
+        // E159 老いた守銭奴: each family member needs 1 less food —
+        // adults 2→1, newborns 1→0 (printed 「家族1人あたり…1つ減る」).
+        // 3 adults + 1 newborn: normal owed = 3*2 + 1 = 7;
+        // with E159 owed = 3*1 + 1*0 = 3 (PR #778 scenario).
+        let mut player = Player::new(0, 5);
+        player.family = 4;
+        player.newborns = 1;
+        player.played_cards.push("E159".into());
+        player.feeding_discount_per_person = 1;
+        feed(&mut player, &FeedingPlan::default()).unwrap();
+        assert_eq!(player.supply.food, 2, "5 stored - 3 owed");
+        assert_eq!(player.begging, 0);
+
+        // Control: the same family without the discount still owes 7.
+        let mut plain = Player::new(0, 5);
+        plain.family = 4;
+        plain.newborns = 1;
+        feed(&mut plain, &FeedingPlan::default()).unwrap();
+        assert_eq!(plain.supply.food, 0);
+        assert_eq!(plain.begging, 2, "7 owed - 5 stored");
+    }
+
+    #[test]
+    fn e159_feeding_discount_costs_saturate_at_zero() {
+        // A discount of 2 floors both the adult cost (2-2) and the newborn
+        // cost (1-2) at zero instead of underflowing.
+        let mut player = Player::new(0, 0);
+        player.family = 3;
+        player.newborns = 1;
+        player.feeding_discount_per_person = 2;
+        feed(&mut player, &FeedingPlan::default()).unwrap();
+        assert_eq!(player.begging, 0, "owed = 2*0 + 1*0 = 0");
+    }
+
+    #[test]
     fn edible_breeding_pair_must_be_used_to_feed() {
         let mut player = Player::new(0, 0);
         player.improvements.push(Improvement::Hearth4);
@@ -2271,6 +2402,22 @@ mod harvest_feeding_tests {
         assert_eq!(p.supply.food, 3);
         assert_eq!(p.card_points, 0);
         assert_eq!(p.bonus_points, 2);
+    }
+
+    #[test]
+    fn a062_two_grain_exchange_pays_one_point_during_feeding() {
+        let mut player = make_player_with_cards(&["A062"]);
+        player.supply.grain = 2;
+        let plan = FeedingPlan {
+            a062_grain: 2,
+            ..Default::default()
+        };
+        let mut players = [player];
+        execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &card_defs()).unwrap();
+        let p = &players[0];
+        assert_eq!(p.supply.grain, 0);
+        assert_eq!(p.supply.food, 3);
+        assert_eq!(p.bonus_points, 1);
     }
 
     #[test]

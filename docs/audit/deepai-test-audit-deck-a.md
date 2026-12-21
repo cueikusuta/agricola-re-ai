@@ -111,7 +111,7 @@
 | A018 | after_worker_space:45 小・木2 `AfterWorkerSpacePlowFields{2}` 生涯1回 | 2（normal/once） | 11 | ○ | 先頭者・iter外・耕地不足・生涯1回・改変保存まで。生涯1回は `use_limit=None` で定義からは読めない点のみ留意 |
 | A019 | band_a:565 小・木1 `OnPlayPlaceOnRoundSpaces{+5,畑タイル}`+回収 | 2 | 4 | ○ | 遅プレイで範囲外に置かないケースまであり。企画書（残ラウンド数）と仕様（+5）の相違は人間決定として記録済み（band_a:558-564） |
 | A021 | after_worker_space:57 小・無料 前提 職業1+、`AfterWorkerSpaceFamilyGrowth` | 2 | 5 | ○ | 部屋＞人数の境界・非対象スペース不発まであり |
-| A023 | after_worker_space:73 小・粘2葦1・1点 `AfterWorkerSpaceImprovementAction{石必須}` | 2 | 6 | ○ | 石なし支払いのみの改善では不発、まで検証 |
+| A023 | after_worker_space:73 小・粘2葦1・1点 `AfterWorkerSpaceImprovementAction{大/小・石必須}` | 3 | 7 | ○ | 大進歩・手札の小進歩を候補化し、実効費用に石が残る選択だけを許す。西/東石切り場と非対象スペースを契約・Rustテストで確認 |
 | A024 | after_worker_space:84 小・木1・1点 前提 職業2+、`AfterWorkerSpaceBakeBread` | 2 | 7 | ○ | 穀なし・炉なしの不発まで検証 |
 | A025 | presets:2291 小・木1葦1 `Passive{BassinetFirstOccupied}` | 2（normal/crowded） | 8 | ○ | presets側テストは「playedにある」ことだけだが engine 側に初回共有・占有済み拒否・自己共有拒否・保存まで厚い |
 | A026 | presets:2299 小・木1・1点 前提 穀畑2、`Passive{SleepingCorner}` | 2 | 5 | △ | 前提の数え方が経路で割れる: `can_play` は石畑も穀畑として数える（`src/cards/mod.rs:2487-2493`）が実行判定は穀物作柄のみ（`src/card_events.rs:2954-2967`）。石畑2枚では「列挙できるが出せない」可能性。穀畑ちょうど1枚の否定も未検証 |
