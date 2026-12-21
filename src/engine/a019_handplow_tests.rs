@@ -264,13 +264,22 @@ fn a019_decline_consumes_the_reservation_once() {
 fn a019_without_legal_cells_consumes_the_reservation_once() {
     for (seed, interactive) in [(47_u64, true), (53, false)] {
         let mut game = a019_game_with_reservation(seed);
-        // Test-only full farm: every cell already holds a field, so no legal
+        // Test-only full farm: every plowable cell already holds a field (the
+        // initial two-room wooden house keeps its cells 0 and 5), so no legal
         // placement destination remains when the marked round opens.
         for cell in 0..FARM_CELLS {
+            if !matches!(game.public.players[0].farm[cell].tile, Tile::Empty) {
+                continue;
+            }
             plow_at(&mut game.public.players[0], cell, false)
                 .unwrap_or_else(|err| panic!("cell {cell} plows: {err}"));
         }
-        assert_eq!(game.public.players[0].fields(), FARM_CELLS);
+        let full_farm_fields = game.public.players[0].fields();
+        assert_eq!(
+            full_farm_fields,
+            FARM_CELLS - 2,
+            "the two-room house keeps cells 0 and 5"
+        );
 
         advance(&mut game, 6, interactive);
         if interactive {
@@ -292,13 +301,13 @@ fn a019_without_legal_cells_consumes_the_reservation_once() {
         }
         assert!(!game.has_pending());
         let player = &game.public.players[0];
-        assert_eq!(player.fields(), FARM_CELLS, "nothing is placed");
+        assert_eq!(player.fields(), full_farm_fields, "nothing is placed");
         assert!(player.round_space_deliveries.is_empty(), "consumed once");
 
         advance(&mut game, 7, false);
         let player = &game.public.players[0];
         assert_eq!(game.public.round, 7);
-        assert_eq!(player.fields(), FARM_CELLS, "no re-trigger");
+        assert_eq!(player.fields(), full_farm_fields, "no re-trigger");
         assert!(player.round_space_deliveries.is_empty());
     }
 }
