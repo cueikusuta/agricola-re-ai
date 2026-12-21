@@ -2999,8 +2999,8 @@ mod harvest_feeding_tests {
         assert_eq!(p.bonus_points, 0);
         let q = &players[1];
         assert_eq!(
-            q.supply.food, 3,
-            "the other player's feeding phase resolves normally"
+            q.supply.food, 4,
+            "the other player's feeding phase resolves normally: D012 grants 1 food and the A062 exchange adds 3"
         );
         assert_eq!(q.supply.grain, 0);
         assert_eq!(q.bonus_points, 1);
