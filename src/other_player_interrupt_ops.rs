@@ -4,7 +4,9 @@
 //! Covers:
 //! - A128 Riparian Builder (岸辺の建築士): other player uses Reed Bank -> build room (-1 clay / -2 stone)
 //! - A142 Cordmaker (紐編み): any player takes >= 2 reed from Reed Bank -> +1 grain or 2 food -> 1 veg
-//! - A150 Stagehand (舞台の裏方): other player uses Farmland -> Cultivation / Fencing / Build Stables
+//! - A150 Stagehand (舞台の裏方): other-player gate for the 小劇場 (Traveling
+//!   Players) interrupt; the printed option set lives in
+//!   `other_player_interrupt_t3_ops::A150ActionChoice`
 //! - C149 Resource Recycler (資材再生業者): other player renovates to stone while owner has clay house -> 2 food for 1 clay room
 //! - C152 Puppeteer (人形使い): other player uses Traveling Players -> pay them 1 food to play free occupation
 
@@ -109,7 +111,15 @@ pub fn apply_cordmaker_interrupt(
     }
 }
 
-/// Sub-action choices granted by A150 Stagehand (舞台の裏方) when another player uses Farmland.
+/// Legacy shared-primitive option set for A150 Stagehand (舞台の裏方).
+///
+/// The printed card text triggers on another player's use of the accumulation
+/// space 小劇場 (Traveling Players) and offers the Fencing / Build Stables /
+/// Build Rooms actions; that trigger gate and option set are implemented by
+/// `other_player_interrupt_t3_ops::{a150_on_other_traveling_players,
+/// A150ActionChoice}`. The `Cultivation` variant name is kept because the
+/// protected `tests/other_player_interrupt_ops.rs` references it, and this
+/// shared primitive intentionally carries no space parameter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum StagehandAction {
     Cultivation,
@@ -117,7 +127,11 @@ pub enum StagehandAction {
     BuildStables,
 }
 
-/// Validates and resolves A150 Stagehand (舞台の裏方) interrupt when another player uses Farmland.
+/// Validates the other-player gate of the A150 Stagehand (舞台の裏方) interrupt.
+///
+/// The trigger space (小劇場 / Traveling Players) is checked by
+/// `a150_on_other_traveling_players`; this shared primitive only rejects the
+/// card owner's own use, as pinned by `tests/other_player_interrupt_ops.rs`.
 pub fn evaluate_stagehand_interrupt(
     actor_seat: usize,
     owner_seat: usize,

@@ -467,7 +467,7 @@ pub fn pay_animal_play_cost(
     Ok(food_gained)
 }
 
-fn remove_animals_from_any_location(
+pub(crate) fn remove_animals_from_any_location(
     player: &mut Player,
     animal: Animal,
     count: u32,
@@ -761,6 +761,26 @@ impl FlexibleCostSubstitutionRule {
             to_units_per_payment: 1,
             max_from_units_per_good: Some(2),
             max_total_payments: Some(1),
+        }
+    }
+}
+
+/// Register D088 in both play entry points. Fences only cost wood, so the
+/// existing 1:1 fence rule covers hints, explicit payment and automatic payment.
+/// Other builds retain the multi-resource rule and its shared two-resource cap.
+pub(crate) fn register_millwright_substitutions(player: &mut Player) {
+    let fence_rule = crate::model::CostSubstitutionRule {
+        scope: CostSubstitutionScope::FenceBuilding,
+        material_from: Good::Wood,
+        material_to: Good::Grain,
+        max_per_action: Some(2),
+    };
+    if !player.cost_substitutions.contains(&fence_rule) {
+        player.cost_substitutions.push(fence_rule);
+    }
+    for rule in FlexibleCostSubstitutionRule::d088_millwright() {
+        if rule.scope != FlexibleCostScope::FenceBuilding {
+            register_flexible_cost_substitution(player, rule);
         }
     }
 }

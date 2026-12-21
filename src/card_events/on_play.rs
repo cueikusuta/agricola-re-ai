@@ -16,6 +16,44 @@ pub(super) fn handle_on_play_gain(
     Ok(EffectResult::Resolved)
 }
 
+// A027 窯置き場 (Oven Site): the granted immediate major-improvement build.
+// The FIRST option that stands in the improvement market and whose card-fixed
+// cost the supply can pay is bought (deterministic policy, same family as the
+// B003/A073 headless choices); anything else — market empty of the options,
+// unpayable cost — resolves as a no-op so the play itself always succeeds.
+// The fixed cost replaces the market price (1 clay + 1 stone for either oven,
+// ledger card_text: 「このときの建設コストはどちらを建設してもレンガ1と石材1だけ」).
+pub(super) fn handle_on_play_build_major_improvement(
+    ctx: &mut DispatchContext<'_>,
+    options: &[crate::model::Improvement],
+    cost: &[(Good, u32)],
+) -> Result<EffectResult, String> {
+    let chosen = options.iter().copied().find(|item| {
+        ctx.improvement_market.contains(item)
+            && cost
+                .iter()
+                .all(|(good, amount)| ctx.player.supply.get(*good) >= *amount)
+    });
+    if let Some(item) = chosen {
+        for &(good, amount) in cost {
+            ctx.player.supply.pay(good, amount)?;
+        }
+        let pos = ctx
+            .improvement_market
+            .iter()
+            .position(|&x| x == item)
+            .expect("market presence checked above");
+        ctx.improvement_market.remove(pos);
+        ctx.player.improvements.push(item);
+        crate::engine::schedule_after_major_improvement(
+            ctx.player,
+            &ctx.card_set.definitions,
+            ctx.round,
+        );
+    }
+    Ok(EffectResult::Resolved)
+}
+
 // C006 石取り作業 (Stone Clearing): on play, place `amount` stones on each
 // of the owner's EMPTY fields. The stones are collected at the next field
 // phase (`cards::harvest_field_stones`); until then those fields count as
@@ -295,6 +333,34 @@ pub(super) fn handle_on_play_gain_if_remaining_rounds(
     Ok(EffectResult::Resolved)
 }
 
+// A136 監督官 (Drudgery Reeve): on play, gain `good` for the highest
+// `(min_remaining, amount)` row whose threshold is at or below the
+// unstarted-rounds count (`14 - round`; printed 3/6/9 -> 2/3/4 wood).
+// Printed tiers are cumulative "at least" tiers, so one play grants at
+// most one amount and below every threshold nothing is granted; the
+// condition scan reports the effect triggerable for every CardPlayed
+// event and this handler performs the tier lookup itself.
+pub(super) fn handle_on_play_gain_by_remaining_rounds(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    good: &Good,
+    rows: &[(u8, u32)],
+) -> Result<EffectResult, String> {
+    let remaining = crate::bureaucrat_scoring_ops::unstarted_rounds_remaining(ctx.round);
+    let amount = crate::cards::resolve_threshold_tier(usize::from(remaining), rows);
+    if amount == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    let p = &mut ctx.player;
+    let next = p
+        .supply
+        .get(*good)
+        .checked_add(amount)
+        .ok_or("resource overflow")?;
+    p.supply.set(*good, next);
+    Ok(EffectResult::Resolved)
+}
+
 // A033 新しい土地 (Big Country): on play, immediately gain `amount` of `good`
 // and `bonus_points` bonus points for each complete round not yet started
 // (`14 - round`, so 0 in round 14, 5 in round 9, 13 in round 1).
@@ -396,6 +462,7 @@ pub(super) fn handle_on_play_gain_per_count(
         crate::cards::CountKind::Improvements => {
             crate::cards::improvement_count_in_front(ctx.card_set, ctx.player)
         }
+        crate::cards::CountKind::MajorImprovements => ctx.player.improvements.len() as u32,
         crate::cards::CountKind::FamilyMembers => ctx.player.family as u32,
         crate::cards::CountKind::MajorImprovementsBottomRow => {
             crate::cards::major_improvements_bottom_row(ctx.player) as u32
@@ -495,6 +562,19 @@ pub(super) fn handle_on_play_renovate(
     Ok(EffectResult::Resolved)
 }
 
+// E094 預言者 (Prophet): the granted Build Fences action at the normal
+// cost (printed: 「その後、『柵の建設』アクションを行うことができる」). The
+// deterministic first-cell policy and the trial-clone commit live in
+// `cards::grant_on_play_build_fences` (shared with the play projection);
+// no legal or affordable site resolves as a no-op so the play itself
+// always succeeds.
+pub(super) fn handle_on_play_build_fences(
+    ctx: &mut DispatchContext<'_>,
+) -> Result<EffectResult, String> {
+    crate::cards::grant_on_play_build_fences(ctx.player);
+    Ok(EffectResult::Resolved)
+}
+
 pub(super) fn handle_on_play_build_stable(
     ctx: &mut DispatchContext<'_>,
     _player: usize,
@@ -537,6 +617,49 @@ pub(super) fn handle_on_play_build_pasture(
             break;
         };
         crate::engine::build_free_single_cell_pasture(p, cell)?;
+    }
+    Ok(EffectResult::Resolved)
+}
+
+/// C135/E136 shared unstarted-rounds table: on play, grant the highest
+/// resource tier and optionally free pasture fences. `unstarted_rounds = 14 -
+/// current_round` (the current round has already started, so it is not
+/// unstarted). The HIGHEST tier whose `min_unstarted_rounds` is at or below
+/// the unstarted count fires (non-cumulative; below all thresholds nothing is
+/// granted). The triggered tier grants its wood and `fence_spaces` free
+/// pasture fences via the same B002 小牧場 mechanism as
+/// `handle_on_play_build_pasture`.
+pub(super) fn handle_on_play_unstarted_rounds_wood_and_fence(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    good: &Good,
+    thresholds: &[(u8, u32)],
+    fence_spaces: u8,
+) -> Result<EffectResult, String> {
+    let unstarted_rounds = crate::bureaucrat_scoring_ops::unstarted_rounds_remaining(ctx.round);
+    let amount = thresholds
+        .iter()
+        .filter(|(min_rounds, _)| unstarted_rounds >= *min_rounds)
+        .max_by_key(|(min_rounds, _)| *min_rounds)
+        .map(|(_, amount)| *amount)
+        .unwrap_or(0);
+    if amount > 0 {
+        let p = &mut ctx.player;
+        let next = p
+            .supply
+            .get(*good)
+            .checked_add(amount)
+            .ok_or("resource overflow")?;
+        p.supply.set(*good, next);
+        for _ in 0..fence_spaces {
+            let Some(cell) = crate::engine::free_single_cell_pasture_candidates(p)
+                .into_iter()
+                .next()
+            else {
+                break;
+            };
+            crate::engine::build_free_single_cell_pasture(p, cell)?;
+        }
     }
     Ok(EffectResult::Resolved)
 }
@@ -723,10 +846,10 @@ pub(super) fn handle_on_play_gain_by_hand_occupation_count(
     Ok(EffectResult::Resolved)
 }
 
-// B008 露店 (Market Stall): on play, exchange `give_amount` of `give` for
-// `receive_amount` of `receive`. No payment resource: no exchange, and the
-// play itself still succeeds (the effect-only spec contract expects exactly
-// that no-op shape).
+// C143 石買い付け人 (Stone Buyer): on play, exchange `give_amount` of `give`
+// for `receive_amount` of `receive`. No payment resource: no exchange, and
+// the play itself still succeeds. (B008 露店 used to be modelled this way;
+// since #2055 it pays its printed grain cost and gains 1 vegetable instead.)
 pub(super) fn handle_on_play_exchange_gain(
     ctx: &mut DispatchContext<'_>,
     _player: usize,

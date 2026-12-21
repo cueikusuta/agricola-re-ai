@@ -166,6 +166,10 @@ pub fn apply_on_play_effects_legacy(
                 }
                 crate::cards::PassiveRule::StoneDiscount(n) => player.stone_cost_discount += n,
                 crate::cards::PassiveRule::HousingSpace(n) => player.extra_housing += n,
+                crate::cards::PassiveRule::FeedingDiscountPerPerson(n) => {
+                    player.feeding_discount_per_person =
+                        player.feeding_discount_per_person.saturating_add(*n)
+                }
                 crate::cards::PassiveRule::BassinetFirstOccupied => {}
                 // B151 小百姓: continuous rule, read live by the engine's
                 // availability gates; nothing to accumulate on play.
@@ -215,12 +219,22 @@ pub fn apply_on_play_effects_legacy(
                 | crate::cards::PassiveRule::BeforeOccupationCostCopyFoodCounter
                 | crate::cards::PassiveRule::BeforeImprovementCostGain { .. }
                 | crate::cards::PassiveRule::ForbidOccupationPlay
+                | crate::cards::PassiveRule::IgnoreOccupationLessons
+                | crate::cards::PassiveRule::IgnoreOccupationNeighborRound13
+                | crate::cards::PassiveRule::IgnoreOccupationUrgentWishFirstPerson
+                | crate::cards::PassiveRule::IgnoreOccupationWishForChildren
+                | crate::cards::PassiveRule::IgnoreOccupationDayLaborerNonAccumulatingR1To9
+                | crate::cards::PassiveRule::IgnoreOccupationStoneAndBuildingResource
                 | crate::cards::PassiveRule::ConstructionReedForWood
+                | crate::cards::PassiveRule::OrderedPlowPair
                 | crate::cards::PassiveRule::CarpentersHammer
                 | crate::cards::PassiveRule::SpecialFoodFirstAccumulationLivestock => {}
                 crate::cards::PassiveRule::HardworkingManPersonalSpace => {}
+                crate::cards::PassiveRule::StoneRoomDiscount(n) => {
+                    player.stone_room_cost_discount += n;
+                }
                 crate::cards::PassiveRule::RenovationReedDiscount(n) => {
-                    player.renovation_reed_discount += n
+                    player.renovation_reed_discount += n;
                 }
                 // E017 地ならし鋤: sown field stacks start lower (the same
                 // rule `handle_passive` applies on the dispatcher path, so
@@ -297,9 +311,18 @@ pub fn apply_on_play_effects_legacy(
                 | crate::cards::PassiveRule::Bricklayer
                 | crate::cards::PassiveRule::WoodenHutExtender
                 | crate::cards::PassiveRule::ClayPlasterer
+                | crate::cards::PassiveRule::ClaySupportsClayRoomCostOverride
                 | crate::cards::PassiveRule::ChimneySweep => {}
             },
             CardEffect::AnimalHolding { .. } | CardEffect::OnPlayGainAnimal { .. } => {}
+            // A043: this is a post-worker scheduling effect, not an on-play
+            // effect; the legacy play projection intentionally does nothing.
+            CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { .. } => {}
+            // `SpendResource` never resolves inside the legacy on-play loop:
+            // work-phase triggers pause through the dispatcher and harvest
+            // triggers run plan-driven in src/harvest.rs. Listed explicitly so
+            // the legacy coverage guard sees the variant's disposition.
+            CardEffect::SpendResource { .. } => {}
             _ => {}
         }
     }
@@ -390,6 +413,16 @@ pub fn harvest_field_rewards_legacy(set: &CardSet, player: &mut Player) -> Resul
                             0 => 0,
                             1..=2 => 1,
                             3..=4 => 2,
+                            _ => 3,
+                        }
+                    }
+                    // B039 機織り機 (Loom): same 1/4/7+ sheep -> 1/2/3
+                    // food tiers as the dispatcher handler.
+                    crate::cards::HarvestFieldRule::SheepThresholds => {
+                        match player.animal_count(crate::model::Animal::Sheep) {
+                            0 => 0,
+                            1..=3 => 1,
+                            4..=6 => 2,
                             _ => 3,
                         }
                     }

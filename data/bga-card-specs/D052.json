@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-09",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/wp-content/uploads/D052.jpg",
+        "language": "ja",
+        "checked_on": "2026-12-19",
+        "note": "Printed card image: verifies the occupation prerequisite and returning-home timing."
       }
     ]
   },
@@ -39,12 +45,19 @@
         "amount": 1
       }
     ],
-    "prerequisites": [],
+    "prerequisites": [
+      {
+        "predicate": "occupation_count",
+        "params": {
+          "n": 1
+        }
+      }
+    ],
     "printed_points": 0
   },
   "effects": [
     {
-      "trigger": "round_end",
+      "trigger": "returning_home_phase",
       "conditions": [
         {
           "predicate": "resource_greater_than",
@@ -79,12 +92,14 @@
     "status": "bga_checked",
     "unresolved_fields": [],
     "test_case_ids": [
+      "D052-prerequisite",
+      "D052-feed-same-harvest",
       "D052-normal",
       "D052-not-triggered"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "Returning-home phase: 1 food if clay in supply exceeds wood."
+    "implementation_status": "tested",
+    "notes": "Printed D052: 1 wood and 1 occupation; each returning-home phase before harvest, gain 1 food if clay in supply exceeds wood."
   }
 }

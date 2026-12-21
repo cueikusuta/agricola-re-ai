@@ -108,7 +108,10 @@
     "test_case_ids": [
       "A135-normal",
       "A135-score",
-      "A135-not-triggered"
+      "A135-not-triggered",
+      "A135-below-minimum-threshold",
+      "A135-nonmatching-round-boundaries",
+      "A135-zero-cost-and-scoring-timing"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",

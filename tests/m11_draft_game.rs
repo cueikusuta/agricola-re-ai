@@ -13,7 +13,8 @@ use agricola_re_ai::draft::{
 use agricola_re_ai::draft_game::{
     hands_from_completed_draft, pool_from_card_set, start_game_from_draft,
 };
-use agricola_re_ai::model::{Config, Game};
+use agricola_re_ai::engine::{Action, Detail};
+use agricola_re_ai::model::{Config, Game, House, Space};
 use agricola_re_ai::policy::{DetailPolicy, SimpleDetails};
 
 fn play_to_end(state: &mut DraftState) {
@@ -270,6 +271,84 @@ fn fixture_draft_seeds_two_three_and_four_player_games() {
 }
 
 #[test]
+fn four_player_simultaneous_draft_enters_and_completes_round_one() {
+    let (setup, set) = fixture_setup(DraftMode::Draft10_7Simultaneous, 4, 325);
+    let mut draft = setup.start().unwrap();
+    let start_player = draft.start_player;
+
+    // The caller submits one card of each kind per seat and pick.
+    for _ in 0..7 {
+        let token = draft.current_token();
+        for seat in 0..4 {
+            let obs = draft.observe(seat, token).unwrap();
+            draft
+                .commit_pick(
+                    seat,
+                    token,
+                    Some(obs.offered_occupation[0].clone()),
+                    Some(obs.offered_minor[0].clone()),
+                )
+                .unwrap();
+        }
+    }
+    assert!(draft.is_complete());
+
+    let config = Config {
+        additional_action_space_enabled: true,
+        ..game_config(4, 5)
+    };
+    let mut game = start_game_from_draft(&draft, set, config).unwrap();
+    assert_eq!(game.public.round, 1);
+    assert_eq!(game.public.revealed.len(), 1);
+    assert_eq!(game.public.start_player, start_player);
+    assert_eq!(game.public.active_player, start_player);
+    assert!(game.public.additional_action_space_enabled);
+    assert!(game.legal_spaces().contains(&Space::AnimalMarket));
+    assert_eq!(game.public.work_quota, [2; 4]);
+
+    for (seat, (occupations, minors)) in draft.final_hands().into_iter().enumerate() {
+        let player = &game.public.players[seat];
+        assert_eq!(
+            (player.house, player.rooms(), player.family),
+            (House::Wood, 2, 2)
+        );
+        assert_eq!(player.supply.food, if seat == start_player { 2 } else { 3 });
+        assert_eq!((occupations.len(), minors.len()), (7, 7));
+        assert_hand_matches_set(
+            &game,
+            seat,
+            &occupations.into_iter().chain(minors).collect::<Vec<_>>(),
+        );
+    }
+
+    for (turn, space) in [
+        Space::Forest,
+        Space::ClayPit,
+        Space::ReedBank,
+        Space::Fishing,
+        Space::DayLaborer,
+        Space::GrainSeeds,
+        Space::Grove,
+        Space::TravelingPlayers,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        assert_eq!(game.public.round, 1);
+        assert_eq!(game.public.active_player, (start_player + turn) % 4);
+        game.apply(Action {
+            space,
+            detail: Detail::None,
+        })
+        .unwrap();
+    }
+
+    assert_eq!(game.public.round, 2);
+    assert_eq!(game.public.active_player, start_player);
+    game.validate().unwrap();
+}
+
+#[test]
 fn fixed_seed_reproduces_the_same_draft_seeded_game() {
     let build = || {
         // 10-7 needs 20 cards per kind and the implemented 2-player set is
@@ -357,4 +436,52 @@ fn normal_random_deal_still_works_and_keeps_no_initial_hands() {
     assert_eq!(game.cards.hands.iter().map(Vec::len).sum::<usize>(), 28);
     let loaded = Game::load_json(&game.save_json().unwrap()).unwrap();
     assert_eq!(loaded.state_hash(), game.state_hash());
+}
+
+/// Issue #155 (2026-12-18): the decided defaults run a whole 10-7 simultaneous
+/// draft without any explicit convention input. Every late seat is filled by
+/// the engine's seeded-random legal picks, the draft still completes, and the
+/// result seeds a real 4-player game.
+#[test]
+fn default_ruleset_10_7_completes_on_timeout_picks_and_seeds_a_game() {
+    let (mut setup, set) = fixture_setup(DraftMode::Draft10_7Simultaneous, 4, 2026);
+    setup.ruleset = DraftRuleset::default();
+    setup.ruleset.decision_time_limit_ms = Some(1_000);
+    let run = || {
+        let mut state = setup.start().unwrap();
+        let mut guard = 0;
+        while !state.is_complete() {
+            guard += 1;
+            assert!(guard < 128, "draft did not terminate");
+            let token = state.current_token();
+            for seat in 0..state.player_count {
+                state.commit_timeout_pick(seat, token).unwrap();
+            }
+        }
+        state
+    };
+
+    let state = run();
+    assert!(state.is_complete());
+    // (2) All 4 seats x 7 rounds were committed by the engine's timeout picks.
+    assert_eq!(state.timeouts().count(), 28);
+    let hands = hands_from_completed_draft(&state, &set).unwrap();
+    assert_eq!(hands.len(), 4);
+    for hand in &hands {
+        assert_eq!(hand.len(), 14, "each seat keeps 7 + 7 cards");
+    }
+    let game = start_game_from_draft(&state, set.clone(), game_config(4, 9)).unwrap();
+    game.validate().unwrap();
+    for (seat, hand) in hands.iter().enumerate() {
+        assert_hand_matches_set(&game, seat, hand);
+    }
+    assert_eq!(game.public.start_player, state.start_player);
+
+    // (2) The seeded-random timeout picks are reproducible for a fixed seed.
+    let replayed = run();
+    assert_eq!(
+        replayed.state_hash(),
+        state.state_hash(),
+        "timeout picks must be reproducible for a fixed seed"
+    );
 }

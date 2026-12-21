@@ -145,6 +145,7 @@
 | `rooms_exceed_people` | — | 部屋数 > 人物数 |
 | `occupation_count` | `n` / `max` | 出している職業数 |
 | `improvement_count` | `n` | 出している進歩数 |
+| `cards_in_front` | `n` | 自分の前に出している職業・進歩カードの合計枚数が `n` 枚以上（D047 教会墓地の「あなたの前のカード*10枚」＝職業と進歩の合計、E041 泥水の「あなたの前にカードが5枚ある」に対応） |
 | `grain_field_count` | `n` | 小麦畑の数 |
 | `field_count` | `n` | 畑タイル数 |
 | `empty_field_count` | `n` | 何も植えていない畑の数 |
@@ -448,7 +449,7 @@
 | `after_take_from_accumulation` | いずれかのプレイヤーが累積スペースから品物を取得した直後 | `any_player` / `other_player_only`、`snapshot=before_event` で取得前在庫を参照 | `C081` 資源拠点「木5/レンガ4/葦3/石3以上の取得を監視」、`C163` 素材運び「累積スペースから5/6/7/8以上を取るたび」、`D140` 大口たたき、`D143` 木材裁断師、`D146` 荷物運搬人 |
 | `after_cooking_conversion` | 家畜または野菜を食料に変換（調理）した直後 | `conditions` に `cooking_conversion_goods` 指定 | `C053` 三つ足やかん「調理変換の直後」 |
 | `after_good_gain` | 資源・家畜・作物を獲得した直後（汎用獲得イベント） | `conditions` に `good` / `exclude_sources`（例 `harvest_breeding`） | `C120` 農作業従事者「小麦を獲得するたび」、`E053` ボアスピア「収穫の繁殖フェイズ以外で猪を得るたび」、`E103` 狼「カード最上段と同じ品物を得るたび」 |
-| `before_pay_occupation_cost` | 職業カードのプレイコスト支払い直前 | `snapshot=before_event` | `D152` パトロン「職業を出すたびコスト支払い前に食料を得る」、`E060` 軍手「職業コスト支払い時に食料2までを建築資材1で代用」 |
+| `before_pay_occupation_cost` | 職業カードのプレイコスト支払い直前。任意交換は職業プレイより先に選択・適用し、交換後の食料を同じ支払いに利用できる | `snapshot=before_event` | `D049` 本棚・`D152` パトロンの食料付与、`B063` 味見の任意交換、`E060` 軍手の費用代用 |
 | `after_field_plowed` | 「畑を耕す」操作で畑タイルを得た直後（非耕作の畑獲得と区別） | `after_field_gained`（全獲得）と使い分け | `E164` 山の耕作者「畑を耕すたびに」、`D104` 耕作者「新しい畑タイル1枚につき」 |
 
 #### 既存 `trigger` のスコープ・頻度拡張
@@ -508,7 +509,7 @@
 | 指定形式 | 意味 | 根拠カード |
 |---|---|---|
 | 正規スペースID | `forest`, `clay_pit`, `reed_bank`, `fishing`, `day_laborer`, `grain_seeds`, `vegetable_seeds`, `farmland`, `grain_utilization`, `cultivation`, `sheep_market`, `boar_market`, `cattle_market`, `western_quarry`, `eastern_quarry`, `meeting_place`, `small_theater`（BGA「小劇場」= Traveling Players）等 | `B048`, `D073`, `D090`, `D101`, `D103`, `D105`, `D137`〜`D144`, `D149`, `E055`, `E059`, `E066`, `E067`, `E166` |
-| カテゴリセレクタ | `any_accumulation_space`, `any_non_accumulation_space`, `any_wood_accumulation`, `any_clay_accumulation`, `any_stone_accumulation`, `any_building_resource_accumulation`, `any_animal_accumulation` | `C148` 泥だらけの入居者、`D105` 彫刻家、`E116` もみの木切り、`E129` 模倣者、`E158` 石材保管人 |
+| カテゴリセレクタ | `any_accumulation_space`, `any_non_accumulation_space`, `any_wood_accumulation`, `any_clay_accumulation`, `any_reed_accumulation`, `any_stone_accumulation`, `any_food_accumulation`, `any_building_resource_accumulation`, `any_animal_accumulation` | `A146` 倉庫管理係、`C148` 泥だらけの入居者、`D105` 彫刻家、`E116` もみの木切り、`E129` 模倣者、`E158` 石材保管人 |
 | 盤面位置・公開順セレクタ | `most_recently_revealed_round_space`, `round_slot_space(slot=13)`, `round_slot_range(8..11)`, `adjacent_vertical_spaces`, `other_of_pair([s1, s2])`, `right_neighbor_last_used_space` | `B129` 隣り合わせた人、`C145` 森林評論家、`C150` オウムブリーダー、`C160` 先行騎手、`D055` 新しい市場、`D165` 猪追い、`E105` 開拓者 |
 
 #### 累積スペース参照述語・操作
@@ -679,7 +680,7 @@
 
 | 語彙（種別） | 引数・意味 | 根拠カードと記述 |
 |---|---|---|
-| `card_as_field` (`operation: other`、`count_as_field` の上位互換) | `counts_as_fields`（得点・畑数カウント上の枚数、既定1）, `plants_as_fields`（播種時の畑数換算、既定1、石の庭は3）, `allowed_crops`（`["grain","vegetable"]` / `["vegetable"]` / `["wood"]` / `["stone"]`）, `sow_harvest_like`（`"grain"` / `"vegetable"`）, `is_farmyard_tile: false` | `C070` レタス畑（野菜専用）、`D025` 魔女の踊り場（畑＋職業＋無効果大進歩かまど）、`D075` 樹木畑（木を小麦同様に播種・畑2扱い）、`E068` サクランボ果樹園（木を小麦同様に播種）、`E069` スイカ畑（野菜専用）、`E070` 輪作畑（通常畑）、`E072` アーティチョーク畑（通常畑）、`E080` 石の庭（石を野菜同様に播種・畑1扱い/播種3扱い） |
+| `card_as_field` (`operation: other`、`count_as_field` の上位互換) | `counts_as_fields`（得点・畑数カウント上の枚数、既定1）, `plants_as_fields`（播種時の畑数換算、既定1、石の庭は3）, `allowed_crops`（`["grain","vegetable"]` / `["vegetable"]` / `["wood"]` / `["stone"]`）, `sow_harvest_like`（`"grain"` / `"vegetable"`）, `is_farmyard_tile: false` | `C070` レタス畑（野菜専用）、`D025` 魔女の踊り場（畑＋職業＋無効果大進歩かまど）、`D075` 樹木畑（木を小麦同様に播種・畑1扱い/播種2扱い）、`E068` サクランボ果樹園（木を小麦同様に播種）、`E069` スイカ畑（野菜専用）、`E070` 輪作畑（通常畑）、`E072` アーティチョーク畑（通常畑）、`E080` 石の庭（石を野菜同様に播種・畑1扱い/播種3扱い） |
 | `on_card_field_harvest` / `on_card_field_last_good_removed` (`trigger`) | 当該カード畑から品物を収穫したとき（`on_card_field_harvest`）、または収穫に限らず最後の品物を取り除いたとき（`on_card_field_last_good_removed`） | `C070` レタス畑（収穫野菜→4食料）、`E068` サクランボ果樹園（最後の木収穫→野菜1）、`E069` スイカ畑（最後の野菜収穫→畑1耕作）、`E070` 輪作畑（最後の小麦/野菜除去→自動再種まき）、`E072` アーティチョーク畑（1品以上収穫→食料1） |
 
 - **この語彙のみで確定可能になるカード（単独3件）**: `C070` レタス畑 / `D075` 樹木畑 / `E080` 石の庭。複合関与を含む全8件は [`docs/needs-resolution-vocabulary-gap-summary.md`](needs-resolution-vocabulary-gap-summary.md) を参照。
@@ -866,3 +867,25 @@ PR #681（B5 V05/V10 基盤 + 対象9枚）の差分から **Rust 実装を除�
 - **B072**: 1または2農場スペースの牧場へ播種し、畑としても扱い、サイズに応じて家畜収容数を減らす仕様までは記録する。牧場ボーナス容量との順序・適用範囲、および播種後に既存家畜が容量超過となる場合の扱いは未決で、コードへの写像は本差分に含めない。
 - **D025**: 仮想畑・職業・効果なし大進歩かまど（調理場等への返却交換可）の3役同時提供と、単一条件判定で1役のみを計上する制約は複合ロール基盤が未定義のため `effects: null` のまま。
 - **E068 / E069**: カード畑のイベント配送と、`sown_like` / `harvested_like`（木を小麦同様、等）を既存の収穫・得点規則へどう伝播させるかは未実装。
+
+## 2026-12-21追補：収穫後任意購入トリガー（B082 代表カード）
+
+本節は収穫後の任意購入という共通語彙の記録である。代表カードは `B082` 資産価値（Asset Value）。
+
+### 語彙
+- 名称: `after_harvest_optional_purchase`（収穫後任意購入トリガー）。`after_harvest` トリガーに任意の1回限りの資源交換提示を添える形で表し、新しい `trigger` 値は増やさない。
+- 意味: 各収穫の解決後に所有者に任意購入の選択を1回だけ提示する。**購入しない選択は何も起きない**（異常終了させず `Ok(None)` で正常完了）。購入は原子的で、払えない場合は支払いも獲得もしない。同一収穫で2回目の提示はエラー（静かに2回購入させない）。
+- 購入オプション（代表カード B082）: 木1=食料1、レンガ1=食料1、葦1=食料2、石1=食料2。1収穫につき1回だけ1種を購入可能（max_total: 1）。
+
+### 実装（main 済みの確認記録）
+- 語彙定義: `src/harvest_and_trigger_ops.rs` の `PostHarvestPurchaseTrigger`（収穫ごとに新鮮なトリガー、1回の提示のみ）/ `PostHarvestPurchaseChoice`（`Buy(AssetValuePurchase)` / `Decline`）/ `AssetValuePurchase`（Wood/Clay/Reed/Stone、印刷コスト・獲得先の対応）。`main` 統合済み（PR #2296、commit `8ac329a05`）。
+- 既存統合テスト: `tests/harvest_and_trigger_ops.rs` の `b082_asset_value_purchases_single_building_resource_after_harvest`（B082 の4購入択と食料不足時のエラーを検証。既存の確認記録とし、本追補では tests/ は変更しない）。
+- 本追補で追加: `src/harvest_and_trigger_ops.rs` 内の契約JSON駆動統合テスト（`b082_contract_integration_tests`、`data/bga-card-tests/B082.json` の5ケースを `PostHarvestPurchaseTrigger` 経由で適用し、`_delta` 期待値とトリガー提示済み性を検証）と、decline→次の収穫で再提示するテスト。
+- 触る範囲の明記: `B082` のカード定義・収穫処理そのものは変更しない（本語彙の限定範囲）。
+- カード定義の着地（Issue #2595、2026-12-21）: `src/cards/band_b.rs` に `CardDefinition`（小進歩・コストなし・0点）を登録し、新規 `CardEffect::AfterHarvestOptionalPurchase`（enum 末尾追記）を収穫テール dispatch（`EventKind::AfterHarvestComplete`、C113 冬場の管理人と同一サイト）で解決。印刷の4択表は本語彙の `AssetValuePurchase` が単一の正。収穫テールは決定チャネルを持たないため、エンジンは C103 青果商 / E102 獲得者（B009 むち系）と同じ固定ポリシーで印刷順に最初に払える1択を買い、食料0は辞退として扱う。対話的な所有者決定は本語彙 `PostHarvestPurchaseTrigger` に残る。統合テスト: `src/card_events/b082_asset_value_scenario_tests.rs`（`tests/` は保護パスのため scenario スイートとして配置）。詳細は `docs/b082-asset-value-mechanism-2026-12-21.md`。
+
+### 著名OSS公式資料の確認と採否
+- 確認先: open-agricola（Apache-2.0、`https://github.com/titanxxh/open-agricola`）と Lehi-Innovation boardgame-rules の Agricola ページ（`https://lehi-innovation.github.io/boardgame-rules/rules/agricola/`）。
+- 2026-12-19 にソース内コメントで確認（2026-12-21 再確認予定であることは Issue #2591 の確認範囲）。
+- 取り入れる点: 1回だけ提示、購入しない選択は正常完了（`Ok(None)`）、収穫ごとに新しいトリガーを用意する。
+- 取り入れない点: 購入不可時の最適解探索や支払い不足時の部分処理は本語彙の責任外（購入不能は `apply_asset_value_purchase` がエラーとして返す）とし、収穫処理そのものとは独立に提示・解決させる。

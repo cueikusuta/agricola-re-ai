@@ -30,7 +30,11 @@ pub fn verified_band_b_counter_cards() -> Vec<CardDefinition> {
             use_limit: None,
             id: "B021".to_owned(),
             kind: minor,
-            cost: vec![(Good::Wood, 2), (Good::Reed, 1)],
+            // Printed cost per spec `play.cost` (wood 3) and the ledger `cost`
+            // column (wood:3): three wood, no reed. The former reed 1 + wood 2
+            // definition disagreed with the printed body (hard finding
+            // `cost-differs-from-spec`) and was corrected here.
+            cost: vec![(Good::Wood, 3)],
             points: 0,
             effects: vec![
                 CardEffect::OnPlayPlaceOnCard {

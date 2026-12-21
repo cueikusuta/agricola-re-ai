@@ -3,6 +3,65 @@
   "card_id": "A044",
   "cases": [
     {
+      "id": "A044-exactly-two",
+      "scope": "legal_play",
+      "setup": {
+        "occupations": 2,
+        "wood": 1
+      },
+      "action": {
+        "play": "A044"
+      },
+      "expected": {
+        "can_play": true
+      }
+    },
+    {
+      "id": "A044-too-few",
+      "scope": "legal_play",
+      "setup": {
+        "occupations": 1,
+        "wood": 1
+      },
+      "action": {
+        "play": "A044"
+      },
+      "expected": {
+        "can_play": false,
+        "error": "prerequisite_not_met"
+      }
+    },
+    {
+      "id": "A044-too-many",
+      "scope": "legal_play",
+      "setup": {
+        "occupations": 3,
+        "wood": 1
+      },
+      "action": {
+        "play": "A044"
+      },
+      "expected": {
+        "can_play": false,
+        "error": "prerequisite_not_met"
+      }
+    },
+    {
+      "id": "A044-cost",
+      "scope": "legal_play",
+      "setup": {
+        "occupations": 2,
+        "wood": 0
+      },
+      "action": {
+        "play": "A044"
+      },
+      "expected": {
+        "can_play": false,
+        "error": "insufficient_goods"
+      }
+    },
+    {
       "id": "A044-normal",
       "scope": "effect_only",
       "setup": {
