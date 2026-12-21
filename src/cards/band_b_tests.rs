@@ -3976,3 +3976,19 @@ mod b103_field_merchant_tests {
         assert_eq!(game.public.players[0].supply.vegetable, 0);
     }
 }
+
+// Temporary CI diagnostic (removed before merge): report every panicking unit
+// test as a workflow-command annotation so the failing test name is visible.
+#[cfg(target_os = "linux")]
+#[used]
+#[link_section = ".init_array"]
+static B103_DIAG_INIT: extern "C" fn() = b103_diag_init;
+
+#[cfg(target_os = "linux")]
+extern "C" fn b103_diag_init() {
+    std::panic::set_hook(Box::new(|info| {
+        let name = std::thread::current().name().unwrap_or("?").to_string();
+        let msg = format!("{} {}", name, info).replace('\n', "%0A");
+        println!("::error title=panicdiag::{}", msg);
+    }));
+}
