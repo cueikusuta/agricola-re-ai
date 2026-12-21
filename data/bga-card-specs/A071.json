@@ -59,7 +59,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "Moving a crop at any time is described by BGA, but a passive modifier alone does not define the decision API, allowed windows or replay. Marked unresolved until legal free-action contract is specified; do not treat as implemented."
+    "implementation_status": "in_progress",
+    "notes": "A071 is wired as a CardAnytime move-crop free action in the active player's pre-work window. It moves one crop from a field with at least two crops to an empty field, without sow/harvest triggers. The printed anytime timing across other turns and harvest phases is not supported by the current window model; keep this record in_progress and this effect unresolved until those windows and deterministic replay are supported."
   }
 }

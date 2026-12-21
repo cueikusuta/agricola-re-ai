@@ -545,6 +545,13 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                         crate::bonus_scoring_ops::empty_field_indices(player).len() as u32,
                     ) as i32
                 }
+                ScoreBonusRule::FamilyWorthTwoInsteadOfThree => {
+                    // E159 老いた守銭奴 (Old Miser): family members score 2
+                    // points each instead of 3. The `-family` delta lands in
+                    // `card_bonus`; it is never a negative-points category,
+                    // so C135's zero-negative-points test is unaffected.
+                    -(player.family as i32)
+                }
                 ScoreBonusRule::UnusedFarmAdjacentPair => {
                     // B031 製陶所の敷地: +2 when at least two unused
                     // farmyard spaces share an edge. "Unused" is the

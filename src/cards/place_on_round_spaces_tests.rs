@@ -3,6 +3,8 @@
 //! E104), plus B043 料理店 (Chophouse) from the band B pool — the first
 //! after-worker-space user of the foundation with two spaces carrying
 //! different spans (Grain Seeds → next 3 rounds, Vegetable Seeds → next 2).
+//! A047 格子垣 (Trellises) covers the on-play variant whose target count is
+//! the fence total already built when the card is played.
 use super::*;
 use crate::card_events::{dispatch_after_worker, dispatch_play, dispatch_start_round};
 use crate::model::{
@@ -1042,4 +1044,443 @@ fn d147_engine_day_laborer_is_owner_only_and_round_starts_collect() {
         assert_eq!(game.public.players[seat].animal_count(Animal::Boar), 0);
         assert!(game.public.players[seat].round_space_deliveries.is_empty());
     }
+}
+
+// ---------------------------------------------------------------------------
+// A047 格子垣 (Trellises): the on-play `place_on_round_spaces` variant whose
+// target count is the fence total the owner has ALREADY built when the card
+// is played. Contract: data/bga-card-specs/A047.json + data/bga-card-tests/
+// A047.json (A047-normal / A047-more-rounds). Printed text: place 1 food
+// each, immediately, on the upcoming round spaces up to the number of fences
+// built, and take that food at each round's start — so the schedule is fixed
+// at play time, bounded by both the fence count and the upcoming rounds, and
+// paid at one food per round start.
+// ---------------------------------------------------------------------------
+
+/// Definition parity with the printed card (spec `identity`/`play`/`effects`):
+/// minor improvement, printed cost 1 wood, 0 points, no prerequisites, one
+/// on-play placement whose targets resolve to the fences built at play time,
+/// and the shared round-start collection.
+#[test]
+fn a047_trellises_definition_matches_printed_card() {
+    let set = combined_set();
+    let card = set.definition("A047").expect("A047 in the band A pool");
+    assert_eq!(card.kind, CardKind::MinorImprovement);
+    assert_eq!(card.cost, vec![(Good::Wood, 1)], "printed cost is 1 wood");
+    assert_eq!(card.points, 0, "printed_points is 0");
+    assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
+    assert!(
+        !card
+            .effects
+            .iter()
+            .any(|e| matches!(e, CardEffect::Prerequisite { .. })),
+        "A047 prints no prerequisites"
+    );
+    assert_eq!(
+        card.effects,
+        vec![
+            CardEffect::OnPlayPlaceOnRoundSpaces {
+                targets: RoundSpaceTargets::PerFenceBuilt,
+                action: None,
+                from_supply: false,
+                payloads: vec![RoundSpacePayload::Good {
+                    good: Good::Food,
+                    amount: 1,
+                }],
+            },
+            CardEffect::StartRoundCollectOwnRoundSpace,
+        ]
+    );
+}
+
+/// Cost payment: the printed 1 wood gates the play — without it the card is
+/// not playable (food is no substitute; A047 prints no exchange), and
+/// playing spends exactly one wood.
+#[test]
+fn a047_costs_one_wood_and_is_unplayable_without_it() {
+    let set = combined_set();
+    let card = set.definition("A047").expect("A047 in the band A pool");
+
+    let mut broke = Player::new(0, 0);
+    broke.supply.food = 5;
+    assert!(
+        !can_play(&set, card, &broke, 5, 0),
+        "0 wood cannot pay the printed 1 wood, even with food in stock"
+    );
+
+    let mut funded = Player::new(0, 0);
+    funded.supply.wood = 1;
+    assert!(can_play(&set, card, &funded, 5, 0));
+    play_card_in_round(&set, &mut funded, "A047", 5).unwrap();
+    assert_eq!(funded.supply.wood, 0, "the play pays the printed 1 wood");
+    assert!(funded.played_cards.iter().any(|id| id == "A047"));
+}
+
+/// Condition not met: with zero fences built the printed count is 0, so the
+/// play only pays the cost and marks no round space; the next round start
+/// collects nothing.
+#[test]
+fn a047_with_zero_fences_places_nothing() {
+    let set = combined_set();
+    let mut p = Player::new(0, 0);
+    p.supply.wood = 1;
+    play_card_in_round(&set, &mut p, "A047", 5).unwrap();
+    assert_eq!(p.supply.wood, 0, "the play still pays the printed cost");
+    assert!(
+        p.round_space_deliveries.is_empty(),
+        "0 fences marks nothing"
+    );
+    collect_round(&set, &mut p, 6);
+    assert_eq!(
+        p.supply.food, 0,
+        "nothing to collect at the next round start"
+    );
+}
+
+/// Timing: the fence count is read when the card is played. Fences built
+/// AFTER the play neither extend the schedule nor add food, and each marked
+/// round pays exactly its own single food at its round start.
+#[test]
+fn a047_counts_only_fences_built_before_the_play() {
+    let set = combined_set();
+    let mut p = Player::new(0, 0);
+    p.supply.wood = 1;
+    p.fences.insert((0, 0));
+    p.fences.insert((0, 1));
+    play_card_in_round(&set, &mut p, "A047", 5).unwrap();
+    // Two fences at play time mark exactly rounds 6 and 7.
+    assert_eq!(p.round_space_deliveries.get(&6).map(Vec::len), Some(1));
+    assert_eq!(p.round_space_deliveries.get(&7).map(Vec::len), Some(1));
+    assert_eq!(p.round_space_deliveries.get(&8), None);
+
+    // Three more fences after the play change nothing: the schedule was
+    // already written from the play-time count.
+    for x in 1..=3u8 {
+        p.fences.insert((x, 0));
+    }
+    assert_eq!(p.fences.len(), 5);
+    assert_eq!(
+        p.round_space_deliveries.len(),
+        2,
+        "fences built after the play do not extend the schedule"
+    );
+    assert_eq!(p.round_space_deliveries.get(&8), None);
+
+    // Each marked round start pays its own single food — never per fence.
+    collect_round(&set, &mut p, 6);
+    assert_eq!(p.supply.food, 1);
+    collect_round(&set, &mut p, 7);
+    assert_eq!(p.supply.food, 2);
+    // Round 8 holds no A047 food despite the fences built since the play.
+    collect_round(&set, &mut p, 8);
+    assert_eq!(p.supply.food, 2);
+    assert!(p.round_space_deliveries.is_empty());
+}
+
+/// Target-range boundaries: the schedule is bounded by BOTH printed limits —
+/// the fence count ("すでに建設した柵の本数まで") and the upcoming round
+/// spaces, which end at round 14. Rounds past 14 never start, so they are
+/// never marked.
+#[test]
+fn a047_target_range_is_capped_by_fences_and_by_round_14() {
+    let set = combined_set();
+
+    // Contract case A047-normal: 3 fences in round 5 mark rounds 6/7/8.
+    let mut p = Player::new(0, 0);
+    p.supply.wood = 1;
+    for x in 0..3u8 {
+        p.fences.insert((x, 0));
+    }
+    play_card_in_round(&set, &mut p, "A047", 5).unwrap();
+    let marked: Vec<u8> = p.round_space_deliveries.keys().copied().collect();
+    assert_eq!(marked, vec![6, 7, 8]);
+
+    // Contract case A047-more-rounds: 8 fences in round 5 mark exactly 8
+    // spaces (rounds 6-13). The fence count, not the game end, binds — the
+    // record's old expectation of 10 exceeded both printed bounds.
+    let mut p = Player::new(0, 0);
+    p.supply.wood = 1;
+    for x in 0..8u8 {
+        p.fences.insert((x, 0));
+    }
+    play_card_in_round(&set, &mut p, "A047", 5).unwrap();
+    let marked: Vec<u8> = p.round_space_deliveries.keys().copied().collect();
+    assert_eq!(marked, vec![6, 7, 8, 9, 10, 11, 12, 13]);
+
+    // More fences than upcoming round spaces: 8 fences in round 7 can only
+    // mark rounds 8-14 (7 spaces) — nothing is stored past the last round.
+    let mut p = Player::new(0, 0);
+    p.supply.wood = 1;
+    for x in 0..8u8 {
+        p.fences.insert((x, 0));
+    }
+    play_card_in_round(&set, &mut p, "A047", 7).unwrap();
+    let marked: Vec<u8> = p.round_space_deliveries.keys().copied().collect();
+    assert_eq!(marked, vec![8, 9, 10, 11, 12, 13, 14]);
+
+    // The fence cap itself clips at the game end: 14 fences in round 1 can
+    // only reach the 13 live upcoming rounds (2-14); the +14 offset falls
+    // past round 14 and is dropped.
+    let mut p = Player::new(0, 0);
+    p.supply.wood = 1;
+    for x in 0..14u8 {
+        p.fences.insert((x, 0));
+    }
+    play_card_in_round(&set, &mut p, "A047", 1).unwrap();
+    assert_eq!(p.round_space_deliveries.len(), 13);
+    assert_eq!(p.round_space_deliveries.get(&2).map(Vec::len), Some(1));
+    assert_eq!(p.round_space_deliveries.get(&14).map(Vec::len), Some(1));
+
+    // Played in the last round there is no upcoming round space at all:
+    // the play resolves but marks nothing.
+    let mut p = Player::new(0, 0);
+    p.supply.wood = 1;
+    p.fences.insert((0, 0));
+    play_card_in_round(&set, &mut p, "A047", 14).unwrap();
+    assert!(p.round_space_deliveries.is_empty());
+}
+
+/// Multi-seat variant of `play_card_in_round` for the owner-scope cases.
+fn play_card_for_seat(
+    set: &CardSet,
+    players: &mut [Player],
+    seat: usize,
+    card_id: &str,
+    round: u8,
+) {
+    let def = set
+        .definition(card_id)
+        .unwrap_or_else(|| panic!("missing card {card_id}"));
+    assert!(
+        can_play(set, def, &players[seat], round, 0),
+        "cannot play {card_id}"
+    );
+    for &(good, amount) in &def.cost {
+        let cur = players[seat].supply.get(good);
+        players[seat].supply.set(good, cur - amount);
+    }
+    players[seat].played_cards.push(card_id.to_owned());
+    let mut cards = CardState::default();
+    let mut improvement_market = Vec::new();
+    let mut delayed_well = BTreeMap::new();
+    let used_spaces = BTreeSet::new();
+    let mut event_budget = 64;
+    let mut card_uses = BTreeMap::new();
+    let card_use_limits = BTreeMap::new();
+    let mut pending = None;
+    dispatch_play(
+        set,
+        seat,
+        card_id,
+        0,
+        &mut cards,
+        players,
+        &mut improvement_market,
+        &mut delayed_well,
+        round,
+        &used_spaces,
+        &mut event_budget,
+        &mut card_uses,
+        &card_use_limits,
+        &mut pending,
+        false,
+    )
+    .unwrap();
+}
+
+/// Multi-seat round-start collection (the `collect_round` counterpart).
+fn collect_round_for_seats(set: &CardSet, players: &mut [Player], round: u8) {
+    let mut cards = CardState::default();
+    let mut improvement_market = Vec::new();
+    let mut delayed_well = BTreeMap::new();
+    let used_spaces = BTreeSet::new();
+    let mut accumulations = BTreeMap::new();
+    let mut event_budget = 64;
+    let mut card_uses = BTreeMap::new();
+    let mut card_uses_game = BTreeMap::new();
+    let card_use_limits = BTreeMap::new();
+    let mut pending = None;
+    dispatch_start_round(
+        set,
+        players,
+        &mut cards,
+        &mut improvement_market,
+        &mut delayed_well,
+        round,
+        &used_spaces,
+        &mut accumulations,
+        &mut event_budget,
+        &mut card_uses,
+        &mut card_uses_game,
+        &card_use_limits,
+        &mut pending,
+        &[],
+    )
+    .unwrap();
+}
+
+/// Owner scope: two seats playing A047 in the same round each mark by their
+/// OWN fence count into their own schedule, and collections stay per seat.
+#[test]
+fn a047_schedule_and_collection_are_per_owner() {
+    let set = combined_set();
+    let mut players = vec![Player::new(0, 0), Player::new(1, 0)];
+    players[0].supply.wood = 2;
+    players[1].supply.wood = 2;
+    players[0].fences.insert((0, 0)); // seat 0: one fence
+    for x in 0..3u8 {
+        players[1].fences.insert((x, 0)); // seat 1: three fences
+    }
+
+    play_card_for_seat(&set, &mut players, 0, "A047", 5);
+    play_card_for_seat(&set, &mut players, 1, "A047", 5);
+
+    assert_eq!(
+        players[0].round_space_deliveries.len(),
+        1,
+        "seat 0: 1 fence"
+    );
+    assert_eq!(
+        players[0].round_space_deliveries.get(&6).map(Vec::len),
+        Some(1)
+    );
+    assert_eq!(
+        players[1].round_space_deliveries.len(),
+        3,
+        "seat 1: 3 fences"
+    );
+    for round in [6_u8, 7, 8] {
+        assert_eq!(
+            players[1].round_space_deliveries.get(&round).map(Vec::len),
+            Some(1),
+            "seat 1 marks round {round} exactly once"
+        );
+    }
+
+    // Collections are per seat: every owner collects only its own markings.
+    collect_round_for_seats(&set, &mut players, 6);
+    assert_eq!(players[0].supply.food, 1);
+    assert_eq!(players[1].supply.food, 1);
+    collect_round_for_seats(&set, &mut players, 8);
+    assert_eq!(
+        players[0].supply.food, 1,
+        "seat 0 marked nothing on round 8"
+    );
+    assert_eq!(players[1].supply.food, 2);
+    assert!(players[0].round_space_deliveries.is_empty());
+    assert_eq!(
+        players[1].round_space_deliveries.len(),
+        1,
+        "round 7 is left"
+    );
+}
+
+/// Engine-level cost payment (`Game::apply` on Meeting Place): the real play
+/// path pays exactly the printed 1 wood, and a seat without the wood cannot
+/// play A047 at all.
+#[test]
+fn a047_engine_play_pays_one_wood_or_rejects_without_it() {
+    use crate::engine::{Action, Detail};
+    use crate::model::{Config, RoundCard};
+    use crate::Game;
+
+    /// The basic 2-player set plus A047, dealt as explicit hands with seat 0
+    /// as start player (the A045 engine-scenario pattern): seat 0 holds A047
+    /// plus six filler minors and seven filler occupations, seat 1 seven of
+    /// each, so neither the start player nor the card placement depends on
+    /// deal randomness.
+    fn game_with_a047_in_hand() -> Game {
+        let mut set = verified_basic_card_set(2).expect("basic set");
+        if set.definition("A047").is_none() {
+            set.definitions.push(
+                verified_band_a_cards()
+                    .into_iter()
+                    .find(|card| card.id == "A047")
+                    .unwrap(),
+            );
+        }
+        let mut hands = vec![vec!["A047".to_owned()], vec![]];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut cards = set
+                .definitions
+                .iter()
+                .filter(|card| card.kind == kind && card.id != "A047");
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                let count = 7 - usize::from(seat == 0 && kind == CardKind::MinorImprovement);
+                hand.extend(cards.by_ref().take(count).map(|card| card.id.clone()));
+            }
+        }
+        Game::with_cards_and_hands_with_start_player(Config::default(), set, hands, 0).unwrap()
+    }
+
+    // The play happens with one wood left after a REAL four-segment fence:
+    // the fences are built through the engine's Fencing space so the actor
+    // farm invariants stay valid, and the play-time fence count is four.
+    // The game opens at round 1 (from_card_state runs start_round), so the
+    // round-1 play marks rounds 2..=5 and the assertions below check rounds
+    // 2 and 3.
+    let mut game = game_with_a047_in_hand();
+    game.public.revealed.push(RoundCard::Fencing);
+    game.public.players[0].supply.wood = 5;
+    let food_before = game.public.players[0].supply.food;
+    game.apply(Action {
+        space: Space::Fencing,
+        detail: Detail::Fence {
+            pastures: vec![vec![14]],
+        },
+    })
+    .expect("fencing one cell applies");
+    assert_eq!(
+        game.public.players[0].fences.len(),
+        4,
+        "a single-cell pasture adds four fence segments"
+    );
+    // Advance past seat 1 so seat 0 (holding A047) acts on Meeting Place.
+    game.apply(Action {
+        space: Space::DayLaborer,
+        detail: Detail::None,
+    })
+    .expect("seat 1 takes Day Laborer");
+    game.apply(Action {
+        space: Space::MeetingPlace,
+        detail: Detail::PlayMinor {
+            card_id: "A047".to_owned(),
+        },
+    })
+    .expect("A047 with one wood applies on Meeting Place");
+    let seat0 = &game.public.players[0];
+    assert_eq!(seat0.supply.wood, 0, "the printed 1-wood cost is paid");
+    assert!(seat0.played_cards.iter().any(|id| id == "A047"));
+    assert_eq!(seat0.supply.food, food_before, "no food at play time");
+    assert_eq!(seat0.round_space_deliveries.get(&2).map(Vec::len), Some(1));
+    assert_eq!(seat0.round_space_deliveries.get(&3).map(Vec::len), Some(1));
+
+    // No wood: the same action is rejected and nothing moves.
+    let mut game = game_with_a047_in_hand();
+    let result = game.apply(Action {
+        space: Space::MeetingPlace,
+        detail: Detail::PlayMinor {
+            card_id: "A047".to_owned(),
+        },
+    });
+    assert!(result.is_err(), "0 wood cannot pay the printed 1 wood");
+    match result {
+        Err(err) => assert!(
+            err.contains("insufficient goods"),
+            "the play must fail on the cost gate: {err}"
+        ),
+        Ok(()) => panic!("A047 must be unplayable without the printed 1 wood"),
+    }
+    assert!(
+        game.cards.hands[0].iter().any(|id| id == "A047"),
+        "an unaffordable play leaves A047 in hand"
+    );
+    let played = game.public.players[0]
+        .played_cards
+        .iter()
+        .any(|id| id == "A047");
+    assert!(
+        !played,
+        "an unaffordable play never reaches the played area"
+    );
 }

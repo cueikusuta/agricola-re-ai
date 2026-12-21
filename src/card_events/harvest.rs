@@ -1,4 +1,5 @@
 use super::*;
+use crate::harvest_and_trigger_ops::{apply_asset_value_purchase, AssetValuePurchase};
 
 // E061: unconditional gain at the start of each harvest.
 pub(super) fn handle_harvest_start_gain(
@@ -389,6 +390,38 @@ pub(super) fn handle_after_harvest_optional_exchange(
     let mut committed = paid;
     committed.set(*gain, next);
     p.supply = committed;
+    Ok(EffectResult::Resolved)
+}
+
+// B082 資産価値 (Asset Value): optional purchase at the end of each harvest —
+// buy exactly one building resource (1 food -> 1 wood, 1 food -> 1 clay,
+// 2 food -> 1 reed, 2 food -> 1 stone), at most one purchase per harvest.
+// The harvest tail has no player-decision channel (`pause_permitted: false`;
+// a pending decision created there has no resolution window — PR #385 review
+// finding (c)), so — like C113 冬場の管理人 and the C103 青果商 / E102 獲得者
+// fixed-engine-policy family (B009 むち lineage) — the engine buys the first
+// printed option the owner can afford (printed order: wood 1 food, clay
+// 1 food, reed 2 food, stone 2 food) and "no option is affordable" is the
+// printed decline. The payment and gain run through the 収穫後任意購入トリガー
+// vocabulary (`crate::harvest_and_trigger_ops::apply_asset_value_purchase`),
+// so the printed table lives in one place; the interactive owner decision
+// stays available outside the dispatch through `PostHarvestPurchaseTrigger`
+// (data/bga-card-tests/B082.json contract). The purchase is atomic: an
+// unaffordable option is skipped entirely (never a partial payment).
+pub(super) fn handle_after_harvest_optional_purchase(
+    ctx: &mut DispatchContext<'_>,
+) -> Result<EffectResult, String> {
+    for choice in [
+        AssetValuePurchase::Wood,
+        AssetValuePurchase::Clay,
+        AssetValuePurchase::Reed,
+        AssetValuePurchase::Stone,
+    ] {
+        if ctx.player.supply.get(Good::Food) >= choice.food_cost() {
+            apply_asset_value_purchase(&mut ctx.player.supply, choice)?;
+            break;
+        }
+    }
     Ok(EffectResult::Resolved)
 }
 

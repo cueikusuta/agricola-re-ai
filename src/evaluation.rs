@@ -175,7 +175,12 @@ pub fn evaluate_player_with(p: &Player, round: u8, variant: EvaluationVariant) -
         EvaluationVariant::FoodBuffer => 1.0,
         _ => 0.0,
     };
-    let required = (2 * i32::from(p.family) - i32::from(p.newborns)).max(0) as f64 + food_buffer;
+    let discount = i32::try_from(p.feeding_discount_per_person).unwrap_or(i32::MAX);
+    let adult_cost = (2 - discount).max(0);
+    let newborn_cost = (1 - discount).max(0);
+    let adults = i32::from(p.family) - i32::from(p.newborns);
+    let required =
+        (adults * adult_cost + i32::from(p.newborns) * newborn_cost).max(0) as f64 + food_buffer;
     let usable_food = f64::from(next_harvest_food_capacity(p));
     let shortage = (required - usable_food).max(0.0);
     let safety = -shortage * 10.0 * urgency

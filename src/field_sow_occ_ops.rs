@@ -765,6 +765,26 @@ impl FlexibleCostSubstitutionRule {
     }
 }
 
+/// Register D088 in both play entry points. Fences only cost wood, so the
+/// existing 1:1 fence rule covers hints, explicit payment and automatic payment.
+/// Other builds retain the multi-resource rule and its shared two-resource cap.
+pub(crate) fn register_millwright_substitutions(player: &mut Player) {
+    let fence_rule = crate::model::CostSubstitutionRule {
+        scope: CostSubstitutionScope::FenceBuilding,
+        material_from: Good::Wood,
+        material_to: Good::Grain,
+        max_per_action: Some(2),
+    };
+    if !player.cost_substitutions.contains(&fence_rule) {
+        player.cost_substitutions.push(fence_rule);
+    }
+    for rule in FlexibleCostSubstitutionRule::d088_millwright() {
+        if rule.scope != FlexibleCostScope::FenceBuilding {
+            register_flexible_cost_substitution(player, rule);
+        }
+    }
+}
+
 /// Register a [`FlexibleCostSubstitutionRule`] on `player`, deduplicating.
 pub fn register_flexible_cost_substitution(
     player: &mut Player,

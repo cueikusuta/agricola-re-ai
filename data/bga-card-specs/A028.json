@@ -98,7 +98,15 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "A028-normal",
-      "A028-substitute"
+      "A028-lessons-unoccupied",
+      "A028-other-occupied-space",
+      "A028-not-played",
+      "A028-substitute",
+      "A028-substitute-boundary",
+      "A028-substitute-insufficient-resources",
+      "A028-not-occupation-cost",
+      "A028-cost-before-play",
+      "A028-cost-after-play"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",

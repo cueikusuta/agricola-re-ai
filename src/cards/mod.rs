@@ -542,14 +542,21 @@ pub enum CardEffect {
         space: Space,
         food_amount: u32,
     },
-    /// A023 採石事業所 (Stone Company): after the owner uses Western Quarry or
-    /// Eastern Quarry, grant an Improvement action that must spend at least 1 stone.
+    /// A023 採石事業所 (Stone Company): after the owner uses Western or Eastern
+    /// Quarry, grant a Major or Minor Improvement action whose effective cost
+    /// must spend at least 1 stone.
     AfterWorkerSpaceImprovementAction {
         spaces: Vec<Space>,
         must_spend_stone: bool,
     },
     /// A024 脱穀板 (Threshing Board): after the owner uses Farmland or Cultivation,
     /// grant an additional Bake Bread action.
+    /// The handler gates on the shared `can_bake_bread` / `bake_bread_max`
+    /// engine helpers (`src/engine/baking.rs`) — the same predicates and
+    /// executor used by the generic grant-action path
+    /// (`action_timing_ops.rs::GrantedTimingAction::BakeBread`) and by the
+    /// typed `BakeBread` pending resolution — rather than a local
+    /// improvement list.
     AfterWorkerSpaceBakeBread {
         spaces: Vec<Space>,
     },
@@ -592,11 +599,11 @@ pub enum CardEffect {
     StartRoundCopyUnusedRoundSpace {
         max_round: u8,
     },
-    /// A152 夜学生 (Night-School Student): at each round start, if the Lessons
-    /// space was used by fewer players than any other action space this round,
-    /// may pay 1 food to play an occupation from hand. The condition requires
-    /// checking all players' used spaces; handled in the handler.
-    StartRoundPlayOccupationIfLessonsUnderused {
+    /// A152: play one occupation for the printed occupation fee if nobody
+    /// returns home from either Lessons space.
+    // Saved card definitions are content-hashed, including this wire name.
+    #[serde(rename = "StartRoundPlayOccupationIfLessonsUnderused")]
+    ReturningHomePlayOccupationIfLessonsEmpty {
         food_cost: u32,
     },
     /// B097 学者 (Scholar): at each round start, if the owner has a stone house,
@@ -1016,7 +1023,7 @@ pub enum CardEffect {
         points: i32,
         food: u32,
     },
-    /// A065 ペレット種子: after an unconditional sow action, gain `amount` of `good`.
+    /// A065 ペレット種子: before an unconditional sow action, gain `amount` of `good`.
     /// Fired from the after-worker scan when the action space is a sow space and
     /// the action detail confirms a sow occurred (not bake-only).
     /// `trigger: before_bake_bread`: immediately before the owner executes a
@@ -1229,6 +1236,12 @@ pub enum CardEffect {
         condition: crate::returning_home::ReturningHomeGainCondition,
         good: Good,
         amount: u32,
+    },
+    /// A151 吟遊楽人 (Minstrel): during returning-home phase, may copy an effect
+    /// from an unused round action space. Resolved voluntarily without placing a
+    /// worker. Handled in the returning-home dispatcher.
+    ReturningHomeCopyEffect {
+        max_round: u8,
     },
     /// A019 手押し鋤 / A044 池の小屋 / A047 格子垣 / B020 鎖状農具 / B045 イチゴ花壇 / D043 ウサギ小屋
     /// (spec `place_on_round_spaces`): on play, place `payloads` on upcoming
@@ -2658,6 +2671,25 @@ pub enum CardEffect {
     OnPlayPickAndPlayOccupation {
         sample_size: u32,
     },
+    /// B082 資産価値 (Asset Value): at the end of each harvest, the owner may
+    /// buy exactly one building resource (1 food -> 1 wood, 1 food -> 1 clay,
+    /// 2 food -> 1 reed, 2 food -> 1 stone), at most one purchase per harvest.
+    /// The printed purchase table is the 収穫後任意購入トリガー vocabulary
+    /// ([`crate::harvest_and_trigger_ops::AssetValuePurchase`], main since
+    /// PR #2296); this unit variant keeps the definition declarative without
+    /// duplicating the printed costs in a second encoding. The harvest-tail
+    /// dispatch cannot carry a player decision (`pause_permitted: false`; a
+    /// pending decision created there has no resolution window — PR #385
+    /// review finding (c)), so the handler applies the fixed engine policy
+    /// (C113 冬場の管理人 / C103 青果商 / E102 獲得者 / B009 むち family): buy
+    /// the first printed option the owner can afford, and "no option is
+    /// affordable" is the printed decline. The explicit owner decision stays
+    /// available outside the dispatch through
+    /// [`crate::harvest_and_trigger_ops::PostHarvestPurchaseTrigger`]
+    /// (data/bga-card-tests/B082.json contract). Appended at the enum tail so
+    /// existing serde variants, saved-game bytes and `CardSet::content_hash`
+    /// stay byte-identical for unaffected cards.
+    AfterHarvestOptionalPurchase,
 }
 
 impl CardEffect {
@@ -3062,6 +3094,10 @@ pub(crate) fn apply_on_play_effects_at_round(
                 }
                 PassiveRule::StoneDiscount(n) => player.stone_cost_discount += n,
                 PassiveRule::HousingSpace(n) => player.extra_housing += n,
+                PassiveRule::FeedingDiscountPerPerson(n) => {
+                    player.feeding_discount_per_person =
+                        player.feeding_discount_per_person.saturating_add(*n)
+                }
                 PassiveRule::AllowMajorViaMinor { .. }
                 | PassiveRule::AllowMajorViaMinorScoped { .. }
                 | PassiveRule::ScopedMajorDiscount { .. }
@@ -3197,11 +3233,7 @@ pub(crate) fn apply_on_play_effects_at_round(
                     );
                 }
                 PassiveRule::Millwright => {
-                    for rule in
-                        crate::field_sow_occ_ops::FlexibleCostSubstitutionRule::d088_millwright()
-                    {
-                        crate::field_sow_occ_ops::register_flexible_cost_substitution(player, rule);
-                    }
+                    crate::field_sow_occ_ops::register_millwright_substitutions(player);
                 }
                 PassiveRule::CarpentersApprentice
                 | PassiveRule::Bricklayer
@@ -3938,13 +3970,17 @@ pub fn after_worker_if_used(
                 }
             }
             if let CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed { good, amount } = effect {
-                let same_good_was_used = space.accumulation().is_some_and(|(trigger_good, _)| {
-                    player.work_phase_used_spaces.iter().any(|prior| {
-                        prior
-                            .accumulation()
-                            .is_some_and(|(prior_good, _)| prior_good == trigger_good)
-                    })
-                });
+                // Same canonical classification as the dispatcher: in the card
+                // game (A161's only mode) MeetingPlace is not an accumulation
+                // space, so it can neither satisfy the trigger nor count as a
+                // prior same-good use.
+                let same_good_was_used =
+                    crate::space_accum::space_accum_kind(space).is_some_and(|kind| {
+                        player.work_phase_used_spaces.iter().any(|prior| {
+                            *prior != space
+                                && crate::space_accum::space_accum_kind(*prior) == Some(kind)
+                        })
+                    });
                 if same_good_was_used {
                     safe_gain(player, *good, *amount)?;
                 }

@@ -278,8 +278,13 @@ pub enum PendingKind {
     ImprovementAction {
         /// Source card ID.
         source_card: String,
-        /// Available improvements with their indices and costs.
+        /// Available major improvements with their market indices and costs.
         available_improvements: Vec<ImprovementOption>,
+        /// Available minor improvements in the owner's hand. A023 grants the
+        /// printed Major or Minor Improvement action; these follow the major
+        /// candidates in the shared `improvement_index` choice space.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        available_minors: Vec<MinorImprovementOption>,
         /// The space that triggered this effect.
         trigger_space: crate::model::Space,
         /// Whether the improvement must cost at least 1 stone.
@@ -403,10 +408,10 @@ pub enum PendingKind {
         maximum: u32,
     },
     /// A095 釣り師 (Angler): the granted "Major or Minor Improvement" action.
-    /// Unlike [`PendingKind::ImprovementAction`] (A023), which can only offer
-    /// market majors, this decision offers BOTH kinds in one list: majors
-    /// standing in the improvement market and minor improvements sitting in
+    /// Like [`PendingKind::ImprovementAction`] (A023), this decision offers
+    /// majors standing in the improvement market and minor improvements in
     /// the owner's hand (minors are `CardDefinition`s, not market entries).
+    /// A023 additionally filters either kind by its required stone payment.
     /// `None` (an explicit decline) is a legal answer only when
     /// `declinable` is set — the spec's `optional: false` action is
     /// mandatory, but an action with no legal candidate must still resolve
@@ -491,6 +496,15 @@ pub struct ImprovementOption {
     pub cost: BTreeMap<Good, u32>,
     /// Whether this improvement costs at least 1 stone.
     pub costs_stone: bool,
+}
+
+/// An affordable minor improvement in the owner's hand, offered by A023.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MinorImprovementOption {
+    /// ID of the card in the owner's hand.
+    pub card_id: String,
+    /// Effective cost at the time the action was offered.
+    pub cost: BTreeMap<Good, u32>,
 }
 
 /// A legal D095 market purchase and its exact payment.
@@ -758,6 +772,9 @@ impl PendingDecision {
     }
 
     pub(crate) fn headless_default_resolution(&self) -> Option<PendingResolution> {
+        if crate::returning_home::is_night_school_offer(self) {
+            return Some(crate::returning_home::night_school_decline());
+        }
         if self.is_stock_protector_offer() {
             return Some(PendingResolution::Custom {
                 payload: serde_json::json!({"confirmed":false}),
@@ -867,7 +884,8 @@ impl PendingKind {
             Self::PlowFields { amount, .. } => Some(PendingResolution::PlowFields {
                 site_indices: (0..*amount as usize).collect(),
             }),
-            // A023/A139: only currently payable improvements are offered;
+            // A023/A139: only currently payable improvements are offered
+            // (A023's hand minors follow its market-major candidates);
             // choose the first in headless play.
             Self::ImprovementAction { .. } => Some(PendingResolution::ImprovementAction {
                 improvement_index: 0,
@@ -1196,11 +1214,12 @@ impl PendingDecision {
             (
                 PendingKind::ImprovementAction {
                     available_improvements,
+                    available_minors,
                     ..
                 },
                 PendingResolution::ImprovementAction { improvement_index },
             ) => {
-                if *improvement_index < available_improvements.len() {
+                if *improvement_index < available_improvements.len() + available_minors.len() {
                     Ok(())
                 } else {
                     Err("invalid improvement index".into())
