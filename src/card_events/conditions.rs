@@ -1426,7 +1426,12 @@ fn farm_and_other_condition_holds(
         // split port): the round gate is enforced here so the effect is not
         // even considered on other rounds. E026 is ledger rounds 7 and 9
         // ONLY — not the range [7,9] — so round 8 must evaluate false here.
-        CardEffect::WorkPhaseEndOfferSow { allowed_rounds, round_min, round_max, .. } => {
+        CardEffect::WorkPhaseEndOfferSow {
+            allowed_rounds,
+            round_min,
+            round_max,
+            ..
+        } => {
             trigger.site == EventKind::WorkPhaseEnd
                 && match allowed_rounds {
                     Some(allowed) => allowed.contains(&round),
