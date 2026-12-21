@@ -14,11 +14,12 @@ const work = (space, detail = "None") => ({ space, detail });
 
 function openingFacts(board) {
   const seat = board.players[0];
+  const usedBySeat = board.players.map((_, seatIndex) => board.used_by_player?.[seatIndex] ?? []);
   return {
     stageOneOccupants: Object.fromEntries(board.revealed.slice(0, 4).filter(id => stageOne.has(id))
-      .map(id => [id, board.space_occupants[id] ?? 0])),
-    stageOneSeats: board.used_by_player.map(spaces => spaces.filter(id => stageOne.has(id))),
-    lessonSeats: board.used_by_player.map(spaces => spaces.filter(id => id === "lessons" || id === "extra_lessons")),
+      .map(id => [id, board.space_occupants?.[id] ?? 0])),
+    stageOneSeats: usedBySeat.map(spaces => spaces.filter(id => stageOne.has(id))),
+    lessonSeats: usedBySeat.map(spaces => spaces.filter(id => id === "lessons" || id === "extra_lessons")),
     played: seat.played_cards.filter(id => acts.includes(id)),
     grain: seat.supply.grain, wood: seat.supply.wood, clay: seat.supply.clay,
     emptyFields: seat.farm.flatMap((slot, cell) => slot.tile?.Field?.crop === null ? [cell] : []),

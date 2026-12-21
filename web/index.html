@@ -1300,6 +1300,15 @@ if(decision){
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,purchase});
    $("actions").append(b);
   }
+ }else if(decision.type==="asset_value_purchase"){
+  const names={wood:"木材",clay:"レンガ",reed:"葦",stone:"石材"};
+  $("notice").textContent="資産価値：収穫後、資材を1つ買うか辞退できます。";
+  for(const option of [...decision.options,null]){
+   const b=document.createElement("button");b.type="button";
+   b.textContent=option?names[option.good]+"1（食料"+option.food+"）":"辞退する";
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,purchase:option?.good??null});
+   $("actions").append(b);
+  }
  }else if(decision.type==="final_harvest_bonus"){
   $("notice").textContent="土器作り：最後の収穫が終わりました。払うレンガの数を選んでください。レンガ1につきボーナス1点です。";
   for(let count=0;count<=decision.maximum;count++){

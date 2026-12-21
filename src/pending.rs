@@ -826,6 +826,23 @@ impl PendingDecision {
         self.kind.default_resolution()
     }
 
+    pub(crate) fn asset_value_options(&self) -> Option<&serde_json::Value> {
+        if matches!(&self.continuation, Continuation::HarvestWindow(cont)
+            if cont.paused_stage == crate::harvest_window_and_adjacency::HarvestSubStage::PostHarvestPurchase)
+        {
+            if let PendingKind::Custom {
+                source_card,
+                payload,
+            } = &self.kind
+            {
+                if source_card == "B082" && payload["type"] == "asset_value_purchase" {
+                    return payload.get("options");
+                }
+            }
+        }
+        None
+    }
+
     pub(crate) fn is_b060_fishing_offer(&self) -> bool {
         matches!(&self.kind, PendingKind::Custom { source_card, payload }
             if source_card == "B060"
@@ -876,6 +893,14 @@ impl PendingKind {
     /// the printed free gains, so the first one is always a legal answer.
     pub fn default_resolution(&self) -> Option<PendingResolution> {
         match self {
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "B082" && payload["type"] == "asset_value_purchase" => {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({"purchase":null}),
+                })
+            }
             // A015: the handler only lists legal stable sites; take the first.
             Self::BuildStable { .. } => Some(PendingResolution::BuildStable {
                 site_index: Some(0),

@@ -1044,17 +1044,21 @@ fn resolve_web_construction(
 /// CPU-only final bonus offers are resolved without touching the human's
 /// offer, regardless of which seat placed the final worker.
 fn finish_cpu_final_bonus(game: &mut Game) -> Result<(), String> {
-    for _ in 0..game.public.players.len() {
-        let Some(pending) = game.pending() else {
-            break;
-        };
-        let PendingKind::FinalHarvestBonus { maximum, .. } = pending.kind else {
-            break;
-        };
+    for _ in 0..game.public.players.len() * 2 {
+        let Some(pending) = game.pending() else { break };
         if pending.player == 0 {
             break;
         }
-        game.resolve_pending_and_resume(PendingResolution::FinalHarvestBonus { count: maximum })?;
+        let answer = if pending.asset_value_options().is_some() {
+            PendingResolution::Custom {
+                payload: json!({"purchase":null}),
+            }
+        } else if let PendingKind::FinalHarvestBonus { maximum, .. } = pending.kind {
+            PendingResolution::FinalHarvestBonus { count: maximum }
+        } else {
+            break;
+        };
+        game.resolve_pending_and_resume(answer)?;
     }
     Ok(())
 }
@@ -1069,7 +1073,9 @@ fn finish_ordinary_harvest_before_final_bonus(
         let Transition::Paused(ref pending) = transition else {
             return Ok(transition);
         };
-        if matches!(pending.kind, PendingKind::FinalHarvestBonus { .. }) {
+        if matches!(pending.kind, PendingKind::FinalHarvestBonus { .. })
+            || pending.asset_value_options().is_some()
+        {
             return Ok(transition);
         }
         let default = pending
@@ -1089,7 +1095,9 @@ pub(crate) fn finish_web_followups(
         let Transition::Paused(pending) = transition else {
             return Ok(());
         };
-        if matches!(pending.kind, PendingKind::FinalHarvestBonus { .. }) {
+        if matches!(pending.kind, PendingKind::FinalHarvestBonus { .. })
+            || pending.asset_value_options().is_some()
+        {
             return finish_cpu_final_bonus(game);
         }
         if crate::round_boundary::keep_live_web_round_boundary(&pending)
@@ -1391,6 +1399,7 @@ impl Session {
         };
         let space: &dyn SpacePolicy = if self.mcts { &mcts } else { &evaluation };
         for _ in 0..320 {
+            finish_cpu_final_bonus(&mut self.game)?;
             if self.game.decline_night_school_cpu_field_choices()? {
                 continue;
             }
@@ -1443,6 +1452,7 @@ impl Session {
                     continue;
                 }
             }
+            finish_cpu_final_bonus(&mut self.game)?;
             self.sync_night_school_harvest()?;
             self.bind_stage_id();
             if self.drafting()
@@ -1737,6 +1747,12 @@ impl Session {
                 {
                     web_furrows_decision(pending.id, options)
                 }
+                PendingKind::Custom { .. }
+                    if pending.player == 0 && pending.asset_value_options().is_some() =>
+                {
+                    json!({"type":"asset_value_purchase", "decision_id":pending.id,
+                        "options":pending.asset_value_options()})
+                },
                 PendingKind::FinalHarvestBonus { card_id, maximum }
                     if pending.player == 0 && card_id == "D099" =>
                 {
@@ -3582,6 +3598,22 @@ impl Session {
             return Err("no card decision can be resolved right now".into());
         }
         let pending = self.game.pending().ok_or("no card decision is pending")?;
+        if pending.asset_value_options().is_some() {
+            if pending.player != 0 || input["decision_id"].as_u64() != Some(pending.id) {
+                return Err("現在の資産価値の選択ではありません。".into());
+            }
+            let purchase = input
+                .get("purchase")
+                .ok_or("資材を選ぶか、辞退してください。")?;
+            let mut next = self.clone();
+            next.game
+                .resolve_pending_and_resume(PendingResolution::Custom {
+                    payload: json!({"purchase":purchase}),
+                })?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
         if matches!(&pending.kind, PendingKind::FinalHarvestBonus { card_id, .. } if card_id == "D099")
         {
             if pending.player != 0
@@ -5996,6 +6028,111 @@ mod tests {
             STALE_TIMED_WORK
         );
         assert_eq!(session.clock.players[0].timeouts, 1);
+    }
+
+    #[test]
+    fn b082_owner_choices_survive_ordinary_r4_web_breeding_and_replay() {
+        use crate::card_events::b082_asset_value_scenario_tests::b082_before_r4_web_final_worker;
+
+        let (game, last) = b082_before_r4_web_final_worker(0);
+        let mut session = Session::new(game.config.clone()).unwrap();
+        session.game = game;
+        assert_ne!(session.game.public.active_player, 0);
+        assert!(session.try_cpu_candidate(&last));
+        assert!(matches!(
+            session.pending,
+            Some(PendingHarvest::Feeding(HarvestWork::Ordinary(_)))
+        ));
+        session
+            .harvest(&json!({"feeding": FeedingPlan::default()}))
+            .unwrap();
+        let Some(PendingHarvest::Breeding(action, feeding)) = &session.pending else {
+            panic!("normal manual breeding must follow feeding");
+        };
+        assert!(matches!(action, HarvestWork::Ordinary(_)));
+        let preview = action.preview(&session.game, Some(feeding)).unwrap();
+        let breeding = BreedingPlan::simple(&preview.players[0]);
+        session.harvest(&json!({"breeding": breeding})).unwrap();
+
+        let decision = &session.view()["decision"];
+        assert_eq!(decision["type"], "asset_value_purchase");
+        assert_eq!(decision["options"].as_array().unwrap().len(), 4);
+        let id = decision["decision_id"].as_u64().unwrap();
+        let saved = session.export_save().unwrap();
+        let before = session.game.public.players[0].supply.clone();
+        for (purchase, food) in [
+            (Some(Good::Wood), 1),
+            (Some(Good::Clay), 1),
+            (Some(Good::Reed), 2),
+            (Some(Good::Stone), 2),
+            (None, 0),
+        ] {
+            let mut branch = session.clone();
+            branch.import_save(&saved).unwrap();
+            assert_eq!(&branch.view()["decision"], decision);
+            assert!(branch
+                .resolve_decision(&json!({"decision_id": id, "purchase": "food"}))
+                .is_err());
+            assert_eq!(branch.export_save().unwrap(), saved);
+            branch
+                .resolve_decision(&json!({"decision_id": id, "purchase": purchase}))
+                .unwrap();
+            assert_eq!(branch.game.public.round, 5);
+            let mut expected = before.clone();
+            expected.food -= food;
+            match purchase {
+                Some(Good::Wood) => expected.wood += 1,
+                Some(Good::Clay) => expected.clay += 1,
+                Some(Good::Reed) => expected.reed += 1,
+                Some(Good::Stone) => expected.stone += 1,
+                None => {}
+                _ => unreachable!(),
+            }
+            assert_eq!(branch.game.public.players[0].supply, expected);
+            let saved = branch.export_save().unwrap();
+            let mut restored = session.clone();
+            restored.import_save(&saved).unwrap();
+            assert_eq!(restored.game.public, branch.game.public);
+        }
+    }
+
+    #[test]
+    fn b082_cpu_owner_declines_after_the_human_r4_final_worker() {
+        use crate::card_events::b082_asset_value_scenario_tests::b082_before_r4_web_final_worker;
+
+        let (game, last) = b082_before_r4_web_final_worker(1);
+        let mut session = Session::new(game.config.clone()).unwrap();
+        session.game = game;
+        assert!(session.human_turn());
+        assert!(session.game.will_harvest_after_work());
+        session
+            .play(&json!({"space": last.space, "detail": last.detail}))
+            .unwrap();
+        session
+            .harvest(&json!({"feeding": FeedingPlan::default()}))
+            .unwrap();
+        let Some(PendingHarvest::Breeding(action, feeding)) = &session.pending else {
+            panic!("normal manual breeding must follow feeding");
+        };
+        assert!(matches!(action, HarvestWork::Ordinary(_)));
+        let preview = action.preview(&session.game, Some(feeding)).unwrap();
+        let breeding = BreedingPlan::simple(&preview.players[0]);
+        let start = session.game.log.events.len();
+        session.harvest(&json!({"breeding": breeding})).unwrap();
+        assert_eq!(session.game.public.round, 5);
+        assert!(session.view()["decision"].is_null());
+        assert!(session.game.log.events[start..].iter().any(|event| {
+            event.player == Some(1)
+                && event.kind == "pending_resolution"
+                && event
+                    .payload
+                    .pointer("/PendingResolution/resolution/payload/purchase")
+                    == Some(&Value::Null)
+        }));
+        let saved = session.export_save().unwrap();
+        let mut restored = session.clone();
+        restored.import_save(&saved).unwrap();
+        assert_eq!(restored.game.public, session.game.public);
     }
 
     #[test]

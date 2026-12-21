@@ -44,6 +44,8 @@ UNHANDLED_ALLOWLIST = frozenset(
     "AfterBakeBreadOptionalExchange", "AfterBuildRoomOptionalFamilyGrowth", "AfterCardPlayGainFromCard", "AfterClayConstructionGain", "AfterClaySpacePlaceClayToPlow", "AfterFenceBuildExchange",
     "AfterFenceBuildStable", "AfterFenceNewPastureGain", "AfterFencePlaceSheepOnLargePasture", "AfterFireplaceUpgradeGain", "AfterGrainUtilizationPlaceFoodForBonusPoint", "AfterHarvestBakeGain",
     "AfterHarvestChooseGainIfAtLeast", "AfterHarvestGain", "AfterHarvestGainIfAtLeast", "AfterHarvestGainPointsIfHouse", "AfterHarvestOptionalExchange", "AfterHarvestPlaceOnCard",
+    # B082 is a resumable harvest-end decision, not a legacy on-play projection.
+    "AfterHarvestOptionalPurchase",
     "AfterImprovementChooseGain", "AfterImprovementGain", "AfterImprovementGainAnimalIfMajor", "AfterImprovementPlayedGain", "AfterMajorImprovementPlaceOnCard", "AfterMajorImprovementPlaceOnRoundSpaces",
     "AfterOccupationBuildStableAtCounts", "AfterOccupationGain", "AfterOccupationGainPerFoodCost", "AfterOccupationPlayOptionalPayForFoodPerOccupation", "AfterOccupationPlayOrderReward", "AfterOtherPlayerFifthPersonGain",
     "AfterOtherPlayerRenovationGain", "AfterOtherPlayerWorkerGain", "AfterOwnFamilyGrowthGain", "AfterPlacementGainIfImprovementsEqualOccupations", "AfterReedBankExchangeReedForVegetable", "AfterRenovationBuildStable",

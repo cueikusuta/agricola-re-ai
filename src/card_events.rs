@@ -1308,14 +1308,9 @@ mod a154_paymaster_scenario_tests;
 #[cfg(test)]
 mod a156_buyer_scenario_tests;
 
-// B082 資産価値 (Asset Value) scenario tests: printed definition vs spec, the
-// harvest-tail dispatcher buying the first affordable printed option exactly
-// once per harvest (fixed engine policy, C113 冬場の管理人 family), the 0-food
-// decline, the printed-order choice over the 2-food options, non-harvest
-// dormancy, the owner-scope requirement, and the interactive vocabulary
-// decision (`PostHarvestPurchaseTrigger`) beside the engine policy.
+// B082 printed prices, owner choice and ordinary harvest replay.
 #[cfg(test)]
-mod b082_asset_value_scenario_tests;
+pub(crate) mod b082_asset_value_scenario_tests;
 
 // B003 密造酒 (Moonshine) scenario tests: the registered definition against the
 // printed text, the Pay / Pass / Auto branches (including a voluntary pass
