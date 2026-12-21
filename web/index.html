@@ -1395,11 +1395,12 @@ case "lessons":case "extra_lessons":return {"PlayOccupation":{card_id:val("occup
 case "meeting_place":case "family_growth_with_room":case "modest_family_growth":return ordinaryMinorDetail(space);
 default:return "None";
 }}
-let editorRestoreFocus=null;
+let editorRestoreFocus=null, editorWorkRevision=null;
 function openEditor(title,hint,what,space){
 pendingEditorFocus=null;
 editorRestoreFocus={element:document.activeElement,space:what==="work"?space:null};
 mode=what;selectedSpace=space;
+editorWorkRevision=what==="work"?(state?.clock?.work_revision??null):null;
 invalidateActionPreview();$("actionPreview").hidden=what!=="work"&&what!=="free";
 $("fields").oninput=null;$("fields").onchange=null;$("fields").replaceChildren();$("editorTitle").textContent=title;$("editorHint").textContent=hint;$("editor").showModal();const first=$("fields").querySelector("input:not([disabled]),select:not([disabled]),textarea:not([disabled])");if(first)first.focus();}
 function plowOfferName(decision){
@@ -1815,7 +1816,8 @@ function invalidateActionPreview(){
   $("actionPreviewStatus").textContent="";
 }
 function editorPayload(){
-  if(mode==="work")return {space:selectedSpace,detail:workDetailWithPayments(selectedSpace)};
+  if(mode==="work")return {space:selectedSpace,detail:workDetailWithPayments(selectedSpace),
+   ...(editorWorkRevision===null?{}:{work_revision:editorWorkRevision})};
   if(mode==="free")return {action:freeAction()};
   if(mode==="build_rooms"){
     const id=state.decision.decision_id;
@@ -1892,7 +1894,17 @@ $("fields").addEventListener("click",event=>{if(event.target.closest("button"))i
 async function request(path,payload,rawBody){
 if(busy)return false;invalidateActionPreview();busy=true;let refreshed=false;$("new").disabled=true;$("confirm").disabled=true;
 try{const opts=rawBody!==undefined?{method:"POST",headers:{"Content-Type":"application/json"},body:rawBody}:payload===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)};
-const response=await fetch(path,opts),result=await response.json();if(!response.ok)throw Error(result.error||"通信エラー");
+const response=await fetch(path,opts),result=await response.json();
+if(!response.ok){
+ if(path==="/api/play"&&response.status===409&&result.state){
+  state=result.state;clockSeen=performance.now();refreshed=true;
+  if($("editor").open)$("editor").close();
+  if(result.reason==="work_timeout"){
+   throw Error(result.error||"時間切れです。現在の盤面から手を選び直してください。");
+  }
+ }
+ throw Error(result.error||"通信エラー");
+}
 const first=state===null;
 const oldSupply=state?.public?.players?.[0]?.supply||null;
 const prevTimeouts=state?.clock?.players?.[0]?.timeouts??null;
@@ -1911,7 +1923,7 @@ if(["/api/play","/api/free","/api/harvest","/api/decision"].includes(path)){
  $("actionFeedback").classList.add("changed");
 }else if(path==="/api/new")$("actionFeedback").textContent="新しい対戦を開始";
 if(first){$("players").value=String(state.public.players.length);$("extra").checked=state.public.additional_action_space_enabled;$("ai").value=state.mcts?"mcts":"eval";$("seed").value=String(state.seed);}
-viewPlayer=Math.min(viewPlayer,state.public.players.length-1);if(path!=="/api/state")actionPage=0;refreshed=true;clearAlert();if(timedOut)showAlert("時間切れ: 持ち時間を使い切ったため、合法手が自動で指されました。");return true;
+viewPlayer=Math.min(viewPlayer,state.public.players.length-1);if(path!=="/api/state")actionPage=0;refreshed=true;clearAlert();if(timedOut)showAlert("時間切れ: 持ち時間を使い切りました。");return true;
 }catch(e){$("notice").textContent=e.message;$("editorHint").textContent=e.message;showAlert(e.message);return false;
 }finally{busy=false;$("new").disabled=false;$("confirm").disabled=false;if(refreshed)render();restoreEditorFocus();}
 }
@@ -2040,7 +2052,7 @@ if(d.complete){
     const done=document.createElement("p");done.className="minor";done.textContent="このドラフトの手札でゲームを開始済みです。盤面で操作してください。";offered.append(done);
   }else{
     const start=document.createElement("button");start.id="draftStartGame";start.className="primary";start.textContent="この手札でゲーム開始";
-    start.onclick=async()=>{await request("/api/draft/start-game",{seed:Number(val("seed")),extra:checked("extra"),ai:val("ai"),budget:Number(val("aiBudget"))});};
+    start.onclick=async()=>{await request("/api/draft/start-game",{seed:Number(val("seed")),extra:checked("extra"),ai:val("ai"),budget:Number(val("aiBudget")),clock_preset:val("clockPreset")});};
     actions.append(start);
   }
   renderDraftHistory(log,d.history||[],"ドラフト完了");
