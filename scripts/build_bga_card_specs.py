@@ -5651,12 +5651,26 @@ CARDS = {
     },
     "A152": {
         "post": "played_area",
+        "extra_references": [
+            {
+                "url": "https://shop.asmodee.ca/img/product/description/EN-AGRICOLA-CONSUL_DIRIGENS-RULES.pdf",
+                "language": "en",
+                "checked_on": "2026-12-20",
+                "note": "2016年改訂版Lookout公式ルール",
+            },
+        ],
         "effects": [
-            effect("round_start", [spend("food", 1), action("play_occupation")],
-                   cond=[cond("lessons_used_by_fewer_players", n=1)],
+            effect("returning_home_phase", [spend("food", 1), action("play_occupation_from_hand")],
+                   cond=[cond("lessons_returned_count", equals=0)],
                    optional=True, freq="every_round", dur="permanent", decision="owner"),
         ],
-        "notes": "If Lessons was used by fewer players than the others: pay 1 food to play an occupation.",
+        "status": "needs_resolution",
+        "unresolved": [
+            "trigger: spec uses 'round_start' but printed text specifies 'returning_home_phase'. Requires returning_home_phase trigger and EventKind::ReturningHome.",
+            "conditions[0].predicate: spec uses 'lessons_used_by_fewer_players(n:1)' but printed text requires '0 players returned from Lessons'. Requires predicate to count players who returned from Lessons space during returning home phase.",
+            "steps[1].params.action: spec grants 'play_occupation' action, but returning-home phase lacks player-decision channel for hand occupation selection. Requires new returning-home phase action window that supports hand occupation selection with cost payment.",
+        ],
+        "notes": "A152夜学生（4人限定）。各帰宅フェイズにアクションスペース「授業」から人物を戻したプレイヤーが1人もいなければ、職業コストとして食料1を払って職業を1枚出せる。完了条件：条件を満たす場合・戻した人物がいる場合・食料が足りない場合のテストで固定されること。",
         "tests": [
             case("A152-normal", {"lessons_users": 1, "players": 3, "food": 1}, {"use_card": True},
                  {"food_delta": -1, "occupation_granted": True}),
