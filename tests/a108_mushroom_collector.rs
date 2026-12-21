@@ -531,7 +531,7 @@ fn web_game_with_mushroom(companion: Option<&str>) -> Game {
     let minors: Vec<_> = set
         .definitions
         .iter()
-        .filter(|card| card.kind == CardKind::MinorImprovement)
+        .filter(|card| card.kind == CardKind::MinorImprovement && card.id != "A003")
         .map(|card| card.id.clone())
         .collect();
     let mut hands = [vec!["A108".to_owned()], Vec::new()];
