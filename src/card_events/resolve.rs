@@ -318,9 +318,7 @@ pub(super) fn resolve_effect(
             route,
         ),
         // The explicit pre-cost dispatcher owns this optional exchange.
-        CardEffect::BeforePayOccupationCostOptionalExchange { .. } => {
-            Ok(EffectResult::Resolved)
-        }
+        CardEffect::BeforePayOccupationCostOptionalExchange { .. } => Ok(EffectResult::Resolved),
         CardEffect::AfterOccupationGainPerFoodCost { .. }
         | CardEffect::AfterImprovementPlayedGain { .. }
         | CardEffect::AfterOccupationGain { .. }
