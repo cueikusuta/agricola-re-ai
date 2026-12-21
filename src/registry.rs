@@ -124,6 +124,14 @@ impl RegisteredCard {
     /// but a dealt card must have a live engine dispatch path.
     fn has_unwired_gameplay_effect(&self) -> bool {
         use crate::cards::CardEffect::*;
+        // Multi-role cards (D025 魔女の踊り場) keep their catalog entry but stay
+        // out of new games' deal pool until the multi-role foundation (per-
+        // condition role choice, virtual card fields, fireplace exchange) is
+        // live — the same fail-closed treatment the 40+40 gate applies to
+        // `multi_type` (docs/rule-decisions.md 2026-12-14 Lane-C Batch C0).
+        if self.kind == crate::cards::CardKind::MultiType {
+            return true;
+        }
         // D027 retains the printed prerequisite and points, but no live
         // end-of-renovation decision offers its improvement exchange.
         if self.external_id == "D027" {

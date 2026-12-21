@@ -500,8 +500,11 @@ impl Game {
             crate::cards::CardPlayContext::for_seat(&self.public, self.public.active_player);
         let minor_affordable = |payer: &Player| {
             own_cards.iter().any(|c| {
-                c.kind == crate::cards::CardKind::MinorImprovement
-                    && crate::cards::can_play_in_context(&self.card_set, c, payer, play_context, 0)
+                // MultiType (D025) rides the minor-improvement channel only.
+                matches!(
+                    c.kind,
+                    crate::cards::CardKind::MinorImprovement | crate::cards::CardKind::MultiType
+                ) && crate::cards::can_play_in_context(&self.card_set, c, payer, play_context, 0)
                     && self.engine_card_prereqs_met(c, self.public.active_player)
             })
         };
@@ -1635,7 +1638,17 @@ impl Game {
             hand.iter()
                 .filter(|id| {
                     self.card_set.definition(id).is_some_and(|card| {
-                        card.kind == kind
+                        // MultiType (D025) rides the minor-improvement channel
+                        // only; the occupation channel keeps exact-kind matching.
+                        let channel_matches = card.kind == kind
+                            || matches!(
+                                (card.kind, kind),
+                                (
+                                    crate::cards::CardKind::MultiType,
+                                    crate::cards::CardKind::MinorImprovement
+                                )
+                            );
+                        channel_matches
                             && crate::cards::can_play_in_context(
                                 &self.card_set,
                                 card,
