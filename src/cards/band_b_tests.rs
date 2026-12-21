@@ -3917,6 +3917,14 @@ mod b103_field_merchant_tests {
         )
         .expect("card-enabled 2-player game");
         if with_rule {
+            // The engine decline grant is gated on the played-card fact, not
+            // the registered rule alone: `special_ops` is excluded from the
+            // LOG_VERSION=5 state hash, so a hash-visible supply gain must be
+            // derivable from `played_cards` to stay replay-identical (see
+            // `engine::work::b103_owner`). Mirror a played B103 the way a real
+            // play leaves the seat, then register the rule the play dispatcher
+            // registers.
+            game.public.players[0].played_cards.push("B103".to_owned());
             register_played_card_special_ops(&mut game.public.players[0], "B103");
         }
         game
@@ -3963,10 +3971,40 @@ mod b103_field_merchant_tests {
     }
 
     #[test]
-    fn b103_decline_requires_the_owner_rule() {
+    fn b103_decline_requires_the_played_card() {
+        // Without a played B103 (no ownership, no registered rule) the
+        // Major Improvement action still demands a real improvement and the
+        // decline compensation never fires.
         let mut game = b103_game(false);
         let r = game.execute_work(0, &act(Space::MajorImprovement));
         assert!(r.is_err());
         assert_eq!(game.public.players[0].supply.vegetable, 0);
+    }
+
+    #[test]
+    fn b103_decline_grant_is_derivable_from_played_cards_alone() {
+        // Replay-safety regression (#2691/#2715 paired-eval draft replay): the
+        // grant must fire from the hash-visible played-card fact even when the
+        // registered rule was never seeded, because the engine re-derives the
+        // registration at the decline site.
+        let mut game = Game::with_cards(
+            Config {
+                seed: 7,
+                additional_action_space_enabled: false,
+                players: 2,
+            },
+            crate::cards::card_set_for_game(2, true),
+        )
+        .expect("card-enabled 2-player game");
+        game.public.players[0].played_cards.push("B103".to_owned());
+        let food_before = game.public.players[0].supply.food;
+        game.execute_work(0, &act(Space::MeetingPlace)).unwrap();
+        assert_eq!(game.public.players[0].supply.food, food_before + 1);
+        assert_eq!(
+            game.public.players[0]
+                .special_ops
+                .decline_improvement_grants,
+            vec![DeclineImprovementGrantRule::field_merchant_b103()]
+        );
     }
 }

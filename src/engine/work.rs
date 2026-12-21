@@ -556,27 +556,38 @@ impl Game {
         Ok(())
     }
 
-    /// B103 畑の取引人: whether the owner holds the registered decline rule.
-    fn b103_decline_registered(&self, id: usize) -> bool {
+    /// B103 畑の取引人: whether the seat owns the played card. The decline
+    /// grant must stay a pure function of LOG_VERSION=5 hash-visible state:
+    /// `special_ops` is excluded from `state_hash` (`card_special_ops.rs`
+    /// design), so gating a hash-visible supply gain on the registered rule
+    /// lets a recorded work event replay to a different poststate than the
+    /// one committed (the paired-eval draft replay failure on #2691/#2715).
+    /// `played_cards` is part of `PlayerHashMaterialV5`, so the replay's
+    /// prestate hash check proves it identical before the grant runs.
+    fn b103_owner(&self, id: usize) -> bool {
         self.public.players[id]
-            .special_ops
-            .decline_improvement_grants
+            .played_cards
             .iter()
-            .any(|rule| rule.card_id == "B103")
+            .any(|card| card == "B103")
     }
 
     /// B103 畑の取引人: the owner declined an improvement action slot.
-    /// Grants the printed compensation (Minor-only slot -> 1 food,
-    /// Major-or-Minor slot -> 1 vegetable) via the registered rule only.
-    /// No-op unless the owner holds the B103 rule.
+    /// Re-derives the registered decline rule idempotently from the
+    /// hash-visible ownership fact, then grants the printed compensation
+    /// (Minor-only slot -> 1 food, Major-or-Minor slot -> 1 vegetable) via
+    /// the registered rule. No-op unless the seat has played B103.
     fn apply_b103_decline(
         &mut self,
         id: usize,
         tier: crate::card_special_ops::ImprovementActionTier,
     ) -> Result<()> {
-        if !self.b103_decline_registered(id) {
+        if !self.b103_owner(id) {
             return Ok(());
         }
+        crate::card_special_ops::register_played_card_special_ops(
+            &mut self.public.players[id],
+            "B103",
+        );
         self.apply_decline_improvement_grants(
             id,
             &crate::card_special_ops::DeclineImprovementChoice {
@@ -1906,7 +1917,7 @@ impl Game {
                     );
                 }
                 // B103: declining the Major Improvement (Major-or-Minor) action.
-                Detail::None if self.b103_decline_registered(id) => {
+                Detail::None if self.b103_owner(id) => {
                     self.apply_b103_decline(
                         id,
                         crate::card_special_ops::ImprovementActionTier::MajorOrMinor,
