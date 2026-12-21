@@ -677,6 +677,14 @@ fn card_priority(
                                         * i64::from(5u8.saturating_sub(after.family))
                                 }
                                 CardEffect::AfterOtherPlayerFifthPersonGain { good, amount } => card_good_value(*good) * i64::from(*amount),
+                                // Issue #2165 vocabulary: both halves watch another
+                                // player's construction; value them with the same
+                                // conservative horizon share as the generic
+                                // other-player renovation reward below.
+                                CardEffect::AfterOtherPlayerRenovationToHouseGain { good, amount, .. }
+                                | CardEffect::AfterOtherPlayerRoomBuildGain { good, amount, .. } => {
+                                    card_good_value(*good) * i64::from(*amount) * horizon / 3
+                                }
                                 CardEffect::AfterRoomBuildPerRoomFoodPoints { .. } => 0,
                                 CardEffect::AfterAnyWoodRoomBuildGain { good, amount } | CardEffect::AfterOtherPlayerRenovationGain { good, amount } => card_good_value(*good) * i64::from(*amount) * horizon / 3,
                                 CardEffect::AfterAnyWorkerGain { good, amount, .. }

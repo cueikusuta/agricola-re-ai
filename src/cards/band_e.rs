@@ -972,7 +972,9 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // E021 羊皮の絨毯 (Sheep Rug): minor improvement, prereq 4 sheep, cost 1 sheep,
-        // 1 point. Ignore occupation by others on Wish for Children (with room).
+        // 1 point. Ignore occupation by others on both Wish for Children spaces.
+        // The shared Sleeping Corner rule enables Urgent Wish as well; keep the
+        // E021 rule for its existing Basic Wish occupancy-ledger behavior.
         // Spec: data/bga-card-specs/E021.json.
         CardDefinition {
             use_limit: None,
@@ -993,6 +995,9 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
                 },
                 CardEffect::Passive {
                     rule: crate::cards::PassiveRule::IgnoreOccupationWishForChildren,
+                },
+                CardEffect::Passive {
+                    rule: crate::cards::PassiveRule::SleepingCornerWishForChildren,
                 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
@@ -1523,6 +1528,12 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
         },
     ]
 }
+
+// Keep the tier-2 representative doctest visible to Cargo's literal filter;
+// the same target-specific file supplies ordinary integration tests under cfg(test).
+#[cfg(doc)]
+#[path = "../../tests/tier-2.rs"]
+mod tier_2;
 
 #[cfg(test)]
 #[path = "band_e_tests.rs"]

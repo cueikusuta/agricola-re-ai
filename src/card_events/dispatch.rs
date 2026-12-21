@@ -2228,6 +2228,34 @@ pub(crate) fn dispatch_room_build_rewards(
     Ok(())
 }
 
+/// Grant one mandatory other-seat reward with the shared budget and
+/// per-round use-limit accounting of the clay-construction scan. The
+/// overflow check runs first so an unpayable grant fails before any budget
+/// or use count is spent (the pre-Issue-#2165 evaluation order).
+fn award_other_player_gain(
+    owner_supply: &mut crate::model::Supply,
+    id: &str,
+    good: Good,
+    total: u32,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+) -> Result<(), String> {
+    let supply = owner_supply
+        .get(good)
+        .checked_add(total)
+        .ok_or("resource overflow")?;
+    consume_budget(event_budget)?;
+    check_card_use(
+        card_uses,
+        id,
+        EventKind::ClayConstruction,
+        card_use_limits.get(id).copied().unwrap_or(u32::MAX),
+    )?;
+    owner_supply.set(good, supply);
+    Ok(())
+}
+
 /// Dispatch generic post-room-construction reaction rules (Issue #2694).
 ///
 /// Builds the room-construction event from the pre/post actor snapshot,
@@ -2262,8 +2290,31 @@ pub(crate) fn dispatch_room_construction_reactions(
     Ok(())
 }
 
-/// Award the other seats' mandatory gains once when the actor actually
-/// changed house material, before the actor's pending renovation benefits.
+/// Award the other seats' mandatory gains before the actor's pending
+/// renovation benefits.
+///
+/// Two triggers ride this one clay-construction site:
+///
+/// - Renovation rewards fire once per action when the actor actually
+///   changed house material. [`CardEffect::AfterOtherPlayerRenovationGain`]
+///   fires for any material change;
+///   [`CardEffect::AfterOtherPlayerRenovationToHouseGain`] only when the
+///   post-action house is the watched `house`, so a direct wood -> stone
+///   renovation counts and a clay renovation never fires a stone watcher.
+/// - Room-build rewards
+///   ([`CardEffect::AfterOtherPlayerRoomBuildGain`]) fire once per room of
+///   the watched material built in this action (Issue #2165, plan A: the
+///   Revised edition wording "builds a stone room" is one room per firing,
+///   the same unit the owner-side `AfterRoomBuildGain` uses). The
+///   `rooms_built_of_material` gate requires the pre-action snapshot and
+///   the post-action player to both live in that house, so rooms are never
+///   attributed across a same-action material change.
+///
+/// The actor's own seat never fires, and effects resolve in printed card
+/// order per owner. This scan is reached both from
+/// `dispatch_after_clay_construction` and from the paused post-work chain
+/// resume (`ChainStep::AfterClayConstruction`), so a ChooseTriggerOrder
+/// pause cannot lose or repeat the award.
 pub(crate) fn dispatch_other_player_renovation(
     card_set: &CardSet,
     actor: usize,
@@ -2273,7 +2324,17 @@ pub(crate) fn dispatch_other_player_renovation(
     card_uses: &mut BTreeMap<String, u32>,
     card_use_limits: &BTreeMap<String, u32>,
 ) -> Result<(), String> {
-    if previous.house == players[actor].house {
+    let house_changed = previous.house != players[actor].house;
+    // Copied out before the mutable seat loop: the post-action house and
+    // the per-material room deltas decide every award below.
+    let actor_house = players[actor].house;
+    let rooms_built = |house: House| rooms_built_of_material(previous, &players[actor], house);
+    let rooms_by_house = [
+        (House::Wood, rooms_built(House::Wood)),
+        (House::Clay, rooms_built(House::Clay)),
+        (House::Stone, rooms_built(House::Stone)),
+    ];
+    if !house_changed && rooms_by_house.iter().all(|(_, rooms)| *rooms == 0) {
         return Ok(());
     }
     for (seat, owner) in players.iter_mut().enumerate() {
@@ -2285,20 +2346,129 @@ pub(crate) fn dispatch_other_player_renovation(
                 continue;
             };
             for effect in &card.effects {
-                if let CardEffect::AfterOtherPlayerRenovationGain { good, amount } = *effect {
-                    let supply = owner
-                        .supply
-                        .get(good)
-                        .checked_add(amount)
-                        .ok_or("resource overflow")?;
-                    consume_budget(event_budget)?;
-                    check_card_use(
-                        card_uses,
+                match *effect {
+                    CardEffect::AfterOtherPlayerRenovationGain { good, amount }
+                        if house_changed =>
+                    {
+                        award_other_player_gain(
+                            &mut owner.supply,
+                            id,
+                            good,
+                            amount,
+                            event_budget,
+                            card_uses,
+                            card_use_limits,
+                        )?;
+                    }
+                    CardEffect::AfterOtherPlayerRenovationToHouseGain {
+                        house,
+                        good,
+                        amount,
+                    } if house_changed && actor_house == house => {
+                        award_other_player_gain(
+                            &mut owner.supply,
+                            id,
+                            good,
+                            amount,
+                            event_budget,
+                            card_uses,
+                            card_use_limits,
+                        )?;
+                    }
+                    CardEffect::AfterOtherPlayerRoomBuildGain {
+                        house,
+                        good,
+                        amount,
+                    } => {
+                        let rooms = rooms_by_house
+                            .iter()
+                            .find(|(watched, _)| *watched == house)
+                            .map_or(0, |(_, rooms)| *rooms);
+                        if rooms == 0 {
+                            continue;
+                        }
+                        let total = amount.checked_mul(rooms).ok_or("room reward overflow")?;
+                        award_other_player_gain(
+                            &mut owner.supply,
+                            id,
+                            good,
+                            total,
+                            event_budget,
+                            card_uses,
+                            card_use_limits,
+                        )?;
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Award other seats' per-room gains for rooms the actor built through a
+/// pending granted Build Rooms action (the A149 extra Build Rooms path),
+/// which never reaches `dispatch_after_clay_construction`. Mirrors the
+/// room-build half of [`dispatch_other_player_renovation`]: one firing per
+/// room of the watched material, gated by `rooms_built_of_material`
+/// against the pre-action snapshot retained by the pending resume. The
+/// actor's own seat never fires.
+pub(crate) fn dispatch_other_player_room_build_gains(
+    card_set: &CardSet,
+    actor: usize,
+    previous: &Player,
+    players: &mut [Player],
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+) -> Result<(), String> {
+    // Copied out before the mutable seat loop (see above).
+    let rooms_by_house = [
+        (
+            House::Wood,
+            rooms_built_of_material(previous, &players[actor], House::Wood),
+        ),
+        (
+            House::Clay,
+            rooms_built_of_material(previous, &players[actor], House::Clay),
+        ),
+        (
+            House::Stone,
+            rooms_built_of_material(previous, &players[actor], House::Stone),
+        ),
+    ];
+    for (seat, owner) in players.iter_mut().enumerate() {
+        if seat == actor {
+            continue;
+        }
+        for id in &owner.played_cards {
+            let Some(card) = card_set.definition(id) else {
+                continue;
+            };
+            for effect in &card.effects {
+                if let CardEffect::AfterOtherPlayerRoomBuildGain {
+                    house,
+                    good,
+                    amount,
+                } = *effect
+                {
+                    let rooms = rooms_by_house
+                        .iter()
+                        .find(|(watched, _)| *watched == house)
+                        .map_or(0, |(_, rooms)| *rooms);
+                    if rooms == 0 {
+                        continue;
+                    }
+                    let total = amount.checked_mul(rooms).ok_or("room reward overflow")?;
+                    award_other_player_gain(
+                        &mut owner.supply,
                         id,
-                        EventKind::ClayConstruction,
-                        card_use_limits.get(id).copied().unwrap_or(u32::MAX),
+                        good,
+                        total,
+                        event_budget,
+                        card_uses,
+                        card_use_limits,
                     )?;
-                    owner.supply.set(good, supply);
                 }
             }
         }
