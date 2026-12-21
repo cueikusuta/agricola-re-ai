@@ -810,6 +810,20 @@ fn merge_card_variants(
             }
             eligible_players = vec![2, 3, 4];
         }
+        "B035" => {
+            // B035 装蹄刀 (Hook Knife): per-player-count sheep threshold
+            // (1p: 9, 2p: 8, 3p: 7, 4p: 6, 5/6p: 5). One
+            // Minimum/MaximumPlayers-guarded run per printed player count
+            // carries its threshold, so the global min/max scan in the
+            // default arm below cannot derive a usable range from the
+            // interleaved runs (it would fold to 5..=1 and drop the card
+            // from every pool). Record the supported registry counts
+            // directly, the same way B102/D035 do; the per-count guards
+            // still project exactly one threshold at game entry
+            // (`projected_for_players`), and the ledger's
+            // eligible_2/3/4 = yes/yes/yes is honoured.
+            eligible_players = vec![2, 3, 4];
+        }
         _ => {
             // For other cards, check if effects differ by player count
             // If they do, we'd need more sophisticated merging, but for now
