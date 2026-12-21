@@ -13,7 +13,51 @@
       },
       "expected": {
         "action_allowed": true
-      }
+      },
+      "notes": "With Forest School already in play, an occupied Lessons space is treated as available."
+    },
+    {
+      "id": "A028-lessons-unoccupied",
+      "scope": "effect_only",
+      "setup": {
+        "space_occupied": false
+      },
+      "action": {
+        "use_space": "lessons"
+      },
+      "expected": {
+        "action_allowed": true
+      },
+      "notes": "Boundary case: the card does not make an otherwise open Lessons space unavailable."
+    },
+    {
+      "id": "A028-other-occupied-space",
+      "scope": "effect_only",
+      "setup": {
+        "space_occupied": true
+      },
+      "action": {
+        "use_space": "forest"
+      },
+      "expected": {
+        "action_allowed": false
+      },
+      "notes": "The ignore-occupation permission is limited to Lessons; it does not bypass occupation on another space."
+    },
+    {
+      "id": "A028-not-played",
+      "scope": "effect_only",
+      "setup": {
+        "card_in_play": false,
+        "space_occupied": true
+      },
+      "action": {
+        "use_space": "lessons"
+      },
+      "expected": {
+        "action_allowed": false
+      },
+      "notes": "Before the passive card effect is active, an occupied Lessons space remains unavailable."
     },
     {
       "id": "A028-substitute",
@@ -22,6 +66,7 @@
         "occupation_cost": {
           "food": 2
         },
+        "food": 0,
         "wood": 2
       },
       "action": {
@@ -30,7 +75,106 @@
       "expected": {
         "food_spent": 0,
         "wood_spent": 2
-      }
+      },
+      "notes": "A028 lets wood replace occupation food one-for-one; exactly enough wood pays the full two-food fee."
+    },
+    {
+      "id": "A028-substitute-boundary",
+      "scope": "effect_only",
+      "setup": {
+        "occupation_cost": {
+          "food": 2
+        },
+        "food": 1,
+        "wood": 1
+      },
+      "action": {
+        "play_occupation": "A086"
+      },
+      "expected": {
+        "food_spent": 1,
+        "wood_spent": 1
+      },
+      "notes": "Mixed payment at the resource boundary: one wood substitutes for one food and the remaining food is paid normally."
+    },
+    {
+      "id": "A028-substitute-insufficient-resources",
+      "scope": "effect_only",
+      "setup": {
+        "occupation_cost": {
+          "food": 2
+        },
+        "food": 0,
+        "wood": 1
+      },
+      "action": {
+        "play_occupation": "A086"
+      },
+      "expected": {
+        "play_rejected": true,
+        "food_spent": 0,
+        "wood_spent": 0
+      },
+      "notes": "The substitution does not waive any part of the fee: with no food and only one of the two required wood, payment fails without partial spending."
+    },
+    {
+      "id": "A028-not-occupation-cost",
+      "scope": "effect_only",
+      "setup": {
+        "food": 0,
+        "wood": 2
+      },
+      "action": {
+        "pay_improvement_cost": {
+          "food": 2
+        }
+      },
+      "expected": {
+        "payment_allowed": false,
+        "food_spent": 0,
+        "wood_spent": 0
+      },
+      "notes": "The food-to-wood substitution applies only to occupation costs, not other costs."
+    },
+    {
+      "id": "A028-cost-before-play",
+      "scope": "effect_only",
+      "setup": {
+        "card_in_play": false,
+        "occupation_cost": {
+          "food": 1
+        },
+        "food": 0,
+        "wood": 1
+      },
+      "action": {
+        "play_occupation": "A086"
+      },
+      "expected": {
+        "play_rejected": true,
+        "wood_spent": 0
+      },
+      "notes": "The permanent substitution starts only after Forest School is played; it cannot fund an earlier occupation."
+    },
+    {
+      "id": "A028-cost-after-play",
+      "scope": "effect_only",
+      "setup": {
+        "card_in_play": true,
+        "occupation_cost": {
+          "food": 2
+        },
+        "food": 0,
+        "wood": 2
+      },
+      "action": {
+        "play_occupation": "A086"
+      },
+      "expected": {
+        "food_spent": 0,
+        "wood_spent": 2
+      },
+      "notes": "After Forest School has entered play, its passive substitution is available at the occupation payment timing."
     }
   ]
 }

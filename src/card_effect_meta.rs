@@ -188,6 +188,9 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterHarvestOptionalExchange { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_harvest_optional_exchange")
         }
+        CardEffect::AfterHarvestOptionalPurchase => {
+            EffectMeta::new(TriggerPhase::After, "after_harvest_optional_purchase")
+        }
         CardEffect::AfterHarvestPlaceOnCard { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_harvest_place_on_card")
         }
@@ -289,7 +292,7 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             TriggerPhase::After,
             "after_sow_extra_crop_on_pasture_adjacent",
         ),
-        CardEffect::AfterSowGain { .. } => EffectMeta::new(TriggerPhase::After, "after_sow_gain"),
+        CardEffect::AfterSowGain { .. } => EffectMeta::new(TriggerPhase::Before, "before_sow_gain"),
         CardEffect::AfterSowGainIfSownAtLeast { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_sow_gain_if_sown_at_least")
         }
@@ -591,6 +594,9 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         ),
         CardEffect::ReturningHomeGainIf { .. } => {
             EffectMeta::new(TriggerPhase::After, "returning_home_gain_if")
+        }
+        CardEffect::ReturningHomeCopyEffect { .. } => {
+            EffectMeta::new(TriggerPhase::After, "returning_home_copy_effect")
         }
         CardEffect::ExchangeCardCounterForBoarOnCard { .. } => EffectMeta::new(
             TriggerPhase::After,
@@ -1017,9 +1023,9 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::StartRoundPlayCardIfStoneHouse { .. } => {
             EffectMeta::new(TriggerPhase::After, "start_round_play_card_if_stone_house")
         }
-        CardEffect::StartRoundPlayOccupationIfLessonsUnderused { .. } => EffectMeta::new(
+        CardEffect::ReturningHomePlayOccupationIfLessonsEmpty { .. } => EffectMeta::new(
             TriggerPhase::After,
-            "start_round_play_occupation_if_lessons_underused",
+            "returning_home_play_occupation_if_lessons_empty",
         ),
         CardEffect::StartRoundPlowFieldIfHouse { .. } => {
             EffectMeta::new(TriggerPhase::After, "start_round_plow_field_if_house")

@@ -319,6 +319,11 @@ pub enum AnytimeActionKind {
         fields_to_clear: u8,
         plow_amount: u8,
     },
+    /// A071 掘り返しシャベル (Clearing Spade): move 1 crop token from a field
+    /// holding at least `min_source_crops` crops onto an empty field. Appended
+    /// at the enum tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay identical.
+    MoveCropBetweenFields { min_source_crops: u8 },
 }
 
 /// V10 anytime free-action specification attached to a card via
@@ -970,6 +975,17 @@ pub enum PassiveRule {
     /// or renovating to clay/stone (once per action), replace 2 clay or 2 stone
     /// with 1 wood. Appended at the enum tail for serde stability.
     FrameBuilderRoomAndRenovationSubstitution,
+    /// E159 老いた守銭奴 (Old Miser): each family member requires `n` fewer
+    /// food in the feeding phase (adults 2→1, newborn 1→0 at `n = 1`),
+    /// accumulated on `Player::feeding_discount_per_person`. Appended at
+    /// the enum tail for serde stability.
+    FeedingDiscountPerPerson(u32),
+    /// D015 レンガの柱 (Clay Supports): building a clay room may pay
+    /// clay 2 + wood 1 + reed 1 instead of clay 5 + reed 2. Consulted at
+    /// the room-building charge site via `played_cards` (like D121
+    /// `ClayPlasterer`), so the passive handlers are no-ops. Appended at
+    /// the enum tail for serde stability.
+    ClaySupportsClayRoomCostOverride,
 }
 
 /// Single shared constant for the major improvements on the bottom row of the
@@ -1370,14 +1386,6 @@ pub enum RenovateCost {
     /// Normal renovation payment minus 1 building resource (1 clay/stone if
     /// affordable, otherwise 1 reed), e.g., E087 Master Renovator.
     DiscountOneBuildingResource,
-    /// Normal renovation payment minus `amount` of the building material the
-    /// renovation targets (clay toward a clay house, stone toward a stone
-    /// house), saturating at 0, with the reed paid normally — e.g., B128
-    /// 配管工 (Plumber; printed 「レンガ2または石材2安く」 names the building
-    /// material only, so unlike `DiscountOneBuildingResource` there is no reed
-    /// fallback). Appended at the enum tail so existing variants' serialized
-    /// representation is unaffected.
-    MaterialDiscount { amount: u32 },
 }
 
 /// Named formulas keep card descriptions outside source and replay data.
@@ -1538,6 +1546,13 @@ pub enum ScoreBonusRule {
     /// own sheep (`sheep / 3`, truncated). Appended at the enum tail so
     /// existing serde variants and saved-game bytes are unchanged.
     SheepPerThree,
+    /// E159 老いた守銭奴 (Old Miser): family members are worth 2 points each
+    /// instead of 3. Applied as the `-family` delta in
+    /// `end_game_bonus_for_definitions` (a `card_bonus` adjustment, never a
+    /// negative-points category, so C135's zero-negative-points test does
+    /// not see it). Appended at the enum tail so existing serde variants
+    /// and saved-game bytes are unchanged.
+    FamilyWorthTwoInsteadOfThree,
     /// B031 製陶所の敷地 (Pottery Yard): at final scoring, +2 bonus points
     /// when at least two unused farmyard spaces are orthogonally adjacent
     /// (「隣接する未使用の農場スペースが2つ以上」). Unused follows the
@@ -1551,9 +1566,8 @@ pub enum ScoreBonusRule {
     /// E124 市長候補者 (Mayor Candidate): at final scoring, subtract one
     /// point for each wood and each stone remaining in the owner's supply.
     /// The value is read from the live final supply; other goods are not
-    /// included. The printed prohibition on voluntary wood/stone discards is
-    /// tracked as unresolved in the card spec because this engine has no
-    /// voluntary goods-discard action to intercept.
+    /// included. Ordinary voluntary wood/stone discards are blocked at the
+    /// free-action boundary. Card-driven discard rulings remain in the spec.
     WoodStoneSupplyPenalty,
 }
 

@@ -228,8 +228,6 @@ impl CardSet {
                         | CardEffect::AfterReedBankExchangeReedForVegetable
                         | CardEffect::BeforeFinalHarvestCollectAllBoardGoods
                         | CardEffect::AfterGrainUtilizationPlaceFoodForBonusPoint => 1,
-                        // B128 配管工: the printed discount is the sanity amount.
-                        CardEffect::AfterWorkerSpaceGrantRenovation { discount, .. } => *discount,
                         #[cfg(test)]
                         CardEffect::PendingProbe { .. } => 1,
                         CardEffect::OnPlayGainPerStored { amount, .. }
@@ -262,6 +260,7 @@ impl CardSet {
                         | CardEffect::OnPlayGainEachOtherPlayer { amount, .. } => *amount,
                         CardEffect::OnPlayGainAmountEqualRound { .. } => 1,
                         CardEffect::AfterWorkerSpacePlowFields { amount, .. } => *amount,
+                        CardEffect::AfterWorkerSpaceGrantRenovation { discount, .. } => *discount,
                         CardEffect::AfterWorkerSpaceFamilyGrowth { food_amount, .. } => {
                             *food_amount
                         }
@@ -468,7 +467,8 @@ impl CardSet {
                         | CardEffect::AfterWorkerOptionalTakeOtherAccumulation { .. }
                         | CardEffect::StartRoundPlowFieldIfHouse { .. }
                         | CardEffect::StartRoundCopyUnusedRoundSpace { .. }
-                        | CardEffect::StartRoundPlayOccupationIfLessonsUnderused { .. }
+                        | CardEffect::ReturningHomeCopyEffect { .. }
+                        | CardEffect::ReturningHomePlayOccupationIfLessonsEmpty { .. }
                         | CardEffect::StartRoundPlayCardIfStoneHouse { .. }
                         | CardEffect::StartRoundGainIfGoodsOnRoundSpaces { .. }
                         | CardEffect::StartRoundExchangeForFoodAndPoints { .. }
@@ -707,6 +707,9 @@ impl CardSet {
                         CardEffect::AfterHarvestOptionalExchange { gain_amount, .. } => {
                             *gain_amount
                         }
+                        // B082 資産価値: each purchase option grants exactly one
+                        // building resource; the paid food is a cost, not a grant.
+                        CardEffect::AfterHarvestOptionalPurchase => 1,
                         // CardStackLoad places tokens on the card instead of
                         // granting them; the token count bounds the sanity
                         // check the same way a grant amount would.
