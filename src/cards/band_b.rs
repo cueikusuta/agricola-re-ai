@@ -27,6 +27,32 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        // B103 畑の取引人 (Field Merchant): occupation, no cost, 0 points.
+        // On play gain 1 wood and 1 reed (OnPlayGain x2, existing vocabulary).
+        // The decline half (declining a Minor/Major improvement action gives
+        // 1 food / 1 vegetable) is NOT an effect here: it is the owner-side
+        // `DeclineImprovementGrantRule::field_merchant_b103` registered on play
+        // (`register_played_card_special_ops`) and applied by the engine when
+        // the owner declines the Major Improvement / Meeting Place action.
+        // Spec: data/bga-card-specs/B103.json; ledger row B103.
+        CardDefinition {
+            use_limit: None,
+            id: "B103".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Wood,
+                    amount: 1,
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Reed,
+                    amount: 1,
+                },
+            ],
+            post_play: PostPlayDestination::PlayedArea,
+        },
         CardDefinition {
             use_limit: None,
             id: "B094".into(),
