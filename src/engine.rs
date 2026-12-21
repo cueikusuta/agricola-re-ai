@@ -3455,6 +3455,11 @@ mod renovation_followup_tests {
 #[cfg(test)]
 mod b095_major_stone_discount_boundary_tests;
 
+// Construction-discount (discount_cost) can/cannot-discount boundary tests
+// across room/stable/improvement/renovation costs (issue #2650).
+#[cfg(test)]
+mod discount_cost_boundary_tests;
+
 #[cfg(test)]
 mod a017_market_detail_tests;
 #[cfg(test)]
