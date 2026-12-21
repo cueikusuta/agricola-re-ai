@@ -78,6 +78,8 @@ pub enum AssetValuePurchase {
 }
 
 impl AssetValuePurchase {
+    pub(crate) const ALL: [Self; 4] = [Self::Wood, Self::Clay, Self::Reed, Self::Stone];
+
     /// Returns the food cost for this purchase option.
     pub fn food_cost(self) -> u32 {
         match self {
@@ -102,9 +104,10 @@ pub fn apply_asset_value_purchase(
     supply: &mut Supply,
     choice: AssetValuePurchase,
 ) -> Result<Good, String> {
-    supply.pay(Good::Food, choice.food_cost())?;
     let gained = choice.good();
-    supply.gain(gained, 1);
+    let amount = supply.get(gained).checked_add(1).ok_or("resource overflow")?;
+    supply.pay(Good::Food, choice.food_cost())?;
+    supply.set(gained, amount);
     Ok(gained)
 }
 
@@ -165,14 +168,12 @@ impl PostHarvestPurchaseTrigger {
         if self.offered {
             return Err("post-harvest purchase may only be presented once per harvest".to_string());
         }
+        let purchased = match choice {
+            PostHarvestPurchaseChoice::Decline => None,
+            PostHarvestPurchaseChoice::Buy(purchase) => Some(apply_asset_value_purchase(owner, purchase)?),
+        };
         self.offered = true;
-        match choice {
-            PostHarvestPurchaseChoice::Decline => Ok(None),
-            PostHarvestPurchaseChoice::Buy(purchase) => {
-                let good = apply_asset_value_purchase(owner, purchase)?;
-                Ok(Some(good))
-            }
-        }
+        Ok(purchased)
     }
 }
 

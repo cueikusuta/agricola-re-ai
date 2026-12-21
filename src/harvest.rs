@@ -737,6 +737,7 @@ impl Game {
                 action,
                 HarvestFollowUpAction::BonusPointExchange
                     | HarvestFollowUpAction::FinalBonusPointExchange
+                    | HarvestFollowUpAction::AssetValuePurchase
             )
         };
         if due.iter().any(|offer| {
@@ -782,6 +783,25 @@ impl Game {
                         follow_up_choices: vec![],
                     });
                 }
+            }
+        }
+        if stage == HarvestSubStage::PostHarvestPurchase {
+            for player in &self.public.players {
+                if player.c108_next_harvest_skip.armed
+                    || !asset_value_is_played(&self.card_set, player)
+                    || asset_value_choices(&player.supply).is_empty()
+                {
+                    continue;
+                }
+                due.push(QueuedHarvestOffer {
+                    offer: HarvestDecisionOffer {
+                        offer_id: format!("B082:{round}:{}", player.id),
+                        card_id: "B082".into(), player: player.id, stage,
+                        discard_down_to: vec![], follow_up: Some(HarvestFollowUpAction::AssetValuePurchase),
+                        optional: true,
+                    },
+                    follow_up_choices: vec![],
+                });
             }
         }
         if stage == HarvestSubStage::BreedingPhase {
@@ -830,7 +850,7 @@ impl Game {
             self.public.players.len(),
         );
         let first = due.remove(0);
-        let decision_id = if stage == HarvestSubStage::FieldPhaseAfterFields
+        let decision_id = if matches!(stage, HarvestSubStage::FieldPhaseAfterFields | HarvestSubStage::PostHarvestPurchase)
             || std::iter::once(&first).chain(&due).any(|queued| {
                 queued.offer.follow_up == Some(HarvestFollowUpAction::FinalBonusPointExchange)
             }) {
@@ -1223,6 +1243,15 @@ impl Game {
             apply_c034_post_harvest_exchange(&mut self.public.players, feeding)?;
         }
 
+        if start_stage <= HarvestSubStage::PostHarvestPurchase
+            && !(skip_window_at_start && start_stage == HarvestSubStage::PostHarvestPurchase)
+            && self.maybe_pause_harvest_window(
+                HarvestSubStage::PostHarvestPurchase, feeding, breeding, &c063_field_cell,
+            )?
+        {
+            return Ok(());
+        }
+
         if start_stage <= HarvestSubStage::EndOfHarvest
             && !(skip_window_at_start && start_stage == HarvestSubStage::EndOfHarvest)
             && self.maybe_pause_harvest_window(
@@ -1356,9 +1385,11 @@ impl Game {
             let next_offer = cont.remaining_offers.remove(0);
             let decision_id = cont.next_decision_id.max(1);
             cont.next_decision_id = decision_id.saturating_add(1);
-            if cont.paused_stage
-                == crate::harvest_window_and_adjacency::HarvestSubStage::FieldPhaseAfterFields
-                || next_offer.offer.follow_up == Some(
+            if matches!(
+                cont.paused_stage,
+                crate::harvest_window_and_adjacency::HarvestSubStage::FieldPhaseAfterFields
+                    | crate::harvest_window_and_adjacency::HarvestSubStage::PostHarvestPurchase
+            ) || next_offer.offer.follow_up == Some(
                     crate::harvest_window_and_adjacency::HarvestFollowUpAction::FinalBonusPointExchange
                 )
             {
@@ -1433,6 +1464,21 @@ impl Game {
             .unwrap_or(crate::pending::Transition::Completed))
     }
 }
+pub(crate) fn asset_value_is_played(set: &crate::cards::CardSet, player: &Player) -> bool {
+    player.played_cards.iter().any(|id| id == "B082")
+        && set.definition("B082").is_some_and(|card| {
+            card.effects.iter().any(|effect| matches!(effect, crate::cards::CardEffect::AfterHarvestOptionalPurchase))
+        })
+}
+
+pub(crate) fn asset_value_choices(
+    supply: &crate::model::Supply,
+) -> Vec<crate::harvest_and_trigger_ops::AssetValuePurchase> {
+    crate::harvest_and_trigger_ops::AssetValuePurchase::ALL.into_iter()
+        .filter(|choice| supply.get(Good::Food) >= choice.food_cost() && supply.get(choice.good()) < u32::MAX)
+        .collect()
+}
+
 fn use_food(p: &mut Player, owed: &mut u32, created: u32) {
     let spent = created.min(*owed);
     *owed -= spent;

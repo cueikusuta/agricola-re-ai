@@ -114,6 +114,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-04",
     "implementation_status": "tested",
-    "notes": "After each harvest, you may buy 1 building resource: 1 food → 1 wood, 1 food → 1 clay, 2 food → 1 reed, 2 food → 1 stone. Implemented as CardEffect::AfterHarvestOptionalPurchase (src/cards/band_b.rs); the harvest tail has no player-decision channel, so the printed may resolves through the fixed engine policy used by C103/E102 (the B009 family): the engine buys the first affordable printed option in printed order (wood, clay, reed, stone) and 0 food declines. The payment and gain reuse the after-harvest optional purchase vocabulary (crate::harvest_and_trigger_ops); the interactive owner decision stays in PostHarvestPurchaseTrigger. Owning tests: src/card_events/b082_asset_value_scenario_tests.rs (tests/ is a protected path in the definition change)."
+    "notes": "After each harvest, you may buy 1 building resource: 1 food → 1 wood, 1 food → 1 clay, 2 food → 1 reed, 2 food → 1 stone. Implemented as CardEffect::AfterHarvestOptionalPurchase (src/cards/band_b.rs). After harvest, the owner chooses one affordable resource or declines before any final bonus exchange. The deterministic headless and Web-CPU default is to decline. Owning tests: src/card_events/b082_asset_value_scenario_tests.rs (tests/ is a protected path in the definition change)."
   }
 }
