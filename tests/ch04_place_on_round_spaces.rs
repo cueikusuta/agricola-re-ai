@@ -24,7 +24,8 @@ use agricola_re_ai::cards::{
     CardDefinition, CardKind, CardSet, PostPlayDestination, RoundSpaceTargets,
 };
 use agricola_re_ai::model::{
-    Config, Good, Improvement, Player, RoundCard, RoundSpaceDelivery, RoundSpacePayload,
+    Config, Good, Improvement, Player, RoundCard, RoundSpaceAction, RoundSpaceDelivery,
+    RoundSpacePayload,
 };
 use agricola_re_ai::pending::PendingDecision;
 use std::collections::{BTreeMap, BTreeSet};
@@ -221,8 +222,9 @@ fn round_space_selection_validates_consecutive_and_odd_targets() {
     assert!(odd.validate_selection(4, &[5, 5]).is_err());
 }
 
-/// Run the round-start collection for `round`, returning the owner.
-fn start_round(player: &Player, round: u8) -> Player {
+/// Run the round-start collection for `round`, returning the owner and any
+/// queued interactive pending decision.
+fn start_round_with_pending(player: &Player, round: u8) -> (Player, Option<PendingDecision>) {
     let set = chapter_set();
     let mut players = vec![player.clone(), Player::new(1, 0)];
     let mut cards = Default::default();
@@ -253,7 +255,12 @@ fn start_round(player: &Player, round: u8) -> Player {
         &revealed,
     )
     .expect("round-start dispatch must resolve the collection");
-    players[0].clone()
+    (players[0].clone(), pending)
+}
+
+/// Run the round-start collection for `round`, returning the owner.
+fn start_round(player: &Player, round: u8) -> Player {
+    start_round_with_pending(player, round).0
 }
 
 fn scheduled_rounds(player: &Player, card_id: &str) -> Vec<u8> {
@@ -572,10 +579,28 @@ fn a019_plows_one_field_at_the_scheduled_round_start() {
     let player = empty_player();
     let played = play_card(&player, "A019", 1);
     assert_eq!(played.fields(), 0);
-    let after = start_round(&played, 6);
-    assert_eq!(after.fields(), 1, "the round-6 start plows the placed tile");
+    let (after, pending) = start_round_with_pending(&played, 6);
+    assert_eq!(
+        after.fields(),
+        0,
+        "A019 defers placement to the owner's RoundSpace choice (#2723)"
+    );
     assert_eq!(after.supply.food, 0, "a field tile grants no food");
-    assert!(!after.round_space_deliveries.contains_key(&6));
+    assert!(
+        pending.is_none(),
+        "dispatch_start_round leaves action-bearing reservations for round_boundary"
+    );
+    let entries = after
+        .round_space_deliveries
+        .get(&6)
+        .expect("the action-bearing A019 reservation stays queued for round_boundary");
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].card_id, "A019");
+    assert_eq!(entries[0].payload, RoundSpacePayload::FieldTile);
+    assert_eq!(
+        entries[0].action,
+        Some(RoundSpaceAction::Plow { food_cost: 0 })
+    );
 }
 
 #[test]

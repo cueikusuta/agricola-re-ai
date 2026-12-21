@@ -119,7 +119,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "Playable only via a Major Improvement action; houses 1 person; may no longer renovate."
+    "implementation_status": "implemented",
+    "notes": "Playable only via a Major Improvement action; houses 1 person; may no longer renovate. Implementation (Issue #2344): CardEffect::Prerequisite{PlayViaMajorImprovementOnly} + CardEffect::Prerequisite{HouseIs(Wood)} (printed まだ木の家 from the base ledger, the U-9 spec gap) + Passive{CardHousingLatch} + Passive{ForbidRenovation} in src/cards/band_a.rs; the play-channel restriction is enforced at the play dispatcher's Replace phase (played_on_space), card-granted improvement actions stay allowed."
   }
 }

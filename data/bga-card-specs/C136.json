@@ -20,7 +20,7 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2953",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-22",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
@@ -46,7 +46,14 @@
   "effects": [
     {
       "trigger": "on_play",
-      "conditions": [],
+      "conditions": [
+        {
+          "predicate": "rounds_remaining",
+          "params": {
+            "min": 3
+          }
+        }
+      ],
       "steps": [
         {
           "operation": "gain_resource",
@@ -73,7 +80,7 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "On play: exactly one row of the printed table resolves (3/6/9 remaining rounds -> 2/3/4 wood); any other remaining-rounds count grants nothing."
+      "notes": "On play: the highest 3/6/9+ complete-unstarted-round tier resolves (unstarted rounds = 14 - current round; 3+/6+/9+ -> 2/3/4 wood, single non-cumulative tier); 0-2 unstarted rounds grant nothing. Same shared unstarted-rounds vocabulary as C135/D135/D136."
     },
     {
       "trigger": "end_scoring",
@@ -81,11 +88,12 @@
       "steps": [
         {
           "operation": "gain_points",
-          "target": "owner",
+          "target": "other",
           "params": {
             "source": "highest_animal_capacity",
             "points": 3,
-            "tie_break": "shared"
+            "tie_break": "shared",
+            "applies_to": "all_players"
           }
         }
       ],
@@ -95,7 +103,7 @@
       "snapshot": "live_state",
       "order": 1,
       "decision_owner": "none",
-      "notes": "At scoring, the player(s) with the highest capacity in ONE fenced pasture gain 3 bonus points each (tied players share; the maximum is compared over the whole player table)."
+      "notes": "At scoring, while C136 is in play, every player tied for the highest capacity in ONE fenced pasture gains 3 bonus points each (holder or not; stable capacity increase included; no summing over multiple pastures). The maximum is compared over the whole player table; with no fenced pasture anywhere nobody qualifies (printed 「...牧場を持つプレイヤー」)."
     }
   ],
   "post_play": {
@@ -108,11 +116,13 @@
       "C136-normal",
       "C136-early-play",
       "C136-late-play",
-      "C136-scoring-highest-capacity"
+      "C136-scoring-highest-capacity",
+      "C136-scoring-non-holder-leader",
+      "C136-scoring-no-card-in-play"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-22",
     "implementation_status": "implemented",
-    "notes": "On play: exactly one row of the printed table (3/6/9 remaining rounds -> 2/3/4 wood) resolves. At scoring: the player(s) with the highest capacity in ONE fenced pasture gain 3 bonus points (tied players share). Not available in 2-player games."
+    "notes": "On play: the highest 3/6/9+ complete-unstarted-round tier (unstarted = 14 - current round) grants 2/3/4 wood, single non-cumulative tier, 0-2 unstarted rounds grant nothing (same series interpretation as C135/D135/D136). At scoring: while C136 is in play, every player tied for the highest capacity in ONE fenced pasture gains 3 bonus points (holder or not, stables included, no summing over pastures; with no fenced pasture anywhere nobody qualifies). Not available in 2-player games."
   }
 }

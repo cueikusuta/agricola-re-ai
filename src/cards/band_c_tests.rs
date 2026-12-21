@@ -4153,3 +4153,153 @@ mod verified_band_c_tests {
         assert_eq!(buy_p1_supply, decline_p1_supply);
     }
 }
+
+/// C069 区画整理 (Land Consolidation) integrated anytime-action regression:
+/// replace exactly 3 grain stacked in one field with 1 vegetable in place.
+#[cfg(test)]
+mod c069_land_consolidation_tests {
+    use super::super::*;
+    use crate::cards::{
+        card_set_for_game, verified_basic_card_set, AnytimeActionKind, AnytimeFrequency,
+        AnytimeWindowKind, CardEffect, CardKind, CommitBoundary, PostPlayDestination,
+    };
+    use crate::engine::{AnytimePayload, FreeAction};
+    use crate::model::{Config, Crop, Game, Tile};
+
+    fn game_with_c069() -> Game {
+        let mut set = verified_basic_card_set(2).expect("two-player base set");
+        set.definitions.extend(
+            verified_band_c_cards()
+                .into_iter()
+                .filter(|card| card.id == "C069"),
+        );
+        let config = Config {
+            players: 2,
+            seed: 69,
+            additional_action_space_enabled: false,
+        };
+        let mut game = Game::with_cards(config, set).expect("game setup");
+        for hand in game.cards.hands.iter_mut() {
+            hand.retain(|id| id != "C069");
+        }
+        game.cards.undealt.retain(|id| id != "C069");
+        game.public.players[0].played_cards.push("C069".to_owned());
+        game.public.active_player = 0;
+        game
+    }
+
+    fn replace_action(field: usize) -> FreeAction {
+        FreeAction::CardAnytime {
+            card_id: "C069".to_owned(),
+            effect_index: 0,
+            payload: AnytimePayload::FieldGrainToVegetable { field },
+        }
+    }
+
+    #[test]
+    fn c069_definition_matches_printed_spec() {
+        assert!(card_set_for_game(2, false).definition("C069").is_none());
+        let def = verified_band_c_cards()
+            .into_iter()
+            .find(|card| card.id == "C069")
+            .expect("C069 must be in verified_band_c_cards");
+        assert_eq!(def.kind, CardKind::MinorImprovement);
+        assert!(def.cost.is_empty());
+        assert_eq!(def.points, 0);
+        assert_eq!(def.post_play, PostPlayDestination::PlayedArea);
+        assert_eq!(def.effects.len(), 1);
+        match &def.effects[0] {
+            CardEffect::Anytime(spec) => {
+                assert_eq!(
+                    spec.allowed_windows,
+                    vec![AnytimeWindowKind::OwnTurnBeforeWork]
+                );
+                assert_eq!(spec.frequency, AnytimeFrequency::Unlimited);
+                assert_eq!(spec.commit_boundary, CommitBoundary::HardCommitImmediate);
+                assert!(!spec.triggers_downstream);
+                assert_eq!(
+                    spec.action,
+                    AnytimeActionKind::ReplaceFieldGrainWithVegetable {
+                        grain_cost: 3,
+                        vegetable_gain: 1,
+                    }
+                );
+            }
+            other => panic!("C069 effect must be Anytime, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn c069_normal_replaces_exact_three_grain_with_one_vegetable() {
+        let mut game = game_with_c069();
+        game.public.players[0].farm[2].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 3,
+        };
+        let action = replace_action(2);
+        let before = game.save_json().expect("save before");
+        let before_hash = game.state_hash();
+        let supply_before = game.public.players[0].supply.clone();
+        let active_before = game.public.active_player;
+        let workers_before = game.public.workers_placed.clone();
+
+        assert!(game.legal_anytime_actions(0).contains(&action));
+        assert!(game.legal_anytime_actions(1).is_empty());
+        game.apply_free(0, action)
+            .expect("C069 replacement should succeed");
+
+        assert_eq!(
+            game.public.players[0].farm[2].tile,
+            Tile::Field {
+                crop: Some(Crop::Vegetable),
+                remaining: 1,
+            }
+        );
+        assert_eq!(game.public.players[0].supply, supply_before);
+        assert_eq!(game.public.active_player, active_before);
+        assert_eq!(game.public.workers_placed, workers_before);
+        assert_ne!(game.save_json().expect("save after"), before);
+        assert_ne!(game.state_hash(), before_hash);
+    }
+
+    #[test]
+    fn c069_rejects_non_exact_or_invalid_fields_atomically() {
+        let mut game = game_with_c069();
+        // Fewer than 3 grain (C069-not-enough).
+        game.public.players[0].farm[1].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 2,
+        };
+        // More than 3 grain (exact-3 constraint).
+        game.public.players[0].farm[2].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 4,
+        };
+        // Vegetable field (wrong crop).
+        game.public.players[0].farm[3].tile = Tile::Field {
+            crop: Some(Crop::Vegetable),
+            remaining: 3,
+        };
+
+        assert!(game.legal_anytime_actions(0).is_empty());
+        let before = game.save_json().expect("save before");
+        assert!(game.apply_free(0, replace_action(1)).is_err());
+        assert!(game.apply_free(0, replace_action(2)).is_err());
+        assert!(game.apply_free(0, replace_action(3)).is_err());
+        assert!(game.apply_free(0, replace_action(4)).is_err());
+        assert!(game.apply_free(0, replace_action(15)).is_err());
+        assert_eq!(game.save_json().expect("save after"), before);
+    }
+
+    #[test]
+    fn c069_closed_on_other_player_turn() {
+        let mut game = game_with_c069();
+        game.public.players[0].farm[2].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 3,
+        };
+        game.public.active_player = 1;
+        assert!(game.legal_anytime_actions(0).is_empty());
+        assert!(game.apply_free(0, replace_action(2)).is_err());
+    }
+}

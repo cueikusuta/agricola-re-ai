@@ -556,6 +556,49 @@ impl Game {
         Ok(())
     }
 
+    /// B103 畑の取引人: whether the seat owns the played card. The decline
+    /// grant must stay a pure function of LOG_VERSION=5 hash-visible state:
+    /// `special_ops` is excluded from `state_hash` (`card_special_ops.rs`
+    /// design), so gating a hash-visible supply gain on the registered rule
+    /// lets a recorded work event replay to a different poststate than the
+    /// one committed (the paired-eval draft replay failure on #2691/#2715).
+    /// `played_cards` is part of `PlayerHashMaterialV5`, so the replay's
+    /// prestate hash check proves it identical before the grant runs.
+    fn b103_owner(&self, id: usize) -> bool {
+        self.public.players[id]
+            .played_cards
+            .iter()
+            .any(|card| card == "B103")
+    }
+
+    /// B103 畑の取引人: the owner declined an improvement action slot.
+    /// Re-derives the registered decline rule idempotently from the
+    /// hash-visible ownership fact, then grants the printed compensation
+    /// (Minor-only slot -> 1 food, Major-or-Minor slot -> 1 vegetable) via
+    /// the registered rule. No-op unless the seat has played B103.
+    fn apply_b103_decline(
+        &mut self,
+        id: usize,
+        tier: crate::card_special_ops::ImprovementActionTier,
+    ) -> Result<()> {
+        if !self.b103_owner(id) {
+            return Ok(());
+        }
+        crate::card_special_ops::register_played_card_special_ops(
+            &mut self.public.players[id],
+            "B103",
+        );
+        self.apply_decline_improvement_grants(
+            id,
+            &crate::card_special_ops::DeclineImprovementChoice {
+                tier,
+                declined: true,
+                activate_card_ids: Some(vec!["B103".to_string()]),
+            },
+        )?;
+        Ok(())
+    }
+
     pub(crate) fn execute_work(&mut self, id: usize, act: &Action) -> Result<()> {
         self.execute_work_with_action_flag(id, act, true)
     }
@@ -841,7 +884,13 @@ impl Game {
                 // legacy main-branch semantics accept the detail and rely on
                 // cards::play to reject plays when no set exists.
                 match detail {
-                    Detail::None => {}
+                    Detail::None => {
+                        // B103: declining the Meeting Place (Minor-only) action.
+                        self.apply_b103_decline(
+                            id,
+                            crate::card_special_ops::ImprovementActionTier::MinorOnly,
+                        )?;
+                    }
                     Detail::PlayMinor { card_id } | Detail::PlayMinorCostOption { card_id, .. }
                         if self.card_set.enabled() =>
                     {
@@ -1866,6 +1915,13 @@ impl Game {
                         ),
                         None,
                     );
+                }
+                // B103: declining the Major Improvement (Major-or-Minor) action.
+                Detail::None if self.b103_owner(id) => {
+                    self.apply_b103_decline(
+                        id,
+                        crate::card_special_ops::ImprovementActionTier::MajorOrMinor,
+                    )?;
                 }
                 _ => return Err("improvement required".into()),
             },

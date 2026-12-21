@@ -83,6 +83,44 @@ where
     )
 }
 
+/// Number of A136-style end-game resource threshold effects in play.
+pub(crate) fn building_resources_threshold_rule_count(set: &CardSet, players: &[Player]) -> i64 {
+    players
+        .iter()
+        .flat_map(|p| &p.played_cards)
+        .filter_map(|id| set.definition(id))
+        .flat_map(|card| &card.effects)
+        .filter(|effect| {
+            matches!(
+                effect,
+                CardEffect::AllPlayerEndGameBonus {
+                    rule: AllPlayerScoreBonusRule::AllBuildingResourcesThresholds
+                }
+            )
+        })
+        .count() as i64
+}
+
+/// A136 scores only the building resources left after the chosen craft payments.
+pub(crate) fn building_resources_threshold_bonus(supply: &crate::model::Supply) -> i32 {
+    match supply
+        .wood
+        .min(supply.clay)
+        .min(supply.reed)
+        .min(supply.stone)
+    {
+        0 => 0,
+        1 => 1,
+        2 => 3,
+        _ => 5,
+    }
+}
+
+/// E124 deducts a point for each wood or stone remaining at scoring.
+pub(crate) fn wood_stone_supply_penalty(supply: &crate::model::Supply) -> i32 {
+    -i32::try_from(supply.wood.saturating_add(supply.stone)).unwrap_or(i32::MAX)
+}
+
 /// Compute per-player end-game bonuses from all `CardEffect::AllPlayerEndGameBonus`
 /// cards played by ANY player in `players` (owner and opponents alike). Each
 /// in-play card's rule is evaluated independently and summed.
@@ -139,24 +177,7 @@ pub fn all_player_end_game_bonuses_for_definitions(
                     }
                     AllPlayerScoreBonusRule::AllBuildingResourcesThresholds => players
                         .iter()
-                        .map(|p| {
-                            // A136 監督官: each player with at least 1/2/3 of
-                            // EVERY building resource (wood, clay, reed,
-                            // stone) gets 1/3/5 bonus points. Only the highest
-                            // reached tier scores (not cumulative); a missing
-                            // building resource scores nothing.
-                            let min_building = [Good::Wood, Good::Clay, Good::Reed, Good::Stone]
-                                .iter()
-                                .map(|&good| p.supply.get(good))
-                                .min()
-                                .unwrap_or(0);
-                            match min_building {
-                                0 => 0,
-                                1 => 1,
-                                2 => 3,
-                                _ => 5,
-                            }
-                        })
+                        .map(|p| building_resources_threshold_bonus(&p.supply))
                         .collect(),
                 };
                 for (slot, add) in totals.iter_mut().zip(delta) {
@@ -472,21 +493,14 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                     // whole player table ("the player with the most capacity in one
                     // fenced pasture"), so a single-farm projection cannot decide it
                     // and returns 0. The all-player maximum is compared by
-                    // `highest_capacity_cross_player_bonuses` and wired into
-                    // `score::standings_with_cards`.
+                    // `highest_capacity_cross_player_bonuses` — which awards every
+                    // tied player (holder or not) while at least one C136 is in
+                    // play — and wired into `score::standings_with_cards`.
                     0
                 }
                 ScoreBonusRule::CattlePerTwo => (player.animal_count(Animal::Cattle) / 2) as i32,
                 ScoreBonusRule::SheepPerThree => (player.animal_count(Animal::Sheep) / 3) as i32,
-                ScoreBonusRule::WoodStoneSupplyPenalty => {
-                    // E124: -1 per wood and per stone still in supply at
-                    // scoring. Reed, clay, food, grain and vegetables are
-                    // never penalized. Saturate the resource sum and the
-                    // conversion so malformed/extreme state cannot overflow
-                    // the signed score representation.
-                    let goods = player.supply.wood.saturating_add(player.supply.stone);
-                    -i32::try_from(goods).unwrap_or(i32::MAX)
-                }
+                ScoreBonusRule::WoodStoneSupplyPenalty => wood_stone_supply_penalty(&player.supply),
                 ScoreBonusRule::OffsetNegativePoints => {
                     let printed_points = player
                         .played_cards
@@ -791,14 +805,20 @@ fn best_single_pasture_capacity(player: &Player) -> u32 {
 }
 
 /// C136 牧場長 (Ranch Provost): the end-game bonus that compares every player's
-/// best single-pasture livestock capacity and awards 3 points to each card
-/// holder tied for the maximum. The result is aligned with `players`; the
-/// per-player entry point (`end_game_bonus_for_definitions`) returns 0 for the
-/// rule because it sees one farm at a time.
+/// best single-pasture livestock capacity and awards 3 points to each player
+/// tied for the maximum whenever C136 is in play at the table. The result is
+/// aligned with `players`; the per-player entry point
+/// (`end_game_bonus_for_definitions`) returns 0 for the rule because it sees
+/// one farm at a time.
 ///
-/// Model notes: only players who actually hold the card can score, and the
-/// maximum is taken over the whole table (not only over the holders), matching
-/// the printed "the player with the most capacity in one fenced pasture".
+/// Model notes: the printed award is not restricted to card holders (台帳本文:
+/// 「家畜の収容可能数が最も多いひと囲いの牧場を持つプレイヤーはそれぞれボーナス3点」).
+/// As long as at least one C136 is in play, every player tied for the
+/// table-wide maximum scores 3, holder or not — the same "at least one copy in
+/// play" policy as the sibling `AllPlayerEndGameBonus` rules. With no C136 in
+/// play the occupation's bonus does not exist and nobody scores, and when
+/// nobody owns a fenced pasture nobody is "the player with the most capacity
+/// in one fenced pasture" (印刷本文の「持つ」).
 pub fn highest_capacity_cross_player_bonuses(
     definitions: &[CardDefinition],
     players: &[Player],
@@ -819,23 +839,20 @@ pub fn highest_capacity_cross_player_bonuses(
                 )
             })
     };
+    if !players.iter().any(holds_c136) {
+        // No C136 in play: the occupation's end-game bonus does not exist.
+        return vec![0; players.len()];
+    }
     let capacities: Vec<u32> = players.iter().map(best_single_pasture_capacity).collect();
     let best = capacities.iter().copied().max().unwrap_or(0);
     if best == 0 {
-        // Nobody owns a pasture, so nobody is "the player with the most
-        // capacity in one fenced pasture".
+        // Nobody owns a fenced pasture, so nobody is "the player with the
+        // most capacity in one fenced pasture".
         return vec![0; players.len()];
     }
     players
         .iter()
         .zip(&capacities)
-        .map(|(player, capacity)| {
-            let is_tied_for_best = *capacity == best && holds_c136(player);
-            if is_tied_for_best {
-                3
-            } else {
-                0
-            }
-        })
+        .map(|(_, capacity)| if *capacity == best { 3 } else { 0 })
         .collect()
 }

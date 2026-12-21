@@ -1311,9 +1311,10 @@ pub fn dispatch_play_with_accumulations_and_space<'a>(
     Ok(())
 }
 
-// Pay immediate Pig Market, woodland, and A142 Reed Bank rewards before the
-// actor can pause. The resume path only continues that actor's effects, not a
-// second seat scan. All other cross-seat effects keep their original timing.
+// Pay immediate Pig Market, woodland, A142 Reed Bank, and A160 Traveling
+// Players rewards before the actor can pause. The resume path only continues
+// that actor's effects, not a second seat scan. All other cross-seat effects
+// keep their original timing.
 #[allow(clippy::too_many_arguments)]
 fn dispatch_after_worker_any_player(
     card_set: &CardSet,
@@ -1347,6 +1348,9 @@ fn dispatch_after_worker_any_player(
                         }
                         | CardEffect::OtherPlayerInterruptCard {
                             kind: OtherPlayerInterruptCardKind::A142CordMaker,
+                        }
+                        | CardEffect::OtherPlayerInterruptCard {
+                            kind: OtherPlayerInterruptCardKind::A160LutePlayer,
                         }
                 );
                 if immediate_only != is_immediate {
@@ -1387,6 +1391,18 @@ fn dispatch_after_worker_any_player(
                             continue;
                         }
                         Space::ReedBank
+                    }
+                    CardEffect::OtherPlayerInterruptCard {
+                        kind: OtherPlayerInterruptCardKind::A160LutePlayer,
+                    } => {
+                        // A160 リュート奏者 (Lute Player) fires only on
+                        // another player's use of the accumulation space
+                        // 小劇場 (printed: ほかのプレイヤーが…使うたびに); the
+                        // owner's own use grants nothing.
+                        if card_owner == actor {
+                            continue;
+                        }
+                        Space::TravelingPlayers
                     }
                     _ => continue,
                 };
@@ -1454,6 +1470,38 @@ fn dispatch_after_worker_any_player(
                                 .checked_add(1)
                                 .ok_or("resource overflow")?;
                             owner.supply.set(Good::Grain, grain);
+                        }
+                    }
+                    CardEffect::OtherPlayerInterruptCard {
+                        kind: OtherPlayerInterruptCardKind::A160LutePlayer,
+                    } => {
+                        // A160 リュート奏者 (Lute Player): the mandatory 1 food
+                        // + 1 wood first, then the printed optional purchase
+                        // ("その後すぐに食料2で野菜1（だけ）を購入できる") resolved
+                        // by the same deterministic policy as A142: buy the
+                        // single vegetable exactly when 2 food is affordable
+                        // after the gain.
+                        let owner = &mut players[card_owner];
+                        let food = owner
+                            .supply
+                            .get(Good::Food)
+                            .checked_add(1)
+                            .ok_or("resource overflow")?;
+                        owner.supply.set(Good::Food, food);
+                        let wood = owner
+                            .supply
+                            .get(Good::Wood)
+                            .checked_add(1)
+                            .ok_or("resource overflow")?;
+                        owner.supply.set(Good::Wood, wood);
+                        if owner.supply.get(Good::Food) >= 2 {
+                            owner.supply.pay(Good::Food, 2)?;
+                            let vegetables = owner
+                                .supply
+                                .get(Good::Vegetable)
+                                .checked_add(1)
+                                .ok_or("resource overflow")?;
+                            owner.supply.set(Good::Vegetable, vegetables);
                         }
                     }
                     CardEffect::AfterAnyWorkerGainByCountIfNotActor {
@@ -1808,7 +1856,7 @@ pub fn dispatch_after_worker_with_board_context_and_accumulations(
 
     if matches!(
         space,
-        Space::PigMarket | Space::Forest | Space::Grove | Space::ReedBank
+        Space::PigMarket | Space::Forest | Space::Grove | Space::ReedBank | Space::TravelingPlayers
     ) {
         dispatch_after_worker_any_player(
             card_set,
@@ -2182,8 +2230,93 @@ pub(crate) fn dispatch_room_build_rewards(
     Ok(())
 }
 
-/// Award the other seats' mandatory gains once when the actor actually
-/// changed house material, before the actor's pending renovation benefits.
+/// Grant one mandatory other-seat reward with the shared budget and
+/// per-round use-limit accounting of the clay-construction scan. The
+/// overflow check runs first so an unpayable grant fails before any budget
+/// or use count is spent (the pre-Issue-#2165 evaluation order).
+fn award_other_player_gain(
+    owner_supply: &mut crate::model::Supply,
+    id: &str,
+    good: Good,
+    total: u32,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+) -> Result<(), String> {
+    let supply = owner_supply
+        .get(good)
+        .checked_add(total)
+        .ok_or("resource overflow")?;
+    consume_budget(event_budget)?;
+    check_card_use(
+        card_uses,
+        id,
+        EventKind::ClayConstruction,
+        card_use_limits.get(id).copied().unwrap_or(u32::MAX),
+    )?;
+    owner_supply.set(good, supply);
+    Ok(())
+}
+
+/// Dispatch generic post-room-construction reaction rules (Issue #2694).
+///
+/// Builds the room-construction event from the pre/post actor snapshot,
+/// collects every registered `RoomRenovationTriggerRule` across all players,
+/// and applies each non-optional follow-up in clockwise dispatch order.
+/// Optional follow-ups are left for a future decision-window pass; they are
+/// never silently auto-applied.
+pub(crate) fn dispatch_room_construction_reactions(
+    actor: usize,
+    previous: &Player,
+    players: &mut [Player],
+    round: u8,
+) -> Result<(), String> {
+    let Some(event) = crate::room_renovation_events::RoomConstructionEvent::from_players(
+        previous,
+        &players[actor],
+        round,
+    ) else {
+        return Ok(());
+    };
+    let entries =
+        crate::room_renovation_events::collect_room_construction_triggers(players, &event);
+    for entry in entries {
+        if entry.optional {
+            continue;
+        }
+        let times = u32::try_from(entry.trigger_count.max(1))
+            .map_err(|_| "room-construction trigger count overflow".to_string())?;
+        let owner = &mut players[entry.owner_id];
+        crate::room_renovation_events::apply_follow_up(owner, &entry.follow_up, times)?;
+    }
+    Ok(())
+}
+
+/// Award the other seats' mandatory gains before the actor's pending
+/// renovation benefits.
+///
+/// Two triggers ride this one clay-construction site:
+///
+/// - Renovation rewards fire once per action when the actor actually
+///   changed house material. [`CardEffect::AfterOtherPlayerRenovationGain`]
+///   fires for any material change;
+///   [`CardEffect::AfterOtherPlayerRenovationToHouseGain`] only when the
+///   post-action house is the watched `house`, so a direct wood -> stone
+///   renovation counts and a clay renovation never fires a stone watcher.
+/// - Room-build rewards
+///   ([`CardEffect::AfterOtherPlayerRoomBuildGain`]) fire once per room of
+///   the watched material built in this action (Issue #2165, plan A: the
+///   Revised edition wording "builds a stone room" is one room per firing,
+///   the same unit the owner-side `AfterRoomBuildGain` uses). The
+///   `rooms_built_of_material` gate requires the pre-action snapshot and
+///   the post-action player to both live in that house, so rooms are never
+///   attributed across a same-action material change.
+///
+/// The actor's own seat never fires, and effects resolve in printed card
+/// order per owner. This scan is reached both from
+/// `dispatch_after_clay_construction` and from the paused post-work chain
+/// resume (`ChainStep::AfterClayConstruction`), so a ChooseTriggerOrder
+/// pause cannot lose or repeat the award.
 pub(crate) fn dispatch_other_player_renovation(
     card_set: &CardSet,
     actor: usize,
@@ -2193,7 +2326,17 @@ pub(crate) fn dispatch_other_player_renovation(
     card_uses: &mut BTreeMap<String, u32>,
     card_use_limits: &BTreeMap<String, u32>,
 ) -> Result<(), String> {
-    if previous.house == players[actor].house {
+    let house_changed = previous.house != players[actor].house;
+    // Copied out before the mutable seat loop: the post-action house and
+    // the per-material room deltas decide every award below.
+    let actor_house = players[actor].house;
+    let rooms_built = |house: House| rooms_built_of_material(previous, &players[actor], house);
+    let rooms_by_house = [
+        (House::Wood, rooms_built(House::Wood)),
+        (House::Clay, rooms_built(House::Clay)),
+        (House::Stone, rooms_built(House::Stone)),
+    ];
+    if !house_changed && rooms_by_house.iter().all(|(_, rooms)| *rooms == 0) {
         return Ok(());
     }
     for (seat, owner) in players.iter_mut().enumerate() {
@@ -2205,20 +2348,129 @@ pub(crate) fn dispatch_other_player_renovation(
                 continue;
             };
             for effect in &card.effects {
-                if let CardEffect::AfterOtherPlayerRenovationGain { good, amount } = *effect {
-                    let supply = owner
-                        .supply
-                        .get(good)
-                        .checked_add(amount)
-                        .ok_or("resource overflow")?;
-                    consume_budget(event_budget)?;
-                    check_card_use(
-                        card_uses,
+                match *effect {
+                    CardEffect::AfterOtherPlayerRenovationGain { good, amount }
+                        if house_changed =>
+                    {
+                        award_other_player_gain(
+                            &mut owner.supply,
+                            id,
+                            good,
+                            amount,
+                            event_budget,
+                            card_uses,
+                            card_use_limits,
+                        )?;
+                    }
+                    CardEffect::AfterOtherPlayerRenovationToHouseGain {
+                        house,
+                        good,
+                        amount,
+                    } if house_changed && actor_house == house => {
+                        award_other_player_gain(
+                            &mut owner.supply,
+                            id,
+                            good,
+                            amount,
+                            event_budget,
+                            card_uses,
+                            card_use_limits,
+                        )?;
+                    }
+                    CardEffect::AfterOtherPlayerRoomBuildGain {
+                        house,
+                        good,
+                        amount,
+                    } => {
+                        let rooms = rooms_by_house
+                            .iter()
+                            .find(|(watched, _)| *watched == house)
+                            .map_or(0, |(_, rooms)| *rooms);
+                        if rooms == 0 {
+                            continue;
+                        }
+                        let total = amount.checked_mul(rooms).ok_or("room reward overflow")?;
+                        award_other_player_gain(
+                            &mut owner.supply,
+                            id,
+                            good,
+                            total,
+                            event_budget,
+                            card_uses,
+                            card_use_limits,
+                        )?;
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Award other seats' per-room gains for rooms the actor built through a
+/// pending granted Build Rooms action (the A149 extra Build Rooms path),
+/// which never reaches `dispatch_after_clay_construction`. Mirrors the
+/// room-build half of [`dispatch_other_player_renovation`]: one firing per
+/// room of the watched material, gated by `rooms_built_of_material`
+/// against the pre-action snapshot retained by the pending resume. The
+/// actor's own seat never fires.
+pub(crate) fn dispatch_other_player_room_build_gains(
+    card_set: &CardSet,
+    actor: usize,
+    previous: &Player,
+    players: &mut [Player],
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+) -> Result<(), String> {
+    // Copied out before the mutable seat loop (see above).
+    let rooms_by_house = [
+        (
+            House::Wood,
+            rooms_built_of_material(previous, &players[actor], House::Wood),
+        ),
+        (
+            House::Clay,
+            rooms_built_of_material(previous, &players[actor], House::Clay),
+        ),
+        (
+            House::Stone,
+            rooms_built_of_material(previous, &players[actor], House::Stone),
+        ),
+    ];
+    for (seat, owner) in players.iter_mut().enumerate() {
+        if seat == actor {
+            continue;
+        }
+        for id in &owner.played_cards {
+            let Some(card) = card_set.definition(id) else {
+                continue;
+            };
+            for effect in &card.effects {
+                if let CardEffect::AfterOtherPlayerRoomBuildGain {
+                    house,
+                    good,
+                    amount,
+                } = *effect
+                {
+                    let rooms = rooms_by_house
+                        .iter()
+                        .find(|(watched, _)| *watched == house)
+                        .map_or(0, |(_, rooms)| *rooms);
+                    if rooms == 0 {
+                        continue;
+                    }
+                    let total = amount.checked_mul(rooms).ok_or("room reward overflow")?;
+                    award_other_player_gain(
+                        &mut owner.supply,
                         id,
-                        EventKind::ClayConstruction,
-                        card_use_limits.get(id).copied().unwrap_or(u32::MAX),
+                        good,
+                        total,
+                        event_budget,
+                        card_uses,
+                        card_use_limits,
                     )?;
-                    owner.supply.set(good, supply);
                 }
             }
         }
@@ -3054,6 +3306,18 @@ pub fn dispatch_round_end_with_accumulations(
     Ok(Transition::Completed)
 }
 
+fn is_occupation_play_detail(detail: &crate::engine::Detail) -> bool {
+    match detail {
+        crate::engine::Detail::PlayOccupation { .. }
+        | crate::engine::Detail::PlayOccupationChoice { .. }
+        | crate::engine::Detail::PlayOccupationWithRoundSpaces { .. } => true,
+        crate::engine::Detail::WithCostSubstitution { detail, .. } => {
+            is_occupation_play_detail(detail)
+        }
+        _ => false,
+    }
+}
+
 /// Scan the acting player's played cards for pre-work triggers.
 ///
 /// Stage `Actor` first runs the before-sow plow scan
@@ -3194,6 +3458,76 @@ pub fn dispatch_before_work_step(
                     serde_json::json!({
                         "card": card_id,
                         "stage": "actor_bake",
+                    }),
+                );
+                return Ok(Some((
+                    decision,
+                    crate::pending::BeforeWorkStage::OtherPlayers,
+                    start_card_index,
+                    0,
+                )));
+            }
+        }
+    }
+    // Occupation-cost triggers resolve before the core Lessons action.
+    // Existing automatic `BeforeOccupationCost` passives (D049/D152) are
+    // credited by the shared card-cost projection; optional exchanges pause
+    // here so their received food is available to that same payment path.
+    if is_occupation_play_detail(&action.detail)
+        && stage != crate::pending::BeforeWorkStage::OtherPlayers
+    {
+        for card_id in &players[actor].played_cards {
+            let Some(card) = card_set.definition(card_id) else {
+                continue;
+            };
+            for effect in &card.effects {
+                let CardEffect::BeforePayOccupationCostOptionalExchange {
+                    space,
+                    give,
+                    give_amount,
+                    receive,
+                    receive_amount,
+                } = effect
+                else {
+                    continue;
+                };
+                if action.space != *space || players[actor].supply.get(*give) < *give_amount {
+                    continue;
+                }
+                consume_budget(event_budget)?;
+                let occupation_count = players[actor]
+                    .played_cards
+                    .iter()
+                    .filter(|id| {
+                        card_set.definition(id).is_some_and(|definition| {
+                            definition.kind == crate::cards::CardKind::Occupation
+                        })
+                    })
+                    .count();
+                let food_cost = if *space == Space::Lessons {
+                    u32::from(occupation_count > 0)
+                } else if players.len() == 3 || occupation_count >= 2 {
+                    2
+                } else {
+                    1
+                };
+                let auto_take = players[actor].supply.food < food_cost
+                    && players[actor].supply.food.saturating_add(*receive_amount) >= food_cost;
+                let decision = PendingDecision::new(
+                    0,
+                    actor,
+                    crate::pending::PendingKind::BeforeWorkerExchange {
+                        source_card: card_id.clone(),
+                        pay_good: *give,
+                        pay_amount: *give_amount,
+                        gain_good: *receive,
+                        gain_amount: *receive_amount,
+                        auto_take,
+                    },
+                    String::new(),
+                    serde_json::json!({
+                        "card": card_id,
+                        "stage": "before_pay_occupation_cost",
                     }),
                 );
                 return Ok(Some((

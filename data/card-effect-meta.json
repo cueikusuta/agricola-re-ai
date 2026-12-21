@@ -217,6 +217,16 @@
       "tag": "after_other_player_renovation_gain"
     },
     {
+      "variant": "AfterOtherPlayerRenovationToHouseGain",
+      "phase": "after",
+      "tag": "after_other_player_renovation_to_house_gain"
+    },
+    {
+      "variant": "AfterOtherPlayerRoomBuildGain",
+      "phase": "after",
+      "tag": "after_other_player_room_build_gain"
+    },
+    {
       "variant": "AfterOtherPlayerWorkerGain",
       "phase": "after",
       "tag": "after_other_player_worker_gain"
@@ -680,6 +690,11 @@
       "variant": "BeforeHarvestDiscardFieldGrainForBoars",
       "phase": "before",
       "tag": "before_harvest_discard_field_grain_for_boars"
+    },
+    {
+      "variant": "BeforePayOccupationCostOptionalExchange",
+      "phase": "beforeworker",
+      "tag": "before_pay_occupation_cost_optional_exchange"
     },
     {
       "variant": "BeforeWorkerChoiceAndGainIfMostRecentRoundCard",

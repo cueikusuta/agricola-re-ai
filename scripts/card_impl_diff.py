@@ -77,10 +77,12 @@ KIND_EXPRESSIONS = {
 VARIANT_FAMILIES = (
     ("AfterRenovation", "after_renovation"),
     ("AfterOtherPlayerRenovation", "after_renovation"),
+    ("AfterOtherPlayerRoomBuildGain", "after_room_construction"),
     ("AfterClayConstruction", "after_clay_construction"),
     ("AfterImprovement", "after_improvement"),
     ("AfterRoomBuildPerRoomFoodPoints", "build_room"),
     ("AfterOccupation", "after_occupation"),
+    ("BeforePayOccupationCostOptionalExchange", "before_pay_occupation_cost"),
     ("BeforeBakeBread", "before_bake_bread"),
     ("BeforeBakeGain", "before_bake_bread"),
     ("BeforeBakeOptionalExchange", "before_bake_bread"),
