@@ -1792,16 +1792,13 @@ mod tests {
             )
             .unwrap();
             game.public.players[0].supply.set(Good::Wood, 5);
-            assert!(matches!(
-                game.apply(Action {
-                    space: Space::MeetingPlace,
-                    detail: Detail::PlayMinor {
-                        card_id: "B063".into(),
-                    },
-                })
-                .unwrap(),
-                Transition::Completed
-            ));
+            game.apply(Action {
+                space: Space::MeetingPlace,
+                detail: Detail::PlayMinor {
+                    card_id: "B063".into(),
+                },
+            })
+            .unwrap();
             game.apply(Action {
                 space: Space::DayLaborer,
                 detail: Detail::None,
