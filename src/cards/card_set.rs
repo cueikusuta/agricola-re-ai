@@ -257,6 +257,8 @@ impl CardSet {
                         | CardEffect::OnPlayGainIfPlayerCount { amount, .. }
                         | CardEffect::AfterAnyWoodRoomBuildGain { amount, .. }
                         | CardEffect::AfterOtherPlayerRenovationGain { amount, .. }
+                        | CardEffect::AfterOtherPlayerRenovationToHouseGain { amount, .. }
+                        | CardEffect::AfterOtherPlayerRoomBuildGain { amount, .. }
                         | CardEffect::OnPlayGainEachOtherPlayer { amount, .. } => *amount,
                         CardEffect::OnPlayGainAmountEqualRound { .. } => 1,
                         CardEffect::AfterWorkerSpacePlowFields { amount, .. } => *amount,

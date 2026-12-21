@@ -76,7 +76,10 @@ pub use dispatch::{
     dispatch_work_phase_end_with_accumulations, dispatch_work_phase_start_with_accumulations,
     trigger_wares_salesman_for_building_resources,
 };
-pub(crate) use dispatch::{dispatch_other_player_renovation, dispatch_room_build_rewards};
+pub(crate) use dispatch::{
+    dispatch_other_player_renovation, dispatch_other_player_room_build_gains,
+    dispatch_room_build_rewards,
+};
 use passive_handlers::*;
 
 use crate::card_zones::CardMoveCtx;
@@ -1351,3 +1354,10 @@ pub(crate) mod a168_animal_teacher_scenario_tests;
 // timing (no instant grant, once-only collection, owner-only scope).
 #[cfg(test)]
 mod b041_hauberg_scenario_tests;
+// Issue #2165 vocabulary scenarios: other-player renovation-to-house and
+// per-room build rewards (`AfterOtherPlayerRenovationToHouseGain` /
+// `AfterOtherPlayerRoomBuildGain`) through the clay-construction scan, the
+// real Renovate / Build Rooms actions, and the pending granted Build
+// Rooms path (A149).
+#[cfg(test)]
+mod other_player_stone_construction_tests;
