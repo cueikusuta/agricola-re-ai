@@ -11259,13 +11259,13 @@
       "points_code": 1,
       "points_spec": 1,
       "hooks_code": [
-        "after_worker_space"
+        "before_pay_occupation_cost"
       ],
       "effects_state": [
         "resolved"
       ],
       "hooks_spec": [
-        "after_worker_space"
+        "before_pay_occupation_cost"
       ],
       "players_code": null,
       "players_spec": [
