@@ -4152,6 +4152,148 @@ mod verified_band_c_tests {
         let decline_p1_supply = &decline_game.public.players[1].supply;
         assert_eq!(buy_p1_supply, decline_p1_supply);
     }
+
+    /// C133 兵士 (Soldier): a free 3+-player occupation whose only effect is
+    /// the exclusive stone+wood pair bonus. The 2-player preset and 2p
+    /// dealing pool never see it; the 3p/4p dealing pools do.
+    #[test]
+    fn c133_registration_and_player_count_paths() {
+        let def = set()
+            .definition("C133")
+            .expect("C133 must be registered from verified_band_c_cards");
+        assert_eq!(def.kind, CardKind::Occupation);
+        assert!(def.cost.is_empty());
+        assert_eq!(def.points, 0);
+        assert!(def.effects.contains(&CardEffect::EndGameBonus {
+            rule: ScoreBonusRule::StoneWoodPairExclusive,
+        }));
+        assert!(def.effects.contains(&CardEffect::Prerequisite {
+            rule: CardRequirement::MinimumPlayers(3),
+        }));
+        assert!(crate::cards::verified_basic_card_set(2)
+            .unwrap()
+            .definition("C133")
+            .is_none());
+        assert!(crate::cards::card_set_for_game(2, true)
+            .definition("C133")
+            .is_none());
+        for players in [3usize, 4] {
+            assert!(crate::cards::card_set_for_game(players, true)
+                .definition("C133")
+                .is_some());
+        }
+    }
+
+    /// C133 end-game scoring: 1 point per stone+wood pair (pair count), the
+    /// unpaired remainder stays available for other scoring, and the real
+    /// supply is never consumed — the paired resources stay in the stock.
+    #[test]
+    fn c133_scores_pairs_and_leaves_remainder_in_stock() {
+        let set = set();
+        let bonus_with = |stone: u32, wood: u32| {
+            let mut p = Player::new(0, 0);
+            p.played_cards.push("C133".into());
+            p.supply.stone = stone;
+            p.supply.wood = wood;
+            (end_game_bonus(&set, &p), p.supply.stone, p.supply.wood)
+        };
+        // 3 stone + 2 wood = 2 pairs = 2 points (spec case
+        // C133-scoring-with-pairs); the leftover stone stays in the stock.
+        assert_eq!(bonus_with(3, 2), (2, 3, 2));
+        assert_eq!(bonus_with(1, 1), (1, 1, 1));
+        assert_eq!(bonus_with(4, 4), (4, 4, 4));
+        // No pair resource of one kind: nothing scores.
+        assert_eq!(bonus_with(0, 5), (0, 0, 5));
+        assert_eq!(bonus_with(5, 0), (0, 5, 0));
+
+        let mut unowned = Player::new(0, 0);
+        unowned.supply.stone = 2;
+        unowned.supply.wood = 2;
+        assert_eq!(end_game_bonus(&set, &unowned), 0);
+    }
+
+    /// The shared scoring pool: C133 spends min(stone, wood) pairs from it,
+    /// leaving the remainder to other scoring sources; without a soldier
+    /// effect the pool is untouched.
+    #[test]
+    fn c133_post_pair_pool_keeps_the_remainder() {
+        let mut p = Player::new(0, 0);
+        p.supply.stone = 3;
+        p.supply.wood = 2;
+        let pool = crate::cards::supply_after_soldier_pairs(&p.supply, 1);
+        assert_eq!((pool.stone, pool.wood), (1, 0));
+        let untouched = crate::cards::supply_after_soldier_pairs(&p.supply, 0);
+        assert_eq!((untouched.stone, untouched.wood), (3, 2));
+    }
+
+    /// C133's exclusivity: the paired stone and wood leave the scoring pool,
+    /// so A136 監督官's all-building-resources tier reads the pool after the
+    /// pairs and never counts a resource C133 already scored.
+    #[test]
+    fn c133_pairs_are_exclusive_with_a136_thresholds() {
+        let set = crate::cards::card_set_for_game(3, true);
+        let mut holder = Player::new(0, 0);
+        holder.played_cards.push("A136".into());
+        holder.supply.stone = 2;
+        holder.supply.wood = 2;
+        holder.supply.clay = 1;
+        holder.supply.reed = 1;
+        // Without the soldier A136 reads the full stock:
+        // min(2 wood, 1 clay, 1 reed, 2 stone) = 1 -> tier 1.
+        assert_eq!(
+            all_player_end_game_bonuses(&set, &[holder.clone()]),
+            vec![1]
+        );
+
+        holder.played_cards.push("C133".into());
+        // With the soldier the 2 automatic pairs empty the wood side of the
+        // pool, so A136 scores nothing while C133 scores its own 2 points.
+        assert_eq!(
+            all_player_end_game_bonuses(&set, &[holder.clone()]),
+            vec![0]
+        );
+        assert_eq!(end_game_bonus(&set, &holder), 2);
+    }
+
+    /// With A136 and C133 both in play, the scoring-time craft reserve is
+    /// chosen on the pair-exclusive pool: chasing a pre-pair A136 tier that
+    /// the exclusivity rule voids must not beat the craft payment.
+    #[test]
+    fn c133_a136_craft_reserve_respects_the_pair_exclusive_pool() {
+        let set = crate::cards::card_set_for_game(3, true);
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("A136".into());
+        p.played_cards.push("C133".into());
+        p.improvements.push(crate::model::Improvement::Joinery);
+        p.supply.wood = 3;
+        p.supply.stone = 2;
+        p.supply.clay = 2;
+        p.supply.reed = 2;
+        let standings = crate::score::standings_with_cards(&[p], &set);
+        let score = &standings.scores[0];
+        // Reserve 0 wins: paying 3 wood to the Joinery (3 craft points) beats
+        // withholding it for a pre-pair A136 tier the soldier voids (2 pairs
+        // minus the voided tier). The pre-pair objective would have picked
+        // the reserve-1 allocation instead.
+        assert_eq!(score.categories["craft_bonus"], 3);
+        assert_eq!(score.categories["card_bonus"], 0);
+    }
+
+    /// E124's per-wood/per-stone penalty still applies to the resources C133
+    /// scored as pairs: they stay in the personal stock (BGA developer answer
+    /// #101927, docs/rule-decisions.md E124 entry).
+    #[test]
+    fn c133_paired_resources_still_count_for_e124_penalty() {
+        let set = crate::cards::card_set_for_game(3, true);
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("C133".into());
+        p.played_cards.push("E124".into());
+        p.supply.stone = 1;
+        p.supply.wood = 1;
+        // 1 pair scores +1 for C133; the same stone and wood stay in the
+        // stock, so E124 still deducts -2 for them.
+        assert_eq!(end_game_bonus(&set, &p), -1);
+    }
 }
 
 /// C069 区画整理 (Land Consolidation) integrated anytime-action regression:
@@ -4301,147 +4443,5 @@ mod c069_land_consolidation_tests {
         game.public.active_player = 1;
         assert!(game.legal_anytime_actions(0).is_empty());
         assert!(game.apply_free(0, replace_action(2)).is_err());
-    }
-
-    /// C133 兵士 (Soldier): a free 3+-player occupation whose only effect is
-    /// the exclusive stone+wood pair bonus. The 2-player preset and 2p
-    /// dealing pool never see it; the 3p/4p dealing pools do.
-    #[test]
-    fn c133_registration_and_player_count_paths() {
-        let def = set()
-            .definition("C133")
-            .expect("C133 must be registered from verified_band_c_cards");
-        assert_eq!(def.kind, CardKind::Occupation);
-        assert!(def.cost.is_empty());
-        assert_eq!(def.points, 0);
-        assert!(def.effects.contains(&CardEffect::EndGameBonus {
-            rule: ScoreBonusRule::StoneWoodPairExclusive,
-        }));
-        assert!(def.effects.contains(&CardEffect::Prerequisite {
-            rule: CardRequirement::MinimumPlayers(3),
-        }));
-        assert!(crate::cards::verified_basic_card_set(2)
-            .unwrap()
-            .definition("C133")
-            .is_none());
-        assert!(crate::cards::card_set_for_game(2, true)
-            .definition("C133")
-            .is_none());
-        for players in [3usize, 4] {
-            assert!(crate::cards::card_set_for_game(players, true)
-                .definition("C133")
-                .is_some());
-        }
-    }
-
-    /// C133 end-game scoring: 1 point per stone+wood pair (pair count), the
-    /// unpaired remainder stays available for other scoring, and the real
-    /// supply is never consumed — the paired resources stay in the stock.
-    #[test]
-    fn c133_scores_pairs_and_leaves_remainder_in_stock() {
-        let set = set();
-        let bonus_with = |stone: u32, wood: u32| {
-            let mut p = Player::new(0, 0);
-            p.played_cards.push("C133".into());
-            p.supply.stone = stone;
-            p.supply.wood = wood;
-            (end_game_bonus(&set, &p), p.supply.stone, p.supply.wood)
-        };
-        // 3 stone + 2 wood = 2 pairs = 2 points (spec case
-        // C133-scoring-with-pairs); the leftover stone stays in the stock.
-        assert_eq!(bonus_with(3, 2), (2, 3, 2));
-        assert_eq!(bonus_with(1, 1), (1, 1, 1));
-        assert_eq!(bonus_with(4, 4), (4, 4, 4));
-        // No pair resource of one kind: nothing scores.
-        assert_eq!(bonus_with(0, 5), (0, 0, 5));
-        assert_eq!(bonus_with(5, 0), (0, 5, 0));
-
-        let mut unowned = Player::new(0, 0);
-        unowned.supply.stone = 2;
-        unowned.supply.wood = 2;
-        assert_eq!(end_game_bonus(&set, &unowned), 0);
-    }
-
-    /// The shared scoring pool: C133 spends min(stone, wood) pairs from it,
-    /// leaving the remainder to other scoring sources; without a soldier
-    /// effect the pool is untouched.
-    #[test]
-    fn c133_post_pair_pool_keeps_the_remainder() {
-        let mut p = Player::new(0, 0);
-        p.supply.stone = 3;
-        p.supply.wood = 2;
-        let pool = crate::cards::supply_after_soldier_pairs(&p.supply, 1);
-        assert_eq!((pool.stone, pool.wood), (1, 0));
-        let untouched = crate::cards::supply_after_soldier_pairs(&p.supply, 0);
-        assert_eq!((untouched.stone, untouched.wood), (3, 2));
-    }
-
-    /// C133's exclusivity: the paired stone and wood leave the scoring pool,
-    /// so A136 監督官's all-building-resources tier reads the pool after the
-    /// pairs and never counts a resource C133 already scored.
-    #[test]
-    fn c133_pairs_are_exclusive_with_a136_thresholds() {
-        let set = crate::cards::card_set_for_game(3, true);
-        let mut holder = Player::new(0, 0);
-        holder.played_cards.push("A136".into());
-        holder.supply.stone = 2;
-        holder.supply.wood = 2;
-        holder.supply.clay = 1;
-        holder.supply.reed = 1;
-        // Without the soldier A136 reads the full stock:
-        // min(2 wood, 1 clay, 1 reed, 2 stone) = 1 -> tier 1.
-        assert_eq!(
-            all_player_end_game_bonuses(&set, &[holder.clone()]),
-            vec![1]
-        );
-
-        holder.played_cards.push("C133".into());
-        // With the soldier the 2 automatic pairs empty the wood side of the
-        // pool, so A136 scores nothing while C133 scores its own 2 points.
-        assert_eq!(
-            all_player_end_game_bonuses(&set, &[holder.clone()]),
-            vec![0]
-        );
-        assert_eq!(end_game_bonus(&set, &holder), 2);
-    }
-
-    /// With A136 and C133 both in play, the scoring-time craft reserve is
-    /// chosen on the pair-exclusive pool: chasing a pre-pair A136 tier that
-    /// the exclusivity rule voids must not beat the craft payment.
-    #[test]
-    fn c133_a136_craft_reserve_respects_the_pair_exclusive_pool() {
-        let set = crate::cards::card_set_for_game(3, true);
-        let mut p = Player::new(0, 0);
-        p.played_cards.push("A136".into());
-        p.played_cards.push("C133".into());
-        p.improvements.push(crate::model::Improvement::Joinery);
-        p.supply.wood = 3;
-        p.supply.stone = 2;
-        p.supply.clay = 2;
-        p.supply.reed = 2;
-        let standings = crate::score::standings_with_cards(&[p], &set);
-        let score = &standings.scores[0];
-        // Reserve 0 wins: paying 3 wood to the Joinery (3 craft points) beats
-        // withholding it for a pre-pair A136 tier the soldier voids (2 pairs
-        // minus the voided tier). The pre-pair objective would have picked
-        // the reserve-1 allocation instead.
-        assert_eq!(score.categories["craft_bonus"], 3);
-        assert_eq!(score.categories["card_bonus"], 0);
-    }
-
-    /// E124's per-wood/per-stone penalty still applies to the resources C133
-    /// scored as pairs: they stay in the personal stock (BGA developer answer
-    /// #101927, docs/rule-decisions.md E124 entry).
-    #[test]
-    fn c133_paired_resources_still_count_for_e124_penalty() {
-        let set = crate::cards::card_set_for_game(3, true);
-        let mut p = Player::new(0, 0);
-        p.played_cards.push("C133".into());
-        p.played_cards.push("E124".into());
-        p.supply.stone = 1;
-        p.supply.wood = 1;
-        // 1 pair scores +1 for C133; the same stone and wood stay in the
-        // stock, so E124 still deducts -2 for them.
-        assert_eq!(end_game_bonus(&set, &p), -1);
     }
 }
