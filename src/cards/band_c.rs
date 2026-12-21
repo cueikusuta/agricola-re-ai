@@ -559,8 +559,12 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 amount: 1,
             }],
         ),
-        // C005 改修 (Renovation): cost 1 food; on play gain 1 clay per clay room + 1 clay per improvement,
-        // then pass the card to the left neighbour's hand (spec post_play.destination = left_neighbor_hand).
+        // C005 改修 (Renovation): cost 1 food; on play gain 1 clay per clay room
+        // + 1 clay per OWNED MAJOR improvement only (not minor improvements and not
+        // C005 itself; C005 is a minor improvement that passes left), then pass the
+        // card to the left neighbour's hand (spec post_play.destination =
+        // left_neighbor_hand). Per docs/rule-decisions.md the confirmed rule is
+        // "count only owned major improvements (大きい進歩)".
         super::pass_left(card(
             "C005",
             minor,
@@ -572,7 +576,7 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                     amount: 1,
                 },
                 CardEffect::OnPlayGainPerCount {
-                    count_kind: CountKind::Improvements,
+                    count_kind: CountKind::MajorImprovements,
                     good: Good::Clay,
                     amount: 1,
                 },
