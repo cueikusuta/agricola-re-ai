@@ -829,9 +829,12 @@ pub(crate) fn completed_harvest_count(round: u8) -> u32 {
         .count() as u32
 }
 
-/// Count clay rooms (rooms in clay or stone house).
+/// Count clay rooms (rooms in a clay house). Stone rooms (石造り部屋) are not
+/// clay rooms and are not counted, matching the printed card / BGA text
+/// "1 clay per clay room (レンガの部屋)" for C005 改修 (Remodeling): a stone
+/// house has stone rooms, not clay rooms.
 pub(crate) fn clay_room_count(player: &Player) -> usize {
-    if matches!(player.house, House::Clay | House::Stone) {
+    if player.house == House::Clay {
         player.rooms()
     } else {
         0
