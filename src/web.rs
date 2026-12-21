@@ -5489,10 +5489,11 @@ mod tests {
                 let owner = &settled.players[0];
                 assert_eq!(owner.supply.grain, u32::from(!take_exchange));
                 assert_eq!(owner.animal_count(Animal::Sheep), 1);
-                let mut restored = initial.clone();
-                restored.import_save(&trial.export_save().unwrap()).unwrap();
-                assert_eq!(restored.game.state_hash(), trial.game.state_hash());
                 if final_worker {
+                    // The queued cattle sequence replays the sheep purchase
+                    // from a staged snapshot that no save file represents, so
+                    // the export stays refused until the harvest completes.
+                    assert!(trial.export_save().is_err());
                     trial
                         .harvest(&json!({"feeding": FeedingPlan::default()}))
                         .unwrap();
@@ -5504,6 +5505,9 @@ mod tests {
                     trial.harvest(&json!({"breeding":breeding})).unwrap();
                     assert_eq!(trial.game.public.round, 5);
                 }
+                let mut restored = initial.clone();
+                restored.import_save(&trial.export_save().unwrap()).unwrap();
+                assert_eq!(restored.game.state_hash(), trial.game.state_hash());
             }
         }
     }
