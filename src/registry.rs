@@ -150,6 +150,8 @@ impl RegisteredCard {
                     | StartRoundPlayCardIfStoneHouse { .. }
                     | StartRoundExchangeForFoodAndPoints { .. }
                     | StartRoundPlaceFoodOnNextRoundSpaces { .. }
+                    // E026 has a trigger index, but no live owner offer (#2700).
+                    | WorkPhaseEndOfferSow { .. }
             )
         })
     }
