@@ -1795,22 +1795,35 @@ mod tests {
             assert!(matches!(
                 game.apply(Action {
                     space: Space::MeetingPlace,
-                    detail: Detail::PlayMinor { card_id: "B063".into() },
+                    detail: Detail::PlayMinor {
+                        card_id: "B063".into(),
+                    },
                 })
                 .unwrap(),
                 Transition::Completed
             ));
-            game.apply(Action { space: Space::DayLaborer, detail: Detail::None })
-                .unwrap();
             game.apply(Action {
-                space: Space::Lessons,
-                detail: Detail::PlayOccupation { card_id: "B107".into() },
+                space: Space::DayLaborer,
+                detail: Detail::None,
             })
             .unwrap();
-            game.apply(Action { space: Space::Forest, detail: Detail::None })
-                .unwrap();
-            game.apply(Action { space: Space::Copse, detail: Detail::None })
-                .unwrap();
+            game.apply(Action {
+                space: Space::Lessons,
+                detail: Detail::PlayOccupation {
+                    card_id: "B107".into(),
+                },
+            })
+            .unwrap();
+            game.apply(Action {
+                space: Space::Forest,
+                detail: Detail::None,
+            })
+            .unwrap();
+            game.apply(Action {
+                space: Space::Copse,
+                detail: Detail::None,
+            })
+            .unwrap();
             assert_eq!(game.public.round, 2);
             assert_eq!(game.public.active_player, 0);
             game
@@ -1818,16 +1831,23 @@ mod tests {
 
         let action = Action {
             space: Space::Lessons,
-            detail: Detail::PlayOccupation { card_id: "A110".into() },
+            detail: Detail::PlayOccupation {
+                card_id: "A110".into(),
+            },
         };
 
         let mut headless = ready();
         headless.public.players[0].supply.set(Good::Food, 0);
         headless.public.players[0].supply.set(Good::Grain, 1);
-        headless.apply(action.clone()).expect("exchange funds the fee");
+        headless
+            .apply(action.clone())
+            .expect("exchange funds the fee");
         assert_eq!(headless.public.players[0].supply.grain, 0);
         assert_eq!(headless.public.players[0].supply.food, 3);
-        assert!(headless.public.players[0].played_cards.iter().any(|id| id == "A110"));
+        assert!(headless.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == "A110"));
         let replay = Game::replay_with_setup_and_start_player(
             headless.config.clone(),
             (*headless.card_set).clone(),
@@ -1866,13 +1886,7 @@ mod tests {
         declining.public.players[0].supply.set(Good::Food, 1);
         declining.public.players[0].supply.set(Good::Grain, 1);
         assert!(matches!(
-            declining
-                .apply_with_plans(
-                    action,
-                    None,
-                    None,
-                    &crate::harvest::SimpleHarvestDetails,
-                )
+            declining.apply_with_plans(action, None, None, &crate::harvest::SimpleHarvestDetails)
                 .unwrap(),
             Transition::Paused(_)
         ));

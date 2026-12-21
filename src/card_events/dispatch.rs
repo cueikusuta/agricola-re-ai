@@ -3258,11 +3258,7 @@ pub fn dispatch_before_work_step(
                     1
                 };
                 let auto_take = players[actor].supply.food < food_cost
-                    && players[actor]
-                        .supply
-                        .food
-                        .saturating_add(*receive_amount)
-                        >= food_cost;
+                    && players[actor].supply.food.saturating_add(*receive_amount) >= food_cost;
                 let decision = PendingDecision::new(
                     0,
                     actor,
