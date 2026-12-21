@@ -915,14 +915,23 @@ pub(crate) fn unused_farm_spaces(p: &Player) -> usize {
         .count()
 }
 
-pub(crate) fn unused_scoring_spaces(p: &Player) -> usize {
+/// Farm-cell indices of the unused spaces the scoring `unused` category
+/// penalises (`Tile::Empty`, no stable, not a B038 future-site exemption).
+/// Single source of truth shared by the count below and D132's exemption
+/// targets, so a space that carries no -1 penalty can never be paid for.
+pub(crate) fn unused_scoring_space_indices(p: &Player) -> Vec<usize> {
     p.farm
         .iter()
         .enumerate()
         .filter(|(i, cell)| {
             matches!(cell.tile, Tile::Empty) && !cell.stable && !future_site_score_exempt(p, *i)
         })
-        .count()
+        .map(|(i, _)| i)
+        .collect()
+}
+
+pub(crate) fn unused_scoring_spaces(p: &Player) -> usize {
+    unused_scoring_space_indices(p).len()
 }
 
 /// B038 scoring helper: an unused space adjacent to the house counts as used

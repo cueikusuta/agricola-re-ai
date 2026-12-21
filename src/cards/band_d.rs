@@ -1631,6 +1631,41 @@ pub fn verified_band_d_three_plus_player_cards() -> Vec<CardDefinition> {
             ],
             post_play: super::PostPlayDestination::PlayedArea,
         },
+        // D132 隠れ農夫 (Hide Farmer): 3+ players occupation, no cost, 0 VP.
+        // At scoring the owner may pay 1 food per unused farm space, for any
+        // number of their own unused spaces, and those spaces stop counting
+        // as negative points (ledger card_text, agricola.cloudfree.jp ?p=2789;
+        // spec data/bga-card-specs/D132.json). The exemption is never a
+        // positive score: the committed payment record
+        // (`Player::unused_space_food_exemptions`) reduces the cardless
+        // `unused` category itself so C135 村長's zero-negative-points test
+        // sees the exempted spaces. The owner decision runs at the round-14
+        // EndOfHarvest window (`HarvestFollowUpAction::Custom(
+        // "d132_unused_space_exemption")`) and commits through
+        // `player_targeting::commit_unused_space_food_exemption`; declining
+        // (the headless default) pays nothing. The EndGameBonus marker below
+        // only declares the printed scoring hook — see the
+        // `ScoreBonusRule::UnusedSpaceExemption` arm in cards/scoring.rs.
+        // Contract: data/bga-card-tests/D132.json.
+        // Source: 2016 Revised Lookout Appendix, scoring in detail (unused
+        // farmyard spaces can only be negative; a card defining a space as
+        // used overrides the default).
+        CardDefinition {
+            use_limit: None,
+            id: "D132".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::EndGameBonus {
+                    rule: ScoreBonusRule::UnusedSpaceExemption,
+                },
+            ],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
         // D135 園芸事務長 (Gardening Head Official): occupation, free,
         // 0 printed points, 3+ players only (spec eligibility 2:no / 3:yes /
         // 4:yes, agricola.cloudfree.jp ?p=2786). On play, the highest

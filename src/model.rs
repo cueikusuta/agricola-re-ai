@@ -501,6 +501,16 @@ pub struct Player {
     /// saves; defaults to None so scoring treats it as 0.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub field_goods_before_final_harvest: Option<u32>,
+    /// D132 隠れ農夫 (Hide Farmer): how many of the owner's unused farm
+    /// spaces were exempted from the -1 scoring penalty by paying 1 food
+    /// each. Committed once by the owner's round-14 EndOfHarvest decision
+    /// (`player_targeting::commit_unused_space_food_exemption`) before the
+    /// score is finalized, so re-reading the score never charges again.
+    /// `score::score` subtracts the record (capped by the live unused-space
+    /// count) from the `unused` category itself, which keeps C135 村長's
+    /// zero-negative-points test consistent with the exempted spaces.
+    #[serde(default, skip_serializing_if = "u32_is_zero")]
+    pub unused_space_food_exemptions: u32,
     /// Farm cells holding a field where only vegetables may be planted
     /// (B068 マメ畑 / Beanfield: "this card becomes 1 field where only
     /// vegetables can be planted"). Tracked next to the farm instead of as a

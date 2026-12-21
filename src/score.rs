@@ -135,8 +135,16 @@ pub fn score(p: &Player) -> Score {
         "cattle".into(),
         at_least(p.animal_count(Animal::Cattle), &[1, 2, 4, 6]),
     );
-    let unused = crate::cards::unused_scoring_spaces(p) as i32;
-    c.insert("unused".into(), -unused);
+    let unused = crate::cards::unused_scoring_spaces(p);
+    // D132 隠れ農夫 (Hide Farmer): each unused space whose -1 penalty the
+    // owner paid 1 food to negate stops counting (「それらのスペースは
+    // マイナス点にならない」). The exemption count is committed once before
+    // the score is finalized and only ever reduces this category — never a
+    // positive value — so C135 村長's zero-negative-points test reads the
+    // same exempted state. The cap guards a stale record against a farm that
+    // changed after the payment.
+    let exempted = p.unused_space_food_exemptions.min(unused as u32) as usize;
+    c.insert("unused".into(), -((unused - exempted) as i32));
     c.insert(
         "fenced_stables".into(),
         p.farm
