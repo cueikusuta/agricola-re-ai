@@ -2382,8 +2382,10 @@ impl Game {
         // reservation is about to add. Pinned by tests/c111_well_food_timing.rs.
         if self.card_set.enabled() {
             self.event_budget = default_event_budget();
-            // A019/B020 deliver tiles automatically; explicit choices settle
-            // separately on resume. Snapshot only players with a due field.
+            // B020 鎖状農具 delivers tiles automatically; A019 手押し鋤's free
+            // plow is an owner choice queued below (queue_due_round_space,
+            // Issue #2723). Snapshot only players with a due action-less
+            // field delivery.
             let due_fields: Vec<_> = self
                 .public
                 .players
@@ -2587,12 +2589,13 @@ impl Game {
             }
             let id = self.next_decision_id;
             self.next_decision_id = id.checked_add(1).ok_or("decision ID overflow")?;
+            let context = Self::a019_free_plow_context(&self.public.players[player], &entries);
             let pending = PendingDecision {
                 id,
                 player,
                 kind: PendingKind::RoundSpace { round, entries },
                 state_hash_before: self.state_hash(),
-                context: serde_json::Value::Null,
+                context,
                 continuation: crate::pending::Continuation::RoundSpace,
             };
             self.pending = Some(pending.clone());
@@ -2600,6 +2603,41 @@ impl Game {
         }
         Ok(Transition::Completed)
     }
+
+    /// A019 手押し鋤: the free round-start plow offer keeps the engine's
+    /// deterministic auto-placement policy on the one-shot headless path
+    /// (`apply` cannot represent a pause — the pre-#2723 action-less delivery
+    /// simply plowed the first legal cell). When the queued decision contains
+    /// A019's free reservation, the first legal cell
+    /// ([`crate::engine::place_auto_fields`]) is frozen into the decision
+    /// context so `headless_default_resolution` can accept the offer without
+    /// game-state access; with no legal cell no default is stored and the
+    /// shared decline default consumes the reservation. Interactive callers
+    /// (`apply_with_decisions`, the Web session) never read the stored cell:
+    /// they present the printed choice instead. Nothing mutates the farm
+    /// between queueing and the headless resolution (every other reservation
+    /// default declines), so the frozen cell is exactly the cell
+    /// `execute_round_space_delivery` plows.
+    fn a019_free_plow_context(
+        player: &Player,
+        entries: &[RoundSpaceDelivery],
+    ) -> serde_json::Value {
+        let has_offer = entries.iter().any(|entry| {
+            entry.card_id == "A019"
+                && matches!(entry.payload, RoundSpacePayload::FieldTile)
+                && matches!(entry.action, Some(RoundSpaceAction::Plow { food_cost: 0 }))
+        });
+        if !has_offer {
+            return serde_json::Value::Null;
+        }
+        let mut preview = player.clone();
+        let planned = crate::engine::place_auto_fields(&mut preview, 1, true).unwrap_or_default();
+        match planned.first() {
+            Some(&cell) => serde_json::json!({ "a019_default_cell": cell }),
+            None => serde_json::Value::Null,
+        }
+    }
+
     pub fn validate(&self) -> Result<(), String> {
         let p = &self.public;
         if !(2..=4).contains(&self.config.players) || p.players.len() != self.config.players {

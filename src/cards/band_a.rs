@@ -1288,13 +1288,21 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
         },
         // A019 手押し鋤 (Handplow): minor improvement costing 1 wood, 0 points,
         // no prerequisites. On play, place a field tile on the round space
-        // five rounds ahead (current round + 5) and take it to plow when that
-        // round starts. Source: agricola.cloudfree.jp ?p=3406 (BGA card page
-        // referenced by data/bga-card-specs/A019.json): 「現在のラウンドに5を足し、
+        // five rounds ahead (current round + 5); when that round starts the
+        // owner chooses a legal farm cell to plow for free or declines, and
+        // the reservation is consumed exactly once either way. Source:
+        // agricola.cloudfree.jp ?p=3406 (BGA card page referenced by
+        // data/bga-card-specs/A019.json): 「現在のラウンドに5を足し、
         // そのラウンドスペースに畑タイルを1枚置く。そのラウンドのはじめにその畑を
-        // 自分の農場に置ける。」 The card table of the planning document
-        // (wood 1 / rounds=remaining) disagrees with the spec JSON; the spec
-        // JSON is the source of truth (recorded human decision, 2026-11-30).
+        // 自分の農場に置ける。」 The Unofficial Compendium v4.1 renders the
+        // round-start half as "you can plow the field (optional)", so the
+        // delivery carries the D091 鋤手 paid-plow reservation shape with
+        // food_cost 0: it queues a `PendingKind::RoundSpace` choice (web
+        // offer, decline channel, save/resume) instead of the action-less
+        // auto-placement B020 鎖状農具 keeps (Issue #2723). The card table of
+        // the planning document (wood 1 / rounds=remaining) disagrees with
+        // the spec JSON; the spec JSON is the source of truth (recorded human
+        // decision, 2026-11-30).
         CardDefinition {
             use_limit: None,
             id: "A019".to_owned(),
@@ -1304,7 +1312,7 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             effects: vec![
                 CardEffect::OnPlayPlaceOnRoundSpaces {
                     targets: crate::cards::RoundSpaceTargets::Offsets(vec![5]),
-                    action: None,
+                    action: Some(crate::model::RoundSpaceAction::Plow { food_cost: 0 }),
                     from_supply: false,
                     payloads: vec![crate::model::RoundSpacePayload::FieldTile],
                 },

@@ -805,6 +805,38 @@ impl PendingDecision {
                 payload: serde_json::json!({ "confirmed": false }),
             });
         }
+        // A019 手押し鋤: the free round-start plow offer keeps the engine's
+        // deterministic auto-placement on the one-shot headless path.
+        // `queue_due_round_space` freezes the first legal cell into the
+        // decision context (`a019_default_cell`), so the default accepts the
+        // free offer exactly where the pre-#2723 action-less delivery plowed.
+        // Without the stored cell (no legal cell at queue time) the decision
+        // falls through to the shared decline default below; the reservation
+        // is consumed once either way. Interactive callers never reach this
+        // method.
+        if let PendingKind::RoundSpace { entries, .. } = &self.kind {
+            let cell = self
+                .context
+                .get("a019_default_cell")
+                .and_then(serde_json::Value::as_u64)
+                .and_then(|cell| usize::try_from(cell).ok());
+            if let Some(cell) = cell {
+                let entry = entries.iter().position(|entry| {
+                    entry.card_id == "A019"
+                        && matches!(entry.payload, crate::model::RoundSpacePayload::FieldTile)
+                        && matches!(
+                            entry.action,
+                            Some(crate::model::RoundSpaceAction::Plow { food_cost: 0 })
+                        )
+                });
+                if let Some(entry) = entry {
+                    return Some(PendingResolution::RoundSpace {
+                        entry,
+                        detail: Some(crate::engine::Detail::Plow { cell }),
+                    });
+                }
+            }
+        }
         // Animal-placement decisions carry a fully derived `auto_plan` in
         // their context (see `auto_animal_plan`); the one-shot headless path
         // takes it, so simulations and the seeded benchmarks never stall on
