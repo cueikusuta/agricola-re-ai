@@ -1109,7 +1109,8 @@ impl Game {
                         pause_permitted: true,
                         previous_accumulations: None,
                         previous_animal_accumulations: None,
-                        worker_ordinal: 0,
+                        worker_ordinal: placement
+                            .map_or(next.public.workers_placed[player] + 1, |p| p.ordinal),
                     };
                     let trigger = crate::card_events::PhaseTriggerData {
                         space: None,
