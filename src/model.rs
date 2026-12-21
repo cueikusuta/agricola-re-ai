@@ -2589,7 +2589,7 @@ impl Game {
             }
             let id = self.next_decision_id;
             self.next_decision_id = id.checked_add(1).ok_or("decision ID overflow")?;
-            let context = a019_free_plow_context(&self.public.players[player], &entries);
+            let context = Self::a019_free_plow_context(&self.public.players[player], &entries);
             let pending = PendingDecision {
                 id,
                 player,

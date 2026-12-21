@@ -12,12 +12,12 @@
 use super::*;
 use crate::cards::CardKind;
 use crate::model::Config;
-use crate::pending::{PendingExt, PendingKind, PendingResolution, Transition};
+use crate::pending::{PendingKind, PendingResolution, Transition};
 
 /// Seat 0 holds A019; the filler hands take the remaining minors/occupations
 /// of the full implemented pool (the `d091_reserved_plow.rs` harness shape).
 fn a019_game(seed: u64) -> Game {
-    let set = card_set_for_game(2, true);
+    let set = crate::cards::card_set_for_game(2, true);
     assert!(set.definition("A019").is_some());
     let mut minors: Vec<String> = set
         .definitions
