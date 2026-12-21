@@ -1570,6 +1570,18 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
+        // D025 魔女の踊り場 (Witch's Dance Floor, Dulcinaria deck): the 3-role
+        // card — a sowable card-field, an occupation, and a no-effect Fireplace
+        // major improvement. Cost 0, 0 VP. CardKind::MultiType carries the
+        // identity; role counting stays fail-closed (BGG #2555413: at most one
+        // role per single condition check) and the card stays out of the deal
+        // pool until the multi-role foundation lands. The Lookout dev errata
+        // (BGG #2592254) confirms it grants no Fireplace conversion/baking and
+        // the printed text has no on-play plow, so the definition carries no
+        // effects. Playable only via the minor-improvement action (channel gate
+        // in play_cost.rs). Sources: docs/rule-decisions.md 2026-12-14
+        // Lane-C Batch C0, data/bga-card-specs/D025.json.
+        card("D025", CardKind::MultiType, vec![], vec![]),
     ]
 }
 

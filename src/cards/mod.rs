@@ -60,6 +60,17 @@ pub use types::*;
 pub enum CardKind {
     Occupation,
     MinorImprovement,
+    /// A single card that represents several roles at once (D025 魔女の踊り場:
+    /// a sowable card-field, an occupation, and a no-effect Fireplace major
+    /// improvement). Role counting stays fail-closed: per BGG #2555413 the
+    /// card counts as at most ONE of its roles per single condition check, and
+    /// the per-check role-choice foundation is not implemented yet, so no
+    /// counting helper may count a MultiType card toward a role automatically.
+    /// Playability is also fail-closed: MultiType cards are playable only via
+    /// the minor-improvement channel (`play_cost.rs` play-channel gate) and
+    /// stay out of the deal pool until the multi-role foundation lands
+    /// (`registry.rs::has_unwired_gameplay_effect`).
+    MultiType,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
