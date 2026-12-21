@@ -272,18 +272,12 @@ pub fn standings_with_cards(players: &[Player], cards: &crate::cards::CardSet) -
     let scoring_players = adjusted_players.as_deref().unwrap_or(players);
 
     // Cross-player rules that belong in `card_bonus` are computed before the
-    // per-player scores: C136 compares the best single-pasture capacity and
-    // E136's AllPlayerEndGameBonus compares every seat. Single-farm projection
-    // cannot decide either rule, so their all-player maxima are folded in here.
-    let mut cross_player_bonuses =
-        crate::cards::highest_capacity_cross_player_bonuses(&cards.definitions, scoring_players);
-    // E136's "most pastures" (and every CardEffect::AllPlayerEndGameBonus rule)
-    // compares ALL players, so the shared bonuses are computed up front and
-    // folded into the same cross-player `card_bonus` total.
-    let shared_bonuses = crate::cards::all_player_end_game_bonuses(cards, scoring_players);
-    for (slot, shared) in cross_player_bonuses.iter_mut().zip(shared_bonuses) {
-        *slot += shared;
-    }
+    // per-player scores: every CardEffect::AllPlayerEndGameBonus rule (C136's
+    // highest single-pasture capacity, E136's "most pastures", D135's "most
+    // field vegetables", ...) compares ALL seats, which the single-farm
+    // projection cannot decide. The shared bonuses are folded into the same
+    // cross-player `card_bonus` total.
+    let cross_player_bonuses = crate::cards::all_player_end_game_bonuses(cards, scoring_players);
 
     // First compute base scores for all players
     let mut scores = scoring_players
