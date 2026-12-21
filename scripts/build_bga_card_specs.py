@@ -1112,7 +1112,12 @@ CARDS = {
                    optional=True, freq="every_use", dur="permanent", order=2,
                    decision="owner"),
         ],
-        "notes": "Gain 1 wood and 1 reed on play; declining a minor/major improvement action gives 1 food/vegetable instead.",
+        "notes": ("Gain 1 wood and 1 reed on play (implemented). Declining the Meeting Place (Minor-only) or "
+                  "Major Improvement (Major-or-Minor) action gives 1 food / 1 vegetable via the owner-side decline rule "
+                  "registered on play (implemented). Held: the other ways of receiving a Minor/Major improvement action "
+                  "(e.g. A023/A095 and other card-granted improvement actions) do not yet offer the decline; the "
+                  "decline choice is only offered on the two action spaces. Not a claim for those sources."),
+        "implementation_status": "in_progress",
         "tests": [
             case("B103-normal", {"wood": 0, "reed": 0}, {"play": "B103"},
                  {"wood_delta": 1, "reed_delta": 1}),

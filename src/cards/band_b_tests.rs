@@ -3841,3 +3841,132 @@ mod b002_scenario_tests {
         game.validate().expect("state stays valid");
     }
 }
+
+/// B103 畑の取引人 (Field Merchant): on-play wood/reed gain and the owner-side
+/// decline compensation (Meeting Place -> 1 food, Major Improvement -> 1 vegetable).
+#[cfg(test)]
+mod b103_field_merchant_tests {
+    use super::super::super::*;
+    use crate::card_special_ops::{register_played_card_special_ops, DeclineImprovementGrantRule};
+    use crate::engine::{Action, Detail};
+    use crate::model::{Config, Game, Good, Player, Space};
+
+    fn b103_set() -> CardSet {
+        CardSet {
+            definitions: verified_band_b_cards(),
+        }
+    }
+
+    #[test]
+    fn b103_definition_is_occupation_with_on_play_wood_and_reed() {
+        let set = b103_set();
+        let card = set.definition("B103").unwrap();
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        assert_eq!(
+            card.effects,
+            vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Wood,
+                    amount: 1,
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Reed,
+                    amount: 1,
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn b103_play_grants_one_wood_and_one_reed() {
+        let set = b103_set();
+        let mut p = Player::new(0, 0);
+        let mut hand = vec!["B103".to_owned()];
+        let r = play(&set, &mut hand, &mut p, "B103", CardKind::Occupation, 0, 0);
+        r.unwrap();
+        assert_eq!(p.supply.wood, 1);
+        assert_eq!(p.supply.reed, 1);
+        assert_eq!(p.played_cards, vec!["B103"]);
+    }
+
+    #[test]
+    fn b103_registration_is_idempotent_and_matches_field_merchant_rule() {
+        let mut p = Player::new(0, 0);
+        register_played_card_special_ops(&mut p, "B103");
+        register_played_card_special_ops(&mut p, "B103");
+        assert_eq!(
+            p.special_ops.decline_improvement_grants,
+            vec![DeclineImprovementGrantRule::field_merchant_b103()]
+        );
+    }
+
+    fn b103_game(with_rule: bool) -> Game {
+        // Card-enabled game: the cardless legacy mode accumulates 1 food on
+        // the Meeting Place at every round start, so a Meeting Place action
+        // pays that bonus even without the B103 rule and masks the decline
+        // compensation under test (CI diagnosis on #2691).
+        let mut game = Game::with_cards(
+            Config {
+                seed: 7,
+                additional_action_space_enabled: false,
+                players: 2,
+            },
+            crate::cards::card_set_for_game(2, true),
+        )
+        .expect("card-enabled 2-player game");
+        if with_rule {
+            register_played_card_special_ops(&mut game.public.players[0], "B103");
+        }
+        game
+    }
+
+    fn act(space: Space) -> Action {
+        Action {
+            space,
+            detail: Detail::None,
+        }
+    }
+
+    #[test]
+    fn b103_declined_meeting_place_grants_one_food() {
+        // Without the rule the card-enabled Meeting Place grants nothing, so
+        // compare the owner's game against a game without the rule instead of
+        // absolute values.
+        let mut with_rule = b103_game(true);
+        let mut without_rule = b103_game(false);
+        let food_before = with_rule.public.players[0].supply.food;
+        let base_before = without_rule.public.players[0].supply.food;
+        let r1 = with_rule.execute_work(0, &act(Space::MeetingPlace));
+        let r2 = without_rule.execute_work(0, &act(Space::MeetingPlace));
+        let food_rule = with_rule.public.players[0].supply.food - food_before;
+        let food_base = without_rule.public.players[0].supply.food - base_before;
+        r1.unwrap();
+        r2.unwrap();
+        assert_eq!(food_base, 0);
+        assert_eq!(food_rule, food_base + 1);
+        assert_eq!(with_rule.public.players[0].supply.vegetable, 0);
+    }
+
+    #[test]
+    fn b103_declined_major_improvement_grants_one_vegetable() {
+        let mut game = b103_game(true);
+        let veg_before = game.public.players[0].supply.vegetable;
+        let food_before = game.public.players[0].supply.food;
+        let r = game.execute_work(0, &act(Space::MajorImprovement));
+        let veg_delta = game.public.players[0].supply.vegetable - veg_before;
+        let food_delta = game.public.players[0].supply.food - food_before;
+        r.unwrap();
+        assert_eq!(veg_delta, 1);
+        assert_eq!(food_delta, 0);
+    }
+
+    #[test]
+    fn b103_decline_requires_the_owner_rule() {
+        let mut game = b103_game(false);
+        let r = game.execute_work(0, &act(Space::MajorImprovement));
+        assert!(r.is_err());
+        assert_eq!(game.public.players[0].supply.vegetable, 0);
+    }
+}
