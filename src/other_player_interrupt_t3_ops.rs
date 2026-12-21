@@ -209,31 +209,68 @@ pub fn a154_on_other_food_accumulation(
     Ok(())
 }
 
-/// A156 買い付け人 (Buyer): when another player uses a building-resource accumulation
-/// space, owner may give them 1 Food to take 1 of that building resource from them.
-pub fn a156_buy_building_resource_from_actor(
+/// The item the owner gains from the common stock when a space is used.
+///
+/// Reed (葦) and stone (石材) spaces yield goods; sheep (羊) and boar (猪) spaces
+/// yield animals. Per the official Agricola rules animals never enter the supply:
+/// they are housed in pastures, stables or the pet slot (overflow is discarded).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum A156GainedItem {
+    Good(Good),
+    Animal(crate::model::Animal),
+}
+
+impl A156GainedItem {
+    /// The item the printed text assigns to each named accumulation space:
+    /// reed → Reed, stone (both quarries) → Stone, sheep → Sheep, boar → Boar.
+    pub fn from_space(space: Space) -> Option<Self> {
+        match space {
+            Space::ReedBank => Some(Self::Good(Good::Reed)),
+            Space::WesternQuarry | Space::EasternQuarry => Some(Self::Good(Good::Stone)),
+            Space::SheepMarket => Some(Self::Animal(crate::model::Animal::Sheep)),
+            Space::PigMarket => Some(Self::Animal(crate::model::Animal::Boar)),
+            _ => None,
+        }
+    }
+}
+
+/// A156 買い付け人 (Buyer): when another player uses an accumulation space that
+/// holds reed, stone, sheep or boar, the owner may give that player 1 of their
+/// Food; the owner then gains 1 of the same item from the common stock.
+///
+/// Trigger spaces (printed text, confirmed against the BGA reference card page):
+/// Reed Bank (葦), Western/Eastern Quarry (石材), Sheep Market (羊), Pig Market (猪).
+///
+/// The printed rule gives the item from the shared stock, not from the acting
+/// player's supply, so `other` is only ever the food recipient. Animal gains
+/// house through the standard placement path (pastures, stables, pet, then
+/// discard).
+pub fn a156_buy_from_space(
     owner: &mut Player,
     other: &mut Player,
     acting_player: usize,
     owner_seat: usize,
-    resource: Good,
-) -> Result<(), String> {
+    space: Space,
+) -> Result<A156GainedItem, String> {
     if acting_player == owner_seat {
         return Err("A156 triggers only on another player's accumulation".to_string());
     }
-    if !matches!(resource, Good::Wood | Good::Clay | Good::Reed | Good::Stone) {
-        return Err("A156 only applies to building resources".to_string());
-    }
-    if other.supply.get(resource) < 1 {
-        return Err("A156 requires acting player to hold at least 1 of the resource".to_string());
-    }
+    let gained = A156GainedItem::from_space(space).ok_or_else(|| {
+        "A156 only applies to reed, stone, sheep or pig accumulation spaces".to_string()
+    })?;
+    // The gift is checked and paid before any state changes (atomic refusal).
     owner.supply.pay(Good::Food, 1)?;
-    other.supply.pay(resource, 1)?;
-    let other_food = other.supply.get(Good::Food);
-    other.supply.set(Good::Food, other_food.saturating_add(1));
-    let owner_res = owner.supply.get(resource);
-    owner.supply.set(resource, owner_res.saturating_add(1));
-    Ok(())
+    other.supply.gain(Good::Food, 1);
+    match gained {
+        A156GainedItem::Good(good) => {
+            owner.supply.gain(good, 1);
+        }
+        A156GainedItem::Animal(animal) => {
+            let plan = crate::card_events::auto_animal_plan(owner, animal, 1);
+            crate::engine::place_animals(owner, &plan, 1, &[])?;
+        }
+    }
+    Ok(gained)
 }
 
 /// A158 台所の芸術家 (Kitchen Artist): when another player uses `Forest`, owner may
@@ -387,17 +424,42 @@ mod tests {
     }
 
     #[test]
-    fn a156_buyer_trades_food_for_building_resource() {
+    fn a156_buyer_gains_stone_from_common_stock_for_food_gift() {
         let mut owner = Player::new(0, 2);
+        owner.supply.set(Good::Food, 1);
         let mut other = Player::new(1, 2);
-        other.supply.set(Good::Stone, 2);
 
-        a156_buy_building_resource_from_actor(&mut owner, &mut other, 1, 0, Good::Stone)
-            .expect("buy 1 stone for 1 food");
-        assert_eq!(owner.supply.get(Good::Food), 1);
-        assert_eq!(owner.supply.get(Good::Stone), 1);
-        assert_eq!(other.supply.get(Good::Food), 3);
-        assert_eq!(other.supply.get(Good::Stone), 1);
+        let gained = a156_buy_from_space(&mut owner, &mut other, 1, 0, Space::WesternQuarry)
+            .expect("Buyer gift on Western Quarry");
+        assert_eq!(gained, A156GainedItem::Good(Good::Stone));
+        assert_eq!(owner.supply.get(Good::Food), 0, "owner paid 1 food");
+        assert_eq!(other.supply.get(Good::Food), 1, "actor received 1 food");
+        assert_eq!(
+            owner.supply.get(Good::Stone),
+            1,
+            "owner gained stone from the common stock"
+        );
+        assert_eq!(
+            other.supply.get(Good::Stone),
+            0,
+            "actor keeps their supply untouched"
+        );
+    }
+
+    #[test]
+    fn a156_buyer_rejects_wrong_space_and_self_use() {
+        let mut owner = Player::new(0, 2);
+        owner.supply.set(Good::Food, 1);
+        let mut other = Player::new(1, 2);
+
+        assert!(a156_buy_from_space(&mut owner, &mut other, 1, 0, Space::Forest).is_err());
+        assert!(a156_buy_from_space(&mut owner, &mut other, 0, 0, Space::ReedBank).is_err());
+        assert_eq!(
+            owner.supply.get(Good::Food),
+            1,
+            "no payment on wrong trigger"
+        );
+        assert_eq!(other.supply.get(Good::Food), 0, "no gift on wrong trigger");
     }
 
     #[test]
