@@ -3223,6 +3223,7 @@ pub(crate) fn apply_on_play_effects_at_round(
                 | PassiveRule::Bricklayer
                 | PassiveRule::WoodenHutExtender
                 | PassiveRule::ClayPlasterer
+                | PassiveRule::ClaySupportsClayRoomCostOverride
                 | PassiveRule::ChimneySweep => {}
             },
             CardEffect::OnPlayPlowField {
