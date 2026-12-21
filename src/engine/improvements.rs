@@ -381,6 +381,23 @@ pub(super) fn buy_improvement_on_space(
     options: PurchaseArgs<'_>,
     active_space: Option<Space>,
 ) -> Result<()> {
+    buy_improvement_on_space_before_bake(
+        p, market, delayed_well, well_food_schedule, round, item, options, active_space, |_| Ok(()),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn buy_improvement_on_space_before_bake(
+    p: &mut Player,
+    market: &mut Vec<Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    well_food_schedule: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    item: Improvement,
+    options: PurchaseArgs<'_>,
+    active_space: Option<Space>,
+    before_bake: impl FnOnce(&mut Player) -> Result<()>,
+) -> Result<()> {
     let PurchaseArgs {
         instant_bake,
         allocation,
@@ -459,6 +476,7 @@ pub(super) fn buy_improvement_on_space(
     {
         return Err("only ovens grant immediate bake".into());
     }
+    before_bake(p)?;
     if let Some(plan) = allocation {
         bake_allocated(p, plan)?;
     } else {

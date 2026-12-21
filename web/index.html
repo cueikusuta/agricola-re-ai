@@ -1083,6 +1083,202 @@ if(decision){
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed});
    $("actions").append(b);
   }
+ }else if(decision.type==="minstrel_seed_almanac"){
+  $("notice").textContent="種子図鑑：食料"+decision.effect.cost[1]+"で畑1枚を耕すか、辞退してください。";
+  for(const site of [...decision.effect.sites,null]){
+   const b=document.createElement("button");b.type="button";
+   b.textContent=site===null?"辞退する":"マス "+site+" を耕す";
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,plow_site:site});
+   $("actions").append(b);
+  }
+ }else if(decision.type==="minstrel_furrows"){
+  $("notice").textContent="あぜの溝：畑1枚に種をまくか辞退し、カードを左隣へ渡します。";
+  for(const planting of [...decision.options,null]){
+   const b=document.createElement("button");b.type="button";
+   b.textContent=planting===null?"辞退する":"マス "+planting.cell+" に"+(planting.crop==="grain"?"小麦":"野菜")+(planting.extra?"（追加の種あり）":"");
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,planting});
+   $("actions").append(b);
+  }
+ }else if(decision.type==="minstrel_improvement"){
+  $("notice").textContent="吟遊楽人：人物を置かずに主要改善か小改善を出すか、辞退できます。";
+  const take=document.createElement("button");take.type="button";take.textContent="改善を選ぶ";
+  take.onclick=()=>{
+   openEditor("吟遊楽人：改善の効果","改善と支払い方法を選んでください。","minstrel_improvement",null);
+   $("fields").dataset.minstrelDecisionId=String(decision.decision_id);
+   workFields("major_improvement",{});
+   const available=new Set(decision.market);
+   for(const opt of [...$("buy").options])if(opt.value&&!available.has(opt.value))opt.remove();
+   for(const opt of [...$("mode").options])if(opt.value==="Auto"||(
+     opt.value.startsWith("exchange_")&&!state.public.players[0].improvements.includes(opt.value.slice(9))
+   ))opt.remove();
+   if(decision.d066){
+    select("陶磁器（窯の購入後、実際に焼く直前）","minstrelOvenD066",[
+      ["","パンを焼く場合は選択"],["no","交換しない"],["yes","レンガ1を小麦1に交換"]
+    ],"");
+   }
+   if(decision.wood_expert){
+    const tender=select("木の専門家：支払い","minstrelImprovementTender",[["","支払いを確認してください"]],"");
+    tender.disabled=true;
+    const quote=document.createElement("button"),status=document.createElement("p");
+    quote.type="button";quote.textContent="合法な支払いを確認";status.setAttribute("role","status");
+    $("fields").append(quote,status);
+    let generation=0;
+    const reset=event=>{
+     if(event.target===tender)return;
+     generation++;tender.disabled=true;tender.value="";delete tender.dataset.quote;
+     status.textContent="改善または内容を変更したので、支払いを再確認してください。";
+    };
+    $("fields").oninput=reset;$("fields").onchange=reset;
+    quote.onclick=async()=>{
+     const version=++generation;
+     tender.disabled=true;tender.value="";delete tender.dataset.quote;
+     try{
+      const inputs=minstrelImprovementInputs(),snapshot=JSON.stringify(inputs);
+      const reply=await fetch("/api/preview",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
+       kind:"minstrel_improvement_payment",decision_id:decision.decision_id,...inputs
+      })});
+      if(!reply.ok)throw Error("支払いを確認できませんでした。");
+      const result=await reply.json();
+      if(version!==generation||!quote.isConnected||state.decision?.decision_id!==decision.decision_id||
+          snapshot!==JSON.stringify(minstrelImprovementInputs()))return;
+      tender.replaceChildren(new Option("支払いを選ぶ",""),...result.payments.map(n=>new Option(
+       n?"食料1で木材"+n+"を代用":val("mode").startsWith("exchange_")&&val("buyKind")==="major"?"暖炉を交換（代用なし）":"材料のみ（代用なし）",String(n)
+      )));
+      tender.disabled=!result.payments.length;tender.dataset.quote=snapshot;
+      status.textContent=result.payments.length?"":"この内容には合法な支払いがありません。";
+     }catch(err){if(version===generation&&quote.isConnected)status.textContent=err.message;}
+    };
+   }
+  };
+  const decline=document.createElement("button");decline.type="button";decline.textContent="辞退する";
+  decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,improvement_plan:null});
+  $("actions").append(take,decline);
+ }else if(decision.type==="minstrel_fence_order"){
+  $("notice").textContent="柵を建てた後、どちらの効果を先に処理しますか？";
+  for(const first_card of decision.effect.cards){
+   const b=document.createElement("button");b.type="button";
+   b.textContent=cardLabel(first_card);
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,first_card});
+   $("actions").append(b);
+  }
+ }else if(decision.type==="minstrel_fence_stable"){
+  $("notice").textContent="厩番：柵の建設後、厩を追加する場所を選ぶか辞退してください。";
+  for(const site of [...decision.effect.sites,null]){
+   const b=document.createElement("button");b.type="button";
+   b.textContent=site===null?"辞退する":"マス "+site+"（木"+decision.effect.wood_cost+"）";
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,stable_site:site});
+   $("actions").append(b);
+  }
+ }else if(decision.type==="minstrel_fence_exchange"){
+  const offer=decision.effect.payload;
+  $("notice").textContent="剪定ばさみ：木"+offer.cost_amount+"と柵材"+offer.fence_amount+
+    "を払い、食料"+offer.food_amount+"と"+offer.points+"点を得ますか？";
+  for(const confirmed of [true,false]){
+   const b=document.createElement("button");b.type="button";b.textContent=confirmed?"交換する":"辞退する";
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed});
+   $("actions").append(b);
+  }
+ }else if(decision.type==="minstrel_fence"){
+  $("notice").textContent="吟遊楽人：人物を置かずに柵を建てるか、辞退できます。";
+  const take=document.createElement("button");take.type="button";take.textContent="柵を建てる";
+  take.onclick=()=>{
+   openEditor("吟遊楽人：柵の効果","牧場配置と支払いを選んでください。","minstrel_fence",null);
+   $("fields").dataset.minstrelDecisionId=String(decision.decision_id);
+   fencePaymentField(decision.hints);fenceFields(decision.hints);
+  };
+  const decline=document.createElement("button");decline.type="button";decline.textContent="辞退する";
+  decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,fence_plan:null});
+  $("actions").append(take,decline);
+ }else if(decision.type==="minstrel_grain"){
+  $("notice").textContent="吟遊楽人：人物を置かず、播種・パン焼きの一方または両方ができます。";
+  const take=document.createElement("button");take.type="button";take.textContent="播種・パン焼きの内容を選ぶ";
+  take.onclick=()=>{
+   openEditor("吟遊楽人：穀物活用の効果","播種・パン焼きの一方または両方を指定してください。","minstrel_grain",null);
+   $("fields").dataset.minstrelDecisionId=String(decision.decision_id);
+   workFields("grain_utilization",{});
+   select("両方する場合の順序","minstrelGrainOrder",[
+    ["","選んでください"],["sow_then_bake","播種 → パン焼き"],["bake_then_sow","パン焼き → 播種"]
+   ]);
+   if(decision.d017_cells.length)select("ドリル鋤：播種の直前に食料3で畑を耕す","minstrelD017",[
+    ["","選んでください"],["decline","辞退"],...decision.d017_cells.map(cell=>[String(cell),"マス"+cell])
+   ]);
+   if(decision.d066_exchange)select("陶磁器：パン焼き前にレンガ1を小麦1に交換","minstrelD066",[
+    ["","選んでください"],["decline","辞退"],["take","交換する"]
+   ]);
+   const quote=document.createElement("button"),status=document.createElement("p");
+   quote.type="button";quote.textContent="前半を確認して後半の候補を更新";
+   status.className="minor";status.setAttribute("role","status");
+   $("fields").append(quote,status);
+   const firstPayload=()=>{
+    const order=val("minstrelGrainOrder");
+    if(!order)throw Error("先に順序を選んでください。");
+    const full=workDetail("grain_utilization").SowDetailed, plow=$("minstrelD017")?.value, exchange=$("minstrelD066")?.value;
+    const sowFirst=order==="sow_then_bake";
+    if(sowFirst&&plow==="")throw Error("前半のドリル鋤の選択を確定してください。");
+    if(!sowFirst&&exchange==="")throw Error("前半の陶磁器の選択を確定してください。");
+    return {
+     kind:"minstrel_first",decision_id:decision.decision_id,
+     grain_plan:{SowDetailed:{plantings:sowFirst?full.plantings:[],baking:sowFirst?[]:full.baking}},
+     grain_addons:{order,d017_cell:sowFirst&&plow&&plow!=="decline"?Number(plow):null,d066_exchange:!sowFirst&&exchange==="take"}
+    };
+   };
+   let lastQuote=null;
+   function resetQuote(){
+    if(!lastQuote)return;
+    try{if(JSON.stringify(firstPayload())===lastQuote)return;}catch{}
+    lastQuote=null;
+    for(const opt of $("minstrelD017")?.options||[])opt.disabled=false;
+    for(const opt of $("minstrelD066")?.options||[])opt.disabled=false;
+    status.textContent="前半の入力が変わりました。後半を再確認してください。";
+   }
+   $("fields").oninput=resetQuote;$("fields").onchange=resetQuote;
+   quote.onclick=async()=>{
+    try{
+     const requestBody=firstPayload(),snapshot=JSON.stringify(requestBody);
+     quote.disabled=true;
+     const reply=await fetch("/api/preview",{method:"POST",headers:{"Content-Type":"application/json"},body:snapshot});
+     const result=await reply.json();
+     if(!quote.isConnected||state.decision?.decision_id!==decision.decision_id||JSON.stringify(firstPayload())!==snapshot)return;
+     if(!reply.ok||!result.legal){status.textContent="前半が合法ではありません。入力を見直してください。";return;}
+     const second=requestBody.grain_addons.order==="sow_then_bake"?$("minstrelD066"):$("minstrelD017");
+     if(second){
+      for(const opt of second.options){
+       opt.disabled=opt.value!==""&&opt.value!=="decline"&&
+        (requestBody.grain_addons.order==="sow_then_bake"?!result.d066_exchange:!result.d017_cells.includes(Number(opt.value)));
+      }
+      if(second.selectedOptions[0]?.disabled)second.value="";
+     }
+     lastQuote=snapshot;
+     status.textContent="前半での資材・畑の変化を後半の候補に反映しました。まだ確定していません。";
+    }catch(err){status.textContent=err.message;}
+    finally{quote.disabled=false;}
+   };
+  };
+  const decline=document.createElement("button");decline.type="button";decline.textContent="辞退する";
+  decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,grain_plan:null});
+  $("actions").append(take,decline);
+ }else if(decision.type==="minstrel_sheep"){
+  $("notice").textContent=`吟遊楽人：人物を置かず、羊${decision.amount}を得るか辞退できます。`;
+  const take=document.createElement("button");take.type="button";take.textContent="羊の置き場を選ぶ";
+  take.onclick=()=>{
+   openEditor("吟遊楽人：羊市場の効果",`羊${decision.amount}頭を収容・調理・返却に割り当ててください。`,"minstrel_sheep",null);
+   $("fields").dataset.minstrelDecisionId=String(decision.decision_id);
+   workFields("sheep_market",{});
+   add("カード上の割り当て（例：A148:2）","minstrelCards");
+   const suggested=decision.suggested;
+   if(suggested){
+    $("animalPastures").value=suggested.to_pastures.map(([id,n])=>id+":"+n).join(",");
+    $("animalStables").value=suggested.to_stables.join(",");
+    $("pet").checked=suggested.pet;
+    $("cook").value=suggested.cook;
+    $("discard").value=suggested.discard;
+   }
+   $("cook").disabled=decision.cook_food==null;
+   $("pet").disabled=state.public.players[0].pet!=null;
+  };
+  const decline=document.createElement("button");decline.type="button";decline.textContent="辞退する";
+  decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,sheep_plan:null});
+  $("actions").append(take,decline);
  }else if(decision.type==="night_school"){
   $("notice").textContent="夜学生：食料1で職業を1枚出すか、辞退してください。";
   for(const [occupation,choice] of decision.options.entries()){
@@ -1419,6 +1615,15 @@ function workDetailWithPayments(space){
   ?{material_from:"wood",material_to:"grain",amount:Number(value.slice(2))}
   :{material_from:"wood",material_to:"clay",amount:Number(value)});
  return {WithCostSubstitution:{detail,plan:{substitutions}}};
+}
+function minstrelImprovementInputs(){
+ const selected=val("buyKind")==="minor"?val("minor"):val("buy");
+ if(!selected)throw Error("改善を選ぶか辞退してください。");
+ const detail=workDetail("major_improvement");
+ const oven=$("minstrelOvenD066"),baking=detail.BuyWithMode?.instant_baking?.length;
+ if(oven&&baking&&!oven.value)throw Error("陶磁器で交換するか、辞退してください。");
+ if(oven?.value==="yes"&&!baking)throw Error("陶磁器で交換する場合は焼く小麦を指定してください。");
+ return {improvement_plan:detail,...(oven&&baking?{d066_exchange:oven.value==="yes"}:{})};
 }
 function showingA020(space){
  return ["meeting_place","major_improvement","family_growth_with_room","modest_family_growth"].includes(space)
@@ -1871,6 +2076,47 @@ function invalidateActionPreview(){
   $("actionPreviewStatus").textContent="";
 }
 function editorPayload(){
+  if(mode==="minstrel_improvement"){
+    const offer=state?.decision;
+    if(offer?.type!=="minstrel_improvement"||String(offer.decision_id)!==$("fields").dataset.minstrelDecisionId)throw Error("現在の吟遊楽人の選択ではありません。");
+    const inputs=minstrelImprovementInputs(),detail=inputs.improvement_plan;
+    if(!offer.wood_expert)return {decision_id:offer.decision_id,...inputs};
+    const tender=$("minstrelImprovementTender");
+    if(!tender||tender.disabled||!tender.value||tender.dataset.quote!==JSON.stringify(inputs))
+     throw Error("サーバーで合法な支払いを確認し、選んでください。");
+    const n=Number(tender.value);
+    return {decision_id:offer.decision_id,...inputs,improvement_plan:{WithCostSubstitution:{
+     detail,plan:{substitutions:n?[{material_from:"wood",material_to:"food",amount:n}]:[]}
+    }}};
+  }
+  if(mode==="minstrel_fence"){
+    const offer=state?.decision;
+    if(offer?.type!=="minstrel_fence"||String(offer.decision_id)!==$("fields").dataset.minstrelDecisionId)throw Error("現在の吟遊楽人の選択ではありません。");
+    return {decision_id:offer.decision_id,fence_plan:workDetailWithPayments("fencing")};
+  }
+  if(mode==="minstrel_grain"){
+    const offer=state?.decision;
+    if(offer?.type!=="minstrel_grain"||String(offer.decision_id)!==$("fields").dataset.minstrelDecisionId)throw Error("現在の吟遊楽人の選択ではありません。");
+    const detail=workDetail("grain_utilization"),sow=detail.SowDetailed.plantings.length>0,bake=detail.SowDetailed.baking.length>0;
+    const plow=$("minstrelD017")?.value,exchange=$("minstrelD066")?.value,order=val("minstrelGrainOrder");
+    if(sow&&bake&&!order)throw Error("播種とパン焼きの順序を選んでください。");
+    if(sow&&plow==="")throw Error("ドリル鋤で耕すか、辞退を選んでください。");
+    if(bake&&exchange==="")throw Error("陶磁器で交換するか、辞退を選んでください。");
+    if(!sow&&plow&&plow!=="decline")throw Error("ドリル鋤を使うなら、続けて播種を指定してください。");
+    if(!bake&&exchange==="take")throw Error("陶磁器を使うなら、続けてパン焼きを指定してください。");
+    return {decision_id:offer.decision_id,grain_plan:detail,grain_addons:{
+      order:order||"sow_then_bake",
+      d017_cell:plow&&plow!=="decline"?Number(plow):null,
+      d066_exchange:exchange==="take"
+    }};
+  }
+  if(mode==="minstrel_sheep"){
+    const offer=state?.decision;
+    if(offer?.type!=="minstrel_sheep"||String(offer.decision_id)!==$("fields").dataset.minstrelDecisionId)throw Error("現在の吟遊楽人の選択ではありません。");
+    const plan=workDetail("sheep_market").Animals;
+    plan.to_cards=pairs("minstrelCards").map(([card_id,n])=>({card_id,quantity:Number(n)}));
+    return {decision_id:offer.decision_id,sheep_plan:plan};
+  }
   if(mode==="work")return {space:selectedSpace,detail:workDetailWithPayments(selectedSpace),
    ...(editorWorkRevision===null?{}:{work_revision:editorWorkRevision})};
   if(mode==="free")return {action:freeAction()};
@@ -2013,7 +2259,7 @@ if(c.active_player===0&&mine===0&&performance.now()-clockRefreshAt>3000){clockRe
 else if(performance.now()-clockSyncAt>5000){clockSyncAt=performance.now();request("/api/state");}
 }
 $("detailForm").onsubmit=async e=>{e.preventDefault();try{const payload=editorPayload();
-const path=mode==="work"?"/api/play":mode==="free"?"/api/free":["build_rooms","furrows_sow","dwelling_plan_renovation","hollow_warden_fireplace","site_manager_purchase","paid_plow","a023_improvement_action"].includes(mode)?"/api/decision":"/api/harvest";if(await request(path,payload))$("editor").close();}catch(err){$("editorHint").textContent=err.message;}};
+const path=mode==="work"?"/api/play":mode==="free"?"/api/free":["build_rooms","furrows_sow","dwelling_plan_renovation","hollow_warden_fireplace","site_manager_purchase","paid_plow","a023_improvement_action","minstrel_sheep","minstrel_grain","minstrel_fence","minstrel_improvement"].includes(mode)?"/api/decision":"/api/harvest";if(await request(path,payload))$("editor").close();}catch(err){$("editorHint").textContent=err.message;}};
 $("cancel").onclick=()=>$("editor").close();
 $("free").onclick=openFree;
 $("new").onclick=async()=>{viewPlayer=0;let card_set;const cards=val("cards");
