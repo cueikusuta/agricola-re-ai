@@ -12,7 +12,7 @@
 use super::*;
 use crate::cards::CardKind;
 use crate::model::Config;
-use crate::pending::{PendingKind, PendingResolution, Transition};
+use crate::pending::{PendingKind, PendingResolution};
 
 /// Seat 0 holds A019; the filler hands take the remaining minors/occupations
 /// of the full implemented pool (the `d091_reserved_plow.rs` harness shape).
@@ -130,14 +130,11 @@ fn advance(g: &mut Game, target: u8, interactive: bool) {
             .into_iter()
             .find(|space| legal.contains(space))
             .expect("edge filler space");
-            assert!(matches!(
-                g.apply_with_decisions(Action {
-                    space,
-                    detail: Detail::None
-                })
-                .unwrap(),
-                Transition::Paused(_)
-            ));
+            g.apply_with_decisions(Action {
+                space,
+                detail: Detail::None,
+            })
+            .expect("edge filler succeeds");
         } else {
             fill_one(g);
         }
@@ -221,6 +218,7 @@ fn a019_owner_chooses_the_plow_cell_at_the_marked_round() {
 
     // No re-trigger: the following round boundary neither places nor pauses.
     advance(&mut game, 7, true);
+    assert!(!game.has_pending(), "the following round does not pause");
     let player = &game.public.players[0];
     assert_eq!(game.public.round, 7);
     assert_eq!(player.fields(), 1, "the reservation does not re-trigger");
@@ -248,6 +246,7 @@ fn a019_decline_consumes_the_reservation_once() {
     assert!(player.round_space_deliveries.is_empty());
 
     advance(&mut game, 7, true);
+    assert!(!game.has_pending(), "the following round does not pause");
     let player = &game.public.players[0];
     assert_eq!(game.public.round, 7);
     assert_eq!(
