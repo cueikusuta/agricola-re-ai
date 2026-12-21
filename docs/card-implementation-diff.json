@@ -2,20 +2,20 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 530,
-    "default_registry_cards": 518,
-    "code_definitions": 532,
+    "code_cards": 532,
+    "default_registry_cards": 520,
+    "code_definitions": 534,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 499,
+    "cards_with_findings": 501,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 486,
+    "cards_with_informational_findings_only": 488,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 8,
       "cost-modelled-as-requirement": 2,
-      "effect-hook-differs-from-spec": 186,
+      "effect-hook-differs-from-spec": 187,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 1,
       "effect-wired-outside-definition": 1,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 12,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 478,
+      "preliminary-says-unimplemented": 480,
       "spec-cost-not-comparable": 10
     },
     "hard_finding_counts": {
@@ -309,6 +309,7 @@
       "C095",
       "C098",
       "C103",
+      "C105",
       "C106",
       "C108",
       "C109",
@@ -352,6 +353,7 @@
       "D011",
       "D012",
       "D014",
+      "D015",
       "D017",
       "D019",
       "D020",
@@ -18593,6 +18595,58 @@
       }
     },
     {
+      "card_id": "C105",
+      "name_ja": "かご運び",
+      "name_en": "Basket Carrier",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "harvest_start"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "harvest_start"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_c_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_c_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_c.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "C106",
       "name_ja": "じゃがいも収穫者",
       "name_en": "Potato Harvester",
@@ -21185,6 +21239,70 @@
         "hard": [],
         "informational": [
           "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "D015",
+      "name_ja": "レンガの柱",
+      "name_en": "Clay Supports",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "wood",
+          "amount": 2
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "wood",
+          "amount": 2
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "passive"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "when_buying"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_d_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_d_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_d.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
       }

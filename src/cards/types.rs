@@ -731,10 +731,18 @@ pub enum AccumulationCountMode {
 pub enum CountKind {
     /// Number of occupations the player has played.
     Occupations,
-    /// Number of clay rooms (clay or stone house rooms).
+    /// Number of clay rooms (rooms in a clay house). Stone rooms (石造り部屋) are
+    /// not clay rooms and are not counted, matching the printed card / BGA text
+    /// "1 clay per clay room (レンガの部屋)" for C005 改修 (Remodeling): a stone
+    /// house has stone rooms, not clay rooms.
     ClayRooms,
     /// Number of improvements in front of the player (base + played minor improvements).
     Improvements,
+    /// Number of major improvements the player owns (printed major improvements in
+    /// front), excluding minor improvements and the card itself. Used by C005 改修
+    /// (Remodeling): per the confirmed rule it counts only owned major improvements
+    /// (大きい進歩), not minor improvements and not C005 itself.
+    MajorImprovements,
     /// Total family members (workers).
     FamilyMembers,
     /// Number of major improvements in the bottom row (printed major improvements the player owns).
@@ -980,6 +988,12 @@ pub enum PassiveRule {
     /// accumulated on `Player::feeding_discount_per_person`. Appended at
     /// the enum tail for serde stability.
     FeedingDiscountPerPerson(u32),
+    /// D015 レンガの柱 (Clay Supports): building a clay room may pay
+    /// clay 2 + wood 1 + reed 1 instead of clay 5 + reed 2. Consulted at
+    /// the room-building charge site via `played_cards` (like D121
+    /// `ClayPlasterer`), so the passive handlers are no-ops. Appended at
+    /// the enum tail for serde stability.
+    ClaySupportsClayRoomCostOverride,
 }
 
 /// Single shared constant for the major improvements on the bottom row of the
