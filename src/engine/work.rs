@@ -1905,13 +1905,6 @@ impl Game {
                         None,
                     );
                 }
-                // B103: declining the Major Improvement (Major-or-Minor) action.
-                Detail::None if self.b103_decline_registered(id) => {
-                    self.apply_b103_decline(
-                        id,
-                        crate::card_special_ops::ImprovementActionTier::MajorOrMinor,
-                    )?;
-                }
                 _ => return Err("improvement required".into()),
             },
             Space::HouseRedevelopment => match detail {
