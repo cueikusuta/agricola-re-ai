@@ -65,20 +65,22 @@ test("E122 and A001: both choices are human-controlled in the real browser", asy
     headless: true,
   });
   t.after(() => browser.close());
-  for (const [i, {label, good, cell}] of [
-    {label: "木材", good: "wood", cell: 2},
-    {label: "レンガ", good: "clay", cell: 3},
-  ].entries()) {
-    await t.test(i === 0 ? "ordinary turn, saved between choices" : "final worker, then feeding and breeding", async t => {
+  for (const {i, label, good, cell, build} of [
+    {i: 0, label: "木材", good: "wood", cell: 2, build: true},
+    {i: 0, label: "レンガ", good: "clay", cell: 2, build: false},
+    {i: 1, label: "レンガ", good: "clay", cell: 3, build: true},
+    {i: 1, label: "木材", good: "wood", cell: 3, build: false},
+  ]) {
+    const phase = i === 0 ? "ordinary turn" : "final worker and harvest";
+    await t.test(`${phase}: ${build ? "build" : "decline"}`, async t => {
       const page = await browser.newPage({viewport: {width: 390, height: 850}, locale: "ja-JP"});
       t.after(() => page.close());
       await page.goto(base);
       await page.waitForFunction(() => state && !busy);
       const initial = await load(page, saves[i]);
-      const cottar = await submit(page, "/api/play", () => page.evaluate(() => request("/api/play", {
-        space: "meeting_place",
-        detail: {PlayMinor: {card_id: "A001"}},
-      })));
+      await page.locator('button[data-space="meeting_place"]').click();
+      await page.locator("#minor").selectOption("A001");
+      const cottar = await submit(page, "/api/play", () => page.locator("#confirm").click());
       assert.equal(cottar.decision.type, "shelter_cottar");
       assert.deepEqual(cottar.decision.options.map(option => option.good), ["wood", "clay"]);
       if (i === 0) assert.deepEqual((await load(page, await save(page))).decision, cottar.decision);
@@ -88,21 +90,30 @@ test("E122 and A001: both choices are human-controlled in the real browser", asy
       assert.deepEqual(shelter.decision.valid_sites, [2, 3]);
       assert.notEqual(shelter.decision.decision_id, cottar.decision.decision_id);
       if (i === 0) assert.deepEqual((await load(page, await save(page))).decision, shelter.decision);
-      let complete = await pick(page, `マス${cell}に厩を建てる（無料）`);
+      let complete = await pick(page, build ? `マス${cell}に厩を建てる（無料）` : "辞退する");
       if (i === 1) {
         assert.equal(complete.harvest.phase, "feeding");
-        assert.equal(complete.harvest.preview.players[0].farm[cell].stable, true);
+        assert.equal(complete.harvest.preview.players[0].farm[cell].stable, build);
         assert.equal(complete.harvest.preview.players[0].supply[good], initial.public.players[0].supply[good] + 1);
         assert.equal((await confirmHarvest(page)).harvest.phase, "breeding");
         complete = await confirmHarvest(page);
         assert.equal(complete.public.round, 5);
       }
-      assert.equal(complete.public.players[0].farm[cell].stable, true);
+      assert.equal(complete.public.players[0].farm[cell].stable, build);
       assert.equal(complete.public.players[0].farm[cell === 2 ? 3 : 2].stable, false);
       const other = good === "wood" ? "clay" : "wood";
       assert.equal(complete.public.players[0].supply[good], initial.public.players[0].supply[good] + 1);
       assert.equal(complete.public.players[0].supply[other], initial.public.players[0].supply[other]);
-      assert.deepEqual((await load(page, await save(page))).public, complete.public);
+      const saved = await save(page);
+      if (i === 1) {
+        // The real save is private to this synthetic test player and is loaded
+        // below unchanged. Inspect only its hand lists, never reserialize it.
+        const hands = JSON.parse(saved).game.cards.hands;
+        assert.equal(hands[0].filter(id => id === "A001").length, 0);
+        assert.equal(hands[1].filter(id => id === "A001").length, 1);
+        assert.equal(hands[2].filter(id => id === "A001").length, 0);
+      }
+      assert.deepEqual((await load(page, saved)).public, complete.public);
     });
   }
 });

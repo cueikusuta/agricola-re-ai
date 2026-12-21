@@ -67,6 +67,43 @@ fn bool_is_false(value: &bool) -> bool {
 fn used_by_player_is_empty(sets: &[BTreeSet<Space>]) -> bool {
     sets.iter().all(BTreeSet::is_empty)
 }
+/// The action spaces `player` has already placed on in the current round
+/// (`PublicState::used_by_player`, cleared by `Game::start_round`).
+///
+/// Unlike the occupancy ledger, this set does not retain worker multiplicity.
+pub(crate) fn owned_used_spaces(
+    used_by_player: &[BTreeSet<Space>],
+    player: usize,
+) -> &BTreeSet<Space> {
+    static EMPTY: BTreeSet<Space> = BTreeSet::new();
+    used_by_player.get(player).unwrap_or(&EMPTY)
+}
+
+pub(crate) fn owned_card_play_spaces<'a>(
+    used_by_player: &'a [BTreeSet<Space>],
+    occupancy: &crate::worker_placement_ops::SpaceOccupancyLedger,
+    player: usize,
+    card_id: &str,
+    in_flight: Option<Space>,
+) -> crate::card_events::CardPlaySpaces<'a> {
+    let used = owned_used_spaces(used_by_player, player);
+    if card_id != "B004" {
+        return used.into();
+    }
+    let is_accumulation = crate::bonus_scoring_ops::is_accumulation_space;
+    let committed = if occupancy.is_empty() {
+        // Compatibility for older states that only recorded used spaces.
+        used.iter().filter(|&&space| is_accumulation(space)).count()
+    } else {
+        occupancy.count_player_workers_on(player, is_accumulation)
+    };
+    let in_flight = usize::from(in_flight.is_some_and(is_accumulation));
+    crate::card_events::CardPlaySpaces::with_accumulation_people(
+        used,
+        (committed + in_flight) as u32,
+    )
+}
+
 impl Default for Config {
     fn default() -> Self {
         Self {
@@ -489,6 +526,15 @@ pub struct Player {
     /// Round numbers above 14 (the last round) are never stored.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub round_space_deliveries: BTreeMap<u8, Vec<RoundSpaceDelivery>>,
+    /// E159 老いた守銭奴 (Old Miser): per-family-member feeding discount
+    /// accumulated on play by `PassiveRule::FeedingDiscountPerPerson`
+    /// (adults 2→1, newborns 1→0 food per person during the feeding phase).
+    /// Zero-skipped so pre-E159 saves and JSON stay byte-identical, and
+    /// excluded from `PlayerHashMaterialV5` (C3a: allowlisted in
+    /// `data/player-model-allowlist.json` because no typed extension slot
+    /// models feeding-requirement modifiers).
+    #[serde(default, skip_serializing_if = "u32_is_zero")]
+    pub feeding_discount_per_person: u32,
     /// Animal-holding spaces provided by played cards (the common card-holding
     /// infrastructure, see [`crate::card_animal_hold`]). Empty for players
     /// without such cards and for saves written before the feature existed.
@@ -1271,8 +1317,7 @@ pub(super) enum RoomEventSource<'a> {
     Live,
     Preview,
     GrainSequenceBeforeHarvest,
-    MushroomBeforeHarvest(Space),
-    ShelterBeforeHarvest(Space),
+    PostWorkBeforeHarvest(Space),
     Replay {
         recorded: Option<&'a crate::room_renovation_events::RoomConstructionEvent>,
         expected_after: &'a str,
@@ -2036,6 +2081,32 @@ impl Game {
         )?;
         if replayed.state_hash() != result.state_hash() {
             return Err("saved game differs from logged action replay".into());
+        }
+        // A152 uses data outside the legacy V5 hash. The saved data must
+        // reproduce normal play; a valid snapshot stamp alone is not enough.
+        if result.config.players == 4
+            && (0..result.public.players.len()).any(|owner| {
+                crate::returning_home::night_school_cost(&result, owner).is_some()
+                    || crate::returning_home::night_school_cost(&replayed, owner).is_some()
+            })
+            && (result.public.returning_home != replayed.public.returning_home
+                || result.pending != replayed.pending)
+        {
+            return Err(
+                "saved Night-School Student state differs from logged action replay".into(),
+            );
+        }
+        if (result
+            .pending()
+            .and_then(crate::pending::PendingDecision::asset_value_options)
+            .is_some()
+            || replayed
+                .pending()
+                .and_then(crate::pending::PendingDecision::asset_value_options)
+                .is_some())
+            && result.pending != replayed.pending
+        {
+            return Err("saved B082 purchase differs from logged action replay".into());
         }
         if replayed.public.c129_urgent_wish_first_worker
             != result.public.c129_urgent_wish_first_worker

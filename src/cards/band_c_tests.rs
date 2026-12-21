@@ -1888,6 +1888,203 @@ mod verified_band_c_tests {
     }
 
     #[test]
+    fn c026_extra_baking_keeps_the_normal_baking_gate_and_payment() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Improvement};
+        use crate::pending::{PendingKind, PendingResolution, Transition};
+        use crate::Game;
+
+        fn work(space: Space, detail: Detail) -> Action {
+            Action { space, detail }
+        }
+
+        fn do_work(game: &mut Game, space: Space) {
+            assert!(matches!(
+                game.apply_with_decisions(work(space, Detail::None))
+                    .unwrap(),
+                Transition::Completed
+            ));
+        }
+
+        fn plow(game: &mut Game, space: Space) -> Transition {
+            let (next, transition) = (0..crate::model::FARM_CELLS)
+                .find_map(|cell| {
+                    let mut next = game.clone();
+                    let detail = match space {
+                        Space::Farmland => Detail::Plow { cell },
+                        Space::Cultivation => Detail::Cultivate {
+                            plow: Some(cell),
+                            plantings: vec![],
+                        },
+                        _ => unreachable!(),
+                    };
+                    let applied = next.apply_with_decisions(work(space, detail)).ok()?;
+                    Some((next, applied))
+                })
+                .expect("a normal plow is legal");
+            *game = next;
+            transition
+        }
+
+        fn buy_fireplace(game: &mut Game) {
+            assert!(matches!(
+                game.apply_with_decisions(work(
+                    Space::MajorImprovement,
+                    Detail::Buy {
+                        improvement: Improvement::Fireplace2,
+                        instant_bake: 0,
+                    },
+                ))
+                .unwrap(),
+                Transition::Completed
+            ));
+        }
+
+        fn verify_bake_options(game: &Game, space: Space) -> Game {
+            let before_food = game.public.players[0].supply.food;
+            assert_eq!(game.public.players[0].supply.grain, 1);
+            let mut staged = game.clone();
+            let Transition::Paused(pending) = plow(&mut staged, space) else {
+                panic!("C026 must offer baking after {space:?}");
+            };
+            assert_eq!(pending.player, 0);
+            assert!(matches!(
+                pending.kind,
+                PendingKind::BakeBread { trigger_space, .. } if trigger_space == space
+            ));
+            for confirmed in [true, false] {
+                let mut resolved = staged.clone();
+                assert!(matches!(
+                    resolved
+                        .resolve_pending_and_resume(PendingResolution::BakeBread { confirmed })
+                        .unwrap(),
+                    Transition::Completed
+                ));
+                let owner = &resolved.public.players[0];
+                assert_eq!(owner.supply.grain, u32::from(!confirmed));
+                assert_eq!(owner.supply.food, before_food + 2 * u32::from(confirmed));
+                let restored = Game::load_json(&resolved.save_json().unwrap()).unwrap();
+                assert_eq!(restored.state_hash(), resolved.state_hash());
+            }
+            let mut after_bake = staged;
+            after_bake
+                .resolve_pending_and_resume(PendingResolution::BakeBread { confirmed: true })
+                .unwrap();
+            after_bake
+        }
+
+        let cards = crate::cards::card_set_for_game(2, true);
+        assert!(cards.definition("C026").is_some());
+        let occupations = cards
+            .definitions
+            .iter()
+            .filter(|card| card.kind == CardKind::Occupation)
+            .take(14)
+            .map(|card| card.id.clone())
+            .collect::<Vec<_>>();
+        let minors = cards
+            .definitions
+            .iter()
+            .filter(|card| card.kind == CardKind::MinorImprovement && card.id != "C026")
+            .take(13)
+            .map(|card| card.id.clone())
+            .collect::<Vec<_>>();
+        let mut owner_hand = occupations[..7].to_vec();
+        owner_hand.push("C026".into());
+        owner_hand.extend_from_slice(&minors[..6]);
+        let mut other_hand = occupations[7..].to_vec();
+        other_hand.extend_from_slice(&minors[6..]);
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 7,
+                additional_action_space_enabled: false,
+            },
+            cards,
+            vec![owner_hand, other_hand],
+            0,
+        )
+        .unwrap();
+        do_work(&mut game, Space::Forest);
+        do_work(&mut game, Space::DayLaborer);
+        assert!(matches!(
+            game.apply_with_decisions(work(
+                Space::MeetingPlace,
+                Detail::PlayMinor {
+                    card_id: "C026".into(),
+                },
+            ))
+            .unwrap(),
+            Transition::Completed
+        ));
+        do_work(&mut game, Space::Fishing);
+
+        // The normal Farmland move is accepted even if C026 cannot offer baking.
+        do_work(&mut game, Space::GrainSeeds);
+        do_work(&mut game, Space::DayLaborer);
+        assert!(matches!(
+            plow(&mut game, Space::Farmland),
+            Transition::Completed
+        ));
+        do_work(&mut game, Space::Forest);
+
+        do_work(&mut game, Space::ClayPit);
+        do_work(&mut game, Space::Forest);
+        let bought_early = game.available_spaces().contains(&Space::MajorImprovement);
+        if bought_early {
+            buy_fireplace(&mut game);
+        } else {
+            do_work(&mut game, Space::DayLaborer);
+        }
+        do_work(&mut game, Space::Fishing);
+
+        assert_eq!(game.public.round, 4);
+        if bought_early {
+            do_work(&mut game, Space::DayLaborer);
+        } else {
+            buy_fireplace(&mut game);
+        }
+        do_work(&mut game, Space::Forest);
+        let mut baked = verify_bake_options(&game, Space::Farmland);
+        do_work(&mut baked, Space::Fishing);
+        assert_eq!(baked.public.round, 5);
+        assert_eq!(baked.public.players[0].supply.grain, 0);
+        assert!(matches!(
+            plow(&mut baked, Space::Farmland),
+            Transition::Completed
+        ));
+
+        let before_food = game.public.players[0].supply.food;
+        let mut ordinary = game.clone();
+        assert!(matches!(
+            ordinary
+                .apply_with_decisions(work(
+                    Space::GrainUtilization,
+                    Detail::Sow {
+                        plantings: vec![],
+                        bake: 1,
+                    },
+                ))
+                .unwrap(),
+            Transition::Completed
+        ));
+        assert_eq!(ordinary.public.players[0].supply.grain, 0);
+        assert_eq!(ordinary.public.players[0].supply.food, before_food + 2);
+
+        // Keep the grain in the original game and reveal Cultivation normally.
+        do_work(&mut game, Space::ClayPit);
+        do_work(&mut game, Space::Fishing);
+        while !game.available_spaces().contains(&Space::Cultivation) {
+            assert!(game.public.round < 14);
+            do_work(&mut game, Space::DayLaborer);
+            do_work(&mut game, Space::Forest);
+            do_work(&mut game, Space::Fishing);
+            do_work(&mut game, Space::ClayPit);
+        }
+        verify_bake_options(&game, Space::Cultivation);
+    }
+
+    #[test]
     fn c074_requires_one_occupation_and_schedules_wood_on_remaining_even_rounds() {
         let mut set = set();
         set.definitions.push(CardDefinition {
@@ -3566,5 +3763,393 @@ mod verified_band_c_tests {
         let p = c073_after_sow(12, false, &[(1, crate::model::Crop::Vegetable)]);
         assert_eq!(p.supply.grain, 0);
         assert_eq!(p.supply.vegetable, 0);
+    }
+
+    // ------------------------------------------------------------------
+    // C105 かご運び (Basket Carrier)
+    // ------------------------------------------------------------------
+
+    /// Seven occupations and seven minor improvements per seat, with C105
+    /// dealt only into seat 0's hand.
+    fn c105_test_hands(set: &CardSet, players: usize) -> Vec<Vec<String>> {
+        let mut hands: Vec<Vec<String>> = vec![Vec::new(); players];
+        hands[0].push("C105".to_owned());
+        let mut occupations = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == CardKind::Occupation && card.id != "C105")
+            .map(|card| card.id.clone());
+        let mut minors = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == CardKind::MinorImprovement)
+            .map(|card| card.id.clone());
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let take_occ = if seat == 0 { 6 } else { 7 };
+            for _ in 0..take_occ {
+                let next = occupations.next().expect("enough occupations");
+                hand.push(next);
+            }
+            for _ in 0..7 {
+                let next = minors.next().expect("enough minors");
+                hand.push(next);
+            }
+        }
+        hands
+    }
+
+    /// Round-4 game with C105 either played by seat 0 (moved from its hand
+    /// into `played_cards` so the location partition stays exact) or left in
+    /// seat 0's hand. Seat 0 starts harvest with `food0` food and 0 wood,
+    /// reed, and grain; family is 2 with 0 newborns (4 food feeding cost).
+    fn c105_harvest_game(c105_played: bool, food0: u32) -> crate::model::Game {
+        use crate::model::{Config, Game};
+        let set = card_set_for_game(2, true);
+        assert!(set.definition("C105").is_some());
+        let hands = c105_test_hands(&set, 2);
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 1,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .expect("C105 test game setup is valid");
+        if c105_played {
+            game.cards.hands[0].retain(|id| id != "C105");
+            game.public.players[0].played_cards.push("C105".to_owned());
+        }
+        game.public.round = 4;
+        for (index, player) in game.public.players.iter_mut().enumerate() {
+            player.supply.food = if index == 0 { food0 } else { 30 };
+            player.supply.wood = 0;
+            player.supply.reed = 0;
+            player.supply.grain = 0;
+        }
+        game
+    }
+
+    fn c105_breeding_plan() -> crate::breeding::BreedingPlan {
+        crate::breeding::BreedingPlan {
+            births: Vec::new(),
+            before_birth: None,
+            e090_plows: 0,
+        }
+    }
+
+    /// Run main's harvest (`Game::harvest`) with the given per-seat
+    /// `c105_basket_carrier_purchase` flags on a harvest-round game,
+    /// declining every unrelated optional exchange.
+    fn c105_run_harvest_flags(game: &mut crate::model::Game, flags: [bool; 2]) {
+        let mut feeding = vec![crate::harvest::FeedingPlan::default(); 2];
+        for (index, plan) in feeding.iter_mut().enumerate() {
+            plan.c105_basket_carrier_purchase = flags[index];
+        }
+        let breeding = vec![c105_breeding_plan(); 2];
+        game.harvest(&feeding, &breeding)
+            .expect("harvest with C105 plan flag succeeds");
+        assert!(game.pending.is_none(), "C105 does not pause harvest");
+    }
+
+    /// Final worker placement of round 4 executed through `apply_with_plans`
+    /// so the full engine harvest cycle runs (`prepare_pre_harvest`, harvest,
+    /// post-harvest round-end, `start_round` into round 5).
+    fn c105_run_last_worker_placement(
+        game: &mut crate::model::Game,
+        space: crate::model::Space,
+        buy_flag: bool,
+    ) {
+        use crate::engine::{Action, Detail};
+        let mut feeding = vec![crate::harvest::FeedingPlan::default(); 2];
+        feeding[0].c105_basket_carrier_purchase = buy_flag;
+        game.apply_with_plans(
+            Action {
+                space,
+                detail: Detail::None,
+            },
+            Some(feeding),
+            Some(vec![c105_breeding_plan(); 2]),
+            &crate::harvest::SimpleHarvestDetails,
+        )
+        .expect("round 4 final worker placement with C105 plan succeeds");
+    }
+
+    fn c105_supply_of(game: &crate::model::Game, seat: usize) -> (u32, u32, u32, u32) {
+        let s = &game.public.players[seat].supply;
+        (s.food, s.wood, s.reed, s.grain)
+    }
+
+    fn c105_deltas(a: &crate::model::Game, b: &crate::model::Game) -> (i64, i64, i64, i64) {
+        let (fa, wa, ra, ga) = c105_supply_of(a, 0);
+        let (fb, wb, rb, gb) = c105_supply_of(b, 0);
+        let d0 = i64::from(fa) - i64::from(fb);
+        let d1 = i64::from(wa) - i64::from(wb);
+        let d2 = i64::from(ra) - i64::from(rb);
+        let d3 = i64::from(ga) - i64::from(gb);
+        (d0, d1, d2, d3)
+    }
+
+    #[test]
+    fn c105_definition_matches_spec_fields() {
+        let found: Vec<CardDefinition> = verified_band_c_cards()
+            .into_iter()
+            .filter(|card| card.id == "C105")
+            .collect();
+        assert_eq!(found.len(), 1, "C105 defined once in verified_band_c_cards");
+        let def = &found[0];
+        assert_eq!(def.kind, CardKind::Occupation);
+        assert!(def.cost.is_empty(), "C105 has no occupation cost");
+        assert_eq!(def.points, 0, "C105 has 0 printed points");
+        assert!(def.use_limit.is_none());
+        let expected_dest = crate::cards::PostPlayDestination::PlayedArea;
+        assert_eq!(def.post_play, expected_dest);
+        let expected_effects = vec![CardEffect::HarvestStartBasketCarrierPurchase {
+            food_cost: 2,
+            receive_goods: vec![(Good::Wood, 1), (Good::Reed, 1), (Good::Grain, 1)],
+        }];
+        assert_eq!(def.effects, expected_effects);
+        let basic_set = verified_basic_card_set(2).expect("basic set");
+        assert!(basic_set.definition("C105").is_none());
+    }
+
+    #[test]
+    fn c105_eligible_in_default_game_pool_for_two_three_four_players() {
+        // Ledger `eligible_2`, `eligible_3`, and `eligible_4` are all `yes`
+        // (spec `bga.eligibility`: 2/3/4 = yes), so C105 is dealt in all pools.
+        for players in [2usize, 3, 4] {
+            let set = card_set_for_game(players, true);
+            let msg = format!("C105 in default game pool at {players} players");
+            let def = set.definition("C105").expect(&msg);
+            assert_eq!(def.kind, CardKind::Occupation);
+        }
+    }
+
+    #[test]
+    fn c105_play_at_lessons_moves_to_played_area_and_has_no_on_play_gain() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game};
+
+        let set = card_set_for_game(2, true);
+        let hands = c105_test_hands(&set, 2);
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 1,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .expect("C105 two-player setup is valid");
+        assert_eq!(game.public.round, 1);
+        assert!(game.cards.hands[0].iter().any(|id| id == "C105"));
+        let supply_before = game.public.players[0].supply.clone();
+
+        // First occupation played at Lessons: fee 0, C105 cost is empty.
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "C105".to_owned(),
+            },
+        })
+        .expect("playing free C105 at Lessons succeeds");
+
+        assert!(game.pending.is_none(), "C105 has no on-play decision");
+        assert_eq!(game.public.round, 1);
+        let still_in_hand = game.cards.hands[0].iter().any(|id| id == "C105");
+        assert!(!still_in_hand, "C105 leaves the hand on play");
+        let p0_played = &game.public.players[0].played_cards;
+        assert!(p0_played.iter().any(|id| id == "C105"));
+        assert_eq!(game.public.players[0].supply, supply_before);
+    }
+
+    /// Contract `C105-normal` (scope effect_only): at harvest start, paying
+    /// 2 food grants 1 wood, 1 reed, and 1 grain (`food_delta: -2`, each
+    /// goods delta `+1`). Both arms also pay the ordinary 4 stored food for
+    /// a family of 2 later in feeding (`10 -> 4` after paying 2 to C105,
+    /// `10 -> 6` when declining), leaving feeding fully paid from food.
+    #[test]
+    fn c105_harvest_start_normal_purchase_matches_contract_deltas() {
+        let mut buy_game = c105_harvest_game(true, 10);
+        let mut decline_game = buy_game.clone();
+
+        c105_run_harvest_flags(&mut buy_game, [true, false]);
+        c105_run_harvest_flags(&mut decline_game, [false, false]);
+
+        assert_eq!(c105_supply_of(&buy_game, 0), (4, 1, 1, 1));
+        assert_eq!(buy_game.public.players[0].begging, 0);
+        assert_eq!(c105_supply_of(&decline_game, 0), (6, 0, 0, 0));
+        assert_eq!(decline_game.public.players[0].begging, 0);
+        assert_eq!(c105_deltas(&buy_game, &decline_game), (-2, 1, 1, 1));
+
+        // `decision_owner: owner`: another player gets nothing from C105.
+        let buy_p1_supply = &buy_game.public.players[1].supply;
+        let decline_p1_supply = &decline_game.public.players[1].supply;
+        assert_eq!(buy_p1_supply, decline_p1_supply);
+        assert_eq!(c105_supply_of(&buy_game, 1).1, 0);
+        assert_eq!(c105_supply_of(&buy_game, 1).2, 0);
+        assert_eq!(c105_supply_of(&buy_game, 1).3, 0);
+    }
+
+    #[test]
+    fn c105_harvest_start_declined_makes_no_purchase() {
+        let mut game = c105_harvest_game(true, 10);
+        c105_run_harvest_flags(&mut game, [false, false]);
+        assert_eq!(c105_supply_of(&game, 0), (6, 0, 0, 0));
+    }
+
+    #[test]
+    fn c105_harvest_start_requires_played_c105_and_owner_plan_flag() {
+        // Flag set for seat 0 while C105 is only in seat 0's hand (unplayed).
+        let mut in_hand = c105_harvest_game(false, 10);
+        assert!(in_hand.public.players[0].played_cards.is_empty());
+        assert!(in_hand.cards.hands[0].iter().any(|id| id == "C105"));
+        c105_run_harvest_flags(&mut in_hand, [true, false]);
+        assert_eq!(c105_supply_of(&in_hand, 0), (6, 0, 0, 0));
+
+        // Flag set for seat 1 which does NOT own C105, while the C105 owner
+        // (seat 0) declines (`flags = [false, true]`).
+        let mut non_owner_flag = c105_harvest_game(true, 10);
+        c105_run_harvest_flags(&mut non_owner_flag, [false, true]);
+        assert_eq!(c105_supply_of(&non_owner_flag, 0), (6, 0, 0, 0));
+        assert_eq!(c105_supply_of(&non_owner_flag, 1), (26, 0, 0, 0));
+    }
+
+    /// Contract `C105-edge` (scope effect_only): with only 1 food (`< 2`) at
+    /// harvest start, `effect_allowed` is false — the exchange does not run
+    /// (`food_delta: 0`, goods deltas `0`) and best-effort handling never
+    /// returns an error or takes partial payment.
+    #[test]
+    fn c105_harvest_start_insufficient_food_matches_edge_contract() {
+        let mut edge_game = c105_harvest_game(true, 1);
+        let mut baseline_game = edge_game.clone();
+
+        c105_run_harvest_flags(&mut edge_game, [true, false]);
+        c105_run_harvest_flags(&mut baseline_game, [false, false]);
+
+        let edge = &edge_game.public.players[0];
+        let baseline = &baseline_game.public.players[0];
+        assert_eq!(edge.supply, baseline.supply);
+        assert_eq!(edge.begging, baseline.begging);
+        assert_eq!(c105_supply_of(&edge_game, 0), (0, 0, 0, 0));
+        assert_eq!(c105_deltas(&edge_game, &baseline_game), (0, 0, 0, 0));
+    }
+
+    #[test]
+    fn c105_harvest_start_is_once_per_harvest_and_optional_each_harvest() {
+        let mut game = c105_harvest_game(true, 30);
+
+        // Harvest round 4: fires once (exactly 1 wood/reed/grain, not doubled).
+        c105_run_harvest_flags(&mut game, [true, false]);
+        assert_eq!(c105_supply_of(&game, 0), (24, 1, 1, 1));
+
+        // Next harvest (round 7): can buy again.
+        game.public.round = 7;
+        c105_run_harvest_flags(&mut game, [true, false]);
+        assert_eq!(c105_supply_of(&game, 0), (18, 2, 2, 2));
+
+        // Harvest round 9: owner declines again; nothing is taken.
+        game.public.round = 9;
+        c105_run_harvest_flags(&mut game, [false, false]);
+        assert_eq!(c105_supply_of(&game, 0), (14, 2, 2, 2));
+    }
+
+    /// Full engine path: play C105 at Lessons in round 1 via `Game::apply`,
+    /// place all workers through rounds 1–4 via `Game::apply`, and pass our
+    /// `FeedingPlan` choices to `apply_with_plans` on the final placement of
+    /// harvest round 4. Only the C105 flag differs between the two clones.
+    #[test]
+    fn c105_harvest_purchase_runs_inside_engine_round_cycle() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game};
+
+        const SAFE_SPACES: [Space; 4] = [
+            Space::DayLaborer,
+            Space::Fishing,
+            Space::ClayPit,
+            Space::Forest,
+        ];
+
+        let set = card_set_for_game(2, true);
+        let hands = c105_test_hands(&set, 2);
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 11,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .expect("C105 end-to-end game setup is valid");
+
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "C105".to_owned(),
+            },
+        })
+        .expect("C105 is played at Lessons in round 1");
+
+        let mut steps = 0usize;
+        while !(game.public.round == 4 && game.will_harvest_after_work()) {
+            steps += 1;
+            assert!(steps < 64, "engine work placements reach round 4 harvest");
+            assert!(game.pending.is_none());
+            let available = game.available_spaces();
+            let space = SAFE_SPACES
+                .iter()
+                .copied()
+                .find(|s| available.contains(s))
+                .expect("four safe spaces cover non-final placements");
+            game.apply(Action {
+                space,
+                detail: Detail::None,
+            })
+            .expect("non-harvest safe work placement succeeds");
+        }
+        assert_eq!(game.public.round, 4);
+        let p0_played = &game.public.players[0].played_cards;
+        let p1_played = &game.public.players[1].played_cards;
+        let owner_has = p0_played.iter().any(|id| id == "C105");
+        let opp_has = p1_played.iter().any(|id| id == "C105");
+        assert!(owner_has);
+        assert!(!opp_has);
+
+        // Give both seats ample stored food so family feeding (4 food for
+        // family 2) is always paid from `StoredFood` in both arms, never
+        // touching wood/reed/grain.
+        for player in &mut game.public.players {
+            player.supply.food = 30;
+            player.supply.wood = 0;
+            player.supply.reed = 0;
+            player.supply.grain = 0;
+        }
+        let available = game.available_spaces();
+        let final_space = SAFE_SPACES
+            .iter()
+            .copied()
+            .find(|s| available.contains(s))
+            .expect("the last safe space of round 4 is still unused");
+
+        let mut buy_game = game;
+        let mut decline_game = buy_game.clone();
+
+        c105_run_last_worker_placement(&mut buy_game, final_space, true);
+        c105_run_last_worker_placement(&mut decline_game, final_space, false);
+
+        assert_eq!(buy_game.public.round, 5);
+        assert_eq!(decline_game.public.round, 5);
+        assert!(buy_game.pending.is_none());
+        assert!(decline_game.pending.is_none());
+        assert_eq!(c105_deltas(&buy_game, &decline_game), (-2, 1, 1, 1));
+        let buy_p1_supply = &buy_game.public.players[1].supply;
+        let decline_p1_supply = &decline_game.public.players[1].supply;
+        assert_eq!(buy_p1_supply, decline_p1_supply);
     }
 }

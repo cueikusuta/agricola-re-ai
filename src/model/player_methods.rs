@@ -62,6 +62,7 @@ impl Player {
             field_goods_before_final_harvest: None,
             vegetable_only_fields: BTreeSet::new(),
             round_space_deliveries: BTreeMap::new(),
+            feeding_discount_per_person: 0,
             card_animal_holdings: Vec::new(),
             card_fields: Vec::new(),
             feeding_phases_completed: 0,

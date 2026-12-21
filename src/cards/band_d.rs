@@ -1,8 +1,8 @@
 //! D-deck band card definitions.
 use super::{
     AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
-    CardRequirement, CountKind, FeedingExchangeOption, HarvestFieldRule, PassiveRule,
-    ScoreBonusRule,
+    CardRequirement, CountKind, FeedingExchangeOption, HarvestFieldRule, MajorCostOverrideMode,
+    MajorViaMinorScope, PassiveRule, ScoreBonusRule,
 };
 use crate::card_stack::CardStackToken;
 use crate::model::{Animal, Good, House, Space};
@@ -1316,6 +1316,21 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 rule: PassiveRule::ClayPlasterer,
             }],
         ),
+        // D015 レンガの柱 (Clay Supports): minor improvement, cost 2 wood,
+        // 0 points, no prerequisites. Each time a clay room is built the
+        // owner may pay clay 2 + wood 1 + reed 1 instead of clay 5 + reed 2.
+        // Spec: data/bga-card-specs/D015.json (`when_buying`, optional);
+        // non-stacking with D121 per docs/rule-decisions.md (2026-12-06
+        // batch). The charge site (`engine::construction`) consults
+        // `played_cards`, like D121, so the passive handler is a no-op.
+        card(
+            "D015",
+            CardKind::MinorImprovement,
+            vec![(Good::Wood, 2)],
+            vec![CardEffect::Passive {
+                rule: PassiveRule::ClaySupportsClayRoomCostOverride,
+            }],
+        ),
         // D091 鋤手 (Plowman): reserve a field after 4, 7, and 10 rounds.
         CardDefinition {
             id: "D091".to_owned(),
@@ -1529,6 +1544,30 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 },
                 CardEffect::OnPlayPlowZigzagField,
                 CardEffect::PostPlayPassLeft,
+            ],
+        ),
+        // D131 職人技術奨励者 (Craftsmanship Promoter): occupation, no cost, 0 VP.
+        // On play, gain 1 stone. The lower-row Major Improvements
+        // (ClayOven, StoneOven, Joinery, Pottery, Basketry) may be built via
+        // Minor Improvement action (Meeting Place). Spec: data/bga-card-specs/D131.json.
+        // Contract: data/bga-card-tests/D131.json.
+        // Source: 2016 Revised Lookout Official Rules p.169.
+        card(
+            "D131",
+            CardKind::Occupation,
+            vec![],
+            vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Stone,
+                    amount: 1,
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::AllowMajorViaMinorScoped {
+                        scope: MajorViaMinorScope::SupplyBoardBottomRow,
+                        cost_override: None,
+                        cost_mode: Some(MajorCostOverrideMode::Override),
+                    },
+                },
             ],
         ),
     ]
