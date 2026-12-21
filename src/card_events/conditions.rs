@@ -455,6 +455,9 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AfterWorkerGainIfAnimalAccumulationAtLeast { .. } => {
             worker_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
+        // This decision is handled by `dispatch_before_work_step` at the
+        // occupation payment boundary, not by the generic phase scan.
+        CardEffect::BeforePayOccupationCostOptionalExchange { .. } => false,
         CardEffect::AfterAnimalAcquisitionBonusPoints { .. } | CardEffect::Passive { .. } => {
             farm_and_other_condition_holds(effect, trigger, ctx, card_id, player_count)
         }

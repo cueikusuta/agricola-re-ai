@@ -1665,15 +1665,15 @@ pub fn verified_b_afterworker_simple_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // B063 味見 (Tasting): cost 2 wood; 1 point; after using Lessons,
-        // optionally exchange 1 grain for 4 food.
+        // B063 味見 (Tasting): cost 2 wood; 1 point; before paying for an
+        // occupation on Lessons, optionally exchange 1 grain for 4 food.
         CardDefinition {
             use_limit: None,
             id: "B063".to_owned(),
             kind: minor,
             cost: vec![(Good::Wood, 2)],
             points: 1,
-            effects: vec![CardEffect::AfterWorkerOptionalExchange {
+            effects: vec![CardEffect::BeforePayOccupationCostOptionalExchange {
                 space: Space::Lessons,
                 give: Good::Grain,
                 give_amount: 1,
