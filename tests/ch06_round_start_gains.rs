@@ -102,6 +102,17 @@ fn chapter_cards_use_their_actual_phase_vocabulary() {
                 ));
                 continue;
             }
+            if card.id == "A151" {
+                // A151 combines the round-start copy of the unused round
+                // space with the returning-home phase copy vocabulary.
+                assert!(matches!(
+                    effect,
+                    CardEffect::Prerequisite { .. }
+                        | CardEffect::StartRoundCopyUnusedRoundSpace { .. }
+                        | CardEffect::ReturningHomeCopyEffect { .. }
+                ));
+                continue;
+            }
             // Each card should have at least one StartRound* effect variant
             let is_start_round = matches!(
                 effect,
