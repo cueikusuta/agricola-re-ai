@@ -3841,4 +3841,3 @@ mod b002_scenario_tests {
         game.validate().expect("state stays valid");
     }
 }
-
