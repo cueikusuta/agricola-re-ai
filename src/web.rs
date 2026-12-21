@@ -1920,10 +1920,9 @@ impl Session {
             .filter_map(|item| {
                 // Meeting Place's existing purchase uses via_minor=true and
                 // no space-scoped argument. Quote that same cost on the payer.
-                let costs = crate::engine::major_improvement_cost_on_space(
-                    defs, &payer, item, true, None,
-                )
-                .ok()?;
+                let costs =
+                    crate::engine::major_improvement_cost_on_space(defs, &payer, item, true, None)
+                        .ok()?;
                 let cap = if payer.wood_expert_discount(scope) {
                     costs.get(&Good::Wood).copied().unwrap_or(0).min(2)
                 } else {
