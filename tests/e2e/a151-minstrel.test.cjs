@@ -103,7 +103,14 @@ test("A151: copied Major Improvement, A152 and manual R4 harvest survive replay"
     // assertion is waived when a seed misses the required occupancy.
     let testedDeals = 0, fixture;
     const misses = [];
-    for (let seed = 1; seed <= 192 && testedDeals < 12 && !fixture; seed++) {
+    const seeds = [37, 77, ...Array.from({ length: 320 }, (_, i) => i + 1)
+      .filter(seed => seed !== 37 && seed !== 77)];
+    const declineKey = {
+      minstrel_improvement: "improvement_plan", minstrel_fence: "fence_plan",
+      minstrel_grain: "grain_plan", minstrel_sheep: "sheep_plan",
+    };
+    for (const seed of seeds) {
+      if (testedDeals >= 18 || fixture) break;
       let view = await reset(seed);
       if (!acts.every(id => view.hand.includes(id))) continue;
       const apprentice = jobs.find(card => view.hand.includes(card.id))?.id;
@@ -121,15 +128,20 @@ test("A151: copied Major Improvement, A152 and manual R4 harvest survive replay"
           assert.ok(occupied.every(spaces => !spaces.includes("lessons") && !spaces.includes("extra_lessons")));
           if (view.public.players[0].supply.clay >= 2 && view.public.improvement_market.includes("fireplace2"))
             fixture = { view, seed, apprentice };
-          else missesForSeed.push("no payable Fireplace2");
+          else missesForSeed.push(`R4 no payable Fireplace2 (clay=${view.public.players[0].supply.clay}, market=${view.public.improvement_market.join(",")})`);
           break;
         }
         if (view.decision?.type === "night_school") {
           view = await api("/api/decision", { decision_id: view.decision.decision_id, occupation: null });
           continue;
         }
+        const earlyMinstrel = view.public.round < 4 && declineKey[view.decision?.type];
+        if (earlyMinstrel) {
+          view = await api("/api/decision", { decision_id: view.decision.decision_id, [earlyMinstrel]: null });
+          continue;
+        }
         if (view.decision || view.harvest) {
-          missesForSeed.push(view.decision?.type || view.harvest.phase);
+          missesForSeed.push(`R${view.public.round} ${view.decision?.type || view.harvest.phase}`);
           break;
         }
         const toPlay = acts.find(id => view.hand.includes(id));

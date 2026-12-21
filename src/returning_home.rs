@@ -2344,9 +2344,29 @@ mod tests {
         let sow_cell = sower
             .farm
             .iter()
-            .position(|cell| matches!(cell.tile, Tile::Field { crop: None, remaining: 0 }))
+            .position(|cell| {
+                matches!(
+                    cell.tile,
+                    Tile::Field {
+                        crop: None,
+                        remaining: 0
+                    }
+                )
+            })
             .expect("the scheduled sower has an empty field");
-        assert!(sower.supply.grain > 0);
+        let sow = (
+            Space::GrainUtilization,
+            Detail::SowDetailed {
+                plantings: vec![Plant {
+                    cell: sow_cell,
+                    crop: Crop::Grain,
+                    extra: false,
+                }],
+                baking: vec![],
+            },
+        );
+        let seeds = (Space::GrainSeeds, Detail::None);
+        let (first_sower_move, second_sower_move) = if extend { (seeds, sow) } else { (sow, seeds) };
         for (space, detail) in [
             (Space::DayLaborer, Detail::None),
             (
@@ -2355,24 +2375,21 @@ mod tests {
                     pastures: vec![if extend { vec![3] } else { vec![2] }],
                 },
             ),
-            (
-                Space::GrainUtilization,
-                Detail::SowDetailed {
-                    plantings: vec![Plant {
-                        cell: sow_cell,
-                        crop: Crop::Grain,
-                        extra: false,
-                    }],
-                    baking: vec![],
-                },
-            ),
+            first_sower_move,
             (Space::SheepMarket, Detail::Animals(sheep_plan)),
             (Space::Fishing, Detail::None),
             (Space::Forest, Detail::None),
-            (Space::GrainSeeds, Detail::None),
+            second_sower_move,
         ] {
             let round = game.public.round;
             let actor = game.public.active_player;
+            if space == Space::GrainUtilization {
+                assert_eq!(actor, 2);
+                assert!(
+                    game.public.players[actor].supply.grain > 0,
+                    "round {round}: actual seed stock before Grain Utilization"
+                );
+            }
             assert!(
                 game.available_spaces().contains(&space),
                 "round {round}, seat {actor}: planned {space:?} must be revealed and unused"
