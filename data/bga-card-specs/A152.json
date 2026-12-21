@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-09",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://shop.asmodee.ca/img/product/description/EN-AGRICOLA-CONSUL_DIRIGENS-RULES.pdf",
+        "language": "en",
+        "checked_on": "2026-12-20",
+        "note": "2016年改訂版Lookout公式ルール"
       }
     ]
   },
@@ -39,12 +45,12 @@
   },
   "effects": [
     {
-      "trigger": "round_start",
+      "trigger": "returning_home_phase",
       "conditions": [
         {
-          "predicate": "lessons_used_by_fewer_players",
+          "predicate": "lessons_returned_count",
           "params": {
-            "n": 1
+            "equals": 0
           }
         }
       ],
@@ -61,7 +67,7 @@
           "operation": "grant_action",
           "target": "owner",
           "params": {
-            "action": "play_occupation"
+            "action": "play_occupation_from_hand"
           }
         }
       ],
@@ -77,8 +83,12 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "bga_checked",
-    "unresolved_fields": [],
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "trigger: spec uses 'round_start' but printed text specifies 'returning_home_phase'. Requires returning_home_phase trigger and EventKind::ReturningHome.",
+      "conditions[0].predicate: spec uses 'lessons_used_by_fewer_players(n:1)' but printed text requires '0 players returned from Lessons'. Requires predicate to count players who returned from Lessons space during returning home phase.",
+      "steps[1].params.action: spec grants 'play_occupation' action, but returning-home phase lacks player-decision channel for hand occupation selection. Requires new returning-home phase action window that supports hand occupation selection with cost payment."
+    ],
     "test_case_ids": [
       "A152-normal",
       "A152-not-triggered"
@@ -86,6 +96,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "not_started",
-    "notes": "If Lessons was used by fewer players than the others: pay 1 food to play an occupation."
+    "notes": "A152夜学生（4人限定）。各帰宅フェイズにアクションスペース「授業」から人物を戻したプレイヤーが1人もいなければ、職業コストとして食料1を払って職業を1枚出せる。完了条件：条件を満たす場合・戻した人物がいる場合・食料が足りない場合のテストで固定されること。"
   }
 }
