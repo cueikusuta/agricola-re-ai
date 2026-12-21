@@ -308,7 +308,7 @@ A109 の判定は `dispatch_play` の `is_improvement_action` 引数（`src/card
   - BGA アグリコラカード情報 wiki：https://agricola.cloudfree.jp/?p=3274
 
 ### A152 夜学生（Night-School Student）
-- **現在の仕様JSON記録（`data/bga-card-specs/A152.json`）**：`trigger: "round_start"`、条件 `lessons_used_by_fewer_players(n: 1)`。
+- **仕様JSON（`data/bga-card-specs/A152.json`）**：`returning_home_phase`、`lessons_returned_count(equals: 0)`。
 - **正しい解釈**：発動タイミングは**各帰宅フェイズ**（`returning_home_phase`）。条件は「アクションスペース『授業』から人物を戻したプレイヤーが**0人（1人もいない）**」であること。条件を満たせば、任意で職業コストとして食料1を払って職業を1枚出せる。
 - **出典**：
   - Unofficial Agricola (Revised Edition) Compendium v4.1（`https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1`）：*"Each returning home phase in which no player returns a person from a "Lessons" action space, you can play an occupation for an occupation cost of 1 food."*

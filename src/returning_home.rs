@@ -364,6 +364,16 @@ impl<'a> ReturningHomeContext<'a> {
             .any(|rec| rec.space == space)
     }
 
+    /// Lookout Revised Edition rules p. 11 calls both board spaces "Lessons".
+    /// Count all players' returned people, not workerless occupation plays.
+    pub(crate) fn night_school_lessons_are_clear(&self) -> bool {
+        self.players == 4
+            && self.workers_have_returned()
+            && ![Space::Lessons, Space::ExtraLessons]
+                .into_iter()
+                .any(|space| self.any_worker_returned_from_space(space))
+    }
+
     /// Number of people owned by `player` returning from ANY accumulation action space
     /// (both goods and animal market accumulation spaces; A100 Curator).
     pub fn workers_returned_from_accumulation_spaces(&self, player: usize) -> usize {
@@ -623,6 +633,8 @@ pub enum ReturningHomeOp {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         workerless_space: Option<(Space, WorkerlessSpaceEffect)>,
     },
+    /// A152: an occupation selected from the owner's hand, not a Lessons use.
+    NightSchoolOccupation { food_cost: u32, choices: Vec<NightSchoolOccupationChoice> },
     /// Multi-option choice pausing with a `PendingDecision` (`ChooseOption(idx)` or `Decline`).
     Choice {
         options: Vec<ReturningHomeChoiceOption>,
@@ -722,6 +734,86 @@ pub(crate) fn scheduled_gains(game: &Game, stage: ReturningHomeStage) -> Vec<Sch
     effects
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NightSchoolOccupationChoice {
+    pub card_id: String,
+    pub option: Option<usize>,
+    pub good: Option<Good>,
+}
+
+pub(crate) fn night_school_cost(game: &Game, owner: usize) -> Option<u32> {
+    game.public.players[owner].played_cards.iter().find_map(|id| {
+        if id != "A152" {
+            return None;
+        }
+        game.card_set.definition(id)?.effects.iter().find_map(|effect| match effect {
+            CardEffect::ReturningHomePlayOccupationIfLessonsEmpty { food_cost } => Some(*food_cost),
+            _ => None,
+        })
+    })
+}
+
+fn night_school_occupation_choices(game: &Game, owner: usize, food_cost: u32) -> Vec<NightSchoolOccupationChoice> {
+    let mut choices = Vec::new();
+    for card_id in &game.cards.hands[owner] {
+        let Some(card) = game.card_set.definition(card_id) else {
+            continue;
+        };
+        if card.kind != crate::cards::CardKind::Occupation {
+            continue;
+        }
+        let offered = card.effects.iter().find_map(|effect| match effect {
+            CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { max_round, goods }
+                if game.public.round <= *max_round => Some(goods.as_slice()),
+            _ => None,
+        });
+        if let Some(goods) = offered {
+            choices.extend(goods.iter().copied().enumerate().map(|(index, good)| {
+                NightSchoolOccupationChoice {
+                    card_id: card_id.clone(),
+                    option: Some(index),
+                    good: Some(good),
+                }
+            }));
+        } else {
+            choices.push(NightSchoolOccupationChoice {
+                card_id: card_id.clone(),
+                option: None,
+                good: None,
+            });
+        }
+    }
+    choices.retain(|choice| {
+        let mut trial = game.search_clone();
+        trial.play_occupation_with_fee(owner, &choice.card_id, choice.option, food_cost, None, None).is_ok()
+            && trial.pending.as_ref().is_none_or(PendingDecision::is_b109_occupation_offer)
+    });
+    choices
+}
+
+pub(crate) fn night_school_effects(game: &Game) -> Vec<ScheduledHomeEffect> {
+    const STAGE: ReturningHomeStage = ReturningHomeStage::AfterReturningHome;
+    if !ReturningHomeContext::from_game(game, STAGE, None).night_school_lessons_are_clear() {
+        return Vec::new();
+    }
+    (0..game.public.players.len()).filter_map(|owner| {
+        let food_cost = night_school_cost(game, owner)?;
+        let choices = night_school_occupation_choices(game, owner, food_cost);
+        if choices.is_empty() {
+            return None;
+        }
+        Some(ScheduledHomeEffect {
+            stage: STAGE,
+            owner,
+            card_id: "A152".into(),
+            effect_order: 0,
+            max_per_round: Some(1),
+            worker_index: None,
+            op: ReturningHomeOp::NightSchoolOccupation { food_cost, choices },
+        })
+    }).collect()
+}
+
 /// One scheduled returning-home or round-end effect entry in the deterministic queue.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScheduledHomeEffect {
@@ -767,6 +859,75 @@ pub enum ReturningHomeResolution {
 
 /// Context tag stored inside `PendingDecision::context["type"]`.
 pub const RETURNING_HOME_DECISION_TYPE: &str = "returning_home_decision";
+
+pub(crate) fn is_night_school_offer(pending: &PendingDecision) -> bool {
+    matches!(&pending.kind, PendingKind::Custom { source_card, .. } if source_card == "A152")
+        && pending.context["type"] == RETURNING_HOME_DECISION_TYPE
+        && matches!(pending.continuation, Continuation::ReturningHome(_))
+}
+
+pub(crate) fn night_school_choices(pending: &PendingDecision) -> Option<Vec<NightSchoolOccupationChoice>> {
+    if !is_night_school_offer(pending) {
+        return None;
+    }
+    let effect: ScheduledHomeEffect =
+        serde_json::from_value(pending.context.get("effect")?.clone()).ok()?;
+    match effect.op {
+        ReturningHomeOp::NightSchoolOccupation { choices, .. } => Some(choices),
+        _ => None,
+    }
+}
+
+pub(crate) fn is_night_school_paper_maker(pending: &PendingDecision) -> bool {
+    pending.is_b109_occupation_offer()
+        && pending.context["night_school_parent"] == true
+        && matches!(pending.continuation, Continuation::ReturningHome(_))
+}
+
+pub(crate) fn night_school_site_manager(pending: &PendingDecision) -> Option<Vec<crate::pending::SiteManagerOption>> {
+    if !matches!(&pending.kind, PendingKind::Custom { source_card, .. } if source_card == "D095")
+        || pending.context["type"] != "night_school_site_manager"
+        || !matches!(pending.continuation, Continuation::ReturningHome(_))
+    {
+        return None;
+    }
+    serde_json::from_value(pending.context["options"].clone()).ok()
+}
+
+pub(crate) fn night_school_fireplace(pending: &PendingDecision) -> Option<Vec<crate::pending::ImprovementOption>> {
+    if !matches!(&pending.kind, PendingKind::Custom { source_card, .. } if source_card == "A139")
+        || pending.context["type"] != "night_school_fireplace"
+        || !matches!(pending.continuation, Continuation::ReturningHome(_))
+    {
+        return None;
+    }
+    serde_json::from_value(pending.context["options"].clone()).ok()
+}
+
+pub(crate) fn night_school_field_bonus(pending: &PendingDecision) -> Option<&str> {
+    use crate::harvest_window_and_adjacency::{HarvestFollowUpAction, HarvestSubStage};
+    let PendingKind::HarvestDecisionWindow(window) = &pending.kind else { return None; };
+    let offer = &window.offer;
+    (offer.stage == HarvestSubStage::FieldPhaseAfterFields
+        && offer.optional
+        && offer.follow_up == Some(HarvestFollowUpAction::BonusPointExchange)
+        && matches!(offer.card_id.as_str(), "C029" | "C098"))
+    .then_some(offer.card_id.as_str())
+}
+
+pub(crate) const NIGHT_SCHOOL_HARVEST_TYPE: &str = "night_school_harvest";
+
+pub(crate) fn is_night_school_harvest(pending: &PendingDecision) -> bool {
+    matches!(&pending.kind, PendingKind::Custom { source_card, .. } if source_card == "A152")
+        && pending.context["type"] == NIGHT_SCHOOL_HARVEST_TYPE
+        && matches!(pending.continuation, Continuation::None)
+}
+
+pub(crate) fn night_school_decline() -> crate::pending::PendingResolution {
+    crate::pending::PendingResolution::Custom {
+        payload: serde_json::json!({ "action": "decline" }),
+    }
+}
 
 /// Sort simultaneous returning-home effects into canonical deterministic order:
 /// 1. `stage`
@@ -1103,6 +1264,17 @@ fn execute_sorted_queue(
                 game.pending = Some(decision.clone());
                 return Ok(Transition::Paused(Box::new(decision)));
             }
+            ReturningHomeOp::NightSchoolOccupation { .. } => {
+                let decision = build_returning_home_pending(
+                    game,
+                    effect,
+                    stage,
+                    effects[idx + 1..].to_vec(),
+                    already_applied_count,
+                )?;
+                game.pending = Some(decision.clone());
+                return Ok(Transition::Paused(Box::new(decision)));
+            }
             ReturningHomeOp::Choice {
                 options,
                 allow_decline,
@@ -1196,6 +1368,18 @@ pub fn apply_returning_home_resolution(
     }
 
     match (&effect.op, resolution) {
+        (ReturningHomeOp::NightSchoolOccupation { .. }, ReturningHomeResolution::Decline) => Ok(()),
+        (
+            ReturningHomeOp::NightSchoolOccupation { food_cost, choices },
+            ReturningHomeResolution::ChooseOption { index },
+        ) => {
+            let card = choices.get(index).ok_or("invalid Night-School Student occupation")?;
+            game.play_occupation_with_fee(effect.owner, &card.card_id, card.option, *food_cost, None, None)?;
+            if game.pending.as_ref().is_some_and(|child| !child.is_b109_occupation_offer()) {
+                return Err("nested Night-School Student occupation choice is not supported".into());
+            }
+            Ok(())
+        }
         (ReturningHomeOp::OptionalPayment { .. }, ReturningHomeResolution::Decline) => Ok(()),
         (
             ReturningHomeOp::OptionalPayment {

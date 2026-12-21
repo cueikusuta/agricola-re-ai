@@ -2082,6 +2082,18 @@ impl Game {
         if replayed.state_hash() != result.state_hash() {
             return Err("saved game differs from logged action replay".into());
         }
+        // A152 uses data outside the legacy V5 hash. The saved data must
+        // reproduce normal play; a valid snapshot stamp alone is not enough.
+        if result.config.players == 4
+            && (0..result.public.players.len()).any(|owner| {
+                crate::returning_home::night_school_cost(&result, owner).is_some()
+                    || crate::returning_home::night_school_cost(&replayed, owner).is_some()
+            })
+            && (result.public.returning_home != replayed.public.returning_home
+                || result.pending != replayed.pending)
+        {
+            return Err("saved Night-School Student state differs from logged action replay".into());
+        }
         if replayed.public.c129_urgent_wish_first_worker
             != result.public.c129_urgent_wish_first_worker
         {

@@ -207,6 +207,7 @@ enum HarvestWork {
         id: u64,
     },
     Ordinary(Action),
+    NightSchool(Action),
     Mushroom(MushroomWork),
     CattleSequence {
         action: Action,
@@ -235,6 +236,10 @@ struct CubeCutterHarvest {
 impl CubeCutterHarvest {
     fn is_offer(game: &Game) -> bool {
         game.pending().is_some_and(|pending| {
+            if pending.context["night_school_field_choices"] == true {
+                return pending.player == 0
+                    && crate::returning_home::night_school_field_bonus(pending).is_some();
+            }
             pending.player == 0
                 && matches!(&pending.kind, PendingKind::HarvestDecisionWindow(window)
                 if window.offer.card_id == "C098"
@@ -533,6 +538,7 @@ impl HarvestWork {
             Self::PaidPlow { prior, .. } => prior.action(),
             Self::Mushroom(work) => &work.action,
             Self::Ordinary(action)
+            | Self::NightSchool(action)
             | Self::Furrows { action, .. }
             | Self::CattleSequence { action, .. }
             | Self::Construction { action, .. } => action,
@@ -542,6 +548,11 @@ impl HarvestWork {
     fn preview(&self, game: &Game, feeding: Option<&[FeedingPlan]>) -> Result<PublicState, String> {
         match self {
             Self::Ordinary(action) => game.preview_harvest(action, feeding),
+            Self::NightSchool(_) => {
+                let mut projected = game.search_clone();
+                projected.pending = None;
+                projected.project_harvest_after_final_work(feeding)
+            }
             Self::Mushroom(work) => work.preview(game, feeding),
             Self::PaidPlow {
                 prior,
@@ -553,7 +564,10 @@ impl HarvestWork {
                     Self::Ordinary(_) => (None, None),
                     Self::Furrows { planting, .. } => (planting.as_ref(), None),
                     Self::Construction { choice, .. } => (None, Some(choice.as_ref())),
-                    Self::PaidPlow { .. } | Self::CattleSequence { .. } | Self::Mushroom(_) => {
+                    Self::PaidPlow { .. }
+                    | Self::CattleSequence { .. }
+                    | Self::NightSchool(_)
+                    | Self::Mushroom(_) => {
                         return Err("この選択の後に種子図鑑は使用できません。".into())
                     }
                 };
@@ -1030,7 +1044,7 @@ fn finish_ordinary_harvest_before_final_bonus(
     Err("card decisions before final harvest did not converge".into())
 }
 
-fn finish_web_followups(game: &mut Game, mut transition: Transition) -> Result<(), String> {
+pub(crate) fn finish_web_followups(game: &mut Game, mut transition: Transition) -> Result<(), String> {
     for _ in 0..crate::model::DEFAULT_EVENT_BUDGET {
         let Transition::Paused(pending) = transition else {
             return Ok(());
@@ -1038,7 +1052,9 @@ fn finish_web_followups(game: &mut Game, mut transition: Transition) -> Result<(
         if matches!(pending.kind, PendingKind::FinalHarvestBonus { .. }) {
             return finish_cpu_final_bonus(game);
         }
-        if crate::round_boundary::keep_live_web_round_boundary(&pending) {
+        if crate::round_boundary::keep_live_web_round_boundary(&pending)
+            || crate::returning_home::is_night_school_offer(&pending)
+        {
             return Ok(());
         }
         if pending.player == 0 && plow_sites(&pending).is_some() {
@@ -1129,16 +1145,26 @@ impl Session {
 
     /// Bring genuine recorded work and its explicit pre-harvest answer to an
     /// owned C098 offer. Never adopt this clone if the ordinary route applies.
-    fn prepare_cube_cutter(&self, work: &HarvestWork) -> Result<Option<Box<Game>>, String> {
-        if !self.has_cube_cutter_rule() {
-            return Ok(None);
-        }
+    fn replay_final_work_to_card_offer(&self, work: &HarvestWork) -> Result<Option<Box<Game>>, String> {
         let mut staged = Box::new(self.game.clone());
         let action = work.action().clone();
+        if matches!(work, HarvestWork::Ordinary(_))
+            && staged.public.players.iter().any(|player| player.played_cards.iter().any(|card| card == "A152"))
+        {
+            // Probe Web's deterministic defaults (notably B060). Adopt
+            // this route only if it reaches an actual A152 owner decision.
+            if staged.apply_web_round_boundary(action.clone(), &SimpleHarvestDetails).is_ok()
+                && staged.pending().is_some_and(crate::returning_home::is_night_school_offer)
+            {
+                return Ok(Some(staged));
+            }
+            staged = Box::new(self.game.clone());
+        }
         let Ok(step) = staged.apply_with_plans(action, None, None, &SimpleHarvestDetails) else {
             return Ok(None);
         };
         match work {
+            HarvestWork::NightSchool(_) => return Ok(None),
             HarvestWork::Ordinary(_) => {
                 if let Transition::Paused(p) = &step {
                     if p.player != 0 && plow_sites(p).is_some() {
@@ -1177,20 +1203,62 @@ impl Session {
                 resolve_web_construction(&mut staged, *decision_id, (**choice).clone())?;
             }
         }
-        Ok(CubeCutterHarvest::is_offer(&staged).then_some(staged))
+        Ok(Some(staged))
     }
 
-    fn queue_harvest(&mut self, work: HarvestWork) -> Result<(), String> {
-        self.pending = Some(if let Some(staged) = self.prepare_cube_cutter(&work)? {
+    fn sync_night_school_harvest(&mut self) -> Result<(), String> {
+        if self.pending.is_some() {
+            return Ok(());
+        }
+        let direct_feeding = self.game.pending().is_some_and(crate::returning_home::is_night_school_harvest);
+        let cube_cutter = self.game.pending().is_some_and(|offer| {
+            offer.context["night_school_field_choices"] == true
+                && (CubeCutterHarvest::is_offer(&self.game)
+                    || matches!(offer.kind, PendingKind::HarvestFeedingPlans))
+        });
+        if !direct_feeding && !cube_cutter {
+            return Ok(());
+        }
+        let work = self.game.log.events.iter().rev().find(|event| event.kind == "work")
+            .ok_or("Night-School Student harvest is missing its last work action")?;
+        let action = serde_json::from_value(work.payload["Work"]["action"].clone())
+            .map_err(|error| error.to_string())?;
+        let work = HarvestWork::NightSchool(action);
+        self.pending = Some(if cube_cutter {
             PendingHarvest::CubeCutter(CubeCutterHarvest {
-                staged,
+                staged: Box::new(self.game.clone()),
                 work,
                 id: None,
             })
         } else {
-            work.preview(&self.game, None)?;
             PendingHarvest::Feeding(work)
         });
+        Ok(())
+    }
+
+    fn queue_harvest(&mut self, work: HarvestWork) -> Result<(), String> {
+        let might_offer_night_school = self.game.public.players.iter().any(|player| {
+            player.played_cards.iter().any(|card| card == "A152")
+        });
+        if self.has_cube_cutter_rule() || might_offer_night_school {
+            if let Some(staged) = self.replay_final_work_to_card_offer(&work)? {
+                if staged.pending().is_some_and(crate::returning_home::is_night_school_offer) {
+                    self.game = *staged;
+                    self.pending = None;
+                    return Ok(());
+                }
+                if self.has_cube_cutter_rule() && CubeCutterHarvest::is_offer(&staged) {
+                    self.pending = Some(PendingHarvest::CubeCutter(CubeCutterHarvest {
+                        staged,
+                        work,
+                        id: None,
+                    }));
+                    return Ok(());
+                }
+            }
+        }
+        work.preview(&self.game, None)?;
+        self.pending = Some(PendingHarvest::Feeding(work));
         Ok(())
     }
 
@@ -1255,6 +1323,9 @@ impl Session {
         };
         let space: &dyn SpacePolicy = if self.mcts { &mcts } else { &evaluation };
         for _ in 0..320 {
+            if self.game.decline_night_school_cpu_field_choices()? {
+                continue;
+            }
             if let Some(pending) = self.game.pending() {
                 if let Some(entry) = crate::round_boundary::live_web_round_space_entry(pending)
                     .filter(|_| pending.player != 0)
@@ -1268,6 +1339,27 @@ impl Session {
                         })?;
                     continue;
                 }
+                if pending.player != 0
+                    && (crate::returning_home::night_school_site_manager(pending).is_some()
+                        || crate::returning_home::night_school_fireplace(pending).is_some())
+                {
+                    self.game.resolve_pending_and_resume(PendingResolution::Custom {
+                        payload: json!({"option":null}),
+                    })?;
+                    continue;
+                }
+                if pending.player != 0 && crate::returning_home::is_night_school_paper_maker(pending) {
+                    self.game.resolve_pending_and_resume(PendingResolution::Custom {
+                        payload: json!({"confirmed":false}),
+                    })?;
+                    continue;
+                }
+                if pending.player != 0 && crate::returning_home::is_night_school_offer(pending) {
+                    self.game.resolve_pending_and_resume(PendingResolution::Custom {
+                        payload: json!({"action":"decline", "manual_harvest":true}),
+                    })?;
+                    continue;
+                }
                 if pending.player != 0 && crate::round_boundary::acquirer_offer(pending).is_some() {
                     let choice = pending
                         .headless_default_resolution()
@@ -1276,6 +1368,7 @@ impl Session {
                     continue;
                 }
             }
+            self.sync_night_school_harvest()?;
             self.bind_stage_id();
             if self.drafting()
                 || self.decision_pending()
@@ -1379,7 +1472,12 @@ impl Session {
             Some(PendingHarvest::MushroomSequence(stage)) => stage.view(),
             Some(PendingHarvest::CattleSequence { game, offer_id, .. }) => offer_id.and_then(|id| cattle_sequence_offer(game, id)),
             Some(PendingHarvest::CubeCutter(stage)) if CubeCutterHarvest::is_offer(&stage.staged) =>
-                stage.id.map(|id| json!({"type":"cube_cutter","player":0,"source_card":"C098","decision_id":id})),
+                stage.id.map(|id| {
+                    let source = stage.staged.pending()
+                        .and_then(crate::returning_home::night_school_field_bonus)
+                        .unwrap_or("C098");
+                    json!({"type":"cube_cutter","player":0,"source_card":source,"decision_id":id})
+                }),
             Some(PendingHarvest::Furrows {
                 decision_id,
                 options,
@@ -1417,6 +1515,38 @@ impl Session {
                 },
                 PendingKind::Custom { .. } if pending.player == 0 && pending.is_stock_protector_offer() =>
                     json!({"type":"b094_followup","decision_id":pending.id}),
+                PendingKind::Custom { .. }
+                    if pending.player == 0 && crate::returning_home::night_school_fireplace(pending).is_some() =>
+                {
+                    let mut view = ConstructionOffer::Fireplace(
+                        crate::returning_home::night_school_fireplace(pending).unwrap_or_default()
+                    ).decision(pending.id);
+                    view["night_school"] = json!(true);
+                    view
+                },
+                PendingKind::Custom { .. }
+                    if pending.player == 0 && crate::returning_home::night_school_site_manager(pending).is_some() =>
+                {
+                    let mut view = ConstructionOffer::SiteManager(
+                        crate::returning_home::night_school_site_manager(pending).unwrap_or_default()
+                    ).decision(pending.id);
+                    view["night_school"] = json!(true);
+                    view
+                },
+                PendingKind::Custom { .. }
+                    if pending.player == 0 && crate::returning_home::is_night_school_paper_maker(pending) =>
+                {
+                    json!({"type":"night_school_paper_maker", "decision_id":pending.id})
+                },
+                PendingKind::Custom { .. }
+                    if pending.player == 0 && crate::returning_home::is_night_school_offer(pending) =>
+                {
+                    json!({
+                        "type": "night_school",
+                        "decision_id": pending.id,
+                        "options": crate::returning_home::night_school_choices(pending).unwrap_or_default(),
+                    })
+                },
                 PendingKind::Custom { source_card, .. } if source_card == "E102" && pending.player == 0 => {
                     use crate::round_boundary::{acquirer_offer, RoundBoundaryOfferKind};
                     match acquirer_offer(pending).map(|offer| offer.kind) {
@@ -2251,6 +2381,7 @@ impl Session {
         };
         // Recreate only a real, committed engine choice, never a Web preview.
         self.pending = None;
+        self.sync_night_school_harvest()?;
         self.bind_stage_id();
         self.draft = None;
         Ok(())
@@ -2641,9 +2772,10 @@ impl Session {
                             .map(BreedingPlan::simple)
                             .collect();
                         plans[0] = choice;
-                        stage.staged.resolve_pending_and_resume(
+                        let transition = stage.staged.resolve_pending_and_resume(
                             PendingResolution::HarvestBreedingPlans { plans },
                         )?;
+                        finish_web_followups(&mut stage.staged, transition)?;
                         next.game = *stage.staged;
                         finish_cpu_final_bonus(&mut next.game)?;
                         next.advance_cpu()?;
@@ -2703,6 +2835,15 @@ impl Session {
                     breeding: breeding.clone(),
                 };
                 let transition = match action {
+                    HarvestWork::NightSchool(_) => {
+                        let transition = next.game.resolve_pending_and_resume(PendingResolution::Custom {
+                            payload: json!({ "feeding": feeding, "breeding": breeding }),
+                        })?;
+                        finish_web_followups(&mut next.game, transition)?;
+                        next.game.pending().map_or(Transition::Completed, |pending| {
+                            Transition::Paused(Box::new(pending.clone()))
+                        })
+                    }
                     work @ (HarvestWork::PaidPlow { .. }
                     | HarvestWork::CattleSequence { .. }
                     | HarvestWork::Mushroom(_)
@@ -2797,11 +2938,16 @@ impl Session {
         stage.check_id(input)?;
         match (input.get("cancel"), input.get("confirmed")) {
             (Some(Value::Bool(true)), None) => {
-                // If the last worker was the CPU, keep the exact chosen work
-                // and restart only the harvest input, without re-running AI.
-                if next.game.public.active_player != 0 {
+                if matches!(stage.work, HarvestWork::NightSchool(_)) {
+                    // The returning-home occupation was already committed. Reset
+                    // only the harvest input, not the completed work or the card.
+                    stage.staged = Box::new(next.game.clone());
+                    stage.id = None;
+                    next.pending = Some(PendingHarvest::CubeCutter(stage));
+                } else if next.game.public.active_player != 0 {
                     stage.staged = next
-                        .prepare_cube_cutter(&stage.work)?
+                        .replay_final_work_to_card_offer(&stage.work)?
+                        .filter(|game| CubeCutterHarvest::is_offer(game))
                         .ok_or("サイコロ彫りの選択を再現できません。")?;
                     stage.id = None;
                     next.pending = Some(PendingHarvest::CubeCutter(stage));
@@ -2817,8 +2963,15 @@ impl Session {
                         },
                     },
                 )?;
-                if stage.phase() != Some("feeding") {
-                    return Err("サイコロ彫りの給餌前の盤面を確認できません。".into());
+                if matches!(stage.work, HarvestWork::NightSchool(_)) {
+                    for _ in 0..next.game.config.players {
+                        if !stage.staged.decline_night_school_cpu_field_choices()? {
+                            break;
+                        }
+                    }
+                }
+                if stage.phase() != Some("feeding") && !CubeCutterHarvest::is_offer(&stage.staged) {
+                    return Err("畑の選択後の給餌前の盤面を確認できません。".into());
                 }
                 stage.id = None;
                 next.pending = Some(PendingHarvest::CubeCutter(stage));
@@ -3043,6 +3196,81 @@ impl Session {
             let mut next = self.clone();
             next.game
                 .resolve_pending_and_resume(PendingResolution::FinalHarvestBonus { count })?;
+            finish_cpu_final_bonus(&mut next.game)?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if let Some(options) = crate::returning_home::night_school_fireplace(pending) {
+            if pending.player != 0 || input["decision_id"].as_u64() != Some(pending.id) {
+                return Err("現在のかまどの選択ではありません。".into());
+            }
+            let payload = if input.get("option").is_some_and(Value::is_null) {
+                json!({"option":null})
+            } else {
+                let PendingResolution::ImprovementAction { improvement_index } =
+                    ConstructionOffer::Fireplace(options).resolve(input, pending.id)?
+                else {
+                    return Err("このかまどは選べません。".into());
+                };
+                json!({"option":improvement_index})
+            };
+            let mut next = self.clone();
+            next.game.resolve_pending_and_resume(PendingResolution::Custom { payload })?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if let Some(options) = crate::returning_home::night_school_site_manager(pending) {
+            if pending.player != 0 || input["decision_id"].as_u64() != Some(pending.id) {
+                return Err("現在の現場監督の選択ではありません。".into());
+            }
+            let payload = if input.get("option").is_some_and(Value::is_null) {
+                json!({"option":null})
+            } else {
+                let PendingResolution::SiteManagerPurchase { option_index, baking } =
+                    ConstructionOffer::SiteManager(options).resolve(input, pending.id)?
+                else {
+                    return Err("この支払いは選べません。".into());
+                };
+                json!({"option":option_index,"baking":baking})
+            };
+            let mut next = self.clone();
+            next.game.resolve_pending_and_resume(PendingResolution::Custom { payload })?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if crate::returning_home::is_night_school_paper_maker(pending) {
+            if pending.player != 0 || input["decision_id"].as_u64() != Some(pending.id) {
+                return Err("現在の紙すきの選択ではありません。".into());
+            }
+            let confirmed = input["confirmed"].as_bool().ok_or("支払うか辞退してください。")?;
+            let mut next = self.clone();
+            next.game.resolve_pending_and_resume(PendingResolution::Custom {
+                payload: json!({"confirmed":confirmed}),
+            })?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if crate::returning_home::is_night_school_offer(pending) {
+            if pending.player != 0 || input["decision_id"].as_u64() != Some(pending.id) {
+                return Err("現在の夜学生の選択ではありません。".into());
+            }
+            let option = input.get("occupation").ok_or("職業を選ぶか辞退してください。")?;
+            let resolution = if option.is_null() {
+                PendingResolution::Custom {
+                    payload: json!({"action":"decline", "manual_harvest":true}),
+                }
+            } else {
+                let index = option.as_u64().ok_or("この職業は選べません。")?;
+                PendingResolution::Custom {
+                    payload: json!({"action":"choose_option", "index":index, "manual_harvest":true}),
+                }
+            };
+            let mut next = self.clone();
+            next.game.resolve_pending_and_resume(resolution)?;
             finish_cpu_final_bonus(&mut next.game)?;
             next.advance_cpu()?;
             *self = next;

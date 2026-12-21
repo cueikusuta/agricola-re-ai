@@ -1348,10 +1348,10 @@ impl Game {
         }
     }
 
-    pub(crate) fn resume_harvest_window(
+    fn advance_existing_harvest_offer(
         &mut self,
-        mut cont: crate::harvest_window_and_adjacency::HarvestWindowContinuation,
-    ) -> std::result::Result<crate::pending::Transition, String> {
+        cont: &mut crate::harvest_window_and_adjacency::HarvestWindowContinuation,
+    ) -> Option<crate::pending::Transition> {
         if !cont.remaining_offers.is_empty() {
             let next_offer = cont.remaining_offers.remove(0);
             let decision_id = cont.next_decision_id.max(1);
@@ -1368,11 +1368,36 @@ impl Game {
                 crate::harvest_window_and_adjacency::build_harvest_window_pending_decision(
                     self,
                     &next_offer,
-                    cont,
+                    cont.clone(),
                     decision_id,
                 );
             self.pending = Some(decision.clone());
-            return Ok(crate::pending::Transition::Paused(Box::new(decision)));
+            return Some(crate::pending::Transition::Paused(Box::new(decision)));
+        }
+        None
+    }
+
+    /// Finish every existing post-field choice before requesting manual feeding.
+    pub(crate) fn continue_night_school_field_bonuses(
+        &mut self,
+        mut cont: crate::harvest_window_and_adjacency::HarvestWindowContinuation,
+    ) -> Result<crate::pending::Transition> {
+        use crate::harvest_window_and_adjacency::HarvestSubStage;
+        if cont.round != self.public.round || cont.paused_stage != HarvestSubStage::FieldPhaseAfterFields {
+            return Err("Night-School Student field choices have the wrong harvest timing".into());
+        }
+        if let Some(next) = self.advance_existing_harvest_offer(&mut cont) {
+            return Ok(next);
+        }
+        self.begin_harvest_replan(0, cont)
+    }
+
+    pub(crate) fn resume_harvest_window(
+        &mut self,
+        mut cont: crate::harvest_window_and_adjacency::HarvestWindowContinuation,
+    ) -> std::result::Result<crate::pending::Transition, String> {
+        if let Some(next) = self.advance_existing_harvest_offer(&mut cont) {
+            return Ok(next);
         }
         self.run_harvest_from_stage(
             cont.paused_stage,
