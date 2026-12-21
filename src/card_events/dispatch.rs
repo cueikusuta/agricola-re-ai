@@ -2180,6 +2180,40 @@ pub(crate) fn dispatch_room_build_rewards(
     Ok(())
 }
 
+/// Dispatch generic post-room-construction reaction rules (Issue #2694).
+///
+/// Builds the room-construction event from the pre/post actor snapshot,
+/// collects every registered `RoomRenovationTriggerRule` across all players,
+/// and applies each non-optional follow-up in clockwise dispatch order.
+/// Optional follow-ups are left for a future decision-window pass; they are
+/// never silently auto-applied.
+pub(crate) fn dispatch_room_construction_reactions(
+    actor: usize,
+    previous: &Player,
+    players: &mut [Player],
+    round: u8,
+) -> Result<(), String> {
+    let Some(event) = crate::room_renovation_events::RoomConstructionEvent::from_players(
+        previous,
+        &players[actor],
+        round,
+    ) else {
+        return Ok(());
+    };
+    let entries =
+        crate::room_renovation_events::collect_room_construction_triggers(players, &event);
+    for entry in entries {
+        if entry.optional {
+            continue;
+        }
+        let times = u32::try_from(entry.trigger_count.max(1))
+            .map_err(|_| "room-construction trigger count overflow".to_string())?;
+        let owner = &mut players[entry.owner_id];
+        crate::room_renovation_events::apply_follow_up(owner, &entry.follow_up, times)?;
+    }
+    Ok(())
+}
+
 /// Award the other seats' mandatory gains once when the actor actually
 /// changed house material, before the actor's pending renovation benefits.
 pub(crate) fn dispatch_other_player_renovation(
