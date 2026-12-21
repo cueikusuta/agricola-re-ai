@@ -27,6 +27,36 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        // B103 畑の取引人 (Field Merchant): occupation, no cost, 0 points.
+        // On play gain 1 wood and 1 reed (OnPlayGain x2, existing vocabulary).
+        // The decline half (declining a Minor/Major improvement action gives
+        // 1 food / 1 vegetable) is NOT an effect here: it is the owner-side
+        // `DeclineImprovementGrantRule::field_merchant_b103` registered on play
+        // (`register_played_card_special_ops`) and applied by the engine when
+        // the owner declines the Major Improvement / Meeting Place action.
+        // The engine gates that grant on the hash-visible `played_cards` fact
+        // (`engine::work::b103_owner`), because `special_ops` is excluded from
+        // the LOG_VERSION=5 state hash and cannot gate a supply gain without
+        // breaking replay determinism (#2691/#2715).
+        // Spec: data/bga-card-specs/B103.json; ledger row B103.
+        CardDefinition {
+            use_limit: None,
+            id: "B103".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Wood,
+                    amount: 1,
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Reed,
+                    amount: 1,
+                },
+            ],
+            post_play: PostPlayDestination::PlayedArea,
+        },
         CardDefinition {
             use_limit: None,
             id: "B094".into(),
@@ -1392,6 +1422,26 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B082 資産価値 (Asset Value), minor improvement, cost none, 0 points
+        // (data/bga-card-specs/B082.json): after each harvest, the owner may
+        // buy exactly one building resource (1 food -> 1 wood, 1 food ->
+        // 1 clay, 2 food -> 1 reed, 2 food -> 1 stone), at most one purchase
+        // per harvest. The printed purchase table is the 収穫後任意購入トリガー
+        // vocabulary ([`crate::harvest_and_trigger_ops::AssetValuePurchase`]);
+        // the harvest-tail dispatcher resolves
+        // [`CardEffect::AfterHarvestOptionalPurchase`] with the fixed engine
+        // policy (C113 冬場の管理人 / C103 青果商 / E102 獲得者 family), and the
+        // interactive owner decision stays in
+        // [`crate::harvest_and_trigger_ops::PostHarvestPurchaseTrigger`].
+        CardDefinition {
+            use_limit: None,
+            id: "B082".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterHarvestOptionalPurchase],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
@@ -1645,15 +1695,15 @@ pub fn verified_b_afterworker_simple_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // B063 味見 (Tasting): cost 2 wood; 1 point; after using Lessons,
-        // optionally exchange 1 grain for 4 food.
+        // B063 味見 (Tasting): cost 2 wood; 1 point; before paying for an
+        // occupation on Lessons, optionally exchange 1 grain for 4 food.
         CardDefinition {
             use_limit: None,
             id: "B063".to_owned(),
             kind: minor,
             cost: vec![(Good::Wood, 2)],
             points: 1,
-            effects: vec![CardEffect::AfterWorkerOptionalExchange {
+            effects: vec![CardEffect::BeforePayOccupationCostOptionalExchange {
                 space: Space::Lessons,
                 give: Good::Grain,
                 give_amount: 1,

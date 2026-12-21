@@ -319,6 +319,16 @@ pub enum AnytimeActionKind {
         fields_to_clear: u8,
         plow_amount: u8,
     },
+    /// A071 掘り返しシャベル (Clearing Spade): move 1 crop token from a field
+    /// holding at least `min_source_crops` crops onto an empty field. Appended
+    /// at the enum tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay identical.
+    MoveCropBetweenFields { min_source_crops: u8 },
+    /// C069 区画整理 (Land Consolidation): replace exactly `grain_cost` grain
+    /// stacked in one field with `vegetable_gain` vegetable in that same field.
+    /// Appended at the enum tail so existing serde variants, saved-game bytes
+    /// and `CardSet::content_hash` stay identical.
+    ReplaceFieldGrainWithVegetable { grain_cost: u8, vegetable_gain: u8 },
 }
 
 /// V10 anytime free-action specification attached to a card via
@@ -726,10 +736,18 @@ pub enum AccumulationCountMode {
 pub enum CountKind {
     /// Number of occupations the player has played.
     Occupations,
-    /// Number of clay rooms (clay or stone house rooms).
+    /// Number of clay rooms (rooms in a clay house). Stone rooms (石造り部屋) are
+    /// not clay rooms and are not counted, matching the printed card / BGA text
+    /// "1 clay per clay room (レンガの部屋)" for C005 改修 (Remodeling): a stone
+    /// house has stone rooms, not clay rooms.
     ClayRooms,
     /// Number of improvements in front of the player (base + played minor improvements).
     Improvements,
+    /// Number of major improvements the player owns (printed major improvements in
+    /// front), excluding minor improvements and the card itself. Used by C005 改修
+    /// (Remodeling): per the confirmed rule it counts only owned major improvements
+    /// (大きい進歩), not minor improvements and not C005 itself.
+    MajorImprovements,
     /// Total family members (workers).
     FamilyMembers,
     /// Number of major improvements in the bottom row (printed major improvements the player owns).
@@ -975,6 +993,12 @@ pub enum PassiveRule {
     /// accumulated on `Player::feeding_discount_per_person`. Appended at
     /// the enum tail for serde stability.
     FeedingDiscountPerPerson(u32),
+    /// D015 レンガの柱 (Clay Supports): building a clay room may pay
+    /// clay 2 + wood 1 + reed 1 instead of clay 5 + reed 2. Consulted at
+    /// the room-building charge site via `played_cards` (like D121
+    /// `ClayPlasterer`), so the passive handlers are no-ops. Appended at
+    /// the enum tail for serde stability.
+    ClaySupportsClayRoomCostOverride,
 }
 
 /// Single shared constant for the major improvements on the bottom row of the
@@ -1555,9 +1579,8 @@ pub enum ScoreBonusRule {
     /// E124 市長候補者 (Mayor Candidate): at final scoring, subtract one
     /// point for each wood and each stone remaining in the owner's supply.
     /// The value is read from the live final supply; other goods are not
-    /// included. The printed prohibition on voluntary wood/stone discards is
-    /// tracked as unresolved in the card spec because this engine has no
-    /// voluntary goods-discard action to intercept.
+    /// included. Ordinary voluntary wood/stone discards are blocked at the
+    /// free-action boundary. Card-driven discard rulings remain in the spec.
     WoodStoneSupplyPenalty,
 }
 

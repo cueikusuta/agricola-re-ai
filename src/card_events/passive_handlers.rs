@@ -366,14 +366,13 @@ pub(super) fn handle_passive(
             );
         }
         crate::cards::PassiveRule::Millwright => {
-            for rule in crate::field_sow_occ_ops::FlexibleCostSubstitutionRule::d088_millwright() {
-                crate::field_sow_occ_ops::register_flexible_cost_substitution(p, rule);
-            }
+            crate::field_sow_occ_ops::register_millwright_substitutions(p);
         }
         crate::cards::PassiveRule::CarpentersApprentice
         | crate::cards::PassiveRule::Bricklayer
         | crate::cards::PassiveRule::WoodenHutExtender
         | crate::cards::PassiveRule::ClayPlasterer
+        | crate::cards::PassiveRule::ClaySupportsClayRoomCostOverride
         | crate::cards::PassiveRule::ChimneySweep => {}
     }
     Ok(EffectResult::Resolved)

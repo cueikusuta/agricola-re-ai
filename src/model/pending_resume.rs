@@ -92,6 +92,20 @@ impl Game {
         self.resume_pending_with_room_event(resolution, RoomEventSource::GrainSequenceBeforeHarvest)
     }
 
+    pub(crate) fn preview_resume_lesson_animal_purchase(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if !crate::space_use_extra_action_ops::is_lessons_space(space) {
+            return Err("expected an A168 Lessons space".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
     /// Stop a disposable projection after A108's wood-space work, before the
     /// human submits feeding or breeding. The committed path uses live resume.
     pub(crate) fn preview_resume_mushroom_exchange(
@@ -104,7 +118,7 @@ impl Game {
         }
         self.resume_pending_with_room_event(
             resolution,
-            RoomEventSource::MushroomBeforeHarvest(space),
+            RoomEventSource::PostWorkBeforeHarvest(space),
         )
     }
 
@@ -290,6 +304,13 @@ impl Game {
             }
         };
         let transition = match continuation {
+            crate::pending::Continuation::None
+                if crate::returning_home::is_night_school_harvest(&pending) =>
+            {
+                self.pending().map_or(Transition::Completed, |next| {
+                    Transition::Paused(Box::new(next.clone()))
+                })
+            }
             crate::pending::Continuation::None => Transition::Completed,
             crate::pending::Continuation::RoundBoundary(cont) => {
                 let transition = crate::round_boundary::resume_round_boundary(self, *cont)
@@ -315,7 +336,22 @@ impl Game {
                     resolution,
                     PendingResolution::HarvestBonusAndRefreshPlans { .. }
                 ) {
-                    self.begin_harvest_replan(pending.player, *cont)
+                    let night_school = pending.context["night_school_field_choices"] == true;
+                    let step = if night_school {
+                        self.continue_night_school_field_bonuses(*cont)
+                    } else {
+                        self.begin_harvest_replan(pending.player, *cont)
+                    };
+                    step.map(|mut transition| {
+                        if night_school {
+                            if let Some(next) = self.pending.as_mut() {
+                                next.context["night_school_field_choices"] =
+                                    serde_json::Value::Bool(true);
+                                transition = Transition::Paused(Box::new(next.clone()));
+                            }
+                        }
+                        transition
+                    })
                 } else {
                     self.resume_harvest_window(*cont)
                 };
@@ -395,7 +431,7 @@ impl Game {
                         completion,
                         match room_source {
                             RoomEventSource::GrainSequenceBeforeHarvest => Some(Space::GrainSeeds),
-                            RoomEventSource::MushroomBeforeHarvest(space) => Some(space),
+                            RoomEventSource::PostWorkBeforeHarvest(space) => Some(space),
                             _ => None,
                         },
                         pending.is_stock_protector_offer()
@@ -411,12 +447,138 @@ impl Game {
                 }
             }
             crate::pending::Continuation::ReturningHome(cont) => {
-                match crate::returning_home::resume_returning_home_continuation(self, *cont) {
+                let night_school = crate::returning_home::is_night_school_offer(&pending);
+                let paper_maker = crate::returning_home::is_night_school_paper_maker(&pending);
+                let follow_up = crate::returning_home::night_school_site_manager(&pending)
+                    .is_some()
+                    || crate::returning_home::night_school_fireplace(&pending).is_some();
+                let answer = match &resolution {
+                    PendingResolution::Custom { payload } => Some(payload),
+                    _ => None,
+                };
+                let manual_harvest = pending.context["night_school_manual"] == true
+                    || answer.is_some_and(|payload| payload["manual_harvest"] == true);
+                let source = if night_school {
+                    answer
+                        .filter(|payload| payload["action"] == "choose_option")
+                        .and_then(|payload| payload["index"].as_u64())
+                        .and_then(|index| usize::try_from(index).ok())
+                        .and_then(|index| {
+                            crate::returning_home::night_school_choices(&pending)?
+                                .get(index)
+                                .cloned()
+                        })
+                        .map(|choice| choice.card_id)
+                } else if paper_maker {
+                    pending.context["night_school_deferred_play"]
+                        .as_str()
+                        .map(str::to_owned)
+                } else {
+                    None
+                };
+
+                let result = (|| {
+                    if night_school || paper_maker {
+                        let child = if let Some(mut child) = self.pending.take() {
+                            if !child.is_b109_occupation_offer() {
+                                return Err(
+                                    "unexpected child of the Night-School Student decision".into(),
+                                );
+                            }
+                            child.context["night_school_parent"] = serde_json::Value::Bool(true);
+                            child.context["night_school_deferred_play"] = serde_json::json!(source);
+                            Some(child)
+                        } else if source.as_deref() == Some("D095") {
+                            let options = self.site_manager_options(pending.player)?;
+                            (!options.is_empty()).then(|| PendingDecision::new(
+                                0,
+                                pending.player,
+                                PendingKind::Custom {
+                                    source_card: "D095".into(),
+                                    payload: serde_json::json!({"type":"night_school_site_manager"}),
+                                },
+                                String::new(),
+                                serde_json::json!({"type":"night_school_site_manager","options":options}),
+                            ))
+                        } else if source.as_deref() == Some("A139") {
+                            let options = self.payable_fireplace_options(pending.player)?;
+                            (!options.is_empty()).then(|| PendingDecision::new(
+                                0,
+                                pending.player,
+                                PendingKind::Custom {
+                                    source_card: "A139".into(),
+                                    payload: serde_json::json!({"type":"night_school_fireplace"}),
+                                },
+                                String::new(),
+                                serde_json::json!({"type":"night_school_fireplace","options":options}),
+                            ))
+                        } else {
+                            None
+                        };
+                        if let Some(mut child) = child {
+                            child.id = self.next_decision_id;
+                            self.next_decision_id =
+                                child.id.checked_add(1).ok_or("decision ID overflow")?;
+                            child.state_hash_before = self.state_hash();
+                            child.context["night_school_manual"] =
+                                serde_json::Value::Bool(manual_harvest);
+                            child.continuation = crate::pending::Continuation::ReturningHome(cont);
+                            self.pending = Some(child.clone());
+                            return Ok(Transition::Paused(Box::new(child)));
+                        }
+                    }
+                    let transition =
+                        crate::returning_home::resume_returning_home_continuation(self, *cont)?;
+                    if (night_school || paper_maker || follow_up)
+                        && matches!(transition, Transition::Completed)
+                    {
+                        if manual_harvest && HARVEST_ROUNDS.contains(&self.public.round) {
+                            return self.open_night_school_harvest();
+                        }
+                        if let Some(payload) = answer.filter(|payload| {
+                            payload.get("feeding").is_some() || payload.get("breeding").is_some()
+                        }) {
+                            if !night_school
+                                || payload["action"] != "decline"
+                                || !HARVEST_ROUNDS.contains(&self.public.round)
+                            {
+                                return Err(
+                                    "unexpected automatic Night-School Student harvest plans"
+                                        .into(),
+                                );
+                            }
+                            let feeding: Vec<crate::harvest::FeedingPlan> =
+                                serde_json::from_value(payload["feeding"].clone())
+                                    .map_err(|err| err.to_string())?;
+                            let breeding: Vec<crate::breeding::BreedingPlan> =
+                                serde_json::from_value(payload["breeding"].clone())
+                                    .map_err(|err| err.to_string())?;
+                            if feeding.len() != self.public.players.len()
+                                || breeding.len() != feeding.len()
+                            {
+                                return Err(
+                                    "Night-School Student harvest plan count mismatch".into()
+                                );
+                            }
+                            for plan in &feeding {
+                                plan.validate()?;
+                            }
+                            self.next_worker_or_round(Some(&feeding), Some(&breeding))?;
+                        } else {
+                            self.finish_night_school_round()?;
+                        }
+                        if let Some(pending) = self.pending() {
+                            return Ok(Transition::Paused(Box::new(pending.clone())));
+                        }
+                    }
+                    Ok(transition)
+                })();
+                match result {
                     Err(err) => {
                         *self = state_snapshot;
                         return Err(err);
                     }
-                    Ok(t) => t,
+                    Ok(transition) => transition,
                 }
             }
         };
@@ -1254,6 +1416,14 @@ impl Game {
             *self = next;
             return Ok(Transition::Completed);
         }
+        if let Some(transition) = next.pause_at_night_school()? {
+            crate::validation::check_full(&next)?;
+            if completion.harvest_plans.is_some() || completion.breeding_plans.is_some() {
+                return Err("harvest plans precede the Night-School Student decision".into());
+            }
+            *self = next;
+            return Ok(transition);
+        }
         // Feeding/breeding plans from the original action (or generated now)
         let policy = crate::harvest::SimpleHarvestDetails;
         let harvest_plans = if will_harvest {
@@ -1822,6 +1992,95 @@ impl Game {
                     return Ok(());
                 }
 
+                if let Some(options) = crate::returning_home::night_school_fireplace(pending) {
+                    if payload
+                        .get("option")
+                        .is_some_and(serde_json::Value::is_null)
+                    {
+                        return Ok(());
+                    }
+                    let index = payload["option"]
+                        .as_u64()
+                        .and_then(|value| usize::try_from(value).ok())
+                        .ok_or("invalid Hollow Warden option")?;
+                    return self.buy_offered_major_improvement(
+                        pending.player,
+                        &options,
+                        index,
+                        false,
+                    );
+                }
+                if let Some(options) = crate::returning_home::night_school_site_manager(pending) {
+                    if payload
+                        .get("option")
+                        .is_some_and(serde_json::Value::is_null)
+                    {
+                        return Ok(());
+                    }
+                    let index = payload["option"]
+                        .as_u64()
+                        .and_then(|value| usize::try_from(value).ok())
+                        .ok_or("invalid Site Manager option")?;
+                    let baking: Vec<crate::engine::BakeAllocation> =
+                        serde_json::from_value(payload["baking"].clone())
+                            .map_err(|error| error.to_string())?;
+                    return self.resolve_site_manager_purchase(
+                        pending.player,
+                        &options,
+                        index,
+                        &baking,
+                    );
+                }
+                if crate::returning_home::is_night_school_harvest(pending) {
+                    let feeding: Vec<crate::harvest::FeedingPlan> =
+                        serde_json::from_value(payload["feeding"].clone())
+                            .map_err(|e| e.to_string())?;
+                    let breeding: Vec<crate::breeding::BreedingPlan> =
+                        serde_json::from_value(payload["breeding"].clone())
+                            .map_err(|e| e.to_string())?;
+                    if feeding.len() != self.public.players.len() || breeding.len() != feeding.len()
+                    {
+                        return Err("Night-School Student harvest plan count mismatch".into());
+                    }
+                    for plan in &feeding {
+                        plan.validate()?;
+                    }
+                    return self.next_worker_or_round(Some(&feeding), Some(&breeding));
+                }
+
+                if let Some(options) = pending.asset_value_options() {
+                    let player = &mut self.public.players[pending.player];
+                    if !crate::harvest::asset_value_is_played(&self.card_set, player)
+                        || player.c108_next_harvest_skip.armed
+                        || !matches!(&pending.continuation, crate::pending::Continuation::HarvestWindow(cont)
+                            if cont.round == self.public.round)
+                    {
+                        return Err("stale B082 purchase".into());
+                    }
+                    let purchase = payload
+                        .get("purchase")
+                        .ok_or("choose a resource or decline")?;
+                    if purchase.is_null() {
+                        return Ok(());
+                    }
+                    let good: Good =
+                        serde_json::from_value(purchase.clone()).map_err(|err| err.to_string())?;
+                    if !options
+                        .as_array()
+                        .is_some_and(|items| items.iter().any(|item| &item["good"] == purchase))
+                    {
+                        return Err("B082 resource not offered".into());
+                    }
+                    let choice = crate::harvest::asset_value_choices(&player.supply)
+                        .into_iter()
+                        .find(|choice| choice.good() == good)
+                        .ok_or("B082 resource is not affordable")?;
+                    crate::harvest_and_trigger_ops::apply_asset_value_purchase(
+                        &mut player.supply,
+                        choice,
+                    )?;
+                    return Ok(());
+                }
                 if pending.context.get("type").and_then(|v| v.as_str())
                     == Some(crate::returning_home::RETURNING_HOME_DECISION_TYPE)
                 {
@@ -2010,7 +2269,26 @@ impl Game {
                         if p.family < 5 && usize::from(p.family) < p.rooms() {
                             let before = p.family;
                             p.family += 1;
+                            p.newborns += 1;
                             p.bonus_points += delta;
+                            // The first placement commit records its newborn
+                            // delta. A later pause must record the birth here
+                            // because placement will not be committed again.
+                            if let crate::pending::Continuation::PostWork {
+                                resume:
+                                    crate::pending::PostWorkResume {
+                                        space_applied: true,
+                                        ..
+                                    },
+                                completion,
+                                ..
+                            } = &pending.continuation
+                            {
+                                self.public.returning_home.record_newborn_placement(
+                                    pending.player,
+                                    completion.action.space,
+                                );
+                            }
                             crate::card_events::settle_own_family_growth(
                                 self,
                                 pending.player,
@@ -2837,7 +3115,23 @@ impl Game {
                         &mut projected,
                     )?;
                 }
+                // Issue #2165: the granted Build Rooms path never reaches
+                // the clay-construction scan, so the other seats' per-room
+                // rewards (`AfterOtherPlayerRoomBuildGain`) are awarded
+                // here against the pre-action snapshot, once per room.
+                let previous = self.public.players[pending.player].clone();
                 self.public.players[pending.player] = projected;
+                if !sites.is_empty() {
+                    crate::card_events::dispatch_other_player_room_build_gains(
+                        &self.card_set,
+                        pending.player,
+                        &previous,
+                        &mut self.public.players,
+                        &mut self.event_budget,
+                        &mut self.public.card_uses,
+                        &self.card_use_limits,
+                    )?;
+                }
                 Ok(())
             }
             (

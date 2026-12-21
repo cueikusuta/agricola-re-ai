@@ -247,6 +247,63 @@ impl Game {
                             }
                         }
                     }
+                    crate::cards::AnytimeActionKind::MoveCropBetweenFields { min_source_crops } => {
+                        for (from_field, from_cell) in p.farm.iter().enumerate() {
+                            if !matches!(
+                                from_cell.tile,
+                                Tile::Field {
+                                    crop: Some(_),
+                                    remaining
+                                } if remaining >= *min_source_crops
+                            ) {
+                                continue;
+                            }
+                            for (to_field, to_cell) in p.farm.iter().enumerate() {
+                                if to_field == from_field {
+                                    continue;
+                                }
+                                if !matches!(
+                                    to_cell.tile,
+                                    Tile::Field {
+                                        crop: None,
+                                        remaining: 0
+                                    }
+                                ) {
+                                    continue;
+                                }
+                                out.push(FreeAction::CardAnytime {
+                                    card_id: card_id.clone(),
+                                    effect_index,
+                                    payload: AnytimePayload::MoveCrop {
+                                        from_field,
+                                        to_field,
+                                    },
+                                });
+                            }
+                        }
+                    }
+                    crate::cards::AnytimeActionKind::ReplaceFieldGrainWithVegetable {
+                        grain_cost,
+                        vegetable_gain,
+                    } => {
+                        if *grain_cost == 3 && *vegetable_gain == 1 {
+                            for (field, cell) in p.farm.iter().enumerate() {
+                                if matches!(
+                                    cell.tile,
+                                    Tile::Field {
+                                        crop: Some(Crop::Grain),
+                                        remaining
+                                    } if remaining == *grain_cost
+                                ) {
+                                    out.push(FreeAction::CardAnytime {
+                                        card_id: card_id.clone(),
+                                        effect_index,
+                                        payload: AnytimePayload::FieldGrainToVegetable { field },
+                                    });
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -356,6 +413,24 @@ impl Game {
         self.apply_free_with_transition(player, free).map(|_| ())
     }
 
+    /// The source of a restriction on discarding goods from personal supply.
+    ///
+    /// Use this only for voluntary discard, never for costs, exchanges or a
+    /// mandatory loss. Card-granted voluntary discard can share this guard
+    /// once that pathway is specified.
+    fn voluntary_discard_restriction(
+        player: &crate::model::Player,
+        good: Good,
+    ) -> Option<&'static str> {
+        const RESTRICTIONS: &[(&str, &[Good])] = &[("E124", &[Good::Wood, Good::Stone])];
+        RESTRICTIONS
+            .iter()
+            .find(|(card, goods)| {
+                goods.contains(&good) && player.played_cards.iter().any(|id| id.as_str() == *card)
+            })
+            .map(|&(card, _)| card)
+    }
+
     fn execute_free(&mut self, id: usize, act: &FreeAction) -> Result<()> {
         let p = &mut self.public.players[id];
         match act {
@@ -391,6 +466,9 @@ impl Game {
             FreeAction::DiscardGood { good, quantity } => {
                 if *quantity == 0 {
                     return Err("discard zero".into());
+                }
+                if let Some(card) = Self::voluntary_discard_restriction(p, *good) {
+                    return Err(format!("{card} forbids voluntarily discarding this good"));
                 }
                 p.supply.pay(*good, *quantity)?;
             }
@@ -831,6 +909,47 @@ impl Game {
                     crate::field_crop_batch2_ops::AnytimeFieldActionPolicy::AnytimeFreeAction,
                 )?;
                 take_clay_from_cells(p, &[*plow_cell]);
+            }
+            crate::cards::AnytimeActionKind::MoveCropBetweenFields { min_source_crops } => {
+                let AnytimePayload::MoveCrop {
+                    from_field,
+                    to_field,
+                } = payload
+                else {
+                    return Err("expected move crop payload".into());
+                };
+                if *from_field >= FARM_CELLS || *to_field >= FARM_CELLS {
+                    return Err("field index out of range for crop move".into());
+                }
+                let p = &mut self.public.players[id];
+                crate::field_crop_ops::move_crop(
+                    &mut p.farm,
+                    *from_field,
+                    *to_field,
+                    *min_source_crops,
+                )?;
+            }
+            crate::cards::AnytimeActionKind::ReplaceFieldGrainWithVegetable {
+                grain_cost,
+                vegetable_gain,
+            } => {
+                let AnytimePayload::FieldGrainToVegetable { field } = payload else {
+                    return Err("expected field grain to vegetable payload".into());
+                };
+                if *grain_cost != 3 || *vegetable_gain != 1 {
+                    return Err("unsupported grain-to-vegetable replacement parameters".into());
+                }
+                if *field >= FARM_CELLS {
+                    return Err("field index out of range for grain replacement".into());
+                }
+                let is_own_turn = self.public.active_player == id;
+                let p = &mut self.public.players[id];
+                crate::field_crop_batch2_ops::apply_c069_land_consolidation(
+                    &mut p.farm,
+                    *field,
+                    is_own_turn,
+                    crate::field_crop_batch2_ops::AnytimeFieldActionPolicy::AnytimeFreeAction,
+                )?;
             }
             crate::cards::AnytimeActionKind::RenovateToStone { extra_cost } => {
                 if !matches!(payload, AnytimePayload::Simple) {
