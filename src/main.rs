@@ -202,6 +202,15 @@ fn main() {
             }
             .unwrap_or_else(|err| {
                 eprintln!("Benchmark failed: {err}");
+                // TEMPORARY CI annotation (remove before merge): the Actions
+                // log body is not readable from the sandbox.
+                println!(
+                    "::error title=perf-benchmark failed::pair={} vs {} cards={} err={}",
+                    left_name,
+                    right_name,
+                    card_set.is_some(),
+                    err
+                );
                 std::process::exit(1)
             });
             println!(
@@ -241,6 +250,16 @@ fn main() {
         };
         if let Err(err) = play_to_end(&mut game, strategy, details) {
             eprintln!("Game {} failed: {}", n, err);
+            // TEMPORARY CI annotation (remove before merge): the Actions log
+            // body is not readable from the sandbox.
+            println!(
+                "::error title=perf-batch failed::seed={} greedy={} eval={} mcts={} err={}",
+                config.seed + n as u64,
+                greedy,
+                evaluated,
+                mcts_budget.is_some(),
+                err
+            );
             std::process::exit(1)
         }
         duration += t.elapsed().as_secs_f64();
