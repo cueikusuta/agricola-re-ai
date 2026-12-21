@@ -718,20 +718,41 @@ pub(super) fn handle_start_round_exchange_for_food_and_points(
 // may pay 1 grain to place 1 food on each of the next 4 round action
 // spaces. The food would be added to those spaces' accumulations and be
 // available when those rounds are reached. Optional.
-// ENGINE LIMITATION: dormant — needs a spend-vs-keep decision channel.
+// Uses the shared `OptionalPaymentScheduleRule` infrastructure (see
+// `future_delivery_ops.rs`) for atomic payment + future-round scheduling.
 pub(super) fn handle_start_round_place_food_on_next_round_spaces(
-    _ctx: &mut DispatchContext<'_>,
+    ctx: &mut DispatchContext<'_>,
     _player: usize,
-    _grain_cost: u32,
-    _food_per_space: u32,
-    _num_spaces: u8,
-    _trigger_data: &PhaseTriggerData,
+    grain_cost: u32,
+    food_per_space: u32,
+    num_spaces: u8,
+    trigger_data: &PhaseTriggerData,
 ) -> Result<EffectResult, String> {
-    // Dormant by design: the effect is optional and needs the spend-vs-keep
-    // grain decision the round-start dispatcher cannot represent (see the
-    // `effect_condition_holds` note). Resolved no-op, never an unresolvable
-    // pending decision (PR #385 finding (c)).
-    Ok(EffectResult::Resolved)
+    let player = &mut ctx.player;
+    let current_round = ctx.round;
+
+    // Build the payment rule: 1 grain cost, schedule food on next 4 rounds.
+    let rule = OptionalPaymentScheduleRule {
+        card_id: "C064".to_owned(),
+        cost_good: Good::Grain,
+        cost_amount: 1,
+        max_uses_per_round: 1,
+        offsets: vec![1, 2, 3, 4],
+        payload: RoundSpacePayload::Good {
+            good: Good::Food,
+            amount: food_per_space,
+        },
+        action: None,
+        require_at_least_one_valid_round: true,
+    };
+
+    // Attempt to execute the optional payment schedule.
+    // If the player cannot pay (insufficient grain) or the round is invalid,
+    // the function returns Resolved without changes — nothing is recorded.
+    match execute_optional_payment_schedule(player, &rule, current_round) {
+        Ok(_) => Ok(EffectResult::Resolved),
+        Err(_) => Ok(EffectResult::Resolved),
+    }
 }
 
 /// Round-start half of `OnPlayPlaceOnRoundSpaces` (A019/B020 spec steps
