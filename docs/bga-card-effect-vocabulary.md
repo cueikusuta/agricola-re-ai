@@ -509,7 +509,7 @@
 | 指定形式 | 意味 | 根拠カード |
 |---|---|---|
 | 正規スペースID | `forest`, `clay_pit`, `reed_bank`, `fishing`, `day_laborer`, `grain_seeds`, `vegetable_seeds`, `farmland`, `grain_utilization`, `cultivation`, `sheep_market`, `boar_market`, `cattle_market`, `western_quarry`, `eastern_quarry`, `meeting_place`, `small_theater`（BGA「小劇場」= Traveling Players）等 | `B048`, `D073`, `D090`, `D101`, `D103`, `D105`, `D137`〜`D144`, `D149`, `E055`, `E059`, `E066`, `E067`, `E166` |
-| カテゴリセレクタ | `any_accumulation_space`, `any_non_accumulation_space`, `any_wood_accumulation`, `any_clay_accumulation`, `any_stone_accumulation`, `any_building_resource_accumulation`, `any_animal_accumulation` | `C148` 泥だらけの入居者、`D105` 彫刻家、`E116` もみの木切り、`E129` 模倣者、`E158` 石材保管人 |
+| カテゴリセレクタ | `any_accumulation_space`, `any_non_accumulation_space`, `any_wood_accumulation`, `any_clay_accumulation`, `any_reed_accumulation`, `any_stone_accumulation`, `any_food_accumulation`, `any_building_resource_accumulation`, `any_animal_accumulation` | `A146` 倉庫管理係、`C148` 泥だらけの入居者、`D105` 彫刻家、`E116` もみの木切り、`E129` 模倣者、`E158` 石材保管人 |
 | 盤面位置・公開順セレクタ | `most_recently_revealed_round_space`, `round_slot_space(slot=13)`, `round_slot_range(8..11)`, `adjacent_vertical_spaces`, `other_of_pair([s1, s2])`, `right_neighbor_last_used_space` | `B129` 隣り合わせた人、`C145` 森林評論家、`C150` オウムブリーダー、`C160` 先行騎手、`D055` 新しい市場、`D165` 猪追い、`E105` 開拓者 |
 
 #### 累積スペース参照述語・操作
@@ -867,3 +867,25 @@ PR #681（B5 V05/V10 基盤 + 対象9枚）の差分から **Rust 実装を除�
 - **B072**: 1または2農場スペースの牧場へ播種し、畑としても扱い、サイズに応じて家畜収容数を減らす仕様までは記録する。牧場ボーナス容量との順序・適用範囲、および播種後に既存家畜が容量超過となる場合の扱いは未決で、コードへの写像は本差分に含めない。
 - **D025**: 仮想畑・職業・効果なし大進歩かまど（調理場等への返却交換可）の3役同時提供と、単一条件判定で1役のみを計上する制約は複合ロール基盤が未定義のため `effects: null` のまま。
 - **E068 / E069**: カード畑のイベント配送と、`sown_like` / `harvested_like`（木を小麦同様、等）を既存の収穫・得点規則へどう伝播させるかは未実装。
+
+## 2026-12-21追補：収穫後任意購入トリガー（B082 代表カード）
+
+本節は収穫後の任意購入という共通語彙の記録である。代表カードは `B082` 資産価値（Asset Value）。
+
+### 語彙
+- 名称: `after_harvest_optional_purchase`（収穫後任意購入トリガー）。`after_harvest` トリガーに任意の1回限りの資源交換提示を添える形で表し、新しい `trigger` 値は増やさない。
+- 意味: 各収穫の解決後に所有者に任意購入の選択を1回だけ提示する。**購入しない選択は何も起きない**（異常終了させず `Ok(None)` で正常完了）。購入は原子的で、払えない場合は支払いも獲得もしない。同一収穫で2回目の提示はエラー（静かに2回購入させない）。
+- 購入オプション（代表カード B082）: 木1=食料1、レンガ1=食料1、葦1=食料2、石1=食料2。1収穫につき1回だけ1種を購入可能（max_total: 1）。
+
+### 実装（main 済みの確認記録）
+- 語彙定義: `src/harvest_and_trigger_ops.rs` の `PostHarvestPurchaseTrigger`（収穫ごとに新鮮なトリガー、1回の提示のみ）/ `PostHarvestPurchaseChoice`（`Buy(AssetValuePurchase)` / `Decline`）/ `AssetValuePurchase`（Wood/Clay/Reed/Stone、印刷コスト・獲得先の対応）。`main` 統合済み（PR #2296、commit `8ac329a05`）。
+- 既存統合テスト: `tests/harvest_and_trigger_ops.rs` の `b082_asset_value_purchases_single_building_resource_after_harvest`（B082 の4購入択と食料不足時のエラーを検証。既存の確認記録とし、本追補では tests/ は変更しない）。
+- 本追補で追加: `src/harvest_and_trigger_ops.rs` 内の契約JSON駆動統合テスト（`b082_contract_integration_tests`、`data/bga-card-tests/B082.json` の5ケースを `PostHarvestPurchaseTrigger` 経由で適用し、`_delta` 期待値とトリガー提示済み性を検証）と、decline→次の収穫で再提示するテスト。
+- 触る範囲の明記: `B082` のカード定義・収穫処理そのものは変更しない（本語彙の限定範囲）。
+- カード定義の着地（Issue #2595、2026-12-21）: `src/cards/band_b.rs` に `CardDefinition`（小進歩・コストなし・0点）を登録し、新規 `CardEffect::AfterHarvestOptionalPurchase`（enum 末尾追記）を収穫テール dispatch（`EventKind::AfterHarvestComplete`、C113 冬場の管理人と同一サイト）で解決。印刷の4択表は本語彙の `AssetValuePurchase` が単一の正。収穫テールは決定チャネルを持たないため、エンジンは C103 青果商 / E102 獲得者（B009 むち系）と同じ固定ポリシーで印刷順に最初に払える1択を買い、食料0は辞退として扱う。対話的な所有者決定は本語彙 `PostHarvestPurchaseTrigger` に残る。統合テスト: `src/card_events/b082_asset_value_scenario_tests.rs`（`tests/` は保護パスのため scenario スイートとして配置）。詳細は `docs/b082-asset-value-mechanism-2026-12-21.md`。
+
+### 著名OSS公式資料の確認と採否
+- 確認先: open-agricola（Apache-2.0、`https://github.com/titanxxh/open-agricola`）と Lehi-Innovation boardgame-rules の Agricola ページ（`https://lehi-innovation.github.io/boardgame-rules/rules/agricola/`）。
+- 2026-12-19 にソース内コメントで確認（2026-12-21 再確認予定であることは Issue #2591 の確認範囲）。
+- 取り入れる点: 1回だけ提示、購入しない選択は正常完了（`Ok(None)`）、収穫ごとに新しいトリガーを用意する。
+- 取り入れない点: 購入不可時の最適解探索や支払い不足時の部分処理は本語彙の責任外（購入不能は `apply_asset_value_purchase` がエラーとして返す）とし、収穫処理そのものとは独立に提示・解決させる。

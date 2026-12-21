@@ -52,6 +52,7 @@
     "field_goods_before_final_harvest",
     "vegetable_only_fields",
     "round_space_deliveries",
+    "feeding_discount_per_person",
     "card_animal_holdings",
     "card_fields",
     "feeding_phases_completed",
