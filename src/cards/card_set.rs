@@ -232,6 +232,10 @@ impl CardSet {
                         | CardEffect::AfterReedBankExchangeReedForVegetable
                         | CardEffect::BeforeFinalHarvestCollectAllBoardGoods
                         | CardEffect::AfterGrainUtilizationPlaceFoodForBonusPoint => 1,
+                        // End-of-work-phase offers (E026) are actions and
+                        // report the neutral unit for the sanity check
+                        // (PR #919 chapter convention).
+                        CardEffect::WorkPhaseEndOfferSow { .. } => 1,
                         #[cfg(test)]
                         CardEffect::PendingProbe { .. } => 1,
                         CardEffect::OnPlayGainPerStored { amount, .. }
