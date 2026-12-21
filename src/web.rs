@@ -18,7 +18,7 @@ use crate::harvest_window_and_adjacency::{
 
 use crate::evaluation::{DetailAwareEvaluationPolicy, WeightedEvaluationPolicy};
 use crate::mcts::MctsPolicy;
-use crate::model::{Animal, Config, Game, Good, Observation, PublicState, Space};
+use crate::model::{Animal, Config, Game, Good, Improvement, Observation, PublicState, Space};
 use crate::pending::OwnerPlowSource;
 use crate::pending::{PendingKind, PendingResolution, Transition};
 use crate::policy::{
@@ -1707,7 +1707,8 @@ impl Session {
             let mut map = serde_json::Map::new();
             for space in self.game.available_spaces() {
                 if let Ok(Value::String(key)) = serde_json::to_value(space) {
-                    if let Ok(mut value) = serde_json::to_value(self.game.detail_hints(space)) {
+                    let hints = self.game.detail_hints(space);
+                    if let Ok(mut value) = serde_json::to_value(&hints) {
                         let player = &self.game.public.players[0];
                         let set = &self.game.card_set;
                         let quote = match space {
@@ -1726,6 +1727,12 @@ impl Session {
                         }
                         if let Some(wood) = self.wood_expert_hints(space) {
                             value["wood_expert"] = wood;
+                        }
+                        if space == Space::MeetingPlace
+                            && player.played_cards.iter().any(|id| id == "D131")
+                        {
+                            value["d131_payments"] =
+                                json!(self.d131_meeting_place_payments(&hints.improvements));
                         }
                         map.insert(key, value);
                     }
@@ -1893,6 +1900,56 @@ impl Session {
 
     /// Wood still in the price after normal discounts. The explicit plan
     /// is validated again by the same engine when previewed or committed.
+    fn d131_meeting_place_payments(
+        &self,
+        candidates: &[Improvement],
+    ) -> std::collections::BTreeMap<Improvement, Vec<u32>> {
+        use crate::alt_action_access::MajorBoardRow;
+        use crate::model::{CostSubstitutionEntry, CostSubstitutionPlan, CostSubstitutionScope};
+
+        let owner = &self.game.public.players[0];
+        let defs = &self.game.card_set.definitions;
+        let Ok(payer) = crate::cards::payer_before_improvement_cost(defs, owner) else {
+            return Default::default();
+        };
+        let scope = CostSubstitutionScope::ImprovementCost;
+        candidates
+            .iter()
+            .copied()
+            .filter(|&item| MajorBoardRow::of(item) == MajorBoardRow::Lower)
+            .filter_map(|item| {
+                // Meeting Place's existing purchase uses via_minor=true and
+                // no space-scoped argument. Quote that same cost on the payer.
+                let costs = crate::engine::major_improvement_cost_on_space(
+                    defs, &payer, item, true, None,
+                )
+                .ok()?;
+                let cap = if payer.wood_expert_discount(scope) {
+                    costs.get(&Good::Wood).copied().unwrap_or(0).min(2)
+                } else {
+                    0
+                };
+                let choices: Vec<_> = (0..=cap)
+                    .filter(|&amount| {
+                        let plan = if amount == 0 {
+                            CostSubstitutionPlan::default()
+                        } else {
+                            CostSubstitutionPlan::new(vec![CostSubstitutionEntry {
+                                material_from: Good::Wood,
+                                material_to: Good::Food,
+                                amount,
+                            }])
+                        };
+                        payer
+                            .resolve_cost_with_substitution_plan(scope, &costs, Some(&plan))
+                            .is_ok()
+                    })
+                    .collect();
+                (!choices.is_empty()).then_some((item, choices))
+            })
+            .collect()
+    }
+
     fn wood_expert_hints(&self, space: Space) -> Option<Value> {
         use crate::cards::CardKind;
         use crate::model::CostSubstitutionScope;
