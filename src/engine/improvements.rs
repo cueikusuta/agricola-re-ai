@@ -185,7 +185,7 @@ pub(super) struct PurchaseArgs<'a> {
 }
 
 impl Game {
-    pub(super) fn payable_fireplace_options(
+    pub(crate) fn payable_fireplace_options(
         &self,
         player: usize,
     ) -> Result<Vec<crate::pending::ImprovementOption>> {
