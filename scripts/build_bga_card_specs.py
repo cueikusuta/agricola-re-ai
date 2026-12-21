@@ -3995,6 +3995,7 @@ CARDS = {
         ],
     },
     "A010": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("passive", [capacity(scope="card", person_capacity=1)],
@@ -4004,7 +4005,13 @@ CARDS = {
             effect("passive", [special("play_via_major_improvement_only")],
                    freq="always", dur="permanent", snap="live_state", order=2),
         ],
-        "notes": "Playable only via a Major Improvement action; houses 1 person; may no longer renovate.",
+        "notes": ("Playable only via a Major Improvement action; houses 1 person; may no longer "
+                  "renovate. Implementation (Issue #2344): CardEffect::Prerequisite"
+                  "{PlayViaMajorImprovementOnly} + CardEffect::Prerequisite{HouseIs(Wood)} "
+                  "(printed まだ木の家 from the base ledger, the U-9 spec gap) + "
+                  "Passive{CardHousingLatch} + Passive{ForbidRenovation} in src/cards/band_a.rs; "
+                  "the play-channel restriction is enforced at the play dispatcher's Replace "
+                  "phase (played_on_space), card-granted improvement actions stay allowed."),
         "tests": [
             case("A010-normal", {"family": 2, "rooms": 2}, {"play": "A010"},
                  {"housing_capacity": 3}),

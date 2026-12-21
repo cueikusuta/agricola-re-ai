@@ -6757,7 +6757,6 @@ mod a010_wooden_shed_tests {
     fn a010_latches_housing_capacity_and_blocks_renovation() {
         let mut game = a010_game();
         reveal_round_card(&mut game, crate::model::RoundCard::MajorImprovement);
-        reveal_round_card(&mut game, crate::model::RoundCard::HouseRedevelopment);
         let p = &mut game.public.players[0];
         p.supply.wood = 2;
         p.supply.reed = 1;
@@ -6782,6 +6781,14 @@ mod a010_wooden_shed_tests {
             );
             assert!(p.renovation_forbidden);
         }
+
+        // Reveal the stage-2 renovation space only now: round 1 has a single
+        // reveal slot (`revealed.len()` must equal the round), so revealing
+        // HouseRedevelopment earlier would displace MajorImprovement back into
+        // the hidden deck and close the A010 play channel. The A010 play is
+        // done, so the shared slot can switch to the renovation card and the
+        // gate assertions below exercise a revealed space.
+        reveal_round_card(&mut game, crate::model::RoundCard::HouseRedevelopment);
 
         // A010-renovation: with materials stocked the redevelopment space must
         // disappear from legality and the action must be rejected.
