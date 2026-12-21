@@ -372,6 +372,7 @@ pub(super) fn handle_passive(
         | crate::cards::PassiveRule::Bricklayer
         | crate::cards::PassiveRule::WoodenHutExtender
         | crate::cards::PassiveRule::ClayPlasterer
+        | crate::cards::PassiveRule::ClaySupportsClayRoomCostOverride
         | crate::cards::PassiveRule::ChimneySweep => {}
     }
     Ok(EffectResult::Resolved)
