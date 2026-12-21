@@ -106,6 +106,37 @@ fn frame_builder_charge(
     Ok(after)
 }
 
+/// D015 レンガの柱 (Clay Supports): building a clay room may pay clay 2 +
+/// wood 1 + reed 1 instead of clay 5 + reed 2 (spec
+/// `data/bga-card-specs/D015.json`; see docs/rule-decisions.md, 2026-12-06
+/// batch). Fixed-cost overrides do not stack with D121 on the same room:
+/// the ordinary charge already reflects D121 (clay 3) via
+/// `room_build_cost_for_round`, and D015 is only tried when that charge is
+/// unaffordable, so the two bundles never combine on one room. The clay /
+/// reed components are capped at the override's 2 clay / 1 reed against
+/// the already-discounted amounts due, so earlier relative discounts and
+/// reed waivers are never overcharged. Room building only: renovations to
+/// clay keep the ordinary renovation charge. Like A123, the automatic
+/// charge pays the standard cost whenever it is affordable (the spec's
+/// `optional: true` decline case) and falls back to the override bundle.
+fn clay_supports_applies(
+    player: &Player,
+    material: Good,
+    scope: crate::field_sow_occ_ops::FlexibleCostScope,
+) -> bool {
+    scope == crate::field_sow_occ_ops::FlexibleCostScope::RoomBuilding
+        && material == Good::Clay
+        && player.played_cards.iter().any(|id| id == "D015")
+}
+
+fn clay_supports_charge(player: &Player, amount: u32, reed_due: u32) -> Result<Supply> {
+    let mut after = player.supply.clone();
+    after.pay(Good::Clay, amount.min(2))?;
+    after.pay(Good::Wood, 1)?;
+    after.pay(Good::Reed, reed_due.min(1))?;
+    Ok(after)
+}
+
 /// Batch planning for A123: prefer the substitution on an early room when
 /// paying the ordinary material due for every remaining room is impossible
 /// but a wood (not reserved for stables in the same action) is available.
@@ -164,6 +195,14 @@ fn construction_charge_with_a123_preference(
         return match ordinary {
             Ok(after) => Ok(after),
             Err(e) => {
+                // D015 first: on a clay room its bundle is never combined
+                // with D121's ordinary bundle, and trying it before A123
+                // keeps the cheaper reed component when both cards apply.
+                if clay_supports_applies(player, material, scope) {
+                    if let Ok(after) = clay_supports_charge(player, amount, reed_due) {
+                        return Ok(after);
+                    }
+                }
                 if a123_applies {
                     match frame_builder_charge(player, material, amount, reed_due) {
                         Ok(after) => Ok(after),
@@ -1156,6 +1195,90 @@ mod a014_bundle_tests {
         assert_eq!(affordable_room_bundle(&p, 1, None), Some(sites.clone()));
         assert_eq!(default_room_build_sites(&p, 1, None), sites);
         assert!(affordable_room_bundle(&p, 0, None).is_none());
+    }
+
+    #[test]
+    fn a014_does_not_trigger_without_the_card_or_for_a_single_room() {
+        // Two rooms without the played card cost the undiscounted 10 wood and
+        // 4 reed, even though the bundle meets the room-count threshold.
+        let mut without_card = Player::new(0, 0);
+        without_card.supply.wood = 10;
+        without_card.supply.reed = 4;
+        let sites = adjacent_room_prefix(&without_card, 2);
+        build_room_bundle(&mut without_card, &sites, &[], 0, None, None, false).unwrap();
+        assert_eq!(without_card.supply.wood, 0);
+        assert_eq!(without_card.supply.reed, 0);
+
+        // With the card, one room is still outside the printed condition. The
+        // discounted-looking shortage must fail atomically rather than waive
+        // any of the ordinary 5 wood + 2 reed cost.
+        let mut one_room = Player::new(0, 0);
+        one_room.played_cards.push("A014".to_owned());
+        one_room.supply.wood = 3;
+        let one_site = adjacent_room_prefix(&one_room, 1);
+        let before = serde_json::to_vec(&one_room).unwrap();
+        assert!(build_room_bundle(&mut one_room, &one_site, &[], 0, None, None, false).is_err());
+        assert_eq!(serde_json::to_vec(&one_room).unwrap(), before);
+    }
+
+    #[test]
+    fn a014_counts_rooms_per_action_not_across_separate_actions() {
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("A014".to_owned());
+        p.supply.wood = 10;
+        p.supply.reed = 4;
+
+        for _ in 0..2 {
+            let site = adjacent_room_prefix(&p, 1);
+            build_room_bundle(&mut p, &site, &[], 0, None, None, false).unwrap();
+        }
+
+        // The player now has built two rooms, but neither one-room action
+        // qualified for the once-per-action discount.
+        assert_eq!(p.supply.wood, 0);
+        assert_eq!(p.supply.reed, 0);
+        assert_eq!(p.rooms(), 4);
+    }
+
+    #[test]
+    fn a014_only_applies_after_play_and_only_to_the_later_eligible_action() {
+        let mut p = Player::new(0, 0);
+        p.supply.wood = 13;
+        p.supply.reed = 4;
+
+        // The first room is built before A014 is in play and pays full price.
+        let first_site = adjacent_room_prefix(&p, 1);
+        build_room_bundle(&mut p, &first_site, &[], 0, None, None, false).unwrap();
+        assert_eq!(p.supply.wood, 8);
+        assert_eq!(p.supply.reed, 2);
+
+        // After play, a two-room action receives the printed total reduction:
+        // 10 wood + 4 reed becomes 8 wood + 2 reed.
+        p.played_cards.push("A014".to_owned());
+        let later_sites = adjacent_room_prefix(&p, 2);
+        build_room_bundle(&mut p, &later_sites, &[], 0, None, None, false).unwrap();
+        assert_eq!(p.supply.wood, 0);
+        assert_eq!(p.supply.reed, 0);
+        assert_eq!(p.rooms(), 5);
+    }
+
+    #[test]
+    fn a014_requires_the_entire_discounted_total_to_be_payable() {
+        for (house, good, material_discount) in [
+            (House::Wood, Good::Wood, 2),
+            (House::Clay, Good::Clay, 3),
+            (House::Stone, Good::Stone, 4),
+        ] {
+            let mut p = Player::new(0, 0);
+            p.house = house;
+            p.played_cards.push("A014".to_owned());
+            p.supply.set(good, 10 - material_discount - 1);
+            p.supply.reed = 2;
+            let sites = adjacent_room_prefix(&p, 2);
+            let before = serde_json::to_vec(&p).unwrap();
+            assert!(build_room_bundle(&mut p, &sites, &[], 0, None, None, false).is_err());
+            assert_eq!(serde_json::to_vec(&p).unwrap(), before);
+        }
     }
 }
 
