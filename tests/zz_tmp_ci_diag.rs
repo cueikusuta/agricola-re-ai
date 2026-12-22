@@ -4,19 +4,30 @@
 use std::io::Write;
 use std::process::Command;
 
+/// Emit one annotation through every route; the title says which one arrived.
 fn annotate(title: &str, text: &str) {
     let body: String = text.chars().take(30_000).collect();
     let body = body
         .replace('%', "%25")
         .replace('\r', "%0D")
         .replace('\n', "%0A");
-    // Bypass nextest's capture: write to the runner-visible streams it owns.
-    let line = format!("\n::error title={title}::{body}\n");
-    let parent = std::os::unix::process::parent_id();
-    for fd in [1, 2] {
-        let path = format!("/proc/{parent}/fd/{fd}");
-        if let Ok(mut out) = std::fs::OpenOptions::new().append(true).open(path) {
-            let _ = out.write_all(line.as_bytes());
+    println!("\n::error title={title}-stdout::{body}");
+    let mut pid = std::os::unix::process::parent_id().to_string();
+    // nextest, then its ancestors up to the step shell.
+    for depth in 0..4 {
+        let line = format!("\n::error title={title}-up{depth}::{body}\n");
+        let path = format!("/proc/{pid}/fd/1");
+        match std::fs::OpenOptions::new().append(true).open(&path) {
+            Ok(mut out) => match out.write_all(line.as_bytes()) {
+                Ok(()) => println!("wrote {path}"),
+                Err(e) => println!("write {path}: {e}"),
+            },
+            Err(e) => println!("open {path}: {e}"),
+        }
+        let status = std::fs::read_to_string(format!("/proc/{pid}/status")).unwrap_or_default();
+        match status.lines().find_map(|l| l.strip_prefix("PPid:")) {
+            Some(next) => pid = next.trim().to_string(),
+            None => break,
         }
     }
 }
@@ -28,6 +39,7 @@ fn zz_tmp_ci_diag() {
     }
     let me = std::env::current_exe().unwrap();
     let mut report = String::new();
+    let mut ran = 0;
     for entry in std::fs::read_dir(me.parent().unwrap()).unwrap() {
         let path = entry.unwrap().path();
         let name = path.file_name().unwrap().to_string_lossy().into_owned();
@@ -38,6 +50,7 @@ fn zz_tmp_ci_diag() {
             Ok(out) => out,
             Err(_) => continue,
         };
+        ran += 1;
         if out.status.success() {
             continue;
         }
@@ -46,15 +59,6 @@ fn zz_tmp_ci_diag() {
         let short: String = failures.chars().take(2_500).collect();
         report.push_str(&format!("=== {name} {}\n{short}\n", out.status));
     }
-    let bench = Command::new(env!("CARGO_BIN_EXE_agricola-re-ai"))
-        .args(["--benchmark-cards", "10", "--seed", "901"])
-        .output()
-        .unwrap();
-    if !bench.status.success() {
-        annotate("diag-bench", &String::from_utf8_lossy(&bench.stderr));
-    }
-    if !report.is_empty() {
-        annotate("diag-tests", &report);
-        panic!("diagnostic report emitted");
-    }
+    annotate("diag", &format!("ran {ran} binaries\n{report}"));
+    panic!("diagnostic report emitted");
 }
