@@ -350,11 +350,11 @@ pub fn apply_on_play_effects_legacy(
             // moves anything. Listed explicitly so the legacy coverage
             // guard sees the variant's disposition.
             CardEffect::NonHarvestRoundEndMoveFieldVegetableToSupply => {}
-            // A058: this exchange belongs to the non-harvest round end
-            // (帰宅フェイズ in rounds 8/10/12); playing the card never
-            // exchanges anything. Listed explicitly so the legacy coverage
-            // guard sees the variant's disposition.
-            CardEffect::NonHarvestRoundEndTakeVegetableFromFieldExchange => {}
+            // A058 (NonHarvestRoundEndTakeVegetableFromFieldExchange): this
+            // exchange belongs to the non-harvest round end (帰宅フェイズ in
+            // rounds 8/10/12); playing the card never exchanges anything. The
+            // disposition is intentionally-unhandled here and is tracked by
+            // tests/test_legacy_effect_coverage.py UNHANDLED_ALLOWLIST.
             _ => {}
         }
     }
