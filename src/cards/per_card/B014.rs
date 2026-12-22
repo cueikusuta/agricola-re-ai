@@ -182,10 +182,9 @@ mod tests {
         // No earlier round consumes the reservation.
         for round in 2..12 {
             assert!(
-                game.public.players[0]
+                !game.public.players[0]
                     .round_space_deliveries
-                    .get(&round)
-                    .is_none(),
+                    .contains_key(&round),
                 "round {round} must not hold B014's marker"
             );
             game.start_round().unwrap();
@@ -222,10 +221,9 @@ mod tests {
         })
         .unwrap();
         assert_eq!(game.public.players[0].rooms(), rooms_before);
-        assert!(game.public.players[0]
+        assert!(!game.public.players[0]
             .round_space_deliveries
-            .get(&12)
-            .is_none());
+            .contains_key(&12));
         assert!(game.pending().is_none());
     }
 
@@ -260,9 +258,8 @@ mod tests {
         assert_eq!(game.public.players[0].rooms(), rooms_before + 1);
         // The reserved room is free: no material left the owner's supply.
         assert_eq!(game.public.players[0].supply, stock);
-        assert!(game.public.players[0]
+        assert!(!game.public.players[0]
             .round_space_deliveries
-            .get(&12)
-            .is_none());
+            .contains_key(&12));
     }
 }
