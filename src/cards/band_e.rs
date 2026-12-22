@@ -1282,6 +1282,25 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
                 },
             ],
         },
+        // E028 しおり (Bookmark): mark exactly three rounds ahead. At that
+        // round's start the owner may play one occupation for free; the
+        // occupation's printed cost and prerequisites still apply.
+        CardDefinition {
+            id: "E028".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            use_limit: None,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+            effects: vec![CardEffect::OnPlayPlaceOnRoundSpaces {
+                targets: crate::cards::RoundSpaceTargets::Offsets(vec![3]),
+                payloads: vec![crate::model::RoundSpacePayload::Marker],
+                action: Some(crate::model::RoundSpaceAction::ChooseAction {
+                    options: vec![crate::model::RoundSpaceGrantedAction::FreeOccupation],
+                }),
+                from_supply: false,
+            }],
+        },
         // E019 牛突き棒 (Ox Goad): minor improvement, cost 1 wood,
         // prerequisite 3 occupations, 1 printed point. Each time the owner
         // uses the Cattle Market accumulation space, they may pay 2 food to
