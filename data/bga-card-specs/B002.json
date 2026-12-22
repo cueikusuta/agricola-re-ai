@@ -54,7 +54,7 @@
             "kind": "fence_pasture",
             "spaces": 1,
             "wood_cost": 0,
-            "must_be_adjacent": true
+            "must_be_adjacent_if_existing": true
           }
         }
       ],
@@ -78,7 +78,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "Immediately fence a 1-space pasture for free; it must touch an existing pasture; pass left."
+    "implementation_status": "implemented",
+    "notes": "Immediately fence a 1-space pasture without paying wood. If you already have a pasture, the new one must touch an existing pasture. Pass the card left."
   }
 }

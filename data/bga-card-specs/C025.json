@@ -20,7 +20,7 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=3064",
         "language": "ja",
-        "checked_on": "2026-11-13",
+        "checked_on": "2026-12-13",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
@@ -28,6 +28,18 @@
         "language": "en",
         "checked_on": "2026-11-13",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-13",
+        "note": "Unofficial Compendium v4.1 C025 entry confirming optional Bake Bread action after last action space in work phase if accumulation space"
+      },
+      {
+        "url": "https://br.boardgamearena.com/bug?id=87102",
+        "language": "en",
+        "checked_on": "2026-12-13",
+        "note": "BGA developer reply (Tisaac) confirming standard Bake Bread action requires a baking improvement"
       }
     ]
   },
@@ -49,7 +61,14 @@
         {
           "predicate": "worker_space_used",
           "params": {
-            "space": "accumulation_any"
+            "space": "any_accumulation_space"
+          }
+        },
+        {
+          "predicate": "worker_placement_ordinal",
+          "params": {
+            "n": "last",
+            "scope": "owner"
           }
         }
       ],
@@ -62,28 +81,31 @@
           }
         }
       ],
-      "optional": false,
-      "frequency": "every_use",
+      "optional": true,
+      "frequency": "once_per_round",
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "none",
-      "notes": "In the work phase, when the last action space you used was an accumulation space, immediately take a Bake Bread action."
+      "decision_owner": "owner",
+      "notes": "Rule semantics resolved: each work phase, if the last action space you use is an accumulation space, you may immediately take a Bake Bread action (requires a baking improvement to convert grain)."
     }
   ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "bga_checked",
-    "unresolved_fields": [],
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "effects[0].conditions: rule semantics are resolved (optional Bake Bread action immediately after your last action space in each work phase if it is an accumulation space), but V02 predicate worker_placement_ordinal(n='last', scope='owner') and V03 selector any_accumulation_space are not yet registered in the established vocabulary or implemented in the engine."
+    ],
     "test_case_ids": [
       "C025-normal",
+      "C025-not-last-action",
       "C025-non-accumulation",
       "C025-points"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-13",
+    "checked_by": "secondary source cross-reference (Compendium v4.1, BGA #87102, BGA wiki)",
+    "checked_on": "2026-12-13",
     "implementation_status": "not_started",
     "notes": "After using an accumulation space as your last action: one immediate Bake Bread action. 1 point."
   }

@@ -20,21 +20,40 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2913",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-14",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Unofficial Compendium v4.1 cross-check: 1 empty + 2 planted fields prerequisite, 2 food + 1 grain mandatory immediate sow, pass left"
       }
     ]
   },
   "play": {
     "action": "minor_improvement",
     "cost": [],
-    "prerequisites": [],
+    "prerequisites": [
+      {
+        "predicate": "empty_field_count",
+        "params": {
+          "n": 1
+        }
+      },
+      {
+        "predicate": "cultivated_fields_at_least",
+        "params": {
+          "n": 2
+        }
+      }
+    ],
     "printed_points": 0,
     "alternative_cost_notes": null
   },
@@ -58,6 +77,16 @@
             "good": "grain",
             "amount": 1
           }
+        },
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "must_sow_immediately",
+            "good": "grain",
+            "amount": 1,
+            "source": "just_gained"
+          }
         }
       ],
       "optional": false,
@@ -65,8 +94,8 @@
       "duration": "instant",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "none",
-      "notes": "The grain gained must be sown immediately (follow-up sow action required)"
+      "decision_owner": "owner",
+      "notes": "Mandatory immediate sow of the just-gained 1 grain into an empty field (guaranteed available by the 1 empty field prerequisite); does not grant a general Sow action for other crops."
     }
   ],
   "post_play": {
@@ -76,16 +105,18 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: \"この小麦はすぐにまかなければならない\" - the immediate-sow obligation on the gained grain is a follow-up action that needs formalization",
-      "play.prerequisites: 空の畑1と栽培中の畑2 - field-state prerequisite needs formalization"
+      "vocabulary/engine blocker (V11): effects[0].steps[2] must_sow_immediately (mandatory immediate sow of the just-gained 1 grain, distinct from optional general Sow) is proposed in V11 but not yet implemented in the Rust engine",
+      "vocabulary/engine blocker (V02): play.prerequisites field-state combination (empty_field_count >= 1 and cultivated_fields_at_least >= 2 / V02 field_state_count) requires engine prerequisite wiring"
     ],
     "test_case_ids": [
       "D008-normal",
-      "D008-grain-must-sow"
+      "D008-grain-must-sow",
+      "D008-missing-empty-field",
+      "D008-missing-cultivated-fields"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "Cost free. Prereq: 1 empty field and 2 cultivated fields. Effect: gain food2 and grain1; the grain must be sown immediately. Pass to left neighbor. Immediate-sow obligation needs formalization."
+    "notes": "Rule semantics resolved via BGA wiki (?p=2913) and Compendium v4.1: free minor improvement; prereq 1 empty field + 2 planted/cultivated fields; gain 2 food and 1 grain, and must immediately sow that 1 grain into an empty field (player chooses which empty field if multiple exist); pass card to left neighbor's hand. Remains needs_resolution solely due to V11 must_sow_immediately and V02 field-state prerequisite engine blockers."
   }
 }

@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-09",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Unofficial Compendium v4.1 A097 entry (p.26); confirms official errata limiting replacement to once per turn and allowing replacement of any Bake Bread action (even on Grain Utilization without grain/oven)"
       }
     ]
   },
@@ -48,7 +54,6 @@
           "params": {
             "instead_of": "bake_bread",
             "max_per_turn": 1,
-            "max_per_harvest": 1,
             "kind": "play_occupation_without_cost"
           }
         }
@@ -59,7 +64,7 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "Covers board-space and card-granted Bake Bread actions; the action is skipped when replaced."
+      "notes": "Replaces any obtained Bake Bread action (board-space or card-granted) with playing an occupation without occupation cost; limited to once per turn per official errata (Compendium v4.1 p.26)."
     }
   ],
   "post_play": {
@@ -68,17 +73,16 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "per_turn_and_per_harvest_limits_absent_in_en_list",
-      "replaced_bake_bread_sources_scope"
+      "effects[0].steps[0].params.kind: 'play_occupation_without_cost' action-replacement operation is not yet registered in docs/bga-card-effect-vocabulary.md (rule semantics resolved in docs/rule-decisions.md)"
     ],
     "test_case_ids": [
       "A097-normal",
       "A097-not-triggered",
       "A097-boundary"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-09",
+    "checked_by": "Unofficial Compendium v4.1 cross-check",
+    "checked_on": "2026-12-04",
     "implementation_status": "not_started",
-    "notes": "Each obtained Bake Bread action may be replaced by playing one occupation without cost. Japanese text caps it per turn and per harvest; the English list row omits that cap."
+    "notes": "Rule semantics confirmed (Compendium v4.1 p.26): official errata limits activation to once per turn; applies to all Bake Bread actions (board or card-granted), even without grain/oven. Kept needs_resolution because 'play_occupation_without_cost' action-replacement vocabulary is not yet registered. See docs/rule-decisions.md."
   }
 }

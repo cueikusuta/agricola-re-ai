@@ -1,5 +1,7 @@
 # BGA向けカード実装仕様データ（Issue #202）
 
+> **位置付け更新（#236）**：本書と効果JSONは調査・履歴資料であり、実行正本や完成ゲートではない。Rustを唯一の実行正本とする[設計決定 v2](card-engine-v2-design.md)に従う。以下の「仕様正本」は当時のBGA参照データ内での位置付けを示す。
+
 ## 目的と既存資料
 カード実装の仕様正本となる*構造化データ*を段階的に構築する。ID・日英名称の既存840行は `docs/card-catalog-ae-preliminary.csv` に既に存在するので再入力しない。`docs/card-catalog-ae-audit.csv` は **公式照合専用**であり、本仕様では更新・自動昇格しない。
 
@@ -19,19 +21,26 @@
 | 効果テストの期待値 | `data/bga-card-tests/<ID>.json` | 1カード/ファイル |
 | 効果仕様スキーマ | `schemas/bga-card-spec.schema.json` | v1 |
 | テスト契約スキーマ | `schemas/bga-card-test.schema.json` | v1 |
+| 実装状態の突合 | `scripts/check_bga_card_status_consistency.py` | 台帳・仕様JSON・Rust定義を1回の実行で照合 |
 
-**存在するJSONファイル数＝完成カード数ではない。** 全840IDの基本情報は既存CSVに保持し、個々のJSONファイルは実際に仕様を整理したカードについてのみ作成する。未作成カードは当然 `inventory_only` とみなす。
+**存在するJSONファイル数＝完成カード数ではない。** 現在は840IDすべてについて1カード1ファイルのJSONを保持する。`python3 scripts/validate_bga_card_specs.py` の `spec_records` と `without_spec` で台帳とのカバレッジを確認し、現行データではそれぞれ840件・0件である。全件がJSON化済みでも、`review.status` が `needs_resolution` / `partial` のカードは未確定事項を残した調査記録であり、実装済み・公式照合済みとはみなさない。
+
+C帯を含む各JSONの出典は `bga.references` にカード単位で記録する。BGA向けWikiの日英ページを照合できない場合や、効果・費用・時点を確定できない場合は、推測で補わず `review.unresolved_fields` と `review.status` に理由を残す。全件カバレッジの検査は、出典の質やルール解釈の確定を昇格させない。
 
 ## 仕様フィールドの要点
 
 - `identity`: 種別・日英名称（既存CSVと同一のIDで突合）。
 - `bga`: Wiki掲載・BGA使用可能・禁止区分・基本セット・人数別適格（`unknown` 可）・言語別参照URL・確認日。
-- `play`: 使用アクション、コスト・前提・印刷得点。`null` は **未確認**、`[]` は **無料/前提なしが確認済み**、`0` は **0点確認済み**。これらを混同しない。
+- `play`: 使用アクション、コスト・前提・印刷得点。`null` は **未確認**、`[]` は **無料/前提なしが確認済み**、`0` は **0点確認済み**。これらを混同しない。`play.action` は基本台帳の `action` と検証する。`special` を、実際のプレイ可能アクションをメモしただけの理由で通常の職業/小進歩へ置き換えない。
 - `effects`: 各発動イベントの条件、原子操作の順序、選択者、発動頻度、持続期間、状態参照時点。`null` は未調査、`[]` は効果なし確認済み。
 - `post_play`: 使用後のカード移動先。手札の左隣移動など、原子効果から独立して記録。
+  **`left_neighbor_hand` は各デッキの `001`–`009`（矢印アイコンの traveling カード）だけに使う**（Lookout 公式付録）。
+  番号 `010` 以降はすべて `played_area`（所有者の前）であり、`scripts/validate_bga_card_specs.py` がこの範囲を検査して
+  `left_neighbor_hand` をエラーにする（Issue #715）。
 - `review.status`: `inventory_only` / `partial` / `bga_checked` / `needs_resolution` / `blocked`。
 - `review.implementation_status`: `not_started` / `in_progress` / `implemented` / `tested`。BGA情報照合とは別軸。
 - `review.test_case_ids`: 期待テストID。正常発動に加え非発動・境界・保存復元・秘匿・相互作用を可能な範囲で段階追加。
+- `review.implementation_status` は台帳 `data/bga-card-base-ledger.csv` の同名列と同じ値でなければならない。判定方法、CIゲート、移行経緯は [`docs/rust-effect-migration.md`](rust-effect-migration.md) を参照。
 
 `bga_checked` は「BGA向けWikiの仕様データとして手作業で内容確認済み」を意味し、**Lookout公式照合済み `verified` とは別**。この状態だけで既存の `verified_eligible_pool` を通してはならない。BGA実験プールを追加する場合は、明示的なオプトインの専用モードを #105 側で設けること。
 

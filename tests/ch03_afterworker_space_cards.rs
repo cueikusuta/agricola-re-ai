@@ -1,4 +1,4 @@
-//! Tests for ch03 第3章 cards (A015/A018/A021/A023/A024) - after_worker_space cards.
+//! Tests for ch03 第3章 cards (A015/A018/A021/A023/A024/A056) - after_worker_space cards.
 //!
 //! These tests exercise the REAL engine/dispatch path (`dispatch_after_worker` +
 //! pending resolution) and assert that effects actually complete (stable built,
@@ -55,7 +55,7 @@ fn filler_card(kind: CardKind, index: usize) -> CardDefinition {
 /// from the default registry, filtered to only include cards eligible for the player count.
 fn valid_card_set_for_players(players: usize) -> CardSet {
     let registry = build_default_registry().expect("default registry builds");
-    let pool = CardPool::new(&registry, players, true); // experimental_mode = true
+    let pool = CardPool::new(&registry, players); // experimental_mode = true
     let mut full_set = card_set_from_pool(&registry, &pool);
 
     // Filter out cards that have MinimumPlayers > players
@@ -173,14 +173,15 @@ fn dispatch_aw(
         &game.card_set,
         player,
         space,
+        None,
         &mut game.cards,
         &mut game.public.players,
         &mut game.public.improvement_market,
-        &mut game.public.well_food_schedule,
+        &mut game.delayed_well,
         game.public.round,
         start_player,
         &game.public.used,
-        &game.public.accumulations,
+        &mut game.public.accumulations,
         &game.public.animal_accumulations,
         &mut game.event_budget,
         &mut game.public.card_uses,
@@ -188,6 +189,7 @@ fn dispatch_aw(
         &game.card_use_limits,
         &mut game.pending,
         false,
+        &mut game.public.well_food_schedule,
     )
 }
 
@@ -302,18 +304,18 @@ fn ch03_cards_are_implemented_but_not_officially_verified() {
 }
 
 #[test]
-fn pool_excludes_all_ch03_cards_due_to_unverified_status() {
+fn pool_deals_ch03_cards() {
     let registry = build_default_registry().expect("default registry builds");
 
     for players in [2usize, 3, 4] {
-        let pool = CardPool::new(&registry, players, false);
+        let pool = CardPool::new(&registry, players);
         for id in ["A015", "A018", "A021", "A023", "A024"] {
             let card_id = registry
                 .card_id(id)
                 .unwrap_or_else(|| panic!("{id} in registry"));
             assert!(
-                !pool.contains(card_id),
-                "{id} must not be in official pool at {players} players (unverified)"
+                pool.contains(card_id),
+                "{id} must be in the shared pool at {players} players (unverified)"
             );
         }
     }
@@ -857,6 +859,165 @@ fn a023_non_stone_payable_only_does_not_trigger() {
 }
 
 #[test]
+fn a023_well_purchase_registers_delayed_well_and_public_schedule_and_grants_food() {
+    let (mut game, owner) = dispatch_setup("A023", 2);
+    game.public.players[owner].supply.wood = 1;
+    game.public.players[owner].supply.stone = 3;
+
+    let transition = dispatch_aw(&mut game, owner, Space::WesternQuarry, 0).unwrap();
+    assert!(matches!(transition, Transition::Paused(_)));
+    let opts = improvement_options(&game);
+    let position = opts
+        .iter()
+        .position(|o| o.improvement_id == "Well")
+        .expect("A023 must offer Well when player has 1 wood + 3 stone");
+
+    let transition = stamp_and_resolve(
+        &mut game,
+        PendingResolution::ImprovementAction {
+            improvement_index: position,
+        },
+    )
+    .unwrap();
+    assert_eq!(transition, Transition::Completed);
+    assert!(game.pending.is_none());
+    assert!(game.public.players[owner]
+        .improvements
+        .contains(&Improvement::Well));
+    assert!(!game.public.improvement_market.contains(&Improvement::Well));
+
+    // Both delayed_well and public.well_food_schedule must record rounds 2..=6.
+    for r in 2u8..=6 {
+        assert_eq!(
+            game.delayed_well.get(&r),
+            Some(&vec![owner]),
+            "delayed_well must schedule food for round {r}"
+        );
+        assert_eq!(
+            game.public.well_food_schedule.get(&r),
+            Some(&vec![owner]),
+            "public.well_food_schedule must mirror round {r}"
+        );
+    }
+    assert_eq!(game.delayed_well, game.public.well_food_schedule);
+
+    let food_before = game.public.players[owner].supply.food;
+    game.start_round().expect("start_round must succeed");
+    assert_eq!(game.public.round, 2);
+    assert_eq!(game.public.players[owner].supply.food, food_before + 1);
+    assert!(!game.delayed_well.contains_key(&2));
+    assert!(!game.public.well_food_schedule.contains_key(&2));
+    assert_eq!(game.delayed_well, game.public.well_food_schedule);
+}
+
+#[test]
+fn a023_stone_discount_applies_to_well_and_excludes_zero_stone_improvements() {
+    let (mut game, owner) = dispatch_setup("A023", 2);
+    game.public.players[owner].stone_cost_discount = 1;
+    // Effective Well cost becomes 1 wood + 2 stone; ClayOven (3 clay + 1 stone)
+    // becomes 3 clay + 0 stone and must NOT be offered when must_spend_stone=true.
+    game.public.players[owner].supply.wood = 1;
+    game.public.players[owner].supply.stone = 2;
+    game.public.players[owner].supply.clay = 3;
+
+    let transition = dispatch_aw(&mut game, owner, Space::WesternQuarry, 0).unwrap();
+    assert!(matches!(transition, Transition::Paused(_)));
+    let opts = improvement_options(&game);
+    assert!(
+        !opts.iter().any(|o| o.improvement_id == "ClayOven"),
+        "ClayOven has effective stone cost 0 after discount and must be excluded: {opts:?}"
+    );
+    let position = opts
+        .iter()
+        .position(|o| o.improvement_id == "Well")
+        .expect("Well (effective 1 wood + 2 stone) must be offered");
+    assert_eq!(opts[position].cost.get(&Good::Stone).copied(), Some(2));
+    assert!(opts[position].costs_stone);
+
+    let transition = stamp_and_resolve(
+        &mut game,
+        PendingResolution::ImprovementAction {
+            improvement_index: position,
+        },
+    )
+    .unwrap();
+    assert_eq!(transition, Transition::Completed);
+    assert_eq!(game.public.players[owner].supply.wood, 0);
+    assert_eq!(game.public.players[owner].supply.stone, 0);
+    assert!(game.public.players[owner]
+        .improvements
+        .contains(&Improvement::Well));
+    for r in 2u8..=6 {
+        assert_eq!(game.delayed_well.get(&r), Some(&vec![owner]));
+        assert_eq!(game.public.well_food_schedule.get(&r), Some(&vec![owner]));
+    }
+}
+
+#[test]
+fn a023_well_purchase_roundtrips_through_mcts_sample_game() {
+    use agricola_re_ai::mcts::sample_game;
+    use rand::SeedableRng;
+    use rand_chacha::ChaCha8Rng;
+
+    let (mut game, owner) = dispatch_setup("A023", 2);
+    game.public.players[owner].supply.wood = 1;
+    game.public.players[owner].supply.stone = 3;
+
+    let transition = dispatch_aw(&mut game, owner, Space::WesternQuarry, 0).unwrap();
+    assert!(matches!(transition, Transition::Paused(_)));
+    let opts = improvement_options(&game);
+    let position = opts
+        .iter()
+        .position(|o| o.improvement_id == "Well")
+        .expect("A023 must offer Well");
+    stamp_and_resolve(
+        &mut game,
+        PendingResolution::ImprovementAction {
+            improvement_index: position,
+        },
+    )
+    .unwrap();
+
+    // Roundtrip immediately after Well purchase.
+    let obs1 = game.observation(0).unwrap();
+    let mut rng = ChaCha8Rng::seed_from_u64(0x691_0001);
+    let mut sampled1 = sample_game(&obs1, &mut rng).expect("sample_game must succeed");
+    assert_eq!(sampled1.delayed_well, game.delayed_well);
+    assert_eq!(
+        sampled1.public.well_food_schedule,
+        game.public.well_food_schedule
+    );
+
+    let real_food_r1 = game.public.players[owner].supply.food;
+    let sampled_food_r1 = sampled1.public.players[owner].supply.food;
+    game.start_round().unwrap();
+    sampled1.start_round().unwrap();
+    assert_eq!(game.public.players[owner].supply.food, real_food_r1 + 1);
+    assert_eq!(
+        sampled1.public.players[owner].supply.food,
+        sampled_food_r1 + 1
+    );
+
+    // Roundtrip after consuming round 2's Well food.
+    let obs2 = game.observation(0).unwrap();
+    let mut sampled2 = sample_game(&obs2, &mut rng).expect("sample_game must succeed");
+    assert_eq!(sampled2.delayed_well, game.delayed_well);
+    assert_eq!(
+        sampled2.public.well_food_schedule,
+        game.public.well_food_schedule
+    );
+    let real_food_r2 = game.public.players[owner].supply.food;
+    let sampled_food_r2 = sampled2.public.players[owner].supply.food;
+    game.start_round().unwrap();
+    sampled2.start_round().unwrap();
+    assert_eq!(game.public.players[owner].supply.food, real_food_r2 + 1);
+    assert_eq!(
+        sampled2.public.players[owner].supply.food,
+        sampled_food_r2 + 1
+    );
+}
+
+#[test]
 fn a023_non_quarry_space_does_not_trigger() {
     let (mut game, owner) = dispatch_setup("A023", 2);
     for space in [Space::Forest, Space::Farmland, Space::ClayPit] {
@@ -997,6 +1158,277 @@ fn a024_non_farmland_space_does_not_trigger() {
     }
 }
 
+// ---- A056 かご (Basket) ----
+// Cost 1 reed, 0 points. After using a wood accumulation space
+// (Forest/Copse/Grove), may exchange 2 wood for 3 food; the exchanged wood is
+// placed onto that accumulation space. Contract: data/bga-card-tests/A056.json
+// (A056-normal: wood_delta -2, food_delta +3, space_wood_delta +2;
+// A056-not-triggered: ClayPit use changes nothing).
+//
+// The tests drive the REAL dispatch path (`dispatch_aw`) and resolve the
+// pause through `resolve_pending_and_resume` (PendingResolution::Custom with
+// the engine's confirmed/decline payload), like the B017 e2e contract.
+
+#[test]
+fn a056_forest_exchange_pays_two_wood_for_three_food_and_returns_wood() {
+    let (mut game, owner) = dispatch_setup("A056", 2);
+    game.public.players[owner].supply.wood = 2;
+
+    let wood_before = game.public.players[owner].supply.wood;
+    let food_before = game.public.players[owner].supply.food;
+    let acc_before = game
+        .public
+        .accumulations
+        .get(&Space::Forest)
+        .copied()
+        .unwrap_or(0);
+
+    let transition = dispatch_aw(&mut game, owner, Space::Forest, 0).unwrap();
+    assert!(
+        matches!(transition, Transition::Paused(_)),
+        "an affordable A056 owner must get the exchange choice"
+    );
+    assert!(game.pending.is_some());
+
+    let outcome = stamp_and_resolve(
+        &mut game,
+        PendingResolution::Custom {
+            payload: serde_json::json!({ "confirmed": true }),
+        },
+    )
+    .unwrap();
+    assert_eq!(outcome, Transition::Completed);
+    assert!(game.pending.is_none());
+    // Contract A056-normal: wood_delta -2, food_delta +3.
+    assert_eq!(
+        game.public.players[owner].supply.wood,
+        wood_before - 2,
+        "wood_delta -2"
+    );
+    assert_eq!(
+        game.public.players[owner].supply.food,
+        food_before + 3,
+        "food_delta +3"
+    );
+    // Contract A056-normal: space_wood_delta +2 — the exchanged wood sits on
+    // the used accumulation space (spec `return_to: accumulation_space`).
+    assert_eq!(
+        game.public
+            .accumulations
+            .get(&Space::Forest)
+            .copied()
+            .unwrap_or(0),
+        acc_before + 2,
+        "space_wood_delta +2"
+    );
+}
+
+#[test]
+fn a056_decline_pays_and_returns_nothing() {
+    let (mut game, owner) = dispatch_setup("A056", 2);
+    game.public.players[owner].supply.wood = 2;
+
+    let wood_before = game.public.players[owner].supply.wood;
+    let food_before = game.public.players[owner].supply.food;
+    let acc_before = game
+        .public
+        .accumulations
+        .get(&Space::Forest)
+        .copied()
+        .unwrap_or(0);
+
+    dispatch_aw(&mut game, owner, Space::Forest, 0).unwrap();
+    assert!(game.pending.is_some());
+    let outcome = stamp_and_resolve(
+        &mut game,
+        PendingResolution::Custom {
+            payload: serde_json::json!({ "confirmed": false }),
+        },
+    )
+    .unwrap();
+    assert_eq!(outcome, Transition::Completed);
+    assert_eq!(
+        game.public.players[owner].supply.wood, wood_before,
+        "a decline pays nothing"
+    );
+    assert_eq!(
+        game.public.players[owner].supply.food, food_before,
+        "a decline grants nothing"
+    );
+    assert_eq!(
+        game.public
+            .accumulations
+            .get(&Space::Forest)
+            .copied()
+            .unwrap_or(0),
+        acc_before,
+        "a decline returns no wood to the space"
+    );
+}
+
+#[test]
+fn a056_insufficient_wood_does_not_trigger() {
+    let (mut game, owner) = dispatch_setup("A056", 2);
+    game.public.players[owner].supply.wood = 1;
+
+    let transition = dispatch_aw(&mut game, owner, Space::Forest, 0).unwrap();
+    assert_eq!(transition, Transition::Completed);
+    assert!(game.pending.is_none());
+    assert_eq!(game.public.players[owner].supply.wood, 1);
+}
+
+#[test]
+fn a056_not_triggered_on_clay_pit() {
+    // Contract A056-not-triggered: a clay accumulation space is not a wood
+    // accumulation space, so no exchange is offered at all.
+    let (mut game, owner) = dispatch_setup("A056", 2);
+    game.public.players[owner].supply.wood = 2;
+
+    let wood_before = game.public.players[owner].supply.wood;
+    let food_before = game.public.players[owner].supply.food;
+
+    let transition = dispatch_aw(&mut game, owner, Space::ClayPit, 0).unwrap();
+    assert_eq!(transition, Transition::Completed);
+    assert!(game.pending.is_none());
+    assert_eq!(game.public.players[owner].supply.wood, wood_before);
+    assert_eq!(game.public.players[owner].supply.food, food_before);
+}
+
+#[test]
+fn a056_works_on_copse_and_grove() {
+    for space in [Space::Copse, Space::Grove] {
+        let (mut game, owner) = dispatch_setup("A056", 2);
+        game.public.players[owner].supply.wood = 2;
+
+        let wood_before = game.public.players[owner].supply.wood;
+        let food_before = game.public.players[owner].supply.food;
+        let acc_before = game.public.accumulations.get(&space).copied().unwrap_or(0);
+
+        dispatch_aw(&mut game, owner, space, 0).unwrap();
+        assert!(
+            game.pending.is_some(),
+            "A056 must offer the choice on {space:?}"
+        );
+        stamp_and_resolve(
+            &mut game,
+            PendingResolution::Custom {
+                payload: serde_json::json!({ "confirmed": true }),
+            },
+        )
+        .unwrap();
+        assert_eq!(game.public.players[owner].supply.wood, wood_before - 2);
+        assert_eq!(game.public.players[owner].supply.food, food_before + 3);
+        assert_eq!(
+            game.public.accumulations.get(&space).copied().unwrap_or(0),
+            acc_before + 2,
+            "the exchanged wood lands on {space:?}"
+        );
+    }
+}
+
+#[test]
+fn a056_headless_apply_declines_and_continues() {
+    // The one-shot `apply` path cannot represent a pause. A056's headless
+    // default declines the optional exchange (B017/B060 precedent), so the
+    // action completes: the core Forest grant lands, nothing is exchanged and
+    // nothing is returned to the space.
+    let (mut game, owner) = dispatch_setup("A056", 2);
+    game.public.players[owner].supply.wood = 2;
+
+    let wood_before = game.public.players[owner].supply.wood;
+    let food_before = game.public.players[owner].supply.food;
+
+    game.apply(Action {
+        space: Space::Forest,
+        detail: Detail::None,
+    })
+    .unwrap();
+
+    assert!(
+        game.pending.is_none(),
+        "headless path must resolve the pause"
+    );
+    // The Forest grant (3 wood in a fresh 2-player round 1) is kept; the
+    // declined exchange changes nothing beyond it.
+    assert!(
+        game.public.players[owner].supply.wood > wood_before,
+        "the Forest grant must land: {}",
+        game.public.players[owner].supply.wood
+    );
+    assert_eq!(
+        game.public.players[owner].supply.food, food_before,
+        "a headless decline grants no food"
+    );
+    assert!(game.public.used.contains(&Space::Forest));
+    assert_eq!(game.public.workers_placed[owner], 1);
+    game.validate().unwrap();
+    assert_eq!(resolution_events(&game), 1, "the default decline is logged");
+}
+
+#[test]
+fn a056_cost_reed_one_and_no_points() {
+    let s = ch03_card_set();
+    let card = s.definition("A056").expect("A056 in the ch03 pool");
+    assert_eq!(card.kind, CardKind::MinorImprovement);
+    assert_eq!(card.cost, vec![(Good::Reed, 1)]);
+    assert_eq!(card.points, 0);
+    // Exactly one optional exchange per wood accumulation space.
+    let exchanges: Vec<Space> = card
+        .effects
+        .iter()
+        .filter_map(|effect| match effect {
+            CardEffect::AfterWorkerOptionalExchange {
+                space,
+                give: Good::Wood,
+                give_amount: 2,
+                receive: Good::Food,
+                receive_amount: 3,
+            } => Some(*space),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        exchanges,
+        vec![Space::Forest, Space::Copse, Space::Grove],
+        "A056 must bind 2-wood->3-food exchanges to Forest/Copse/Grove"
+    );
+    assert_eq!(
+        card.effects
+            .iter()
+            .filter(|e| matches!(e, CardEffect::AfterWorkerOptionalExchange { .. }))
+            .count(),
+        3,
+        "no extra exchange rows"
+    );
+}
+
+#[test]
+fn a056_reachable_via_default_registry_and_worker_placed_index() {
+    let registry = build_default_registry().expect("default registry builds");
+    let card_id = registry
+        .card_id("A056")
+        .unwrap_or_else(|| panic!("A056 must have a CardId"));
+    let card = registry
+        .get(card_id)
+        .unwrap_or_else(|| panic!("A056 must be retrievable by CardId"));
+    assert_eq!(card.external_id, "A056");
+    assert_eq!(card.kind, CardKind::MinorImprovement);
+
+    let candidates = registry.event_candidates(agricola_re_ai::registry::EventKind::WorkerPlaced);
+    assert!(
+        candidates.contains(&card_id),
+        "A056 must be in the WorkerPlaced event index"
+    );
+
+    for players in [2usize, 3, 4] {
+        let pool = CardPool::new(&registry, players);
+        assert!(
+            pool.contains(card_id),
+            "A056 must be in the shared pool at {players} players (unverified)"
+        );
+    }
+}
+
 // ========================================================================
 // Step 3: Headless / save-replay integrity tests
 // ========================================================================
@@ -1126,8 +1558,27 @@ fn resolution_events(game: &Game) -> usize {
 /// The deal is engine-generated for the seed, so no card-state edit happens
 /// before the first logged action and the log stays replayable.
 fn dealt_game_with_card(card_id: &str) -> Option<(Game, usize)> {
-    for seed in 0..4096u64 {
-        let game = game_with_valid_cards(2, seed);
+    let mut card_set = ch03_card_set();
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let count = card_set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == kind)
+            .count();
+        for i in count..14 {
+            card_set.definitions.push(filler_card(kind, i));
+        }
+    }
+    for seed in 0..128u64 {
+        let game = Game::with_cards(
+            Config {
+                players: 2,
+                seed,
+                additional_action_space_enabled: false,
+            },
+            card_set.clone(),
+        )
+        .unwrap();
         let player = game.public.active_player;
         if game.cards.hands[player].iter().any(|id| id == card_id) {
             return Some((game, player));
@@ -1149,7 +1600,61 @@ fn forest_action() -> Action {
 /// so the resulting game saves, loads and replays exactly.
 fn logged_game_with_card_played(card_id: &str) -> (Game, usize) {
     let (mut game, owner) =
-        dealt_game_with_card(card_id).expect("card is dealt to a start player within 4096 seeds");
+        dealt_game_with_card(card_id).expect("card is dealt to a start player within 128 seeds");
+    let required_occupations = game
+        .card_set
+        .definition(card_id)
+        .map(|def| {
+            def.effects
+                .iter()
+                .filter_map(|effect| match effect {
+                    CardEffect::Prerequisite {
+                        rule: CardRequirement::MinimumOccupations(min),
+                    } => Some(*min as usize),
+                    _ => None,
+                })
+                .max()
+                .unwrap_or(0)
+        })
+        .unwrap_or(0);
+    for _ in 0..required_occupations {
+        let occ_id = game.cards.hands[owner]
+            .iter()
+            .filter(|id| {
+                game.card_set
+                    .definition(id)
+                    .map(|c| c.kind == CardKind::Occupation)
+                    .unwrap_or(false)
+            })
+            .min_by_key(|id| {
+                game.card_set
+                    .definition(id)
+                    .map(|c| c.effects.len())
+                    .unwrap_or(usize::MAX)
+            })
+            .cloned()
+            .expect("owner must hold enough occupations to satisfy prerequisite");
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation { card_id: occ_id },
+        })
+        .unwrap(); // start player worker 1: play occupation
+        game.apply(Action {
+            space: Space::GrainSeeds,
+            detail: Detail::None,
+        })
+        .unwrap(); // opponent worker 1
+        game.apply(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .unwrap(); // start player worker 2: +2 food
+        game.apply(Action {
+            space: Space::ClayPit,
+            detail: Detail::None,
+        })
+        .unwrap(); // opponent worker 2 -> round advances
+    }
     game.apply(forest_action()).unwrap(); // start player worker 1: +3 wood
     game.apply(Action {
         space: Space::GrainSeeds,
@@ -1594,4 +2099,63 @@ mod mutation_verification {
             "a non-starter trigger must not consume the once-per-game use"
         );
     }
+}
+
+#[test]
+fn c026_play_cost_and_food_gain() {
+    use agricola_re_ai::cards::{play, verified_band_c_cards};
+    use agricola_re_ai::model::Player;
+    let set = CardSet {
+        definitions: verified_band_c_cards(),
+    };
+    let mut hand = vec!["C026".to_owned()];
+    let mut player = Player::new(0, 0);
+    player.supply.wood = 1;
+    let food = player.supply.food;
+    play(
+        &set,
+        &mut hand,
+        &mut player,
+        "C026",
+        CardKind::MinorImprovement,
+        1,
+        0,
+    )
+    .unwrap();
+    assert_eq!(player.supply.wood, 0);
+    assert_eq!(player.supply.food, food + 2);
+    assert!(hand.is_empty());
+    assert!(player.played_cards.contains(&"C026".to_owned()));
+}
+
+#[test]
+fn c026_bakes_after_both_field_spaces_and_not_other_spaces() {
+    for space in [Space::Farmland, Space::Cultivation] {
+        let (mut game, owner) = dispatch_setup("C026", 2);
+        game.public.players[owner]
+            .improvements
+            .push(Improvement::Fireplace2);
+        game.public.players[owner].supply.grain = 1;
+        let food = game.public.players[owner].supply.food;
+        assert!(matches!(
+            dispatch_aw(&mut game, owner, space, 0).unwrap(),
+            Transition::Paused(_)
+        ));
+        assert_eq!(
+            stamp_and_resolve(&mut game, PendingResolution::BakeBread { confirmed: true }).unwrap(),
+            Transition::Completed
+        );
+        assert_eq!(game.public.players[owner].supply.grain, 0);
+        assert_eq!(game.public.players[owner].supply.food, food + 2);
+    }
+    let (mut game, owner) = dispatch_setup("C026", 2);
+    game.public.players[owner]
+        .improvements
+        .push(Improvement::Fireplace2);
+    game.public.players[owner].supply.grain = 1;
+    assert_eq!(
+        dispatch_aw(&mut game, owner, Space::Forest, 0).unwrap(),
+        Transition::Completed
+    );
+    assert!(game.pending.is_none());
 }

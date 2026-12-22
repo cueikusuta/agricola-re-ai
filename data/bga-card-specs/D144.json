@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-03",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -45,7 +51,11 @@
         {
           "predicate": "action_space_name_in",
           "params": {
-            "names": ["fishing", "reed_bank", "day_laborer"]
+            "names": [
+              "fishing",
+              "reed_bank",
+              "day_laborer"
+            ]
           }
         }
       ],
@@ -102,9 +112,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects[0].conditions: action_space_name_in predicate needs formalization",
-      "effects[1].conditions: round_number predicate needs formalization and how it interacts with 'newly revealed in round 4' action spaces",
-      "effects[1].trigger: whether this triggers on ANY action in round 4 or only on the newly revealed round 4 action spaces"
+      "effects: 語彙・基盤不足 — 漁および隣接3スペース（葦原・日雇い労働者・ラウンド4のアクションスペースカード）を判定する述語（round_4_action_space_card）が語彙に未定義"
     ],
     "test_case_ids": [
       "D144-fishing-gain-reed",
@@ -116,6 +124,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Cost 0, no prereqs, 0 VP. Effect: When using Fishing/Reed Bank/Day Laborer, gain 1 reed. Also when using any Round 4 action space, gain 1 reed. Effect formalization needs resolution."
+    "notes": "解釈確定（Compendium v4.1 / BGA #187826）: 漁、葦原、日雇い労働者、およびボード上で漁に直交隣接するラウンド4のアクションスペースカード使用後に葦1を得る（ラウンド4の全アクションではない）。残課題は語彙不足のみ。"
   }
 }

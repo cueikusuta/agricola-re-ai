@@ -5,39 +5,238 @@
     {
       "id": "C129-normal",
       "scope": "effect_only",
-      "setup": {
-        "resources": {
-          "food": 5
-        }
-      },
+      "setup": {},
       "action": {
         "play": "C129"
       },
       "expected": {
-        "resources_spent": {
-          "food": 2
-        },
-        "family_members_gained": 1,
-        "room_required": false
+        "resources_spent": {},
+        "family_members_gained": 0
       },
-      "notes": "On play: pay 2 food for Family Growth without room"
+      "notes": "No immediate effect on play (passive ability only); cost 0, 0 points."
     },
     {
       "id": "C129-urgent-child-wish",
-      "scope": "effect_only",
+      "scope": "legal_play",
       "setup": {
         "round": 12,
+        "space": "urgent_wish_for_children",
         "space_occupied_by_other": true,
-        "occupier_is_first_person": true
+        "occupier_is_first_person_this_round": true,
+        "owner_not_present": true
       },
       "action": {
         "play": "C129",
-        "then_use_action": "urgent_child_wish"
+        "then_use_action": "urgent_wish_for_children"
       },
       "expected": {
         "action_allowed": true
       },
-      "notes": "Can use Urgent Child Wish even if occupied by another's first person"
+      "notes": "Round 12: can use Urgent Wish for Children occupied by another player's first person placed that round."
+    },
+    {
+      "id": "C129-round-11",
+      "scope": "legal_play",
+      "setup": {
+        "round": 11,
+        "space": "urgent_wish_for_children",
+        "space_occupied_by_other": true,
+        "occupier_is_first_person_this_round": true,
+        "owner_not_present": true
+      },
+      "action": {
+        "play": "C129",
+        "then_use_action": "urgent_wish_for_children"
+      },
+      "expected": {
+        "action_allowed": false
+      },
+      "notes": "Round 11 is outside rounds 12-13, so C129 does not permit sharing."
+    },
+    {
+      "id": "C129-round-12",
+      "scope": "legal_play",
+      "setup": {
+        "round": 12,
+        "space": "urgent_wish_for_children",
+        "space_occupied_by_other": true,
+        "occupier_is_first_person_this_round": true,
+        "owner_not_present": true
+      },
+      "action": {
+        "play": "C129",
+        "then_use_action": "urgent_wish_for_children"
+      },
+      "expected": {
+        "action_allowed": true
+      },
+      "notes": "Round 12 is inside rounds 12-13, so C129 permits sharing."
+    },
+    {
+      "id": "C129-round-13",
+      "scope": "legal_play",
+      "setup": {
+        "round": 13,
+        "space": "urgent_wish_for_children",
+        "space_occupied_by_other": true,
+        "occupier_is_first_person_this_round": true,
+        "owner_not_present": true
+      },
+      "action": {
+        "play": "C129",
+        "then_use_action": "urgent_wish_for_children"
+      },
+      "expected": {
+        "action_allowed": true
+      },
+      "notes": "Round 13 is inside rounds 12-13, so C129 permits sharing."
+    },
+    {
+      "id": "C129-round-14",
+      "scope": "legal_play",
+      "setup": {
+        "round": 14,
+        "space": "urgent_wish_for_children",
+        "space_occupied_by_other": true,
+        "occupier_is_first_person_this_round": true,
+        "owner_not_present": true
+      },
+      "action": {
+        "play": "C129",
+        "then_use_action": "urgent_wish_for_children"
+      },
+      "expected": {
+        "action_allowed": false
+      },
+      "notes": "Round 14 is outside rounds 12-13, so C129 does not permit sharing."
+    },
+    {
+      "id": "C129-unoccupied",
+      "scope": "legal_play",
+      "setup": {
+        "round": 12,
+        "space": "urgent_wish_for_children",
+        "space_occupied_by_other": false
+      },
+      "action": {
+        "play": "C129",
+        "then_use_action": "urgent_wish_for_children"
+      },
+      "expected": {
+        "action_allowed": true
+      },
+      "notes": "An unoccupied Urgent Wish for Children space is usable by the base rule; C129 does not break normal use."
+    },
+    {
+      "id": "C129-own-occupant",
+      "scope": "legal_play",
+      "setup": {
+        "round": 12,
+        "space": "urgent_wish_for_children",
+        "space_occupied_by_other": false,
+        "occupier_is_owner": true
+      },
+      "action": {
+        "play": "C129",
+        "then_use_action": "urgent_wish_for_children"
+      },
+      "expected": {
+        "action_allowed": false
+      },
+      "notes": "Re-entering a space the owner's own worker occupies is the base rule's double use; C129 covers another player only."
+    },
+    {
+      "id": "C129-other-second-person",
+      "scope": "legal_play",
+      "setup": {
+        "round": 12,
+        "space": "urgent_wish_for_children",
+        "space_occupied_by_other": true,
+        "occupier_is_first_person_this_round": false,
+        "occupier_second_or_later": true,
+        "owner_not_present": true
+      },
+      "action": {
+        "play": "C129",
+        "then_use_action": "urgent_wish_for_children"
+      },
+      "expected": {
+        "action_allowed": false
+      },
+      "notes": "The occupant must be the other player's FIRST person placed that round; a 2nd/3rd+ person blocks sharing."
+    },
+    {
+      "id": "C129-card-not-played",
+      "scope": "legal_play",
+      "setup": {
+        "round": 12,
+        "space": "urgent_wish_for_children",
+        "space_occupied_by_other": true,
+        "occupier_is_first_person_this_round": true,
+        "owner_not_present": true
+      },
+      "action": {
+        "then_use_action": "urgent_wish_for_children"
+      },
+      "expected": {
+        "action_allowed": false
+      },
+      "notes": "Without C129 played, an occupied Urgent Wish for Children space cannot be shared."
+    },
+    {
+      "id": "C129-two-player",
+      "scope": "legal_play",
+      "setup": {
+        "players": 2,
+        "round": 12,
+        "space": "urgent_wish_for_children",
+        "space_occupied_by_other": true,
+        "occupier_is_first_person_this_round": true,
+        "owner_not_present": true
+      },
+      "action": {
+        "play": "C129",
+        "then_use_action": "urgent_wish_for_children"
+      },
+      "expected": {
+        "action_allowed": false
+      },
+      "notes": "C129 is eligible only at 3-4 players (deck C 127-147 rule), so it is not playable in a 2-player game."
+    },
+    {
+      "id": "C129-other-wish-space",
+      "scope": "legal_play",
+      "setup": {
+        "round": 12,
+        "space": "family_growth_with_room",
+        "space_occupied_by_other": true,
+        "occupier_is_first_person_this_round": true,
+        "owner_not_present": true
+      },
+      "action": {
+        "play": "C129",
+        "then_use_action": "family_growth_with_room"
+      },
+      "expected": {
+        "action_allowed": false
+      },
+      "notes": "C129 is limited to Urgent Wish for Children (urgent_wish_for_children); it does not cover Basic Wish for Children (family_growth_with_room), which A026 covers instead."
+    },
+    {
+      "id": "C129-with-a026",
+      "scope": "integration",
+      "setup": {
+        "round": 12,
+        "cards": ["C129", "A026"]
+      },
+      "action": {
+        "play": "C129",
+        "then_use_action": "urgent_wish_for_children"
+      },
+      "expected": {
+        "action_allowed": true
+      },
+      "notes": "A026 covers FamilyGrowthWithRoom only and C129 covers FamilyGrowthNoRoom only; the two sharing rules are independent and C129 still permits Urgent Wish for Children sharing."
     }
   ]
 }

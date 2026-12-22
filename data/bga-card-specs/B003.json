@@ -70,11 +70,16 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "B003-normal",
-      "B003-pass"
+      "B003-pass",
+      "B003-voluntary-pass",
+      "B003-fee-boundary",
+      "B003-no-occupation",
+      "B003-draw-order",
+      "B003-forbidden"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Draw 1 random occupation; play it for 2 food or pass it left; the card also passes left."
   }
 }

@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-03",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -73,8 +79,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: which scoring categories count and how to check 'max 4 points' condition",
-      "effects: whether 'fenced stables' count as a separate category or part of pastures"
+      "effects: 語彙・基盤不足 — 得点カテゴリ3つ以上で最大4点到達（柵内厩を独立カテゴリ扱い）の条件判定および無料部屋建設付与が語彙・エンジンに未定義"
     ],
     "test_case_ids": [
       "E127-normal"
@@ -82,6 +87,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "On play: if 3 scoring categories at max 4 points (incl. fenced stables), may build 1 room for free. Occupations stay in play area."
+    "notes": "解釈確定（Compendium v4.1）: 柵内の厩を独立1カテゴリとして含め、最大点（4点）に到達しているカテゴリが3つ以上になったとき無料で部屋を1つ建てられる。残課題は語彙・基盤不足のみ。"
   }
 }

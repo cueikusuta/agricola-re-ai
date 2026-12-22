@@ -3,16 +3,29 @@
   "card_id": "E059",
   "cases": [
     {
+      "id": "E059-0-sheep",
+      "scope": "effect_only",
+      "setup": {
+        "sheep_on_sheep_market": 0
+      },
+      "action": {
+        "use_space": "day_laborer"
+      },
+      "expected": {
+        "bonus_food_delta": 0
+      }
+    },
+    {
       "id": "E059-1-sheep",
       "scope": "effect_only",
       "setup": {
         "sheep_on_sheep_market": 1
       },
       "action": {
-        "use_day_laborer": true
+        "use_space": "day_laborer"
       },
       "expected": {
-        "food_delta": 1
+        "bonus_food_delta": 1
       }
     },
     {
@@ -22,10 +35,10 @@
         "sheep_on_sheep_market": 4
       },
       "action": {
-        "use_day_laborer": true
+        "use_space": "day_laborer"
       },
       "expected": {
-        "food_delta": 4
+        "bonus_food_delta": 4
       }
     },
     {
@@ -35,11 +48,26 @@
         "sheep_on_sheep_market": 5
       },
       "action": {
-        "use_day_laborer": true
+        "use_space": "day_laborer"
       },
       "expected": {
-        "food_delta": 4
+        "bonus_food_delta": 4
       }
+    },
+    {
+      "id": "E059-ignores-farm-sheep",
+      "scope": "effect_only",
+      "setup": {
+        "sheep_on_sheep_market": 1,
+        "owner_farm_sheep": 3
+      },
+      "action": {
+        "use_space": "day_laborer"
+      },
+      "expected": {
+        "bonus_food_delta": 1
+      },
+      "notes": "Counts only sheep on the Sheep Market accumulation space, not sheep on the owner's farm."
     }
   ]
 }

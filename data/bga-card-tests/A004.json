@@ -29,6 +29,97 @@
       "expected": {
         "wood_delta": 2
       }
+    },
+    {
+      "id": "A004-boundary",
+      "scope": "effect_only",
+      "setup": {
+        "rooms": 2,
+        "people": 2
+      },
+      "action": {
+        "play": "A004"
+      },
+      "expected": {
+        "wood_delta": 2
+      },
+      "notes": "rooms == people is not rooms_exceed_people; the per-room base still applies without the extra wood."
+    },
+    {
+      "id": "A004-cost-food",
+      "scope": "legal_play",
+      "setup": {
+        "rooms": 2,
+        "people": 2,
+        "food": 2,
+        "grain": 0
+      },
+      "action": {
+        "play": "A004",
+        "cost_option": 0
+      },
+      "expected": {
+        "food_delta": -2,
+        "wood_delta": 2
+      },
+      "notes": "Alternative cost option 0 pays exactly 2 food before the on-play wood gain."
+    },
+    {
+      "id": "A004-cost-grain",
+      "scope": "legal_play",
+      "setup": {
+        "rooms": 2,
+        "people": 2,
+        "food": 0,
+        "grain": 1
+      },
+      "action": {
+        "play": "A004",
+        "cost_option": 1
+      },
+      "expected": {
+        "grain_delta": -1,
+        "wood_delta": 2
+      },
+      "notes": "Alternative cost option 1 pays exactly 1 grain before the on-play wood gain."
+    },
+    {
+      "id": "A004-cost-insufficient-food",
+      "scope": "legal_play",
+      "setup": {
+        "rooms": 2,
+        "people": 2,
+        "food": 1,
+        "grain": 0
+      },
+      "action": {
+        "play": "A004",
+        "cost_option": 0
+      },
+      "expected": {
+        "play_rejected": true,
+        "wood_delta": 0
+      },
+      "notes": "Only 1 food in stock: the 2-food option cannot be paid and the play fails closed with no wood gain."
+    },
+    {
+      "id": "A004-cost-insufficient-grain",
+      "scope": "legal_play",
+      "setup": {
+        "rooms": 2,
+        "people": 2,
+        "food": 0,
+        "grain": 0
+      },
+      "action": {
+        "play": "A004",
+        "cost_option": 1
+      },
+      "expected": {
+        "play_rejected": true,
+        "wood_delta": 0
+      },
+      "notes": "No grain in stock: the grain option cannot be paid and the play fails closed."
     }
   ]
 }

@@ -18,9 +18,9 @@
     },
     "references": [
       {
-        "url": "https://agricola.cloudfree.jp/?p=3207",
+        "url": "https://agricola.cloudfree.jp/?p=3158",
         "language": "ja",
-        "checked_on": "2026-11-13",
+        "checked_on": "2026-12-04",
         "note": "third-party BGA wiki card page; cost, points and effect"
       },
       {
@@ -39,28 +39,30 @@
   },
   "effects": [
     {
-      "trigger": "game_end",
+      "trigger": "end_scoring",
       "conditions": [],
       "steps": [
         {
           "operation": "gain_points",
           "target": "owner",
           "params": {
-            "amount": {
-              "op": "count",
+            "points": {
+              "op": "custom",
               "args": [
-                "own_occupations_after_this_card"
+                "count",
+                "own_occupations_played_after_this_card"
               ]
             }
           }
         }
       ],
       "optional": false,
-      "frequency": "once",
-      "duration": "instant",
-      "snapshot": "after_event",
+      "frequency": "end_of_game",
+      "duration": "permanent",
+      "snapshot": "live_state",
       "order": 0,
-      "decision_owner": "none"
+      "decision_owner": "none",
+      "notes": "During scoring, get 1 bonus point for each occupation you played after this card."
     }
   ],
   "post_play": {
@@ -73,8 +75,8 @@
       "B099-scoring"
     ],
     "checked_by": "AI source comparison vs Rust CardDefinition",
-    "checked_on": "2026-11-13",
+    "checked_on": "2026-12-04",
     "implementation_status": "implemented",
-    "notes": "Verified against Rust CardDefinition in verified_scoring_cards(): Occupation, cost [], points 0, EndGameBonus LaterOccupations. Zero diff. Scoring: 1 point per own occupation played after this card."
+    "notes": "Verified against BGA wiki (?p=3158) and Rust CardDefinition (EndGameBonus LaterOccupations: 1 bonus point per own occupation played after this card)."
   }
 }

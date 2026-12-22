@@ -20,14 +20,20 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2779",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-14",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Lookout 2016 Revised Edition Appendix; Work Phase boundary and Clay Pit / Reed Bank action space definitions"
       }
     ]
   },
@@ -40,18 +46,18 @@
   },
   "effects": [
     {
-      "trigger": "end_of_work_phase",
+      "trigger": "after_work_phase",
       "conditions": [
         {
-          "predicate": "occupies_accumulation_space",
+          "predicate": "worker_on_space",
           "params": {
-            "space_name": "clay_pit"
+            "space": "clay_pit"
           }
         },
         {
           "predicate": "accumulation_space_unoccupied",
           "params": {
-            "space_name": "reed_bank"
+            "space": "reed_bank"
           }
         }
       ],
@@ -66,26 +72,26 @@
         }
       ],
       "optional": false,
-      "frequency": "per_round",
+      "frequency": "once_per_round",
       "duration": "permanent",
       "snapshot": "live_state",
       "order": 0,
       "decision_owner": "none",
-      "notes": "At end of work phase, if you occupy Clay Pit and Reed Bank is unoccupied, gain 1 vegetable."
+      "notes": "At the end of the work phase (before Returning Home), if the owner occupies Clay Pit and Reed Bank is unoccupied by any player, gain 1 vegetable."
     },
     {
-      "trigger": "end_of_work_phase",
+      "trigger": "after_work_phase",
       "conditions": [
         {
-          "predicate": "occupies_accumulation_space",
+          "predicate": "worker_on_space",
           "params": {
-            "space_name": "reed_bank"
+            "space": "reed_bank"
           }
         },
         {
           "predicate": "accumulation_space_unoccupied",
           "params": {
-            "space_name": "clay_pit"
+            "space": "clay_pit"
           }
         }
       ],
@@ -100,12 +106,12 @@
         }
       ],
       "optional": false,
-      "frequency": "per_round",
+      "frequency": "once_per_round",
       "duration": "permanent",
       "snapshot": "live_state",
       "order": 1,
       "decision_owner": "none",
-      "notes": "At end of work phase, if you occupy Reed Bank and Clay Pit is unoccupied, gain 1 vegetable."
+      "notes": "At the end of the work phase (before Returning Home), if the owner occupies Reed Bank and Clay Pit is unoccupied by any player, gain 1 vegetable."
     }
   ],
   "post_play": {
@@ -114,19 +120,18 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects[0].trigger: end_of_work_phase needs to be in vocabulary and precisely timed",
-      "effects[0].conditions: occupies_accumulation_space and accumulation_space_unoccupied predicates need formalization",
-      "effects: whether both conditions can trigger in the same round (occupying both is impossible, so mutually exclusive)"
+      "effects[0..1].conditions[1] (V02/V03): accumulation_space_unoccupied (space unoccupied by any player) is not yet a registered predicate in docs/bga-card-effect-vocabulary.md (worker_on_space only checks the owner's person)"
     ],
     "test_case_ids": [
       "D142-clay-pit-occupied-reed-free",
       "D142-reed-bank-occupied-clay-free",
       "D142-both-occupied",
+      "D142-other-player-occupies-reed",
       "D142-neither-occupied"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "Cost 0, no prereqs, 0 VP. Effect: At end of work phase, if you occupy Clay Pit and Reed Bank is free (or vice versa), gain 1 vegetable. Effect formalization needs resolution."
+    "notes": "Cost 0, no prereqs, 0 VP. Rule semantics resolved via Compendium v4.1, BGA wiki (?p=2779), and 2016 Appendix: triggers at after_work_phase (already canonical) before Returning Home; owner occupies Clay Pit while Reed Bank is unoccupied by any player, or vice versa (branches are mutually exclusive; occupying both or an opponent occupying the other yields 0). Kept needs_resolution only because space-unoccupied-by-any-player predicate (accumulation_space_unoccupied) is not yet registered in the vocabulary."
   }
 }

@@ -20,7 +20,7 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2770",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-14",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
@@ -28,6 +28,24 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and Meeting Place errata"
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Official Lookout 2016 Revised Edition Appendix (§6 Action Spaces: Traveling Players 4P accumulation space)"
+      },
+      {
+        "url": "https://en.boardgamearena.com/bug?id=119051",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "BGA bug #119051 (auto-closed without developer reply; weak circumstantial evidence of Spin Doctor placing on an occupied space)"
       }
     ]
   },
@@ -40,12 +58,12 @@
   },
   "effects": [
     {
-      "trigger": "on_action_use",
+      "trigger": "after_worker_space",
       "conditions": [
         {
           "predicate": "action_space_name",
           "params": {
-            "name": "small_theater"
+            "space": "small_theater"
           }
         }
       ],
@@ -54,18 +72,22 @@
           "operation": "other",
           "target": "owner",
           "params": {
+            "kind": "place_unplaced_person",
+            "amount": 1,
+            "destination": "any_action_space",
             "allow_occupied": true,
-            "note": "Immediately place another person on any action space, even if occupied. Custom operation: place person on any action space."
+            "immediately": true,
+            "note": "Immediately place another unplaced person from home on any action space (even if occupied) and resolve that space's action."
           }
         }
       ],
       "optional": true,
-      "frequency": "per_use",
+      "frequency": "every_use",
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "When using Small Theater, may immediately place another person on any action space (even occupied). Not eligible for 2-3 player games."
+      "notes": "Immediately after using Traveling Players (BGA 'small_theater'), owner may place another unplaced person on any action space (even if occupied) and execute it. Not eligible for 2-3 player games."
     }
   ],
   "post_play": {
@@ -74,9 +96,8 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects[0].conditions: action_space_name predicate needs formalization",
-      "effects[0].steps[0].operation: place_person_on_any_action_space needs formal definition - placing a person on an occupied space, how this interacts with normal placement rules",
-      "effects[0].notes: whether this counts as an additional action or a free placement, whether it can be the same space"
+      "effects: 語彙・基盤不足（G-06 / V05） — 4人戦スペース small_theater（公式 Traveling Players）のエンジン Space ID 未登録、および手番内連続配置＋占有済みスペース再実行（place_unplaced_person + allow_occupied）の基盤が未実装",
+      "effects: ルール細部未確定 — (1) 占有済み Meeting Place への配置可否・スタートプレイヤー移動有無（Compendium v4.1 は2人目配置不可/SP非移動とする一方、BGA フォーラムで errata 未反映の指摘あり）、(2) 同一スペース（小劇場自身）へ連続配置した際の再帰発火可否"
     ],
     "test_case_ids": [
       "D151-small-theater-place-on-occupied",
@@ -85,8 +106,8 @@
       "D151-other-action-no-effect"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "Cost 0, no prereqs, 0 VP. Effect: When using Small Theater, may place another person on any action space (even occupied). Not eligible for 2-3 player games. Effect formalization needs resolution."
+    "notes": "基本挙動確定（公式付録§6 / Compendium v4.1 / BGA wiki ?p=2770）: 累積スペース「小劇場（Traveling Players）」使用直後、手元に残る未配置人物1人を任意アクションスペース（占有済み可）へ即座に配置して実行できる（任意・人物消費）。未解決は (a) 占有済み Meeting Place の扱い・小劇場自身への再帰連鎖の BGA 一次確認、(b) G-06 スペースID統一と V05 占有割り込み配置基盤。なお BGA #119051 は開発者返信なし自動クローズのため弱い傍証扱い。"
   }
 }

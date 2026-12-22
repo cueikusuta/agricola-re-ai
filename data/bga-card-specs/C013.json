@@ -62,13 +62,13 @@
           }
         }
       ],
-      "optional": false,
+      "optional": true,
       "frequency": "always",
       "duration": "permanent",
       "snapshot": "before_effect",
       "order": 0,
-      "decision_owner": "none",
-      "notes": "On the first renovation, with at least 5 wooden rooms, renovate directly to a stone house for 2 less stone."
+      "decision_owner": "owner",
+      "notes": "With at least 5 wooden rooms before your first renovation, you may go directly to stone for 2 less stone instead of the ordinary clay renovation."
     }
   ],
   "post_play": {
@@ -85,7 +85,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-13",
-    "implementation_status": "implemented",
-    "notes": "First renovation with 5+ wooden rooms: direct wood-to-stone renovation (skipping the intermediate clay house), stone cost reduced by 2."
+    "implementation_status": "tested",
+    "notes": "On the first renovation with 5+ wooden rooms, choose ordinary clay or direct stone for 2 less stone. Choosing clay does not carry the stone discount to a later renovation."
   }
 }

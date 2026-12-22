@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-03",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -37,22 +43,99 @@
     "prerequisites": [],
     "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "after_family_growth",
+      "conditions": [
+        {
+          "predicate": "other_player_only",
+          "params": {}
+        },
+        {
+          "predicate": "family_size_compare",
+          "params": {
+            "op": "eq",
+            "n": 5,
+            "scope": "acting_player"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "food",
+            "amount": 8
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "once_per_game",
+      "duration": "instant",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "The family-size comparison refers to the growing player. Count the first 4 to 5 transition by another player after this card was played, not an existing family of five."
+    },
+    {
+      "trigger": "end_scoring",
+      "conditions": [
+        {
+          "predicate": "family_size_compare",
+          "params": {
+            "op": "eq",
+            "n": 5,
+            "scope": "owner"
+          }
+        },
+        {
+          "predicate": "family_size_compare",
+          "params": {
+            "op": "lte",
+            "n": 4,
+            "scope": "all_other_players"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "gain_points",
+          "target": "owner",
+          "params": {
+            "points": 3
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "once_per_game",
+      "duration": "instant",
+      "snapshot": "after_event",
+      "order": 1,
+      "decision_owner": "none",
+      "notes": "First require the owner to have five people. All seats enter the comparison; ties give no bonus. Payout of the food reward is not required."
+    }
+  ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects"
+      "effects: 印刷面に基づく増員直後と単独5人の条件を実装。BGA実対局での個別の挙動照合は未実施。"
     ],
     "test_case_ids": [
       "D157-other-player-5th-person",
-      "D157-scoring-solo-5"
+      "D157-scoring-solo-5",
+      "D157-already-five",
+      "D157-own-growth",
+      "D157-next-only",
+      "D157-score-tie",
+      "D157-score-not-owner"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Trigger on another player's 5th person (once, not retroactive) -> gain 8 food. End-game VP if sole player with 5 people. Complex multi-player trigger unresolved. Eligibility per ledger: 2=no, 3=no, 4=yes."
+    "implementation_status": "tested",
+    "notes": "印刷面とCompendium v4.1の解釈。プレイ後、他人の最初の4人から5人への増員に限り、所有者が食料8を得る。終了時に5人なのが所有者だけなら3点。4人実験用。"
   }
 }

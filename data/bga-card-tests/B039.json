@@ -22,7 +22,7 @@
       "id": "B039-scoring",
       "scope": "effect_only",
       "setup": { "sheep": 6 },
-      "action": { "scoring": true },
+      "action": { "end_scoring": true },
       "expected": { "bonus_points": 2 },
       "notes": "6 sheep -> 2 bonus points (1 per 3)"
     }

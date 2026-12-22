@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-13",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Unofficial Compendium v4.1 C022 entry: you can immediately move the first person... you can place another person (optional)."
       }
     ]
   },
@@ -57,12 +63,12 @@
           }
         }
       ],
-      "optional": false,
+      "optional": true,
       "frequency": "once_per_play",
       "duration": "instant",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "none",
+      "decision_owner": "owner",
       "notes": "When played during the work phase, move the first person you placed this phase onto this card; you may then immediately place another person."
     }
   ],
@@ -78,7 +84,7 @@
       "C022-points"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-13",
+    "checked_on": "2026-12-04",
     "implementation_status": "not_started",
     "notes": "Recall the first person placed this work phase onto the card; place another person immediately afterwards. 1 point."
   }

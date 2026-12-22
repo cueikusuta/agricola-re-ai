@@ -12,11 +12,17 @@
     "ban_status": "none",
     "base_2016": "no",
     "eligibility": {
-      "2": "unknown",
-      "3": "unknown",
-      "4": "unknown"
+      "2": "yes",
+      "3": "yes",
+      "4": "yes"
     },
     "references": [
+      {
+        "url": "https://agricola.cloudfree.jp/wp-content/uploads/E019.jpg",
+        "language": "ja",
+        "checked_on": "2026-12-18",
+        "note": "Japanese printed minor improvement; no player-count restriction."
+      },
       {
         "url": "https://agricola.cloudfree.jp/?p=2734",
         "language": "ja",
@@ -97,7 +103,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "implemented",
-    "notes": "Each time you use the Cattle Market accumulation space, you can pay 2 food to plow 1 field."
+    "implementation_status": "tested",
+    "notes": "Each time you use the Cattle Market accumulation space, you can pay 2 food to plow 1 field. Implemented through the shared CardEffect::PlowField + PendingKind::PlowFields route with cost food 2 and a MinimumOccupations(3) prerequisite (tests/e019_ox_goad.rs): the food is charged only when the player accepts the plow, and an unpayable cost or a farm with no legal field cell resolves without pausing."
   }
 }
