@@ -253,6 +253,29 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 }],
             }],
         ),
+        // C024 小麦畑のベッド (Bed in the Grain Field): minor improvement,
+        // cost 0, 0 printed points, prerequisite 1 grain field. The spec
+        // predicate `grain_field_count` n=1 (data/bga-card-specs/C024.json)
+        // maps to `MinimumCropFields` like the sibling A026/E061
+        // grain-field prerequisites. On play, arm the one-shot
+        // next-harvest growth; at the start of the next harvest the flag
+        // is consumed regardless of room and the family grows only when
+        // the house has space for a newborn (see
+        // `Game::apply_c024_next_harvest_growth` in harvest.rs).
+        card(
+            "C024",
+            minor,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumCropFields {
+                        crop: Crop::Grain,
+                        number: 1,
+                    },
+                },
+                CardEffect::NextHarvestFamilyGrowthWithRoom,
+            ],
+        ),
         // C026 脱穀棒: gain 2 food on play; Farmland and Cultivation
         // each grant an additional Bake Bread action.
         card(
@@ -904,6 +927,26 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                     vegetable_gain: 1,
                 },
             })],
+        ),
+        // C072 収穫祭計画 (Harvest Festival Planning): minor improvement
+        // costing 1 food, prerequisite 2 occupations, 0 printed points. On
+        // play, immediately run the field phase of a harvest for the
+        // owner's farm only, then gain a "Major or Minor Improvement"
+        // action. Executed by `dispatch_play`'s dedicated scan (the field
+        // phase first, then the pausing grant with candidates computed
+        // after the yields); spec data/bga-card-specs/C072.json; BGA wiki
+        // agricola.cloudfree.jp ?p=3017 (cross-checked against the English
+        // list).
+        card(
+            "C072",
+            minor,
+            vec![(Good::Food, 1)],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement,
+            ],
         ),
         // C058 木彫 (Woodcraft): cost 1 occupation played, 0 points. Each time
         // the owner uses a wood accumulation space, if immediately afterward

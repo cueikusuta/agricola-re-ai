@@ -23,7 +23,7 @@ pub use acquirer::Purchase as AcquirerPurchase;
 
 use serde::{Deserialize, Serialize};
 
-use crate::model::{Game, Player, Supply};
+use crate::model::{Game, Good, Player, Supply};
 use crate::pending::{Continuation, PendingDecision, PendingKind, Transition};
 
 /// A reservation with a typed Web form. Do not generalize this to all
@@ -180,22 +180,18 @@ impl ResourceBundle {
 
     /// Grants this bundle to `supply` with overflow checking.
     pub fn grant_to(&self, supply: &mut Supply) -> Result<(), String> {
-        supply.wood = supply.wood.checked_add(self.wood).ok_or("wood overflow")?;
-        supply.clay = supply.clay.checked_add(self.clay).ok_or("clay overflow")?;
-        supply.reed = supply.reed.checked_add(self.reed).ok_or("reed overflow")?;
-        supply.stone = supply
-            .stone
-            .checked_add(self.stone)
-            .ok_or("stone overflow")?;
-        supply.food = supply.food.checked_add(self.food).ok_or("food overflow")?;
-        supply.grain = supply
-            .grain
-            .checked_add(self.grain)
-            .ok_or("grain overflow")?;
-        supply.vegetable = supply
-            .vegetable
-            .checked_add(self.vegetable)
-            .ok_or("vegetable overflow")?;
+        for (good, amount, overflow) in [
+            (Good::Wood, self.wood, "wood overflow"),
+            (Good::Clay, self.clay, "clay overflow"),
+            (Good::Reed, self.reed, "reed overflow"),
+            (Good::Stone, self.stone, "stone overflow"),
+            (Good::Food, self.food, "food overflow"),
+            (Good::Grain, self.grain, "grain overflow"),
+            (Good::Vegetable, self.vegetable, "vegetable overflow"),
+        ] {
+            let next = supply.get(good).checked_add(amount).ok_or(overflow)?;
+            supply.set(good, next);
+        }
         Ok(())
     }
 }

@@ -220,8 +220,8 @@ impl ReturningHomeRoundLedger {
     ///
     /// Deltas are **net** per action (`after - before`, only when `after > before`),
     /// not gross gains: a good gained and consumed within the same action is not
-    /// counted. Consumers (e.g. `A053` Claypipe's resource threshold) must read
-    /// `work_phase_gains` with this net semantics in mind.
+    /// counted. `A053` Claypipe needs the gross amount and reads
+    /// [`ReturningHomeContext::work_phase_building_resources_gained`] instead.
     pub fn record_supply_delta(&mut self, player: usize, before: &Player, after: &Player) {
         if self.work_phase_gains.len() <= player {
             self.work_phase_gains.resize_with(player + 1, BTreeMap::new);
@@ -279,7 +279,8 @@ pub const ALL_GOODS: [Good; 7] = [
     Good::Food,
 ];
 
-/// Building resources (wood, clay, reed, stone) — used by e.g. A053 Claypipe.
+/// Building resources (wood, clay, reed, stone) — counted for A053 Claypipe by
+/// `Supply::set` while the work-phase count is open.
 pub const BUILDING_RESOURCES: [Good; 4] = [Good::Wood, Good::Clay, Good::Reed, Good::Stone];
 
 /// Returns true iff `space` is one of the 14 Round 1–14 action space cards
@@ -530,12 +531,12 @@ impl<'a> ReturningHomeContext<'a> {
     }
 
     /// Total building resources (Wood + Clay + Reed + Stone) gained by `player`
-    /// during the current round's work phase (A053 Claypipe).
+    /// during the current round's work phase, spent or not (A053 Claypipe).
     pub fn work_phase_building_resources_gained(&self, player: usize) -> u32 {
-        BUILDING_RESOURCES
-            .iter()
-            .map(|&good| self.work_phase_good_gained(player, good))
-            .sum()
+        self.public
+            .players
+            .get(player)
+            .map_or(0, |p| p.supply.work_phase_building_resources_gained())
     }
 
     /// Whether `player`'s supply of `lhs` is strictly greater than `rhs` (D052 Rolling Pin).
@@ -747,12 +748,15 @@ pub enum ReturningHomeOp {
 pub enum ReturningHomeGainCondition {
     OwnerSupplyExceeds { good: Good, than: Good },
     BothSpacesOccupied { first: Space, second: Space },
+    WorkPhaseBuildingResourcesGained { at_least: u32 },
 }
 
 impl ReturningHomeGainCondition {
     fn stage(self) -> ReturningHomeStage {
         match self {
-            Self::OwnerSupplyExceeds { .. } => ReturningHomeStage::DuringReturningHome,
+            Self::OwnerSupplyExceeds { .. } | Self::WorkPhaseBuildingResourcesGained { .. } => {
+                ReturningHomeStage::DuringReturningHome
+            }
             Self::BothSpacesOccupied { .. } => ReturningHomeStage::ReturningHomeStart,
         }
     }
@@ -766,6 +770,9 @@ impl ReturningHomeGainCondition {
                     .get(space)
                     .is_some_and(|&count| count > 0)
             }),
+            Self::WorkPhaseBuildingResourcesGained { at_least } => {
+                ctx.work_phase_building_resources_gained(owner) >= at_least
+            }
         }
     }
 }
@@ -1853,11 +1860,28 @@ mod tests {
         game.public
             .returning_home
             .record_supply_delta(0, &before, &after);
+        after.supply.pay(Good::Wood, 3).unwrap(); // spending does not undo a gain
+        game.public.players[0] = after;
 
         let ctx = ReturningHomeContext::from_game(&game, ReturningHomeStage::RoundEnd, None);
         assert_eq!(ctx.work_phase_building_resources_gained(0), 7);
         assert_eq!(ctx.work_phase_good_gained(0, Good::Food), 5);
         assert_eq!(ctx.work_phase_building_resources_gained(1), 0);
+    }
+
+    #[test]
+    fn a053_count_closes_at_returning_home_and_restarts_with_the_round() {
+        let mut game = test_game(2);
+        let gain_three = |game: &mut Game| {
+            let supply = &mut game.public.players[0].supply;
+            supply.gain(Good::Clay, 3);
+            supply.work_phase_building_resources_gained()
+        };
+        assert_eq!(gain_three(&mut game), 3);
+        game.run_pre_harvest_returning_home_stages().unwrap();
+        assert_eq!(gain_three(&mut game), 3, "returning home is not counted");
+        game.start_round().unwrap();
+        assert_eq!(gain_three(&mut game), 3, "the next round counts from zero");
     }
 
     #[test]

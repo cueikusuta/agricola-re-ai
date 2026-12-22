@@ -334,7 +334,10 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::OnPlayBuildMajorImprovement { .. }
                 // E094 預言者: the granted normal-cost fence action fires
                 // when its card is played (spec effect `order: 1`).
-                | crate::cards::CardEffect::OnPlayBuildFences => {
+                | crate::cards::CardEffect::OnPlayBuildFences
+                // C072 収穫祭計画: the immediate field phase and granted
+                // improvement action fire when its card is played.
+                | crate::cards::CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement => {
                     EventKind::CardPlayed
                 }
                 crate::cards::CardEffect::AfterWorkerGainAnimal { .. }
@@ -648,6 +651,7 @@ impl CardRegistryBuilder {
                     ..
                 } => EventKind::CardPlayed,
                 crate::cards::CardEffect::SkipNextHarvest
+                | crate::cards::CardEffect::NextHarvestFamilyGrowthWithRoom
                 | crate::cards::CardEffect::SowYieldDelta { .. } => EventKind::CardPlayed,
                 crate::cards::CardEffect::ReplantLastCropAfterHarvest
                 | crate::cards::CardEffect::StableFertilizerExtraHarvest => EventKind::Harvest,
@@ -1398,12 +1402,14 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::HarvestFieldOptionalAddCrop { rule } => u32::from(rule.amount_per_field) * u32::from(rule.max_fields),
                         crate::cards::CardEffect::OtherPlayerReactionCard { .. } => 1,
                         crate::cards::CardEffect::SkipNextHarvest
+                        | crate::cards::CardEffect::NextHarvestFamilyGrowthWithRoom
                         | crate::cards::CardEffect::ReplantLastCropAfterHarvest
                         | crate::cards::CardEffect::StableFertilizerExtraHarvest => 1,
                         crate::cards::CardEffect::SowYieldDelta { delta } => delta.unsigned_abs(),
                         crate::cards::CardEffect::OtherPlayerInterruptCard { .. } => 1,
                         crate::cards::CardEffect::HardCluster2Card { .. } => 1,
                         crate::cards::CardEffect::OnPlayBuildFences => 1,
+                        crate::cards::CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement => 1,
                         crate::cards::CardEffect::OnPlayGainPerRemainingRound {
                             amount,
                             bonus_points,

@@ -902,6 +902,11 @@
       "tag": "move_all_card_counter_to_supply"
     },
     {
+      "variant": "NextHarvestFamilyGrowthWithRoom",
+      "phase": "before",
+      "tag": "next_harvest_family_growth_with_room"
+    },
+    {
       "variant": "NonHarvestRoundEndBakeBread",
       "phase": "after",
       "tag": "non_harvest_round_end_bake_bread"
@@ -1255,6 +1260,11 @@
       "variant": "OnPlayReturnWorkerFromSpace",
       "phase": "before",
       "tag": "on_play_return_worker_from_space"
+    },
+    {
+      "variant": "OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement",
+      "phase": "before",
+      "tag": "on_play_run_field_phase_then_grant_major_or_minor_improvement"
     },
     {
       "variant": "OnPlayScheduleNonWoodHouse",

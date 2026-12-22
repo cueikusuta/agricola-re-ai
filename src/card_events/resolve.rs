@@ -112,6 +112,7 @@ pub(super) fn resolve_effect(
         | CardEffect::OnPlayRenovate { .. }
         | CardEffect::OnPlayBuildPasture { .. }
         | CardEffect::OnPlayBuildFences
+        | CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement
         | CardEffect::OnPlayUnstartedRoundsWoodAndFence { .. }
         | CardEffect::OnPlayDrawPlayOrPassOccupation { .. }
         | CardEffect::OnPlayGainByHandOccupationCount { .. }
@@ -428,6 +429,7 @@ pub(super) fn resolve_effect(
         | CardEffect::OtherPlayerInterruptCard { .. }
         | CardEffect::Anytime(..)
         | CardEffect::SkipNextHarvest
+        | CardEffect::NextHarvestFamilyGrowthWithRoom
         | CardEffect::AfterClaySpacePlaceClayToPlow
         | CardEffect::AfterReedBankExchangeReedForVegetable
         | CardEffect::BeforeFinalHarvestCollectAllBoardGoods
@@ -602,6 +604,11 @@ fn resolve_on_play(
         // E094 預言者: the granted normal-cost fence action; no legal or
         // affordable site resolves as a clean no-op.
         CardEffect::OnPlayBuildFences => handle_on_play_build_fences(ctx)?,
+        // C072 収穫祭計画: owned by `dispatch_play`'s dedicated scan (the
+        // immediate field phase plus the pausing improvement grant cannot
+        // run inside this Before-phase scan); dormant here so a stray
+        // generic-scan reach resolves as a no-op instead of double-yielding.
+        CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement => EffectResult::Resolved,
         // C135/E136: highest unstarted-rounds tier grants the resource and,
         // when configured, free pasture fences.
         CardEffect::OnPlayUnstartedRoundsWoodAndFence {
@@ -2636,6 +2643,12 @@ fn resolve_misc_effects(
         CardEffect::Anytime(_) => EffectResult::Resolved,
         CardEffect::SkipNextHarvest => {
             ctx.player.c108_next_harvest_skip.arm();
+            EffectResult::Resolved
+        }
+        CardEffect::NextHarvestFamilyGrowthWithRoom => {
+            // C024: arm only; the harvest route consumes the flag at the
+            // start of the next harvest (see harvest_fields).
+            ctx.player.c024_next_harvest_family_growth = true;
             EffectResult::Resolved
         }
         CardEffect::AfterClaySpacePlaceClayToPlow

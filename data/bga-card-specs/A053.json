@@ -44,7 +44,7 @@
   },
   "effects": [
     {
-      "trigger": "round_end",
+      "trigger": "returning_home_phase",
       "conditions": [
         {
           "predicate": "resources_gained_in_work_phase_at_least",
@@ -79,11 +79,17 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "A053-normal",
-      "A053-boundary"
+      "A053-boundary",
+      "A053-eight",
+      "A053-spent-in-same-action",
+      "A053-resource-market",
+      "A053-card-gain",
+      "A053-feed-same-harvest",
+      "A053-old-save"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "Returning-home phase: 2 food if at least 7 building resources were gained in the work phase."
+    "implementation_status": "tested",
+    "notes": "Each returning-home phase before harvest: 2 food if at least 7 building resources were gained during that round's work phase, spent or not."
   }
 }

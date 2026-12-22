@@ -5,11 +5,14 @@ use super::{
     PassiveRule, RenovateCost, RoundFilter, ScoreBonusRule,
 };
 use crate::model::{Animal, CostSubstitutionScope, Crop, Good, House, Improvement, Space};
+use crate::returning_home::ReturningHomeGainCondition;
 
 /// A-deck band 070-120 cards whose printed effects are fully expressible with
-/// the current typed effect vocabulary (BGA Agricola card wiki; A099 p=3326,
-/// A101 p=3324, A106 p=3319, A117 p=3308, A155 p=3270). Kept out of the A/B two-player
-/// preset, same as the C/D/E band pools.
+/// the current typed effect vocabulary (BGA Agricola card wiki; A101 p=3324,
+/// A106 p=3319, A117 p=3308, A155 p=3270). Kept out of the A/B two-player
+/// preset, same as the C/D/E band pools. A099 moved to per_card/ (Issue
+/// #2772) and rejoins this list through the build.rs-collected per-card
+/// definitions appended at the end.
 pub fn verified_band_a_cards() -> Vec<CardDefinition> {
     let gain = |space: Space, good: Good, amount: u32| CardEffect::AfterWorkerGain {
         space,
@@ -198,19 +201,6 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                     },
                 },
             ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
-        // A099 放牧人 (Fellow Grazer): 2 bonus points per pasture covering at
-        // least 3 farm cells at scoring time.
-        CardDefinition {
-            use_limit: None,
-            id: "A099".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![CardEffect::EndGameBonus {
-                rule: ScoreBonusRule::LargePastures,
-            }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // A101 調理器具商 (Cookery Outfitter): 1 bonus point per cooking
@@ -839,35 +829,6 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                 },
                 CardEffect::StartRoundCollectOwnRoundSpace,
             ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
-        // A071 掘り返しシャベル (Clearing Spade): minor improvement, cost 1
-        // wood, 0 printed points. Anytime free action (V10): move 1 crop from
-        // a field with at least 2 crops onto an empty field (the move counts
-        // as neither sowing nor harvesting). Kept out of
-        // `verified_basic_card_set` like the other band cards. Current engine
-        // windows expose this only in the active player's pre-work window;
-        // the printed anytime timing remains unresolved in the spec until the
-        // shared window model supports other turns and harvest phases.
-        // Spec: data/bga-card-specs/A071.json; BGA wiki
-        // agricola.cloudfree.jp ?p=3354; ledger printed text: いつでも、
-        // 農作物が2つ以上ある畑から農作物を1つ、空いている畑に移すことが
-        // できる（これは種まきや収穫とはみなさない）。
-        CardDefinition {
-            use_limit: None,
-            id: "A071".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![(Good::Wood, 1)],
-            points: 0,
-            effects: vec![CardEffect::Anytime(crate::cards::AnytimeSpec {
-                allowed_windows: vec![crate::cards::AnytimeWindowKind::OwnTurnBeforeWork],
-                frequency: crate::cards::AnytimeFrequency::Unlimited,
-                commit_boundary: crate::cards::CommitBoundary::HardCommitImmediate,
-                triggers_downstream: false,
-                action: crate::cards::AnytimeActionKind::MoveCropBetweenFields {
-                    min_source_crops: 2,
-                },
-            })],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // A034 剪定ばさみ (Loppers): cost 1 wood, 0 printed points, prerequisite
@@ -2081,6 +2042,24 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A053 陶器パイプ (Claypipe): each returning-home phase, 2 food if the
+        // owner gained 7 or more building resources in this round's work
+        // phase. Resources already spent count, wherever they came from.
+        CardDefinition {
+            use_limit: None,
+            id: "A053".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Clay, 1)],
+            points: 0,
+            effects: vec![CardEffect::ReturningHomeGainIf {
+                condition: ReturningHomeGainCondition::WorkPhaseBuildingResourcesGained {
+                    at_least: 7,
+                },
+                good: Good::Food,
+                amount: 2,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A035 Swimming Class (水泳教室): 「各ラウンドの帰宅フェイズに累積
         // スペース「漁」の人物を戻したら、同時に戻した新生児1人につきボーナス
         // 2点を得る。」 At each round's returning-home phase, when the persons
@@ -2107,6 +2086,16 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
     ]
+    // Per-card definitions (src/cards/per_card/*.rs, collected by build.rs)
+    // join the band-A output here: A099's definition lives in its own file
+    // since Issue #2772 (A071 since Issue #2774), and every band-A CardSet
+    // consumer (including the tests/a069_large_greenhouse.rs fixtures) must
+    // keep seeing them. The
+    // registry groups cards by external ID before insertion, so the appended
+    // position does not affect CardIds, pools, or the registry digest.
+    .into_iter()
+    .chain(crate::cards::all_per_card_definitions())
+    .collect()
 }
 
 #[cfg(test)]
