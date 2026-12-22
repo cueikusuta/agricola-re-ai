@@ -440,7 +440,9 @@ pub enum AnytimePayload {
         plow_cell: usize,
     },
     /// B157 塩作り (Salt Making): which animal was chosen to pay (Sheep/Boar/Cattle).
-    PlaceOnFutureRoundSpacesAnimalCost { animal: Animal },
+    PlaceOnFutureRoundSpacesAnimalCost {
+        animal: Animal,
+    },
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RecordedAction {
@@ -4471,14 +4473,19 @@ impl Game {
                             .into_iter()
                             .flatten()
                             .any(|r| r <= 14);
-                        let can_pay = animal_choices.iter().any(|animal| p.animal_count(*animal) >= 1);
+                        let can_pay = animal_choices
+                            .iter()
+                            .any(|animal| p.animal_count(*animal) >= 1);
                         if has_target && can_pay {
                             for animal in animal_choices {
                                 if p.animal_count(*animal) >= 1 {
                                     out.push(FreeAction::CardAnytime {
                                         card_id: card_id.clone(),
                                         effect_index,
-                                        payload: AnytimePayload::PlaceOnFutureRoundSpacesAnimalCost { animal: *animal },
+                                        payload:
+                                            AnytimePayload::PlaceOnFutureRoundSpacesAnimalCost {
+                                                animal: *animal,
+                                            },
                                     });
                                 }
                             }
@@ -7411,7 +7418,10 @@ impl Game {
                         // We still need to know which animal - but Quantity payload doesn't carry it
                         return Err("unsupported Quantity payload for anytime round-space placement with animal cost".into());
                     }
-                    _ => return Err("unsupported payload for anytime round-space placement with animal cost".into()),
+                    _ => return Err(
+                        "unsupported payload for anytime round-space placement with animal cost"
+                            .into(),
+                    ),
                 };
                 let rounds: Vec<u8> = targets
                     .resolve(self.public.round, &self.public.players[id])
@@ -7429,7 +7439,10 @@ impl Game {
                 let p = &mut self.public.players[id];
                 // Check and pay the animal cost (1 animal)
                 if p.animal_count(animal) < qty {
-                    return Err(format!("insufficient {:?} on farm for round-space placement", animal));
+                    return Err(format!(
+                        "insufficient {:?} on farm for round-space placement",
+                        animal
+                    ));
                 }
                 for _ in 0..qty {
                     // Remove animal from farm (pastures, stables, pet)
