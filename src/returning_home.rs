@@ -1363,7 +1363,8 @@ fn execute_sorted_queue(
                 if count == 0 {
                     continue;
                 }
-                let points = points_per_newborn.saturating_mul(i32::try_from(count).unwrap_or(i32::MAX));
+                let points =
+                    points_per_newborn.saturating_mul(i32::try_from(count).unwrap_or(i32::MAX));
                 game.public.players[effect.owner].bonus_points += points;
                 game.public
                     .returning_home

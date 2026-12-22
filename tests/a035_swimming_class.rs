@@ -80,7 +80,10 @@ fn a035_normal_two_newborns_on_fishing_grant_four_bonus_points() {
         detail: Detail::None,
     })
     .expect("owner places on 漁");
-    assert_eq!(game.public.round, 1, "the round is still running before the injection");
+    assert_eq!(
+        game.public.round, 1,
+        "the round is still running before the injection"
+    );
     // …its placement action created 2 newborns (新生児) — the
     // placement.newborn@1 attribution — and three more placements finish
     // the round, returning everyone home at the end.
@@ -94,10 +97,12 @@ fn a035_normal_two_newborns_on_fishing_grant_four_bonus_points() {
         })
         .unwrap_or_else(|error| panic!("placement at {space:?}: {error}"));
     }
-    assert_eq!(game.public.round, 2, "the round completed and workers returned");
     assert_eq!(
-        game.public.players[owner].bonus_points,
-        4,
+        game.public.round, 2,
+        "the round completed and workers returned"
+    );
+    assert_eq!(
+        game.public.players[owner].bonus_points, 4,
         "A035-normal: two newborns returned from 漁 grant 2 × 2 = 4 bonus points"
     );
     let other = (owner + 1) % game.public.players.len();
@@ -107,8 +112,7 @@ fn a035_normal_two_newborns_on_fishing_grant_four_bonus_points() {
     play_fishing_round(&mut game);
     assert_eq!(game.public.round, 3);
     assert_eq!(
-        game.public.players[owner].bonus_points,
-        4,
+        game.public.players[owner].bonus_points, 4,
         "A035-not-triggered: no newborns on 漁, no further points"
     );
     // The scene's newborns are injected out of band exactly like the BGA
@@ -125,8 +129,7 @@ fn a035_not_triggered_without_newborns_on_fishing() {
     play_fishing_round(&mut game);
     assert_eq!(game.public.round, 2);
     assert_eq!(
-        game.public.players[owner].bonus_points,
-        0,
+        game.public.players[owner].bonus_points, 0,
         "A035-not-triggered: a round without newborns on 漁 grants nothing"
     );
     assert_eq!(attributed_newborns(&game, owner, Space::Fishing), 0);
@@ -168,8 +171,7 @@ fn a035_placement_newborn_attribution_follows_the_apply_commit_path() {
         .filter(|rec| rec.space == Space::FamilyGrowthWithRoom)
         .count();
     assert_eq!(
-        newborn_records,
-        1,
+        newborn_records, 1,
         "the newborn also returns home as its own person record"
     );
 }
@@ -187,7 +189,9 @@ fn a035_placement_newborn_attribution_follows_the_undeployed_person_path() {
         .expect("deploy");
     assert_eq!(
         result,
-        DeployUndeployedPersonResult::Deployed { space: Space::FamilyGrowthWithRoom }
+        DeployUndeployedPersonResult::Deployed {
+            space: Space::FamilyGrowthWithRoom
+        }
     );
     assert_eq!(game.public.players[0].newborns, 1);
     assert_eq!(
@@ -273,7 +277,10 @@ fn a035_placement_commit_paths_all_record_through_the_funnel() {
 fn game_with_real_growth() -> (Game, usize) {
     let mut game = Game::with_cards(Config::default(), card_set_for_game(2, true)).expect("game");
     while !game.available_spaces().contains(&Space::FamilyGrowthNoRoom) {
-        assert!(game.public.round <= 14, "round spaces must arrive within the game");
+        assert!(
+            game.public.round <= 14,
+            "round spaces must arrive within the game"
+        );
         fill(&mut game);
     }
     let grower = game.public.active_player;
@@ -319,11 +326,20 @@ fn fill(game: &mut Game) {
 fn a035_placement_newborn_attribution_restores_from_old_save() {
     let (game, grower) = game_with_real_growth();
     assert_eq!(game.public.players[grower].newborns, 1);
-    assert_eq!(attributed_newborns(&game, grower, Space::FamilyGrowthNoRoom), 1);
+    assert_eq!(
+        attributed_newborns(&game, grower, Space::FamilyGrowthNoRoom),
+        1
+    );
     let saved = game.save_json().expect("save");
     // The honest save round-trips: its attribution matches the logged replay
     // and its integrity stamp binds the attribution.
-    assert_eq!(Game::load_json(&saved).expect("load").save_json().expect("resave"), saved);
+    assert_eq!(
+        Game::load_json(&saved)
+            .expect("load")
+            .save_json()
+            .expect("resave"),
+        saved
+    );
 
     // A pre-attribution save: the same placement records without
     // `newborns_created` (the serde default keeps them zero) and no integrity
@@ -352,7 +368,10 @@ fn a035_placement_newborn_attribution_restores_from_old_save() {
     // The restored state saves and reloads consistently.
     let resaved = restored.save_json().expect("resave");
     assert_eq!(
-        Game::load_json(&resaved).expect("reload").save_json().expect("resave twice"),
+        Game::load_json(&resaved)
+            .expect("reload")
+            .save_json()
+            .expect("resave twice"),
         resaved
     );
 }
@@ -370,12 +389,18 @@ fn a035_placement_newborn_attribution_rejects_forged_saves() {
         .replace("\"newborns_created\": 1", "\"newborns_created\": 2");
     assert_ne!(forged, saved, "the forgery must change the save");
     let error = Game::load_json(&forged).expect_err("forged attribution must not load");
-    assert!(error.contains("placement newborn attribution differs"), "unexpected error: {error}");
+    assert!(
+        error.contains("placement newborn attribution differs"),
+        "unexpected error: {error}"
+    );
 
     // Even without the stamp (a legacy-style save), the replay cross-check
     // alone rejects the fabrication.
     let mut value: serde_json::Value = serde_json::from_str(&forged).expect("parse forged save");
     value["log"]["integrity_hash"] = serde_json::Value::Null;
     let error = Game::load_json(&value.to_string()).expect_err("unstamped forgery must not load");
-    assert!(error.contains("placement newborn attribution differs"), "unexpected error: {error}");
+    assert!(
+        error.contains("placement newborn attribution differs"),
+        "unexpected error: {error}"
+    );
 }
