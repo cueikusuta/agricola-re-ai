@@ -84,6 +84,7 @@
       "A050",
       "A051",
       "A052",
+      "A053",
       "A054",
       "A055",
       "A056",
@@ -108,6 +109,7 @@
       "A093",
       "A095",
       "A096",
+      "A099",
       "A101",
       "A103",
       "A104",
@@ -534,7 +536,8 @@
       "E157",
       "E159",
       "E160",
-      "E165"
+      "E165",
+      "E166"
     ],
     "code_ids_not_in_default_registry": [
       "A036",
@@ -3466,6 +3469,68 @@
       }
     },
     {
+      "card_id": "A053",
+      "name_ja": "陶器パイプ",
+      "name_en": "Claypipe",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "clay",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "clay",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "round_end"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "round_end"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_a_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_a.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "A054",
       "name_ja": "信用貸し",
       "name_en": "Credit",
@@ -4255,11 +4320,11 @@
         "verified_band_a_cards"
       ],
       "enclosing_functions": [
-        "verified_band_a_cards"
+        "per_card_a071"
       ],
       "implemented": true,
       "files": [
-        "src/cards/band_a.rs"
+        "src/cards/per_card/a071.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -5295,6 +5360,58 @@
       "finding_class": {
         "hard": [],
         "informational": [],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "A099",
+      "name_ja": "放牧人",
+      "name_en": "Fellow Grazer",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "end_scoring"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "end_scoring"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_a099"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/A099.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
         "parser_gap": []
       }
     },
@@ -32026,6 +32143,59 @@
         ],
         "parser_gap": []
       }
+    },
+    {
+      "card_id": "E166",
+      "name_ja": "肉焼き名人",
+      "name_en": "Roastmaster",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "after_worker_space",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_worker_space"
+      ],
+      "players_code": [
+        4
+      ],
+      "players_spec": null,
+      "requirements": [
+        "MinimumPlayers"
+      ],
+      "registered_pools": [
+        "verified_band_e_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_e_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_e.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
     }
   ],
   "source_index": {
@@ -32061,11 +32231,14 @@
       "verified_worker_bonus_cards"
     ],
     "reachable_pool_functions": [
+      "all_per_card_definitions",
       "card",
       "def",
       "minor",
       "new_mechanism_card_definitions",
       "occupation",
+      "per_card_a071",
+      "per_card_a099",
       "scoring",
       "verified_after_worker_space_cards",
       "verified_animal_holding_cards",
