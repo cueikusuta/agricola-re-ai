@@ -1579,7 +1579,7 @@ fn handle_after_improvement_printed_cost_gain(
             &cost,
         )?;
         return Ok(match decision {
-            Some(decision) => EffectResult::Pending(decision),
+            Some(decision) => EffectResult::Pending(Box::new(decision)),
             None => EffectResult::Resolved,
         });
     }

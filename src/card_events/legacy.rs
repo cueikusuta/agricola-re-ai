@@ -347,6 +347,7 @@ pub fn apply_on_play_effects_legacy(
             // A070: this lift belongs to RoundEnd; playing the card never
             // moves anything. Listed explicitly so the legacy coverage
             // guard sees the variant's disposition.
+            CardEffect::NonHarvestRoundEndTakeVegetableFromFieldExchange => {}
             CardEffect::NonHarvestRoundEndMoveFieldVegetableToSupply => {}
             _ => {}
         }
