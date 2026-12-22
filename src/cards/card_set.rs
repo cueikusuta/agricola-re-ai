@@ -587,6 +587,7 @@ impl CardSet {
                         CardEffect::AfterWorkerSpaceImprovementAction { .. }
                         | CardEffect::AfterWorkerSpaceBakeBread { .. }
                         | CardEffect::GrantActionAfterSpace { .. }
+                        | CardEffect::AfterWorkerGrantSowIfFarmyardSpacesConverted { .. }
                         | CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. } => 1,
                         // B028: the printed return is exactly 2 wood.
                         CardEffect::AfterWorkerSpacePlaceWoodPlayOccupation { .. } => 2,
