@@ -277,6 +277,14 @@ mod tests {
         })
         .expect("player 1 places a worker");
         assert_eq!(game.public.active_player, 0);
+        // The rotation returning for player 0's second placement of the round
+        // is a fresh turn start, not an after-placement continuation: the
+        // pre-work window applies (B080 Hard Porcelain relies on the same
+        // distinction in tests/b080_hard_porcelain.rs).
+        assert_eq!(
+            game.current_action_window(0),
+            ActionWindow::OwnTurnBeforeWork
+        );
         game.apply_free(0, move_crop())
             .expect("A071 move should succeed on the next own turn");
         assert_moved(&game);
