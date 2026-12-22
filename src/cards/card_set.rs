@@ -453,7 +453,13 @@ impl CardSet {
                             all_player_end_game_bonus_points(*rule).max(0) as u32
                         }
                         CardEffect::OnPlayBuildPasture { .. } => 1,
-                        CardEffect::OnPlayDrawPlayOrPassOccupation { food_cost } => *food_cost,
+                        // The fee REPLACES the drawn occupation's own play
+                        // cost (A003 ペーパーナイフ prints 「職業コストを払わず
+                        // に出せる」 = fee 0), so it is not a grant amount:
+                        // the bounded quantity is the one drawn occupation.
+                        CardEffect::OnPlayDrawPlayOrPassOccupation { food_cost } => {
+                            (*food_cost).max(1)
+                        }
                         CardEffect::OnPlayGainByHandOccupationCount { .. } => 1,
                         CardEffect::OnPlayExchangeGain {
                             give_amount,
