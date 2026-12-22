@@ -2676,6 +2676,58 @@ pub(super) fn handle_grant_action_after_space(
     Ok(EffectResult::Pending(Box::new(decision)))
 }
 
+// E015 釘入れかご (Nail Basket): after the owner uses one of the printed
+// wood accumulation spaces (Forest / Copse / Grove), they may place 1 stone
+// from supply onto that space (for the next player to take) and take a
+// Build Fences action (data/bga-card-specs/E015.json: `spend_resource`
+// with `return_to: accumulation_space` + `grant_action build_fences`,
+// `optional: true`, frequency `every_use`). The stone payment and the
+// fencing both happen when the owner ACCEPTS the decision; declining (or
+// never offering it) changes nothing.
+pub(super) fn handle_after_worker_space_place_stone_build_fences(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    spaces: &[Space],
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.event_kind != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !spaces.contains(&space) {
+        return Ok(EffectResult::Resolved);
+    }
+    // The printed cost is 1 stone from the owner's supply, and the granted
+    // Build Fences action needs a fenceable farm whose wood budget covers
+    // at least one legal region (E115's `can_perform` gate, applied to the
+    // fencing action).
+    let can_perform = ctx.player.supply.stone >= 1 && crate::engine::can_fence(ctx.player);
+    // E115/B016 precedent: when this dispatch cannot represent a pause
+    // (one-shot headless apply, `pause_permitted == false`) the optional
+    // effect resolves without a decision instead of forcing the
+    // auto-decline round-trip through the post-work pause machinery. A
+    // decline is a no-op either way, so headless trajectories never stall
+    // or spend on it, and interactive callers (pause permitted) still
+    // pause for the owner's accept/decline.
+    if !can_perform || !ctx.pause_permitted {
+        return Ok(EffectResult::Resolved);
+    }
+    let kind = crate::pending::PendingKind::AfterWorkerPlaceStoneBuildFences {
+        source_card: card_id.to_string(),
+        trigger_space: space,
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({ "card": card_id, "space": space }),
+    );
+    Ok(EffectResult::Pending(Box::new(decision)))
+}
+
 // A050 (others half): each time ANY player uses the specified space,
 // all players EXCEPT the card owner gain `amount` of `good`.
 pub(super) fn handle_after_any_worker_others_gain(
