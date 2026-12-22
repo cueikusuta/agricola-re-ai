@@ -3757,15 +3757,13 @@ mod verified_band_c_tests {
 
     #[test]
     fn c024_definition_matches_spec_fields() {
-        let def = set().definition("C024").expect("C024 must be defined");
+        let band_set = set();
+        let def = band_set.definition("C024").expect("C024 must be defined");
         assert_eq!(def.kind, CardKind::MinorImprovement);
         assert!(def.cost.is_empty(), "C024 has no printed cost");
         assert_eq!(def.points, 0, "C024 has 0 printed points");
         assert!(def.use_limit.is_none());
-        assert_eq!(
-            def.post_play,
-            crate::cards::PostPlayDestination::PlayedArea
-        );
+        assert_eq!(def.post_play, crate::cards::PostPlayDestination::PlayedArea);
         assert!(
             def.effects.contains(&CardEffect::Prerequisite {
                 rule: CardRequirement::MinimumCropFields {
@@ -3823,7 +3821,10 @@ mod verified_band_c_tests {
         c024_run_harvest(&mut game);
         let owner = &game.public.players[0];
         assert_eq!(owner.family, 3, "the next harvest grows the family by 1");
-        assert_eq!(owner.newborns, 1, "the C024 child is this harvest's newborn");
+        assert_eq!(
+            owner.newborns, 1,
+            "the C024 child is this harvest's newborn"
+        );
         assert_eq!(owner.supply.get(Good::Food), 5);
         assert_eq!(
             owner.supply.get(Good::Grain),

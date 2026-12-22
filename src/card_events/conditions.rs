@@ -1286,10 +1286,9 @@ fn harvest_condition_holds(
         // dispatch also runs on previews and must not open a second window.
         | CardEffect::HarvestFieldBonusExchange { .. }
         | CardEffect::EndScoringGainVegetablesByCardSets => false,
-        CardEffect::SkipNextHarvest | CardEffect::NextHarvestFamilyGrowthWithRoom => {
-            trigger.site == EventKind::CardPlayed
-        }
-        CardEffect::SowYieldDelta { .. } => trigger.site == EventKind::CardPlayed,
+        CardEffect::SkipNextHarvest
+        | CardEffect::NextHarvestFamilyGrowthWithRoom
+        | CardEffect::SowYieldDelta { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::ReplantLastCropAfterHarvest | CardEffect::StableFertilizerExtraHarvest => false,
         CardEffect::HarvestFinalBonusExchange { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::HarvestStartBuyAnimalPerPasture { .. } => false,
