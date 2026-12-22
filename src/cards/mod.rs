@@ -1896,6 +1896,12 @@ pub enum CardEffect {
     OtherPlayerInterruptCard {
         kind: crate::other_player_interrupt_t3_ops::OtherPlayerInterruptCardKind,
     },
+    /// Trigger-driven non-once-per-game stacking placement after any
+    /// renovation (V09 foundation, e.g. D111 内装業者).
+    AfterRenovationPlaceOnRoundSpacesStacking {
+        targets: RoundSpaceTargets,
+        payloads: Vec<RoundSpacePayload>,
+    },
     /// D066 陶磁器 (Potter Ceramics): immediately before a Bake Bread
     /// action, the owner may exchange `give_amount` of `give` for
     /// `receive_amount` of `receive` and `bonus_points` bonus points.
@@ -2950,6 +2956,20 @@ pub enum CardEffect {
     /// bytes and `CardSet::content_hash` stay byte-identical for
     /// unaffected cards.
     NonHarvestRoundEndMoveFieldVegetableToSupply,
+    /// A074 厩の木 (Stable Tree): whenever the owner builds at least one
+    /// stable during their own turn, place `amount` of `good` on each of the
+    /// next `rounds` round spaces. Several stables built by one action still
+    /// constitute one trigger. Paired with `StartRoundCollectOwnRoundSpace`.
+    /// This generalizes the A043 堆肥 Food arm
+    /// (`AfterStableBuildPlaceFoodOnRoundSpaces`) with a good parameter while
+    /// keeping that existing variant (and its serde shape) untouched.
+    /// Appended at the enum tail so existing serde variants and saved-game
+    /// bytes stay unchanged.
+    AfterStableBuildPlaceGoodOnRoundSpaces {
+        good: Good,
+        amount: u32,
+        rounds: u8,
+    },
 }
 
 impl CardEffect {
@@ -3687,6 +3707,7 @@ pub(crate) fn apply_on_play_effects_at_round(
             // Fences action are after-worker decisions
             // (`PendingKind::AfterWorkerPlaceStoneBuildFences`), so the
             // on-play projection intentionally does nothing here.
+            CardEffect::AfterRenovationPlaceOnRoundSpacesStacking { .. } => {}
             CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. } => {}
             // E026 日時計 (WorkPhaseEndOfferSow): not an on-play effect. The
             // printed end-of-work-phase sow offer is dispatched by the
@@ -3700,6 +3721,12 @@ pub(crate) fn apply_on_play_effects_at_round(
             // `engine::grant_after_improvement_printed_cost_gain`, so the
             // legacy on-play projection intentionally applies nothing here.
             CardEffect::AfterImprovementGainIfPrintedCost { .. } => {}
+            // A058 アスパラガスナイフ (NonHarvestRoundEndTakeVegetableFrom
+            // FieldExchange): not an on-play effect. The printed exchange is
+            // dispatched by the non-harvest round-end dispatcher (`card_events`
+            // resolve path), so the legacy on-play projection intentionally
+            // applies nothing here.
+            CardEffect::NonHarvestRoundEndTakeVegetableFromFieldExchange => {}
             _ => {}
         }
     }
