@@ -460,6 +460,12 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::RoundEndGainIfBoardWoodEmpty { .. } => {
                     EventKind::RoundEnd
                 }
+                // D079 Carrot Museum: fires at the round-end dispatch, but
+                // only in the printed rounds (the condition scan gates the
+                // round set).
+                crate::cards::CardEffect::RoundEndGainFromVegetables { .. } => {
+                    EventKind::RoundEnd
+                }
                 crate::cards::CardEffect::HarvestStartGainIfFields { .. }
                 | crate::cards::CardEffect::HarvestStartGain { .. }
                 | crate::cards::CardEffect::HarvestStartGainAnimalByFencedStables => {
@@ -783,6 +789,9 @@ impl CardRegistryBuilder {
                             food_rounds_1_4,
                             food_round_5_plus,
                         } => (*food_rounds_1_4).max(*food_round_5_plus),
+                        // D079: one unit per counted field/vegetable bounds
+                        // the sanity check (the CardSet::validate twin).
+                        crate::cards::CardEffect::RoundEndGainFromVegetables { .. } => 1,
                         crate::cards::CardEffect::AfterWorkerOptionalBuyAnimalFromTable {
                             ..
                         } => 1,
@@ -1524,6 +1533,9 @@ impl CardRegistryBuilder {
                         }
                         | crate::cards::CardEffect::AfterWorkerGainInRounds {
                             rounds: filter, ..
+                        }
+                        | crate::cards::CardEffect::RoundEndGainFromVegetables {
+                            rounds: filter,
                         } => filter.validate().is_err(),
                         _ => false,
                     } || matches!(

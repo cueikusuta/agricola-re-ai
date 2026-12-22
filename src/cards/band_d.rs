@@ -2,7 +2,7 @@
 use super::{
     AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
     CardRequirement, CountKind, FeedingExchangeOption, HarvestFieldRule, MajorCostOverrideMode,
-    MajorViaMinorScope, PassiveRule, PlayCostAtom, PlayCostExpr, ScoreBonusRule,
+    MajorViaMinorScope, PassiveRule, PlayCostAtom, PlayCostExpr, RoundFilter, ScoreBonusRule,
 };
 use crate::card_stack::CardStackToken;
 use crate::model::{Animal, Good, House, Space};
@@ -75,6 +75,26 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
+        // D079 Carrot Museum: minor improvement, cost 1 wood + 2 clay,
+        // 2 points. The play window ends at round 8; the scaled gain fires
+        // at the ends of rounds 8, 10 and 12 only (spec
+        // data/bga-card-specs/D079.json).
+        CardDefinition {
+            use_limit: None,
+            id: "D079".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1), (Good::Clay, 2)],
+            points: 2,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::RoundIn(RoundFilter::range(1, 8)),
+                },
+                CardEffect::RoundEndGainFromVegetables {
+                    rounds: RoundFilter::new(vec![8, 10, 12]),
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // D057 卸売市場 (Wholesale Market): minor improvement, cost 1 wood + 2
         // vegetable, 3 pts, no prereq. Place 1 food on each remaining round
         // space; gain at those round starts. Source: agricola.cloudfree.jp ?p=2864.

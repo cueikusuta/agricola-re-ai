@@ -147,6 +147,11 @@
       "tag": "after_harvest_optional_exchange"
     },
     {
+      "variant": "AfterHarvestOptionalPurchase",
+      "phase": "after",
+      "tag": "after_harvest_optional_purchase"
+    },
+    {
       "variant": "AfterHarvestPlaceOnCard",
       "phase": "after",
       "tag": "after_harvest_place_on_card"
@@ -313,8 +318,8 @@
     },
     {
       "variant": "AfterSowGain",
-      "phase": "after",
-      "tag": "after_sow_gain"
+      "phase": "before",
+      "tag": "before_sow_gain"
     },
     {
       "variant": "AfterSowGainIfSownAtLeast",
@@ -902,6 +907,11 @@
       "tag": "move_all_card_counter_to_supply"
     },
     {
+      "variant": "NextHarvestFamilyGrowthWithRoom",
+      "phase": "before",
+      "tag": "next_harvest_family_growth_with_room"
+    },
+    {
       "variant": "NonHarvestRoundEndBakeBread",
       "phase": "after",
       "tag": "non_harvest_round_end_bake_bread"
@@ -1347,14 +1357,24 @@
       "tag": "replant_last_crop_after_harvest"
     },
     {
+      "variant": "ReturningHomeCopyEffect",
+      "phase": "after",
+      "tag": "returning_home_copy_effect"
+    },
+    {
       "variant": "ReturningHomeGainIf",
       "phase": "after",
       "tag": "returning_home_gain_if"
     },
     {
-      "variant": "ReturningHomeCopyEffect",
+      "variant": "ReturningHomePlayOccupationIfLessonsEmpty",
       "phase": "after",
-      "tag": "returning_home_copy_effect"
+      "tag": "returning_home_play_occupation_if_lessons_empty"
+    },
+    {
+      "variant": "RoundEndGainFromVegetables",
+      "phase": "after",
+      "tag": "round_end_gain_from_vegetables"
     },
     {
       "variant": "RoundEndGainIfBoardWoodEmpty",
@@ -1507,11 +1527,6 @@
       "tag": "start_round_play_card_if_stone_house"
     },
     {
-      "variant": "StartRoundPlayOccupationIfLessonsUnderused",
-      "phase": "after",
-      "tag": "start_round_play_occupation_if_lessons_underused"
-    },
-    {
       "variant": "StartRoundPlowFieldIfHouse",
       "phase": "after",
       "tag": "start_round_plow_field_if_house"
@@ -1520,6 +1535,11 @@
       "variant": "StockProtectorFencing",
       "phase": "after",
       "tag": "stock_protector_fencing"
+    },
+    {
+      "variant": "WorkPhaseEndOfferSow",
+      "phase": "after",
+      "tag": "work_phase_end_offer"
     },
     {
       "variant": "WorkPhaseStartGain",
