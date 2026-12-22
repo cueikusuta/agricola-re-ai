@@ -543,12 +543,12 @@ pub(crate) fn grant_after_improvement_printed_cost_gain(
             else {
                 continue;
             };
-            let printed = printed_cost
-                .iter()
-                .filter(|(printed_good, _)| *printed_good == cost_good)
-                .map(|(_, printed_amount)| *printed_amount)
-                .max()
-                .unwrap_or(0);
+            let mut printed = 0;
+            for (printed_good, printed_amount) in printed_cost {
+                if *printed_good == cost_good {
+                    printed = printed.max(*printed_amount);
+                }
+            }
             if printed < cost_min_amount {
                 continue;
             }
