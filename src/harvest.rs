@@ -59,6 +59,16 @@ pub struct FeedingPlan {
     /// PR #385 review finding (c).
     #[serde(default)]
     pub a118_wood_buys: u32,
+    /// A061 箕 (Winnowing Fan): after the field phase of each harvest the
+    /// owner with a bread-marked (baking) improvement in play may exchange
+    /// exactly 1 grain for 2 food. `false` declines. The printed effect is a
+    /// single unit (「小麦1だけ」), so the plan carries no amount: at most one
+    /// such exchange resolves per harvest, and the exchange is skipped (no
+    /// partial payment) when the owner holds no baking improvement or no
+    /// grain. The conversion is NOT a Bake Bread action (printed
+    /// 「これは「パンを焼く」アクションとみなさない」). Default false.
+    #[serde(default)]
+    pub a061_bake: bool,
     /// A062 樽詰ビール (Beer Keg): during the feeding phase of each harvest
     /// the owner may exchange `a062_grain` grain (1..=3) for exactly 3 food
     /// and `grain - 1` bonus points. 0 declines. Validated: <= 3.
@@ -163,6 +173,7 @@ impl Default for FeedingPlan {
             extra_crafting: vec![],
             c066_take_food_instead: false,
             a118_wood_buys: 0,
+            a061_bake: false,
             a062_grain: 0,
             c055_convert: None,
             c059_cook: false,
@@ -798,6 +809,13 @@ impl Game {
         feeding: &[FeedingPlan],
         c063_field_cell: &[Option<usize>],
     ) -> Result<()> {
+        // A061 箕 (Winnowing Fan): the printed window is after the field
+        // phase of each harvest (「各収穫の畑フェイズの後に」), so the
+        // plan-driven single-grain bake runs in this pre-feeding pass —
+        // before the feeding-phase exchanges and the meal payment — exactly
+        // once per harvest on every path that reaches the feeding phase (a
+        // fresh run and a post-pause replan alike both call this function).
+        apply_a061_winnowing_fan(&mut self.public.players, feeding, &self.card_set)?;
         execute_harvest_feeding_exchanges(
             &mut self.public.players,
             feeding,
@@ -2195,6 +2213,70 @@ pub(crate) fn apply_c034_post_harvest_exchange(
             .bonus_points
             .checked_add(points)
             .ok_or("bonus points overflow")?;
+    }
+    Ok(())
+}
+
+/// Resolve A061 箕 (Winnowing Fan) after the field phase of each harvest: the
+/// owner may exchange exactly 1 grain for 2 food when a bread-marked (baking)
+/// improvement is in play. Plan-driven (`FeedingPlan::a061_bake`) and
+/// best-effort like the sibling harvest exchanges: a decline, a missing card,
+/// a missing definition parameter, no baking improvement, or no grain
+/// resolves to nothing, never a partial payment.
+///
+/// Parameters come from the played card's `HarvestFieldOptionalExchange`
+/// variant (the A118 樹木庭師 field-phase-exchange vocabulary) instead of
+/// hardcoded values, so the vocabulary stays the source of truth. The
+/// printed 「パンマーク進歩を使って」 gate reuses the engine's bake-action
+/// predicate (`engine::can_bake_bread`: grain in supply plus the
+/// fireplace/hearth/oven family — the same set the E067 穀物袋 handler
+/// counts). The conversion is deliberately NOT routed through the
+/// `engine::bake_bread*` helpers, so no `AfterBakeBread` trigger chain
+/// fires: the printed 「これは「パンを焼く」アクションとみなさない」
+/// (`harvest_conversion_ops` records the same `counts_as_bake_action =
+/// false` metadata for this card).
+fn apply_a061_winnowing_fan(
+    players: &mut [Player],
+    plans: &[FeedingPlan],
+    card_set: &CardSet,
+) -> Result<()> {
+    for (player, plan) in players.iter_mut().zip(plans.iter()) {
+        // C108 居候: the owner skips the whole harvest (field, feeding, and
+        // breeding phases), so the after-field-phase conversion has no window.
+        if !plan.a061_bake
+            || player.c108_next_harvest_skip.armed
+            || !player.played_cards.iter().any(|card| card == "A061")
+        {
+            continue;
+        }
+        let Some((pay_grain, gain_food)) = card_set.definition("A061").and_then(|def| {
+            def.effects.iter().find_map(|effect| match effect {
+                CardEffect::HarvestFieldOptionalExchange {
+                    cost,
+                    cost_amount,
+                    gain,
+                    gain_amount,
+                } if *cost == Good::Grain && *gain == Good::Food => {
+                    Some((*cost_amount, *gain_amount))
+                }
+                _ => None,
+            })
+        }) else {
+            continue;
+        };
+        // The bread-marked-improvement gate plus the grain the exchange
+        // pays. `can_bake_bread` is the engine's bake-action gate (grain in
+        // supply AND a fireplace/hearth/oven in play); the explicit grain
+        // check keeps the payment exact if the printed unit ever widens.
+        if !crate::engine::can_bake_bread(player) || player.supply.grain < pay_grain {
+            continue;
+        }
+        player.supply.grain -= pay_grain;
+        player.supply.food = player
+            .supply
+            .food
+            .checked_add(gain_food)
+            .ok_or("food overflow")?;
     }
     Ok(())
 }

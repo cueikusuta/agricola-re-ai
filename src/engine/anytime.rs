@@ -15,19 +15,10 @@ impl Game {
 
     /// Current V10 action window for `player`.
     ///
-    /// Deterministic and observation-independent: depends only on public phase,
-    /// active player, and pending state.
-    ///
-    /// An active player without an open decision is in the turn-start window
-    /// (`OwnTurnBeforeWork`) until their first placement, and in the
-    /// after-placement window (`OwnTurnAfterWork`) only while the turn is a
-    /// mid-round continuation of their own placement (B094 confirmed fencing
-    /// follow-up, extra-action returns). When the round rotation merely came
-    /// back for the player's next placement in the same round, the turn is a
-    /// fresh start and the pre-work window applies again — pre-work-only
-    /// cards such as B080 Hard Porcelain stay usable there. A full
-    /// inter-placement stop for every turn remains the V10 boundary issue
-    /// #2636's scope.
+    /// An ordinary turn starts before work even when rotation skips players
+    /// who have no people left and returns to the same seat. Only an explicit
+    /// continuation of the just-committed placement opens the after-work window.
+    /// This does not add new placement stops or harvest windows (#2636).
     pub fn current_action_window(&self, player: usize) -> ActionWindow {
         if self.public.finished || player >= self.public.players.len() {
             return ActionWindow::Closed;
@@ -38,26 +29,10 @@ impl Game {
         if self.public.active_player != player {
             return ActionWindow::Closed;
         }
-        if self.public.workers_placed[player] == 0 {
-            return ActionWindow::OwnTurnBeforeWork;
-        }
-        // The player has already placed this round while still holding the
-        // turn. Two states share `active_player == player` here: a genuine
-        // mid-turn continuation (the engine restored the turn right after
-        // this player's own placement) and the rotation returning for the
-        // player's next placement. The round placement history — public
-        // state, cleared at every round start, and appended by every
-        // worker-placement commit site — separates them by who made the
-        // latest placement.
-        match self.public.round_placement_history.last_placement_overall() {
-            // Continuation: the latest placement is the active player's own.
-            Some(record) if record.player == player => ActionWindow::OwnTurnAfterWork,
-            // Rotation returned for this player's next placement of the round.
-            Some(_) => ActionWindow::OwnTurnBeforeWork,
-            // Crafted state with a counted placement but no recorded one is
-            // only reachable outside real play (test setups); keep it on the
-            // after-placement window.
-            None => ActionWindow::OwnTurnAfterWork,
+        if self.public.round_placement_history.retained_work_turn_for == Some(player) {
+            ActionWindow::OwnTurnAfterWork
+        } else {
+            ActionWindow::OwnTurnBeforeWork
         }
     }
 
@@ -790,6 +765,11 @@ impl Game {
                 }
                 self.public.improvement_market.remove(market_pos);
                 self.public.players[id].improvements.push(imp);
+                grant_after_improvement_printed_cost_gain(
+                    &mut self.public.players[id],
+                    &self.card_set.definitions,
+                    &imp.cost(),
+                )?;
                 schedule_after_major_improvement(
                     &mut self.public.players[id],
                     &self.card_set.definitions,
