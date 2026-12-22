@@ -3303,6 +3303,20 @@ impl Game {
             }
             (
                 PendingKind::HarvestDecisionWindow(payload),
+                PendingResolution::HarvestDecisionWindow { choice, sites, .. },
+            ) if payload.offer.stage
+                == crate::harvest_window_and_adjacency::HarvestSubStage::EndOfHarvest
+                && payload.offer.follow_up.as_ref()
+                    == Some(
+                        &crate::harvest_window_and_adjacency::HarvestFollowUpAction::Custom(
+                            "d132_unused_space_exemption".to_string(),
+                        ),
+                    ) =>
+            {
+                self.apply_d132_unused_space_exemption(pending, payload, *choice, sites)
+            }
+            (
+                PendingKind::HarvestDecisionWindow(payload),
                 PendingResolution::HarvestDecisionWindow {
                     choice,
                     chosen_follow_up,
@@ -3453,6 +3467,56 @@ impl Game {
                 .set(gain_good, player.supply.get(gain_good) + gain_amount);
         }
         Ok(())
+    }
+
+    /// D132 隠れ農夫 (Hide Farmer): commit the owner's scoring-time
+    /// exemption. Accepting pays 1 food per selected unused farm space and
+    /// records the count once on
+    /// `Player::unused_space_food_exemptions`; declining (or an empty
+    /// selection) commits nothing. The decision must still be its own
+    /// round-14 EndOfHarvest offer held by a D132 owner, and every named
+    /// cell must be one of the owner's unused scoring spaces at resolution
+    /// time, so a stale or tampered answer is refused instead of buying off
+    /// a used space or another player's farm.
+    fn apply_d132_unused_space_exemption(
+        &mut self,
+        pending: &PendingDecision,
+        payload: &crate::harvest_window_and_adjacency::HarvestDecisionWindowPayload,
+        choice: crate::harvest_window_and_adjacency::HarvestDecisionChoice,
+        sites: &[usize],
+    ) -> Result<(), String> {
+        use crate::harvest_window_and_adjacency::{HarvestDecisionChoice, HarvestSubStage};
+        if self.public.round != 14
+            || self.public.finished
+            || !matches!(
+                &pending.continuation,
+                crate::pending::Continuation::HarvestWindow(window)
+                    if window.round == 14
+                        && window.paused_stage == HarvestSubStage::EndOfHarvest
+            )
+            || payload.offer.player != pending.player
+            || payload.offer.stage != HarvestSubStage::EndOfHarvest
+            || payload.offer.follow_up.as_ref()
+                != Some(
+                    &crate::harvest_window_and_adjacency::HarvestFollowUpAction::Custom(
+                        "d132_unused_space_exemption".to_string(),
+                    ),
+                )
+        {
+            return Err("unused-space exemption requires its real final harvest offer".into());
+        }
+        let player = &mut self.public.players[pending.player];
+        if !player
+            .played_cards
+            .iter()
+            .any(|id| id == &payload.offer.card_id)
+        {
+            return Err("unused-space exemption requires the played D132".into());
+        }
+        if choice == HarvestDecisionChoice::Decline {
+            return Ok(());
+        }
+        crate::player_targeting::commit_unused_space_food_exemption(player, sites).map(|_| ())
     }
 
     /// A149's grant builds real rooms without placing a worker on Farm Expansion.

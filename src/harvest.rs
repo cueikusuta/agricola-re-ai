@@ -807,6 +807,50 @@ impl Game {
                 }
             }
         }
+        // D132 隠れ農夫 (Hide Farmer): the owner's scoring-time exemption
+        // choice opens only at the END of the FINAL harvest — after feeding
+        // and breeding settled the food supply, before the score is
+        // finalized — so the decision pays real food exactly once and every
+        // re-read of the score sees the committed record instead. Derived
+        // from the played card's `ScoreBonusRule::UnusedSpaceExemption`
+        // vocabulary like the sibling breeding buys; an owner without an
+        // unused scoring space or any food never receives an offer.
+        if stage == HarvestSubStage::EndOfHarvest && round == 14 {
+            for player in &self.public.players {
+                for card_id in &player.played_cards {
+                    let holds_exemption = self.card_set.definition(card_id).is_some_and(|def| {
+                        def.effects.iter().any(|effect| {
+                            matches!(
+                                effect,
+                                CardEffect::EndGameBonus {
+                                    rule: crate::cards::ScoreBonusRule::UnusedSpaceExemption
+                                }
+                            )
+                        })
+                    });
+                    if !holds_exemption
+                        || crate::cards::unused_scoring_spaces(player) == 0
+                        || player.supply.get(Good::Food) == 0
+                    {
+                        continue;
+                    }
+                    due.push(QueuedHarvestOffer {
+                        offer: HarvestDecisionOffer {
+                            offer_id: format!("{card_id}:{round}:{}", player.id),
+                            card_id: card_id.clone(),
+                            player: player.id,
+                            stage,
+                            discard_down_to: vec![],
+                            follow_up: Some(HarvestFollowUpAction::Custom(
+                                "d132_unused_space_exemption".to_string(),
+                            )),
+                            optional: true,
+                        },
+                        follow_up_choices: vec![],
+                    });
+                }
+            }
+        }
         if stage == HarvestSubStage::PostHarvestPurchase {
             for player in &self.public.players {
                 if player.c108_next_harvest_skip.armed

@@ -4762,6 +4762,218 @@ mod verified_band_d_tests {
         assert_eq!(players[0].supply.stone, 0);
     }
 
+    // ---- D132 隠れ農夫 (Hide Farmer): scoring-time unused-space exemption ----
+
+    use crate::player_targeting::commit_unused_space_food_exemption;
+
+    /// A D132 owner on a fresh farm whose starting rooms at cells 0 and 5
+    /// are cleared: all 15 farm cells are unused scoring spaces, so `unused`
+    /// starts at -15 before any exemption.
+    fn d132_owner(id: usize, food: u32) -> Player {
+        let mut player = Player::new(id, 0);
+        player.farm[0].tile = Tile::Empty;
+        player.farm[5].tile = Tile::Empty;
+        player.supply.set(Good::Food, food);
+        player.played_cards.push("D132".to_owned());
+        player
+    }
+
+    /// A finished farm whose only negative component is the two unused farm
+    /// spaces left at cells 0 and 5: the starting rooms there are cleared
+    /// while the two planted fields and three occupied pastures keep the
+    /// band-C C135 村長 fixture shape.
+    fn d132_zero_negative_farmer(id: usize) -> Player {
+        let mut player = Player::new(id, 0);
+        player.farm[0].tile = Tile::Empty;
+        player.farm[5].tile = Tile::Empty;
+        player.farm[1].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 1,
+        };
+        player.farm[2].tile = Tile::Field {
+            crop: Some(Crop::Vegetable),
+            remaining: 1,
+        };
+        let pasture_cells = [vec![3, 4, 8, 9], vec![6, 7, 11, 12], vec![10, 13, 14]];
+        for (pasture_id, cells) in (0_u8..).zip(&pasture_cells) {
+            for &cell in cells {
+                player.farm[cell].tile = Tile::Pasture { id: pasture_id };
+            }
+        }
+        player.pastures = vec![
+            crate::model::Pasture {
+                id: 0,
+                cells: pasture_cells[0].clone(),
+                animal: Some(Animal::Sheep),
+                quantity: 1,
+            },
+            crate::model::Pasture {
+                id: 1,
+                cells: pasture_cells[1].clone(),
+                animal: Some(Animal::Boar),
+                quantity: 1,
+            },
+            crate::model::Pasture {
+                id: 2,
+                cells: pasture_cells[2].clone(),
+                animal: Some(Animal::Cattle),
+                quantity: 1,
+            },
+        ];
+        player
+    }
+
+    #[test]
+    fn d132_definition_declares_the_printed_scoring_exemption() {
+        let card = verified_band_d_three_plus_player_cards()
+            .into_iter()
+            .find(|card| card.id == "D132")
+            .expect("D132 must be defined in verified_band_d_three_plus_player_cards");
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        assert!(card.effects.iter().any(|effect| matches!(
+            effect,
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(3)
+            }
+        )));
+        assert!(card.effects.iter().any(|effect| matches!(
+            effect,
+            CardEffect::EndGameBonus {
+                rule: ScoreBonusRule::UnusedSpaceExemption
+            }
+        )));
+    }
+
+    #[test]
+    fn d132_pays_one_food_per_unused_space_and_negates_the_penalty() {
+        let mut owner = d132_owner(0, 3);
+        let before = crate::score::score(&owner);
+        assert_eq!(before.categories["unused"], -15);
+
+        // Any number of spaces may be chosen: three of the fifteen.
+        let exempted = commit_unused_space_food_exemption(&mut owner, &[0, 1, 4])
+            .expect("three affordable spaces commit");
+        assert_eq!(exempted, 3);
+        assert_eq!(owner.supply.get(Good::Food), 0);
+        assert_eq!(owner.unused_space_food_exemptions, 3);
+        let after = crate::score::score(&owner);
+        assert_eq!(after.categories["unused"], -12);
+        assert_eq!(after.total, before.total + 3);
+
+        // A second owner pays for a subset only: one space out of fifteen.
+        let mut partial = d132_owner(1, 5);
+        let exempted = commit_unused_space_food_exemption(&mut partial, &[7])
+            .expect("one affordable space commits");
+        assert_eq!(exempted, 1);
+        assert_eq!(partial.supply.get(Good::Food), 4);
+        assert_eq!(crate::score::score(&partial).categories["unused"], -14);
+    }
+
+    #[test]
+    fn d132_declining_keeps_the_penalty_and_the_food() {
+        let mut owner = d132_owner(0, 2);
+        let before = crate::score::score(&owner).total;
+        let exempted = commit_unused_space_food_exemption(&mut owner, &[])
+            .expect("an empty selection declines the payment");
+        assert_eq!(exempted, 0);
+        assert_eq!(owner.supply.get(Good::Food), 2);
+        assert_eq!(owner.unused_space_food_exemptions, 0);
+        assert_eq!(crate::score::score(&owner).total, before);
+    }
+
+    #[test]
+    fn d132_insufficient_food_limits_the_exemption_to_the_affordable_prefix() {
+        let mut owner = d132_owner(0, 2);
+        let exempted = commit_unused_space_food_exemption(&mut owner, &[0, 1, 2, 3, 4])
+            .expect("the affordable prefix commits instead of failing");
+        assert_eq!(exempted, 2);
+        assert_eq!(owner.supply.get(Good::Food), 0);
+        assert_eq!(owner.unused_space_food_exemptions, 2);
+        assert_eq!(crate::score::score(&owner).categories["unused"], -13);
+    }
+
+    #[test]
+    fn d132_only_the_owners_unused_scoring_spaces_can_be_exempted() {
+        let mut owner = d132_owner(0, 5);
+        // A room and a stable both count as used spaces (「未使用の農場スペース」).
+        owner.farm[2].tile = Tile::Room;
+        owner.farm[3].stable = true;
+        assert!(
+            commit_unused_space_food_exemption(&mut owner, &[2]).is_err(),
+            "a used space can never be bought off"
+        );
+        assert!(
+            commit_unused_space_food_exemption(&mut owner, &[3]).is_err(),
+            "a stable counts as used"
+        );
+        assert_eq!(owner.supply.get(Good::Food), 5);
+        assert_eq!(owner.unused_space_food_exemptions, 0);
+
+        // Without the printed card there is no exemption at all, and another
+        // player's farm is out of scope by construction: sites address the
+        // owner's own farm cells. Duplicate selections collapse.
+        let mut without_card = Player::new(1, 0);
+        without_card.supply.set(Good::Food, 5);
+        assert!(
+            commit_unused_space_food_exemption(&mut without_card, &[0]).is_err(),
+            "the exemption requires the played D132"
+        );
+        let exempted = commit_unused_space_food_exemption(&mut owner, &[5, 5, 6])
+            .expect("duplicate selections collapse to one payment each");
+        assert_eq!(exempted, 2);
+        assert_eq!(owner.unused_space_food_exemptions, 2);
+    }
+
+    #[test]
+    fn d132_reaggregated_scores_never_charge_the_exemption_again() {
+        let mut owner = d132_owner(0, 4);
+        commit_unused_space_food_exemption(&mut owner, &[0, 1, 2, 3]).expect("commit exactly once");
+        assert_eq!(owner.supply.get(Good::Food), 0);
+        let first = crate::score::score(&owner);
+        for _ in 0..3 {
+            assert_eq!(crate::score::score(&owner), first);
+        }
+        assert_eq!(owner.supply.get(Good::Food), 0);
+        assert_eq!(owner.unused_space_food_exemptions, 4);
+    }
+
+    #[test]
+    fn d132_full_exemption_qualifies_for_the_village_chief_bonus() {
+        let mut definitions = verified_band_c_cards();
+        definitions.extend(verified_band_d_three_plus_player_cards());
+        let set = CardSet { definitions };
+
+        let mut farmer = d132_zero_negative_farmer(0);
+        farmer.played_cards.push("D132".to_owned());
+        farmer.supply.set(Good::Food, 2);
+        assert_eq!(
+            crate::score::score(&farmer).categories["unused"],
+            -2,
+            "cells 0 and 5 are the farmer's only negative component"
+        );
+
+        let mut constable = Player::new(1, 0);
+        constable.played_cards.push("C135".to_owned());
+
+        // Without the payment the -1s stay and 村長 grants nothing.
+        let before = crate::score::standings_with_cards(&[farmer.clone(), constable.clone()], &set);
+        assert_eq!(
+            before.scores[0].categories.get("cross_player_card_bonus"),
+            None
+        );
+
+        // Paying 1 food per space negates the penalty (never a positive
+        // score), so every category is >= 0 and the C135 bonus lands.
+        let exempted = commit_unused_space_food_exemption(&mut farmer, &[0, 5])
+            .expect("both unused spaces are affordable");
+        assert_eq!(exempted, 2);
+        let after = crate::score::standings_with_cards(&[farmer, constable], &set);
+        assert_eq!(after.scores[0].categories["unused"], 0);
+        assert_eq!(after.scores[0].categories["cross_player_card_bonus"], 3);
+    }
+
     /// D025 魔女の踊り場: CardKind::MultiType keeps role counting fail-closed.
     /// BGG #2555413 (docs/rule-decisions.md 2026-12-14 Lane-C Batch C0): the
     /// card counts as at most ONE of its three roles per single condition

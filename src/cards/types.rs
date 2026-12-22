@@ -1604,6 +1604,21 @@ pub enum ScoreBonusRule {
     /// included. Ordinary voluntary wood/stone discards are blocked at the
     /// free-action boundary. Card-driven discard rulings remain in the spec.
     WoodStoneSupplyPenalty,
+    /// D132 隠れ農夫 (Hide Farmer): at scoring the owner may pay 1 food per
+    /// unused farm space, for any number of their own unused spaces, and
+    /// those spaces stop counting as negative points. The payment is a real
+    /// owner decision committed before the score is finalized (offer at the
+    /// round-14 EndOfHarvest window, resolved through
+    /// `player_targeting::commit_unused_space_food_exemption`), and the
+    /// committed count lands on
+    /// `Player::unused_space_food_exemptions`. The cardless `score::score`
+    /// reads that record directly — the negation must reach the `unused`
+    /// category itself (never a positive bonus) so C135 村長's
+    /// zero-negative-points test sees the exempted state, which is why this
+    /// rule scores 0 in `end_game_bonus_for_definitions`. Appended at the
+    /// enum tail so existing serde variants and saved-game bytes are
+    /// unchanged.
+    UnusedSpaceExemption,
     /// C133 兵士 (Soldier): at scoring, 1 bonus point per `[1 stone + 1 wood]`
     /// pair in the owner's supply. The pairing is automatic (spec
     /// `optional: false`, `decision_owner: none`), so every available pair

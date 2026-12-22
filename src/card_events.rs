@@ -1315,6 +1315,12 @@ mod a156_buyer_scenario_tests;
 #[cfg(test)]
 pub(crate) mod b082_asset_value_scenario_tests;
 
+// D132 隠れ農夫 (Hide Farmer): the round-14 EndOfHarvest exemption decision —
+// the offer, the paying/declining resolutions, headless-default agreement,
+// partial selections, and tamper refusal.
+#[cfg(test)]
+mod d132_unused_space_exemption_scenario_tests;
+
 // B003 密造酒 (Moonshine) scenario tests: the registered definition against the
 // printed text, the Pay / Pass / Auto branches (including a voluntary pass
 // while the fee is affordable), the exact 2-food fee boundary for the drawn
