@@ -35,6 +35,42 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E166 肉焼き名人 (Roastmaster): four-player-only (Consul Dirigens
+        // card numbers 148–168). After using Fishing or Traveling Players
+        // with at least 1 food on the space before collection, the
+        // owner may move 1 food from that action's gain to the paired space and
+        // gain 1 cattle. The existing optional spend-for-animal event provides
+        // the choice; its E166-specific resolution returns the food to the
+        // opposite accumulation instead of the used space (see worker.rs).
+        CardDefinition {
+            use_limit: None,
+            id: "E166".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                // The revised rules restrict numbered cards 148–168 to the
+                // four-player game; E166 therefore belongs in that pool only.
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::AfterWorkerSpendAnimalExchange {
+                    space: Space::TravelingPlayers,
+                    give: Good::Food,
+                    give_amount: 1,
+                    animal: Animal::Cattle,
+                    animal_amount: 1,
+                },
+                CardEffect::AfterWorkerSpendAnimalExchange {
+                    space: Space::Fishing,
+                    give: Good::Food,
+                    give_amount: 1,
+                    animal: Animal::Cattle,
+                    animal_amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         CardDefinition {
             use_limit: None,
             id: "E049".into(),
