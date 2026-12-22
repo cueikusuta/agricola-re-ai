@@ -55,8 +55,8 @@ mod tests {
         can_play, prerequisites_met, verified_basic_card_set, CardEffect, CardKind,
         CardRequirement, RoundSpaceTargets,
     };
-    use crate::engine::{place_auto_fields, Action, Detail, Game};
-    use crate::model::{Config, Good, RoundSpacePayload, Space, Tile};
+    use crate::engine::{place_auto_fields, Action, Detail};
+    use crate::model::{Config, Game, Good, RoundSpacePayload, Space, Tile};
 
     /// Seat 0 holds B018; the remaining minors/occupations fill the two hands
     /// (the a019_handplow_tests harness shape).
