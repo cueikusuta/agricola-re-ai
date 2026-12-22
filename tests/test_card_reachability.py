@@ -165,6 +165,32 @@ class ReachabilityFixtureTest(unittest.TestCase):
         )
         self.assertEqual(scan(_production(sources), {}, {})["ids"]["A099"]["state"], "orphan_definition")
 
+        # A discarded temporary inside the correct function is not its return value.
+        sources["src/cards/band_a.rs"] = (
+            "pub fn verified_band_a_cards() -> Vec<CardDefinition> {\n"
+            f"    let _unused = vec![].into_iter(){chain}.collect();\n"
+            "    vec![]\n}\n"
+        )
+        self.assertEqual(scan(_production(sources), {}, {})["ids"]["A099"]["state"], "orphan_definition")
+
+    def test_per_card_registration_ignores_an_uncalled_registry_helper(self):
+        sources = {
+            "src/registry.rs": REGISTRY.replace(
+                "    out.extend(crate::cards::verified_band_x_cards());\n", ""
+            ) + "\nfn unused() { let _ = crate::cards::verified_band_a_cards(); }\n",
+            "src/cards/other.rs": OTHER,
+            "src/cards/band_a.rs": (
+                "pub fn verified_band_a_cards() -> Vec<CardDefinition> {\n"
+                "    vec![].into_iter().chain(crate::cards::all_per_card_definitions()).collect()\n}\n"
+            ),
+            "src/cards/per_card/A099.rs": (
+                'fn card_definition() -> CardDefinition {\n    CardDefinition { id: "A099" }\n}'
+            ),
+        }
+        report = scan(_production(sources), {}, {})
+        self.assertNotIn("verified_band_a_cards", report["registry_collectors"])
+        self.assertEqual(report["ids"]["A099"]["state"], "orphan_definition")
+
     def test_per_player_count_definition_is_not_a_conflict(self):
         self.assertNotIn("A003", self.report["conflicts"])
 

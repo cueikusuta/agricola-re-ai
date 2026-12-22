@@ -20,6 +20,16 @@ def is_per_card_source(path: str) -> bool:
     )
 
 
+def rustfmt_public_function_body(source: str, name: str) -> str | None:
+    """Get the body of one top-level, rustfmt-formatted public Rust function."""
+    function = re.search(
+        rf"^pub fn {re.escape(name)}\([^\n]*\)[^\n{{]*\{{(.*?)^\}}",
+        source,
+        re.MULTILINE | re.DOTALL,
+    )
+    return function[1] if function else None
+
+
 def registered_per_card_pool(
     production: Mapping[str, str], registry_collectors: Collection[str]
 ) -> str | None:
@@ -31,13 +41,13 @@ def registered_per_card_pool(
     """
     if BAND_A_COLLECTOR not in registry_collectors:
         return None
-    function = re.search(
-        rf"^pub fn {BAND_A_COLLECTOR}\(\) -> Vec<CardDefinition> \{{(.*?)^\}}",
-        production.get("src/cards/band_a.rs", ""),
-        re.MULTILINE | re.DOTALL,
+    body = rustfmt_public_function_body(
+        production.get("src/cards/band_a.rs", ""), BAND_A_COLLECTOR
     )
-    if function and re.search(
-        rf"\.chain\(\s*crate::cards::{PER_CARD_COLLECTOR}\(\)\s*\)", function[1]
+    if body and re.search(
+        rf"\]\s*\.into_iter\(\s*\)\s*\.chain\(\s*crate::cards::{PER_CARD_COLLECTOR}\(\)\s*\)"
+        r"\s*\.collect\(\s*\)\s*\Z",
+        body,
     ):
         return BAND_A_COLLECTOR
     return None

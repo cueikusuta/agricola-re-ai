@@ -52,6 +52,7 @@ from scripts.per_card_audit_sources import (  # noqa: E402
     PER_CARD_DEFINITION,
     is_per_card_source,
     registered_per_card_pool,
+    rustfmt_public_function_body,
 )
 
 CARD_ID = re.compile(r'"([A-E]\d{3})"')
@@ -74,7 +75,10 @@ def registry_collectors(production: dict[str, str]) -> dict[str, str]:
     registry = production.get("src/registry.rs")
     if registry is None:
         raise ValueError("src/registry.rs not found")
-    called = sorted(set(COLLECTOR_CALL.findall(registry)))
+    builder = rustfmt_public_function_body(registry, "build_default_registry")
+    if builder is None:
+        raise ValueError("build_default_registry not found in src/registry.rs")
+    called = sorted(set(COLLECTOR_CALL.findall(builder)))
     if not called:
         raise ValueError("build_default_registry calls no verified_* collector")
     located: dict[str, str] = {}
