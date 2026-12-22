@@ -50,8 +50,8 @@ pub use band_d::*;
 pub use band_e::*;
 pub use card_set::*;
 pub use counter_cards::*;
-/// Re-export the per-card generated module function.
-pub use per_card_generated::all_per_card_definitions;
+/// Re-export the per-card generated module functions.
+pub use per_card_generated::{all_per_card_definitions, per_card_definitions_for_band};
 #[cfg(test)]
 use play_cost::prerequisites_met;
 pub use play_cost::*;

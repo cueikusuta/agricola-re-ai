@@ -66,5 +66,19 @@ fn main() {
     generated.push_str("    ]\n");
     generated.push_str("}\n");
 
+    // Band-scoped accessor: a card id carries its deck letter as the first
+    // character (A071 -> "A", B046 -> "B"), so each band pool chains exactly
+    // its own per-card definitions instead of every per-card file.
+    generated.push_str("/// Returns the per-card definitions of one deck band.\n");
+    generated.push_str("/// `band` is the leading letter of the card id (e.g. \"A\", \"B\").\n");
+    generated.push_str(
+        "pub fn per_card_definitions_for_band(band: &str) -> Vec<crate::cards::CardDefinition> {\n",
+    );
+    generated.push_str("    all_per_card_definitions()\n");
+    generated.push_str("        .into_iter()\n");
+    generated.push_str("        .filter(|definition| definition.id.starts_with(band))\n");
+    generated.push_str("        .collect()\n");
+    generated.push_str("}\n");
+
     fs::write(&dest_path, generated).expect("Failed to write generated file");
 }
