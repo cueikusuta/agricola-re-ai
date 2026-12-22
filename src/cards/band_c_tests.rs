@@ -4487,6 +4487,9 @@ mod verified_band_c_tests {
             // the field phase.
             p.played_cards.push("C106".into());
             p.supply.food = 1;
+            // Exactly Fireplace2's price, so the granted action has a
+            // candidate and the play pauses (as in the E2E contract test).
+            p.supply.clay = 2;
             p.supply.grain = 0;
             p.supply.vegetable = 0;
             p.supply.stone = 0;
