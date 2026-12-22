@@ -460,6 +460,12 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::RoundEndGainIfBoardWoodEmpty { .. } => {
                     EventKind::RoundEnd
                 }
+                // D079 Carrot Museum: fires at the round-end dispatch, but
+                // only in the printed rounds (the condition scan gates the
+                // round set).
+                crate::cards::CardEffect::RoundEndGainFromVegetables { .. } => {
+                    EventKind::RoundEnd
+                }
                 crate::cards::CardEffect::HarvestStartGainIfFields { .. }
                 | crate::cards::CardEffect::HarvestStartGain { .. }
                 | crate::cards::CardEffect::HarvestStartGainAnimalByFencedStables => {
@@ -775,6 +781,9 @@ impl CardRegistryBuilder {
                             food_rounds_1_4,
                             food_round_5_plus,
                         } => (*food_rounds_1_4).max(*food_round_5_plus),
+                        // D079: one unit per counted field/vegetable bounds
+                        // the sanity check (the CardSet::validate twin).
+                        crate::cards::CardEffect::RoundEndGainFromVegetables { .. } => 1,
                         crate::cards::CardEffect::AfterWorkerOptionalBuyAnimalFromTable {
                             ..
                         } => 1,
@@ -1104,8 +1113,12 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::OnPlayUnstartedRoundsWoodAndFence {
                             thresholds, ..
                         } => thresholds.iter().map(|(_, amt)| *amt).max().unwrap_or(0),
+                        // The fee REPLACES the drawn occupation's own play
+                        // cost (A003 ペーパーナイフ prints 「職業コストを払わず
+                        // に出せる」 = fee 0), so it is not a grant amount:
+                        // the bounded quantity is the one drawn occupation.
                         crate::cards::CardEffect::OnPlayDrawPlayOrPassOccupation { food_cost } => {
-                            *food_cost
+                            (*food_cost).max(1)
                         }
                         crate::cards::CardEffect::OnPlayGainByHandOccupationCount { .. } => 1,
                         // A006 納屋: every matching pair grants one unit, so
@@ -1509,6 +1522,9 @@ impl CardRegistryBuilder {
                         }
                         | crate::cards::CardEffect::AfterWorkerGainInRounds {
                             rounds: filter, ..
+                        }
+                        | crate::cards::CardEffect::RoundEndGainFromVegetables {
+                            rounds: filter,
                         } => filter.validate().is_err(),
                         _ => false,
                     } || matches!(

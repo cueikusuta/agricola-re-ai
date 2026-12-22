@@ -339,6 +339,10 @@ pub fn apply_on_play_effects_legacy(
             CardEffect::NextHarvestFamilyGrowthWithRoom => {
                 player.c024_next_harvest_family_growth = true;
             }
+            // D079: this scaled gain belongs to RoundEnd; playing the card
+            // never grants it. Listed explicitly so the legacy coverage
+            // guard sees the variant's disposition.
+            CardEffect::RoundEndGainFromVegetables { .. } => {}
             _ => {}
         }
     }
