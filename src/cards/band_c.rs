@@ -253,6 +253,29 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 }],
             }],
         ),
+        // C024 小麦畑のベッド (Bed in the Grain Field): minor improvement,
+        // cost 0, 0 printed points, prerequisite 1 grain field. The spec
+        // predicate `grain_field_count` n=1 (data/bga-card-specs/C024.json)
+        // maps to `MinimumCropFields` like the sibling A026/E061
+        // grain-field prerequisites. On play, arm the one-shot
+        // next-harvest growth; at the start of the next harvest the flag
+        // is consumed regardless of room and the family grows only when
+        // the house has space for a newborn (see
+        // `Game::apply_c024_next_harvest_growth` in harvest.rs).
+        card(
+            "C024",
+            minor,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumCropFields {
+                        crop: Crop::Grain,
+                        number: 1,
+                    },
+                },
+                CardEffect::NextHarvestFamilyGrowthWithRoom,
+            ],
+        ),
         // C026 脱穀棒: gain 2 food on play; Farmland and Cultivation
         // each grant an additional Bake Bread action.
         card(

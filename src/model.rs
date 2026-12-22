@@ -712,6 +712,16 @@ pub struct Player {
     /// `LOG_VERSION=5` compatibility.
     #[serde(default, skip_serializing_if = "Player::c108_skip_is_unarmed")]
     pub c108_next_harvest_skip: crate::field_crop_batch3_ops::C108NextHarvestSkip,
+    /// C024 小麦畑のベッド (Bed in the Grain Field) one-shot flag: armed when
+    /// C024 is played, consumed at the start of the next harvest regardless
+    /// of room (the family grows only when the house has space for a
+    /// newborn). Mirrors the C108 flag above: excluded from
+    /// `PlayerHashMaterialV5` and skipped when false for `LOG_VERSION=5`
+    /// compatibility. Registered in `data/player-model-allowlist.json`
+    /// because the plan-driven harvest route reads it directly in both the
+    /// live harvest and its previews.
+    #[serde(default, skip_serializing_if = "bool_is_false")]
+    pub c024_next_harvest_family_growth: bool,
     /// Active round-gated resource-choice rules (e.g. A114 Seasonal Worker: grain or
     /// vegetable from round 6+ on Day Laborer). Excluded from `PlayerHashMaterialV5`
     /// and skipped when empty for `LOG_VERSION=5` compatibility.
