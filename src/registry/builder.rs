@@ -449,11 +449,14 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. } => {
                     EventKind::WorkPhaseEnd
                 }
-                // C084 ライ麦飼料 family / B053 / D064: fires at the round-end dispatch.
+                // C084 ライ麦飼料 family / B053 / D064 / A058: fires at the round-end dispatch.
                 crate::cards::CardEffect::SpecialBreed { .. }
                 | crate::cards::CardEffect::NonHarvestRoundEndChooseExchange { .. }
                 | crate::cards::CardEffect::NonHarvestRoundEndBakeBread
-                | crate::cards::CardEffect::NonHarvestRoundEndFoodDebt => EventKind::RoundEnd,
+                | crate::cards::CardEffect::NonHarvestRoundEndFoodDebt
+                | crate::cards::CardEffect::NonHarvestRoundEndTakeVegetableFromFieldExchange => {
+                    EventKind::RoundEnd
+                }
                 // B139 森林科学者: fires at the round-end dispatch in EVERY
                 // round (printed trigger: each round's Return Home phase,
                 // harvest rounds included).
@@ -1017,6 +1020,9 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::NonHarvestRoundEndChooseExchange { .. }
                         | crate::cards::CardEffect::NonHarvestRoundEndBakeBread
                         | crate::cards::CardEffect::NonHarvestRoundEndFoodDebt => 1,
+                        // A058 アスパラガスナイフ: the printed exchange grants
+                        // 3 food; the 1 bonus point is not a supply resource.
+                        crate::cards::CardEffect::NonHarvestRoundEndTakeVegetableFromFieldExchange => 3,
                         // B134: the food amount bounds the resource gain; the
                         // bonus points are not a supply resource.
                         crate::cards::CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {

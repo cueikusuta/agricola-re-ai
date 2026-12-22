@@ -474,6 +474,57 @@ pub(super) fn handle_non_harvest_round_end_bake_bread(
     Ok(EffectResult::Resolved)
 }
 
+/// A058 アスパラガスナイフ (Asparagus Knife): at the return-home phase of
+/// rounds 8, 10 and 12 the owner may take 1 vegetable from one planted
+/// vegetable field and immediately exchange it for 3 food and 1 bonus point
+/// (ledger card_text; spec `data/bga-card-specs/A058.json`).
+///
+/// The round-end dispatcher resolves every player with `pause_permitted:
+/// false`, so the optional offer cannot pause for the field choice (B053
+/// 彫刻学科 precedent). It resolves positively whenever a planted vegetable
+/// field exists — the exchange (3 food + 1 point for one field vegetable) is
+/// the value-dominant use — picking the planted vegetable field with the most
+/// crop tokens (ties: lowest cell index) so the take leaves every other field
+/// planted, and declining when no planted vegetable field exists. The take
+/// and the fixed 3-food/1-point exchange run through the shared
+/// `field_crop_ops::apply_a058_asparagus_knife` helper.
+pub(super) fn handle_non_harvest_round_end_take_vegetable_from_field_exchange(
+    ctx: &mut DispatchContext<'_>,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::RoundEnd
+        || !crate::field_crop_ops::A058_ROUNDS.contains(&ctx.round)
+    {
+        return Ok(EffectResult::Resolved);
+    }
+    let round = ctx.round;
+    let target = ctx
+        .player
+        .farm
+        .iter()
+        .enumerate()
+        .filter_map(|(idx, cell)| match cell.tile {
+            Tile::Field {
+                crop: Some(Crop::Vegetable),
+                remaining,
+            } if remaining >= 1 => Some((idx, remaining)),
+            _ => None,
+        })
+        .max_by(|(idx_a, rem_a), (idx_b, rem_b)| rem_a.cmp(rem_b).then_with(|| idx_b.cmp(idx_a)));
+    let Some((target_idx, _)) = target else {
+        return Ok(EffectResult::Resolved);
+    };
+    let player = &mut *ctx.player;
+    crate::field_crop_ops::apply_a058_asparagus_knife(
+        round,
+        &mut player.farm,
+        &mut player.supply,
+        &mut player.bonus_points,
+        target_idx,
+    )?;
+    Ok(EffectResult::Resolved)
+}
+
 /// Shared helper to grant `goods` and `points` (`Player::bonus_points`) for
 /// `predicate: round_in` effects.
 pub(super) fn grant_goods_and_points(

@@ -685,6 +685,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::NonHarvestRoundEndFoodDebt => {
             EffectMeta::new(TriggerPhase::After, "non_harvest_round_end_food_debt")
         }
+        CardEffect::NonHarvestRoundEndTakeVegetableFromFieldExchange => EffectMeta::new(
+            TriggerPhase::After,
+            "non_harvest_round_end_take_vegetable_from_field_exchange",
+        ),
         CardEffect::OnAnyPlayerBuildingResourceConverterPlayed => EffectMeta::new(
             TriggerPhase::After,
             "on_any_player_building_resource_converter_played",

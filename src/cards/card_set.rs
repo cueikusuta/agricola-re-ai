@@ -554,6 +554,10 @@ impl CardSet {
                             .clamp(1, 30),
                         CardEffect::NonHarvestRoundEndBakeBread
                         | CardEffect::NonHarvestRoundEndFoodDebt => 1,
+                        // A058 アスパラガスナイフ: the printed exchange grants
+                        // 3 food (the 1 bonus point is not a supply resource);
+                        // the taken vegetable leaves a field, not the supply.
+                        CardEffect::NonHarvestRoundEndTakeVegetableFromFieldExchange => 3,
                         // A041 キッチンスライサー: two goods are granted per
                         // upgrade; the larger printed amount bounds the check.
                         CardEffect::AfterFireplaceUpgradeGain { wood, vegetable } => {
