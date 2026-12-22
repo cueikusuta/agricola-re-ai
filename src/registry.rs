@@ -151,6 +151,9 @@ impl RegisteredCard {
                     | OnPlayCarriageTrip
                     // D127's helper is not an actual worker placement yet.
                     | Passive { rule: crate::cards::PassiveRule::HardworkingManPersonalSpace }
+                    // B092's timing rule is not read by live worker dispatch yet
+                    // (split 2/2 of Issue #2197).
+                    | Passive { rule: crate::cards::PassiveRule::ActionTiming(_) }
                     // Round-start handlers explicitly keep these dormant until
                     // a real decision and resume window exists.
                     | StartRoundPlowFieldIfHouse { .. }
