@@ -1,7 +1,9 @@
 //! B044's printed wood/clay choice is also required on ordinary growth.
 use agricola_re_ai::cards::{card_set_for_game, CardKind};
 use agricola_re_ai::engine::{Action, Detail};
+use agricola_re_ai::legal_action_api::dry_run_work_action;
 use agricola_re_ai::model::{Config, Game, Good, RoundSpacePayload, Space};
+use agricola_re_ai::policy::{CardChoiceDetails, DetailPolicy};
 
 fn work(game: &mut Game, seat: usize, space: Space, detail: Detail) {
     assert_eq!(game.public.active_player, seat);
@@ -155,4 +157,45 @@ fn b044_growth_requires_and_charges_the_selected_material_before_scheduling() {
             );
         }
     }
+}
+
+#[test]
+fn b044_growth_policy_only_forwards_an_explicit_choice_when_it_selects_the_card() {
+    let space = Space::ModestFamilyGrowth;
+    let game = before_growth(space);
+    let mut observation = game.observation(0).unwrap();
+    // Keep only the relevant card in this policy input. In the real standard
+    // position, B044's projected score is below the play threshold.
+    observation.hand.retain(|id| id == "B044");
+    let policy = CardChoiceDetails;
+    assert!(matches!(
+        policy.produce(&observation, space).unwrap().detail,
+        Detail::None
+    ));
+
+    // Isolate the routing branch with a custom set observation: two known
+    // B075-style wood credits raise B044 above the unchanged threshold.
+    let workshop = observation
+        .card_definitions
+        .iter()
+        .find(|card| card.id == "B075")
+        .expect("standard Wood Workshop definition")
+        .clone();
+    for index in 0..2 {
+        let mut credit = workshop.clone();
+        credit.id = format!("B044_TEST_WOOD_CREDIT_{index}");
+        observation.public.players[0]
+            .played_cards
+            .push(credit.id.clone());
+        observation.card_definitions.push(credit);
+    }
+    let chosen = policy.produce(&observation, space).unwrap();
+    assert!(matches!(
+        &chosen.detail,
+        Detail::PlayMinorChoice { card_id, option: 0 } if card_id == "B044"
+    ));
+    // The selected tender is also legal in the underlying ordinary game:
+    // its real stock already contains the cost without the synthetic credits.
+    let validated = dry_run_work_action(&game, &chosen);
+    assert!(validated.legal, "{validated:?}");
 }
