@@ -3646,51 +3646,20 @@ mod m6_extra_passive_tests {
 /// On-play exchange cards (A036 ファサード彫刻 / D009 獲物の交換) — implemented but not in the 2-player
 /// verified preset per task constraints (verified_basic_card_set / MCTS digest unchanged).
 ///
-<<<<<<< HEAD
 /// A036's canonical definition lives in `src/cards/per_card/A036.rs` (Issue
-/// #2792): build.rs auto-collects it into `all_per_card_definitions()`, which
-/// `verified_band_a_cards()` chains into every band-A pool, the default
-/// registry and the deal pools. This function reuses that definition instead
-/// of keeping a second literal — a second `id:` literal is a duplicate
-/// definition site that fails `scripts/audit_card_reachability.py --check`.
+/// #2792) and D009's in `src/cards/per_card/d009.rs` (Issue #2798): build.rs
+/// auto-collects them into `all_per_card_definitions()`, so this pool reuses
+/// those definitions instead of keeping second literals — a second `id:`
+/// literal is a duplicate definition site that fails
+/// `scripts/audit_card_reachability.py --check`.
 /// Protected `tests/` (ch06_onplay_exchange, card_scenarios,
 /// pasture_animal_return) build their exchange dispatcher sets from this
 /// function, so it keeps carrying the A036 definition it historically owned.
-/// D009 remains test-only here (its definition lives in this function).
+/// The pool is never included in build_default_registry() (spec review.notes);
+/// the exact-id filters keep the other A-deck per-card definitions (A099/A071)
+/// out of this pool.
 pub fn verified_exchange_cards() -> Vec<CardDefinition> {
-    let mut cards = vec![
-        // D009 獲物の交換 (Game Trade): on play, exchange 2 sheep for 1 boar + 1 cattle.
-        // Prerequisite: 2 sheep (cost is animal, not good).
-        CardDefinition {
-            use_limit: None,
-            id: "D009".into(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![],
-            points: 0,
-            effects: vec![
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::MinimumAnimals {
-                        animal: Animal::Sheep,
-                        number: 2,
-                    },
-                },
-                CardEffect::OnPlayExchange {
-                    give: vec![
-                        ExchangeResource::Animal(Animal::Sheep),
-                        ExchangeResource::Animal(Animal::Sheep),
-                    ],
-                    receive: vec![
-                        ExchangeResource::Animal(Animal::Boar),
-                        ExchangeResource::Animal(Animal::Cattle),
-                    ],
-                    give_is_cost: false,
-                    optional: false,
-                    cap: None,
-                },
-            ],
-            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
-        },
-    ];
+    let mut cards = Vec::new();
     // A036 ファサード彫刻 (Facades Carving): on play, optionally exchange food for points,
     // capped at the number of completed harvests. Cost: 2 clay. Single source
     // of truth: the canonical definition in src/cards/per_card/A036.rs
@@ -3700,43 +3669,13 @@ pub fn verified_exchange_cards() -> Vec<CardDefinition> {
         crate::cards::all_per_card_definitions()
             .into_iter()
             .filter(|card| card.id == "A036"),
-=======
-/// D009 獲物の交換 (Game Trade) lives in src/cards/per_card/d009.rs since
-/// Issue #2798 and rejoins this pool through the build.rs-collected per-card
-/// definitions, so the protected dispatcher contract tests
-/// (tests/ch06_onplay_exchange.rs) and the scenario fixtures keep seeing it.
-/// The pool is never included in build_default_registry(), so the card stays
-/// unreachable in the shipped card set (spec review.notes); the exact-id
-/// filter keeps the A-deck per-card definitions (A099/A071) out of this pool.
-pub fn verified_exchange_cards() -> Vec<CardDefinition> {
-    let mut cards = vec![
-        // A036 ファサード彫刻 (Facades Carving): on play, optionally exchange food for points,
-        // capped at the number of completed harvests. Cost: 2 clay.
-        CardDefinition {
-            use_limit: None,
-            id: "A036".into(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![(Good::Clay, 2)],
-            points: 0,
-            effects: vec![CardEffect::OnPlayExchange {
-                give: vec![ExchangeResource::Good(Good::Food)],
-                receive: vec![ExchangeResource::Points],
-                give_is_cost: false,
-                optional: true,
-                // The cap is dynamic (completed harvests at play time), so it
-                // stays None here: the handler derives it from
-                // DispatchContext.round + model::HARVEST_ROUNDS
-                // (card_events::handle_on_play_exchange) — no new saved field.
-                cap: None,
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
-    ];
+    );
+    // D009 獲物の交換 (Game Trade): on play, exchange 2 sheep for 1 boar + 1 cattle.
+    // Prerequisite: 2 sheep (cost is animal, not good).
     cards.extend(
         crate::cards::all_per_card_definitions()
             .into_iter()
             .filter(|card| card.id == "D009"),
->>>>>>> origin/main
     );
     cards
 }
