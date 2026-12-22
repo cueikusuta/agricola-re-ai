@@ -664,6 +664,7 @@ impl CardSet {
                         | CardEffect::AfterAnyImprovementPlaceOnCard { amount, .. }
                         | CardEffect::PlowField { amount, .. }
                         | CardEffect::AfterImprovementGain { amount, .. }
+                        | CardEffect::AfterImprovementGainIfPrintedCost { amount, .. }
                         | CardEffect::AfterFenceBuildStable { amount, .. } => *amount,
                         CardEffect::AfterImprovementChooseGain { options } => {
                             options.iter().map(|(_, a)| *a).max().unwrap_or(0)

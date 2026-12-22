@@ -45,9 +45,15 @@ def registered_per_card_pool(
         production.get("src/cards/band_a.rs", ""), BAND_A_COLLECTOR
     )
     if body and re.search(
-        rf"\]\s*\.into_iter\(\s*\)\s*\.chain\(\s*crate::cards::{PER_CARD_COLLECTOR}\(\)\s*\)"
-        r"\s*\.collect\(\s*\)\s*\Z",
+        rf"\]\s*\.into_iter\(\s*\)\s*\.chain\(\s*crate::cards::{PER_CARD_COLLECTOR}\(\)"
+        # The chain may carry an adapter tail before collect(): since Issue
+        # #2798 the band-A output filters D009 out with
+        # `.into_iter().filter(...)`. Anchor only on the final collect() —
+        # a discarded temporary (`let _unused = ...;`) never ends the body
+        # with one, so it stays unregistered.
+        r".*?\.collect\(\s*\)\s*\Z",
         body,
+        re.DOTALL,
     ):
         return BAND_A_COLLECTOR
     return None
