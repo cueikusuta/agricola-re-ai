@@ -600,6 +600,9 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::ReturningHomeGainIf { .. }
                 | crate::cards::CardEffect::ReturningHomeCopyEffect { .. }
                 | crate::cards::CardEffect::ReturningHomePlayOccupationIfLessonsEmpty { .. }
+                // A035 水泳教室: fired by the returning-home phase machinery,
+                // not the generic event kinds.
+                | crate::cards::CardEffect::ReturningHomeGainPointsPerNewbornFromSpace { .. }
                 | crate::cards::CardEffect::Anytime(_) => continue,
                 crate::cards::CardEffect::SpendResource { trigger, .. } => match trigger {
                     crate::cards::SpendResourceTrigger::AfterWorkerSpaces { .. } => {
@@ -1124,6 +1127,13 @@ impl CardRegistryBuilder {
                         } => {
                             *amount
                         }
+                        // A035 水泳教室: the printed per-newborn points bound
+                        // the gain; negative printed values are rejected by
+                        // the same `== 0` bound below.
+                        crate::cards::CardEffect::ReturningHomeGainPointsPerNewbornFromSpace {
+                            points_per_newborn,
+                            ..
+                        } => u32::try_from(*points_per_newborn).unwrap_or(0),
                         // C142: the owner's bundle total bounds the gain amount.
                         crate::cards::CardEffect::AfterWorkerOptionalBundleGain { owner_goods, .. } => {
                             owner_goods.iter().map(|(_, amount)| *amount).sum::<u32>()
