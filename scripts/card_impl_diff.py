@@ -169,7 +169,7 @@ INFORMATIONAL_FINDINGS = {
 # expression, so the report states no opinion about the hook.
 PARSER_GAP_FINDINGS = {"effect-hook-not-modelled-in-parser"}
 # Cards whose printed effect is enforced by engine operations rather than by
-# `CardDefinition.effects`, so an empty `effects` vector is intentional.
+# `CardDefinition.effects`, so no gameplay hook in the vector is intentional.
 # Same maintenance rule as `registry.rs::has_unwired_gameplay_effect`: the
 # citation must point at the code that actually runs, and a card whose wiring
 # is later removed belongs back in the hard findings.
@@ -178,6 +178,11 @@ ENGINE_WIRED_EFFECTS = {
         "d_round_and_cooking_ops::apply_slaughterhouse_bonus fires from the "
         "kitchen, oven and hearth cook actions (src/d_round_and_cooking_ops.rs; "
         "tests/d056_slaughterhouse.rs; ledger status `tested`)"
+    ),
+    "E072": (
+        "play_from_hand_in_round registers the standard card field "
+        "(src/card_zones.rs); the field phase awards one food only when that "
+        "field yields a crop (src/harvest.rs; src/cards/band_e_tests.rs)"
     ),
 }
 # Cards whose spec deliberately leaves printed points unrecorded because the
