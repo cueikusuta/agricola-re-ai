@@ -338,6 +338,16 @@ pub enum AnytimeActionKind {
     /// Appended at the enum tail so existing serde variants, saved-game bytes
     /// and `CardSet::content_hash` stay identical.
     ReplaceFieldGrainWithVegetable { grain_cost: u8, vegetable_gain: u8 },
+    /// B032 煮沸釜 (Kettle): pay one discrete printed tier of grain for the
+    /// tier's food plus bonus points (`KettleTier`: 1 grain → 3 food + 0
+    /// points, 3 → 4 + 1, 5 → 5 + 2). The three rates are fixed by the printed
+    /// card, so the variant carries no parameters; the chosen tier rides
+    /// [`crate::engine::AnytimePayload::KettleTier`] and the exchange math
+    /// stays in the pure-domain mirror
+    /// `anytime_free_action_ops::apply_kettle_conversion`. Appended at the
+    /// enum tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay identical.
+    KettleGrainExchange,
 }
 
 /// V10 anytime free-action specification attached to a card via

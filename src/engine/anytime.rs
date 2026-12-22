@@ -309,6 +309,26 @@ impl Game {
                             }
                         }
                     }
+                    crate::cards::AnytimeActionKind::KettleGrainExchange => {
+                        // One legal candidate per printed tier whose grain
+                        // cost is affordable; each exchange pays exactly one
+                        // tier (no intermediate amounts, no batch mixing).
+                        for tier in [
+                            crate::anytime_free_action_ops::KettleTier::OneGrain,
+                            crate::anytime_free_action_ops::KettleTier::ThreeGrain,
+                            crate::anytime_free_action_ops::KettleTier::FiveGrain,
+                        ] {
+                            let (grain_cost, _, _) =
+                                crate::anytime_free_action_ops::kettle_tier_spec(tier);
+                            if p.supply.get(Good::Grain) >= grain_cost {
+                                out.push(FreeAction::CardAnytime {
+                                    card_id: card_id.clone(),
+                                    effect_index,
+                                    payload: AnytimePayload::KettleTier(tier),
+                                });
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -960,6 +980,23 @@ impl Game {
                     is_own_turn,
                     crate::field_crop_batch2_ops::AnytimeFieldActionPolicy::AnytimeFreeAction,
                 )?;
+            }
+            crate::cards::AnytimeActionKind::KettleGrainExchange => {
+                let AnytimePayload::KettleTier(tier) = payload else {
+                    return Err("expected KettleTier payload for the kettle exchange".into());
+                };
+                // Pure-domain mirror: the tier math (grain cost, food gain,
+                // bonus points) lives in
+                // `anytime_free_action_ops::apply_kettle_conversion` so the
+                // printed 1/3/5 → 3/4/5 rates have one source of truth.
+                let p = &mut self.public.players[id];
+                let outcome =
+                    crate::anytime_free_action_ops::apply_kettle_conversion(&mut p.supply, *tier)?;
+                // 「ボーナス0/1/2点」: immediate bonus victory points kept out
+                // of `card_points` (which must equal the printed-points sum of
+                // played cards) and counted at final scoring, the B132/E098
+                // `Player::bonus_points` pattern.
+                p.bonus_points += outcome.bonus_points as i32;
             }
             crate::cards::AnytimeActionKind::RenovateToStone { extra_cost } => {
                 if !matches!(payload, AnytimePayload::Simple) {

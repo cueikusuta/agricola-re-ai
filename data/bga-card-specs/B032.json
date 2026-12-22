@@ -14,7 +14,8 @@
     "eligibility": { "2": "yes", "3": "yes", "4": "yes" },
     "references": [
       { "url": "https://agricola.cloudfree.jp/?p=3225", "language": "ja", "checked_on": "2026-12-09", "note": "third-party BGA wiki card page" },
-      { "url": "https://agricola.cloudfree.jp/cardlist_en/", "language": "en", "checked_on": "2026-12-09", "note": "English list page row" }
+      { "url": "https://agricola.cloudfree.jp/cardlist_en/", "language": "en", "checked_on": "2026-12-09", "note": "English list page row" },
+      { "url": "https://serde.rs/attr-default.html", "language": "en", "checked_on": "2026-12-23", "note": "serde official documentation (well-known OSS): the backward-compatible enum-extension pattern (tail-appended variant + defaulted payload data) used to add the Kettle vocabulary without changing older saved-game bytes" }
     ]
   },
   "play": {
@@ -48,20 +49,17 @@
       "snapshot": "live_state",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "BGA text confirms three discrete, optional rates only: 1 grain -> 3 food + 0 points; 3 grain -> 4 food + 1 point; or 5 grain -> 5 food + 2 points. Intermediate amounts are not an exchange rate. `anytime` is a proposed trigger token absent from the canonical vocabulary; the timing window and tiered-exchange vocabulary remain proposed engine contracts."
+      "notes": "BGA text confirms three discrete, optional rates only: 1 grain -> 3 food + 0 points; 3 grain -> 4 food + 1 point; or 5 grain -> 5 food + 2 points. Intermediate amounts are not an exchange rate and one exchange pays exactly one tier. Implemented as the V10 anytime free action `AnytimeActionKind::KettleGrainExchange` with the chosen tier carried as `AnytimePayload::KettleTier` (anytime_free_action_ops::KettleTier / apply_kettle_conversion as the pure-domain mirror of the tier table); declared windows follow the any_active_window normalization (own turn before/after work + both harvest sub-windows, docs/vocab-design/anytime-free-actions.md §5.2), frequency unlimited, commit_boundary reversible_until_barrier, no batch mixing. Bonus points land in Player::bonus_points (counted at final scoring, the B132/E098 pattern)."
     }
   ],
   "post_play": { "destination": "played_area", "notes": "Stays in play area" },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects[0].trigger: `anytime` is a proposed token absent from the canonical trigger vocabulary; source confirms an anytime option, but its legal action windows and replay/cancellation contract remain an unimplemented proposal",
-      "effects[0].steps[0].operation: the three source-confirmed discrete rates are recorded, but multi_rate_exchange with per-rate bonus points is not implemented by the engine"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": ["B032-exchange-1", "B032-exchange-3", "B032-exchange-5"],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-12-09",
+    "checked_on": "2026-12-23",
     "implementation_status": "not_started",
-    "notes": "Cost: 1 clay. Prerequisite: at least one grain field. 0 points. Source-confirmed effect: at any time, choose exactly one of 1 grain -> 3 food, 3 grain -> 4 food + 1 point, or 5 grain -> 5 food + 2 points; this is a discrete three-tier choice, not a continuous exchange range. Only anytime-window and engine implementation contracts remain unresolved."
+    "notes": "Cost: 1 clay. Prerequisite: at least one grain field (ledger prerequisite column 小麦畑1; implemented as MinimumFieldsWithCrop{Grain,1}, the C014 藁屋根 reading: a physical or declared card field currently growing grain). 0 points. Effect: at any time, choose exactly one of 1 grain -> 3 food, 3 grain -> 4 food + 1 point, or 5 grain -> 5 food + 2 points; a discrete three-tier choice, not a continuous exchange range. Both previously unresolved items are settled by the landed V10 engine contracts: the `anytime` trigger is the canonical vocabulary with the AnytimeSpec window/frequency/commit metadata (docs/vocab-design/anytime-free-actions.md §5), and the tiered exchange with per-rate bonus points is implemented (AnytimeActionKind::KettleGrainExchange + AnytimePayload::KettleTier + apply_kettle_conversion; bonus points into Player::bonus_points). The engine opens the two own-turn windows until the harvest sub-window wiring lands (Issue #2636), matching the A071 declaration shape. Implementation 2026-12 in src/cards/per_card/b032.rs; implementation_status stays in lockstep with the base ledger row."
   }
 }

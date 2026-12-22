@@ -464,6 +464,12 @@ pub enum AnytimePayload {
     FieldGrainToVegetable {
         field: usize,
     },
+    /// B032 煮沸釜 (Kettle): the discrete printed tier to pay (1/3/5 grain)
+    /// for the tier's food plus bonus points
+    /// (`anytime_free_action_ops::KettleTier`, the same embedded-domain-type
+    /// payload shape as `FarmAnimalExchange`). Appended at the enum tail so
+    /// existing serde variants and saved-game bytes stay identical.
+    KettleTier(crate::anytime_free_action_ops::KettleTier),
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RecordedAction {
