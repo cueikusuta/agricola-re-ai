@@ -3013,6 +3013,27 @@ pub enum CardEffect {
         amount: u32,
         rounds: u8,
     },
+    /// B026 耕地の垣根 (Agrarian Fences): each time the owner uses Grain
+    /// Utilization, they MAY take a Build Fences action at the normal cost
+    /// in place of one of the space's two printed actions (sow / bake
+    /// bread). The offer opens only when that use did NOT perform both
+    /// printed actions — the replaced action must be one that stayed
+    /// unused (ledger card_text: 「その本来の2つのアクションのうち一方の代わりに
+    /// 「柵の建設」アクションをしてもよい」, data/bga-card-base-ledger.csv;
+    /// data/bga-card-specs/B026.json `grant_action build_fences` with
+    /// `substitute_for: one_of_two_grain_utilization_actions`). The
+    /// accepted fencing runs through the canonical
+    /// `engine::build_pastures_with_plan_on_space`, so the granted action
+    /// and the ordinary Build Fences work action can never disagree, and
+    /// the E015 pending shape is reused without the stone payment
+    /// (substitution `must_pay_cost: true` — fences still cost wood).
+    /// Declines on the one-shot headless path (E115/E015 precedent).
+    /// Appended at the enum tail so existing serde variants, saved-game
+    /// bytes and `CardSet::content_hash` stay byte-identical for
+    /// unaffected cards.
+    AfterWorkerSpaceBuildFencesReplacement {
+        space: Space,
+    },
 }
 
 impl CardEffect {
@@ -3757,6 +3778,11 @@ pub(crate) fn apply_on_play_effects_at_round(
             // on-play projection intentionally does nothing here.
             CardEffect::AfterRenovationPlaceOnRoundSpacesStacking { .. } => {}
             CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. } => {}
+            // B026 耕地の垣根: the optional Build Fences replacement is an
+            // after-worker decision
+            // (`PendingKind::AfterWorkerBuildFencesReplacement`), so the
+            // on-play projection intentionally does nothing here.
+            CardEffect::AfterWorkerSpaceBuildFencesReplacement { .. } => {}
             // E026 日時計 (WorkPhaseEndOfferSow): not an on-play effect. The
             // printed end-of-work-phase sow offer is dispatched by the
             // work-phase-end dispatcher (`card_events` `EventKind::WorkPhaseEnd`
