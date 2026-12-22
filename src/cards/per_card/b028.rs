@@ -14,9 +14,10 @@ use crate::model::{Good, Space};
 /// without paying its occupation cost. The offer, the accept/decline
 /// decision and the wood-return + free-play body all run through the normal
 /// after-worker dispatcher in the E015 釘入れかご shape
-/// (`PendingKind::AfterWorkerPlaceWoodPlayOccupation`); the wood lands in
-/// `space_extra_goods` on the used space for the next visitor, and the
-/// occupation goes through the canonical play helper at fee 0. Sources:
+/// (`PendingKind::AfterWorkerPlaceWoodPlayOccupation`); the returned wood
+/// rejoins the Forest accumulation counter (`place_good_on_space` routes the
+/// space's native good there) for the next visitor, and the occupation goes
+/// through the canonical play helper at fee 0. Sources:
 /// ledger card_text (data/bga-card-base-ledger.csv, 「累積スペース「森林」を
 /// 使うたびに、木材2をそのスペースに戻せば、職業コストなしで職業を1枚
 /// 出せる。」) and data/bga-card-specs/B028.json (Unofficial Compendium v4.1,
@@ -167,13 +168,14 @@ mod tests {
         }
     }
 
-    /// Makes seat 0 the actor again (one neutral seat-1 placement) and then
-    /// uses the Forest with an explicit standing stock (the
-    /// accum_hetero_ops harness shape). Returns the payout delta so the
-    /// assertions stay exact.
+    /// Makes seat 0 the actor (one neutral seat-1 placement unless seat 0
+    /// already leads the round as start player) and then uses the Forest
+    /// with an explicit standing stock (the accum_hetero_ops harness
+    /// shape). Returns the payout delta so the assertions stay exact.
     fn owner_uses_forest(game: &mut Game, standing: u32) -> u32 {
-        assert_eq!(game.public.active_player, 1, "seat 1 fills first");
-        fill_one(game);
+        if game.public.active_player == 1 {
+            fill_one(game);
+        }
         assert_eq!(game.public.active_player, 0, "seat 0 acts again");
         game.public.accumulations.insert(Space::Forest, standing);
         let wood_before = game.public.players[0].supply.get(Good::Wood);
@@ -233,11 +235,8 @@ mod tests {
             "3 taken - 2 returned = net +1 wood"
         );
         assert_eq!(
-            game.public.space_extra_goods[&Space::Forest]
-                .get(&Good::Wood)
-                .copied()
-                .unwrap_or(0),
-            2,
+            game.public.accumulations.get(&Space::Forest),
+            Some(&2),
             "the returned 2 wood wait on the used space for the next visitor"
         );
         assert!(

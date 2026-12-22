@@ -3641,9 +3641,11 @@ impl Game {
                 // against a snapshot and commits only when all steps
                 // succeeded — a rejected occupation play never keeps the
                 // wood return, and a failed wood payment never plays the
-                // occupation. The wood lands in `space_extra_goods`
-                // (Issue #794), collected by the next visitor of the trigger
-                // space; the occupation goes through the canonical play
+                // occupation. The wood returns onto the trigger space via
+                // `place_good_on_space` — the Forest's native good re-enters
+                // the accumulation counter (extra-goods storage otherwise,
+                // Issue #794) — for the next visitor of the trigger space;
+                // the occupation goes through the canonical play
                 // helper at fee 0 (the printed 「職業コストなし」).
                 let original = self.clone();
                 let result = (|| -> Result<(), String> {
