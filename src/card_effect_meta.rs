@@ -603,6 +603,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::ReturningHomeGainIf { .. } => {
             EffectMeta::new(TriggerPhase::After, "returning_home_gain_if")
         }
+        CardEffect::ReturningHomeGainPointsPerNewbornFromSpace { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "returning_home_gain_points_per_newborn_from_space",
+        ),
         CardEffect::ReturningHomeCopyEffect { .. } => {
             EffectMeta::new(TriggerPhase::After, "returning_home_copy_effect")
         }

@@ -2081,6 +2081,31 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A035 Swimming Class (水泳教室): 「各ラウンドの帰宅フェイズに累積
+        // スペース「漁」の人物を戻したら、同時に戻した新生児1人につきボーナス
+        // 2点を得る。」 At each round's returning-home phase, when the persons
+        // at the accumulation space 「漁」 (Fishing) are returned home, the
+        // owner gains 2 bonus points per newborn (新生児) returned
+        // simultaneously with them. The "simultaneously returned" count is
+        // the placement.newborn@1 attribution of the owner's Fishing
+        // placements that round. BGA spec: minor_improvement, cost food×1,
+        // no play prerequisite (the older ledger note 職業2 is not in the BGA
+        // spec, and BGA wins on source conflicts; see the prerequisites table
+        // in scripts/build_bga_card_specs.py), 0 printed points, post-play to
+        // the played area. Contract cases: `A035-normal` (two newborns on 漁
+        // grant 4 bonus points), `A035-not-triggered`.
+        CardDefinition {
+            use_limit: None,
+            id: "A035".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Food, 1)],
+            points: 0,
+            effects: vec![CardEffect::ReturningHomeGainPointsPerNewbornFromSpace {
+                space: Space::Fishing,
+                points_per_newborn: 2,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

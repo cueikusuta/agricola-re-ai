@@ -2787,6 +2787,31 @@ pub enum CardEffect {
         /// over `round_min`/`round_max` when present.
         allowed_rounds: Option<Vec<u8>>,
     },
+    /// A035 水泳教室 (Swimming Class), 帰宅フェイズの新生児ボーナス
+    /// (printed, ledger `card_text`): 「各ラウンドの帰宅フェイズに累積スペース
+    /// 「漁」の人物を戻したら、同時に戻した新生児1人につきボーナス2点を得る。」
+    /// At the end-of-round returning-home phase, when the persons at the
+    /// accumulation space 「漁」 (Fishing) are returned home, the owner gains
+    /// 2 bonus points per newborn (新生児) returned simultaneously with them.
+    ///
+    /// The "simultaneously returned newborns" count is the placement.newborn@1
+    /// attribution: how many newborns the owner's placements at `space` created
+    /// that round (the newborns that returned home together with those
+    /// placements). `points_per_newborn` is the printed 2. The gain schedules at
+    /// the `DuringReturningHome` stage (the vocabulary maps 帰宅フェイズ to that
+    /// stage; see A033/D052) and resolves once per round per played copy; with
+    /// zero attributed newborns the gain is skipped, matching the BGA contract
+    /// case `A035-not-triggered` (and `A035-normal`: two newborns on 漁 grant
+    /// 2 × 2 = 4 bonus points).
+    ///
+    /// Appended at the enum tail so existing serde variants, saved-game bytes
+    /// and `CardSet::content_hash` stay byte-identical for unaffected cards.
+    ReturningHomeGainPointsPerNewbornFromSpace {
+        /// The accumulation space whose placements' newborns score (A035: `Space::Fishing`).
+        space: Space,
+        /// Bonus points per attributed newborn (A035 printed: 2).
+        points_per_newborn: i32,
+    },
 }
 
 impl CardEffect {

@@ -1842,6 +1842,30 @@ impl Game {
                     .expect("fence reserve serialization"),
             );
         }
+        // placement.newborn@1: bind the per-placement newborn attribution
+        // (A035 水泳教室's contract) whenever it is non-empty, so a save that
+        // carries attribution cannot be edited without recomputing the stamp.
+        // A game without attribution keeps the historical digest exactly (the
+        // same non-empty pattern `card_storage` established).
+        if self
+            .public
+            .returning_home
+            .placements
+            .iter()
+            .any(|rec| rec.newborns_created != 0)
+        {
+            let attribution = self
+                .public
+                .returning_home
+                .placements
+                .iter()
+                .map(|rec| rec.newborns_created)
+                .collect::<Vec<_>>();
+            combined.extend_from_slice(
+                &serde_json::to_vec(&("placement_newborns", attribution))
+                    .expect("placement newborn attribution serialization"),
+            );
+        }
         format!("{:x}", Sha256::digest(&combined))
     }
 
@@ -2036,7 +2060,7 @@ impl Game {
             value.as_object_mut().unwrap().remove("card_uses");
         }
 
-        let result: Self = serde_json::from_value(value).map_err(|e| e.to_string())?;
+        let mut result: Self = serde_json::from_value(value).map_err(|e| e.to_string())?;
         result.validate()?;
         if result.log.log_version != LOG_VERSION
             || result.log.rules_version != RULES_VERSION
@@ -2300,6 +2324,34 @@ impl Game {
         {
             return Err("saved vegetable-only fields differ from logged action replay".into());
         }
+        // placement.newborn@1 (A035 水泳教室): the per-placement newborn
+        // attribution is derived from placement events and excluded from the
+        // v5 `state_hash` (like the reservation ledger above), so a save that
+        // carries attribution must match what the logged actions replay, or a
+        // save could fabricate newborns while keeping the v5 hash. Saves with
+        // zero attribution throughout are pre-contract saves: they are
+        // re-derived from the replay below instead of rejected.
+        let saved_attribution = result
+            .public
+            .returning_home
+            .placements
+            .iter()
+            .map(|rec| rec.newborns_created)
+            .collect::<Vec<_>>();
+        let replayed_attribution = replayed
+            .public
+            .returning_home
+            .placements
+            .iter()
+            .map(|rec| rec.newborns_created)
+            .collect::<Vec<_>>();
+        if saved_attribution.iter().any(|&count| count != 0)
+            && saved_attribution != replayed_attribution
+        {
+            return Err(
+                "saved placement newborn attribution differs from logged action replay".into(),
+            );
+        }
         // Step 3 bookkeeping is outside state_hash (LOG_VERSION=5 keeps that
         // tuple fixed), so verify it against the hash stamped at save time.
         // Absent for pre-Step3 saves, which therefore keep loading unchanged.
@@ -2312,6 +2364,25 @@ impl Game {
             // A legacy save can never carry a pending decision; if one shows up
             // the file was tampered with.
             return Err("legacy save must not carry a pending decision".into());
+        }
+        // placement.newborn@1 old-save restoration: saves written before the
+        // per-placement newborn attribution existed carry the placement
+        // records without `newborns_created` (the field defaults to zero).
+        // Re-derive it from the logged action replay, but only now — after
+        // the original saved integrity stamp and event chain have been
+        // validated — so the reconstruction cannot launder a forged save.
+        if saved_attribution != replayed_attribution
+            && saved_attribution.iter().all(|&count| count == 0)
+        {
+            for (record, replayed_record) in result
+                .public
+                .returning_home
+                .placements
+                .iter_mut()
+                .zip(&replayed.public.returning_home.placements)
+            {
+                record.newborns_created = replayed_record.newborns_created;
+            }
         }
         Ok(result)
     }
