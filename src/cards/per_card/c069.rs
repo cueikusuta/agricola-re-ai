@@ -753,15 +753,13 @@ mod tests {
             .iter()
             .map(crate::breeding::BreedingPlan::simple)
             .collect();
-        let offer = paused(game.resolve_pending_and_resume(
-            PendingResolution::HarvestBreedingPlans { plans: breeding },
-        ));
+        // The before-feeding answer converted the only 3-grain field, so the
+        // before-breeding window has nothing to offer and the refreshed
+        // breeding plans finish the harvest directly.
         assert_eq!(
-            harvest_stage(&offer),
-            HarvestSubStage::FeedingPhaseAfterFeed
-        );
-        assert_eq!(
-            game.resolve_pending_and_resume(decline_in_harvest()),
+            game.resolve_pending_and_resume(PendingResolution::HarvestBreedingPlans {
+                plans: breeding
+            }),
             Ok(Transition::Completed)
         );
         assert_eq!(game.public.round, 5);
