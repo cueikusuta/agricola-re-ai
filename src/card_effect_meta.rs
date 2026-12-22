@@ -502,6 +502,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterWorkerSpaceBakeBread { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_worker_space_bake_bread")
         }
+        CardEffect::AfterWorkerSpaceBuildFencesReplacement { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "after_worker_space_build_fences_replacement",
+        ),
         CardEffect::AfterWorkerSpaceBuildRooms { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_worker_space_build_rooms")
         }
@@ -642,6 +646,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::GrantActionAfterSpace { .. } => {
             EffectMeta::new(TriggerPhase::After, "grant_action_after_space")
         }
+        CardEffect::AfterWorkerGrantSowIfFarmyardSpacesConverted { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "after_worker_grant_sow_if_farmyard_spaces_converted",
+        ),
         CardEffect::GrowFamilyNoRoom => EffectMeta::new(TriggerPhase::After, "grow_family_no_room"),
         CardEffect::HarvestBreedingOptionalBuy { .. } => {
             EffectMeta::new(TriggerPhase::After, "harvest_breeding_optional_buy")

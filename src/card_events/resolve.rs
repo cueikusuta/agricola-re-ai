@@ -199,7 +199,9 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction { .. }
         | CardEffect::AfterWorkerSpaceSowOneField { .. }
         | CardEffect::GrantActionAfterSpace { .. }
+        | CardEffect::AfterWorkerGrantSowIfFarmyardSpacesConverted { .. }
         | CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. }
+        | CardEffect::AfterWorkerSpaceBuildFencesReplacement { .. }
         | CardEffect::AfterWorkerSpaceBuildRooms { .. }
         | CardEffect::AfterWorkerGainIfOwnsAnimal { .. }
         | CardEffect::AfterWorkerOrdinalAccumulationGain { .. }
@@ -1284,9 +1286,23 @@ fn resolve_after_worker(
         } => {
             handle_grant_action_after_space(ctx, card_id, spaces, *action, *optional, trigger_data)?
         }
+        // A073 農業用肥料: grant one extra Sow action when the single
+        // action converted enough previously-unused farmyard spaces.
+        CardEffect::AfterWorkerGrantSowIfFarmyardSpacesConverted { min_spaces } => {
+            handle_a073_sow_grant_if_farmyard_spaces_converted(
+                ctx,
+                card_id,
+                *min_spaces,
+                trigger_data,
+            )?
+        }
         // E015 釘入れかご
         CardEffect::AfterWorkerSpacePlaceStoneBuildFences { spaces } => {
             handle_after_worker_space_place_stone_build_fences(ctx, card_id, spaces, trigger_data)?
+        }
+        // B026 耕地の垣根
+        CardEffect::AfterWorkerSpaceBuildFencesReplacement { space } => {
+            handle_after_worker_space_build_fences_replacement(ctx, card_id, *space, trigger_data)?
         }
         // A149 塗装美術家: grant the discounted extra Build Rooms action.
         CardEffect::AfterWorkerSpaceBuildRooms {

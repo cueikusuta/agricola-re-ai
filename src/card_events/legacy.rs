@@ -313,6 +313,7 @@ pub fn apply_on_play_effects_legacy(
                 | crate::cards::PassiveRule::WoodenHutExtender
                 | crate::cards::PassiveRule::ClayPlasterer
                 | crate::cards::PassiveRule::ClaySupportsClayRoomCostOverride
+                | crate::cards::PassiveRule::BunkBeds
                 | crate::cards::PassiveRule::ChimneySweep => {}
             },
             CardEffect::AnimalHolding { .. } | CardEffect::OnPlayGainAnimal { .. } => {}
@@ -322,6 +323,13 @@ pub fn apply_on_play_effects_legacy(
             // A074: post-worker scheduling effect like A043, just with a
             // good parameter; the legacy play projection does nothing too.
             CardEffect::AfterStableBuildPlaceGoodOnRoundSpaces { .. } => {}
+            // B026 耕地の垣根: the optional Build Fences replacement is an
+            // after-worker decision
+            // (`PendingKind::AfterWorkerBuildFencesReplacement`), so the
+            // legacy play projection intentionally does nothing here (the
+            // legacy `cards::play` helper never re-scans after-worker
+            // effects).
+            CardEffect::AfterWorkerSpaceBuildFencesReplacement { .. } => {}
             // `SpendResource` never resolves inside the legacy on-play loop:
             // work-phase triggers pause through the dispatcher and harvest
             // triggers run plan-driven in src/harvest.rs. Listed explicitly so
@@ -350,11 +358,15 @@ pub fn apply_on_play_effects_legacy(
             // moves anything. Listed explicitly so the legacy coverage
             // guard sees the variant's disposition.
             CardEffect::NonHarvestRoundEndMoveFieldVegetableToSupply => {}
-            // A058: this exchange belongs to the non-harvest round end
-            // (帰宅フェイズ in rounds 8/10/12); playing the card never
-            // exchanges anything. Listed explicitly so the legacy coverage
-            // guard sees the variant's disposition.
-            CardEffect::NonHarvestRoundEndTakeVegetableFromFieldExchange => {}
+            // A058 (NonHarvestRoundEndTakeVegetableFromFieldExchange) stays in
+            // tests/test_legacy_effect_coverage.py UNHANDLED_ALLOWLIST: the
+            // take-and-exchange belongs to the non-harvest round-end
+            // dispatcher (`field_crop_ops` A058 helper); playing the card
+            // never exchanges anything, so the legacy on-play projection
+            // ignores it via the catch-all below. Do NOT add an explicit
+            // no-op arm here: the coverage guard treats any `CardEffect::`
+            // reference in this file as handled and would flag the allowlist
+            // entry as stale.
             _ => {}
         }
     }

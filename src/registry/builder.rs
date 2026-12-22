@@ -231,10 +231,20 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::GrantActionAfterSpace { .. } => {
                     EventKind::WorkerPlaced
                 }
+                // A073 農業用肥料: the extra Sow action follows the worker
+                // placement whose action converted the farmyard spaces.
+                crate::cards::CardEffect::AfterWorkerGrantSowIfFarmyardSpacesConverted { .. } => {
+                    EventKind::WorkerPlaced
+                }
                 // E015 釘入れかご: the stone placement and the granted
                 // Build Fences action follow the worker placement on the
                 // used wood accumulation space.
                 crate::cards::CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. } => {
+                    EventKind::WorkerPlaced
+                }
+                // B026 耕地の垣根: the optional Build Fences replacement
+                // follows the worker placement on Grain Utilization.
+                crate::cards::CardEffect::AfterWorkerSpaceBuildFencesReplacement { .. } => {
                     EventKind::WorkerPlaced
                 }
                 crate::cards::CardEffect::HarvestFieldGainIfNoMinorPlayed { .. } => {
@@ -1362,7 +1372,11 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterWorkerSpaceImprovementAction { .. }
                         | crate::cards::CardEffect::AfterWorkerSpaceBakeBread { .. }
                         | crate::cards::CardEffect::GrantActionAfterSpace { .. }
+                        | crate::cards::CardEffect::AfterWorkerGrantSowIfFarmyardSpacesConverted { .. }
                         | crate::cards::CardEffect::AfterWorkerSpacePlaceStoneBuildFences {
+                            ..
+                        }
+                        | crate::cards::CardEffect::AfterWorkerSpaceBuildFencesReplacement {
                             ..
                         } => 1,
                                                 // Round-start / preparation-phase cards (B070/B110/A096/B116/B089/
