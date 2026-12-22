@@ -293,32 +293,33 @@ impl Game {
                 // For harvest turns that paused, use the recorded feeding/breeding plans
                 // to exactly replay the harvest phase (including final bonus exchanges).
                 // For non-harvest turns, SimpleHarvestDetails is sufficient.
-                let harvest_policy: &dyn HarvestDetailPolicy = if harvest_plans.is_some() || breeding_plans.is_some() {
-                    struct ReplayHarvestPolicy {
-                        feeding: Vec<FeedingPlan>,
-                        breeding: Vec<BreedingPlan>,
-                    }
-                    impl HarvestDetailPolicy for ReplayHarvestPolicy {
-                        fn plan_feeding(&self, obs: &Observation) -> FeedingPlan {
-                            self.feeding[obs.player_id].clone()
+                let harvest_policy: &dyn HarvestDetailPolicy =
+                    if harvest_plans.is_some() || breeding_plans.is_some() {
+                        struct ReplayHarvestPolicy {
+                            feeding: Vec<FeedingPlan>,
+                            breeding: Vec<BreedingPlan>,
                         }
-                        fn plan_breeding(&self, obs: &Observation) -> BreedingPlan {
-                            self.breeding[obs.player_id].clone()
+                        impl HarvestDetailPolicy for ReplayHarvestPolicy {
+                            fn plan_feeding(&self, obs: &Observation) -> FeedingPlan {
+                                self.feeding[obs.player_id].clone()
+                            }
+                            fn plan_breeding(&self, obs: &Observation) -> BreedingPlan {
+                                self.breeding[obs.player_id].clone()
+                            }
                         }
-                    }
-                    // Clone the plans for the policy, keeping the originals for the apply call.
-                    let feeding = harvest_plans
-                        .clone()
-                        .unwrap_or_else(|| vec![FeedingPlan::default(); self.config.players]);
-                    let breeding = breeding_plans.clone().unwrap_or_else(|| {
-                        (0..self.config.players)
-                            .map(|i| BreedingPlan::simple(&self.public.players[i]))
-                            .collect()
-                    });
-                    &ReplayHarvestPolicy { feeding, breeding }
-                } else {
-                    &SimpleHarvestDetails
-                };
+                        // Clone the plans for the policy, keeping the originals for the apply call.
+                        let feeding = harvest_plans
+                            .clone()
+                            .unwrap_or_else(|| vec![FeedingPlan::default(); self.config.players]);
+                        let breeding = breeding_plans.clone().unwrap_or_else(|| {
+                            (0..self.config.players)
+                                .map(|i| BreedingPlan::simple(&self.public.players[i]))
+                                .collect()
+                        });
+                        &ReplayHarvestPolicy { feeding, breeding }
+                    } else {
+                        &SimpleHarvestDetails
+                    };
                 let transition = self.apply_work_with_pause_options(
                     action,
                     harvest_plans.clone(),
