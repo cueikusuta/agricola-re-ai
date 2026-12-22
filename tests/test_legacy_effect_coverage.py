@@ -73,8 +73,6 @@ UNHANDLED_ALLOWLIST = frozenset(
     "HarvestFeedingGain",
     "AllPlayerEndGameBonus", "ExchangeCardCounterForBoarOnCard", "FeedingPhaseGainFromCard", "FeedingPhaseGainPerCardCounter", "FreePlayRoundOneLaborStart", "GrowFamilyNoRoom", "HardCluster2Card", "HarvestBreedingOptionalBuy", "HarvestFeedingGain", "HarvestFeedingGainIfHouse", "HarvestFeedingOptionalExchange", "HarvestFieldBonusExchange", "HarvestFieldGainIfGrainHarvestedAtLeast", "HarvestFieldGainIfNoMinorPlayed", "HarvestFieldGainPointsIfFarmyardFull", "OnPlayUnstartedRoundsWoodAndFence",
     "HarvestFieldOptionalAddCrop", "HarvestFieldOptionalExchange", "HarvestStartBuyAnimalPerPasture", "HarvestStartGain", "HarvestStartGainAnimalByFencedStables", "HarvestStartGainIfFields",
-    # A058 only resolves in the non-harvest RoundEnd dispatcher, never when the card is played.
-    "NonHarvestRoundEndTakeVegetableFromFieldExchange",
     "MajorImprovementFreeFromCard", "MoveAllCardCounterToSupply", "NonHarvestRoundEndBakeBread", "NonHarvestRoundEndChooseExchange", "NonHarvestRoundEndFoodDebt", "OnAnyPlayerBuildingResourceConverterPlayed",
     "OnPlayBuildFireplace", "OnPlayCarriageTrip", "OnPlayDrawPlayOrPassOccupation", "OnPlayFurrows", "OnPlayGainByHandOccupationCount", "OnPlayGainBySpace",
     "OnPlayGainEachOtherPlayer", "OnPlayGainIfHarvestsEqualOccupations", "OnPlayGainIfOnlyOwnerWithRooms", "OnPlayGainIfPlayerCount", "OnPlayGainIfRemainingRounds", "OnPlayGainIfRound",
