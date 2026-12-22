@@ -10,6 +10,16 @@
 //!   exchange 2 clay for 1 stone or 3 clay for 2 stone.
 //! - `D163` 旅する壁職人 (Traveling Mason): Immediately gain 2 stone when played; whenever
 //!   another player renovates to a stone house or builds a stone room, gain 1 stone.
+//!
+//! Issue #2165 note: the two `apply_traveling_mason_*` helpers below are
+//! standalone legacy operations kept for their existing callers/tests; the
+//! engine does not call them. The authoritative in-engine path for the same
+//! printed text is the common `CardEffect` vocabulary
+//! (`AfterOtherPlayerRenovationToHouseGain` once per renovation,
+//! `AfterOtherPlayerRoomBuildGain` once per room) resolved by
+//! `card_events::dispatch_other_player_renovation`. The helper here grants
+//! a flat 1 stone per event; engine callers must not use it for a
+//! multi-room action (the vocabulary pays per room).
 
 use crate::model::{Good, Supply};
 
@@ -83,8 +93,16 @@ pub enum StoneHouseEvent {
     Other,
 }
 
-/// Applies `D163` 旅する壁職人 (Traveling Mason): grants 1 stone to `owner_supply` whenever
-/// another player renovates to a stone house or builds a stone room. Returns stone gained (`0` or `1`).
+/// Legacy standalone operation for `D163` 旅する壁職人 (Traveling Mason):
+/// grants 1 stone to `owner_supply` whenever another player renovates to a
+/// stone house or builds a stone room. Returns stone gained (`0` or `1`).
+///
+/// Not connected to the engine (Issue #2165): the live event path is the
+/// `CardEffect::AfterOtherPlayerRenovationToHouseGain` /
+/// `CardEffect::AfterOtherPlayerRoomBuildGain` vocabulary in
+/// `card_events::dispatch_other_player_renovation`, where a room-build
+/// action pays once per room built. This helper pays a flat 1 per event
+/// and is retained only for its existing standalone tests.
 pub fn apply_traveling_mason_trigger(
     owner: usize,
     actor: usize,

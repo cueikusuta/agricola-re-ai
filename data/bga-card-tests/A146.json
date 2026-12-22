@@ -3,6 +3,19 @@
   "card_id": "A146",
   "cases": [
     {
+      "id": "A146-one",
+      "scope": "effect_only",
+      "setup": {
+        "food_taken": 1
+      },
+      "action": {
+        "use_space": "fishing"
+      },
+      "expected": {
+        "stone_delta": 0
+      }
+    },
+    {
       "id": "A146-two",
       "scope": "effect_only",
       "setup": {
@@ -13,6 +26,32 @@
       },
       "expected": {
         "stone_delta": 1
+      }
+    },
+    {
+      "id": "A146-three",
+      "scope": "effect_only",
+      "setup": {
+        "food_taken": 3
+      },
+      "action": {
+        "use_space": "fishing"
+      },
+      "expected": {
+        "reed_delta": 1
+      }
+    },
+    {
+      "id": "A146-four",
+      "scope": "effect_only",
+      "setup": {
+        "food_taken": 4
+      },
+      "action": {
+        "use_space": "fishing"
+      },
+      "expected": {
+        "clay_delta": 1
       }
     },
     {
@@ -40,6 +79,79 @@
       "expected": {
         "wood_delta": 0,
         "stone_delta": 0
+      }
+    },
+    {
+      "id": "A146-traveling-players-three",
+      "scope": "effect_only",
+      "setup": {
+        "food_taken": 3
+      },
+      "action": {
+        "use_space": "traveling_players"
+      },
+      "expected": {
+        "reed_delta": 1
+      }
+    },
+    {
+      "id": "A146-non-food-accumulation",
+      "scope": "effect_only",
+      "setup": {
+        "wood": 3
+      },
+      "action": {
+        "use_space": "forest"
+      },
+      "expected": {
+        "wood_delta": 3,
+        "food_delta": 0
+      }
+    },
+    {
+      "id": "A146-fixed-food-action",
+      "scope": "effect_only",
+      "setup": {},
+      "action": {
+        "use_space": "day_laborer"
+      },
+      "expected": {
+        "food_delta": 2,
+        "stone_delta": 0,
+        "reed_delta": 0,
+        "clay_delta": 0,
+        "wood_delta": 0
+      }
+    },
+    {
+      "id": "A146-before-play-not-retroactive",
+      "scope": "effect_only",
+      "setup": {
+        "food_taken": 2
+      },
+      "action": {
+        "use_space": "fishing",
+        "card_played": false
+      },
+      "expected": {
+        "stone_delta": 0
+      }
+    },
+    {
+      "id": "A146-costless-play",
+      "scope": "effect_only",
+      "setup": {
+        "food": 2,
+        "wood": 1,
+        "card_in_hand": true
+      },
+      "action": {
+        "play_occupation": "A146"
+      },
+      "expected": {
+        "food_delta": 0,
+        "wood_delta": 0,
+        "card_played": true
       }
     }
   ]

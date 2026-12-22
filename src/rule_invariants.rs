@@ -7,13 +7,14 @@
 
 use crate::cards::{verified_basic_card_set, CardSet};
 use crate::model::{
-    neighbors, pasture_border, Config, Game, Player, Space, Tile, FARM_CELLS, HARVEST_ROUNDS,
+    neighbors, pasture_border, Config, Game, Player, Space, Supply, Tile, FARM_CELLS,
+    HARVEST_ROUNDS,
 };
 use crate::policy::{play_to_end, DetailPolicy, RandomPolicy, SimpleDetails, SpacePolicy};
 use rand::SeedableRng;
 use rand_chacha::ChaCha8Rng;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Primary-source rule citation for an invariant or expected-outcome check.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -252,13 +253,7 @@ fn check_player_invariants(
         ));
     }
 
-    let field_cells: BTreeSet<usize> = player
-        .farm
-        .iter()
-        .enumerate()
-        .filter_map(|(idx, cell)| matches!(cell.tile, Tile::Field { .. }).then_some(idx))
-        .collect();
-    if !is_orthogonally_connected(&field_cells) {
+    if !crate::farm_geometry::field_connectivity_is_legal(player) {
         out.push(InvariantViolation::new(
             "FIELDS_DISCONNECTED",
             "RE2016-FARMYARD-ROOMS",
@@ -534,6 +529,306 @@ pub fn check_state_invariants(game: &Game) -> Vec<InvariantViolation> {
     }
 
     violations
+}
+
+/// Support classification for one cell of the M8-1 mode verification matrix.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ModeSupportStatus {
+    Supported,
+    Unsupported { reason: String },
+}
+
+/// One cell of the explicit 12-cell M8-1 mode matrix
+/// (`2..=4 players` x additional tiles OFF/ON x verified cards OFF/ON).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ModeMatrixEntry {
+    pub mode: ModeKey,
+    pub status: ModeSupportStatus,
+}
+
+/// Builds the explicit 12-cell M8-1 mode matrix from the single sources of truth:
+/// [`official_mode_matrix`] (supported mode list) and [`verified_basic_card_set`]
+/// (actual built-in card pool). A verified-card cell is `Supported` only when the
+/// pool covers its player count; 3p/4p verified-card cells are `Unsupported` with
+/// the pool's reason until those pools exist, and flip to `Supported`
+/// automatically once `verified_basic_card_set` gains them.
+pub fn mode_support_matrix() -> Vec<ModeMatrixEntry> {
+    let official = official_mode_matrix();
+    let mut entries = Vec::with_capacity(12);
+    for players in 2..=4 {
+        for additional_action_space_enabled in [false, true] {
+            for with_verified_cards in [false, true] {
+                let mode = ModeKey {
+                    players,
+                    additional_action_space_enabled,
+                    with_verified_cards,
+                };
+                let status = if with_verified_cards {
+                    match verified_basic_card_set(players) {
+                        Ok(_) if official.contains(&mode) => ModeSupportStatus::Supported,
+                        Ok(_) => ModeSupportStatus::Unsupported {
+                            reason: format!(
+                                "mode {} is absent from official_mode_matrix",
+                                mode.label()
+                            ),
+                        },
+                        Err(reason) => ModeSupportStatus::Unsupported { reason },
+                    }
+                } else if official.contains(&mode) {
+                    ModeSupportStatus::Supported
+                } else {
+                    ModeSupportStatus::Unsupported {
+                        reason: format!(
+                            "mode {} is absent from official_mode_matrix",
+                            mode.label()
+                        ),
+                    }
+                };
+                entries.push(ModeMatrixEntry { mode, status });
+            }
+        }
+    }
+    entries
+}
+
+/// Snapshot of a player's farm and worker state for structured invariant auditing.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct PlayerInvariantSnapshot {
+    pub seat: usize,
+    pub rooms: BTreeSet<u8>,
+    pub fields: BTreeSet<u8>,
+    pub pastures: BTreeSet<u8>,
+    pub stables: BTreeSet<u8>,
+    pub fences_built: u32,
+    pub workers_total: u32,
+    pub workers_placed: u32,
+    pub signed_resource_balances: BTreeMap<String, i32>,
+}
+
+/// Snapshot of board-level state for structured invariant auditing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BoardInvariantSnapshot {
+    pub round: u8,
+    pub players: Vec<PlayerInvariantSnapshot>,
+    /// Single-slot action spaces and the seats recorded on them. Spaces the
+    /// engine's `space_occupants` ledger marks as legally shared (A025/A026/B151)
+    /// are excluded by [`board_snapshot_from_game`].
+    pub single_slot_space_occupants: BTreeMap<Space, Vec<usize>>,
+}
+
+/// Structured invariant violation reported by [`audit_board_invariants`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RuleInvariantViolation {
+    InvalidRound(u8),
+    NegativeResource {
+        seat: usize,
+        resource: String,
+        balance: i32,
+    },
+    OutOfBoundsTile {
+        seat: usize,
+        tile: u8,
+    },
+    OverlappingFarmTile {
+        seat: usize,
+        tile: u8,
+    },
+    StableOnRoomOrField {
+        seat: usize,
+        tile: u8,
+    },
+    ExcessiveStables {
+        seat: usize,
+        count: usize,
+    },
+    ExcessiveFences {
+        seat: usize,
+        count: u32,
+    },
+    InvalidWorkerCount {
+        seat: usize,
+        total: u32,
+        placed: u32,
+    },
+    DuplicateSingleSlotOccupancy {
+        space: Space,
+        occupants: Vec<usize>,
+    },
+}
+
+/// Audits core Revised Edition 2016 state invariants, returning every violation found.
+pub fn audit_board_invariants(snapshot: &BoardInvariantSnapshot) -> Vec<RuleInvariantViolation> {
+    let mut violations = Vec::new();
+    if !(1..=14).contains(&snapshot.round) {
+        violations.push(RuleInvariantViolation::InvalidRound(snapshot.round));
+    }
+
+    for (&space, occupants) in &snapshot.single_slot_space_occupants {
+        if occupants.len() > 1 {
+            violations.push(RuleInvariantViolation::DuplicateSingleSlotOccupancy {
+                space,
+                occupants: occupants.clone(),
+            });
+        }
+    }
+
+    for p in &snapshot.players {
+        for (res, &bal) in &p.signed_resource_balances {
+            if bal < 0 {
+                violations.push(RuleInvariantViolation::NegativeResource {
+                    seat: p.seat,
+                    resource: res.clone(),
+                    balance: bal,
+                });
+            }
+        }
+        if !(2..=5).contains(&p.workers_total) || p.workers_placed > p.workers_total {
+            violations.push(RuleInvariantViolation::InvalidWorkerCount {
+                seat: p.seat,
+                total: p.workers_total,
+                placed: p.workers_placed,
+            });
+        }
+        if p.stables.len() > 4 {
+            violations.push(RuleInvariantViolation::ExcessiveStables {
+                seat: p.seat,
+                count: p.stables.len(),
+            });
+        }
+        if p.fences_built > 15 {
+            violations.push(RuleInvariantViolation::ExcessiveFences {
+                seat: p.seat,
+                count: p.fences_built,
+            });
+        }
+
+        let mut primary_tiles = BTreeSet::new();
+        for &t in p
+            .rooms
+            .iter()
+            .chain(p.fields.iter())
+            .chain(p.pastures.iter())
+        {
+            if t >= 15 {
+                violations.push(RuleInvariantViolation::OutOfBoundsTile {
+                    seat: p.seat,
+                    tile: t,
+                });
+                continue;
+            }
+            if !primary_tiles.insert(t) {
+                violations.push(RuleInvariantViolation::OverlappingFarmTile {
+                    seat: p.seat,
+                    tile: t,
+                });
+            }
+        }
+        for &s in &p.stables {
+            if s >= 15 {
+                violations.push(RuleInvariantViolation::OutOfBoundsTile {
+                    seat: p.seat,
+                    tile: s,
+                });
+            } else if p.rooms.contains(&s) || p.fields.contains(&s) {
+                violations.push(RuleInvariantViolation::StableOnRoomOrField {
+                    seat: p.seat,
+                    tile: s,
+                });
+            }
+        }
+    }
+
+    violations
+}
+
+/// Creates a [`BoardInvariantSnapshot`] from a live [`Game`].
+///
+/// Occupancy is grounded in the engine's `PublicState::space_occupants` ledger:
+/// A025 Bassinet, A026 Sleeping Corner and B151 Little Peasant legally let a
+/// second seat enter an occupied space, and the engine records that with a
+/// count of 2. Spaces with a ledger count above 1 are therefore legal shared
+/// occupancy and are not audited as single-slot; two seats in a space the
+/// ledger still reports as single-occupant are surfaced as
+/// [`RuleInvariantViolation::DuplicateSingleSlotOccupancy`].
+pub fn board_snapshot_from_game(game: &Game) -> BoardInvariantSnapshot {
+    let public = &game.public;
+    let mut occupants: BTreeMap<Space, Vec<usize>> = BTreeMap::new();
+    for (seat, used) in public.used_by_player.iter().enumerate() {
+        for space in used {
+            if public.space_occupants.get(space).copied().unwrap_or(0) > 1 {
+                continue;
+            }
+            occupants.entry(*space).or_default().push(seat);
+        }
+    }
+    for seats in occupants.values_mut() {
+        seats.sort_unstable();
+        seats.dedup();
+    }
+    BoardInvariantSnapshot {
+        round: public.round,
+        players: public
+            .players
+            .iter()
+            .enumerate()
+            .map(|(seat, player)| player_snapshot_from_game(seat, player, &public.workers_placed))
+            .collect(),
+        single_slot_space_occupants: occupants,
+    }
+}
+
+fn player_snapshot_from_game(
+    seat: usize,
+    player: &Player,
+    workers_placed: &[u8],
+) -> PlayerInvariantSnapshot {
+    let mut rooms = BTreeSet::new();
+    let mut fields = BTreeSet::new();
+    let mut pastures = BTreeSet::new();
+    let mut stables = BTreeSet::new();
+    for (cell, cell_data) in player.farm.iter().enumerate() {
+        match cell_data.tile {
+            Tile::Room => {
+                rooms.insert(cell as u8);
+            }
+            Tile::Field { .. } => {
+                fields.insert(cell as u8);
+            }
+            Tile::Pasture { .. } => {
+                pastures.insert(cell as u8);
+            }
+            Tile::Empty => {}
+        }
+        if cell_data.stable {
+            stables.insert(cell as u8);
+        }
+    }
+    PlayerInvariantSnapshot {
+        seat,
+        rooms,
+        fields,
+        pastures,
+        stables,
+        fences_built: player.fences.len() as u32,
+        workers_total: player.family as u32,
+        workers_placed: workers_placed.get(seat).copied().unwrap_or_default() as u32,
+        signed_resource_balances: resource_balances(&player.supply),
+    }
+}
+
+fn resource_balances(supply: &Supply) -> BTreeMap<String, i32> {
+    fn balance(value: u32) -> i32 {
+        i32::try_from(value).unwrap_or(i32::MAX)
+    }
+    BTreeMap::from([
+        ("wood".to_string(), balance(supply.wood)),
+        ("clay".to_string(), balance(supply.clay)),
+        ("reed".to_string(), balance(supply.reed)),
+        ("stone".to_string(), balance(supply.stone)),
+        ("food".to_string(), balance(supply.food)),
+        ("grain".to_string(), balance(supply.grain)),
+        ("vegetable".to_string(), balance(supply.vegetable)),
+    ])
 }
 
 /// Run a full 14-round verification rollout for `(mode, seed)`, checking:
@@ -1148,5 +1443,451 @@ mod tests {
         let g1 = official_mode_matrix()[0].build_game(1).expect("seed 1");
         let g2 = official_mode_matrix()[0].build_game(2).expect("seed 2");
         assert_ne!(g1.state_hash(), g2.state_hash());
+    }
+
+    #[test]
+    fn mode_support_matrix_matches_official_matrix_and_build_game() {
+        let matrix = mode_support_matrix();
+        assert_eq!(matrix.len(), 12);
+        let unique: BTreeSet<ModeKey> = matrix.iter().map(|entry| entry.mode).collect();
+        assert_eq!(
+            unique.len(),
+            12,
+            "all 12 cells must be present exactly once"
+        );
+        let mut supported = 0usize;
+        let mut unsupported = 0usize;
+        for entry in &matrix {
+            let mode = entry.mode;
+            match &entry.status {
+                ModeSupportStatus::Supported => {
+                    assert!(
+                        official_mode_matrix().contains(&mode),
+                        "supported mode must be listed in official_mode_matrix: {}",
+                        mode.label()
+                    );
+                    let game = mode
+                        .build_game(11)
+                        .expect("supported mode must build via ModeKey::build_game");
+                    assert!(
+                        check_state_invariants(&game).is_empty(),
+                        "supported mode must be engine-clean: {}",
+                        mode.label()
+                    );
+                    supported += 1;
+                }
+                ModeSupportStatus::Unsupported { reason } => {
+                    assert!(!reason.is_empty(), "unsupported cell must carry a reason");
+                    assert!(
+                        !official_mode_matrix().contains(&mode),
+                        "unsupported mode must not be in official_mode_matrix: {}",
+                        mode.label()
+                    );
+                    assert!(
+                        mode.build_game(11).is_err(),
+                        "unsupported mode must fail to build: {}",
+                        mode.label()
+                    );
+                    unsupported += 1;
+                }
+            }
+        }
+        assert_eq!((supported, unsupported), (8, 4));
+    }
+
+    #[test]
+    fn mode_support_matrix_reports_two_player_pool_gap_for_3p_and_4p_verified_cards() {
+        let mut gap_cells = 0usize;
+        for entry in mode_support_matrix() {
+            if !entry.mode.with_verified_cards || entry.mode.players == 2 {
+                continue;
+            }
+            let ModeSupportStatus::Unsupported { reason } = &entry.status else {
+                panic!(
+                    "{}p verified cards must be unsupported, got {:?}",
+                    entry.mode.players, entry.status
+                );
+            };
+            assert!(
+                reason.contains("two players only"),
+                "reason must name the two-player pool gap: {reason}"
+            );
+            gap_cells += 1;
+        }
+        assert_eq!(
+            gap_cells, 4,
+            "3p x 2 additional-tile settings + 4p x 2 additional-tile settings"
+        );
+    }
+
+    #[test]
+    fn structured_auditor_reports_every_violation_kind() {
+        let mut p0 = PlayerInvariantSnapshot {
+            seat: 0,
+            workers_total: 2,
+            workers_placed: 2,
+            fences_built: 4,
+            ..Default::default()
+        };
+        p0.rooms.insert(0);
+        p0.rooms.insert(5);
+        p0.fields.insert(5); // overlap with room 5
+        p0.stables.insert(0); // stable on room 0
+        p0.signed_resource_balances.insert("wood".to_string(), -1);
+
+        let mut spaces = BTreeMap::new();
+        spaces.insert(Space::Forest, vec![0, 1]);
+        let board = BoardInvariantSnapshot {
+            round: 4,
+            players: vec![p0],
+            single_slot_space_occupants: spaces,
+        };
+        let violations = audit_board_invariants(&board);
+        assert!(
+            violations.contains(&RuleInvariantViolation::NegativeResource {
+                seat: 0,
+                resource: "wood".to_string(),
+                balance: -1,
+            })
+        );
+        assert!(
+            violations.contains(&RuleInvariantViolation::OverlappingFarmTile { seat: 0, tile: 5 })
+        );
+        assert!(
+            violations.contains(&RuleInvariantViolation::StableOnRoomOrField { seat: 0, tile: 0 })
+        );
+        assert!(
+            violations.contains(&RuleInvariantViolation::DuplicateSingleSlotOccupancy {
+                space: Space::Forest,
+                occupants: vec![0, 1],
+            })
+        );
+
+        // Stable on a field and out-of-bounds primary/stable tiles.
+        let mut edge = PlayerInvariantSnapshot {
+            seat: 0,
+            workers_total: 2,
+            ..Default::default()
+        };
+        edge.fields.insert(3);
+        edge.stables.insert(3);
+        edge.rooms.insert(15);
+        edge.stables.insert(16);
+        let board = BoardInvariantSnapshot {
+            round: 1,
+            players: vec![edge],
+            single_slot_space_occupants: BTreeMap::new(),
+        };
+        let violations = audit_board_invariants(&board);
+        assert!(
+            violations.contains(&RuleInvariantViolation::StableOnRoomOrField { seat: 0, tile: 3 })
+        );
+        assert!(violations.contains(&RuleInvariantViolation::OutOfBoundsTile { seat: 0, tile: 15 }));
+        assert!(violations.contains(&RuleInvariantViolation::OutOfBoundsTile { seat: 0, tile: 16 }));
+    }
+
+    #[test]
+    fn structured_auditor_boundaries_for_round_workers_stables_fences_and_resources() {
+        let empty_board = || BoardInvariantSnapshot {
+            round: 1,
+            players: vec![],
+            single_slot_space_occupants: BTreeMap::new(),
+        };
+        for round in [0u8, 15] {
+            let mut board = empty_board();
+            board.round = round;
+            assert!(
+                audit_board_invariants(&board)
+                    .iter()
+                    .any(|v| matches!(v, RuleInvariantViolation::InvalidRound(r) if *r == round)),
+                "round {round} must be out of 1..=14"
+            );
+        }
+        let mut board = empty_board();
+        board.players.push(PlayerInvariantSnapshot {
+            seat: 0,
+            workers_total: 1,
+            workers_placed: 0,
+            ..Default::default()
+        });
+        assert!(audit_board_invariants(&board)
+            .iter()
+            .any(|v| matches!(v, RuleInvariantViolation::InvalidWorkerCount { .. })));
+
+        let mut board = empty_board();
+        board.players.push(PlayerInvariantSnapshot {
+            seat: 0,
+            workers_total: 2,
+            workers_placed: 3,
+            ..Default::default()
+        });
+        assert!(audit_board_invariants(&board)
+            .iter()
+            .any(|v| matches!(v, RuleInvariantViolation::InvalidWorkerCount { .. })));
+
+        let mut board = empty_board();
+        board.players.push(PlayerInvariantSnapshot {
+            stables: (0..5).collect(),
+            ..Default::default()
+        });
+        assert!(audit_board_invariants(&board)
+            .iter()
+            .any(|v| matches!(v, RuleInvariantViolation::ExcessiveStables { .. })));
+
+        let mut board = empty_board();
+        board.players.push(PlayerInvariantSnapshot {
+            fences_built: 16,
+            ..Default::default()
+        });
+        assert!(audit_board_invariants(&board)
+            .iter()
+            .any(|v| matches!(v, RuleInvariantViolation::ExcessiveFences { .. })));
+
+        let mut negative = PlayerInvariantSnapshot::default();
+        negative
+            .signed_resource_balances
+            .insert("food".to_string(), -3);
+        let mut board = empty_board();
+        board.players.push(negative);
+        assert!(audit_board_invariants(&board).iter().any(|v| {
+            matches!(
+                v,
+                RuleInvariantViolation::NegativeResource { resource, .. } if resource == "food"
+            )
+        }));
+    }
+
+    fn advance_to_round(game: &mut Game, target: u8) -> bool {
+        let mut guard = 0usize;
+        while game.public.round < target && !game.public.finished && guard < 300 {
+            guard += 1;
+            let active = game.public.active_player;
+            let Ok(obs) = game.observation(active) else {
+                break;
+            };
+            let legal = game.legal_spaces();
+            let mut applied = false;
+            for space in legal {
+                if let Some(action) = SimpleDetails.produce(&obs, space) {
+                    if game.apply(action).is_ok() {
+                        applied = true;
+                        break;
+                    }
+                }
+            }
+            if !applied {
+                break;
+            }
+        }
+        game.public.round >= target
+    }
+
+    #[test]
+    fn board_snapshot_from_game_passes_supported_modes_through_harvest() {
+        for entry in mode_support_matrix() {
+            let ModeSupportStatus::Supported = entry.status else {
+                continue;
+            };
+            let mode = entry.mode;
+            let mut game = mode.build_game(2026).expect("supported mode must build");
+            assert!(
+                advance_to_round(&mut game, 5),
+                "supported mode {} must reach the round-4 harvest",
+                mode.label()
+            );
+            let snapshot = board_snapshot_from_game(&game);
+            let violations = audit_board_invariants(&snapshot);
+            assert!(
+                violations.is_empty(),
+                "snapshot audit must be clean for {}: {:?}",
+                mode.label(),
+                violations
+            );
+            assert!(
+                check_state_invariants(&game).is_empty(),
+                "engine invariants must be clean for {}",
+                mode.label()
+            );
+        }
+    }
+
+    #[test]
+    fn board_snapshot_excludes_legal_shared_multi_occupancy() {
+        // A025/A026/B151 allow a second seat into an occupied space and the
+        // engine records that in `space_occupants` (count 2).
+        let mut game = Game::new(Config {
+            seed: 9,
+            additional_action_space_enabled: false,
+            players: 2,
+        });
+        game.public.used_by_player = vec![
+            BTreeSet::from([Space::Forest]),
+            BTreeSet::from([Space::Forest]),
+        ];
+        game.public.used.insert(Space::Forest);
+        game.public.space_occupants.insert(Space::Forest, 2);
+        game.public.workers_placed = vec![1, 1];
+        let snapshot = board_snapshot_from_game(&game);
+        assert!(!snapshot
+            .single_slot_space_occupants
+            .contains_key(&Space::Forest));
+        assert!(audit_board_invariants(&snapshot).is_empty());
+
+        // Drift: two seats recorded while the ledger still says one occupant.
+        game.public.space_occupants.insert(Space::Forest, 1);
+        let drifted = board_snapshot_from_game(&game);
+        assert!(audit_board_invariants(&drifted).contains(
+            &RuleInvariantViolation::DuplicateSingleSlotOccupancy {
+                space: Space::Forest,
+                occupants: vec![0, 1],
+            }
+        ));
+    }
+
+    #[test]
+    fn score_table_matches_revised_2016_appendix_for_all_eight_capped_categories() {
+        // Lookout Appendix EN (2016) p.11 Scoring: each of the eight capped
+        // categories (fields, pastures, grain, vegetables, sheep, boar, cattle,
+        // and fenced stables) tops out at 4 VP. `crate::score::score` is the
+        // single scoring source of truth; this pins fixed inputs to it.
+        let base = || Player::new(0, 0);
+
+        let field_cases = [
+            (0usize, -1),
+            (1, -1),
+            (2, 1),
+            (3, 2),
+            (4, 3),
+            (5, 4),
+            (7, 4),
+        ];
+        for (count, expected) in field_cases {
+            let mut p = base();
+            for cell in p.farm.iter_mut().take(count) {
+                cell.tile = Tile::Field {
+                    crop: None,
+                    remaining: 0,
+                };
+            }
+            assert_eq!(score(&p).categories["fields"], expected, "fields={count}");
+        }
+
+        let pasture_cases = [(0usize, -1), (1, 1), (2, 2), (3, 3), (4, 4), (6, 4)];
+        for (count, expected) in pasture_cases {
+            let mut p = base();
+            p.pastures = (0..count)
+                .map(|id| Pasture {
+                    id: id as u8,
+                    cells: vec![],
+                    animal: None,
+                    quantity: 0,
+                })
+                .collect();
+            assert_eq!(
+                score(&p).categories["pastures"],
+                expected,
+                "pastures={count}"
+            );
+        }
+
+        let grain_cases = [
+            (0u32, -1),
+            (1, 1),
+            (3, 1),
+            (4, 2),
+            (5, 2),
+            (6, 3),
+            (7, 3),
+            (8, 4),
+        ];
+        for (count, expected) in grain_cases {
+            let mut p = base();
+            p.supply.grain = count;
+            assert_eq!(score(&p).categories["grain"], expected, "grain={count}");
+        }
+
+        let vegetable_cases = [(0u32, -1), (1, 1), (2, 2), (3, 3), (4, 4), (6, 4)];
+        for (count, expected) in vegetable_cases {
+            let mut p = base();
+            p.supply.vegetable = count;
+            assert_eq!(
+                score(&p).categories["vegetables"],
+                expected,
+                "vegetables={count}"
+            );
+        }
+
+        let sheep_cases = [
+            (0u32, -1),
+            (1, 1),
+            (3, 1),
+            (4, 2),
+            (5, 2),
+            (6, 3),
+            (7, 3),
+            (8, 4),
+        ];
+        for (count, expected) in sheep_cases {
+            let mut p = base();
+            p.pastures = vec![Pasture {
+                id: 0,
+                cells: vec![],
+                animal: Some(Animal::Sheep),
+                quantity: count,
+            }];
+            assert_eq!(score(&p).categories["sheep"], expected, "sheep={count}");
+        }
+
+        let boar_cases = [
+            (0u32, -1),
+            (1, 1),
+            (2, 1),
+            (3, 2),
+            (4, 2),
+            (5, 3),
+            (6, 3),
+            (7, 4),
+        ];
+        for (count, expected) in boar_cases {
+            let mut p = base();
+            p.pastures = vec![Pasture {
+                id: 0,
+                cells: vec![],
+                animal: Some(Animal::Boar),
+                quantity: count,
+            }];
+            assert_eq!(score(&p).categories["boar"], expected, "boar={count}");
+        }
+
+        let cattle_cases = [(0u32, -1), (1, 1), (2, 2), (3, 2), (4, 3), (5, 3), (6, 4)];
+        for (count, expected) in cattle_cases {
+            let mut p = base();
+            p.pastures = vec![Pasture {
+                id: 0,
+                cells: vec![],
+                animal: Some(Animal::Cattle),
+                quantity: count,
+            }];
+            assert_eq!(score(&p).categories["cattle"], expected, "cattle={count}");
+        }
+
+        for count in 0..=4usize {
+            let mut p = base();
+            p.pastures = vec![Pasture {
+                id: 0,
+                cells: vec![1, 2, 3, 4],
+                animal: None,
+                quantity: 0,
+            }];
+            for cell in p.farm.iter_mut().take(count + 1).skip(1) {
+                cell.tile = Tile::Pasture { id: 0 };
+                cell.stable = true;
+            }
+            assert_eq!(
+                score(&p).categories["fenced_stables"],
+                count as i32,
+                "fenced_stables={count}"
+            );
+        }
     }
 }

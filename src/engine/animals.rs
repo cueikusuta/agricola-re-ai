@@ -1,6 +1,6 @@
 use super::*;
 
-pub(super) fn cook_value(p: &Player, animal: Animal) -> Option<u32> {
+pub(crate) fn cook_value(p: &Player, animal: Animal) -> Option<u32> {
     if p.improvements
         .iter()
         .any(|i| matches!(i, Improvement::Hearth4 | Improvement::Hearth5))
@@ -150,7 +150,10 @@ pub fn place_animals(
         }
     }
     if plan.cook > 0 {
-        p.supply.food += plan.cook * cook_value(p, plan.animal).expect("checked above")
+        p.supply.food += plan.cook * cook_value(p, plan.animal).expect("checked above");
+        // D056 屠畜場 (Fatstock Stretcher): cooking animals taken from a
+        // market or granted by a card is a cooking conversion too.
+        crate::d_round_and_cooking_ops::apply_slaughterhouse_bonus(p, plan.animal, plan.cook);
     }
     Ok(())
 }

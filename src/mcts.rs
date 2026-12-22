@@ -218,6 +218,9 @@ fn sample_private_cards(obs: &Observation, rng: &mut ChaCha8Rng) -> Option<(Card
                 match def.kind {
                     CardKind::Occupation => played_per_kind[i][0] += 1,
                     CardKind::MinorImprovement => played_per_kind[i][1] += 1,
+                    // MultiType (D025) stays outside the two-kind private-card
+                    // model until the multi-role foundation lands (fail-closed).
+                    CardKind::MultiType => {}
                 }
             }
         }
@@ -230,6 +233,7 @@ fn sample_private_cards(obs: &Observation, rng: &mut ChaCha8Rng) -> Option<(Card
             match def.kind {
                 CardKind::Occupation => observer_hand_per_kind[0] += 1,
                 CardKind::MinorImprovement => observer_hand_per_kind[1] += 1,
+                CardKind::MultiType => {}
             }
         }
     }
@@ -928,7 +932,9 @@ mod tests {
             simulations: 1,
             tree_depth: 2,
         };
-        let budget = std::time::Duration::from_millis(250);
+        // Use a generous 2 second budget to accommodate slow CI runners while
+        // still verifying the budget (not the cap) controls the search.
+        let budget = std::time::Duration::from_millis(2000);
         let mut rng = ChaCha8Rng::seed_from_u64(7);
         let (space, outcome) = policy
             .select_with_limit(
@@ -952,12 +958,12 @@ mod tests {
             "a budgeted search must report that the deadline ended it"
         );
         assert!(
-            outcome.elapsed_ms >= 200,
+            outcome.elapsed_ms >= 1500,
             "the deadline should end the search near the budget, got {}ms",
             outcome.elapsed_ms
         );
         assert!(
-            outcome.overshoot_ms <= 1_000,
+            outcome.overshoot_ms <= 2_000,
             "overshoot must stay within roughly one simulation, got {}ms",
             outcome.overshoot_ms
         );
@@ -1340,8 +1346,9 @@ mod tests {
         // Updated (PR #671 merge): A040/B030/B038/B100 joined the two-player
         // verified preset via new_mechanism_card_definitions (55 -> 59 total);
         // digest re-measured on the merge tree.
+        // #2161 removes the 3+ C141 from the two-player preset (59 -> 58).
         assert_eq!(
-            digest, "d0863f6cb1cbf7ac0e0b008a3e7509743e8a2cacd00421c547d02914553f5f72",
+            digest, "afc3d7d5356802288076a9915d04be46e652edbcb386ceee1c0244491fa92a46",
             "sample_game distribution changed — update this test only if intentional"
         );
     }

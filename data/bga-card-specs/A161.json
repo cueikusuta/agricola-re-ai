@@ -84,11 +84,21 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "A161-normal",
-      "A161-not-triggered"
+      "A161-not-triggered",
+      "A161-different-good",
+      "A161-non-accumulation-space",
+      "A161-first-use-no-trigger",
+      "A161-owner-only",
+      "A161-work-phase-reset",
+      "A161-before-play-no-grant",
+      "A161-meeting-place-not-accumulation",
+      "A161-second-pair-grants",
+      "A161-play-free-first-occupation",
+      "A161-lesson-fee-unpaid-rejected"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-04",
-    "implementation_status": "implemented",
+    "implementation_status": "tested",
     "notes": "Whenever the owner uses an accumulation space after already taking the same kind of goods from an accumulation space earlier in this work phase, gain 1 vegetable."
   }
 }

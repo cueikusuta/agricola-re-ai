@@ -27,6 +27,85 @@
       "expected": {
         "clay_discount": 0
       }
+    },
+    {
+      "id": "A128-stone-discount",
+      "scope": "effect_only",
+      "setup": {
+        "other_player_uses": "reed_bank",
+        "house": "stone"
+      },
+      "action": {
+        "build_room": true
+      },
+      "expected": {
+        "stone_discount": 2,
+        "stone_paid": 3,
+        "reed_paid": 2
+      }
+    },
+    {
+      "id": "A128-wood-no-discount",
+      "scope": "effect_only",
+      "setup": {
+        "other_player_uses": "reed_bank",
+        "house": "wood"
+      },
+      "action": {
+        "build_room": true
+      },
+      "expected": {
+        "discount": 0,
+        "wood_paid": 5,
+        "reed_paid": 2
+      }
+    },
+    {
+      "id": "A128-boundary-no-site",
+      "scope": "effect_only",
+      "setup": {
+        "other_player_uses": "reed_bank",
+        "farm": "no_adjacent_empty_cell"
+      },
+      "action": {
+        "build_room": true
+      },
+      "expected": {
+        "room_built": false,
+        "resources_paid": false
+      }
+    },
+    {
+      "id": "A128-insufficient-resource",
+      "scope": "effect_only",
+      "setup": {
+        "other_player_uses": "reed_bank",
+        "house": "clay",
+        "clay": 4,
+        "reed": 1
+      },
+      "action": {
+        "build_room": true
+      },
+      "expected": {
+        "room_built": false,
+        "resources_paid": false
+      }
+    },
+    {
+      "id": "A128-every-use-repeat",
+      "scope": "effect_only",
+      "setup": {
+        "other_player_uses": "reed_bank",
+        "house_changes_between_uses": true
+      },
+      "action": {
+        "build_room": true
+      },
+      "expected": {
+        "rooms_built": 2,
+        "price_at_each_use": true
+      }
     }
   ]
 }

@@ -36,6 +36,15 @@
 
 作業現在地の記録。各タスクの進捗・コミット・次の作業を残す。
 
+## atelier/rebuild-pr-1390 — 実装済み10枚のRustシナリオテスト追加（2026-12-17）
+
+- **目的**: 実装済み（`data/bga-card-specs/` の `review.implementation_status` が `implemented`）かつ `tests/` 配下にRustのシナリオテストが1件も無いカードのうち10枚へ、実エンジン経由のシナリオテストを追加する。カード実装そのものは変更しない。
+- **対象10枚**: A032 かいば桶／A067 穀物スコップ／A080 石ばさみ／A088 森の開拓者／A098 厩建築士／A116 木こり／A119 薪集め／B077 粘土層の窪地／B098 有機農業者／B099 家庭教師。
+- **選定の除外**: 開いているPR・Issueの見出しにカードIDが出るものは、実装・仕様修正の進行中とみなして除外した。仕様修正・監査・台帳同期の本文でのみ言及されるものは、シナリオテスト追加とは作業が重ならないため対象に残した（B098／B099 は仕様JSONの語彙統一、A088 は監査記録のみ）。
+- **追加ファイル**: `tests/card_scenarios/preset_gain_and_scoring_cards.rs`（`tests/card_scenarios.rs` へモジュール登録）。使用時獲得6枚は `card_events::dispatch_after_worker` と `Game::apply`（カード無しの対照ゲームとの差分）で、終了時得点4枚は `score_with_cards` の `card_bonus` で検証する。
+- **境界条件**: 対象外スペース・他プレイヤーの使用・前提（B077は職業3枚）・牧場面積のしきい値（5/6/7/8/9/10）・柵の無料区間3本の上限・牧場余剰容量3の境界（3は加点、2以下は不加点）・B099のプレイ順序。
+- **現在地**: テスト追加とローカルで実行可能なPythonゲートまで完了。Rustのコンパイル・テストはGitHub Actions（`ci.yml`）で確認する。
+
 ## arena/b8f51706-agricola-re-ai — PR #913 置換: A帯カード仕様確定（A055）（2026-12-15）
 
 - **目的**: PR #913 の仕様変更を最新 `origin/main`（`1157fe8`）上へクリーンに移植する。A005 はすでに main で `bga_checked` 化済みのため変更せず、未反映だった A055 の仕様確定のみを差分として再構築する。実装（Rustコード）は行わない。
@@ -149,3 +158,12 @@
 - **検証**: `cargo` は未実行。Markdown リンク・コード参照、静的呼び出し棚卸し、`git diff --check`、Python の spec / catalog / blockers / status consistency ゲートはすべて合格。
 - **PR・現在地**: [PR #1148](https://github.com/cueikusuta/agricola-re-ai/pull/1148) 作成済み（マージしない）。実装担当の非 Rust 検証と PR HEAD の必須 Actions 確認を行い、結果は PR 本文へ記録する。設計・秘匿・保存/AI 境界に関わるため、次は別セッションの独立レビュー待ち。
 - **次の作業**: 後続実装 PR で `standings_for_game` / `ActionProjection` へ全呼び出し元を移行し、`Player.hand_size` を廃止する。C035 の Registry 配線・残りの印刷効果・5ケース契約はプール不変の移行と分けた複数カードバッチで完成させる。#699 / #726 / #778 / #1128 との統合順に注意する。
+
+## E017 地ならし鋤（PR #900 の移植・置換PR）
+
+- E017 地ならし鋤（木1・職業2・小改善）: 「畑」か「耕作」のアクションスペースを使うたび畑2を耕せ、種まきのたび各畑へ置く品物を1減らす。
+- 畑2は汎用語彙 `CardEffect::PlowField { trigger: AfterWorkerSpaces { spaces: [Farmland, Cultivation] }, amount: 1, optional: true }`（既定の1枚に加え追加1枚）で表現。A018 の「1ゲーム1回」「ラウンド先頭プレイヤー」制約は掛けない。
+- 播種ペナルティは新 `PassiveRule::SowFieldGoodsReduction { per_field: 1 }` を3つの排他match（`cards::apply_on_play_effects_at_round`・`card_events::handle_passive`・`card_events::apply_on_play_effects_legacy`）に配線し `Player::sow_yield_delta` を減算する（穀物3→2・野菜2→1、支払いは従来通り1品物／畑）。
+- PR #1740 の engine固有経路（`Detail::PlowTwo` / `Detail::CultivateTwo` と `may_plow_two` ゲート）は汎用語彙への移行に伴い停止（`may_plow_two` は常時 false、Detail 自体は保存互換のため保持）。`tests/e2e/e017-skimmer-plow.test.cjs` は旧UI経路（`#skimmerSecond`）を前提とするため後続のe2e改修が必要（本PRは web-e2e の対象パスを変更しないため Checks には現れない）。
+- 旧 `PassiveRule::SkimmerPlow` は削除し、`src/engine.rs`・`src/model.rs` の参照も新語彙へ移行。台帳・仕様JSONは main の `tested` を維持（PR #900 の `implemented` への差し戻しと eligibility の `unknown` 化は不採用）。`docs/card-implementation-diff.{json,md}` は本ツリーから再生成。
+- テスト: `tests/e017_skimmer_plow.rs`（11件: 登録形状、畑／耕作での追加1枚と辞退、非先頭プレイヤー発動、繰り返し発動、他スペース無反応、穀物3→2・野菜2→1、Cultivation 播種、通常播種の対照）を移植し現行API（`CardPool::new` は2引数、E017の登録先は `verified_band_e_cards`）に追従。回帰で `tests/t_62a1e802_field_crop_batch3.rs` のE017播種ペナルティを確認。プール（カードID構成）は不変のため `m6_verified_pool`・MCTSダイジェストは影響を受けない。

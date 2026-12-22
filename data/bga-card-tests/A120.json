@@ -19,6 +19,26 @@
       }
     },
     {
+      "id": "A120-play-after-renovation",
+      "scope": "effect_only",
+      "setup": {
+        "house": "clay",
+        "round": 11
+      },
+      "action": {
+        "play": "A120"
+      },
+      "expected": {
+        "round_spaces": [
+          12,
+          13,
+          14
+        ],
+        "placed_good": "clay",
+        "placed_amount": 2
+      }
+    },
+    {
       "id": "A120-round",
       "scope": "effect_only",
       "setup": {

@@ -51,12 +51,12 @@
           }
         }
       ],
-      "optional": false,
+      "optional": true,
       "frequency": "always",
       "duration": "permanent",
       "snapshot": "live_state",
       "order": 0,
-      "decision_owner": "none"
+      "decision_owner": "owner"
     }
   ],
   "post_play": {
@@ -73,6 +73,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "implemented",
-    "notes": "The own wooden house may be renovated directly to stone at the usual stone renovation cost, skipping clay."
+    "notes": "The own wooden house may be renovated directly to stone or normally to clay. Each destination uses its normal cost."
   }
 }

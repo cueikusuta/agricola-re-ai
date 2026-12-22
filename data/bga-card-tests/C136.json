@@ -16,7 +16,7 @@
           "wood": 2
         }
       },
-      "notes": "3 rounds remaining -> 2 wood (round 12 in the engine, 15 - 12 = 3)"
+      "notes": "3 complete unstarted rounds -> 2 wood (engine round 11: 14 - 11 = 3); the 3-tier of the shared unstarted-rounds table"
     },
     {
       "id": "C136-early-play",
@@ -32,7 +32,7 @@
           "wood": 4
         }
       },
-      "notes": "9 rounds remaining -> 4 wood (round 6 in the engine, 15 - 6 = 9)"
+      "notes": "9 complete unstarted rounds -> 4 wood (engine round 5: 14 - 5 = 9); highest printed tier, single non-cumulative grant"
     },
     {
       "id": "C136-late-play",
@@ -48,7 +48,7 @@
           "wood": 0
         }
       },
-      "notes": "2 rounds remaining is not in the printed table (3/6/9) -> 0 wood (round 13 in the engine)"
+      "notes": "2 complete unstarted rounds are below every printed tier (3/6/9) -> 0 wood (engine round 12: 14 - 12 = 2)"
     },
     {
       "id": "C136-scoring-highest-capacity",
@@ -73,7 +73,48 @@
           "player4": 0
         }
       },
-      "notes": "Players 2 and 3 tie for the highest single-pasture capacity (10) -> each gets 3 bonus points"
+      "notes": "Players 2 and 3 tie for the highest single-pasture capacity (10) -> each gets 3 bonus points (all players compared; a non-holder co-winner scores too)"
+    },
+    {
+      "id": "C136-scoring-non-holder-leader",
+      "scope": "effect_only",
+      "setup": {
+        "animal_capacity": {
+          "player1": 10,
+          "player2": 4
+        }
+      },
+      "action": {
+        "play": "C136",
+        "then_score": true
+      },
+      "expected": {
+        "bonus_points": {
+          "player1": 3,
+          "player2": 0
+        }
+      },
+      "notes": "C136 played by player2 (capacity 4); the capacity leader without the card scores 3 while the holder (not the leader) scores nothing"
+    },
+    {
+      "id": "C136-scoring-no-card-in-play",
+      "scope": "effect_only",
+      "setup": {
+        "animal_capacity": {
+          "player1": 10,
+          "player2": 4
+        }
+      },
+      "action": {
+        "end_scoring": {}
+      },
+      "expected": {
+        "bonus_points": {
+          "player1": 0,
+          "player2": 0
+        }
+      },
+      "notes": "Without C136 in play the occupation's end-game bonus does not exist, so even the capacity leader scores nothing"
     }
   ]
 }
