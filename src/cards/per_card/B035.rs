@@ -135,42 +135,34 @@ mod tests {
     #[test]
     fn b035_has_player_count_guarded_sheep_thresholds() {
         let def = card_definition();
-        let thresholds: Vec<(u8, u8, u32)> = vec![
-            // (min_players, max_players, threshold)
-            (1, 1, 9),
-            (2, 2, 8),
-            (3, 3, 7),
-            (4, 4, 6),
-            (5, 6, 5),
-        ];
+        // Printed table: 9/8/7/6/5/5 or more sheep at 1/2/3/4/5/6 players
+        // (data/bga-card-specs/B035.json thresholds_by_player_count).
+        let thresholds: [(usize, u32); 6] = [(1, 9), (2, 8), (3, 7), (4, 6), (5, 5), (6, 5)];
 
-        for (min_p, max_p, expected_threshold) in thresholds {
-            let effects_starting_with_this_guard: Vec<_> = def
-                .effects
+        for (players, expected_threshold) in thresholds {
+            // Verify through the shared guard grammar instead of hand-rolled
+            // windowing: `projected_for_players` reduces the runs to exactly
+            // one concrete threshold at game entry, so each player count must
+            // leave exactly one sheep bonus with the printed threshold.
+            // (The 1-player run is anchored by `MaximumPlayers(1)` alone, so
+            // any `MinimumPlayers`-only windowing misses it.)
+            let projected = crate::cards::project_effects_for_players(&def.effects, players);
+            let thresholds_left: Vec<u32> = projected
                 .iter()
-                .skip_while(|e| {
-                    !matches!(e, CardEffect::Prerequisite { rule: CardRequirement::MinimumPlayers(p) } if *p <= min_p)
-                })
-                .take_while(|e| {
-                    !matches!(e, CardEffect::Prerequisite { rule: CardRequirement::MinimumPlayers(p) } if *p > min_p)
-                })
-                .cloned()
-                .collect();
-
-            let has_threshold = effects_starting_with_this_guard.iter().any(|e| {
-                matches!(
-                    e,
+                .filter_map(|e| match e {
                     CardEffect::AfterAnimalAcquisitionBonusPoints {
                         animal: crate::model::Animal::Sheep,
                         threshold,
                         ..
-                    } if *threshold == expected_threshold
-                )
-            });
-            assert!(
-                has_threshold,
-                "B035 should have {expected_threshold} sheep threshold for {}-{max_p} players",
-                min_p
+                    } => Some(*threshold),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(
+                thresholds_left,
+                [expected_threshold],
+                "B035 should project to exactly one {expected_threshold}-sheep threshold \
+                 at {players} player(s)"
             );
         }
     }
