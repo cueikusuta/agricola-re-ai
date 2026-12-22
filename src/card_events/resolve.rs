@@ -340,6 +340,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterRoomBuildGain { .. }
         | CardEffect::AfterRenovationGain { .. }
         | CardEffect::AfterRenovationPlaceOnRoundSpaces { .. }
+        | CardEffect::AfterRenovationPlaceOnRoundSpacesStacking { .. }
         | CardEffect::AfterRenovationPlaceOnRoundSpacesRepeating { .. }
         | CardEffect::AfterRoomBuildPlaceOnRoundSpaces { .. }
         | CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { .. }
@@ -409,12 +410,14 @@ pub(super) fn resolve_effect(
         | CardEffect::ReturningHomeGainIf { .. }
         | CardEffect::ReturningHomeCopyEffect { .. }
         | CardEffect::ReturningHomePlayOccupationIfLessonsEmpty { .. }
+        | CardEffect::ReturningHomeGainPointsPerNewbornFromSpace { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. }
         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. }
         | CardEffect::SpecialBreed { .. }
         | CardEffect::NonHarvestRoundEndChooseExchange { .. }
         | CardEffect::NonHarvestRoundEndBakeBread
         | CardEffect::NonHarvestRoundEndFoodDebt
+        | CardEffect::NonHarvestRoundEndTakeVegetableFromFieldExchange
         | CardEffect::NonHarvestRoundEndMoveFieldVegetableToSupply
         | CardEffect::RoundEndGainIfBoardWoodEmpty { .. }
         | CardEffect::RoundEndGainFromVegetables { .. }
@@ -427,6 +430,7 @@ pub(super) fn resolve_effect(
         | CardEffect::BeforeCookingImprovementMoveFromCard { .. }
         | CardEffect::AfterAnyImprovementPlaceOnCard { .. }
         | CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { .. }
+        | CardEffect::AfterStableBuildPlaceGoodOnRoundSpaces { .. }
         | CardEffect::AfterStableBuiltGainFood { .. }
         | CardEffect::AfterTurnMultipleStablesGainAnimal { .. }
         | CardEffect::AfterStableOrdinalGain { .. }
@@ -2110,6 +2114,14 @@ fn resolve_build_and_card_hooks(
             *rounds,
             trigger_data,
         )?,
+        CardEffect::AfterRenovationPlaceOnRoundSpacesStacking { targets, payloads } => {
+            if let Some(pattern) = crate::model::RoundSpacePayloads::from_slice(payloads) {
+                crate::model::schedule_round_space_deliveries(
+                    ctx.player, ctx.round, card_id, targets, &pattern,
+                );
+            }
+            EffectResult::Resolved
+        }
         CardEffect::AfterRenovationPlaceOnRoundSpacesRepeating {
             good,
             amount,
@@ -2470,6 +2482,10 @@ fn resolve_misc_effects(
         } => handle_after_work_phase_gain_if_resource_greater_than(ctx, good, than, gain, *amount)?,
         CardEffect::ReturningHomeGainIf { .. }
         | CardEffect::ReturningHomeCopyEffect { .. }
+        // A035 水泳教室: the per-newborn bonus is applied by the
+        // returning-home phase machinery itself (returning_home.rs), so the
+        // generic dispatcher treats it as already resolved.
+        | CardEffect::ReturningHomeGainPointsPerNewbornFromSpace { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. } => EffectResult::Resolved,
         CardEffect::EndOfWorkPhaseGainIfSpacesOccupied {
             spaces,
@@ -2522,6 +2538,9 @@ fn resolve_misc_effects(
                     .ok_or("begging marker overflow")?;
             }
             EffectResult::Resolved
+        }
+        CardEffect::NonHarvestRoundEndTakeVegetableFromFieldExchange => {
+            handle_non_harvest_round_end_take_vegetable_from_field_exchange(ctx, trigger_data)?
         }
         // B139 森林科学者: the condition scan (effect_condition_holds) already
         // gated the round-end site and the empty-board-wood check, so the
@@ -2618,6 +2637,37 @@ fn resolve_misc_effects(
                         card_id,
                         crate::model::RoundSpacePayload::Good {
                             good: Good::Food,
+                            amount: *amount,
+                        },
+                    );
+                }
+            }
+            EffectResult::Resolved
+        }
+        CardEffect::AfterStableBuildPlaceGoodOnRoundSpaces {
+            good,
+            amount,
+            rounds,
+        } => {
+            if trigger_data.site == EventKind::WorkerPlaced
+                && trigger_data
+                    .previous_player
+                    .as_ref()
+                    .is_some_and(|previous| {
+                        previous.played_cards.iter().any(|id| id == card_id)
+                            && ctx.player.occupied_stables() > previous.occupied_stables()
+                    })
+            {
+                for offset in 1..=*rounds {
+                    let target_round = ctx.round + offset;
+                    if target_round > 14 {
+                        break;
+                    }
+                    ctx.player.schedule_round_space_delivery(
+                        target_round,
+                        card_id,
+                        crate::model::RoundSpacePayload::Good {
+                            good: *good,
                             amount: *amount,
                         },
                     );

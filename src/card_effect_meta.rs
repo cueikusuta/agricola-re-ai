@@ -283,6 +283,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             TriggerPhase::After,
             "after_renovation_place_on_round_spaces_repeating",
         ),
+        CardEffect::AfterRenovationPlaceOnRoundSpacesStacking { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "after_renovation_place_on_round_spaces_stacking",
+        ),
         CardEffect::AfterRenovationRestockCard { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_renovation_restock_card")
         }
@@ -329,6 +333,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { .. } => EffectMeta::new(
             TriggerPhase::After,
             "after_stable_build_place_food_on_round_spaces",
+        ),
+        CardEffect::AfterStableBuildPlaceGoodOnRoundSpaces { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "after_stable_build_place_good_on_round_spaces",
         ),
         CardEffect::AfterStableOrdinalGain { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_stable_ordinal_gain")
@@ -611,6 +619,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::ReturningHomeGainIf { .. } => {
             EffectMeta::new(TriggerPhase::After, "returning_home_gain_if")
         }
+        CardEffect::ReturningHomeGainPointsPerNewbornFromSpace { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "returning_home_gain_points_per_newborn_from_space",
+        ),
         CardEffect::ReturningHomeCopyEffect { .. } => {
             EffectMeta::new(TriggerPhase::After, "returning_home_copy_effect")
         }
@@ -697,6 +709,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::NonHarvestRoundEndFoodDebt => {
             EffectMeta::new(TriggerPhase::After, "non_harvest_round_end_food_debt")
         }
+        CardEffect::NonHarvestRoundEndTakeVegetableFromFieldExchange => EffectMeta::new(
+            TriggerPhase::After,
+            "non_harvest_round_end_take_vegetable_from_field_exchange",
+        ),
         CardEffect::NonHarvestRoundEndMoveFieldVegetableToSupply => EffectMeta::new(
             TriggerPhase::After,
             "non_harvest_round_end_move_field_vegetable_to_supply",
