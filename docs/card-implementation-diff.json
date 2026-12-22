@@ -2,15 +2,15 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 544,
-    "default_registry_cards": 532,
-    "code_definitions": 546,
+    "code_cards": 545,
+    "default_registry_cards": 533,
+    "code_definitions": 547,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 513,
+    "cards_with_findings": 514,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 500,
+    "cards_with_informational_findings_only": 501,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 8,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 12,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 492,
+      "preliminary-says-unimplemented": 493,
       "spec-cost-not-comparable": 10,
       "spec-points-pending-official-source": 1
     },
@@ -109,6 +109,7 @@
       "A093",
       "A095",
       "A096",
+      "A099",
       "A101",
       "A103",
       "A104",
@@ -4317,11 +4318,11 @@
         "verified_band_a_cards"
       ],
       "enclosing_functions": [
-        "verified_band_a_cards"
+        "per_card_a071"
       ],
       "implemented": true,
       "files": [
-        "src/cards/band_a.rs"
+        "src/cards/per_card/a071.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -5357,6 +5358,58 @@
       "finding_class": {
         "hard": [],
         "informational": [],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "A099",
+      "name_ja": "放牧人",
+      "name_en": "Fellow Grazer",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "end_scoring"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "end_scoring"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_a099"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/A099.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
         "parser_gap": []
       }
     },
@@ -32062,11 +32115,14 @@
       "verified_worker_bonus_cards"
     ],
     "reachable_pool_functions": [
+      "all_per_card_definitions",
       "card",
       "def",
       "minor",
       "new_mechanism_card_definitions",
       "occupation",
+      "per_card_a071",
+      "per_card_a099",
       "scoring",
       "verified_after_worker_space_cards",
       "verified_animal_holding_cards",
