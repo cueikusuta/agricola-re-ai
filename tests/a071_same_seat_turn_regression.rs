@@ -41,12 +41,9 @@ fn start_game(include_b094: bool, without_position_prereqs: bool) -> Game {
         hands[0].push("B094".to_owned());
     }
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
-        let mut deck = set
-            .definitions
-            .iter()
-            .filter(|card| {
-                card.kind == kind && card.id != "B080" && (!include_b094 || card.id != "B094")
-            });
+        let mut deck = set.definitions.iter().filter(|card| {
+            card.kind == kind && card.id != "B080" && (!include_b094 || card.id != "B094")
+        });
         for (seat, hand) in hands.iter_mut().enumerate() {
             let reserved = seat == 0 && (kind == CardKind::MinorImprovement || include_b094);
             let count = if reserved { 6 } else { 7 };
