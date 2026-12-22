@@ -94,6 +94,7 @@
     "action_timing_rules",
     "played_card_rounds",
     "field_sow_special",
+    "under_crop_overlay",
     "frame_builder_substitution"
   ]
 }

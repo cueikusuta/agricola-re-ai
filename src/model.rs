@@ -787,6 +787,8 @@ pub struct Player {
         skip_serializing_if = "crate::field_sow_special_ops::FieldSowSpecialState::is_empty"
     )]
     pub field_sow_special: crate::field_sow_special_ops::FieldSowSpecialState,
+    /// Virtual field slots represent separate fields. They cannot store a
+    /// second crop under the top crop of a specific physical farm cell.
     /// A113 vegetables waiting beneath grain.
     #[serde(
         default,

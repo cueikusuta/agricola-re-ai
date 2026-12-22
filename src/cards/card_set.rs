@@ -134,6 +134,7 @@ impl CardSet {
                             }
                             u32::from(*maximum)
                         }
+                        CardEffect::AfterWorkerSpaceAddUnderCrop => 0,
                         CardEffect::OnPlayGain { amount, .. }
                         | CardEffect::AfterWorkerGain { amount, .. }
                         | CardEffect::AfterImprovementGainAnimalIfMajor { amount, .. }

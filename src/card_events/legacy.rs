@@ -346,6 +346,9 @@ pub fn apply_on_play_effects_legacy(
             // A070: this lift belongs to RoundEnd; playing the card never
             // moves anything. Listed explicitly so the legacy coverage
             // guard sees the variant's disposition.
+            // These effects run on worker placement or at round end, never at play.
+            CardEffect::AfterWorkerSpaceAddUnderCrop => {}
+            CardEffect::NonHarvestRoundEndTakeVegetableFromFieldExchange => {}
             CardEffect::NonHarvestRoundEndMoveFieldVegetableToSupply => {}
             _ => {}
         }

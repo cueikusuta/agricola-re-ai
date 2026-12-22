@@ -814,6 +814,7 @@ impl CardRegistryBuilder {
                             ..
                         } => 1,
                         crate::cards::CardEffect::AfterBuildRoomOptionalFamilyGrowth { .. } => 1,
+                        crate::cards::CardEffect::AfterWorkerSpaceAddUnderCrop => 0,
                         crate::cards::CardEffect::OnPlayGain { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerGain { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerSpendPlowField { amount, .. }

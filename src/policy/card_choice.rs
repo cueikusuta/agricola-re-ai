@@ -137,6 +137,7 @@ fn card_priority(
                     goods.iter().map(|(good, amount)| card_good_value(*good) * i64::from(*amount))
                         .sum::<i64>() * (spaces.len() as i64) * horizon
                 }
+                CardEffect::AfterWorkerSpaceAddUnderCrop => card_good_value(Good::Vegetable),
                 CardEffect::AfterWorkerGain { good, amount, .. }
                 | CardEffect::StartRoundGain { good, amount, .. }
                 | CardEffect::StartRoundGainIfFoodAtLeastRound { good, amount, .. }
