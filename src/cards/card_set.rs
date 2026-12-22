@@ -572,6 +572,7 @@ impl CardSet {
                         CardEffect::AfterWorkerSpaceImprovementAction { .. }
                         | CardEffect::AfterWorkerSpaceBakeBread { .. }
                         | CardEffect::GrantActionAfterSpace { .. }
+                        | CardEffect::AfterWorkerGrantSowIfFarmyardSpacesConverted { .. }
                         | CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. } => 1,
                         CardEffect::AfterWorkerGainPerNewAnimal { amount, .. }
                         | CardEffect::AfterWorkerSpaceIfOtherSpaceAccumulationGain {
