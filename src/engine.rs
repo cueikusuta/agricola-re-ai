@@ -2291,7 +2291,7 @@ impl Game {
                 if matches!(resolution, WorkResolution::LiveWebRoundBoundary)
                     && (crate::round_boundary::keep_live_web_round_boundary(pending)
                         || pending.asset_value_options().is_some()
-                    || pending.is_d132_exemption_offer())
+                        || pending.is_d132_exemption_offer())
                 {
                     return Ok(current);
                 }
@@ -2329,7 +2329,7 @@ impl Game {
             if matches!(mode, WorkResolution::LiveWebRoundBoundary)
                 && (crate::returning_home::is_night_school_offer(pending)
                     || pending.asset_value_options().is_some()
-                        || pending.is_d132_exemption_offer())
+                    || pending.is_d132_exemption_offer())
             {
                 return Ok(step);
             }
