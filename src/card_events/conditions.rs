@@ -409,6 +409,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::OnPlayPlaceFoodOnChosenFutureRound
         | CardEffect::OnPlayBuildPasture { .. }
         | CardEffect::OnPlayBuildFences
+        | CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement
         | CardEffect::OnPlayUnstartedRoundsWoodAndFence { .. }
         | CardEffect::OnPlayDrawPlayOrPassOccupation { .. }
         | CardEffect::OnPlayGainByHandOccupationCount { .. }
@@ -1083,6 +1084,10 @@ fn on_play_condition_holds(
         | CardEffect::OnPlayPlaceFoodOnChosenFutureRound => trigger.site == EventKind::CardPlayed,
         CardEffect::OnPlayBuildPasture { .. } => true,
         CardEffect::OnPlayBuildFences => true,
+        // C072: owned by `dispatch_play`'s dedicated scan (the play-time
+        // grant must pause through the post-work chain, which the generic
+        // Before-phase scan cannot represent), so it never fires here.
+        CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement => false,
         CardEffect::OnPlayUnstartedRoundsWoodAndFence { .. } => true,
         CardEffect::OnPlayDrawPlayOrPassOccupation { .. } => true,
         CardEffect::OnPlayGainByHandOccupationCount { .. } => true,

@@ -323,6 +323,14 @@ pub fn apply_on_play_effects_legacy(
             // triggers run plan-driven in src/harvest.rs. Listed explicitly so
             // the legacy coverage guard sees the variant's disposition.
             CardEffect::SpendResource { .. } => {}
+            // C072 収穫祭計画: legacy parity with `cards::apply_on_play_effects`
+            // — field-phase rewards and yields only (no market/hand here, so
+            // the granted improvement action belongs to the production
+            // `dispatch_play` scan).
+            CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement => {
+                harvest_field_rewards_legacy(set, player)?;
+                crate::harvest::yield_field_phase_for_player(player, 0, set, None)?;
+            }
             _ => {}
         }
     }

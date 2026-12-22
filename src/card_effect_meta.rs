@@ -705,6 +705,13 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::OnPlayBuildFences => {
             EffectMeta::new(TriggerPhase::Before, "on_play_build_fences")
         }
+        // C072 収穫祭計画: the immediate field phase + granted improvement
+        // action resolve inside the play's Before chain (owned by
+        // `dispatch_play`'s dedicated scan).
+        CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement => EffectMeta::new(
+            TriggerPhase::Before,
+            "on_play_run_field_phase_then_grant_major_or_minor_improvement",
+        ),
         CardEffect::OnPlayBuildFireplace => {
             EffectMeta::new(TriggerPhase::After, "on_play_build_fireplace")
         }

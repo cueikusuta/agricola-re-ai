@@ -2787,6 +2787,27 @@ pub enum CardEffect {
         /// over `round_min`/`round_max` when present.
         allowed_rounds: Option<Vec<u8>>,
     },
+    /// C072 収穫祭計画 (Harvest Festival Planning): on play, immediately run
+    /// the field phase of a harvest for the owner's farm only, then gain a
+    /// "Major or Minor Improvement" action (spec steps `run_field_phase`
+    /// then `grant_action { major_or_minor_improvement }`, both
+    /// `optional: false`). The field phase runs the harvest-field card
+    /// effects, crop yields, field-stone collection and card-field harvest
+    /// of that phase (never feeding/breeding or the harvest plan steps) —
+    /// see `harvest::yield_field_phase_for_player` for the scope contract.
+    /// The granted action pauses through
+    /// `PendingKind::MajorOrMinorImprovementAction` (the A095 decision,
+    /// `declinable: false`) with candidates computed after the field
+    /// phase; with no legal candidate the effect resolves without pausing.
+    /// Owned by `dispatch_play`'s dedicated scan in `card_events::dispatch`
+    /// (the play executor cannot pause its Before phase), so the generic
+    /// dispatcher scan stays dormant for this variant. The legacy
+    /// single-player projections run the field-phase rewards and yields
+    /// only: they have no market or hand, so no action can be granted.
+    /// Appended at the enum tail so existing serde variants, saved-game
+    /// bytes and `CardSet::content_hash` stay byte-identical for
+    /// unaffected cards.
+    OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement,
 }
 
 impl CardEffect {
@@ -2958,6 +2979,15 @@ pub(crate) fn apply_on_play_effects_at_round(
             // deterministic first legal cell, trial-clone commit, no-op
             // otherwise (shared with the dispatcher handler).
             CardEffect::OnPlayBuildFences => grant_on_play_build_fences(player),
+            // C072 収穫祭計画: the legacy projection has no market or hand,
+            // so it runs the field phase (harvest-field rewards first, then
+            // the crop yields) but cannot grant the improvement action —
+            // the production `dispatch_play` scan owns the grant. No card
+            // stacks are threaded here, so the D126 take is skipped.
+            CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement => {
+                harvest_field_rewards(set, player)?;
+                crate::harvest::yield_field_phase_for_player(player, 0, set, None)?;
+            }
             CardEffect::OnPlayGainEachWithAtLeast {
                 goods,
                 threshold,
