@@ -5,7 +5,7 @@ The ledger (`docs/card-catalog-ae-audit.csv`) and the preliminary catalog
 (`docs/card-catalog-ae-preliminary.csv`) state which cards are implemented, but
 nothing compared that statement with the code. This tool does only that:
 
-* reads the `CardDefinition` values in `src/cards/*.rs` with test modules and
+* reads `CardDefinition` values in the band and per-card sources with test modules and
   comments removed, in all three shapes the files use: struct literals, local
   constructors (functions and closures such as `card(..)`, `minor(..)`, `scoring(..)`, `occupation(..)`,
   `def(..)`) and table entries plus `match id` arms;
@@ -45,6 +45,12 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from scripts.analyze_card_unlocks import strip_cfg_test_and_comments  # noqa: E402
+from scripts.per_card_audit_sources import (  # noqa: E402
+    PER_CARD_COLLECTOR,
+    PER_CARD_DEFINITION,
+    is_per_card_source,
+    registered_per_card_pool,
+)
 
 CARDS_DIR = ROOT / "src" / "cards"
 REGISTRY_RS = ROOT / "src" / "registry.rs"
@@ -966,8 +972,13 @@ class SourceIndex:
 
 def collect_sources() -> dict[str, str]:
     sources: dict[str, str] = {}
-    for path in sorted(CARDS_DIR.glob("*.rs")):
-        sources[f"src/cards/{path.name}"] = strip_cfg_test_and_comments(
+    paths = list(CARDS_DIR.glob("*.rs"))
+    paths.extend(
+        path for path in (CARDS_DIR / "per_card").glob("*.rs")
+        if is_per_card_source(path.relative_to(ROOT).as_posix())
+    )
+    for path in sorted(path for path in paths if path.is_file()):
+        sources[path.relative_to(ROOT).as_posix()] = strip_cfg_test_and_comments(
             path.read_text(encoding="utf-8")
         )
     return sources
@@ -1015,6 +1026,9 @@ def index_cards(sources: dict[str, str]) -> tuple[list[dict], dict]:
     definitions.sort(key=lambda item: (item["card_id"], item["file"], item["offset"]))
     registered = set(index.registered_names(REGISTRY_USAGE))
     reachable = function_call_graph(sources, REGISTRY_USAGE)
+    per_card_pool = registered_per_card_pool(sources, registered)
+    if per_card_pool:
+        reachable.add(PER_CARD_COLLECTOR)
     live = re.search(r"const\s+LIVE_MECHANISM_CARD_IDS\s*:[^=]+=(.*?);", REGISTRY_USAGE, re.S)
     live_ids = set(CARD_ID_RE.findall(live[1])) if live else None
     basic_only = basic_preset_builders(index)
@@ -1036,10 +1050,16 @@ def index_cards(sources: dict[str, str]) -> tuple[list[dict], dict]:
             fn for fn in enclosing if fn.name != "new_mechanism_card_definitions"
             or live_ids is None or definition["card_id"] in live_ids
         ]
-        definition["registered_pools"] = sorted(
-            fn.name for fn in applicable if fn.name in registered
+        pools = {fn.name for fn in applicable if fn.name in registered}
+        uses_per_card_pool = (
+            per_card_pool
+            and is_per_card_source(definition["file"])
+            and any(fn.name == PER_CARD_DEFINITION for fn in applicable)
         )
-        in_registry = any(fn.name in reachable for fn in applicable)
+        if uses_per_card_pool:
+            pools.add(per_card_pool)
+        definition["registered_pools"] = sorted(pools)
+        in_registry = bool(uses_per_card_pool) or any(fn.name in reachable for fn in applicable)
         definition["in_default_registry"] = in_registry
         definition["implemented"] = in_registry or (
             definition["card_id"].startswith(("A", "B"))
@@ -1533,7 +1553,7 @@ def build_report(sources: dict[str, str] | None = None, *, sample_size: int) -> 
     }
     report = compare_cards(definitions, fixtures, sample_size=sample_size)
     report["source_index"] = {
-        "cards_dir": "src/cards/*.rs (test modules and comments removed)",
+        "cards_dir": "src/cards/*.rs and src/cards/per_card/*.rs (test modules and comments removed)",
         "registry": "src/registry.rs build_default_registry",
         "registered_pool_functions": registry["registered_functions"],
         "reachable_pool_functions": registry["reachable_functions"],
@@ -1590,7 +1610,7 @@ def render_markdown(report: dict) -> str:
         "|---|---:|",
         f"| 台帳の行数 | {counts['ledger_rows']} |",
         f"| 一次台帳の行数 | {counts['preliminary_rows']} |",
-        f"| `src/cards/*.rs` が定義するカードID | {counts['code_cards']} |",
+        f"| カード定義ソース（band・per_card）のカードID | {counts['code_cards']} |",
         f"| 同・定義の総数（人数別バリアントを含む） | {counts['code_definitions']} |",
         f"| 既定レジストリに登録されたID | {counts['default_registry_cards']} |",
         f"| 一次台帳が「実装済み」と主張するID | {counts['declared_implemented_by_preliminary']} |",

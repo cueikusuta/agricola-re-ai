@@ -2,20 +2,20 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 542,
-    "default_registry_cards": 530,
-    "code_definitions": 544,
+    "code_cards": 543,
+    "default_registry_cards": 531,
+    "code_definitions": 545,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 511,
+    "cards_with_findings": 512,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 498,
+    "cards_with_informational_findings_only": 499,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 8,
       "cost-modelled-as-requirement": 2,
-      "effect-hook-differs-from-spec": 193,
+      "effect-hook-differs-from-spec": 194,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 1,
       "effect-wired-outside-definition": 2,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 12,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 490,
+      "preliminary-says-unimplemented": 491,
       "spec-cost-not-comparable": 10,
       "spec-points-pending-official-source": 1
     },
@@ -425,6 +425,7 @@
       "D126",
       "D127",
       "D131",
+      "D132",
       "D135",
       "D136",
       "D140",
@@ -5327,11 +5328,11 @@
         "verified_band_a_cards"
       ],
       "enclosing_functions": [
-        "verified_band_a_cards"
+        "card_definition"
       ],
       "implemented": true,
       "files": [
-        "src/cards/band_a.rs"
+        "src/cards/per_card/A099.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -25537,6 +25538,65 @@
       }
     },
     {
+      "card_id": "D132",
+      "name_ja": "隠れ農夫",
+      "name_en": "Hide Farmer",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "end_scoring",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "passive"
+      ],
+      "players_code": [
+        3,
+        4
+      ],
+      "players_spec": [
+        3,
+        4
+      ],
+      "requirements": [
+        "MinimumPlayers"
+      ],
+      "registered_pools": [
+        "verified_band_d_three_plus_player_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_d_three_plus_player_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_d.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "D135",
       "name_ja": "園芸事務長",
       "name_en": "Gardening Head Official",
@@ -31836,7 +31896,7 @@
     }
   ],
   "source_index": {
-    "cards_dir": "src/cards/*.rs (test modules and comments removed)",
+    "cards_dir": "src/cards/*.rs and src/cards/per_card/*.rs (test modules and comments removed)",
     "registry": "src/registry.rs build_default_registry",
     "registered_pool_functions": [
       "new_mechanism_card_definitions",
@@ -31868,6 +31928,7 @@
       "verified_worker_bonus_cards"
     ],
     "reachable_pool_functions": [
+      "all_per_card_definitions",
       "card",
       "def",
       "minor",

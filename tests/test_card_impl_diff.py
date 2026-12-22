@@ -144,6 +144,15 @@ class RealTreeTests(unittest.TestCase):
                 self.assertIn("verified_animal_holding_cards", rows[key]["registered_pools"])
                 self.assertNotIn("not-in-default-registry", rows[key]["findings"])
 
+    def test_migrated_per_card_definition_is_in_the_registered_report(self):
+        card = next(row for row in self.report["cards"] if row["card_id"] == "A099")
+        self.assertEqual(card["files"], ["src/cards/per_card/A099.rs"])
+        self.assertEqual(card["registered_pools"], ["verified_band_a_cards"])
+        self.assertEqual(card["enclosing_functions"], ["card_definition"])
+        self.assertEqual(card["definitions"], 1)
+        self.assertEqual(card["hooks_code"], ["end_scoring"])
+        self.assertNotIn("A099", self.report["consistency"]["code_ids_not_in_default_registry"])
+
     def test_high_risk_cards_are_located_not_merely_missing(self):
         # D159 has no definition in the code, so it has no row. The report still
         # has to say where it lives, or an absent card looks "clean".
