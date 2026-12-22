@@ -3586,6 +3586,172 @@ mod verified_band_e_tests {
     }
 
     #[test]
+    fn e115_granted_bake_after_real_harvest_triggers_a063_once() {
+        use crate::engine::{Action, BakeAllocation, Detail};
+        use crate::model::{Improvement, RoundCard};
+        use crate::pending::{PendingKind, PendingResolution, Transition};
+
+        let cards = card_set_for_game(4, true);
+        let featured = ["A063", "E115"];
+        let mut hands = vec![featured.map(str::to_owned).to_vec(), vec![], vec![], vec![]];
+        for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
+            let mut pool = cards.definitions.iter().filter(|definition| {
+                definition.kind == kind && !featured.contains(&definition.id.as_str())
+            });
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                hand.extend(
+                    pool.by_ref()
+                        .take(if seat == 0 { 6 } else { 7 })
+                        .map(|definition| definition.id.clone()),
+                );
+            }
+        }
+        let mut game = (1..=64)
+            .find_map(|seed| {
+                let game = Game::with_cards_and_hands_with_start_player(
+                    Config {
+                        players: 4,
+                        seed,
+                        additional_action_space_enabled: false,
+                    },
+                    cards.clone(),
+                    hands.clone(),
+                    0,
+                )
+                .expect("legal four-player deal");
+                (game.public.revealed.contains(&RoundCard::MajorImprovement)
+                    || game
+                        .hidden_round_deck
+                        .iter()
+                        .rev()
+                        .take(3)
+                        .any(|card| *card == RoundCard::MajorImprovement))
+                .then_some(game)
+            })
+            .expect("Major Improvement is available by round 4");
+        let safe = [
+            Space::Forest,
+            Space::Copse,
+            Space::Grove,
+            Space::Hollow,
+            Space::ReedBank,
+            Space::DayLaborer,
+            Space::Fishing,
+            Space::GrainSeeds,
+        ];
+        for round in 1..=4 {
+            let owner_plays = match round {
+                1 => [
+                    (Space::Forest, Detail::None),
+                    (
+                        Space::Lessons,
+                        Detail::PlayOccupation {
+                            card_id: "E115".into(),
+                        },
+                    ),
+                ],
+                2 => [
+                    (Space::ResourceMarket, Detail::None),
+                    (Space::ClayPit, Detail::None),
+                ],
+                3 => [
+                    (Space::ResourceMarket, Detail::None),
+                    (
+                        Space::MeetingPlace,
+                        Detail::PlayMinor {
+                            card_id: "A063".into(),
+                        },
+                    ),
+                ],
+                _ => [
+                    (
+                        Space::MajorImprovement,
+                        Detail::Buy {
+                            improvement: Improvement::Fireplace2,
+                            instant_bake: 0,
+                        },
+                    ),
+                    (Space::Fishing, Detail::None),
+                ],
+            };
+            for (space, detail) in owner_plays.iter().cloned() {
+                assert_eq!(game.public.active_player, 0);
+                assert!(game.legal_spaces().contains(&space));
+                game.apply(Action { space, detail })
+                    .expect("legal owner work");
+                for seat in 1..=3 {
+                    assert_eq!(game.public.active_player, seat);
+                    let space = safe
+                        .iter()
+                        .copied()
+                        .find(|space| {
+                            !owner_plays.iter().any(|(reserved, _)| reserved == space)
+                                && game.legal_spaces().contains(space)
+                        })
+                        .expect("legal ordinary opponent space");
+                    game.apply(Action {
+                        space,
+                        detail: Detail::None,
+                    })
+                    .unwrap();
+                }
+            }
+        }
+        assert_eq!(game.public.round, 5);
+        assert!(game.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == "A063"));
+        let transition = game
+            .apply_with_decisions(Action {
+                space: Space::GrainSeeds,
+                detail: Detail::None,
+            })
+            .unwrap();
+        assert!(matches!(transition, Transition::Paused(p)
+            if matches!(p.kind, PendingKind::GrantedAction {
+                action: crate::turn_flow_ops::GrantedActionKind::BakeBread, ..
+            }) && p.player == 0));
+        let food = game.public.players[0].supply.food;
+        let grain = game.public.players[0].supply.grain;
+        for detail in [
+            None,
+            Some(Detail::Sow {
+                plantings: vec![],
+                bake: 1,
+            }),
+            Some(Detail::SowDetailed {
+                plantings: vec![],
+                baking: vec![BakeAllocation {
+                    improvement: Improvement::Fireplace2,
+                    grain: 1,
+                }],
+            }),
+        ] {
+            let accepted = detail.is_some();
+            let mut branch = game.clone();
+            assert_eq!(
+                branch
+                    .resolve_pending_and_resume(PendingResolution::GrantedAction { detail })
+                    .unwrap(),
+                Transition::Completed
+            );
+            let player = &branch.public.players[0];
+            assert_eq!(player.supply.food, food + if accepted { 5 } else { 0 });
+            assert_eq!(player.supply.grain, grain - u32::from(accepted));
+            let replay = Game::replay_with_setup_and_start_player(
+                branch.config.clone(),
+                cards.clone(),
+                Some(hands.clone()),
+                Some(0),
+                &branch.log.events,
+            )
+            .expect("legal work + granted action independently replay");
+            assert_eq!(replay.public, branch.public);
+        }
+    }
+
+    #[test]
     fn e115_vegetable_seeds_grants_optional_sow() {
         use crate::engine::{Action, Detail, Plant};
         use crate::model::RoundCard;
