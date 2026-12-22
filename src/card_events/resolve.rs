@@ -409,12 +409,14 @@ pub(super) fn resolve_effect(
         | CardEffect::ReturningHomeGainIf { .. }
         | CardEffect::ReturningHomeCopyEffect { .. }
         | CardEffect::ReturningHomePlayOccupationIfLessonsEmpty { .. }
+        | CardEffect::ReturningHomeGainPointsPerNewbornFromSpace { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. }
         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. }
         | CardEffect::SpecialBreed { .. }
         | CardEffect::NonHarvestRoundEndChooseExchange { .. }
         | CardEffect::NonHarvestRoundEndBakeBread
         | CardEffect::NonHarvestRoundEndFoodDebt
+        | CardEffect::NonHarvestRoundEndTakeVegetableFromFieldExchange
         | CardEffect::NonHarvestRoundEndMoveFieldVegetableToSupply
         | CardEffect::RoundEndGainIfBoardWoodEmpty { .. }
         | CardEffect::RoundEndGainFromVegetables { .. }
@@ -2470,6 +2472,10 @@ fn resolve_misc_effects(
         } => handle_after_work_phase_gain_if_resource_greater_than(ctx, good, than, gain, *amount)?,
         CardEffect::ReturningHomeGainIf { .. }
         | CardEffect::ReturningHomeCopyEffect { .. }
+        // A035 水泳教室: the per-newborn bonus is applied by the
+        // returning-home phase machinery itself (returning_home.rs), so the
+        // generic dispatcher treats it as already resolved.
+        | CardEffect::ReturningHomeGainPointsPerNewbornFromSpace { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. } => EffectResult::Resolved,
         CardEffect::EndOfWorkPhaseGainIfSpacesOccupied {
             spaces,
@@ -2522,6 +2528,9 @@ fn resolve_misc_effects(
                     .ok_or("begging marker overflow")?;
             }
             EffectResult::Resolved
+        }
+        CardEffect::NonHarvestRoundEndTakeVegetableFromFieldExchange => {
+            handle_non_harvest_round_end_take_vegetable_from_field_exchange(ctx, trigger_data)?
         }
         // B139 森林科学者: the condition scan (effect_condition_holds) already
         // gated the round-end site and the empty-board-wood check, so the
