@@ -2,20 +2,20 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 567,
-    "default_registry_cards": 556,
-    "code_definitions": 569,
+    "code_cards": 568,
+    "default_registry_cards": 557,
+    "code_definitions": 570,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 536,
+    "cards_with_findings": 537,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 523,
+    "cards_with_informational_findings_only": 524,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 8,
       "cost-modelled-as-requirement": 2,
-      "effect-hook-differs-from-spec": 206,
+      "effect-hook-differs-from-spec": 207,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 1,
       "effect-wired-outside-definition": 3,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 11,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 515,
+      "preliminary-says-unimplemented": 516,
       "spec-cost-not-comparable": 13,
       "spec-points-pending-official-source": 1
     },
@@ -188,6 +188,7 @@
       "B020",
       "B030",
       "B031",
+      "B032",
       "B033",
       "B034",
       "B035",
@@ -10449,6 +10450,73 @@
         "hard": [],
         "informational": [
           "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "B032",
+      "name_ja": "煮沸釜",
+      "name_en": "Kettle",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "clay",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "clay",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "passive"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [
+        "MinimumCropFields"
+      ],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_b032"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/b032.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
       }
@@ -33436,6 +33504,7 @@
       "per_card_a099",
       "per_card_b014",
       "per_card_b018",
+      "per_card_b032",
       "per_card_b044",
       "per_card_b046",
       "per_card_c010",
