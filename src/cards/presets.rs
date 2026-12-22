@@ -1,8 +1,7 @@
 //! Cross-deck preset card pools (M6/M7 starter & shared verified sets).
 use super::{
-    CardDefinition, CardEffect, CardKind, CardRequirement, ExchangeResource, HarvestFieldRule,
-    PassiveRule, ScoreBonusRule, StablePlacementScope, StartRoundExchangeOption,
-    StartRoundPurchaseOffer,
+    CardDefinition, CardEffect, CardKind, CardRequirement, HarvestFieldRule, PassiveRule,
+    ScoreBonusRule, StablePlacementScope, StartRoundExchangeOption, StartRoundPurchaseOffer,
 };
 use crate::model::{Animal, Crop, Good, House, Space};
 
