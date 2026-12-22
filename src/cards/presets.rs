@@ -3645,20 +3645,10 @@ mod m6_extra_passive_tests {
 
 /// On-play exchange cards (A036 ファサード彫刻 / D009 獲物の交換) — implemented but not in the 2-player
 /// verified preset per task constraints (verified_basic_card_set / MCTS digest unchanged).
-///
-/// A036's canonical definition lives in `src/cards/per_card/A036.rs` (Issue
-/// #2792): build.rs auto-collects it into `all_per_card_definitions()`, which
-/// `verified_band_a_cards()` chains into every band-A pool, the default
-/// registry and the deal pools. The literal below must stay value-identical
-/// to that file: protected `tests/` (ch06_onplay_exchange, card_scenarios,
-/// pasture_animal_return) build their exchange dispatcher sets from this
-/// function, so it keeps carrying the A036 definition it historically owned.
-/// D009 remains test-only here (its definition lives in this function).
 pub fn verified_exchange_cards() -> Vec<CardDefinition> {
     vec![
         // A036 ファサード彫刻 (Facades Carving): on play, optionally exchange food for points,
         // capped at the number of completed harvests. Cost: 2 clay.
-        // Test-only mirror of src/cards/per_card/A036.rs — keep the fields identical.
         CardDefinition {
             use_limit: None,
             id: "A036".into(),
@@ -3802,24 +3792,6 @@ mod verified_exchange_card_tests {
         assert!(preset.definition("A036").is_none());
         assert!(preset.definition("D009").is_none());
         assert!(verified_basic_card_set(3).is_err());
-    }
-
-    /// The `verified_exchange_cards` A036 literal is a test-only mirror of the
-    /// canonical `src/cards/per_card/A036.rs` definition (Issue #2792). This
-    /// equality pin is the guard that keeps the two from drifting: the
-    /// protected `tests/` sets are built from this function, the deal pools
-    /// from the per_card file.
-    #[test]
-    fn a036_preset_mirror_matches_the_per_card_definition() {
-        let mirror = verified_exchange_cards()
-            .into_iter()
-            .find(|card| card.id == "A036")
-            .expect("A036 mirror in verified_exchange_cards");
-        let per_card = crate::cards::all_per_card_definitions()
-            .into_iter()
-            .find(|card| card.id == "A036")
-            .expect("A036 per_card definition is auto-collected by build.rs");
-        assert_eq!(mirror, per_card);
     }
 }
 

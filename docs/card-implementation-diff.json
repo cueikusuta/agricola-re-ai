@@ -3,19 +3,18 @@
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
     "code_cards": 549,
-    "default_registry_cards": 538,
-    "code_definitions": 552,
+    "default_registry_cards": 537,
+    "code_definitions": 551,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
     "cards_with_findings": 518,
-    "cards_with_hard_findings": 13,
-    "cards_with_informational_findings_only": 504,
+    "cards_with_hard_findings": 12,
+    "cards_with_informational_findings_only": 505,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 8,
       "cost-modelled-as-requirement": 2,
-      "duplicate-id-across-builders": 1,
       "effect-hook-differs-from-spec": 196,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 1,
@@ -23,7 +22,7 @@
       "kind-differs-from-audit-ledger": 1,
       "kind-differs-from-preliminary-ledger": 1,
       "kind-differs-from-spec": 1,
-      "not-in-default-registry": 11,
+      "not-in-default-registry": 12,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
       "preliminary-says-unimplemented": 497,
@@ -32,7 +31,6 @@
     },
     "hard_finding_counts": {
       "cost-differs-from-spec": 8,
-      "duplicate-id-across-builders": 1,
       "effect-hook-unresolved-in-code": 1,
       "kind-differs-from-audit-ledger": 1,
       "kind-differs-from-preliminary-ledger": 1,
@@ -543,6 +541,7 @@
       "E166"
     ],
     "code_ids_not_in_default_registry": [
+      "A036",
       "B149",
       "C016",
       "C035",
@@ -569,7 +568,7 @@
     "rule": "deck (A-E) x outcome class (hard / parser-gap / hook-differs / informational / clean) round-robin over sorted ids",
     "cards": [
       "A005",
-      "A036",
+      "A037",
       "A011",
       "A001",
       "B010",
@@ -588,7 +587,7 @@
     "with_findings": [
       "A001",
       "A011",
-      "A036",
+      "A037",
       "B001",
       "B011",
       "B048",
@@ -2616,30 +2615,26 @@
         4
       ],
       "requirements": [],
-      "registered_pools": [
-        "verified_band_a_cards"
-      ],
+      "registered_pools": [],
       "enclosing_functions": [
-        "per_card_a036"
+        "verified_exchange_cards"
       ],
-      "implemented": true,
+      "implemented": false,
       "files": [
-        "src/cards/per_card/a036.rs",
         "src/cards/presets.rs"
       ],
-      "definitions": 2,
+      "definitions": 1,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
         "preliminary-says-unimplemented",
-        "duplicate-id-across-builders"
+        "not-in-default-registry"
       ],
       "finding_class": {
-        "hard": [
-          "duplicate-id-across-builders"
-        ],
+        "hard": [],
         "informational": [
-          "preliminary-says-unimplemented"
+          "preliminary-says-unimplemented",
+          "not-in-default-registry"
         ],
         "parser_gap": []
       }
@@ -32303,7 +32298,6 @@
       "minor",
       "new_mechanism_card_definitions",
       "occupation",
-      "per_card_a036",
       "per_card_a071",
       "per_card_a099",
       "scoring",
