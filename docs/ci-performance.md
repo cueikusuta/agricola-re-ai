@@ -27,6 +27,8 @@ PR時はPRのベースブランチとの差分、main/developへのpush時は直
 
 実行条件の正本は [ci.yml](../.github/workflows/ci.yml) の `changes` と各ジョブの `if`。複数パスを含む場合は各行の対象を合わせ、通常テストが対象なら仕様限定実行を兼ねる。集約ジョブ `CI required` は変更判定と対象ジョブの成功を確認する。省略されたジョブは実行済みに数えない。
 
+`scripts/validate_bga_card_specs.py` は、台帳と仕様JSONの `implementation_status` がRust定義・専用テストと一致するか（`scripts/check_bga_card_status_consistency.py`）も同じ実行で検査する。台帳と仕様JSONは複数セッションが並行して更新するため、片側だけの更新をここで検出する。
+
 [Script test suites](../.github/workflows/script-tests.yml) は `scripts/**`、`tests/**`、`.github/workflows/**` の変更で `Python unittest discovery` を実行する。ローカルでは例として `python -m unittest discover -s tests -p test_pre_pr_gate.py` で対象を絞れる。
 
 ## 実行時間
@@ -84,20 +86,8 @@ M1/M2のリリースビルド統合は成功した。コンパイル成果物の
 
 ## PR 検証の Actions 逃がし（2026-11-17）
 
-ワーカーPCのCPU・メモリを空けるため、PR検証の主体をGitHub Actionsに移す。この節はHermesパイプライン（実装カード・レビューカード）の運用規則であり、ワークフロー定義は変更しない。
+ワーカー・DeepAI・レビュー担当はローカルで Cargo や rustc を実行しない。旧指示や CI 混雑時も同様。作業ブランチを push して PR を作成・更新する。Atelier 内部ワーカーの push は監督プロセスが行う。最新 HEAD の GitHub Actions で `CI required` と適用対象のチェックが成功するまでマージしない。未実行・待機・中断・旧 SHA の結果で代替しない。
 
-- **ワーカーのローカル実行は対象を絞る**: 実装したカードのテスト（`cargo test --lib <モジュール>` 相当）と、直接編集したモジュールに関係するテストのみ。章の全成果物に影響する変更（プールカウント・MCTSダイジェスト）を行った場合のみ、該当テスト（`cargo test --test m6_verified_pool` とダイジェスト定数テスト）をローカルで確認する。
-- **Actionsの実行範囲**: Rustは上表に従う。[Pipeline Gates](../.github/workflows/pipeline-gates.yml) は全PRで仕様・カタログ・ブロッカーを検査する。ローカルの `cargo test --locked` 全件実行は通常不要。
-- **レビュー・マージの判断根拠**: reviewer はPRのActionsチェックの状態（`CI required` / `Pipeline Gates` ほか各ジョブ）を根拠に判断する。ローカル再実行は、Actionsでは拾えない症状（環境依存・Windows固有）の調査や、レビューで指摘された再現確認に限る。
-- **Actionsの結果はPR本文に記録する**: 対象HEADのチェック名・結論・run URL・所要時間を書く。ローカル検証は分けて記録する。
-- **失敗時**: Actionsが赤のとき、ワーカーは失敗ジョブのログ（run URL）を突き合わせて原因を特定し、修正をpushする。ローカル全件で再確認する必要はない。
-- **AI実験や大量検証のワークフロー（g0-gate・mode-verification等、main push時のもの）は例外的な実行のままとする**。PRでは走らない設計のため、本運用の対象外。
-
-### 同時実行枠の順番待ちとローカルフォールバック（2026-11-17 追記）
-
-GitHub Actionsの同時実行枠はアカウント全体で共有される。他プロジェクト（p-RL1024の並列学習など）が枠を使っている間は、このリポジトリのCIが順番待ちになる。
-
-- **既定は Actions の結果を使う**。順番待ちの可能性があるのは常にあるため、待ち時間だけでは運用を変えない。
-- **目安15分**： PR作成（push）後、**15分経ってもActionsの実行が始まらない、または完了しない**場合は、待たずにローカルで全件テスト（`cargo test --locked`）を実行して作業を進めてよい。15分は運用上の目安であり、ワーカー側で状況（並列学習の有無・締切）に応じて妥当な値に調整できる。極端に短くしてActionsを使う意味がなくならない範囲で。
-- **ローカル結果を使った場合の記録**: PR本文のゲート欄とレビュー記録（レビューコメント）に、Actionsが順番待ちだった事実・待機時間の実測・ローカル全件の実測（コマンド・結果・所要時間）を残す。レビューとマージの判断は、その記録をもって行う。
-- **このフォールバックは例外規定であり、第18項・本節の基本運用を置き換えない**: Actionsが通常どおり走るなら、引き続き Actions のチェック状態が判断根拠となる。
+- Rust の実行範囲は上表の変更パスに従う。対象テストは Actions のログで確認し、実行されていないものを成功と報告しない。失敗時はログを調べて修正し、再 push 後の SHA で再確認する。
+- scripts/pre_pr_gate.sh と .ps1 は Python 検査だけを行う。scripts/run_spec_tests.py は Actions 専用。m8_evidence.py はログを読む。通常の PR では検証レポートや画面を artifact に保存しない。main 統合評価や手動の分散実験は別運用。
+- Windows で人が UI を使う場合は scripts/run-windows.ps1 を使う。全作業コピー共通の名前付き Mutex でビルドを直列化し、Cargo のジョブも 1 にする。直接の Cargo 起動はこの制御を通らない。

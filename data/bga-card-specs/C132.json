@@ -51,7 +51,7 @@
       "notes": "When renovating to stone house, may place up to 1 wood from personal supply on each room. Wood placed this way stays on the room and gives 1 bonus point per wood at scoring."
     },
     {
-      "trigger": "scoring",
+      "trigger": "end_scoring",
       "conditions": [],
       "steps": [
         {

@@ -67,7 +67,7 @@
           "operation": "grant_action",
           "target": "owner",
           "params": {
-            "action_type": "build_fence"
+            "action": "build_fence"
           }
         }
       ],
@@ -101,7 +101,7 @@
           "operation": "grant_action",
           "target": "owner",
           "params": {
-            "action_type": "build_fence"
+            "action": "build_fence"
           }
         }
       ],
@@ -135,7 +135,7 @@
           "operation": "grant_action",
           "target": "owner",
           "params": {
-            "action_type": "build_fence"
+            "action": "build_fence"
           }
         }
       ],
@@ -147,7 +147,7 @@
       "decision_owner": "none"
     },
     {
-      "trigger": "end_game_scoring",
+      "trigger": "end_scoring",
       "conditions": [
         {
           "predicate": "most_pastures",
@@ -159,7 +159,7 @@
           "operation": "gain_points",
           "target": "owner",
           "params": {
-            "amount": 2
+            "points": 2
           }
         }
       ],
@@ -176,17 +176,19 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: 語彙・基盤不足 — プレイ時残り完全ラウンド数3/6/9に応じた単一段階木材獲得（2/3/4）および終了時最多家畜種別/頭数タイ全員2点（most_category_tie_all_score）が語彙に未定義"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "E136-pre-rounds",
-      "E136-scoring"
+      "E136-pre-rounds-6",
+      "E136-pre-rounds-3",
+      "E136-pre-rounds-2",
+      "E136-scoring",
+      "E136-scoring-tie"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1 / Official Rules p.11）: 残り完全ラウンド3/6/9以上で木2/3/4（単一段階）。終了時、対象家畜カテゴリ最多プレイヤー（同数全員）がボーナス2点。残課題は語彙・基盤不足のみ。"
+    "checked_by": "BGA wiki cross-check (JA page; interpretation-only items resolved against BGA)",
+    "checked_on": "2026-12-09",
+    "implementation_status": "implemented",
+    "notes": "Interpretation inherited from PR #901 after its BGA wiki cross-check (agricola.cloudfree.jp ?p=2617): (1) only the highest eligible unstarted-round tier applies, granting wood 2/3/4 and one fence grant rather than stacking all tiers; (2) the fence grant uses the B002-style deterministic single-cell pasture construction at no wood cost, not an extra action-space use; (3) every player tied for the most pastures receives the bonus. Engine: CardEffect::OnPlayUnstartedRoundsWoodAndFence + AllPlayerEndGameBonus(MostPastures(2)) in src/cards/band_e.rs, scored via standings_with_cards. Round and comparison calculations reuse src/bureaucrat_scoring_ops.rs from merged PR #1419."
   }
 }

@@ -10,29 +10,82 @@
 //! Each resolution site carries a comment citing the 2016 Lookout rulebook.
 //! Source: docs/bga-card-specification.md and existing repo citations.
 
+mod action_space_hooks;
+pub use action_space_hooks::{
+    consume_after_hooks, decide_build_fences, evaluate_hook_at_resolution,
+    evaluate_hook_at_trigger, resolve_pre_consume_hook, with_pre_consume_hook,
+    ActionSpacePreConsumeHook, BuildFenceChoice, ConsumeResolution, FenceCandidate,
+    PreConsumeContext, PreConsumeOutcome, PreConsumeSubAction, PreConsumeTrace,
+};
 mod resolve;
 use resolve::{resolve_effect, ResolutionRoute};
 mod conditions;
 use conditions::*;
+pub use conditions::{
+    fences_built_this_event, new_pasture_created, new_pastures, rooms_built_this_turn,
+    stables_built_this_turn,
+};
 mod on_play;
 pub use on_play::handle_moonshine;
 use on_play::*;
 mod worker;
-pub use worker::apply_after_worker_optional_decision;
+pub(crate) use worker::fixed_animal_purchase_options;
 use worker::*;
+pub use worker::{
+    apply_after_worker_optional_decision, apply_resolved_spend_option, decide_hand_discard,
+    resolve_discard_for_building_resource,
+};
 mod harvest;
 use harvest::*;
 mod round;
 use round::*;
+mod counters;
+pub(crate) use counters::apply_room_build_counter;
+use counters::*;
+mod action_handlers;
+mod animal_bonuses;
+#[cfg(test)]
+mod counter_card_tests;
 mod dispatch;
-pub use dispatch::{
-    dispatch_after_clay_construction, dispatch_after_harvest_bake, dispatch_after_harvest_complete,
-    dispatch_after_sow, dispatch_after_worker, dispatch_after_worker_with_board_context,
-    dispatch_after_worker_with_previous, dispatch_harvest_field, dispatch_play,
-    dispatch_start_round, dispatch_work_phase_end, dispatch_work_phase_start,
-};
+mod passive_handlers;
 
-use crate::card_zones::{move_card, CardMoveCtx, CardZone};
+pub use action_handlers::apply_before_bake_gains;
+pub(crate) use action_handlers::award_pending_room_build_gains;
+use action_handlers::*;
+use animal_bonuses::*;
+pub use animal_bonuses::{
+    apply_breeding_phase_start_grants, award_animal_acquisition_bonuses,
+    breeding_phase_start_grants, MoonshineDecision,
+};
+pub(crate) use animal_bonuses::{
+    auto_animal_plan, award_animal_acquisition_bonuses_with_definitions,
+    build_choose_animal_double_decision,
+};
+pub use dispatch::{
+    building_resources_converted_to_food_by_card,
+    building_resources_converted_to_food_by_improvement, dispatch_after_bake_bread,
+    dispatch_after_clay_construction, dispatch_after_clay_construction_with_accumulations,
+    dispatch_after_harvest_bake, dispatch_after_harvest_bake_with_accumulations,
+    dispatch_after_harvest_complete, dispatch_after_harvest_complete_with_accumulations,
+    dispatch_after_sow, dispatch_after_sow_with_accumulations, dispatch_after_sow_with_payload,
+    dispatch_after_worker, dispatch_after_worker_with_accumulations,
+    dispatch_after_worker_with_board_context,
+    dispatch_after_worker_with_board_context_and_accumulations,
+    dispatch_after_worker_with_previous, dispatch_before_bake_bread, dispatch_before_work_step,
+    dispatch_harvest_field, dispatch_harvest_field_with_accumulations, dispatch_play,
+    dispatch_play_with_accumulations, dispatch_play_with_accumulations_and_space,
+    dispatch_round_end, dispatch_round_end_with_accumulations, dispatch_start_round,
+    dispatch_start_round_with_accumulations, dispatch_work_phase_end,
+    dispatch_work_phase_end_with_accumulations, dispatch_work_phase_start_with_accumulations,
+    trigger_wares_salesman_for_building_resources,
+};
+pub(crate) use dispatch::{
+    dispatch_other_player_renovation, dispatch_other_player_room_build_gains,
+    dispatch_room_build_rewards, dispatch_room_construction_reactions,
+};
+use passive_handlers::*;
+
+use crate::card_zones::CardMoveCtx;
 use crate::cards::{
     future_site_locked, AccumulationCountMode, AccumulationMatcher, CardEffect, CardSet,
     OrdinalTier,
@@ -42,240 +95,47 @@ use crate::model::{Animal, Crop, Good, House, Player, Space, Tile};
 use crate::pending::{ChainPosition, PendingDecision, PendingKind, Transition};
 use crate::registry::EventKind;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 // Phase in which a card effect triggers. Determines resolution order.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum TriggerPhase {
-    // Replacement effects that can modify or cancel the core action.
-    // Per 2016 Lookout p.8: when multiple card effects trigger simultaneously,
-    // the active player chooses the order of resolution.
-    Replace,
-    // Effects that trigger before the core action resolves.
-    Before,
-    // Core action itself (not a card effect phase, but the pivot point).
-    Core,
-    // Effects that trigger after the core action resolves.
-    After,
-    // Effects that interrupt and require a player decision (PendingDecision).
-    Interrupt,
+//
+// Issue #2117 (C1): the enum lives in `card_effect_meta` next to the
+// per-variant table, and is re-exported here so every existing
+// `card_events::TriggerPhase` path keeps working (the serde representation is
+// unchanged).
+pub use crate::card_effect_meta::TriggerPhase;
+
+// Mapping from CardEffect variant to its TriggerPhase. The table is
+// `card_effect_meta::meta` (#2117); this wrapper keeps the dispatch-facing name.
+fn effect_phase(effect: &CardEffect) -> TriggerPhase {
+    crate::card_effect_meta::meta(effect).phase
 }
 
-// Mapping from CardEffect variant to its TriggerPhase.
-fn effect_phase(effect: &CardEffect) -> TriggerPhase {
-    match effect {
-        #[cfg(test)]
-        // The probe models an effect whose resolution needs a player choice,
-        // which is exactly the Interrupt phase (2016 Lookout p.8: the active
-        // player resolves their own effects in the order they choose).
-        CardEffect::PendingProbe { .. } => TriggerPhase::Interrupt,
-        // Prerequisite blocks play — Replace phase (can prevent the play)
-        CardEffect::Prerequisite { .. } => TriggerPhase::Replace,
-        // On-play gains are instantaneous at play time — Before phase
-        CardEffect::OnPlayGain { .. } => TriggerPhase::Before,
-        CardEffect::OnPlayGainPerStored { .. } => TriggerPhase::Before,
-        CardEffect::OnPlayGainIfHouse { .. } => TriggerPhase::Before,
-        // B073 贈り物かご's room-count table is an instantaneous play-time
-        // effect — Before phase, same as the other on-play gains.
-        CardEffect::OnPlayGainIfRoomCount { .. } => TriggerPhase::Before,
-        // On-play resource exchange — Before phase (instantaneous at play time)
-        CardEffect::OnPlayExchange { .. } => TriggerPhase::Before,
-        // A135 家畜官 (Animal Reeve): on-play remaining-rounds table is an
-        // instantaneous play-time effect — Before phase.
-        CardEffect::OnPlayGainIfRemainingRounds { .. } => TriggerPhase::Before,
-        CardEffect::OnPlayGainPerImprovementPlayed { .. } => TriggerPhase::Before,
-        CardEffect::OnPlayGainPerCount { .. } => TriggerPhase::Before,
-        CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => TriggerPhase::Before,
-        // On-play animal gain is an instantaneous play-time effect — Before
-        // phase. Its placement plan is derived and applied via place_animals
-        // (the play executor cannot represent a play-time pause).
-        CardEffect::OnPlayGainAnimal { .. } => TriggerPhase::Before,
-        // D007 三つ又の矛: instantaneous on-play gain; the exact-round row is
-        // selected by effect_condition_holds.
-        CardEffect::OnPlayGainIfRound { .. } => TriggerPhase::Before,
-        // On-play plow fields are instantaneous play-time effects — Before
-        // phase. Placement is derived from the board via auto_plow_fields and
-        // never needs a player decision at play time.
-        CardEffect::OnPlayPlowField { .. } => TriggerPhase::Before,
-        // A001/C002/E001: free (or card-priced) stable builds are
-        // instantaneous at play time — Before phase.
-        CardEffect::OnPlayBuildStable { .. } => TriggerPhase::Before,
-        // B-deck on-play chapter 1 (B002/B003/B005/B008/B009) — Before phase.
-        // The hand-dependent ones (B003/B005) resolve deterministically from
-        // the dispatcher context; the play executor cannot represent a
-        // play-time pause, so the printed choices use fixed engine policies
-        // (documented on each handler).
-        CardEffect::OnPlayBuildPasture { .. } => TriggerPhase::Before,
-        CardEffect::OnPlayDrawPlayOrPassOccupation { .. } => TriggerPhase::Before,
-        CardEffect::OnPlayGainByHandOccupationCount { .. } => TriggerPhase::Before,
-        CardEffect::OnPlayExchangeGain { .. } => TriggerPhase::Before,
-        CardEffect::OnPlayGainOrExchangeAnimal { .. } => TriggerPhase::Before,
-        CardEffect::OnPlayGainEachWithAtLeast { .. } => TriggerPhase::Before,
-        // A006 納屋: per-matching-improvement gain is instantaneous at play
-        // time — Before phase, same as the other on-play gains.
-        CardEffect::OnPlayGainPerMatchingImprovement { .. } => TriggerPhase::Before,
-        // Passive effects are continuous — model as Before (no choices)
-        CardEffect::Passive { .. } => TriggerPhase::Before,
-        // Worker completion triggers — After phase
-        CardEffect::AfterWorkerGain { .. } => TriggerPhase::After,
-        CardEffect::AfterWorkerGainIfUsed { .. } => TriggerPhase::After,
-        CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed { .. } => TriggerPhase::After,
-        CardEffect::AfterWorkerGainAnimal { .. } => TriggerPhase::After,
-        CardEffect::AfterWorkerSpendPlowField { .. } => TriggerPhase::After,
-        CardEffect::AfterWorkerScheduleFood { .. } => TriggerPhase::After,
-        CardEffect::AfterWorkerGainPerAnimal { .. } => TriggerPhase::After,
-        CardEffect::AfterWorkerPayToScheduleFood { .. } => TriggerPhase::After,
-        CardEffect::AfterWorkerOptionalExchange { .. } => TriggerPhase::After,
-        CardEffect::AfterWorkerGainOtherAccumulationFood { .. } => TriggerPhase::After,
-        CardEffect::AfterWorkerOptionalBundleGain { .. } => TriggerPhase::After,
-        CardEffect::AfterWorkerGainIfOwnsAnimal { .. } => TriggerPhase::After,
-        // A068 アスパラガスの贈り物: after-worker conditional gain — After phase.
-        CardEffect::AfterWorkerGainIfFencesAtLeastRound { .. } => TriggerPhase::After,
-        CardEffect::AfterWorkerGainIfAnimalAccumulationAtLeast { .. } => TriggerPhase::After,
-        CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => TriggerPhase::After,
-        // Round start — After phase (happens after round begins)
-        CardEffect::StartRoundGain { .. } => TriggerPhase::After,
-        CardEffect::StartRoundGainIfFoodAtLeastRound { .. } => TriggerPhase::After,
-        CardEffect::StartRoundGainIfNoMinorPlayed { .. } => TriggerPhase::After,
-        CardEffect::StartRoundGainIfFamilyAndRooms { .. } => TriggerPhase::After,
-        CardEffect::StartRoundGainIfLessonsOccupants { .. } => TriggerPhase::After,
-        CardEffect::StartRoundGainIfAccumulationGrew { .. } => TriggerPhase::After,
-        CardEffect::StartRoundGainIfAccumulationAtLeast { .. } => TriggerPhase::After,
-        CardEffect::StartRoundGainIfNoHarvestAndAnimals { .. } => TriggerPhase::After,
-        // Fired only by the play dispatcher's dedicated after-play scan.
-        CardEffect::AfterOccupationGainPerFoodCost { .. } => TriggerPhase::After, // fired by the dedicated after-play scan
-        CardEffect::AfterOccupationGain { .. } => TriggerPhase::After, // fired by the dedicated after-play scan
-        // Improvement played from hand — After phase (fired by dispatch_play's after-play scan)
-        CardEffect::AfterImprovementPlayedGain { .. } => TriggerPhase::After,
-        // B049 天秤 — After phase (fired by dispatch_play's two dedicated
-        // after-play scans)
-        CardEffect::AfterPlacementGainIfImprovementsEqualOccupations { .. } => TriggerPhase::After,
-        // Clay construction purchase — After phase
-        CardEffect::AfterClayConstructionGain { .. } => TriggerPhase::After,
-        CardEffect::OnPlayGainInRounds { .. } => TriggerPhase::Before,
-        CardEffect::AfterRenovationInRounds { .. }
-        | CardEffect::StartRoundGainInRounds { .. }
-        | CardEffect::AfterWorkerGainInRounds { .. } => TriggerPhase::After,
-        // Harvest/baking — After phase
-        CardEffect::AfterHarvestBakeGain { .. } => TriggerPhase::After,
-        CardEffect::HarvestFieldGain { .. } => TriggerPhase::After,
-        CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => TriggerPhase::After,
-        CardEffect::HarvestFieldGainIfNoMinorPlayed { .. } => TriggerPhase::After,
-        CardEffect::HarvestFieldGainIfGrainHarvestedAtLeast { .. } => TriggerPhase::After,
-        CardEffect::AfterHarvestGain { .. } => TriggerPhase::After,
-        CardEffect::AfterHarvestGainIfAtLeast { .. } => TriggerPhase::After,
-        // C066: conditional choice at the harvest tail — After phase
-        CardEffect::AfterHarvestChooseGainIfAtLeast { .. } => TriggerPhase::After,
-        // A118 optional exchange — Interrupt phase (requires player decision)
-        CardEffect::HarvestFieldOptionalExchange { .. } => TriggerPhase::Interrupt,
-        // Any-player worker triggers — After phase (fired by dispatch_after_worker_any_player)
-        CardEffect::AfterAnyWorkerGain { .. } => TriggerPhase::After,
-        CardEffect::AfterAnyWorkerOthersGain { .. } => TriggerPhase::After,
-        // AfterWorkerSpace triggers — After phase
-        CardEffect::AfterWorkerSpaceBuildStable { .. } => TriggerPhase::After,
-        CardEffect::AfterWorkerSpaceBuildRooms { .. } => TriggerPhase::After,
-        CardEffect::AfterWorkerSpacePlowFields { .. } => TriggerPhase::After,
-        CardEffect::AfterWorkerSpaceFamilyGrowth { .. } => TriggerPhase::After,
-        CardEffect::AfterWorkerSpaceImprovementAction { .. } => TriggerPhase::After,
-        CardEffect::AfterWorkerSpaceBakeBread { .. } => TriggerPhase::After,
-        CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => TriggerPhase::After,
-        // Harvest start field check — After phase (fired by dispatch_harvest_field)
-        CardEffect::HarvestStartGainIfFields { .. } => TriggerPhase::After,
-        CardEffect::AfterWorkerOrdinalAccumulationGain { .. }
-        | CardEffect::AfterWorkerAccumulationCountGain { .. }
-        | CardEffect::AfterWorkerUnusedAccumulationAtLeastGain { .. }
-        | CardEffect::AfterWorkerGainAnimalIfHomeEmpty { .. }
-        | CardEffect::AfterWorkerGainIfStockAtMost { .. }
-        | CardEffect::AfterWorkerGainPerMarketAnimal { .. }
-        | CardEffect::AfterWorkerGainPerBakingImprovement { .. } => TriggerPhase::After,
-        CardEffect::AfterSowGain { .. } => TriggerPhase::After,
-        CardEffect::AfterSowGainPerDistinctCrop { .. } => TriggerPhase::After,
-        // End game scoring — After phase
-        CardEffect::EndGameBonus { .. } => TriggerPhase::After,
-        // B149 屋外飼育人 (on play: stables, wood, two-space pasture).
-        CardEffect::OpenAirFarmer => TriggerPhase::Before,
-        // A040 陶工の中庭: place clay on unused farm spaces (on play).
-        CardEffect::PlaceClayOnUnusedFarmyard => TriggerPhase::Before,
-        // E096 長老: free-play marker at round 1 labour start (on play).
-        CardEffect::FreePlayRoundOneLaborStart => TriggerPhase::Before,
-        // E033 ビーバーの巣: bonus point per reed gain from an action space.
-        CardEffect::AfterWorkerBonusPoints { .. } => TriggerPhase::After,
-        // On-play choice gain / stone placement — instantaneous at play time — Before phase
-        CardEffect::OnPlayChoiceGain { .. } => TriggerPhase::Before,
-        CardEffect::OnPlayAddStoneToEmptyFields { .. } => TriggerPhase::Before,
-        // PostPlayPassLeft is zone-move metadata; classify as Before so the
-        // play-time scan sees it, but the handler is a no-op (the engine arm
-        // performs the move).
-        CardEffect::PostPlayPassLeft => TriggerPhase::Before,
-        // Chapter 1 round-start cards (A090/A151/A152/B097/B106/B135/C064) — After phase
-        CardEffect::StartRoundPlowFieldIfHouse { .. } => TriggerPhase::After,
-        CardEffect::StartRoundCopyUnusedRoundSpace { .. } => TriggerPhase::After,
-        CardEffect::StartRoundPlayOccupationIfLessonsUnderused { .. } => TriggerPhase::After,
-        CardEffect::StartRoundPlayCardIfStoneHouse { .. } => TriggerPhase::After,
-        CardEffect::StartRoundGainIfGoodsOnRoundSpaces { .. } => TriggerPhase::After,
-        CardEffect::StartRoundExchangeForFoodAndPoints { .. } => TriggerPhase::After,
-        CardEffect::StartRoundPlaceFoodOnNextRoundSpaces { .. } => TriggerPhase::After,
-        // A019/A044/A047/B020/D043: the placement is instantaneous at play
-        // time (Before phase, resolved by dispatch_play); the round-start
-        // collection is the sibling variant below.
-        CardEffect::OnPlayPlaceOnRoundSpaces { .. }
-        | CardEffect::OnPlayPlaceAlternatingPayloads { .. } => TriggerPhase::Before,
-        CardEffect::StartRoundCollectOwnRoundSpace => TriggerPhase::After,
-        // A120 レンガ大工: renovation-triggered placement — After phase, on
-        // the same ClayConstruction site as the D081/B016 follow-ups.
-        CardEffect::AfterRenovationPlaceOnRoundSpaces { .. } => TriggerPhase::After,
-        // Dormant: harvest-feeding effects (D012, A062, C055, C059, C063,
-        // D062, D084) are executed plan-free/plan-driven by the engine's
-        // harvest step (harvest.rs), not via the phase scan.
-        CardEffect::HarvestFeedingGain { .. }
-        | CardEffect::HarvestFeedingOptionalExchange { .. } => TriggerPhase::After,
-        // D081 / B016 renovation follow-ups — After phase, same as the legacy
-        // AfterClayConstructionGain they share the ClayConstruction site with.
-        CardEffect::AfterRenovationGain { .. } => TriggerPhase::After,
-        CardEffect::AfterRenovationBuildStable { .. } => TriggerPhase::After,
-        CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange { .. } => TriggerPhase::After,
-        // B-band ch01 remaining effects (B054/B117/B160) — After phase of
-        // their dedicated sites (`EventKind::AfterSow` / `WorkPhaseEnd`).
-        CardEffect::AfterSowGainPerStable { .. }
-        | CardEffect::AfterWorkPhaseGainIfResourceGreaterThan { .. }
-        | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. } => TriggerPhase::After,
-        // C084 ライ麦飼料 family — After phase of the round-end site
-        // (`EventKind::RoundEnd`); the condition scan keeps it to
-        // non-harvest rounds only.
-        CardEffect::SpecialBreed { .. } => TriggerPhase::After,
-        // A041 キッチンスライサー: fireplace -> cooking-hearth upgrade —
-        // After phase, on the same ClayConstruction site as the
-        // D081/B016/A120 renovation follow-ups.
-        CardEffect::AfterFireplaceUpgradeGain { .. } => TriggerPhase::After,
-        // t_8614b22b chapter: A020's up-to-2 plow is instantaneous at
-        // play time — Before phase; B033's remaining-round bonus points
-        // and E155's round-window gains likewise; A054's payment fires
-        // from the round-end dispatcher's After scan (SpecialBreed site).
-        CardEffect::OnPlayPlowUpToFields { .. } => TriggerPhase::Before,
-        CardEffect::OnPlayGainPointsPerRemainingRound { .. } => TriggerPhase::Before,
-        CardEffect::OnPlayGainIfRoundAtMost { .. } => TriggerPhase::Before,
-        CardEffect::OnPlayGainAnimalIfRoundAtMost { .. } => TriggerPhase::Before,
-        CardEffect::RoundEndPayFoodOrBegging { .. } => TriggerPhase::After,
-        // t_c25d2ed5 trigger-based round-space placement — After phase of
-        // the worker-placement site (the placement writes the owner's
-        // schedule; the collection is the shared
-        // StartRoundCollectOwnRoundSpace variant).
-        CardEffect::AfterWorkerPlaceOnRoundSpaces { .. } => TriggerPhase::After,
-        CardEffect::AfterBuildPlaceOnRoundSpaces { .. } => TriggerPhase::After,
-        // Round-start / preparation-phase cards (B070/B110/A096/B116/B089/
-        // C103/E102) fire once per player at the round-start dispatch, which
-        // runs in the After phase - same as the chapter-1 round-start cards.
-        CardEffect::StartRoundBuyCropsIfHarvestRound { .. }
-        | CardEffect::StartRoundGainIfStoneStock { .. }
-        | CardEffect::StartRoundGainIfStoneSpaceRevealed { .. }
-        | CardEffect::StartRoundGainIfReedBedReceivedReed { .. }
-        | CardEffect::StartRoundBuildStableIfStoneHouse { .. }
-        | CardEffect::StartRoundChooseExchange { .. }
-        | CardEffect::StartRoundBuyGoodForFamilyFood { .. }
-        // A076 Cob fires at the work-phase-start dispatch, also in its
-        // After phase (the work phase has just opened).
-        | CardEffect::WorkPhaseStartOptionalExchange { .. } => TriggerPhase::After,
+/// Position evidence supplied by a card-play caller. Old dispatcher-only
+/// callers can still provide just the set; live play also knows worker counts.
+pub struct CardPlaySpaces<'a> {
+    spaces: &'a std::collections::BTreeSet<Space>,
+    accumulation_people: Option<u32>,
+}
+
+impl<'a> From<&'a std::collections::BTreeSet<Space>> for CardPlaySpaces<'a> {
+    fn from(spaces: &'a std::collections::BTreeSet<Space>) -> Self {
+        Self {
+            spaces,
+            accumulation_people: None,
+        }
+    }
+}
+
+impl<'a> CardPlaySpaces<'a> {
+    pub(crate) fn with_accumulation_people(
+        spaces: &'a std::collections::BTreeSet<Space>,
+        accumulation_people: u32,
+    ) -> Self {
+        Self {
+            spaces,
+            accumulation_people: Some(accumulation_people),
+        }
     }
 }
 
@@ -283,6 +143,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
 pub struct DispatchContext<'a> {
     pub card_set: &'a CardSet,
     pub player: &'a mut Player,
+    pub card_accumulations: &'a mut BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
     pub cards: &'a mut crate::cards::CardState,
     pub improvement_market: &'a mut Vec<crate::model::Improvement>,
     pub delayed_well: &'a mut BTreeMap<u8, Vec<usize>>,
@@ -365,13 +226,144 @@ pub enum EffectResult {
     // Effect resolved normally.
     Resolved,
     // Effect produced a pending decision; execution paused.
-    Pending(PendingDecision),
+    Pending(Box<PendingDecision>),
     // Effect was replaced/cancelled (Replace phase only).
     Replaced,
 }
 
+/// Automatic end-of-work rewards based on completed actions of this owner,
+/// separate from effects that inspect the board globally. The harvest preview
+/// calls the same path on its private copy after the last worker commits.
+pub(crate) fn dispatch_work_phase_owner_usage(
+    set: &CardSet,
+    players: &mut [Player],
+    used_by_player: &[BTreeSet<Space>],
+    budget: &mut u32,
+    uses: &mut BTreeMap<String, u32>,
+    limits: &BTreeMap<String, u32>,
+) -> Result<(), String> {
+    for (player, used) in players.iter_mut().zip(used_by_player) {
+        for id in &player.played_cards {
+            let Some(card) = set.definition(id) else {
+                continue;
+            };
+            for effect in &card.effects {
+                let CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces {
+                    spaces,
+                    good,
+                    amount,
+                } = effect
+                else {
+                    continue;
+                };
+                if spaces.is_empty() || !spaces.iter().all(|space| used.contains(space)) {
+                    continue;
+                }
+                let result = player
+                    .supply
+                    .get(*good)
+                    .checked_add(*amount)
+                    .ok_or("resource overflow")?;
+                consume_budget(budget)?;
+                let limit = limits.get(id).copied().unwrap_or(u32::MAX);
+                check_card_use(uses, id, EventKind::WorkPhaseEnd, limit)?;
+                player.supply.set(*good, result);
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Observe an actual family change, not the name of the space: an occupation
+/// or an ordered card effect can also add a person. Run on the same working
+/// copy as the growth so a failed payment never commits a partial action.
+pub(crate) fn settle_own_family_growth(
+    game: &mut crate::model::Game,
+    actor: usize,
+    before: u8,
+) -> Result<(), String> {
+    let after = game.public.players[actor].family;
+    if before >= after {
+        return Ok(());
+    }
+    let owner = &mut game.public.players[actor];
+    for id in &owner.played_cards {
+        let Some(card) = game.card_set.definition(id) else {
+            continue;
+        };
+        for effect in &card.effects {
+            let CardEffect::AfterOwnFamilyGrowthGain { good, amount } = effect else {
+                continue;
+            };
+            let total = owner
+                .supply
+                .get(*good)
+                .checked_add(*amount)
+                .ok_or("resource overflow")?;
+            consume_budget(&mut game.event_budget)?;
+            let limit = game.card_use_limits.get(id).copied().unwrap_or(u32::MAX);
+            check_card_use(
+                &mut game.public.card_uses,
+                id,
+                EventKind::AfterFamilyGrowth,
+                limit,
+            )?;
+            owner.supply.set(*good, total);
+        }
+    }
+
+    Ok(())
+}
+
+pub(crate) fn settle_family_growth(
+    game: &mut crate::model::Game,
+    actor: usize,
+    before: u8,
+) -> Result<(), String> {
+    settle_own_family_growth(game, actor, before)?;
+    let after = game.public.players[actor].family;
+    if before != 4 || after != 5 {
+        return Ok(());
+    }
+    for (seat, owner) in game.public.players.iter_mut().enumerate() {
+        if seat == actor {
+            continue;
+        }
+        for id in &owner.played_cards {
+            if game.public.card_uses_game.contains_key(id) {
+                continue;
+            }
+            let Some(card) = game.card_set.definition(id) else {
+                continue;
+            };
+            for effect in &card.effects {
+                let CardEffect::AfterOtherPlayerFifthPersonGain { good, amount } = effect else {
+                    continue;
+                };
+                let total = owner
+                    .supply
+                    .get(*good)
+                    .checked_add(*amount)
+                    .ok_or("resource overflow")?;
+                consume_budget(&mut game.event_budget)?;
+                let limit = game.card_use_limits.get(id).copied().unwrap_or(u32::MAX);
+                check_card_use(
+                    &mut game.public.card_uses,
+                    id,
+                    EventKind::AfterFamilyGrowth,
+                    limit,
+                )?;
+                owner.supply.set(*good, total);
+                game.public.card_uses_game.insert(id.clone(), 1);
+                break;
+            }
+        }
+    }
+    Ok(())
+}
+
 // Consume one unit of event budget. Returns Err if exhausted.
-fn consume_budget(budget: &mut u32) -> Result<(), String> {
+pub(super) fn consume_budget(budget: &mut u32) -> Result<(), String> {
     if *budget == 0 {
         return Err("event chain budget exhausted".into());
     }
@@ -380,7 +372,7 @@ fn consume_budget(budget: &mut u32) -> Result<(), String> {
 }
 
 // Check and increment per-(card, event_kind) use count. Returns Err if limit exceeded.
-fn check_card_use(
+pub(super) fn check_card_use(
     card_uses: &mut BTreeMap<String, u32>,
     card_id: &str,
     event_kind: EventKind,
@@ -394,6 +386,48 @@ fn check_card_use(
         ));
     }
     *count += 1;
+    Ok(())
+}
+
+/// Commit the pre-placement income before payment and before the action can
+/// empty the board. For example:
+/// - C158 森林活動家 (Forest Campaigner): food when the wood accumulations
+///   hold at least the printed minimum (space-independent board condition).
+/// - A126 熟練職人 (Master Workman): 1 wood/clay/reed/stone before using the
+///   round card revealed in rounds 1/2/3/4 (the gain may pay for the action
+///   itself, so it must land before `execute_work` charges the cost).
+pub(crate) fn grant_placement_income(
+    set: &CardSet,
+    public: &mut crate::model::PublicState,
+    actor: usize,
+    space: Space,
+    budget: &mut u32,
+    limits: &BTreeMap<String, u32>,
+) -> Result<(), String> {
+    let gains = crate::engine::placement_income(
+        &set.definitions,
+        &public.players[actor],
+        public,
+        Some(space),
+    );
+    for (id, good, amount) in gains {
+        if amount == 0 {
+            continue;
+        }
+        let total = public.players[actor]
+            .supply
+            .get(good)
+            .checked_add(amount)
+            .ok_or("resource overflow")?;
+        consume_budget(budget)?;
+        check_card_use(
+            &mut public.card_uses,
+            id,
+            EventKind::WorkerPlaced,
+            limits.get(id).copied().unwrap_or(u32::MAX),
+        )?;
+        public.players[actor].supply.set(good, total);
+    }
     Ok(())
 }
 
@@ -440,6 +474,10 @@ pub fn resolve_phase(
     Ok(pause)
 }
 
+// Transient hint on a pending decision returned from the simultaneous
+// play-order fallback. The engine removes it before committing the state.
+pub(crate) const BYPASSED_TRIGGER_ORDER: &str = "bypassed_trigger_order";
+
 // Scan a phase's effects with two-pass execution (Issue #270).
 // First pass: collect triggerable effects (condition holds, use limit not exceeded).
 // Second pass: execute them, or pause for ChooseTriggerOrder if >=2 in After/Interrupt.
@@ -453,6 +491,7 @@ fn resolve_phase_scan(
     after: Option<ChainPosition>,
     all_players: &[Player],
     allow_choose_trigger_order_pause: bool,
+    card_play_accumulation_people: Option<u32>,
 ) -> Result<Transition, String> {
     // First pass: collect all triggerable effects (condition holds, phase matches).
     #[derive(Clone, Debug)]
@@ -493,15 +532,7 @@ fn resolve_phase_scan(
 
             // Evaluate the trigger condition FIRST (EventTrigger integration / Issue #270).
             // Only consume budget and card_use if the condition holds.
-            if !effect_condition_holds(
-                effect,
-                trigger_data,
-                ctx.player,
-                ctx.actor,
-                ctx.used_spaces,
-                ctx.round,
-                card_id,
-            ) {
+            if !effect_condition_holds(effect, trigger_data, ctx, card_id, all_players.len()) {
                 effect_index += 1;
                 continue; // Condition not met: skip this effect entirely, no budget/use consumed
             }
@@ -608,8 +639,19 @@ fn resolve_phase_scan(
     // permitted (non-post-work dispatcher, Interrupt phase, or resume): fall
     // back to play order so legacy behavior parity is preserved.
     if triggerable.len() >= 2 {
-        // Fallback: auto-resolve with play order (for dispatchers without post-work chain)
-        let chosen_order: Vec<usize> = (0..triggerable.len()).collect();
+        // Fallback for dispatchers without an interactive trigger-order chain.
+        let mut chosen_order: Vec<usize> = (0..triggerable.len()).collect();
+        if trigger_data.site == EventKind::RoundEnd && !ctx.pause_permitted {
+            // Preserve the relative order of all other effects. A food debt
+            // settles after returning-home gains and ordinary end-of-round gains.
+            chosen_order.sort_by_key(|&i| {
+                let candidate = &triggerable[i];
+                ctx.card_set
+                    .definition(&candidate.card_id)
+                    .and_then(|card| card.effects.get(candidate.effect_index))
+                    .is_some_and(|effect| matches!(effect, CardEffect::NonHarvestRoundEndFoodDebt))
+            });
+        }
 
         // Serialize the triggerable list once for the chosen-order executor.
         let triggerable_public: Vec<TriggerableEffect> = triggerable
@@ -633,10 +675,9 @@ fn resolve_phase_scan(
             revealed_round_cards: trigger_data.revealed_round_cards.clone(),
             c066_take_food_instead: trigger_data.c066_take_food_instead,
             sow_detail: trigger_data.sow_detail.clone(),
+            worker_gain: trigger_data.worker_gain,
+            all_accumulated_animals_accommodated: trigger_data.all_accumulated_animals_accommodated,
         };
-
-        // Collect all players for snapshot
-        let all_players = all_players.to_vec();
 
         // Execute in chosen order (play order), ONE effect at a time: an
         // effect that raises a decision (e.g. an A-deck after_worker_space
@@ -650,6 +691,7 @@ fn resolve_phase_scan(
             let mut exec_ctx = DispatchContext {
                 card_set: ctx.card_set,
                 player: ctx.player,
+                card_accumulations: ctx.card_accumulations,
                 cards: ctx.cards,
                 improvement_market: ctx.improvement_market,
                 delayed_well: ctx.delayed_well,
@@ -673,22 +715,18 @@ fn resolve_phase_scan(
                 worker_ordinal: ctx.worker_ordinal,
             };
             for &idx in &chosen_order {
-                let one = [idx];
-                match execute_chosen_triggers(
+                if let Some((_, child)) = execute_ordered_effects_with_card_play(
                     &mut exec_ctx,
                     player,
                     phase,
                     &trigger_data_for_execute,
-                    &all_players,
-                    &one,
-                    &triggerable_public,
-                ) {
-                    Ok(()) => {}
-                    Err(e) if e == "pending decision" => {
-                        paused_at = Some(idx);
-                        break;
-                    }
-                    Err(e) => return Err(e),
+                    all_players.len(),
+                    std::iter::once(&triggerable_public[idx]),
+                    card_play_accumulation_people,
+                )? {
+                    *exec_ctx.pending = Some(child);
+                    paused_at = Some(idx);
+                    break;
                 }
             }
         }
@@ -706,6 +744,9 @@ fn resolve_phase_scan(
                 "effect_index": trigger.effect_index,
                 "phase": format!("{:?}", phase),
             });
+            if phase == TriggerPhase::After {
+                pending.context[BYPASSED_TRIGGER_ORDER] = serde_json::Value::Bool(true);
+            }
             return Ok(Transition::Paused(Box::new(pending)));
         }
         // Continue to second pass for any remaining effects (should be none since we executed all)
@@ -741,15 +782,7 @@ fn resolve_phase_scan(
             }
 
             // Re-check condition (should still hold, but verify)
-            if !effect_condition_holds(
-                effect,
-                trigger_data,
-                ctx.player,
-                ctx.actor,
-                ctx.used_spaces,
-                ctx.round,
-                card_id,
-            ) {
+            if !effect_condition_holds(effect, trigger_data, ctx, card_id, all_players.len()) {
                 effect_index += 1;
                 continue;
             }
@@ -768,13 +801,16 @@ fn resolve_phase_scan(
             // For effects that target other players (beneficiary != card_owner),
             // set the beneficiary in context. Default is card_owner.
             ctx.beneficiary = player;
+            let counted_play_effect =
+                card_play_position_gain(effect, card_play_accumulation_people);
             let result = resolve_effect(
                 ctx,
                 player,
                 card_id,
-                effect,
+                counted_play_effect.as_ref().unwrap_or(effect),
                 trigger_data,
                 all_players.len(),
+                all_players,
                 ResolutionRoute::PhaseScan,
             )?;
 
@@ -802,8 +838,8 @@ fn resolve_phase_scan(
                 } else {
                     pending.context = resume_pos;
                 }
-                *ctx.pending = Some(pending.clone());
-                return Ok(Transition::Paused(Box::new(pending)));
+                *ctx.pending = Some(pending.as_ref().clone());
+                return Ok(Transition::Paused(pending));
             }
             effect_index += 1;
         }
@@ -835,6 +871,7 @@ pub fn resolve_phase_from(
         after,
         all_players,
         allow_choose_trigger_order_pause,
+        None,
     )
 }
 
@@ -847,6 +884,7 @@ fn resolve_phase_for_card(
     trigger_data: &PhaseTriggerData,
     card_id: &str,
     all_players: &[Player],
+    card_play_accumulation_people: Option<u32>,
 ) -> Result<Transition, String> {
     let Some(_card) = ctx.card_set.definition(card_id) else {
         return Ok(Transition::Completed); // Card not found, nothing to do
@@ -867,6 +905,7 @@ fn resolve_phase_for_card(
         None,
         all_players,
         false, // resolve_phase_for_card is for card play, not post-work chain
+        card_play_accumulation_people,
     )?;
     // The single-card scan stores position (0, effect_index) in context;
     // rewrite it with the real card position when the caller knows one.
@@ -925,6 +964,15 @@ pub struct PhaseTriggerData {
     /// payload and silently disable the sow effects at resolution time).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sow_detail: Option<Detail>,
+    /// Explicit round-gated worker bonus, retained across trigger ordering.
+    /// Omitting the default keeps legacy saves and pending hashes unchanged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worker_gain: Option<Good>,
+    /// True when the triggering worker action took animals from an animal
+    /// accumulation space (`SheepMarket`/`PigMarket`/`CattleMarket`) and
+    /// accommodated all of them on the farm without cooking or discarding.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub all_accumulated_animals_accommodated: bool,
 }
 
 impl<'de> Deserialize<'de> for PhaseTriggerData {
@@ -946,6 +994,9 @@ impl<'de> Deserialize<'de> for PhaseTriggerData {
             // After-sow payload; absent in pre-sow saves and in every
             // non-sow trigger, so it deserializes to `None` there.
             sow_detail: Option<Detail>,
+            worker_gain: Option<Good>,
+            #[serde(default)]
+            all_accumulated_animals_accommodated: bool,
         }
 
         let h = Helper::deserialize(deserializer)?;
@@ -965,6 +1016,8 @@ impl<'de> Deserialize<'de> for PhaseTriggerData {
             revealed_round_cards: h.revealed_round_cards.unwrap_or_default(),
             c066_take_food_instead: h.c066_take_food_instead.unwrap_or(false),
             sow_detail: h.sow_detail,
+            worker_gain: h.worker_gain,
+            all_accumulated_animals_accommodated: h.all_accumulated_animals_accommodated,
         })
     }
 }
@@ -988,9 +1041,69 @@ pub fn execute_chosen_triggers(
     chosen_order: &[usize],
     triggerable: &[TriggerableEffect],
 ) -> Result<(), String> {
-    // This executor runs INSIDE a pending resolution, so a handler that wants
-    // a second decision cannot be represented: the optional B016 stable is
-    // declined here instead of pausing (documented needs_resolution).
+    // Keep the legacy dispatcher's single-effect stop signal. A player
+    // resolving a saved order uses the typed pause below instead.
+    if chosen_order.iter().any(|&i| i >= triggerable.len()) {
+        return Err("invalid trigger index".into());
+    }
+    if let Some((_, child)) = execute_ordered_effects(
+        ctx,
+        player,
+        phase,
+        trigger_data,
+        all_players.len(),
+        chosen_order.iter().map(|&i| &triggerable[i]),
+    )? {
+        *ctx.pending = Some(child);
+        return Err("pending decision".into());
+    }
+    Ok(())
+}
+
+/// Return the consumed prefix (including the effect asking the question)
+/// with its decision. Resumption must not charge or run that effect twice.
+pub(crate) fn execute_ordered_effects<'a>(
+    ctx: &mut DispatchContext<'_>,
+    player: usize,
+    phase: TriggerPhase,
+    trigger_data: &PhaseTriggerData,
+    player_count: usize,
+    effects: impl Iterator<Item = &'a TriggerableEffect>,
+) -> Result<Option<(usize, PendingDecision)>, String> {
+    execute_ordered_effects_with_card_play(
+        ctx,
+        player,
+        phase,
+        trigger_data,
+        player_count,
+        effects,
+        None,
+    )
+}
+
+fn card_play_position_gain(
+    effect: &CardEffect,
+    accumulation_people: Option<u32>,
+) -> Option<CardEffect> {
+    if !matches!(effect, CardEffect::OnPlayGainWoodPerAccumulationSpace) {
+        return None;
+    }
+    accumulation_people.map(|amount| CardEffect::OnPlayGain {
+        good: Good::Wood,
+        amount,
+    })
+}
+
+fn execute_ordered_effects_with_card_play<'a>(
+    ctx: &mut DispatchContext<'_>,
+    player: usize,
+    phase: TriggerPhase,
+    trigger_data: &PhaseTriggerData,
+    player_count: usize,
+    effects: impl Iterator<Item = &'a TriggerableEffect>,
+    card_play_accumulation_people: Option<u32>,
+) -> Result<Option<(usize, PendingDecision)>, String> {
+    // Keep the existing opt-out of handlers gated by pause_permitted (B016).
     ctx.pause_permitted = false;
     // Map card_id to its definition for quick lookup
     let mut card_defs: std::collections::BTreeMap<String, &crate::cards::CardDefinition> =
@@ -1001,8 +1114,7 @@ pub fn execute_chosen_triggers(
         }
     }
 
-    for &idx in chosen_order {
-        let trigger = &triggerable[idx];
+    for (position, trigger) in effects.enumerate() {
         let card_id = &trigger.card_id;
         let Some(card) = card_defs.get(&trigger.card_id) else {
             continue; // Card not found, skip
@@ -1019,15 +1131,7 @@ pub fn execute_chosen_triggers(
         }
 
         // Double-check condition (should still hold, but verify)
-        if !effect_condition_holds(
-            effect,
-            trigger_data,
-            ctx.player,
-            ctx.actor,
-            ctx.used_spaces,
-            ctx.round,
-            &trigger.card_id,
-        ) {
+        if !effect_condition_holds(effect, trigger_data, ctx, &trigger.card_id, player_count) {
             continue;
         }
 
@@ -1049,13 +1153,15 @@ pub fn execute_chosen_triggers(
 
         ctx.card_owner = player;
         ctx.beneficiary = player;
+        let counted_play_effect = card_play_position_gain(effect, card_play_accumulation_people);
         let result = resolve_effect(
             ctx,
             player,
             card_id,
-            effect,
+            counted_play_effect.as_ref().unwrap_or(effect),
             trigger_data,
-            all_players.len(),
+            player_count,
+            &[],
             ResolutionRoute::ChosenOrder,
         )?;
 
@@ -1078,12 +1184,11 @@ pub fn execute_chosen_triggers(
             } else {
                 pending.context = resume_pos;
             }
-            *ctx.pending = Some(pending.clone());
-            return Err("pending decision".into()); // Signal to caller to pause
+            return Ok(Some((position + 1, *pending)));
         }
     }
 
-    Ok(())
+    Ok(None)
 }
 
 // --- Effect Handlers (each phase handler cites the official timing rule) ---
@@ -1097,1156 +1202,7 @@ pub fn execute_chosen_triggers(
 // resume would re-pause on its own card. Firing only in the genuine
 // own-effect windows (round start, harvest-bake, worker completion) models a
 // single Interrupt choice per action (Issue #268 R2-P0-1).
-#[cfg(test)]
-fn handle_pending_probe(
-    _ctx: &mut DispatchContext<'_>,
-    player: usize,
-    card_id: &str,
-    options: Vec<(Good, u32)>,
-    trigger_data: &PhaseTriggerData,
-) -> Result<EffectResult, String> {
-    let is_clay_construction_window =
-        trigger_data.space.is_none() && trigger_data.previous_player.is_some();
-    if is_clay_construction_window {
-        return Ok(EffectResult::Resolved);
-    }
-    let kind = crate::pending::PendingKind::ChooseGain {
-        source_card: card_id.to_string(),
-        options: options
-            .into_iter()
-            .map(|(good, amount)| crate::pending::GainOption { good, amount })
-            .collect(),
-    };
-    // Handlers describe WHAT has to be decided; the engine stamps the decision
-    // id and the pre-decision state hash when it actually pauses (it is the
-    // only layer that knows them). Leaving them blank here keeps the handler
-    // free of game-level bookkeeping.
-    let decision = PendingDecision::new(
-        0,
-        player,
-        kind,
-        String::new(),
-        serde_json::json!({ "card": card_id }),
-    );
-    Ok(EffectResult::Pending(decision))
-}
 
-fn handle_prerequisite(
-    ctx: &mut DispatchContext<'_>,
-    _player: usize,
-    card_id: &str,
-    rule: &crate::cards::CardRequirement,
-    _trigger: &PhaseTriggerData,
-) -> Result<EffectResult, String> {
-    let p = &mut ctx.player;
-    let ok = match rule {
-        crate::cards::CardRequirement::MinimumFences(min) => p.fences.len() >= usize::from(*min),
-        crate::cards::CardRequirement::MinimumOccupations(min) => {
-            let occ_count = p
-                .played_cards
-                .iter()
-                .filter(|id| {
-                    ctx.card_set
-                        .definition(id)
-                        .is_some_and(|c| c.kind == crate::cards::CardKind::Occupation)
-                })
-                .count();
-            occ_count >= usize::from(*min)
-        }
-        crate::cards::CardRequirement::MaximumOccupations(max) => {
-            let occ_count = p
-                .played_cards
-                .iter()
-                .filter(|id| {
-                    ctx.card_set
-                        .definition(id)
-                        .is_some_and(|c| c.kind == crate::cards::CardKind::Occupation)
-                })
-                .count();
-            occ_count <= usize::from(*max)
-        }
-        crate::cards::CardRequirement::MinimumAnimals { animal, number } => {
-            p.animal_count(*animal) >= *number
-        }
-        crate::cards::CardRequirement::AnimalCountLess { animal, number } => {
-            p.animal_count(*animal) < *number
-        }
-        crate::cards::CardRequirement::MinimumCropFields { crop, number } => {
-            p.farm
-                .iter()
-                .filter(|cell| {
-                    matches!(
-                        cell.tile,
-                        crate::model::Tile::Field {
-                            crop: Some(found),
-                            ..
-                        } if found == *crop
-                    )
-                })
-                .count()
-                >= usize::from(*number)
-        }
-        crate::cards::CardRequirement::MinimumImprovements(min) => {
-            crate::cards::improvement_count_in_front(ctx.card_set, p) >= u32::from(*min)
-        }
-        crate::cards::CardRequirement::NoHandDiscard => !p.has_discarded_from_hand,
-        crate::cards::CardRequirement::MinimumRound(min) => ctx.round >= *min,
-        crate::cards::CardRequirement::RoundIn(filter) => filter.matches(ctx.round),
-        crate::cards::CardRequirement::ExactFieldCount(n) => p.fields() == usize::from(*n),
-        crate::cards::CardRequirement::MinimumPlayers(_) => true, // Validated at card set level
-        crate::cards::CardRequirement::PastureCount(n) => p.pastures.len() >= usize::from(*n),
-        // A068 アスパラガスの贈り物: empty fields are plowed fields with no crop
-        // and no C006 stone (a stone field counts as sown, not empty).
-        crate::cards::CardRequirement::MinimumEmptyFields(min) => {
-            p.farm
-                .iter()
-                .filter(|cell| {
-                    matches!(cell.tile, crate::model::Tile::Field { crop: None, .. })
-                        && cell.field_stones == 0
-                })
-                .count()
-                >= usize::from(*min)
-        }
-        crate::cards::CardRequirement::MaximumPlayers(_) => true, // Validated at card set level
-        // B033 暖炉: 「レンガか石の家」 — house material at least clay on
-        // the wood < clay < stone ladder.
-        crate::cards::CardRequirement::HouseAtLeast(minimum) => {
-            crate::cards::house_rank(p.house) >= crate::cards::house_rank(*minimum)
-        }
-        // D037 彫像: unplayed rounds must outnumber unused farm spaces.
-        crate::cards::CardRequirement::UnplayedRoundsMoreThanUnusedFarmSpaces => {
-            14u8.saturating_sub(ctx.round) as usize > crate::cards::unused_farm_space_count(p)
-        }
-    };
-
-    if !ok {
-        return Err(format!("prerequisite failed for card {card_id}: {rule:?}"));
-    }
-    Ok(EffectResult::Resolved)
-}
-
-fn handle_passive(
-    ctx: &mut DispatchContext<'_>,
-    _player: usize,
-    rule: &crate::cards::PassiveRule,
-) -> Result<EffectResult, String> {
-    let p = &mut ctx.player;
-    match rule {
-        crate::cards::PassiveRule::PastureCapacity(n) => p.pasture_capacity_bonus += n,
-        crate::cards::PassiveRule::FenceWoodDiscount(n) => p.free_fence_wood += n,
-        crate::cards::PassiveRule::ImprovementWoodDiscount(n) => p.improvement_wood_discount += n,
-        crate::cards::PassiveRule::WoodenRoomCost(n) => p.wooden_room_cost = Some(*n),
-        crate::cards::PassiveRule::RoomCost(n) => p.room_material_cost = Some(*n),
-        crate::cards::PassiveRule::MajorStoneDiscountByRooms => {
-            p.major_stone_discount_by_rooms = true
-        }
-        crate::cards::PassiveRule::StoneDiscount(n) => p.stone_cost_discount += n,
-        crate::cards::PassiveRule::HousingSpace(n) => p.extra_housing += n,
-        crate::cards::PassiveRule::FutureBuildingSite => p.future_building_site = true,
-        crate::cards::PassiveRule::PalisadePerimeterFences => p.palisade_perimeter_fences = true,
-        crate::cards::PassiveRule::FreeOuterEdgeFences => p.free_outer_edge_fences = true,
-        crate::cards::PassiveRule::FreeFieldFencesOnce => p.free_field_fences_once = true,
-        crate::cards::PassiveRule::TimberShingleMaker => p.timber_shingle_maker = true,
-        crate::cards::PassiveRule::DisableOneStablePasture => {
-            p.must_have_empty_stable_pasture = true
-        }
-        crate::cards::PassiveRule::RequireEmptyPasture => p.must_have_empty_pasture = 1,
-        crate::cards::PassiveRule::OrthogonalAdjacentWood => p.orthogonal_adjacent_wood = true,
-        crate::cards::PassiveRule::ProhibitHandDiscard => p.prohibit_hand_discard = true,
-        crate::cards::PassiveRule::TrackSheepAcquisition => {
-            // D036: tracking is done in engine.rs when sheep are gained/converted
-            // This passive just marks that the card is in play
-        }
-        // A025 Bassinet: per-round state (bassinet_first_occupied_used) is
-        // reset at round start; nothing to do on play.
-        crate::cards::PassiveRule::BassinetFirstOccupied => {}
-        // B151 小百姓: the occupancy rule is continuous state read live by
-        // the engine's availability gates; nothing to accumulate on play.
-        crate::cards::PassiveRule::IgnoreOccupationExceptMeetingPlace => {}
-        // A026 Sleeping Corner: flag is consulted by engine `legal_spaces` and
-        // the apply gate.
-        crate::cards::PassiveRule::SleepingCornerWishForChildren => {
-            p.has_sleeping_corner = true;
-        }
-        // A085 Homekeeper: flag is consulted by `Player::homekeeper_extra_capacity`.
-        crate::cards::PassiveRule::HomekeeperRoomCapacity => {
-            p.has_homekeeper = true;
-        }
-        // A087 Conservator: flag is consulted by `next_house` / `can_renovate`.
-        crate::cards::PassiveRule::ConservatorWoodToStone => {
-            p.has_conservator = true;
-        }
-        crate::cards::PassiveRule::FirstRenovationStoneDiscount {
-            min_wooden_rooms,
-            discount,
-            direct_to_stone,
-        } => {
-            let params = crate::model::FirstRenovationStoneDiscount {
-                min_wooden_rooms: *min_wooden_rooms,
-                discount: *discount,
-                direct_to_stone: *direct_to_stone,
-            };
-            p.first_renovation_stone = match p.first_renovation_stone {
-                None => Some(params),
-                Some(existing) => Some(crate::model::FirstRenovationStoneDiscount {
-                    min_wooden_rooms: existing.min_wooden_rooms.min(params.min_wooden_rooms),
-                    discount: existing.discount.saturating_add(params.discount),
-                    direct_to_stone: existing.direct_to_stone || params.direct_to_stone,
-                }),
-            };
-        }
-        crate::cards::PassiveRule::AllowMajorViaMinor { .. } => {}
-        // D081 屋根梯子: each renovation pays `n` less reed. The engine's
-        // renovation gate and payment consult the accumulated field.
-        crate::cards::PassiveRule::RenovationReedDiscount(n) => p.renovation_reed_discount += n,
-        // B033 / D050 / E155: continuous restrictions consulted live by
-        // the engine's legality gates (renovation, rounds 12-14 space
-        // use, family growth); nothing to accumulate on play.
-        crate::cards::PassiveRule::NoRenovation => {}
-        crate::cards::PassiveRule::BlockedRounds12to14 => {}
-        crate::cards::PassiveRule::BlockedFamilyGrowthUntilRound11 => {}
-    }
-    Ok(EffectResult::Resolved)
-}
-
-// Grant a fixed list of goods to the card owner, skipping zero rows.
-fn grant_goods(ctx: &mut DispatchContext<'_>, gains: &[(Good, u32)]) -> Result<(), String> {
-    let player = &mut ctx.player;
-    for &(good, amount) in gains {
-        if amount == 0 {
-            continue;
-        }
-        let next = player
-            .supply
-            .get(good)
-            .checked_add(amount)
-            .ok_or("resource overflow")?;
-        player.supply.set(good, next);
-    }
-    Ok(())
-}
-
-// Derive an explicit [`crate::engine::AnimalPlan`] that accounts for exactly
-// `amount` animals of `animal`, honouring the same placement vocabulary the
-// animal-market path uses: cattle-compatible pastures (id order), empty
-// unfenced stables (cell order), the free pet slot, and discard for any
-// overflow. Overflow discard is the official rule for animals with no room
-// (2016 Lookout; 放棄 is one of the five legal destinations).
-pub(crate) fn auto_animal_plan(
-    p: &Player,
-    animal: Animal,
-    amount: u32,
-) -> crate::engine::AnimalPlan {
-    let mut plan = crate::engine::AnimalPlan {
-        animal,
-        to_pastures: vec![],
-        to_stables: vec![],
-        pet: false,
-        cook: 0,
-        discard: 0,
-    };
-    let mut remaining = amount;
-    // 1. Pastures that already hold this species (or are empty), up to capacity.
-    for past in &p.pastures {
-        if remaining == 0 {
-            break;
-        }
-        if past.animal.is_some() && past.animal != Some(animal) {
-            continue;
-        }
-        let free = p.pasture_capacity(past).saturating_sub(past.quantity);
-        if free > 0 {
-            let take = free.min(remaining);
-            plan.to_pastures.push((past.id, take));
-            remaining -= take;
-        }
-    }
-    // 2. Empty unfenced stables (one animal each), by cell index.
-    for (i, cell) in p.farm.iter().enumerate() {
-        if remaining == 0 {
-            break;
-        }
-        if cell.stable && matches!(cell.tile, Tile::Empty) && cell.stable_animal.is_none() {
-            plan.to_stables.push(i);
-            remaining -= 1;
-        }
-    }
-    // 3. The pet slot keeps one animal that would otherwise be lost.
-    if remaining > 0 && p.pet.is_none() {
-        plan.pet = true;
-        remaining -= 1;
-    }
-    // 4. Overflow is discarded.
-    plan.discard = remaining;
-    plan
-}
-
-// B003 密造酒 (Moonshine) play/pass decision for the deterministic engine
-// path. `Auto` pays the printed play cost when affordable and otherwise
-// passes the drawn occupation to the left neighbour; `Pay`/`Pass` force one
-// branch (used by the spec test contract, which drives both).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum MoonshineDecision {
-    Auto,
-    Pay,
-    Pass,
-}
-
-// A153 豚持ち / B154 羊持ち: dedicated acquisition scan.
-//
-// The spec trigger is `after_animal_acquisition` — the bonus evaluates when
-// an animal acquisition *completes*: the animal markets / accumulation spaces
-// (`engine::execute_work`), card-granted placement (`engine::place_animals`
-// via the on-play and pending-resolution paths), and breeding births
-// (`harvest::harvest`). Those routes share no single event site, so each calls
-// this scan directly after the placement it owns, instead of routing through
-// the generic event scan (which would also fire on non-acquisition actions and
-// would miss births entirely).
-pub fn award_animal_acquisition_bonuses(
-    card_set: &CardSet,
-    player: &mut Player,
-) -> Result<(), String> {
-    let played = player.played_cards.clone();
-    for card_id in &played {
-        let Some(card) = card_set.definition(card_id) else {
-            continue;
-        };
-        for effect in &card.effects {
-            let CardEffect::AfterAnimalAcquisitionBonusPoints {
-                animal,
-                threshold,
-                points,
-                food,
-            } = effect
-            else {
-                continue;
-            };
-            award_animal_acquisition_bonus_point(
-                player, card_id, *animal, *threshold, *points, *food,
-            )?;
-        }
-    }
-    Ok(())
-}
-
-// Award `points` (plus `food` when non-zero) to the owner when the head count
-// of `animal` is at least `threshold`. The threshold check is re-evaluated on
-// every call, and the once-per-game guard (`frequency: once_per_game` in the
-// spec, tracked on `Player::animal_acquisition_bonus_fired`) keeps an
-// already-awarded card out of every later evaluation — the head count later
-// dropping below and recovering above the threshold does not re-award.
-fn award_animal_acquisition_bonus_point(
-    player: &mut Player,
-    card_id: &str,
-    animal: Animal,
-    threshold: u32,
-    points: i32,
-    food: u32,
-) -> Result<(), String> {
-    if player.animal_acquisition_bonus_fired.contains(card_id) {
-        return Ok(());
-    }
-    if player.animal_count(animal) < threshold {
-        return Ok(());
-    }
-    player.animal_acquisition_bonus_points = player
-        .animal_acquisition_bonus_points
-        .checked_add(points)
-        .ok_or("animal acquisition bonus points overflow")?;
-    if food > 0 {
-        player.supply.food = player
-            .supply
-            .food
-            .checked_add(food)
-            .ok_or("animal acquisition bonus food overflow")?;
-    }
-    player
-        .animal_acquisition_bonus_fired
-        .insert(card_id.to_owned());
-    Ok(())
-}
-
-// Scan-dispatch arm kept as defense in depth: the generic event scan never
-// collects A153/B154 (see the `effect_condition_holds` arm — the spec trigger
-// is acquisition completion, not an event site), but if a dispatch ever
-// reaches this variant it applies the same once-per-game award.
-fn handle_after_animal_acquisition_bonus_points(
-    ctx: &mut DispatchContext<'_>,
-    card_id: &str,
-    animal: Animal,
-    threshold: u32,
-    points: i32,
-    food: u32,
-) -> Result<EffectResult, String> {
-    award_animal_acquisition_bonus_point(
-        &mut *ctx.player,
-        card_id,
-        animal,
-        threshold,
-        points,
-        food,
-    )?;
-    Ok(EffectResult::Resolved)
-}
-
-/// Handle AfterSowGain: gain `amount` of `good` after an unconditional sow action.
-fn handle_after_sow_gain(
-    ctx: &mut DispatchContext<'_>,
-    _player: usize,
-    good: &Good,
-    amount: u32,
-    _trigger: &PhaseTriggerData,
-) -> Result<EffectResult, String> {
-    // Condition already checked in effect_condition_holds; trigger.space is a sow space
-    // and sow_detail confirms unconditional sow.
-    let p = &mut ctx.player;
-    let next = p
-        .supply
-        .get(*good)
-        .checked_add(amount)
-        .ok_or("resource overflow")?;
-    p.supply.set(*good, next);
-    Ok(EffectResult::Resolved)
-}
-
-// Handle AfterSowGainPerDistinctCrop: gain `amount` food per distinct crop type
-// sown in the action.
-fn handle_after_sow_gain_per_distinct_crop(
-    ctx: &mut DispatchContext<'_>,
-    _player: usize,
-    amount: u32,
-    trigger: &PhaseTriggerData,
-) -> Result<EffectResult, String> {
-    // Count distinct crop types from the sow detail.
-    let distinct_crops = count_distinct_sown_crops(trigger.sow_detail.as_ref());
-    if distinct_crops == 0 {
-        return Ok(EffectResult::Resolved);
-    }
-    let total = distinct_crops
-        .checked_mul(amount)
-        .ok_or("resource overflow")?;
-    let p = &mut ctx.player;
-    let next = p
-        .supply
-        .get(Good::Food)
-        .checked_add(total)
-        .ok_or("resource overflow")?;
-    p.supply.set(Good::Food, next);
-    Ok(EffectResult::Resolved)
-}
-
-/// A040 陶工の中庭 (Potter's Yard): place 1 clay on every unused farm space
-/// (empty tile, no stable). Spaces that are already used are not affected.
-fn handle_place_clay_on_unused_farmyard(
-    ctx: &mut DispatchContext<'_>,
-) -> Result<EffectResult, String> {
-    let p = &mut ctx.player;
-    for cell in &mut p.farm {
-        if matches!(cell.tile, Tile::Empty) && !cell.stable && cell.clay_tokens == 0 {
-            cell.clay_tokens = 1;
-        }
-    }
-    Ok(EffectResult::Resolved)
-}
-
-/// B149 屋外飼育人 (Open Air Farmer): remove 3 stables from the farm, pay 2
-/// wood, and build one pasture covering exactly 2 farm spaces. The engine picks
-/// the first legal pair of adjacent empty spaces (an interactive cell choice is
-/// not modelled); the farm must contain at least 3 stables and two adjacent
-/// empty, unlocked spaces.
-fn handle_open_air_farmer(ctx: &mut DispatchContext<'_>) -> Result<EffectResult, String> {
-    let p = &mut ctx.player;
-    if p.occupied_stables() < 3 {
-        return Err("open air farmer requires 3 stables".into());
-    }
-    let mut removed = 0;
-    for cell in &mut p.farm {
-        if cell.stable && removed < 3 {
-            cell.stable = false;
-            cell.stable_animal = None;
-            removed += 1;
-        }
-    }
-    let pair = (0..crate::model::FARM_CELLS).find_map(|i| {
-        if !matches!(p.farm[i].tile, Tile::Empty) || p.farm[i].stable || future_site_locked(p, i) {
-            return None;
-        }
-        crate::model::neighbors(i).into_iter().find_map(|j| {
-            if matches!(p.farm[j].tile, Tile::Empty)
-                && !p.farm[j].stable
-                && !future_site_locked(p, j)
-            {
-                Some((i, j))
-            } else {
-                None
-            }
-        })
-    });
-    let (a, b) = pair.ok_or("no two adjacent empty farm spaces for the pasture")?;
-    crate::engine::build_specified_pasture(p, &[a, b], 2)?;
-    Ok(EffectResult::Resolved)
-}
-
-/// Count distinct crop types (Grain/Vegetable) in a sow detail.
-// Count distinct crop types (Grain/Vegetable) in a sow detail.
-fn count_distinct_sown_crops(detail: Option<&Detail>) -> u32 {
-    use crate::engine::Detail;
-    let mut crops = std::collections::BTreeSet::new();
-    match detail {
-        Some(Detail::Sow { plantings, .. }) | Some(Detail::SowDetailed { plantings, .. }) => {
-            for planting in plantings {
-                crops.insert(planting.crop);
-            }
-        }
-        Some(Detail::Cultivate { plantings, .. }) => {
-            for planting in plantings {
-                crops.insert(planting.crop);
-            }
-        }
-        _ => {}
-    }
-    crops.len() as u32
-}
-
-/// Gain `amount` of `good` on the card owner. Shared by the handlers below.
-fn gain_good(
-    ctx: &mut DispatchContext<'_>,
-    good: Good,
-    amount: u32,
-) -> Result<EffectResult, String> {
-    let p = &mut ctx.player;
-    let next = p
-        .supply
-        .get(good)
-        .checked_add(amount)
-        .ok_or("resource overflow")?;
-    p.supply.set(good, next);
-    Ok(EffectResult::Resolved)
-}
-
-fn handle_after_clay_construction_gain(
-    ctx: &mut DispatchContext<'_>,
-    _player: usize,
-    good: &Good,
-    amount: u32,
-    trigger: &PhaseTriggerData,
-) -> Result<EffectResult, String> {
-    let Some(prev) = &trigger.previous_player else {
-        return Ok(EffectResult::Resolved);
-    };
-    let current = &ctx.player;
-    // The clay-construction condition is house material + a change in rooms or
-    // an upgrade to stone. It does NOT require that an improvement was bought
-    // in this action: the legacy cards::after_clay_construction fired on the
-    // condition alone, and the equivalence tests pin that behaviour.
-    let qualifies = (prev.house == House::Clay && current.rooms() > prev.rooms())
-        || (prev.house == House::Clay && current.house == House::Stone);
-    let _ = &trigger.improvement;
-    if qualifies {
-        let p = &mut ctx.player;
-        let next = p
-            .supply
-            .get(*good)
-            .checked_add(amount)
-            .ok_or("resource overflow")?;
-        p.supply.set(*good, next);
-    }
-    Ok(EffectResult::Resolved)
-}
-
-// True when the clay-construction event was a RENOVATION: the house changed
-// material during this action (`engine::renovate` is the only writer of
-// `Player::house`, so Wood -> Clay and Clay -> Stone are exactly the two
-// renovations the 2016 rules define). Shared by the trigger condition
-// (`effect_condition_holds`) and the D081/B016 handlers so the gate can never
-// disagree with the execution.
-fn renovation_qualifies(player: &crate::model::Player, trigger: &PhaseTriggerData) -> bool {
-    trigger.site == EventKind::ClayConstruction
-        && trigger
-            .previous_player
-            .as_ref()
-            .is_some_and(|prev| prev.house != player.house)
-}
-
-// B134 名家録の編纂者 (Housebook Master): gain `food` food and `points`
-// bonus points when the just-dispatched ClayConstruction event was the
-// owner's renovation ENDING at the stone house (the wood->clay->stone
-// ladder makes that once per game) and the current round is within
-// `min_round..=max_round`. The condition scan gates the same predicate;
-// this defensive re-check keeps every dispatch path (chosen-trigger
-// execution included) on the printed table. Food goes to the supply; bonus
-// points accumulate in `Player::bonus_points` (not `card_points` — printed
-// points must keep matching played cards exactly, same as B132).
-fn handle_after_renovation_food_and_points_if_round_in_range(
-    ctx: &mut DispatchContext<'_>,
-    min_round: u8,
-    max_round: u8,
-    food: u32,
-    points: u32,
-    trigger: &PhaseTriggerData,
-) -> Result<EffectResult, String> {
-    if !renovation_qualifies(ctx.player, trigger) {
-        return Ok(EffectResult::Resolved);
-    }
-    if ctx.player.house != crate::model::House::Stone
-        || !(min_round..=max_round).contains(&ctx.round)
-    {
-        return Ok(EffectResult::Resolved);
-    }
-    let next_food = ctx
-        .player
-        .supply
-        .get(Good::Food)
-        .checked_add(food)
-        .ok_or("resource overflow")?;
-    ctx.player.supply.set(Good::Food, next_food);
-    let next_points = ctx
-        .player
-        .bonus_points
-        .checked_add(i32::try_from(points).map_err(|_| "bonus points overflow")?)
-        .ok_or("bonus points overflow")?;
-    ctx.player.bonus_points = next_points;
-    Ok(EffectResult::Resolved)
-}
-
-// True when the clay-construction event was a Fireplace -> Cooking Hearth
-// upgrade: a かまど (Fireplace2/Fireplace3) present in the pre-action
-// snapshot is gone now, and a 調理場 (Hearth4/Hearth5) present now was absent
-// before. `engine::buy_improvement` is the only writer that swaps a fireplace
-// for a hearth (PurchaseMode::Auto / Exchange), so this signature is exactly
-// the printed upgrade. Shared by the trigger condition
-// (`effect_condition_holds`) and the A041 handler so the gate can never
-// disagree with the execution.
-fn fireplace_upgrade_qualifies(player: &crate::model::Player, trigger: &PhaseTriggerData) -> bool {
-    use crate::model::Improvement;
-    let count_fireplaces = |improvements: &[Improvement]| {
-        improvements
-            .iter()
-            .filter(|i| matches!(i, Improvement::Fireplace2 | Improvement::Fireplace3))
-            .count()
-    };
-    let count_hearths = |improvements: &[Improvement]| {
-        improvements
-            .iter()
-            .filter(|i| matches!(i, Improvement::Hearth4 | Improvement::Hearth5))
-            .count()
-    };
-    trigger.site == EventKind::ClayConstruction
-        && trigger.previous_player.as_ref().is_some_and(|prev| {
-            // The hearth count grew and the fireplace count shrank by the same
-            // amount: `engine::buy_improvement` removes exactly one fireplace
-            // and adds exactly one hearth in the exchange purchase mode, so
-            // the two deltas match only on a Fireplace -> Cooking Hearth
-            // upgrade. Counting (instead of "any fireplace is gone") keeps the
-            // detection correct for a player who owns several fireplaces and
-            // upgrades only one of them.
-            let fireplace_delta = count_fireplaces(&prev.improvements)
-                .saturating_sub(count_fireplaces(&player.improvements));
-            let hearth_delta = count_hearths(&player.improvements)
-                .saturating_sub(count_hearths(&prev.improvements));
-            fireplace_delta == 1 && hearth_delta == 1
-        })
-}
-
-// A041 キッチンスライサー (Vegetable Slicer): gain `wood` wood and
-// `vegetable` vegetables at the end of each Fireplace -> Cooking Hearth
-// upgrade. The printed gain is fixed and unconditional once the upgrade
-// condition holds, so it applies directly (same shape as the D081
-// renovation gain).
-fn handle_after_fireplace_upgrade_gain(
-    ctx: &mut DispatchContext<'_>,
-    wood: u32,
-    vegetable: u32,
-    trigger: &PhaseTriggerData,
-) -> Result<EffectResult, String> {
-    if !fireplace_upgrade_qualifies(ctx.player, trigger) {
-        return Ok(EffectResult::Resolved);
-    }
-    let p = &mut ctx.player;
-    for (good, amount) in [(Good::Wood, wood), (Good::Vegetable, vegetable)] {
-        let next = p
-            .supply
-            .get(good)
-            .checked_add(amount)
-            .ok_or("resource overflow")?;
-        p.supply.set(good, next);
-    }
-    Ok(EffectResult::Resolved)
-}
-
-// D081 屋根梯子 (Roof Ladder): gain `amount` of `good` (printed card: 1
-// stone) at the end of each renovation. The printed gain is fixed and
-// unconditional once the renovation condition holds, so it applies directly.
-fn handle_after_renovation_gain(
-    ctx: &mut DispatchContext<'_>,
-    good: &Good,
-    amount: u32,
-    trigger: &PhaseTriggerData,
-) -> Result<EffectResult, String> {
-    if !renovation_qualifies(ctx.player, trigger) {
-        return Ok(EffectResult::Resolved);
-    }
-    let p = &mut ctx.player;
-    let next = p
-        .supply
-        .get(*good)
-        .checked_add(amount)
-        .ok_or("resource overflow")?;
-    p.supply.set(*good, next);
-    Ok(EffectResult::Resolved)
-}
-
-// A120 レンガ大工 (Clay Hut Builder): schedule `amount` of `good` on each of
-// the next `rounds` round spaces, once per game, at the end of a renovation
-// that left the house no longer wooden. Written into the owner's public
-// schedule so the shared round-start collector
-// (`handle_start_round_collect_own_round_space`) pays this card's own
-// deliveries and nothing else; rounds past the last one are dropped by the
-// schedule helper.
-fn handle_after_renovation_place_on_round_spaces(
-    ctx: &mut DispatchContext<'_>,
-    card_id: &str,
-    good: &Good,
-    amount: u32,
-    rounds: u8,
-    trigger: &PhaseTriggerData,
-) -> Result<EffectResult, String> {
-    // Same gate as the condition scan (defense in depth for the chosen-order
-    // executor): a renovation that left the house non-wooden.
-    if !renovation_qualifies(ctx.player, trigger) || ctx.player.house == House::Wood {
-        return Ok(EffectResult::Resolved);
-    }
-    // Spec frequency once_per_game. The game-wide counter is never cleared
-    // per round, and it is incremented before scheduling so a pause/resume
-    // (the engine stamps the pause into the state hash) cannot re-arm the
-    // card and schedule a second set of rounds.
-    if ctx.card_uses_game.get(card_id).copied().unwrap_or(0) >= 1 {
-        return Ok(EffectResult::Resolved);
-    }
-    *ctx.card_uses_game.entry(card_id.to_string()).or_insert(0) += 1;
-    let current = ctx.round;
-    for offset in 1..=rounds {
-        ctx.player.schedule_round_space_delivery(
-            current + offset,
-            card_id,
-            crate::model::RoundSpacePayload::Good {
-                good: *good,
-                amount,
-            },
-        );
-    }
-    Ok(EffectResult::Resolved)
-}
-
-// t_c25d2ed5 trigger-based round-space placement, worker-path half
-// (A046 蹄ナイフ / C045 シチュー / D147 罠づくり): each time the
-// OWNER uses `space`, place `payloads` on the next `rounds` round
-// spaces (その先Nラウンドのスペースに). A single payload
-// repeats for every target round; a payload list as long as `rounds`
-// places one payload per round (the D147 順に shape). Offsets past
-// the last round (14) are dropped by the schedule helper, and repeat
-// triggers append one entry per placement so the same future round
-// accumulates. The goods come from the bank (nothing is reserved from
-// the owner's stock), so the plain schedule helper is used.
-fn handle_after_worker_place_on_round_spaces(
-    ctx: &mut DispatchContext<'_>,
-    card_id: &str,
-    space: &Space,
-    rounds: u8,
-    payloads: &[crate::model::RoundSpacePayload],
-    trigger: &PhaseTriggerData,
-) -> Result<EffectResult, String> {
-    // Same gate as the condition scan (defense in depth for the
-    // chosen-order executor).
-    if trigger.space != Some(*space) {
-        return Ok(EffectResult::Resolved);
-    }
-    if payloads.is_empty() {
-        return Err("after-worker round-space placement needs a payload".into());
-    }
-    let current = ctx.round;
-    for offset in 1..=rounds {
-        let payload = if payloads.len() == 1 {
-            payloads[0]
-        } else {
-            match payloads.get(offset as usize - 1) {
-                Some(payload) => *payload,
-                // A payload list shorter than the offset list: the card
-                // definition is malformed, so place nothing rather than
-                // guessing a payload for a round it never named.
-                None => continue,
-            }
-        };
-        ctx.player
-            .schedule_round_space_delivery(current + offset, card_id, payload);
-    }
-    Ok(EffectResult::Resolved)
-}
-
-// t_c25d2ed5 trigger-based round-space placement, build-path half
-// (A043 堆肥 / A074 厩の木 / C043 農舎): each time the owner's own
-// action builds `kind`, place `amount` of `good` on each of the next
-// `rounds` round spaces. The build is a pre/post-action snapshot diff
-// (the engine's post-work chain threads `previous_player`), so building
-// several stables in one action is still ONE event (複数建てても1回).
-// Dispatchers without a snapshot fail closed and place nothing.
-fn handle_after_build_place_on_round_spaces(
-    ctx: &mut DispatchContext<'_>,
-    card_id: &str,
-    kind: &crate::cards::BuildTriggerKind,
-    good: &Good,
-    amount: u32,
-    rounds: u8,
-    trigger: &PhaseTriggerData,
-) -> Result<EffectResult, String> {
-    // Same gate as the condition scan (defense in depth for the
-    // chosen-order executor): a missing snapshot must never schedule.
-    let Some(previous) = trigger.previous_player.as_ref() else {
-        return Ok(EffectResult::Resolved);
-    };
-    let built = match kind {
-        crate::cards::BuildTriggerKind::Stable => {
-            ctx.player.occupied_stables() > previous.occupied_stables()
-        }
-        crate::cards::BuildTriggerKind::MajorImprovement => {
-            ctx.player.improvements.len() > previous.improvements.len()
-        }
-    };
-    if !built {
-        return Ok(EffectResult::Resolved);
-    }
-    let current = ctx.round;
-    for offset in 1..=rounds {
-        ctx.player.schedule_round_space_delivery(
-            current + offset,
-            card_id,
-            crate::model::RoundSpacePayload::Good {
-                good: *good,
-                amount,
-            },
-        );
-    }
-    Ok(EffectResult::Resolved)
-}
-
-// Special breeding (`trigger: round_end` + predicate `not_harvest_round`):
-// during a non-harvest round-end chain, breed one animal pair under the
-// card's grain condition. The condition scan gates site/round; the handler
-// re-checks for chosen-order executor parity.
-fn handle_special_breed(
-    ctx: &mut DispatchContext<'_>,
-    grain: u32,
-    allow_field_grain: bool,
-    trigger: &PhaseTriggerData,
-) -> Result<EffectResult, String> {
-    if trigger.site != EventKind::RoundEnd || crate::model::HARVEST_ROUNDS.contains(&ctx.round) {
-        return Ok(EffectResult::Resolved);
-    }
-    crate::breeding::special_breed_one(ctx.player, grain, allow_field_grain);
-    Ok(EffectResult::Resolved)
-}
-
-// A054 信用貸し (Credit): at the end of each round WITHOUT a harvest,
-// pay `amount` food or take one begging marker when the stock cannot
-// cover it (spec `otherwise: begging_marker`; the payment is forced, so
-// no decision is needed and the round-end dispatcher resolves it, the
-// same greedy rule every round-boundary effect uses). The condition
-// scan already gated the site to `EventKind::RoundEnd` + a non-harvest
-// round; re-checked here for chosen-order executor parity.
-fn handle_round_end_pay_food_or_begging(
-    ctx: &mut DispatchContext<'_>,
-    amount: u32,
-    trigger: &PhaseTriggerData,
-) -> Result<EffectResult, String> {
-    if trigger.site != EventKind::RoundEnd || crate::model::HARVEST_ROUNDS.contains(&ctx.round) {
-        return Ok(EffectResult::Resolved);
-    }
-    let p = &mut ctx.player;
-    if p.supply.food >= amount {
-        p.supply.pay(Good::Food, amount)?;
-    } else {
-        p.begging += 1;
-    }
-    Ok(EffectResult::Resolved)
-}
-
-// B033 暖炉 (Mantlepiece): on play, 1 bonus point per round that has
-// not started yet (`14 - round`; the current round is already running).
-// Points accumulate in `Player::bonus_points` (B132 precedent) and
-// count at final scoring; the printed -3 stays in `card_points`.
-fn handle_on_play_gain_points_per_remaining_round(
-    ctx: &mut DispatchContext<'_>,
-    points_per_round: u32,
-    round: u8,
-) -> Result<EffectResult, String> {
-    let remaining_rounds = 14u8.saturating_sub(round);
-    let gain = points_per_round
-        .checked_mul(u32::from(remaining_rounds))
-        .ok_or("bonus points overflow")?;
-    let p = &mut ctx.player;
-    let next = p
-        .bonus_points
-        .checked_add(i32::try_from(gain).map_err(|_| "bonus points overflow")?)
-        .ok_or("bonus points overflow")?;
-    p.bonus_points = next;
-    Ok(EffectResult::Resolved)
-}
-
-// A020 畝立て鋤 (Double-Turn Plow): plow UP TO `fields` fields,
-// stopping when no legal cell remains (「畑2つまで耕せる」). The
-// exact-placement sibling (`auto_plow_fields`) fails instead when the
-// farm runs out of legal cells; this card's printed "up to" keeps the
-// play alive.
-fn handle_on_play_plow_up_to_fields(
-    ctx: &mut DispatchContext<'_>,
-    fields: u32,
-    adjacent: bool,
-) -> Result<EffectResult, String> {
-    crate::engine::auto_plow_up_to_fields(ctx.player, fields, adjacent)?;
-    Ok(EffectResult::Resolved)
-}
-
-// Dispatch the round-end trigger (`EventKind::RoundEnd`) for EVERY player
-// once the round is fully resolved (all workers placed, harvest resolved if
-// the round had one) — the "帰宅フェイズ" boundary C084 ライ麦飼料 and the
-// other non-harvest round-end cards trigger on. Fires in every round; each
-// card's own condition (e.g. `round_has_no_harvest`) gates whether it does
-// anything. Matches the work-phase-end dispatcher: unconditional gains
-// only, never a decision this dispatcher cannot represent.
-#[allow(clippy::too_many_arguments)] // threads the same storages as the sibling dispatchers
-pub fn dispatch_round_end(
-    card_set: &CardSet,
-    cards: &mut crate::cards::CardState,
-    players: &mut [Player],
-    improvement_market: &mut Vec<crate::model::Improvement>,
-    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
-    round: u8,
-    used_spaces: &std::collections::BTreeSet<Space>,
-    event_budget: &mut u32,
-    card_uses: &mut BTreeMap<String, u32>,
-    card_uses_game: &mut BTreeMap<String, u32>,
-    card_use_limits: &BTreeMap<String, u32>,
-    pending: &mut Option<PendingDecision>,
-) -> Result<Transition, String> {
-    let all_players = players.to_vec();
-    let trigger = PhaseTriggerData {
-        space: None,
-        improvement: None,
-        baked: false,
-        previous_player: None,
-        used_spaces: used_spaces.clone(),
-        site: EventKind::RoundEnd,
-        event_kind: EventKind::RoundEnd,
-        revealed_round_cards: Vec::new(),
-        c066_take_food_instead: false,
-        sow_detail: None,
-    };
-    // The context borrows several `players` fields at once (`player` plus
-    // the `all_players` snapshot below), so an indexed loop is the only
-    // shape the borrow checker accepts here.
-    #[allow(clippy::needless_range_loop)]
-    for player in 0..players.len() {
-        let mut ctx = DispatchContext {
-            card_set,
-            player: &mut players[player],
-            cards,
-            improvement_market,
-            delayed_well,
-            round,
-            used_spaces,
-            accumulations: None,
-            well_food_schedule: None,
-            start_player: player,
-            animal_accumulations: None,
-            event_budget,
-            card_uses,
-            card_uses_game,
-            card_use_limits,
-            pending,
-            actor: player,
-            card_owner: player,
-            beneficiary: player,
-            pause_permitted: false,
-            previous_accumulations: None,
-            previous_animal_accumulations: None,
-            worker_ordinal: 0,
-        };
-        resolve_phase(
-            &mut ctx,
-            player,
-            TriggerPhase::After,
-            &trigger,
-            &all_players,
-            false, // the round-end chain is not the post-work chain
-        )?;
-    }
-    Ok(Transition::Completed)
-}
-
-/// Shared helper to grant `goods` and `points` (`Player::bonus_points`) for
-/// `predicate: round_in` effects.
-fn grant_goods_and_points(
-    player: &mut Player,
-    goods: &[(Good, u32)],
-    points: u32,
-) -> Result<(), String> {
-    for &(good, amount) in goods {
-        let next = player
-            .supply
-            .get(good)
-            .checked_add(amount)
-            .ok_or("resource overflow")?;
-        player.supply.set(good, next);
-    }
-    if points > 0 {
-        let add = i32::try_from(points).map_err(|_| "bonus points overflow")?;
-        player.bonus_points = player
-            .bonus_points
-            .checked_add(add)
-            .ok_or("bonus points overflow")?;
-    }
-    Ok(())
-}
-
-/// Reusable `after_renovation` + `predicate: round_in` handler (e.g., B134
-/// 名家録の編纂者 / Housebook Master).
-#[allow(clippy::too_many_arguments)]
-fn handle_after_renovation_in_rounds(
-    ctx: &mut DispatchContext<'_>,
-    card_id: &str,
-    rounds: &crate::cards::RoundFilter,
-    house: Option<House>,
-    goods: &[(Good, u32)],
-    points: u32,
-    once_per_game: bool,
-    trigger: &PhaseTriggerData,
-) -> Result<EffectResult, String> {
-    if !renovation_qualifies(ctx.player, trigger) || !rounds.matches(ctx.round) {
-        return Ok(EffectResult::Resolved);
-    }
-    if let Some(required_house) = house {
-        if ctx.player.house != required_house {
-            return Ok(EffectResult::Resolved);
-        }
-    }
-    if once_per_game {
-        let use_key = format!("{card_id}:after_renovation_in_rounds");
-        if ctx.card_uses_game.get(&use_key).copied().unwrap_or(0) >= 1 {
-            return Ok(EffectResult::Resolved);
-        }
-        ctx.card_uses_game.insert(use_key, 1);
-    }
-    grant_goods_and_points(ctx.player, goods, points)?;
-    Ok(EffectResult::Resolved)
-}
-
-// B054 肥料運搬車 (Tumbrel): the after-sow per-stable gain. The condition
-// scan already gated the site to `EventKind::AfterSow`; this handler counts
-// the owner's standing stables (fenced or not — the printed card pays per
-// stable on the farm) and grants `amount * stables` of `good`. Zero stables
-// grant nothing.
-fn handle_after_sow_gain_per_stable(
-    ctx: &mut DispatchContext<'_>,
-    good: &Good,
-    amount: u32,
-) -> Result<EffectResult, String> {
-    let stables = ctx.player.occupied_stables();
-    if stables == 0 {
-        return Ok(EffectResult::Resolved);
-    }
-    let total = amount
-        .checked_mul(stables as u32)
-        .ok_or("after-sow gain overflow")?;
-    let p = &mut ctx.player;
-    let next = p
-        .supply
-        .get(*good)
-        .checked_add(total)
-        .ok_or("resource overflow")?;
-    p.supply.set(*good, next);
-    Ok(EffectResult::Resolved)
-}
-
-// B016 解体ハンマー (Mining Hammer): after each renovation the owner MAY build
-// up to `free_stables` stables without paying wood. The construction is
-// optional, so the handler asks the player through a
-// `PendingKind::AfterRenovationBuildStable` decision whenever this dispatch
-// can represent a pause carries it (main's chosen-order / single-effect pause
-// machinery); the one-shot headless path declines the optional build via `PendingKind::default_resolution`, recorded as a real
-// `pending_resolution` event so replay stays exact.
-fn handle_after_renovation_build_stable(
-    ctx: &mut DispatchContext<'_>,
-    free_stables: u32,
-    trigger: &PhaseTriggerData,
-    source_card: &str,
-) -> Result<EffectResult, String> {
-    if !renovation_qualifies(ctx.player, trigger) {
-        return Ok(EffectResult::Resolved);
-    }
-    // Legal stable sites at decision time. The engine already caps a farm at
-    // 4 stables, so an empty list means there is nothing to build and the
-    // optional effect resolves without a decision.
-    let cells: Vec<usize> = (0..crate::model::FARM_CELLS)
-        .filter(|&i| crate::engine::stable_site_available(ctx.player, i))
-        .collect();
-    if free_stables == 0 || cells.is_empty() || !ctx.pause_permitted {
-        return Ok(EffectResult::Resolved);
-    }
-    let decision = PendingDecision::new(
-        0, // stamped by the engine when it actually pauses
-        ctx.card_owner,
-        crate::pending::PendingKind::AfterRenovationBuildStable {
-            source_card: source_card.to_owned(),
-            free_stables,
-            cells,
-        },
-        String::new(), // stamped by the engine
-        serde_json::json!({ "card": source_card }),
-    );
-    Ok(EffectResult::Pending(decision))
-}
-
-// E111 世捨て人: shared gain logic for its round-start and harvest-start
-// halves. The no-minor-improvements condition needs card definitions, so it
-// is checked here rather than in the generic condition scan.
-fn handle_gain_if_no_minor_played(
-    ctx: &mut DispatchContext<'_>,
-    _player: usize,
-    good: &Good,
-    amount: u32,
-) -> Result<EffectResult, String> {
-    let played = ctx.player.played_cards.clone();
-    let condition = played.iter().all(|id| {
-        ctx.card_set
-            .definition(id)
-            .is_none_or(|card| card.kind != crate::cards::CardKind::MinorImprovement)
-    });
-    if condition {
-        let p = &mut ctx.player;
-        let next = p
-            .supply
-            .get(*good)
-            .checked_add(amount)
-            .ok_or("resource overflow")?;
-        p.supply.set(*good, next);
-    }
-    Ok(EffectResult::Resolved)
-}
-
-// ============================================================================
-// Chapter 1 round-start cards (A090/A151/A152/B097/B106/B135/C064)
-//
-// B106 applies for real (unconditional when goods sit on the revealed round
-// spaces). The optional cards stay dormant: a round-start PendingDecision has
-// no resolution window (`GameState::start_round` discards the dispatch
-// Transition and several owners would overwrite one shared `pending` slot),
-// which is the PR #385 finding (c) brick pattern. Applying them needs a
-// round-start plan channel carrying the player's choice; the trigger
-// vocabulary, dispatch wiring and condition predicates are already in place.
-// ============================================================================
-
-// Legacy compatibility functions (kept for equivalence testing).
-// These are the original implementations from cards.rs, renamed with _legacy suffix.
 #[cfg(test)]
 pub mod legacy;
 
@@ -2255,6 +1211,9 @@ mod tests;
 
 #[cfg(test)]
 mod a052_throwing_axe_tests;
+
+#[cfg(test)]
+mod a076_cob_tests;
 
 // 2026-11-20 static review boundary tests (#386/#387 triage, implementation
 // card 3/4): B062 (Pitchfork) and B121 (Geologist) driven through the real
@@ -2266,3 +1225,148 @@ mod a052_throwing_axe_tests;
 // ClayPit placement must pay exactly the accumulated clay and nothing more.
 #[cfg(test)]
 mod b062_b121_condition_boundary_tests;
+
+// A063 オランダ式風車 (Dutch Windmill): printed text / spec / dispatcher
+// scenario coverage (trigger window, boundary rounds, per-bake repeat,
+// owner-only, play cost, and play-vs-bake ordering).
+#[cfg(test)]
+mod a063_dutch_windmill_tests;
+
+// A135 家畜官 (Animal Reeve): close exact remaining-round boundaries, verify
+// the zero-cost play leaves the owner's other resources intact, and separate
+// its immediate wood grant from the live-state end-game animal bonus.
+#[cfg(test)]
+mod a135_animal_reeve_scenario_tests;
+
+// A067 穀物スコップ (Corn Scoop) scenario tests: the card is played from hand
+// through the real placement path (wood 1 cost, rejection without wood), then
+// the owner's and other players' Grain Seeds / non-listed space uses are checked.
+#[cfg(test)]
+mod a067_corn_scoop_tests;
+
+#[cfg(test)]
+mod a103_portmonger_tests;
+
+// A146 倉庫管理係 (Storehouse Steward): exact food-accumulation tiers,
+// source-space boundary, costless play, and before/after timing scenarios.
+#[cfg(test)]
+mod a146_storehouse_steward_tests;
+
+// A161 菜園の世話人 (Patch Caretaker): same-good accumulation trigger through
+// real four-player games — trigger and non-trigger paths, owner-history and
+// accumulation-kind boundaries (including Meeting Place), costless play with
+// the Lessons occupation fee, and work-phase timing.
+#[cfg(test)]
+mod a161_patch_caretaker_scenario_tests;
+// A095 釣り師 (Angler) scenario tests: the granted Major-or-Minor action pays
+// a cost-bearing hand minor's printed cost (the dedicated suite in
+// `tests/a095_angler.rs` uses a free minor), the Fishing food is already
+// collected when that decision pauses, and an unpayable hand minor is not
+// offered while a payable major is.
+#[cfg(test)]
+mod a095_angler_scenario_tests;
+
+// A096 受注生産職人 (Task Artisan) scenario tests: the printed on-play wood
+// through the real Lessons play chain (costless first play, paid second-
+// play fee), owner-only scope against the round's start player, and the
+// timing interplay with newly revealed quarries. The printed
+// minor-improvement action grant is a recorded limitation (Issue #2573).
+#[cfg(test)]
+mod a096_task_artisan_tests;
+
+// A109 小商人 (Small Trader) scenario tests: covers the Issue #390 engine
+// fixes (MeetingPlace and granted Minor-only paths do not fire A109,
+// MajorImprovement + PlayMinorChoice does fire A109, and B049 stays decoupled),
+// plus cost-before-gain, play ordering, multiple uses, owner-only, and
+// market-purchase / Lessons boundaries.
+#[cfg(test)]
+mod a109_small_trader_scenario_tests;
+// A084 穀物飼料 (Silage): returning-home breeding gates, grain payment source/order,
+// one-species priority and repeat firing across non-harvest rounds.
+#[cfg(test)]
+mod a084_silage_scenario_tests;
+
+// A125 聖職者 (Priest) scenario tests: the free occupation's on-play gain is
+// pinned against both sides of each printed boundary (clay house / wood /
+// stone, exactly 2 rooms vs 1 or 3), the owner-only scope, the "pays
+// nothing" cost contract, and the play-time-only evaluation (no delayed,
+// repeated or retroactive grant).
+#[cfg(test)]
+mod a125_priest_scenario_tests;
+// A163 熟練建築家 (Building Expert): tests the Resource Market trigger,
+// all five ordinal reward rows, invalid scope/ordinal, owner and play timing,
+// and the free-card / no-cost boundary.
+#[cfg(test)]
+mod a163_building_expert_scenario_tests;
+
+// A154 主計官 (Paymaster) scenario tests: printed definition vs spec, the two
+// food accumulation spaces vs every other action space, the 1-grain cost
+// (decline / unpayable / offer seam), and after-space-use timing (post-event
+// reward ordering, every-use repeats, sow belongs to A132).
+#[cfg(test)]
+mod a154_paymaster_scenario_tests;
+
+// A156 買い付け人 (Buyer) scenario tests: printed definition vs spec, the five
+// printed spaces vs every other action space, the 1-food cost (decline /
+// unpayable / atomic refusal), common-stock gains (reed/stone goods, sheep/boar
+// animals housed via the standard placement path), self-use and after-space-use
+// timing (post-event reward ordering, every-use repeats).
+#[cfg(test)]
+mod a156_buyer_scenario_tests;
+
+// B082 printed prices, owner choice and ordinary harvest replay.
+#[cfg(test)]
+pub(crate) mod b082_asset_value_scenario_tests;
+
+// D132 隠れ農夫 (Hide Farmer): the round-14 EndOfHarvest exemption decision —
+// the offer, the paying/declining resolutions, headless-default agreement,
+// partial selections, and tamper refusal.
+#[cfg(test)]
+mod d132_unused_space_exemption_scenario_tests;
+
+// B003 密造酒 (Moonshine) scenario tests: the registered definition against the
+// printed text, the Pay / Pass / Auto branches (including a voluntary pass
+// while the fee is affordable), the exact 2-food fee boundary for the drawn
+// occupation, the hand-scope boundaries (deterministic ID-sorted draw, minor
+// improvements never drawn, left neighbour across 2/3/4 seats and the
+// last-seat wrap, ForbidOccupationPlay owners), and the timing (nothing
+// before the play, the drawn card's own gain and points immediately on pay,
+// B003 itself passing left through Meeting Place).
+#[cfg(test)]
+mod b003_moonshine_scenario_tests;
+
+// A152 夜学生 (Night-School Student) scenario tests: pins the four-player
+// guard, the intentional round-start dormancy (no pending decision, no state,
+// card or event-budget change) and the registry-only deal-pool exclusion.
+#[cfg(test)]
+mod a152_night_school_student_scenario_tests;
+// A153 豚持ち scenarios: four-player eligibility, no-cost occupation play,
+// and acquisition timing immediately before/after the card enters play.
+#[cfg(test)]
+mod a153_scenario_tests;
+// B004 薪の山 (Wood Pile) scenario tests: the three contract cases through
+// real four-player games — per-own-person accumulation count (including the
+// opponents'-never-count scope boundary), the costless play plus the
+// left-neighbor hand pass, and the play-time evaluation across the round
+// boundary (earlier-round and later placements never count).
+#[cfg(test)]
+mod b004_wood_pile_scenario_tests;
+// A168 動物訓練士 (Animal Teacher) scenario tests: 4p-only eligibility,
+// Lessons/ExtraLessons scope, no self-trigger on play, 0/1/2 food purchase
+// costs, decline/rollback/placement boundaries, owner-only scope, Lessons fee
+// ordering, and every-use repeats.
+#[cfg(test)]
+pub(crate) mod a168_animal_teacher_scenario_tests;
+// B041 ハウベルグ (Hauberg) scenario tests: the real play path for the printed
+// prerequisite and food-3 cost (met and unmet), the exact payment boundary,
+// the four-round delivery window at rounds 10/11, and the round-start-only
+// timing (no instant grant, once-only collection, owner-only scope).
+#[cfg(test)]
+mod b041_hauberg_scenario_tests;
+// Issue #2165 vocabulary scenarios: other-player renovation-to-house and
+// per-room build rewards (`AfterOtherPlayerRenovationToHouseGain` /
+// `AfterOtherPlayerRoomBuildGain`) through the clay-construction scan, the
+// real Renovate / Build Rooms actions, and the pending granted Build
+// Rooms path (A149).
+#[cfg(test)]
+mod other_player_stone_construction_tests;

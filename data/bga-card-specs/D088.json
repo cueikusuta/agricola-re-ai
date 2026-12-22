@@ -20,13 +20,13 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2833",
         "language": "ja",
-        "checked_on": "2026-11-20",
-        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+        "checked_on": "2026-12-19",
+        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect. Fetched directly 2026-12-19; effect text matches the ledger card_text verbatim"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-20",
+        "checked_on": "2026-12-19",
         "note": "English list page row used to cross-check the card id and name"
       }
     ]
@@ -73,11 +73,12 @@
             "material_to": "grain",
             "amount": 1,
             "max_substitutions": 2
-          }
+          },
+          "notes": "For each eligible action the owner may replace 0–2 building resources in total, at one grain per resource; the permanent permission itself is not optional."
         }
       ],
       "optional": false,
-      "frequency": "every_build",
+      "frequency": "every_use",
       "duration": "permanent",
       "snapshot": "live_state",
       "order": 1,
@@ -89,10 +90,8 @@
     "notes": "職業: stays in play area with ongoing substitution effect"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "V04 substitution choice: the owner must explicitly choose which and how many building resources to replace with grain, including mixed payments; the selected plan must be carried through the action and validated for legality/payment (tracked in #711)."
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D088-on-play-gain-grain",
       "D088-substitute-fence-1-grain",
@@ -101,8 +100,8 @@
       "D088-substitute-renovation-2-grain-max"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-20",
-    "implementation_status": "not_started",
-    "notes": "Cost: none. Prerequisite: none. Effect: (1) On play, gain 1 grain. (2) Ongoing: when building fences, stables, rooms, or renovating, may substitute up to 2 building resources with 1 grain each. Stays in play. Player choice and same-plan payment validation remain unresolved; this non-Rust-only change includes no Rust engine or executable card tests."
+    "checked_on": "2026-12-19",
+    "implementation_status": "tested",
+    "notes": "D088 uses FlexibleCostSubstitutionRule with scope: [FenceBuilding, StableBuilding, RoomBuilding, Renovation], from_goods: [Wood, Clay, Reed, Stone], to_goods: [Grain], ratio: 1:1, max_total: 2. Implemented via PassiveRule::Millwright in band_d.rs:1296-1309, resolved through fencing.rs, engine/construction.rs, and cost resolution. V04 player choice for substitution allocation is supported via optional CostSubstitutionPlan; greedy fallback used when no explicit plan provided."
   }
 }

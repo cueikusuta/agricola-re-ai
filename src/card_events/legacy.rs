@@ -70,6 +70,33 @@ pub fn apply_on_play_effects_legacy(
                     .ok_or("resource overflow")?;
                 player.supply.set(*good, next);
             }
+            CardEffect::OnPlayGainByAnimalTiers {
+                animal,
+                good,
+                tiers,
+            } => {
+                let amount = crate::cards::animal_threshold_gain(player, *animal, tiers);
+                let next = player
+                    .supply
+                    .get(*good)
+                    .checked_add(amount)
+                    .ok_or("resource overflow")?;
+                player.supply.set(*good, next);
+            }
+            CardEffect::OnPlayGainByEmptyFields { good, tiers } => {
+                let amount = crate::cards::resolve_threshold_tier(
+                    crate::cards::empty_field_count(player),
+                    tiers,
+                );
+                if amount > 0 {
+                    let next = player
+                        .supply
+                        .get(*good)
+                        .checked_add(amount)
+                        .ok_or("resource overflow")?;
+                    player.supply.set(*good, next);
+                }
+            }
             CardEffect::OnPlayGainPerImprovementPlayed { good, amount } => {
                 let count = crate::cards::improvement_count_in_front(set, player);
                 let bonus = count
@@ -100,6 +127,9 @@ pub fn apply_on_play_effects_legacy(
             CardEffect::Passive { rule } => match rule {
                 crate::cards::PassiveRule::PastureCapacity(n) => player.pasture_capacity_bonus += n,
                 crate::cards::PassiveRule::FutureBuildingSite => player.future_building_site = true,
+                crate::cards::PassiveRule::FrameBuilderRoomAndRenovationSubstitution => {
+                    player.frame_builder_substitution = true
+                }
                 crate::cards::PassiveRule::PalisadePerimeterFences => {
                     player.palisade_perimeter_fences = true
                 }
@@ -136,10 +166,18 @@ pub fn apply_on_play_effects_legacy(
                 }
                 crate::cards::PassiveRule::StoneDiscount(n) => player.stone_cost_discount += n,
                 crate::cards::PassiveRule::HousingSpace(n) => player.extra_housing += n,
+                crate::cards::PassiveRule::FeedingDiscountPerPerson(n) => {
+                    player.feeding_discount_per_person =
+                        player.feeding_discount_per_person.saturating_add(*n)
+                }
                 crate::cards::PassiveRule::BassinetFirstOccupied => {}
                 // B151 小百姓: continuous rule, read live by the engine's
                 // availability gates; nothing to accumulate on play.
                 crate::cards::PassiveRule::IgnoreOccupationExceptMeetingPlace => {}
+                // C129 Second Spouse: occupancy-sharing gate read live by
+                // engine `passive_shared_space_allowed`; nothing to set on
+                // play.
+                crate::cards::PassiveRule::SecondSpouseUrgentWishForChildren => {}
                 // A026 Sleeping Corner / A085 Homekeeper / A087 Conservator:
                 // flags are set here so Path 3 matches Path 1 and the engine path.
                 crate::cards::PassiveRule::SleepingCornerWishForChildren => {
@@ -172,140 +210,149 @@ pub fn apply_on_play_effects_legacy(
                         }),
                     };
                 }
-                crate::cards::PassiveRule::AllowMajorViaMinor { .. } => {}
-                crate::cards::PassiveRule::RenovationReedDiscount(n) => {
-                    player.renovation_reed_discount += n
+                crate::cards::PassiveRule::AllowMajorViaMinor { .. }
+                | crate::cards::PassiveRule::AllowMajorViaMinorScoped { .. }
+                | crate::cards::PassiveRule::ScopedMajorDiscount { .. }
+                | crate::cards::PassiveRule::OtherFieldGain(_)
+                | crate::cards::PassiveRule::OwnFieldGain(_)
+                | crate::cards::PassiveRule::ActionTiming(_)
+                | crate::cards::PassiveRule::BeforeOccupationCost(_)
+                | crate::cards::PassiveRule::BeforeOccupationCostCopyFoodCounter
+                | crate::cards::PassiveRule::BeforeImprovementCostGain { .. }
+                | crate::cards::PassiveRule::ForbidOccupationPlay
+                | crate::cards::PassiveRule::IgnoreOccupationLessons
+                | crate::cards::PassiveRule::IgnoreOccupationNeighborRound13
+                | crate::cards::PassiveRule::IgnoreOccupationUrgentWishFirstPerson
+                | crate::cards::PassiveRule::IgnoreOccupationWishForChildren
+                | crate::cards::PassiveRule::IgnoreOccupationDayLaborerNonAccumulatingR1To9
+                | crate::cards::PassiveRule::IgnoreOccupationStoneAndBuildingResource
+                | crate::cards::PassiveRule::ConstructionReedForWood
+                | crate::cards::PassiveRule::OrderedPlowPair
+                | crate::cards::PassiveRule::CarpentersHammer
+                | crate::cards::PassiveRule::SpecialFoodFirstAccumulationLivestock => {}
+                crate::cards::PassiveRule::HardworkingManPersonalSpace => {}
+                crate::cards::PassiveRule::StoneRoomDiscount(n) => {
+                    player.stone_room_cost_discount += n;
                 }
-                // B033 / D050 / E155: continuous restrictions consulted live by
-                // the engine's legality gates (renovation, rounds 12-14 space
-                // use, family growth); nothing to accumulate on play.
-                crate::cards::PassiveRule::NoRenovation => {}
-                crate::cards::PassiveRule::BlockedRounds12to14 => {}
-                crate::cards::PassiveRule::BlockedFamilyGrowthUntilRound11 => {}
+                crate::cards::PassiveRule::RenovationReedDiscount(n) => {
+                    player.renovation_reed_discount += n;
+                }
+                // E017 地ならし鋤: sown field stacks start lower (the same
+                // rule `handle_passive` applies on the dispatcher path, so
+                // both play routes agree).
+                crate::cards::PassiveRule::SowFieldGoodsReduction { per_field } => {
+                    player.sow_yield_delta =
+                        player.sow_yield_delta.saturating_sub(*per_field as i32);
+                }
+                crate::cards::PassiveRule::PastureWithoutStableBonus(n) => {
+                    player.pasture_without_stable_bonus += n
+                }
+                crate::cards::PassiveRule::BuildStableAlternateCost { .. } => {}
+                crate::cards::PassiveRule::LawnFertilizerSizeOne => {
+                    player.lawn_fertilizer_size_one = true
+                }
+                crate::cards::PassiveRule::UnfencedStableBonus(n) => {
+                    player.unfenced_stable_bonus += n
+                }
+                crate::cards::PassiveRule::PastureWithStableBonus(n) => {
+                    player.pasture_with_stable_bonus += n
+                }
+                crate::cards::PassiveRule::ExtraSowCropPerField(n) => {
+                    player.extra_sow_crop_per_field += n
+                }
+                crate::cards::PassiveRule::SheepBreedingRequirement(n) => {
+                    player.sheep_breeding_requirement = Some(*n)
+                }
+                crate::cards::PassiveRule::SubstituteCost {
+                    scope,
+                    material_from,
+                    material_to,
+                    max_per_action,
+                } => player
+                    .cost_substitutions
+                    .push(crate::model::CostSubstitutionRule {
+                        scope: *scope,
+                        material_from: *material_from,
+                        material_to: *material_to,
+                        max_per_action: *max_per_action,
+                    }),
+                crate::cards::PassiveRule::ForbidRenovation => {
+                    player.renovation_forbidden = true;
+                }
+                crate::cards::PassiveRule::CardHousingLatch => {
+                    player.grant_card_housing(id);
+                }
+                crate::cards::PassiveRule::StrawThatchedRoof => {
+                    crate::persistent_effects::register_cost_waiver(
+                        player,
+                        crate::persistent_effects::CostWaiverRule::c014_straw_thatched_roof(),
+                    );
+                }
+                crate::cards::PassiveRule::HuntingTrophy => {
+                    for rule in
+                        crate::field_sow_occ_ops::SpaceScopedDiscountRule::d082_hunting_trophy()
+                    {
+                        crate::field_sow_occ_ops::register_space_scoped_discount(player, rule);
+                    }
+                }
+                crate::cards::PassiveRule::WoodExpert => {
+                    crate::field_sow_occ_ops::register_flexible_cost_substitution(
+                        player,
+                        crate::field_sow_occ_ops::FlexibleCostSubstitutionRule::d117_wood_expert(),
+                    );
+                }
+                crate::cards::PassiveRule::Millwright => {
+                    for rule in
+                        crate::field_sow_occ_ops::FlexibleCostSubstitutionRule::d088_millwright()
+                    {
+                        crate::field_sow_occ_ops::register_flexible_cost_substitution(player, rule);
+                    }
+                }
+                crate::cards::PassiveRule::CarpentersApprentice
+                | crate::cards::PassiveRule::Bricklayer
+                | crate::cards::PassiveRule::WoodenHutExtender
+                | crate::cards::PassiveRule::ClayPlasterer
+                | crate::cards::PassiveRule::ClaySupportsClayRoomCostOverride
+                | crate::cards::PassiveRule::ChimneySweep => {}
             },
+            CardEffect::AnimalHolding { .. } | CardEffect::OnPlayGainAnimal { .. } => {}
+            // A043: this is a post-worker scheduling effect, not an on-play
+            // effect; the legacy play projection intentionally does nothing.
+            CardEffect::AfterStableBuildPlaceOnRoundSpaces { .. } => {}
+            // `SpendResource` never resolves inside the legacy on-play loop:
+            // work-phase triggers pause through the dispatcher and harvest
+            // triggers run plan-driven in src/harvest.rs. Listed explicitly so
+            // the legacy coverage guard sees the variant's disposition.
+            CardEffect::SpendResource { .. } => {}
+            // C072 収穫祭計画: legacy parity with `cards::apply_on_play_effects`
+            // — field-phase rewards and yields only (no market/hand here, so
+            // the granted improvement action belongs to the production
+            // `dispatch_play` scan).
+            CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement => {
+                harvest_field_rewards_legacy(set, player)?;
+                crate::harvest::yield_field_phase_for_player(player, 0, set, None)?;
+            }
+            // C024 小麦畑のベッド: arm the one-shot next-harvest growth,
+            // mirroring the dispatcher handler and
+            // `apply_on_play_effects_at_round` so the legacy play
+            // projection agrees; the harvest route consumes the flag.
+            CardEffect::NextHarvestFamilyGrowthWithRoom => {
+                player.c024_next_harvest_family_growth = true;
+            }
+            // D079: this scaled gain belongs to RoundEnd; playing the card
+            // never grants it. Listed explicitly so the legacy coverage
+            // guard sees the variant's disposition.
+            CardEffect::RoundEndGainFromVegetables { .. } => {}
+            // A070: this lift belongs to RoundEnd; playing the card never
+            // moves anything. Listed explicitly so the legacy coverage
+            // guard sees the variant's disposition.
+            CardEffect::NonHarvestRoundEndMoveFieldVegetableToSupply => {}
             _ => {}
         }
     }
     // Move card from hand to played (caller does this via move_card now)
     hand.retain(|x| x != id);
     player.played_cards.push(id.to_string());
-    Ok(())
-}
-
-// Legacy after_worker (worker completion).
-pub fn after_worker_legacy(
-    set: &CardSet,
-    player: &mut Player,
-    space: crate::model::Space,
-) -> Result<(), String> {
-    for id in player.played_cards.clone() {
-        let card = set.definition(&id).ok_or("unknown played card")?;
-        for effect in &card.effects {
-            if let CardEffect::AfterWorkerGain {
-                space: trigger,
-                good,
-                amount,
-            } = effect
-            {
-                if *trigger == space {
-                    let next = player
-                        .supply
-                        .get(*good)
-                        .checked_add(*amount)
-                        .ok_or("resource overflow")?;
-                    player.supply.set(*good, next);
-                }
-            }
-        }
-    }
-    Ok(())
-}
-
-// Legacy after_worker_if_used.
-pub fn after_worker_if_used_legacy(
-    set: &CardSet,
-    player: &mut Player,
-    space: crate::model::Space,
-    used: &std::collections::BTreeSet<crate::model::Space>,
-) -> Result<(), String> {
-    for id in player.played_cards.clone() {
-        let card = set.definition(&id).ok_or("unknown played card")?;
-        for effect in &card.effects {
-            if let CardEffect::AfterWorkerGainIfUsed {
-                space: trigger,
-                required_space,
-                good,
-                amount,
-            } = effect
-            {
-                if *trigger == space && used.contains(required_space) {
-                    let next = player
-                        .supply
-                        .get(*good)
-                        .checked_add(*amount)
-                        .ok_or("resource overflow")?;
-                    player.supply.set(*good, next);
-                }
-            }
-        }
-    }
-    Ok(())
-}
-
-// Legacy start_round_rewards.
-pub fn start_round_rewards_legacy(set: &CardSet, player: &mut Player) -> Result<(), String> {
-    for id in player.played_cards.clone() {
-        let card = set.definition(&id).ok_or("unknown played card")?;
-        for effect in &card.effects {
-            if let CardEffect::StartRoundGain {
-                good,
-                amount,
-                house,
-                rooms,
-            } = effect
-            {
-                if house.is_none_or(|h| player.house == h)
-                    && rooms.is_none_or(|r| player.rooms() == usize::from(r))
-                {
-                    let next = player
-                        .supply
-                        .get(*good)
-                        .checked_add(*amount)
-                        .ok_or("resource overflow")?;
-                    player.supply.set(*good, next);
-                }
-            }
-        }
-    }
-    Ok(())
-}
-
-// Legacy after_clay_construction.
-pub fn after_clay_construction_legacy(
-    set: &CardSet,
-    previous: &Player,
-    current: &mut Player,
-) -> Result<(), String> {
-    let qualifies = (previous.house == crate::model::House::Clay
-        && current.rooms() > previous.rooms())
-        || (previous.house == crate::model::House::Clay
-            && current.house == crate::model::House::Stone);
-    if !qualifies {
-        return Ok(());
-    }
-    for id in current.played_cards.clone() {
-        let card = set.definition(&id).ok_or("unknown played card")?;
-        for effect in &card.effects {
-            if let CardEffect::AfterClayConstructionGain { good, amount } = effect {
-                let next = current
-                    .supply
-                    .get(*good)
-                    .checked_add(*amount)
-                    .ok_or("resource overflow")?;
-                current.supply.set(*good, next);
-            }
-        }
-    }
     Ok(())
 }
 
@@ -325,70 +372,18 @@ pub fn harvest_field_rewards_legacy(set: &CardSet, player: &mut Player) -> Resul
                         )
                         .ok_or("harvest animal bonus overflow")?,
                     crate::cards::HarvestFieldRule::MixedFields => {
-                        let has = |crop: Option<crate::model::Crop>| {
-                            player.farm.iter().any(|cell| {
-                                matches!(
-                                    cell.tile,
-                                    crate::model::Tile::Field {
-                                        crop: found,
-                                        ..
-                                    } if found == crop
-                                )
-                            })
-                        };
-                        u32::from(
-                            has(Some(crate::model::Crop::Grain))
-                                && has(Some(crate::model::Crop::Vegetable))
-                                && has(None),
-                        )
+                        u32::from(crate::cards::has_mixed_fields(player))
                     }
                     crate::cards::HarvestFieldRule::VegetablesHarvested => {
-                        // Same definition as cards::vegetable_yield: the
-                        // dispatcher runs before crops are removed, so
-                        // growing vegetable fields equal the vegetables
-                        // this field phase will yield (one per field).
-                        player
-                            .farm
-                            .iter()
-                            .filter(|cell| {
-                                matches!(
-                                    cell.tile,
-                                    crate::model::Tile::Field {
-                                        crop: Some(crate::model::Crop::Vegetable),
-                                        remaining: 1..,
-                                    }
-                                )
-                            })
-                            .count() as u32
+                        crate::cards::vegetable_yield(player)
                     }
                     crate::cards::HarvestFieldRule::HasWheatField => {
-                        u32::from(player.farm.iter().any(|cell| {
-                            matches!(
-                                cell.tile,
-                                crate::model::Tile::Field {
-                                    crop: Some(crate::model::Crop::Grain),
-                                    ..
-                                }
-                            )
-                        }))
+                        u32::from(player.has_growing_wheat_field())
                     }
                     crate::cards::HarvestFieldRule::FieldCountThresholds {
                         thresholds,
                         amounts,
-                    } => {
-                        let fields = player
-                            .farm
-                            .iter()
-                            .filter(|cell| matches!(cell.tile, crate::model::Tile::Field { .. }))
-                            .count() as u32;
-                        let mut best = 0;
-                        for (threshold, gained) in thresholds.iter().zip(amounts.iter()) {
-                            if fields >= *threshold {
-                                best = *gained;
-                            }
-                        }
-                        best
-                    }
+                    } => crate::cards::harvest_field_count_reward(player, thresholds, amounts),
                     crate::cards::HarvestFieldRule::LastGrainTaken
                     | crate::cards::HarvestFieldRule::LastVegetableTaken => {
                         let crop = if rule == &crate::cards::HarvestFieldRule::LastGrainTaken {
@@ -396,19 +391,7 @@ pub fn harvest_field_rewards_legacy(set: &CardSet, player: &mut Player) -> Resul
                         } else {
                             crate::model::Crop::Vegetable
                         };
-                        player
-                            .farm
-                            .iter()
-                            .filter(|cell| {
-                                matches!(
-                                    cell.tile,
-                                    crate::model::Tile::Field {
-                                        crop: Some(found),
-                                        remaining: 1,
-                                    } if found == crop
-                                )
-                            })
-                            .count() as u32
+                        player.fields_with_last_crop(crop)
                     }
                     crate::cards::HarvestFieldRule::Fixed => 1,
                     // D063 段地 (Lynchet): one step per harvested field
@@ -439,22 +422,9 @@ pub fn harvest_field_rewards_legacy(set: &CardSet, player: &mut Player) -> Resul
                         })
                         .count()
                         as u32,
-                    // A112 大鎌使い: one step per growing grain field (mirrors the
-                    // dispatcher handler and cards::harvest_field_rewards).
-                    crate::cards::HarvestFieldRule::GrainFieldsGrowing => player
-                        .farm
-                        .iter()
-                        .filter(|cell| {
-                            matches!(
-                                cell.tile,
-                                crate::model::Tile::Field {
-                                    crop: Some(crate::model::Crop::Grain),
-                                    remaining: 1..,
-                                }
-                            )
-                        })
-                        .count()
-                        as u32,
+                    crate::cards::HarvestFieldRule::GrainFieldsGrowing => {
+                        crate::cards::grain_fields_growing(player)
+                    }
                     // A104 木材収穫者: the dispatcher handler reads the public
                     // accumulation map; this legacy copy (kept for drift
                     // comparisons in tests) has no accumulation context and
@@ -462,6 +432,24 @@ pub fn harvest_field_rewards_legacy(set: &CardSet, player: &mut Player) -> Resul
                     // accumulation-count rules.
                     crate::cards::HarvestFieldRule::WoodAccumExactlyTwo
                     | crate::cards::HarvestFieldRule::WoodAccumThreeOrMore => 0,
+                    crate::cards::HarvestFieldRule::CattleThresholds => {
+                        match player.animal_count(crate::model::Animal::Cattle) {
+                            0 => 0,
+                            1..=2 => 1,
+                            3..=4 => 2,
+                            _ => 3,
+                        }
+                    }
+                    // B039 機織り機 (Loom): same 1/4/7+ sheep -> 1/2/3
+                    // food tiers as the dispatcher handler.
+                    crate::cards::HarvestFieldRule::SheepThresholds => {
+                        match player.animal_count(crate::model::Animal::Sheep) {
+                            0 => 0,
+                            1..=3 => 1,
+                            4..=6 => 2,
+                            _ => 3,
+                        }
+                    }
                 };
                 let gain = multiplier
                     .checked_mul(*amount)

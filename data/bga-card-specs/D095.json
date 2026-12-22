@@ -32,8 +32,20 @@
       {
         "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
         "language": "en",
-        "checked_on": "2026-12-03",
-        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
+        "checked_on": "2026-12-14",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1 (p.38); English card text confirming immediate major improvement build with up to 1 of each building resource replaced by 1 food each"
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Official Rules (p.12) and Major Improvement costs; playing a card remains legal even if its effect cannot be carried out"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/wp-content/uploads/D095.jpg",
+        "language": "ja",
+        "checked_on": "2026-12-16",
+        "note": "Lookout printed card face: immediate major improvement and at most one food replacement per building resource type."
       }
     ]
   },
@@ -56,7 +68,7 @@
             "kind": "build_improvement",
             "options": "any_major_improvement",
             "cost": "original",
-            "notes": "出した時に大進歩を建てる"
+            "notes": "プレイ時に大きい進歩を1つ建設する（建設可能な大進歩がない場合は不発でカード自体はプレイ可）"
           }
         },
         {
@@ -64,7 +76,6 @@
           "target": "owner",
           "params": {
             "kind": "substitute_cost",
-            "action": "substitute_building_materials_with_food",
             "material_from": [
               "wood",
               "clay",
@@ -72,36 +83,37 @@
               "stone"
             ],
             "material_to": "food",
-            "scope": "one_each_per_type",
-            "notes": "その費用の建設資材を各種1つまで食料1で代用できる"
+            "max_per_good_type": 1,
+            "scope": "this_major_improvement",
+            "notes": "上記の大進歩建設コスト支払い時、各建設資材（木・レンガ・葦・石）につき1つまでを食料1で代用できる"
           }
         }
       ],
       "optional": false,
       "frequency": "once_per_play",
       "duration": "instant",
-      "snapshot": "before_event",
+      "snapshot": "before_effect",
       "order": 0,
-      "decision_owner": "owner"
+      "decision_owner": "owner",
+      "notes": "On play, immediately build 1 major improvement; when paying its cost, may replace up to 1 unit of each building resource type (wood, clay, reed, stone) with 1 food each."
     }
   ],
   "post_play": {
     "destination": "played_area",
-    "notes": "出した時効果: 大進歩を建設し、建設資材各1つまで食料1で代用可"
+    "notes": "出した時効果: 大進歩1つを建設し、建設資材各種1つまでを食料1で代用可"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: 語彙・基盤不足 — プレイ時大進歩建設（build_major_improvement）に付随する「建設資材各種1つまで食料1で代用（最大4種各1）」のコスト置換語彙・エンジンが未定義"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D095-build-major-improvement-substitute-wood",
-      "D095-substitute-all-four-materials",
-      "D095-cannot-substitute-more-than-one-per-type"
+      "D095-substitute-multiple-material-types",
+      "D095-cannot-substitute-more-than-one-per-type",
+      "D095-play-without-affordable-major"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-20",
-    "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1）: プレイ時に大進歩1つを建設でき、その費用の建設資材（木・レンガ・葦・石）を各種1つまで（計最大4つ）食料1で代用できる。残課題はコスト置換基盤不足のみ。"
+    "checked_on": "2026-12-14",
+    "implementation_status": "tested",
+    "notes": "出した直後の大進歩購入。建設資材4種類の各1個までを食料1で代用できる。買える進歩がなければ職業だけを出せる。Lookout印刷面の購入範囲と人数を確認。通常デッキに追加せず、実験プール2〜4人のみ。"
   }
 }

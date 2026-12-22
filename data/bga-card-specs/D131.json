@@ -28,6 +28,30 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Official 2016 Revised Edition Rules PDF: 10 base Major Improvements on the 2x5 supply board"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Unofficial Compendium v4.1: exact English text ('When you play this card, you immediately get 1 stone. You can build any of the major improvements in the bottom row of the supply board even when taking a Minor Improvement action.')"
+      },
+      {
+        "url": "https://br.boardgamearena.com/bug?id=73640",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "BGA bug #73640 (developer Acerbic 2022-10-17): confirms D131 works only with a 'Minor Improvement' action, not 'play a minor improvement' effects like Equipper (B131)"
+      },
+      {
+        "url": "https://br.boardgamearena.com/bug?id=103994",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "BGA bug #103994: confirms Well is on the top row of the supply board and excluded from D131's bottom-row scope"
       }
     ]
   },
@@ -40,24 +64,52 @@
   },
   "effects": [
     {
-      "trigger": "ongoing",
+      "trigger": "on_play",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "stone",
+            "amount": 1
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "once_per_play",
+      "duration": "instant",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "Immediately gain 1 stone when playing Craftsmanship Promoter."
+    },
+    {
+      "trigger": "passive",
       "conditions": [],
       "steps": [
         {
           "operation": "other",
           "target": "owner",
           "params": {
-            "action": "On play: gain 1 stone. Major improvements in lower supply board row can be built via Minor Improvement action."
-          },
-          "notes": "Effect summary from BGA wiki; formalization pending"
+            "kind": "allow_major_via_minor",
+            "improvements": [
+              "clay_oven",
+              "stone_oven",
+              "joinery",
+              "pottery",
+              "basketry"
+            ]
+          }
         }
       ],
       "optional": false,
-      "frequency": "continuous",
+      "frequency": "always",
       "duration": "permanent",
-      "snapshot": "after_event",
-      "order": 0,
-      "decision_owner": "none"
+      "snapshot": "live_state",
+      "order": 1,
+      "decision_owner": "none",
+      "notes": "Allows building any of the 5 bottom-row Major Improvements on the 2016 Revised Edition supply board (Clay Oven, Stone Oven, Joinery, Pottery, Basketmaker's Workshop) when taking a 'Minor Improvement' action, paying normal costs. Does not apply to effects that say 'play a minor improvement' without granting a 'Minor Improvement' action (e.g., Equipper B131, per BGA #73640)."
     }
   ],
   "post_play": {
@@ -65,18 +117,17 @@
     "notes": "Occupation stays in play area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: rule modification allowing Major Improvements to be built via Minor Improvement action needs action-type remapping formalization",
-      "effects: 'lower supply board row' scope needs precise supply-board region definition"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D131-on-play-gain-stone",
-      "D131-major-improvement-via-minor-action"
+      "D131-major-improvement-via-minor-action",
+      "D131-top-row-major-disallowed",
+      "D131-non-action-play-minor-disallowed"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Occupation. On play gain 1 stone. Ongoing: Major improvements in the lower row of the supply board can be built using a Minor Improvement action. Status: needs_resolution due to action-type remapping formalization."
+    "checked_on": "2026-12-14",
+    "implementation_status": "implemented",
+    "notes": "Occupation. On play gain 1 stone. Ongoing: Major improvements in the bottom row of the 2016 Revised Edition supply board (clay_oven, stone_oven, joinery, pottery, basketry; excluding top row fireplace_2, fireplace_3, hearth_4, hearth_5, well per BGA #103994) can be built when taking a 'Minor Improvement' action (excluding non-action 'play a minor improvement' effects such as Equipper B131 per BGA #73640). Fully expressed using registered vocabulary (on_play gain_resource + passive allow_major_via_minor with explicit improvements array)."
   }
 }

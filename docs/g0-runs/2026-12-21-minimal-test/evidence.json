@@ -1,0 +1,19 @@
+{
+  "schema_version": 2,
+  "code_sha": "test-sha-123",
+  "modes": [
+    {
+      "mode": "cardless_2p",
+      "players": 2,
+      "card_mode": "none",
+      "artifact_url": "https://github.com/cueikusuta/agricola-re-ai/actions/runs/test-run-1",
+      "matches_sha256": "dbf8a1d6040d40a09de24c093519fc5dea522e8870f985fb6015705af97c2b11",
+      "matches_paths": [
+        "matches.jsonl"
+      ],
+      "checks_path": "checks.json",
+      "checks_sha256": "ccb42b6be1268613d1daf7252c62ccb3639232faef86aa614e97907a040c7671"
+    }
+  ],
+  "generator_note": "matches_sha256 is computed from the artifact bytes; the gate recomputes it and derives scale/replay/completeness from the rows."
+}

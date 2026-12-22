@@ -85,16 +85,21 @@ class TaskTests(unittest.TestCase):
     @patch.object(tasks, "inspect", return_value={"conflicts": []})
     @patch.object(tasks.subprocess, "run")
     @patch.object(tasks, "gh")
-    def test_live_snapshot_rejects_changed_pr(self, gh, run, inspect):
+    @patch.object(tasks, "git", return_value="fresh\trefs/heads/main\na\trefs/pull/7/head\n")
+    def test_live_snapshot_rejects_changed_pr(self, git, gh, run, inspect):
         pr = dict(state="open", head=dict(sha="a", ref="feature"), base=dict(sha="b", ref="main"),
                   draft=False, assignees=[])
         pages = [dict(total_count=0, check_runs=[])]
         gh.side_effect = [pr, pages, pr, pr, pages, dict(pr, head=dict(sha="c"))]
         args = tasks.argparse.Namespace(pr=7, commits=None)
         self.assertEqual(tasks.review(args)["checks"], [])
-        inspect.assert_called_once_with("b", "a")
+        inspect.assert_called_once_with("fresh", "a")
         self.assertIn("--no-write-fetch-head", run.call_args.args[0])
         with self.assertRaises(ValueError):
+            tasks.review(args)
+        gh.side_effect = [pr, pages, pr]
+        git.side_effect = [git.return_value, git.return_value.replace("fresh", "new")]
+        with self.assertRaisesRegex(ValueError, "changed"):
             tasks.review(args)
 
     def test_local_merge_preserves_worktree(self):

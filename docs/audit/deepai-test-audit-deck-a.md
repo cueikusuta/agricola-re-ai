@@ -52,8 +52,8 @@
 
 | 判定 | 件数 | カード |
 |---|---|---|
-| ○ 十分 | 21 | A015 A018 A019 A021 A023 A024 A025 A047 A066 A068 A078 A087 A104 A109 A112 A117 A121 A134 A135 A140 A153 |
-| △ 概ね（軸の欠落あり） | 25 | A012 A026 A038 A042 A044 A049 A050 A051 A052 A063 A065 A075 A085 A088 A099 A101 A106 A107 A110 A116 A118 A119 A122 A143 A155 |
+| ○ 十分 | 20 | A015 A018 A019 A021 A023 A024 A025 A047 A066 A068 A078 A087 A104 A112 A117 A121 A134 A135 A140 A153 |
+| △ 概ね（軸の欠落あり） | 26 | A012 A026 A038 A042 A044 A049 A050 A051 A052 A063 A065 A075 A085 A088 A099 A101 A106 A107 A109 A110 A116 A118 A119 A122 A143 A155 |
 | × 不足 | 16 | A001 A002 A005 A008 A032 A036 A062 A067 A077 A080 A098 A125 A133 A145 A146 A163 |
 | ✕ 重大（無効・休眠） | 5 | A037 A090 A151 A152 A157 |
 | 合計 | 67 | |
@@ -111,7 +111,7 @@
 | A018 | after_worker_space:45 小・木2 `AfterWorkerSpacePlowFields{2}` 生涯1回 | 2（normal/once） | 11 | ○ | 先頭者・iter外・耕地不足・生涯1回・改変保存まで。生涯1回は `use_limit=None` で定義からは読めない点のみ留意 |
 | A019 | band_a:565 小・木1 `OnPlayPlaceOnRoundSpaces{+5,畑タイル}`+回収 | 2 | 4 | ○ | 遅プレイで範囲外に置かないケースまであり。企画書（残ラウンド数）と仕様（+5）の相違は人間決定として記録済み（band_a:558-564） |
 | A021 | after_worker_space:57 小・無料 前提 職業1+、`AfterWorkerSpaceFamilyGrowth` | 2 | 5 | ○ | 部屋＞人数の境界・非対象スペース不発まであり |
-| A023 | after_worker_space:73 小・粘2葦1・1点 `AfterWorkerSpaceImprovementAction{石必須}` | 2 | 6 | ○ | 石なし支払いのみの改善では不発、まで検証 |
+| A023 | after_worker_space:73 小・粘2葦1・1点 `AfterWorkerSpaceImprovementAction{大/小・石必須}` | 3 | 7 | ○ | 大進歩・手札の小進歩を候補化し、実効費用に石が残る選択だけを許す。西/東石切り場と非対象スペースを契約・Rustテストで確認 |
 | A024 | after_worker_space:84 小・木1・1点 前提 職業2+、`AfterWorkerSpaceBakeBread` | 2 | 7 | ○ | 穀なし・炉なしの不発まで検証 |
 | A025 | presets:2291 小・木1葦1 `Passive{BassinetFirstOccupied}` | 2（normal/crowded） | 8 | ○ | presets側テストは「playedにある」ことだけだが engine 側に初回共有・占有済み拒否・自己共有拒否・保存まで厚い |
 | A026 | presets:2299 小・木1・1点 前提 穀畑2、`Passive{SleepingCorner}` | 2 | 5 | △ | 前提の数え方が経路で割れる: `can_play` は石畑も穀畑として数える（`src/cards/mod.rs:2487-2493`）が実行判定は穀物作柄のみ（`src/card_events.rs:2954-2967`）。石畑2枚では「列挙できるが出せない」可能性。穀畑ちょうど1枚の否定も未検証 |
@@ -146,7 +146,7 @@
 | A104 | band_a:55 職 `HarvestFieldGain` 木蓄2→木1/3+→食1 | 3 | 11 | ○ | 境界・非木スペース除外・所有者のみ・人数別engineまで検証 |
 | A106 | band_a:78 職 `HarvestFieldGain` 最後穀→食2/最後野菜→食1 | 3 | 3 | △ | 単体は残2では不発〜残1発動までよい。収穫フェーズ通しのengine検証は `card_events` 単体止まり |
 | A107 | band_a:489 職 `AfterWorkerOrdinalAccumulationGain` 1/2/3人目×5/4/3材 | 5 | 1 | △ | 1関数内に3段+境界+序数0/4の不発まで詰めている。未検証: 食料スペースでの不発（契約 food-space）、Grove/Hollow（仕様の列挙6スペース外だが matcher は材全般で受ける）、所有者以外 |
-| A109 | band_a:156 職 `AfterImprovementPlayedGain{食3}` | 3（normal/renovation-combined/not-triggered） | 10 | ○ | 主要経由・家族増員経由の不発・入手後しか発動しないことまで検証 |
+| A109 | band_a:156 職 `AfterImprovementPlayedGain{食3}` | 5（normal/renovation-combined/meeting-place-not-triggered/major-purchase-not-triggered/not-triggered） | 10 | △ | 主要経由・家族増員経由の不発・入手後しか発動しないことは検証済み。ただし**本番のエンジンは決定と不一致**（集会所 + `PlayMinor` が true、`PlayMinorChoice` が false、改築併用は手札の小進歩を出す経路が無い）。2026-12-12 に発火経路を決定（`docs/rule-decisions.md` の Issue #390 節）したが実装は未追随で、集会所・大進歩購入・付与アクションの Rust テストも無い |
 | A110 | presets:2487 職 `AfterClayConstructionGain{食3}` | 3（normal/not-triggered/renovate） | 1 | △ | 粘部屋・石改築・木部屋不発は旧経路で確認。本番dispatchは汎用等価のみ。同一行動で複数建てても1回、繰り返し発動可否、所有者以外は未検証 |
 | A112 | band_a:104 職 `OnPlayGain{穀1}`+`HarvestFieldGain{成長中穀畑}` | 3 | 11 | ○ | ゼロ畑・保存/再生の二重発動防止まで検証 |
 | A116 | presets:946 職 Forest/Copse/Grove→木1 | 2 | 1 | △ | 肯定3・否定1は旧経路で確認。本番dispatcher検証なし |

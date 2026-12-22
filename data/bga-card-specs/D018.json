@@ -20,13 +20,13 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2903",
         "language": "ja",
-        "checked_on": "2026-11-14",
-        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+        "checked_on": "2026-12-19",
+        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect. Fetched directly 2026-12-19; effect text matches the ledger card_text verbatim"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-19",
         "note": "English list page row used to cross-check the card id and name"
       }
     ]
@@ -50,21 +50,21 @@
   "effects": null,
   "post_play": {
     "destination": "played_area",
-    "notes": "Persistent after-return-home plow-without-person ability"
+    "notes": "Persistent optional ability after each returning home phase."
   },
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: \"帰宅フェイズの直後に、木材2と食料1を払って、人物を配置せずにアクションスペース農地を使用できる\" - trigger timing (after return-home phase) and grant of plow-field without person need definition",
-      "effects: cost wood2 food1 per use and whether repeatable each round need confirmation"
+      "effects: V01 after_returning_home trigger and V05 grant_action with without_person (farmland space, pay 2 wood + 1 food, no person placed) are proposed but not implemented in the engine; effects remains null rather than approximating the ability. Confirmed via BGA wiki (https://agricola.cloudfree.jp/?p=2903, fetched 2026-12-19) and the ledger card_text; the once-per-round frequency rests on the C4-2 ruling recorded in docs/rule-decisions.md (2026-12-14, Issue #1238) and PR #1205, not on explicit wording on the BGA card page.",
+      "test coverage: existing D018-normal and D018-not-triggered contracts do not isolate payment, round frequency, or harvest timing; executable coverage is needed when the vocabulary is implemented."
     ],
     "test_case_ids": [
       "D018-normal",
       "D018-not-triggered"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-19",
     "implementation_status": "not_started",
-    "notes": "Cost wood1 food1. Effect: after the return-home phase, pay wood2 food1 to use the plow-field action space without placing a person. Timing and repeatability need resolution."
+    "notes": "Rebuilt from the closed PR #1205 mapping (Issue #1316, split from Issue #1238). Effect text confirmed against the ledger card_text and BGA wiki page (https://agricola.cloudfree.jp/?p=2903, fetched 2026-12-19): immediately after the returning-home phase, pay 2 wood and 1 food to use the Farmland action space without placing a person. 2/3/4-player eligibility per ledger and BGA page. The once-per-round reading is the C4-2 ruling recorded in docs/rule-decisions.md (2026-12-14) and PR #1205 (Compendium v4.1 pp. 28-29, BGA bug #198495); the BGA card page itself does not state the frequency explicitly. effects stays null pending V01/V05 vocabulary and engine support; status stays needs_resolution. Test IDs retained because tests/ is out of scope for this issue."
   }
 }

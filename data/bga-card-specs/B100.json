@@ -39,7 +39,7 @@
   },
   "effects": [
     {
-      "trigger": "game_end_scoring",
+      "trigger": "end_scoring",
       "conditions": [],
       "steps": [
         {
@@ -67,7 +67,8 @@
     "status": "bga_checked",
     "unresolved_fields": [],
     "test_case_ids": [
-      "B100-scoring-cumulative-space-cards"
+      "B100-scoring-cumulative-space-cards",
+      "B100-scoring-zero"
     ],
     "checked_by": "AI source comparison vs BGA wiki",
     "checked_on": "2026-11-14",

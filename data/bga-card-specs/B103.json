@@ -135,7 +135,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "Gain 1 wood and 1 reed on play; declining a minor/major improvement action gives 1 food/vegetable instead."
+    "implementation_status": "in_progress",
+    "notes": "Gain 1 wood and 1 reed on play (implemented). Declining the Meeting Place (Minor-only) or Major Improvement (Major-or-Minor) action gives 1 food / 1 vegetable via the owner-side decline rule registered on play (implemented). Held: the other ways of receiving a Minor/Major improvement action (e.g. A023/A095 and other card-granted improvement actions) do not yet offer the decline; the decline choice is only offered on the two action spaces. Not a claim for those sources."
   }
 }

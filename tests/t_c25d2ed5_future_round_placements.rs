@@ -163,10 +163,14 @@ fn resolve_worker(
         &mut pending,
         false,
         &mut well_schedule,
-        previous.cloned(),
+        previous.cloned().map(|mut before| {
+            before.played_cards = played.iter().map(|s| (*s).to_owned()).collect();
+            before
+        }),
         None,
         None,
         1,
+        vec![],
     )
     .expect("after-worker dispatch must succeed");
     assert!(pending.is_none(), "no decision is expected in this chapter");
@@ -237,8 +241,7 @@ fn chapter_definitions_match_the_specs() {
     assert!(matches!(
         &a043.effects[..],
         [
-            CardEffect::AfterBuildPlaceOnRoundSpaces {
-                kind: agricola_re_ai::cards::BuildTriggerKind::Stable,
+            CardEffect::AfterStableBuildPlaceOnRoundSpaces {
                 good: Good::Food,
                 amount: 1,
                 rounds: 3,
@@ -252,13 +255,14 @@ fn chapter_definitions_match_the_specs() {
     assert!(matches!(
         &a046.effects[..],
         [
-            CardEffect::AfterWorkerPlaceOnRoundSpaces {
-                space: Space::SheepMarket,
-                rounds: 2,
+            CardEffect::Prerequisite { .. },
+            CardEffect::AfterWorkerSpacePlaceOnRoundSpaces {
+                spaces,
+                targets: agricola_re_ai::cards::RoundSpaceTargets::Offsets(offsets),
                 ..
             },
             CardEffect::StartRoundCollectOwnRoundSpace,
-        ]
+        ] if spaces == &[Space::SheepMarket] && offsets == &[1, 2]
     ));
 
     let a074 = chapter_definition("A074");
@@ -266,8 +270,7 @@ fn chapter_definitions_match_the_specs() {
     assert!(matches!(
         &a074.effects[..],
         [
-            CardEffect::AfterBuildPlaceOnRoundSpaces {
-                kind: agricola_re_ai::cards::BuildTriggerKind::Stable,
+            CardEffect::AfterStableBuildPlaceOnRoundSpaces {
                 good: Good::Wood,
                 amount: 1,
                 rounds: 3,
@@ -282,8 +285,7 @@ fn chapter_definitions_match_the_specs() {
     assert!(matches!(
         &c043.effects[..],
         [
-            CardEffect::AfterBuildPlaceOnRoundSpaces {
-                kind: agricola_re_ai::cards::BuildTriggerKind::MajorImprovement,
+            CardEffect::AfterMajorImprovementPlaceOnRoundSpaces {
                 good: Good::Food,
                 amount: 1,
                 rounds: 3,
@@ -297,19 +299,19 @@ fn chapter_definitions_match_the_specs() {
     assert!(matches!(
         &c045.effects[..],
         [
-            CardEffect::AfterWorkerPlaceOnRoundSpaces {
-                space: Space::DayLaborer,
-                rounds: 4,
+            CardEffect::AfterWorkerSpacePlaceOnRoundSpaces {
+                spaces,
+                targets: agricola_re_ai::cards::RoundSpaceTargets::Offsets(offsets),
                 ..
             },
             CardEffect::StartRoundCollectOwnRoundSpace,
-        ]
+        ] if spaces == &[Space::DayLaborer] && offsets == &[1, 2, 3, 4]
     ));
 
     let d147 = chapter_definition("D147");
     assert_eq!(d147.kind, CardKind::Occupation);
     assert!(d147.cost.is_empty());
-    let CardEffect::AfterWorkerPlaceOnRoundSpaces { payloads, .. } = &d147.effects[0] else {
+    let CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { payloads, .. } = &d147.effects[0] else {
         panic!("D147 effect 0 must be the placement");
     };
     assert_eq!(payloads.len(), 3);

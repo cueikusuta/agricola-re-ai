@@ -28,6 +28,18 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/wp-content/uploads/D033.jpg",
+        "language": "ja",
+        "checked_on": "2026-12-16",
+        "note": "印刷カード画像。木の家はプレイ時の条件。石の家と隣接した未使用区画は得点計算時に判定。"
+      },
+      {
+        "url": "https://db.agricolajp.dev/AG2/card/D033/",
+        "language": "ja",
+        "checked_on": "2026-12-16",
+        "note": "二次資料。木3・石1と、通常の未使用区画の減点を取り消さないことを照合。"
       }
     ]
   },
@@ -45,16 +57,55 @@
     ],
     "prerequisites": [
       {
-        "predicate": "raw_text",
+        "predicate": "house_is",
         "params": {
-          "text": "まだ木の家: 現在の家が木の家であること"
+          "house": "wood"
         }
       }
     ],
     "printed_points": 0,
     "alternative_cost_notes": null
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "end_scoring",
+      "conditions": [
+        {
+          "predicate": "house_is",
+          "params": {
+            "house": "stone"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "gain_points",
+          "target": "owner",
+          "params": {
+            "points": {
+              "op": "per",
+              "args": [
+                {
+                  "op": "count",
+                  "args": [
+                    "unused_spaces_adjacent_to_house"
+                  ]
+                },
+                2
+              ]
+            }
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "end_of_game",
+      "duration": "permanent",
+      "snapshot": "live_state",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "区画単位。複数の部屋と接しても1区画と数え、斜めだけの隣接、厩、畑、牧場は除く。通常の未使用区画の減点とは別に加算。"
+    }
+  ],
   "post_play": {
     "destination": "played_area",
     "notes": "Persistent end-game adjacent-empty-space bonus (stone house only)"
@@ -62,17 +113,20 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: \"石の家に住んでいれば\" - stone-house condition needs formalization",
-      "effects: \"家と縦横に隣接する未使用スペースそれぞれにつきボーナス2点\" - adjacency and empty-space counting need geometry formalization",
-      "play.prerequisites: predicate uses raw_text; wood-house condition not in vocabulary"
+      "effects: 印刷面の区画単位の解釈と正規の実装は照合済み。BGA実対局での複数室への隣接や他カードの使用済み扱いとの併用は未照合。"
     ],
     "test_case_ids": [
       "D033-stone-house",
-      "D033-not-stone-house"
+      "D033-not-stone-house",
+      "D033-too-late-clay",
+      "D033-too-late-stone",
+      "D033-shared-neighbor",
+      "D033-used-cells",
+      "D033-unused-penalty"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Cost wood3 stone1. Prereq: currently a wood house. Effect: end-game scoring: if living in a stone house, 2 bonus points per horizontally/vertically adjacent unused board space. Adjacency formalization needs resolution."
+    "checked_on": "2026-12-16",
+    "implementation_status": "tested",
+    "notes": "木材3・石材1を払い、木の家に住む間に出す。石の家で終えた場合、直交隣接する未使用区画につき2点。未使用による通常の減点は残る。"
   }
 }
