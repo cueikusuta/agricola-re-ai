@@ -796,6 +796,21 @@ impl Game {
                 } = &mut cell.tile
                 {
                     if *remaining > 0 {
+                        // E112 穀物泥棒 (Grain Thief): the owner may leave the
+                        // grain token on this field and take 1 grain from the
+                        // general supply instead (data/bga-card-specs/E112.json,
+                        // per-field granularity via BGA bug #100442). This
+                        // REPLACES the field's normal harvest, so the check
+                        // must run BEFORE any harvest grant: the field's own
+                        // grain is never taken (it stays planted for later
+                        // harvests) and nothing is harvested from the tile,
+                        // hence per-harvest field effects — D126 畑の耕作者
+                        // taking its top stack good — do not trigger for a
+                        // retained field.
+                        if *kind == Crop::Grain && retained.contains(&index) {
+                            p.supply.gain(Good::Grain, 1);
+                            continue;
+                        }
                         let good = if *kind == Crop::Grain {
                             Good::Grain
                         } else {
@@ -822,15 +837,6 @@ impl Game {
                             if exhausted {
                                 remove_stack(&mut self.public.card_stacks, seat, "D126");
                             }
-                        }
-                        // E112 穀物泥棒 (Grain Thief): the owner may leave the
-                        // grain token on this field and take 1 grain from the
-                        // general supply instead — the `gain` above already
-                        // granted it, so only the stack decrement (and the
-                        // field emptying) is skipped. The field stays planted
-                        // for later harvests.
-                        if *kind == Crop::Grain && retained.contains(&index) {
-                            continue;
                         }
                         *remaining -= 1;
                         if *remaining == 0 {
