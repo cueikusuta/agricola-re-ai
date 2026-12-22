@@ -1065,7 +1065,7 @@ pub fn dispatch_play_with_accumulations_and_space<'a>(
             let printed_minor_cost =
                 crate::cards::printed_minor_improvement_cost(new_card, ctx.round);
             crate::engine::grant_after_improvement_printed_cost_gain(
-                &mut ctx.player,
+                ctx.player,
                 &card_set.definitions,
                 &printed_minor_cost,
             )?;

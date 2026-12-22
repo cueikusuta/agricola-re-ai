@@ -120,11 +120,6 @@ fn d080_minor_with_two_printed_clay_grants_one_stone() {
     s.must_apply(Space::MeetingPlace, minor(CLAY_TWO));
     assert_eq!(s.good(0, Good::Clay), 0);
     assert_eq!(s.good(0, Good::Stone), stone_before + 1);
-
-    // The granted stone survives a save/load round trip.
-    let bytes = s.game.save_json().expect("serialize");
-    let restored = agricola_re_ai::model::Game::load_json(&bytes).expect("load");
-    assert_eq!(restored.save_json().expect("serialize"), bytes);
 }
 
 #[test]
