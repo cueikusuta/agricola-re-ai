@@ -367,6 +367,11 @@ pub fn apply_on_play_effects_legacy(
             // no-op arm here: the coverage guard treats any `CardEffect::`
             // reference in this file as handled and would flag the allowlist
             // entry as stale.
+            // B025: the bake grant belongs to dispatch_play's occupation-play
+            // scan (PendingKind::BakeBread); playing the card itself never
+            // bakes. Listed explicitly so the legacy coverage guard sees the
+            // variant's disposition.
+            CardEffect::AfterOccupationBakeBread => {}
             _ => {}
         }
     }
