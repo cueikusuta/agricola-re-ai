@@ -179,11 +179,6 @@ fn d132_resolution(choice: HarvestDecisionChoice, sites: Vec<usize>) -> PendingR
 fn d132_final_harvest_offer_pays_food_and_negates_the_penalty() {
     let mut game = d132_dealt_game_with_owner(0);
     d132_play_to_round_14(&mut game);
-    let owner_food_before = game.public.players[0].supply.get(Good::Food);
-    assert!(
-        owner_food_before >= 1,
-        "the rotation must leave the owner food to pay with"
-    );
 
     let last = d132_up_to_last_worker(&mut game);
     assert!(matches!(
@@ -191,6 +186,14 @@ fn d132_final_harvest_offer_pays_food_and_negates_the_penalty() {
         Transition::Paused(_)
     ));
     d132_offer(&game);
+    // Capture food after the round-14 harvest (feeding/breeding) but before
+    // the D132 exemption decision. The harvest feeding consumes food, so the
+    // pre-decision baseline is here, not at the start of round 14.
+    let owner_food_before = game.public.players[0].supply.get(Good::Food);
+    assert!(
+        owner_food_before >= 1,
+        "the rotation must leave the owner food to pay with"
+    );
 
     // Accept: pay 1 food for the first unused farm space. The exemption is
     // committed once, the round boundary completes, and the finished game's
@@ -227,7 +230,6 @@ fn d132_final_harvest_offer_pays_food_and_negates_the_penalty() {
 fn d132_final_harvest_decline_keeps_the_penalty_and_matches_the_headless_default() {
     let mut interactive = d132_dealt_game_with_owner(0);
     d132_play_to_round_14(&mut interactive);
-    let owner_food_before = interactive.public.players[0].supply.get(Good::Food);
 
     let last = d132_up_to_last_worker(&mut interactive);
     assert!(matches!(
@@ -235,6 +237,11 @@ fn d132_final_harvest_decline_keeps_the_penalty_and_matches_the_headless_default
         Transition::Paused(_)
     ));
     d132_offer(&interactive);
+    // Capture food after the round-14 harvest (feeding/breeding) but before
+    // the D132 exemption decision. The harvest feeding consumes food, so the
+    // pre-decision baseline is here, not at the start of round 14.
+    let owner_food_before = interactive.public.players[0].supply.get(Good::Food);
+
     interactive
         .resolve_pending_and_resume(d132_resolution(HarvestDecisionChoice::Decline, vec![]))
         .unwrap();
