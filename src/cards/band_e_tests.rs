@@ -4170,9 +4170,11 @@ mod verified_band_e_tests {
         let mut game = e015_game();
         game.public.players[0].supply.stone = 1;
         game.public.players[0].supply.wood = 4;
-        // Seat 0 moves aside so seat 1 becomes the actor.
+        // Seat 0 moves aside so seat 1 becomes the actor. DayLaborer was
+        // already taken by seat 1 inside the fixture, so seat 0 uses the
+        // other inert round-1 space (Grain Seeds) instead.
         game.apply(Action {
-            space: Space::DayLaborer,
+            space: Space::GrainSeeds,
             detail: Detail::None,
         })
         .unwrap();
