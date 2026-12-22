@@ -2361,6 +2361,130 @@ impl Game {
                     Ok(())
                 } else if matches!(
                     &pending.kind,
+                    crate::pending::PendingKind::Custom {
+                        source_card,
+                        payload: p,
+                    } if source_card == "E166"
+                        && p.get("type").and_then(|v| v.as_str()) == Some("e166_roastmaster")
+                ) {
+                    // E166 肉焼き名人: accept atomically pays one of the food
+                    // just collected, moves it onto the paired accumulation,
+                    // and acquires one cattle. A decline leaves all three
+                    // ledgers untouched. Placement is supplied by the client
+                    // as a normal AnimalPlan, with a deterministic legal plan
+                    // as the headless fallback.
+                    let confirmed = payload
+                        .get("confirmed")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false);
+                    if !confirmed {
+                        return Ok(());
+                    }
+                    if pending.player >= self.public.players.len()
+                        || !self.public.players[pending.player]
+                            .played_cards
+                            .iter()
+                            .any(|id| id == "E166")
+                    {
+                        return Err("stale E166 Roastmaster decision".into());
+                    }
+                    let crate::pending::PendingKind::Custom {
+                        payload: kind_payload,
+                        ..
+                    } = &pending.kind
+                    else {
+                        unreachable!()
+                    };
+                    let used_space: Space = serde_json::from_value(
+                        kind_payload
+                            .get("space")
+                            .cloned()
+                            .unwrap_or(serde_json::Value::Null),
+                    )
+                    .map_err(|e| format!("invalid E166 used space: {e}"))?;
+                    let other_space: Space = serde_json::from_value(
+                        kind_payload
+                            .get("other_space")
+                            .cloned()
+                            .unwrap_or(serde_json::Value::Null),
+                    )
+                    .map_err(|e| format!("invalid E166 destination space: {e}"))?;
+                    let valid_pair = matches!(
+                        (used_space, other_space),
+                        (Space::Fishing, Space::TravelingPlayers)
+                            | (Space::TravelingPlayers, Space::Fishing)
+                    );
+                    if !valid_pair {
+                        return Err("invalid E166 paired action spaces".into());
+                    }
+                    let cost_good: Good = serde_json::from_value(
+                        kind_payload
+                            .get("cost_good")
+                            .cloned()
+                            .unwrap_or(serde_json::Value::Null),
+                    )
+                    .map_err(|e| format!("invalid E166 cost good: {e}"))?;
+                    let cost_amount = kind_payload
+                        .get("cost_amount")
+                        .and_then(|v| v.as_u64())
+                        .ok_or("E166 decision missing food cost")?
+                        as u32;
+                    let animal: Animal = serde_json::from_value(
+                        kind_payload
+                            .get("animal")
+                            .cloned()
+                            .unwrap_or(serde_json::Value::Null),
+                    )
+                    .map_err(|e| format!("invalid E166 cattle species: {e}"))?;
+                    let animal_amount = kind_payload
+                        .get("animal_amount")
+                        .and_then(|v| v.as_u64())
+                        .ok_or("E166 decision missing cattle amount")?
+                        as u32;
+                    if cost_good != Good::Food
+                        || cost_amount != 1
+                        || animal != Animal::Cattle
+                        || animal_amount != 1
+                    {
+                        return Err("invalid E166 Roastmaster exchange".into());
+                    }
+                    let current = self
+                        .public
+                        .accumulations
+                        .get(&other_space)
+                        .copied()
+                        .unwrap_or(0);
+                    let destination_after =
+                        current.checked_add(1).ok_or("E166 accumulation overflow")?;
+                    let mut updated = self.public.players[pending.player].clone();
+                    updated.supply.pay(cost_good, cost_amount)?;
+                    let plan = payload
+                        .get("plan")
+                        .cloned()
+                        .map(serde_json::from_value::<crate::engine::AnimalPlan>)
+                        .transpose()
+                        .map_err(|e| format!("invalid E166 cattle placement plan: {e}"))?
+                        .unwrap_or_else(|| {
+                            crate::card_events::auto_animal_plan(&updated, animal, animal_amount)
+                        });
+                    crate::engine::place_animals(
+                        &mut updated,
+                        &plan,
+                        animal_amount,
+                        &self.card_set.definitions,
+                    )
+                    .map_err(|e| format!("E166 cattle placement failed: {e}"))?;
+                    crate::card_events::award_animal_acquisition_bonuses(
+                        &self.card_set,
+                        &mut updated,
+                    )?;
+                    self.public.players[pending.player] = updated;
+                    self.public
+                        .accumulations
+                        .insert(other_space, destination_after);
+                    Ok(())
+                } else if matches!(
+                    &pending.kind,
                     crate::pending::PendingKind::Custom { payload: p, .. }
                         if p.get("type").and_then(|v| v.as_str())
                             == Some("after_worker_optional_animal_exchange")
