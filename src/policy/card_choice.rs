@@ -1199,6 +1199,10 @@ fn card_priority(
                                 CardEffect::AfterImprovementGain { good, amount, .. } => {
                                     card_good_value(*good) * i64::from(*amount) * horizon
                                 }
+                                // D080 only pays on printed clay >= 2, which the
+                                // printed-cost judgment decides at build time; the
+                                // choice heuristic stays neutral.
+                                CardEffect::AfterImprovementGainIfPrintedCost { .. } => 0,
                                 CardEffect::AfterImprovementChooseGain { options } => options
                                     .iter()
                                     .map(|(good, amount)| {
