@@ -4,18 +4,17 @@
   "counts": {
     "code_cards": 574,
     "default_registry_cards": 563,
-    "code_definitions": 586,
+    "code_definitions": 576,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
     "cards_with_findings": 543,
-    "cards_with_hard_findings": 13,
-    "cards_with_informational_findings_only": 529,
+    "cards_with_hard_findings": 12,
+    "cards_with_informational_findings_only": 530,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 8,
       "cost-modelled-as-requirement": 2,
-      "duplicate-id-across-builders": 1,
       "effect-hook-differs-from-spec": 207,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 1,
@@ -24,7 +23,7 @@
       "kind-differs-from-preliminary-ledger": 1,
       "kind-differs-from-spec": 1,
       "not-in-default-registry": 11,
-      "player-count-variants": 10,
+      "player-count-variants": 1,
       "points-differ-from-spec": 4,
       "preliminary-says-unimplemented": 522,
       "spec-cost-not-comparable": 13,
@@ -32,7 +31,6 @@
     },
     "hard_finding_counts": {
       "cost-differs-from-spec": 8,
-      "duplicate-id-across-builders": 1,
       "effect-hook-unresolved-in-code": 1,
       "kind-differs-from-audit-ledger": 1,
       "kind-differs-from-preliminary-ledger": 1,
@@ -3856,20 +3854,16 @@
       ],
       "implemented": true,
       "files": [
-        "src/cards/after_worker_space.rs",
-        "src/cards/band_a.rs"
+        "src/cards/after_worker_space.rs"
       ],
-      "definitions": 2,
+      "definitions": 1,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
-        "preliminary-says-unimplemented",
-        "duplicate-id-across-builders"
+        "preliminary-says-unimplemented"
       ],
       "finding_class": {
-        "hard": [
-          "duplicate-id-across-builders"
-        ],
+        "hard": [],
         "informational": [
           "preliminary-says-unimplemented"
         ],
@@ -6238,18 +6232,16 @@
       "files": [
         "src/cards/band_a.rs"
       ],
-      "definitions": 2,
+      "definitions": 1,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
-        "preliminary-says-unimplemented",
-        "player-count-variants"
+        "preliminary-says-unimplemented"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
-          "preliminary-says-unimplemented",
-          "player-count-variants"
+          "preliminary-says-unimplemented"
         ],
         "parser_gap": []
       }
@@ -7514,18 +7506,16 @@
       "files": [
         "src/cards/band_a.rs"
       ],
-      "definitions": 2,
+      "definitions": 1,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
-        "preliminary-says-unimplemented",
-        "player-count-variants"
+        "preliminary-says-unimplemented"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
-          "preliminary-says-unimplemented",
-          "player-count-variants"
+          "preliminary-says-unimplemented"
         ],
         "parser_gap": []
       }
@@ -8810,18 +8800,16 @@
       "files": [
         "src/cards/band_a.rs"
       ],
-      "definitions": 2,
+      "definitions": 1,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
-        "preliminary-says-unimplemented",
-        "player-count-variants"
+        "preliminary-says-unimplemented"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
-          "preliminary-says-unimplemented",
-          "player-count-variants"
+          "preliminary-says-unimplemented"
         ],
         "parser_gap": []
       }
@@ -23253,7 +23241,6 @@
       "points_code": 0,
       "points_spec": 0,
       "hooks_code": [
-        "after_worker_space",
         "other",
         "prerequisite"
       ],
@@ -23282,19 +23269,17 @@
       "files": [
         "src/cards/band_d.rs"
       ],
-      "definitions": 2,
+      "definitions": 1,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
         "preliminary-says-unimplemented",
-        "player-count-variants",
         "effect-hook-differs-from-spec"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
           "preliminary-says-unimplemented",
-          "player-count-variants",
           "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
@@ -25302,7 +25287,6 @@
       "points_code": 0,
       "points_spec": 0,
       "hooks_code": [
-        "after_worker_space",
         "other",
         "prerequisite"
       ],
@@ -25329,18 +25313,16 @@
       "files": [
         "src/cards/band_d.rs"
       ],
-      "definitions": 2,
+      "definitions": 1,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
-        "preliminary-says-unimplemented",
-        "player-count-variants"
+        "preliminary-says-unimplemented"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
-          "preliminary-says-unimplemented",
-          "player-count-variants"
+          "preliminary-says-unimplemented"
         ],
         "parser_gap": []
       }
@@ -26286,19 +26268,17 @@
       "files": [
         "src/cards/band_d.rs"
       ],
-      "definitions": 2,
+      "definitions": 1,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
         "preliminary-says-unimplemented",
-        "player-count-variants",
         "effect-hook-differs-from-spec"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
           "preliminary-says-unimplemented",
-          "player-count-variants",
           "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
@@ -26424,7 +26404,6 @@
       "points_code": 0,
       "points_spec": 0,
       "hooks_code": [
-        "after_worker_space",
         "other"
       ],
       "effects_state": [
@@ -26450,19 +26429,17 @@
       "files": [
         "src/cards/band_d.rs"
       ],
-      "definitions": 2,
+      "definitions": 1,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
         "preliminary-says-unimplemented",
-        "player-count-variants",
         "effect-hook-differs-from-spec"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
           "preliminary-says-unimplemented",
-          "player-count-variants",
           "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
@@ -29139,18 +29116,16 @@
       "files": [
         "src/cards/band_e.rs"
       ],
-      "definitions": 2,
+      "definitions": 1,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
-        "preliminary-says-unimplemented",
-        "player-count-variants"
+        "preliminary-says-unimplemented"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
-          "preliminary-says-unimplemented",
-          "player-count-variants"
+          "preliminary-says-unimplemented"
         ],
         "parser_gap": []
       }
@@ -33781,18 +33756,16 @@
       "files": [
         "src/cards/band_e.rs"
       ],
-      "definitions": 2,
+      "definitions": 1,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
-        "preliminary-says-unimplemented",
-        "player-count-variants"
+        "preliminary-says-unimplemented"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
-          "preliminary-says-unimplemented",
-          "player-count-variants"
+          "preliminary-says-unimplemented"
         ],
         "parser_gap": []
       }

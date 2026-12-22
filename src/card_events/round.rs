@@ -989,6 +989,7 @@ pub(super) fn handle_start_round_place_food_and_play_minor(
             context: crate::cards::CardPlayContext::with_worker_spaces(ctx.round, None),
             extra_food: 0,
             substitution_plan: None,
+            cost_option: None,
         })
         .is_ok()
         {

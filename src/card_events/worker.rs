@@ -3350,7 +3350,7 @@ pub(super) fn handle_after_worker_space_return_or_place_exchange(
         String::new(),
         serde_json::json!({}),
     );
-    Ok(EffectResult::Pending(decision))
+    Ok(EffectResult::Pending(Box::new(decision)))
 }
 
 /// After building 1 or more fences in a single action, the owner may optionally
@@ -3551,7 +3551,7 @@ pub(super) fn handle_after_worker_space_place_on_other_and_extra_worker(
         String::new(),
         serde_json::json!({}),
     );
-    Ok(EffectResult::Pending(decision))
+    Ok(EffectResult::Pending(Box::new(decision)))
 }
 
 pub(super) fn handle_after_worker_space_place_and_build_fences(
@@ -3585,7 +3585,7 @@ pub(super) fn handle_after_worker_space_place_and_build_fences(
         String::new(),
         serde_json::json!({}),
     );
-    Ok(EffectResult::Pending(decision))
+    Ok(EffectResult::Pending(Box::new(decision)))
 }
 
 pub(super) fn handle_after_worker_forest_return_to_play_free_occ(
@@ -3626,7 +3626,7 @@ pub(super) fn handle_after_worker_forest_return_to_play_free_occ(
         String::new(),
         serde_json::json!({}),
     );
-    Ok(EffectResult::Pending(decision))
+    Ok(EffectResult::Pending(Box::new(decision)))
 }
 
 pub(super) fn handle_after_worker_any_space_take_building_material(
@@ -3684,7 +3684,7 @@ pub(super) fn handle_after_worker_any_space_take_building_material(
         String::new(),
         serde_json::json!({}),
     );
-    Ok(EffectResult::Pending(decision))
+    Ok(EffectResult::Pending(Box::new(decision)))
 }
 
 pub(super) fn handle_after_worker_pair_take_other(
@@ -3759,7 +3759,7 @@ pub(super) fn handle_after_worker_pair_take_other(
         String::new(),
         serde_json::json!({}),
     );
-    Ok(EffectResult::Pending(decision))
+    Ok(EffectResult::Pending(Box::new(decision)))
 }
 
 pub(super) fn handle_after_worker_animal_space_leave_one(
@@ -3810,7 +3810,7 @@ pub(super) fn handle_after_worker_animal_space_leave_one(
         String::new(),
         serde_json::json!({}),
     );
-    Ok(EffectResult::Pending(decision))
+    Ok(EffectResult::Pending(Box::new(decision)))
 }
 
 pub(super) fn handle_after_worker_pair_move_food_gain_cattle(
@@ -3855,7 +3855,7 @@ pub(super) fn handle_after_worker_pair_move_food_gain_cattle(
         String::new(),
         serde_json::json!({}),
     );
-    Ok(EffectResult::Pending(decision))
+    Ok(EffectResult::Pending(Box::new(decision)))
 }
 
 #[cfg(test)]

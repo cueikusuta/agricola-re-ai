@@ -1289,14 +1289,14 @@ pub struct Game {
     /// byte-identical and `PublicStateHashMaterialV5` is unchanged.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub queued_harvest_offers: Vec<crate::harvest_window_and_adjacency::QueuedHarvestOffer>,
-}
-
-fn is_zero_u16(v: &u16) -> bool {
-    *v == 0
     /// Player index granted an immediate consecutive worker turn (e.g. C093/C130).
     /// Skipped when None for `LOG_VERSION=5` compatibility.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub immediate_extra_worker_player: Option<usize>,
+}
+
+fn is_zero_u16(v: &u16) -> bool {
+    *v == 0
 }
 
 /// Only carried by a child decision inside a chosen order. Its normal

@@ -3269,7 +3269,8 @@ pub(crate) fn apply_on_play_effects_at_round(
                     rule.clone(),
                 );
             }
-            CardEffect::OnPlayAddAnimalToSpaceAndGainPerSpaceAnimal { .. }
+            CardEffect::NonHarvestRoundEndTakeVegetableFromFieldExchange
+            | CardEffect::OnPlayAddAnimalToSpaceAndGainPerSpaceAnimal { .. }
             | CardEffect::BeforeFinalHarvestTakeBoardBuildingResources
             | CardEffect::WorkPhaseStartTakeBuildingMaterialFromRichSpace
             | CardEffect::StartRoundPlaceFoodAndPlayMinor { .. }
