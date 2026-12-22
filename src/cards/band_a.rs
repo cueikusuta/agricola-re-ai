@@ -9,7 +9,9 @@ use crate::model::{Animal, CostSubstitutionScope, Crop, Good, House, Improvement
 /// A-deck band 070-120 cards whose printed effects are fully expressible with
 /// the current typed effect vocabulary (BGA Agricola card wiki; A101 p=3324,
 /// A106 p=3319, A117 p=3308, A155 p=3270). Kept out of the A/B two-player
-/// preset, same as the C/D/E band pools. A099 moved to per_card/ (Issue #2772).
+/// preset, same as the C/D/E band pools. A099 moved to per_card/ (Issue
+/// #2772) and rejoins this list through the build.rs-collected per-card
+/// definitions appended at the end.
 pub fn verified_band_a_cards() -> Vec<CardDefinition> {
     let gain = |space: Space, good: Good, amount: u32| CardEffect::AfterWorkerGain {
         space,
@@ -2069,6 +2071,15 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
     ]
+    // Per-card definitions (src/cards/per_card/*.rs, collected by build.rs)
+    // join the band-A output here: A099's definition lives in its own file
+    // since Issue #2772, and every band-A CardSet consumer (including the
+    // tests/a069_large_greenhouse.rs fixtures) must keep seeing it. The
+    // registry groups cards by external ID before insertion, so the appended
+    // position does not affect CardIds, pools, or the registry digest.
+    .into_iter()
+    .chain(crate::cards::all_per_card_definitions())
+    .collect()
 }
 
 #[cfg(test)]
