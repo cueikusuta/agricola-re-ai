@@ -2417,6 +2417,19 @@ impl Game {
                 "saved placement newborn attribution differs from logged action replay".into(),
             );
         }
+        // C024's one-shot reservation changes the next harvest even when
+        // the saved board and the v5 state hash are otherwise identical.
+        if result
+            .public
+            .players
+            .iter()
+            .zip(&replayed.public.players)
+            .any(|(saved, actual)| {
+                saved.c024_next_harvest_family_growth != actual.c024_next_harvest_family_growth
+            })
+        {
+            return Err("saved C024 harvest reservation differs from logged action replay".into());
+        }
         // Step 3 bookkeeping is outside state_hash (LOG_VERSION=5 keeps that
         // tuple fixed), so verify it against the hash stamped at save time.
         // Absent for pre-Step3 saves, which therefore keep loading unchanged.
