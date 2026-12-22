@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-09",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/wp-content/uploads/A035.jpg",
+        "language": "ja",
+        "checked_on": "2026-12-22",
+        "note": "Printed card: two occupations, one food, and newborns returning together with the owner’s person from Fishing."
       }
     ]
   },
@@ -39,7 +45,14 @@
         "amount": 1
       }
     ],
-    "prerequisites": [],
+    "prerequisites": [
+      {
+        "predicate": "occupation_count",
+        "params": {
+          "n": 2
+        }
+      }
+    ],
     "printed_points": 0
   },
   "effects": [
@@ -62,7 +75,7 @@
                 {
                   "op": "count",
                   "args": [
-                    "newborn_returned_from_fishing"
+                    "owner_newborns_returned"
                   ]
                 },
                 2
@@ -87,11 +100,12 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "A035-normal",
-      "A035-not-triggered"
+      "A035-not-triggered",
+      "A035-other-fishing"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "tested",
-    "notes": "Returning-home phase: 2 points per newborn returned from the Fishing space. Implemented as CardEffect::ReturningHomeGainPointsPerNewbornFromSpace in src/cards/band_a.rs on the placement.newborn@1 attribution; contract tests in tests/a035_swimming_class.rs."
+    "notes": "Returning home: after the owner's person returns from Fishing, gain 2 points per own newborn returning in the same phase, including ordinary Family Growth on another space. The printed two-occupation prerequisite applies."
   }
 }

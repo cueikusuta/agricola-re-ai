@@ -204,6 +204,7 @@ PREREQ = {
     "A030": [cond("grain_field_count", n=0)],
     "A033": [cond("farmyard_all_used")],
     "A034": [cond("occupation_count", n=2)],
+    "A035": [cond("occupation_count", n=2)],
     # A044 池の小屋: 条件「ちょうど職業2」 (base ledger `prerequisite` column and
     # the referenced BGA wiki page ?p=3381). "Exactly 2" is a lower AND an upper
     # bound; PR #409 carried the same fix on a stale stack.
@@ -4312,17 +4313,27 @@ CARDS = {
     "A035": {
         "post": "played_area",
         "effects": [
-            effect("round_end", [points(per(count("newborn_returned_from_fishing"), 2))],
+            effect("round_end", [points(per(count("owner_newborns_returned"), 2))],
                    cond=[cond("person_returned_from_fishing")],
                    freq="every_round", dur="permanent"),
         ],
-        "notes": "Returning-home phase: 2 points per newborn returned from the Fishing space. Implemented as CardEffect::ReturningHomeGainPointsPerNewbornFromSpace in src/cards/band_a.rs on the placement.newborn@1 attribution; contract tests in tests/a035_swimming_class.rs.",
+        "extra_references": [
+            {
+                "url": "https://agricola.cloudfree.jp/wp-content/uploads/A035.jpg",
+                "language": "ja",
+                "checked_on": "2026-12-22",
+                "note": "Printed card: two occupations, one food, and newborns returning together with the owner’s person from Fishing.",
+            },
+        ],
+        "notes": "Returning home: after the owner's person returns from Fishing, gain 2 points per own newborn returning in the same phase, including ordinary Family Growth on another space. The printed two-occupation prerequisite applies.",
         "implementation_status": "tested",
         "tests": [
-            case("A035-normal", {"newborns_on_fishing": 2}, {"run_round": True},
-                 {"points_delta": 4}),
-            case("A035-not-triggered", {"newborns_on_fishing": 0}, {"run_round": True},
-                 {"points_delta": 0}),
+            case("A035-normal", {"owner_returned_from_fishing": True, "newborns_returned": 1},
+                 {"run_round": True}, {"points_delta": 2}),
+            case("A035-not-triggered", {"owner_returned_from_fishing": True, "newborns_returned": 0},
+                 {"run_round": True}, {"points_delta": 0}),
+            case("A035-other-fishing", {"owner_returned_from_fishing": False, "newborns_returned": 1},
+                 {"run_round": True}, {"points_delta": 0}),
         ],
     },
     "A036": {

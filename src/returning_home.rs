@@ -410,10 +410,8 @@ impl<'a> ReturningHomeContext<'a> {
     /// placements at `space` this round: how many newborns each placement's
     /// action created there
     /// ([`WorkerPlacementRecord::newborns_created`], funnelled through
-    /// [`ReturningHomeRoundLedger::attribute_newborns_to_placement`]). This is
-    /// the "simultaneously returned newborns" count for A035 水泳教室's
-    /// returning-home gain (spec case `A035-normal`: two newborns on the
-    /// Fishing space grant 2 × 2 = 4 bonus points).
+    /// [`ReturningHomeRoundLedger::attribute_newborns_to_placement`]). This
+    /// tracks birthplace, not the set of people returning home together.
     pub fn placement_newborns_at(&self, player: usize, space: Space) -> usize {
         self.public
             .returning_home
@@ -466,6 +464,20 @@ impl<'a> ReturningHomeContext<'a> {
             .iter()
             .filter(|rec| rec.owner == player && rec.is_newborn)
             .count()
+    }
+
+    /// The returning-home trigger space and the newborn count are independent.
+    /// The placement history still holds the final positions at this stage,
+    /// omitting workers retrieved earlier or moved off the trigger space.
+    pub(crate) fn newborn_return_bonus_inputs(&self, player: usize, space: Space) -> (bool, usize) {
+        let returning_person = self
+            .public
+            .round_placement_history
+            .has_active_worker_on(player, space);
+        let newborns = self
+            .newborns_returned_by(player)
+            .min(usize::from(self.public.players[player].newborns));
+        (returning_person, newborns)
     }
 
     /// Whether `player` has at least one newborn returning home this round.
@@ -728,14 +740,8 @@ pub enum ReturningHomeOp {
         cost: BTreeMap<Good, u32>,
         effect: WorkerlessSpaceEffect,
     },
-    /// A035 水泳教室 (Swimming Class): `points_per_newborn` bonus points per
-    /// newborn (新生児) attributed to the owner's placements at `space` this
-    /// round (placement.newborn@1). Resolved at execution so the count
-    /// observes the committed placement ledger (spec case `A035-normal`:
-    /// two newborns on the Fishing space grant 2 × 2 = 4 bonus points; a
-    /// placement with zero attributed newborns grants nothing, matching the
-    /// spec case `A035-not-triggered`). Appended at the enum tail so
-    /// existing `op`-tagged serde payloads stay byte-identical.
+    /// A035: returning a person from `space` triggers points for every
+    /// own newborn returning in the same phase, not only from `space`.
     GainPointsPerNewbornFromSpace {
         space: Space,
         points_per_newborn: i32,
@@ -814,10 +820,7 @@ pub(crate) fn scheduled_gains(game: &Game, stage: ReturningHomeStage) -> Vec<Sch
                         space,
                         points_per_newborn,
                     } => {
-                        // A035 水泳教室: fixed `DuringReturningHome` timing
-                        // ("各ラウンドの帰宅フェイズに…戻したら"). The printed
-                        // "simultaneously returned newborns" count is read at
-                        // execution from the placement.newborn@1 attribution.
+                        // This counts the people returning together, not births on the named space.
                         if stage != ReturningHomeStage::DuringReturningHome {
                             continue;
                         }
@@ -1351,16 +1354,10 @@ fn execute_sorted_queue(
                 space,
                 points_per_newborn,
             } => {
-                // A035 水泳教室: 2 bonus points per newborn (新生児) whose
-                // placement at the accumulation space 漁 returned home this
-                // round. The count is read at execution from the
-                // placement.newborn@1 attribution, so "simultaneously
-                // returned" is exactly the newborns the Fishing placements'
-                // actions created; zero attributed newborns grant nothing
-                // (spec case `A035-not-triggered`).
                 let ctx = ReturningHomeContext::from_game(game, stage, effect.worker_index);
-                let count = ctx.placement_newborns_at(effect.owner, *space);
-                if count == 0 {
+                let (returning_person, count) =
+                    ctx.newborn_return_bonus_inputs(effect.owner, *space);
+                if !ctx.workers_have_returned() || !returning_person || count == 0 {
                     continue;
                 }
                 let points =

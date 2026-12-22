@@ -1,27 +1,7 @@
-//! A035 水泳教室 (Swimming Class) and its placement.newborn@1 contract.
-//!
-//! Issue #2211: 「各ラウンドの帰宅フェイズに累積スペース「漁」の人物を戻したら、
-//! 同時に戻した新生児1人につきボーナス2点を得る。」 The card grants 2 bonus
-//! points per newborn (新生児) that the owner's placements at the accumulation
-//! space 「漁」 (Fishing) created this round — the newborns that returned home
-//! together with those placements.
-//!
-//! The counting state is the per-placement newborn attribution
-//! (`placement.newborn@1`): `WorkerPlacementRecord::newborns_created`, derived
-//! from placement events and funneled through
-//! `ReturningHomeRoundLedger::attribute_newborns_to_placement` from every
-//! placement-finalization path. These tests cover the BGA contract cases
-//! (`A035-normal` two newborns on 漁 → 4 bonus points, `A035-not-triggered`),
-//! inherit the closed PR #1156 scene (two newborns on the first Fishing
-//! placement, +4 at the returning-home phase, no further points next round),
-//! and prove the attribution contract: no placement-commit path can leak it,
-//! old saves without it are re-derived from the logged replay, and forged
-//! saves are rejected.
-//!
-//! Every test name starts with `a035` so `cargo nextest run a035` runs the
-//! whole issue's verification.
+//! A035 Swimming Class: ordinary play, returning-home scoring, and replay.
+//! Birthplace attribution is verified separately from the scoring rule.
 
-use agricola_re_ai::cards::card_set_for_game;
+use agricola_re_ai::cards::{card_set_for_game, CardKind};
 use agricola_re_ai::engine::{Action, Detail};
 use agricola_re_ai::model::{Config, Game, RoundCard, Space, Tile};
 use agricola_re_ai::returning_home::{ReturningHomeContext, ReturningHomeStage};
@@ -29,39 +9,44 @@ use agricola_re_ai::undeployed_person_ops::{
     deploy_undeployed_person, DeployUndeployedPersonResult,
 };
 
-/// A two-player card game where `owner` (the start player) is dealt A035 and
-/// has played it (the contract cases run `effect_only`: the effect machinery,
-/// not the play flow).
-fn game_with_a035() -> (Game, usize) {
-    let mut game =
-        Game::with_cards(Config::default(), card_set_for_game(2, true)).expect("card game");
-    assert!(
-        game.card_set.definition("A035").is_some(),
-        "A035 must be dealt at every supported player count"
-    );
-    let owner = game.public.active_player;
-    for hand in &mut game.cards.hands {
-        hand.retain(|id| id != "A035");
-    }
-    game.cards.undealt.retain(|id| id != "A035");
-    game.public.players[owner].played_cards.push("A035".into());
-    (game, owner)
+const OWNER: usize = 0;
+const OTHER: usize = 1;
+const A035: &str = "A035";
+const OCCUPATIONS: [&str; 2] = ["A087", "A088"];
+
+fn a035_game() -> Game {
+    let set = card_set_for_game(2, true);
+    let mut occupations = set
+        .definitions
+        .iter()
+        .filter(|card| card.kind == CardKind::Occupation && !OCCUPATIONS.contains(&card.id.as_str()))
+        .map(|card| card.id.clone());
+    let mut minors = set
+        .definitions
+        .iter()
+        .filter(|card| card.kind == CardKind::MinorImprovement && card.id != A035)
+        .map(|card| card.id.clone());
+    let mut owner = vec![A035.into()];
+    owner.extend(OCCUPATIONS.map(str::to_owned));
+    owner.extend(occupations.by_ref().take(5));
+    owner.extend(minors.by_ref().take(6));
+    let other = occupations.take(7).chain(minors.take(7)).collect();
+    Game::with_cards_and_hands_with_start_player(Config::default(), set, vec![owner, other], OWNER)
+        .expect("legal hands from the standard card set")
 }
 
-/// Complete one full round with `owner` first on 漁 (Fishing): the exact
-/// PR #1156 scene — four placements, one round.
-fn play_fishing_round(game: &mut Game) {
-    for space in [
-        Space::Fishing,
-        Space::Forest,
-        Space::ClayPit,
-        Space::DayLaborer,
-    ] {
-        game.apply(Action {
-            space,
-            detail: Detail::None,
-        })
-        .unwrap_or_else(|error| panic!("placement at {space:?}: {error}"));
+fn place(game: &mut Game, seat: usize, space: Space, detail: Detail) {
+    assert_eq!(game.public.active_player, seat);
+    game.apply(Action { space, detail })
+        .unwrap_or_else(|error| panic!("R{} {seat} at {space:?}: {error}", game.public.round));
+}
+
+fn play_a035() -> Action {
+    Action {
+        space: Space::MeetingPlace,
+        detail: Detail::PlayMinor {
+            card_id: A035.into(),
+        },
     }
 }
 
@@ -71,68 +56,111 @@ fn attributed_newborns(game: &Game, owner: usize, space: Space) -> usize {
         .placement_newborns_at(owner, space)
 }
 
-#[test]
-fn a035_normal_two_newborns_on_fishing_grant_four_bonus_points() {
-    let (mut game, owner) = game_with_a035();
-    // The exact PR #1156 scene: owner first on 漁 (Fishing)…
-    game.apply(Action {
-        space: Space::Fishing,
-        detail: Detail::None,
-    })
-    .expect("owner places on 漁");
-    assert_eq!(
-        game.public.round, 1,
-        "the round is still running before the injection"
-    );
-    // …its placement action created 2 newborns (新生児) — the
-    // placement.newborn@1 attribution — and three more placements finish
-    // the round, returning everyone home at the end.
-    game.public
-        .returning_home
-        .attribute_newborns_to_placement(owner, Space::Fishing, 2);
-    for space in [Space::Forest, Space::ClayPit, Space::DayLaborer] {
-        game.apply(Action {
-            space,
-            detail: Detail::None,
-        })
-        .unwrap_or_else(|error| panic!("placement at {space:?}: {error}"));
+fn a035_game_before_growth_round() -> Game {
+    let mut game = a035_game();
+    for (occupation, resource) in OCCUPATIONS.into_iter().zip([Space::Forest, Space::ReedBank]) {
+        let before = game.save_json().expect("save before play");
+        assert!(
+            game.apply(play_a035()).is_err(),
+            "fewer than two occupations"
+        );
+        assert_eq!(game.save_json().expect("save after rejected play"), before);
+        place(
+            &mut game,
+            OWNER,
+            Space::Lessons,
+            Detail::PlayOccupation {
+                card_id: occupation.into(),
+            },
+        );
+        place(&mut game, OTHER, Space::ClayPit, Detail::None);
+        place(&mut game, OWNER, resource, Detail::None);
+        place(&mut game, OTHER, Space::GrainSeeds, Detail::None);
     }
-    assert_eq!(
-        game.public.round, 2,
-        "the round completed and workers returned"
+    place(&mut game, OWNER, Space::Forest, Detail::None);
+    place(&mut game, OTHER, Space::ClayPit, Detail::None);
+    place(
+        &mut game,
+        OWNER,
+        Space::FarmExpansion,
+        Detail::Build {
+            rooms: vec![1],
+            stables: vec![],
+        },
     );
-    assert_eq!(
-        game.public.players[owner].bonus_points, 4,
-        "A035-normal: two newborns returned from 漁 grant 2 × 2 = 4 bonus points"
-    );
-    let other = (owner + 1) % game.public.players.len();
-    assert_eq!(game.public.players[other].bonus_points, 0);
-
-    // PR #1156 scene, second half: round 2 without newborns grants nothing.
-    play_fishing_round(&mut game);
-    assert_eq!(game.public.round, 3);
-    assert_eq!(
-        game.public.players[owner].bonus_points, 4,
-        "A035-not-triggered: no newborns on 漁, no further points"
-    );
-    // The scene's newborns are injected out of band exactly like the BGA
-    // contract case setup (`newborns_on_fishing: 2`), so this state is not a
-    // replay-reproducible save; save integrity and old-save restoration are
-    // proven with real logged births in
-    // `a035_placement_newborn_attribution_restores_from_old_save` and
-    // `a035_placement_newborn_attribution_rejects_forged_saves`.
+    place(&mut game, OTHER, Space::GrainSeeds, Detail::None);
+    place(&mut game, OWNER, Space::Fishing, Detail::None);
+    place(&mut game, OTHER, Space::ClayPit, Detail::None);
+    let food = game.public.players[OWNER].supply.food;
+    assert_eq!(game.public.active_player, OWNER);
+    game.apply(play_a035()).expect("two occupations and one food");
+    assert_eq!(game.public.players[OWNER].supply.food, food - 1);
+    assert!(game.public.players[OWNER]
+        .played_cards
+        .iter()
+        .any(|id| id == A035));
+    place(&mut game, OTHER, Space::GrainSeeds, Detail::None);
+    while !game.available_spaces().contains(&Space::FamilyGrowthWithRoom) {
+        assert!(game.public.round < 7, "the round card is in stage 2");
+        fill(&mut game);
+    }
+    assert_eq!(game.public.active_player, OWNER);
+    game
 }
 
 #[test]
-fn a035_not_triggered_without_newborns_on_fishing() {
-    let (mut game, owner) = game_with_a035();
-    play_fishing_round(&mut game);
-    assert_eq!(game.public.round, 2);
+fn a035_same_round_fishing_and_normal_growth_score_once_and_replay() {
+    let mut game = a035_game_before_growth_round();
+    place(&mut game, OWNER, Space::Fishing, Detail::None);
+    place(&mut game, OTHER, Space::ClayPit, Detail::None);
+    place(&mut game, OWNER, Space::FamilyGrowthWithRoom, Detail::None);
+    assert_eq!(attributed_newborns(&game, OWNER, Space::Fishing), 0);
     assert_eq!(
-        game.public.players[owner].bonus_points, 0,
-        "A035-not-triggered: a round without newborns on 漁 grants nothing"
+        attributed_newborns(&game, OWNER, Space::FamilyGrowthWithRoom),
+        1
     );
-    assert_eq!(attributed_newborns(&game, owner, Space::Fishing), 0);
+    assert_eq!(game.public.players[OWNER].bonus_points, 0);
+
+    let mut loaded = Game::load_json(&game.save_json().expect("save before returning"))
+        .expect("reload before returning");
+    let mut wrong_newborn = game.clone();
+    wrong_newborn
+        .public
+        .returning_home
+        .placements
+        .iter_mut()
+        .find(|record| record.owner == OWNER && record.is_newborn)
+        .expect("the normal growth newborn is recorded")
+        .is_newborn = false;
+    assert!(Game::load_json(&wrong_newborn.save_json().expect("save edited ledger")).is_err());
+
+    for current in [&mut game, &mut loaded] {
+        place(current, OTHER, Space::GrainSeeds, Detail::None);
+        assert_eq!(current.public.players[OWNER].bonus_points, 2);
+        assert_eq!(current.public.players[OTHER].bonus_points, 0);
+    }
+    let saved = game.save_json().expect("save after points");
+    assert_eq!(loaded.save_json().expect("resave replayed branch"), saved);
+    let mut game = Game::load_json(&saved).expect("reload the scored game");
+    assert_eq!(game.public.players[OWNER].bonus_points, 2);
+    let following_round = game.public.round;
+    place(&mut game, OWNER, Space::Fishing, Detail::None);
+    while game.public.round == following_round {
+        fill(&mut game);
+    }
+    assert_eq!(game.public.players[OWNER].bonus_points, 2);
+}
+
+#[test]
+fn a035_another_seats_fishing_does_not_trigger_own_newborn_bonus() {
+    let mut game = a035_game_before_growth_round();
+    place(&mut game, OWNER, Space::DayLaborer, Detail::None);
+    place(&mut game, OTHER, Space::Fishing, Detail::None);
+    place(&mut game, OWNER, Space::FamilyGrowthWithRoom, Detail::None);
+    assert_eq!(game.public.players[OWNER].newborns, 1);
+    place(&mut game, OTHER, Space::GrainSeeds, Detail::None);
+    assert_eq!(game.public.players[OWNER].bonus_points, 0);
+    assert_eq!(game.public.players[OTHER].bonus_points, 0);
 }
 
 #[test]

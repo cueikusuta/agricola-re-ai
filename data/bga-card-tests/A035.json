@@ -6,20 +6,36 @@
       "id": "A035-normal",
       "scope": "effect_only",
       "setup": {
-        "newborns_on_fishing": 2
+        "owner_returned_from_fishing": true,
+        "newborns_returned": 1
       },
       "action": {
         "run_round": true
       },
       "expected": {
-        "points_delta": 4
+        "points_delta": 2
       }
     },
     {
       "id": "A035-not-triggered",
       "scope": "effect_only",
       "setup": {
-        "newborns_on_fishing": 0
+        "owner_returned_from_fishing": true,
+        "newborns_returned": 0
+      },
+      "action": {
+        "run_round": true
+      },
+      "expected": {
+        "points_delta": 0
+      }
+    },
+    {
+      "id": "A035-other-fishing",
+      "scope": "effect_only",
+      "setup": {
+        "owner_returned_from_fishing": false,
+        "newborns_returned": 1
       },
       "action": {
         "run_round": true

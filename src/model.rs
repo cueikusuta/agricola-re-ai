@@ -2389,8 +2389,39 @@ impl Game {
         {
             return Err("saved vegetable-only fields differ from logged action replay".into());
         }
-        // placement.newborn@1 (A035 水泳教室): the per-placement newborn
-        // attribution is derived from placement events and excluded from the
+        // A035 uses live Fishing positions, owner-specific returning newborns
+        // and the returning-home stage, not where each birth was attributed.
+        use crate::returning_home::{ReturningHomeContext, ReturningHomeStage};
+        let swimming_class_inputs = |game: &Game, owner: usize| {
+            let stage = ReturningHomeStage::DuringReturningHome;
+            let context = ReturningHomeContext::from_game(game, stage, None);
+            (
+                context.newborn_return_bonus_inputs(owner, Space::Fishing),
+                context.workers_have_returned(),
+                game.public
+                    .returning_home
+                    .is_stage_completed(ReturningHomeStage::WorkerReturning),
+                game.public.returning_home.is_stage_completed(stage),
+            )
+        };
+        for (owner, player) in replayed.public.players.iter().enumerate() {
+            let played = player.played_cards.iter().any(|id| id == "A035");
+            let in_hand = replayed
+                .cards
+                .hands
+                .get(owner)
+                .is_some_and(|hand| hand.iter().any(|id| id == "A035"));
+            if (played || in_hand)
+                && swimming_class_inputs(&result, owner) != swimming_class_inputs(&replayed, owner)
+            {
+                return Err("saved A035 return differs from logged action replay".into());
+            }
+            if played && result.public.players[owner].bonus_points != player.bonus_points {
+                return Err("saved A035 score differs from logged action replay".into());
+            }
+        }
+        // placement.newborn@1: per-placement newborn attribution remains
+        // independent of A035. It is derived from placements and excluded from the
         // v5 `state_hash` (like the reservation ledger above), so a save that
         // carries attribution must match what the logged actions replay, or a
         // save could fabricate newborns while keeping the v5 hash. Saves with
