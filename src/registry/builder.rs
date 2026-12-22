@@ -654,6 +654,7 @@ impl CardRegistryBuilder {
                     ..
                 } => EventKind::CardPlayed,
                 crate::cards::CardEffect::SkipNextHarvest
+                | crate::cards::CardEffect::NextHarvestFamilyGrowthWithRoom
                 | crate::cards::CardEffect::SowYieldDelta { .. } => EventKind::CardPlayed,
                 crate::cards::CardEffect::ReplantLastCropAfterHarvest
                 | crate::cards::CardEffect::StableFertilizerExtraHarvest => EventKind::Harvest,
@@ -1407,6 +1408,7 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::HarvestFieldOptionalAddCrop { rule } => u32::from(rule.amount_per_field) * u32::from(rule.max_fields),
                         crate::cards::CardEffect::OtherPlayerReactionCard { .. } => 1,
                         crate::cards::CardEffect::SkipNextHarvest
+                        | crate::cards::CardEffect::NextHarvestFamilyGrowthWithRoom
                         | crate::cards::CardEffect::ReplantLastCropAfterHarvest
                         | crate::cards::CardEffect::StableFertilizerExtraHarvest => 1,
                         crate::cards::CardEffect::SowYieldDelta { delta } => delta.unsigned_abs(),

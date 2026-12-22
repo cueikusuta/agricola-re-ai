@@ -81,6 +81,7 @@
     "flexible_cost_substitutions",
     "sow_yield_delta",
     "c108_next_harvest_skip",
+    "c024_next_harvest_family_growth",
     "round_gated_gain_rules",
     "same_good_accumulation_rules",
     "per_animal_gained_rules",

@@ -948,6 +948,9 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             EffectMeta::new(TriggerPhase::After, "round_end_gain_if_board_wood_empty")
         }
         CardEffect::SkipNextHarvest => EffectMeta::new(TriggerPhase::Before, "skip_next_harvest"),
+        CardEffect::NextHarvestFamilyGrowthWithRoom => {
+            EffectMeta::new(TriggerPhase::Before, "next_harvest_family_growth_with_room")
+        }
         CardEffect::SowYieldDelta { .. } => {
             EffectMeta::new(TriggerPhase::Before, "sow_yield_delta")
         }

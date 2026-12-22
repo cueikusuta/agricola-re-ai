@@ -429,6 +429,7 @@ pub(super) fn resolve_effect(
         | CardEffect::OtherPlayerInterruptCard { .. }
         | CardEffect::Anytime(..)
         | CardEffect::SkipNextHarvest
+        | CardEffect::NextHarvestFamilyGrowthWithRoom
         | CardEffect::AfterClaySpacePlaceClayToPlow
         | CardEffect::AfterReedBankExchangeReedForVegetable
         | CardEffect::BeforeFinalHarvestCollectAllBoardGoods
@@ -2643,6 +2644,12 @@ fn resolve_misc_effects(
         CardEffect::Anytime(_) => EffectResult::Resolved,
         CardEffect::SkipNextHarvest => {
             ctx.player.c108_next_harvest_skip.arm();
+            EffectResult::Resolved
+        }
+        CardEffect::NextHarvestFamilyGrowthWithRoom => {
+            // C024: arm only; the harvest route consumes the flag at the
+            // start of the next harvest (see harvest_fields).
+            ctx.player.c024_next_harvest_family_growth = true;
             EffectResult::Resolved
         }
         CardEffect::AfterClaySpacePlaceClayToPlow

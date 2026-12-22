@@ -323,6 +323,13 @@ pub fn apply_on_play_effects_legacy(
             // triggers run plan-driven in src/harvest.rs. Listed explicitly so
             // the legacy coverage guard sees the variant's disposition.
             CardEffect::SpendResource { .. } => {}
+            // C024 小麦畑のベッド: arm the one-shot next-harvest growth,
+            // mirroring the dispatcher handler and
+            // `apply_on_play_effects_at_round` so the legacy play
+            // projection agrees; the harvest route consumes the flag.
+            CardEffect::NextHarvestFamilyGrowthWithRoom => {
+                player.c024_next_harvest_family_growth = true;
+            }
             // D079: this scaled gain belongs to RoundEnd; playing the card
             // never grants it. Listed explicitly so the legacy coverage
             // guard sees the variant's disposition.

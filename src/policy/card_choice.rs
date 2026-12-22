@@ -1291,6 +1291,7 @@ fn card_priority(
                                     on_play_animal_double_priority(player, round, *max_round)
                                 }
                                 CardEffect::SkipNextHarvest
+                                | CardEffect::NextHarvestFamilyGrowthWithRoom
                                 | CardEffect::ReplantLastCropAfterHarvest
                                 | CardEffect::StableFertilizerExtraHarvest
                                 | CardEffect::SowYieldDelta { .. }

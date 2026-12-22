@@ -454,6 +454,54 @@ impl Game {
         Ok(())
     }
 
+    /// C024 小麦畑のベッド (Bed in the Grain Field): at the start of the
+    /// next harvest, consume the flag armed when C024 was played and grow
+    /// the family by one newborn — but only when the house has space for
+    /// a newborn (`can_grow_family_with_room`). The flag is consumed
+    /// regardless (no room for the newborn, a C108-skipped harvest, or a
+    /// definition that no longer carries the effect), so the effect never
+    /// defers to a later harvest. A C108-armed owner skips this harvest
+    /// entirely, so no growth is judged for them (C108's own consumption
+    /// at the end of `run_harvest_from_stage` is unchanged).
+    ///
+    /// Runs at the top of `harvest_fields`, before the field phase, so
+    /// the newborn counts toward this harvest's feeding phase. Previews
+    /// run on clones, so consumption there never touches the live game;
+    /// the live run consumes exactly once (the FieldPhase window pause in
+    /// `run_harvest_from_stage` returns before `harvest_fields` is
+    /// reached, and a replan resumes after the field phase).
+    pub(crate) fn apply_c024_next_harvest_growth(&mut self) -> Result<()> {
+        let round = self.public.round;
+        let definition_carries_effect = self.card_set.definition("C024").is_some_and(|card| {
+            card.effects
+                .contains(&CardEffect::NextHarvestFamilyGrowthWithRoom)
+        });
+        let mut grown = Vec::new();
+        for (seat, player) in self.public.players.iter_mut().enumerate() {
+            if !player.c024_next_harvest_family_growth {
+                continue;
+            }
+            player.c024_next_harvest_family_growth = false;
+            if player.c108_next_harvest_skip.armed || !definition_carries_effect {
+                continue;
+            }
+            if !player.played_cards.iter().any(|id| id == "C024") {
+                continue;
+            }
+            if !crate::persistent_effects::can_grow_family_with_room(player, round) {
+                continue;
+            }
+            let before = player.family;
+            player.family += 1;
+            player.newborns += 1;
+            grown.push((seat, before));
+        }
+        for (seat, before) in grown {
+            crate::card_events::settle_family_growth(self, seat, before)?;
+        }
+        Ok(())
+    }
+
     /// Pre-field payments must see the same supply and standing crops in
     /// committed play, replay, and any preview with an explicit feeding plan.
     pub(crate) fn harvest_fields_with_plan(&mut self, plans: &[FeedingPlan]) -> Result<()> {
@@ -533,6 +581,13 @@ impl Game {
         // is reset once here rather than per player.
         if carded {
             self.event_budget = crate::model::DEFAULT_EVENT_BUDGET;
+        }
+        // C024 小麦畑のベッド: harvest-start family growth runs before the
+        // field phase (and before the per-player C108 skip below), so a
+        // newborn born here eats in this harvest's feeding phase. Cardless
+        // games keep the fast path untouched.
+        if carded {
+            self.apply_c024_next_harvest_growth()?;
         }
         // Capture the D032 snapshot (goods standing in fields) at the start of
         // the final-harvest field phase, BEFORE any field's `remaining` is
