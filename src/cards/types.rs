@@ -507,16 +507,33 @@ pub enum RoundSpaceTargets {
     /// The current round plus the owner's wood, clay, reed and stone in stock.
     ConstructionMaterialsInStock,
     /// The player may choose a subset of these positive offsets.
-    ChooseOffsets { offsets: Vec<u8>, min: u8, max: u8 },
+    ChooseOffsets {
+        offsets: Vec<u8>,
+        min: u8,
+        max: u8,
+    },
     /// The player chooses a consecutive prefix of future rounds.
-    ChooseConsecutive { min: u8, max: u8 },
+    ChooseConsecutive {
+        min: u8,
+        max: u8,
+    },
     /// The player chooses future odd-numbered rounds.
-    ChooseFutureOdd { min: u8, max: u8 },
+    ChooseFutureOdd {
+        min: u8,
+        max: u8,
+    },
     /// The first `count` odd-numbered rounds after the current round.
-    NextOdd { count: u8 },
+    NextOdd {
+        count: u8,
+    },
     NextN(u8),
-    NextNFromSet { rounds: Vec<u8>, count: u8 },
-    DynamicNextN { source: RoundCountSource },
+    NextNFromSet {
+        rounds: Vec<u8>,
+        count: u8,
+    },
+    DynamicNextN {
+        source: RoundCountSource,
+    },
     RemainingAll,
     /// All remaining unplayed future rounds (`current + 1..=14`), e.g.
     /// D047 教会墓地 / D057 卸売市場.
@@ -529,15 +546,22 @@ pub enum RoundSpaceTargets {
     RemainingOdd,
     /// Up to `multiplier` next round spaces per currently planted (sown or
     /// stone-planted) field on the owner's farm, e.g. C047 園芸用熊手 (`multiplier = 3`).
-    PerPlantedField { multiplier: u8 },
+    PerPlantedField {
+        multiplier: u8,
+    },
     /// Next `rounds` round spaces selected from `(min_stables, rounds)`
     /// thresholds based on the owner's built stables at play time, e.g.
     /// E043 納屋の猫 (`[(1, 2), (2, 3), (3, 4), (4, 5)]`).
-    ByStableCountThresholds { thresholds: Vec<(u8, u8)> },
+    ByStableCountThresholds {
+        thresholds: Vec<(u8, u8)>,
+    },
     /// Explicitly numbered future rounds, placed only when played on or before
     /// `max_play_round` (e.g. E104 スパイス商人: played by round 4 -> round 11;
     /// played in round 5+ -> nothing placed).
-    AbsoluteIfPlayedBy { max_play_round: u8, rounds: Vec<u8> },
+    AbsoluteIfPlayedBy {
+        max_play_round: u8,
+        rounds: Vec<u8>,
+    },
 }
 
 impl RoundSpaceTargets {
