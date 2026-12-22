@@ -25,12 +25,11 @@ PER_CARD_CHAIN = re.compile(
     r"(?P<wrapper>.*?)\)\s*\.collect\(\s*\)\s*\Z",
     re.DOTALL,
 )
-# Optional id-prefix slice: `.filter(|card| !card.id.starts_with('C'))`
-# or `.filter(|card| card.id.starts_with('C'))` after `.into_iter()`.
-PER_CARD_PREFIX_FILTER = re.compile(
-    r"\.filter\(\s*\|card\|\s*"
-    r"(?P<negate>!)?card\.id\.starts_with\('(?P<prefix>[A-Z])'\)\s*\)"
-)
+# One conjunct of a chain filter: an optional id-prefix slice such as
+# `!card.id.starts_with('C')` or `card.id.starts_with('C')`, or an exact-id
+# drop such as `card.id != "D009"` (Issue #2798), after `.into_iter()`.
+PER_CARD_PREFIX_TERM = re.compile(r"(!?)\s*card\.id\.starts_with\('([A-Z])'\)")
+PER_CARD_ID_EXCLUSION_TERM = re.compile(r'card\.id\s*!=\s*"([^"]+)"')
 
 
 def is_per_card_source(path: str) -> bool:
@@ -55,15 +54,17 @@ def rustfmt_public_function_body(source: str, name: str) -> str | None:
 class PerCardRoute(NamedTuple):
     """One registered band's slice of the generated per-card collector.
 
-    A band either chains the whole collector or narrows it with one
-    id-prefix filter, mirroring the registry's rule that a card id may
-    appear in only one card array: e.g. band A keeps the non-C per-card
-    files while band C chains the C-prefixed ones (Issue #2777).
+    A band either chains the whole collector or narrows it with a filter
+    of `&&`-joined id-prefix and exact-id terms, mirroring the registry's
+    rule that a card id may appear in only one card array: e.g. band A
+    keeps the non-C per-card files while band C chains the C-prefixed
+    ones (Issue #2777), and band A drops D009 by exact id (Issue #2798).
     """
 
     pool: str
     required_prefix: str | None = None
     excluded_prefix: str | None = None
+    excluded_ids: frozenset[str] = frozenset()
 
     def covers(self, card_id: str) -> bool:
         if self.required_prefix is not None and not card_id.startswith(
@@ -74,26 +75,68 @@ class PerCardRoute(NamedTuple):
             self.excluded_prefix
         ):
             return False
-        return True
+        return card_id not in self.excluded_ids
+
+
+def _filter_body(wrapper: str) -> tuple[str, str] | None:
+    """Split one chain wrapper into (`.filter(...)` body or "", rest).
+
+    Returns None when a `.filter(` call exists but its parentheses do not
+    balance within the wrapper — the slice then cannot be verified.
+    """
+    start = wrapper.find(".filter(")
+    if start < 0:
+        return "", wrapper
+    open_at = start + len(".filter")  # index of the call's `(`.
+    depth = 0
+    for end in range(open_at, len(wrapper)):
+        if wrapper[end] == "(":
+            depth += 1
+        elif wrapper[end] == ")":
+            depth -= 1
+            if depth == 0:
+                return wrapper[open_at + 1 : end], wrapper[:start] + wrapper[end + 1 :]
+    return None
 
 
 def _route_from_wrapper(pool: str, wrapper: str) -> PerCardRoute | None:
     """Decode the chain argument into a route, or None when unverifiable."""
-    filter_match = PER_CARD_PREFIX_FILTER.search(wrapper) if wrapper else None
-    if filter_match:
-        remainder = wrapper[: filter_match.start()] + wrapper[filter_match.end() :]
-    else:
-        remainder = wrapper
+    if wrapper is None:
+        return None
+    split = _filter_body(wrapper)
+    if split is None:
+        return None
+    filter_body, remainder = split
     if re.sub(r"[\s,]", "", remainder) not in ("", ".into_iter()"):
         # An unknown combinator would change which cards the band receives;
         # do not claim a route we cannot verify.
         return None
-    if not filter_match:
-        return PerCardRoute(pool)
-    prefix = filter_match.group("prefix")
-    if filter_match.group("negate"):
-        return PerCardRoute(pool, excluded_prefix=prefix)
-    return PerCardRoute(pool, required_prefix=prefix)
+    required_prefix: str | None = None
+    excluded_prefix: str | None = None
+    excluded_ids: set[str] = set()
+    if filter_body:
+        closure = re.fullmatch(r"\s*\|card\|\s*(.*?)\s*", filter_body, re.DOTALL)
+        if not closure:
+            return None
+        for term in closure.group(1).split("&&"):
+            term = term.strip()
+            prefix_match = PER_CARD_PREFIX_TERM.fullmatch(term)
+            id_match = PER_CARD_ID_EXCLUSION_TERM.fullmatch(term)
+            if prefix_match and not prefix_match.group(1):
+                if required_prefix is not None:
+                    return None
+                required_prefix = prefix_match.group(2)
+            elif prefix_match:
+                if excluded_prefix is not None:
+                    return None
+                excluded_prefix = prefix_match.group(2)
+            elif id_match:
+                excluded_ids.add(id_match.group(1))
+            else:
+                return None
+    return PerCardRoute(
+        pool, required_prefix, excluded_prefix, frozenset(excluded_ids)
+    )
 
 
 def registered_per_card_routes(
@@ -134,6 +177,10 @@ def registered_per_card_pool(
     callers use :func:`registered_per_card_routes`.
     """
     for route in registered_per_card_routes(production, registry_collectors):
-        if route.required_prefix is None and route.excluded_prefix is None:
+        if (
+            route.required_prefix is None
+            and route.excluded_prefix is None
+            and not route.excluded_ids
+        ):
             return route.pool
     return None

@@ -1991,17 +1991,20 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
     // tests/a069_large_greenhouse.rs fixtures) must keep seeing them. C069
     // (Issue #2777) is the first per-card file that its own band chains:
     // verified_band_c_cards appends it, so the C filter below keeps it out of
-    // this list and the registry registers it exactly once. B014 (Issue
-    // #2793) has no band-B chain yet — its merged contract pins registration
-    // through this very function — so it keeps riding here with the A-band
-    // per-card files. The registry groups cards by external ID before
-    // insertion, so the appended position does not affect CardIds, pools, or
-    // the registry digest.
+    // this list and the registry registers it exactly once. Since Issue
+    // #2798 the chain also excludes D009 獲物の交換 by exact id: that
+    // exchange card reaches its own consumer pool (verified_exchange_cards,
+    // like A036) instead, so the band-A output — and with it the default
+    // registry deal pool — keeps its composition. Every other non-A
+    // per-card file (B014 from Issue #2793, B044) still joins here, matching
+    // the behaviour their own auto-registration tests pin. The registry
+    // groups cards by external ID before insertion, so the appended position
+    // does not affect CardIds, pools, or the registry digest.
     .into_iter()
     .chain(
         crate::cards::all_per_card_definitions()
             .into_iter()
-            .filter(|card| !card.id.starts_with('C')),
+            .filter(|card| !card.id.starts_with('C') && card.id != "D009"),
     )
     .collect()
 }
