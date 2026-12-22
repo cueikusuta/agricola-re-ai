@@ -94,9 +94,8 @@ mod tests {
     use super::card_definition;
     use crate::cards::{
         can_play, card_set_for_game, verified_band_a_cards, verified_band_b_cards,
-        verified_basic_card_set, AnytimeActionKind, AnytimeFrequency, AnytimeSpec,
-        AnytimeWindowKind, CardEffect, CardKind, CardRequirement, CommitBoundary,
-        PostPlayDestination,
+        verified_basic_card_set, AnytimeActionKind, AnytimeFrequency, AnytimeWindowKind,
+        CardEffect, CardKind, CardRequirement, CommitBoundary, PostPlayDestination,
     };
     use crate::engine::{ActionWindow, AnytimePayload, FreeAction};
     use crate::model::{Config, Crop, Game, Good, Player, Tile};
@@ -303,6 +302,9 @@ mod tests {
             remaining: 1,
         };
         game.public.players[0].supply.grain = grain;
+        // The 2-player setup grants 3 starting food; pin the stock to 0 so the
+        // contract assertions below read the tier gains as absolute values.
+        game.public.players[0].supply.food = 0;
         game
     }
 

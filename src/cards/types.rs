@@ -357,9 +357,10 @@ pub enum AnytimeActionKind {
     ReplaceFieldGrainWithVegetable { grain_cost: u8, vegetable_gain: u8 },
     /// Multi-rate exchange whose rates additionally award the owner bonus
     /// points per use, exactly one rate per exchange unless
-    /// `allow_batch_quantity` permits repeats (e.g., `B032` 煮沸釜: 1 wheat
-    /// -> 3 food + 0 points, 3 wheat -> 4 food + 1 point, 5 wheat -> 5 food
-    /// + 2 points; intermediate amounts are not exchange rates).
+    /// `allow_batch_quantity` permits repeats (e.g., `B032` 煮沸釜: 1 wheat for
+    /// 3 food and 0 points, 3 wheat for 4 food and 1 point, 5 wheat for 5 food
+    /// and 2 points; intermediate amounts are not exchange rates).
+    ///
     /// Appended at the enum tail so existing serde variants, saved-game bytes
     /// and `CardSet::content_hash` stay identical.
     ExchangeWithPoints {
