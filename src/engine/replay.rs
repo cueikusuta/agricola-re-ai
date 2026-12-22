@@ -306,9 +306,11 @@ impl Game {
                             self.breeding[obs.player_id].clone()
                         }
                     }
+                    // Clone the plans for the policy, keeping the originals for the apply call.
                     let feeding = harvest_plans
+                        .clone()
                         .unwrap_or_else(|| vec![FeedingPlan::default(); self.config.players]);
-                    let breeding = breeding_plans.unwrap_or_else(|| {
+                    let breeding = breeding_plans.clone().unwrap_or_else(|| {
                         (0..self.config.players)
                             .map(|i| BreedingPlan::simple(&self.public.players[i]))
                             .collect()
