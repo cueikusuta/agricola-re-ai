@@ -749,7 +749,8 @@ impl Game {
                         // printed action spaces. Pauses like OnPlayRenovate above
                         // (ChainStep::AfterCardPlay); with no available stable it
                         // completes immediately without pausing.
-                        if let crate::cards::CardEffect::LazybonesReserveStables { spaces } = effect {
+                        if let crate::cards::CardEffect::LazybonesReserveStables { spaces } = effect
+                        {
                             let owner = &self.public.players[player];
                             let max_stables = owner.available_stables().min(spaces.len());
                             if max_stables > 0 {
