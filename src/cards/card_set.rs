@@ -157,6 +157,7 @@ impl CardSet {
                             give_amount: amount,
                             ..
                         }
+                        | CardEffect::AfterWorkerOptionalDiscardForBuildingResource { amount }
                         | CardEffect::AfterWorkerOptionalPayGoodGainAnimal { amount, .. } => {
                             *amount
                         }
@@ -174,6 +175,7 @@ impl CardSet {
                         | CardEffect::OnPlayGainByMajorImprovementsThresholds { .. }
                         | CardEffect::HardCluster2Card { .. }
                         | CardEffect::OnPlayBuildFences
+                        | CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement
                         | CardEffect::AfterWorkerScheduleFood { .. }
                         | CardEffect::HarvestBreedingOptionalBuy { .. }
                         | CardEffect::AfterWorkerOptionalBuyBuildingResource { .. }
@@ -668,6 +670,7 @@ impl CardSet {
                         }
                         CardEffect::OtherPlayerReactionCard { .. } => 1,
                         CardEffect::SkipNextHarvest
+                        | CardEffect::NextHarvestFamilyGrowthWithRoom
                         | CardEffect::ReplantLastCropAfterHarvest
                         | CardEffect::StableFertilizerExtraHarvest => 1,
                         CardEffect::SowYieldDelta { delta } => delta.unsigned_abs(),

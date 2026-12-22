@@ -5,13 +5,14 @@ use super::{
     PassiveRule, RenovateCost, RoundFilter, ScoreBonusRule,
 };
 use crate::model::{Animal, CostSubstitutionScope, Crop, Good, House, Improvement, Space};
+use crate::returning_home::ReturningHomeGainCondition;
 
 /// A-deck band 070-120 cards whose printed effects are fully expressible with
 /// the current typed effect vocabulary (BGA Agricola card wiki; A101 p=3324,
 /// A106 p=3319, A117 p=3308, A155 p=3270). Kept out of the A/B two-player
-/// preset, same as the C/D/E band pools. A099 moved to per_card/ (Issue
-/// #2772) and rejoins this list through the build.rs-collected per-card
-/// definitions appended at the end.
+/// preset, same as the C/D/E band pools. A099 (Issue #2772), A071 (Issue
+/// #2774), and A010 (Issue #2791) moved to per_card/ and rejoin this list
+/// through the build.rs-collected per-card definitions appended at the end.
 pub fn verified_band_a_cards() -> Vec<CardDefinition> {
     let gain = |space: Space, good: Good, amount: u32| CardEffect::AfterWorkerGain {
         space,
@@ -830,35 +831,6 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // A071 掘り返しシャベル (Clearing Spade): minor improvement, cost 1
-        // wood, 0 printed points. Anytime free action (V10): move 1 crop from
-        // a field with at least 2 crops onto an empty field (the move counts
-        // as neither sowing nor harvesting). Kept out of
-        // `verified_basic_card_set` like the other band cards. Current engine
-        // windows expose this only in the active player's pre-work window;
-        // the printed anytime timing remains unresolved in the spec until the
-        // shared window model supports other turns and harvest phases.
-        // Spec: data/bga-card-specs/A071.json; BGA wiki
-        // agricola.cloudfree.jp ?p=3354; ledger printed text: いつでも、
-        // 農作物が2つ以上ある畑から農作物を1つ、空いている畑に移すことが
-        // できる（これは種まきや収穫とはみなさない）。
-        CardDefinition {
-            use_limit: None,
-            id: "A071".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![(Good::Wood, 1)],
-            points: 0,
-            effects: vec![CardEffect::Anytime(crate::cards::AnytimeSpec {
-                allowed_windows: vec![crate::cards::AnytimeWindowKind::OwnTurnBeforeWork],
-                frequency: crate::cards::AnytimeFrequency::Unlimited,
-                commit_boundary: crate::cards::CommitBoundary::HardCommitImmediate,
-                triggers_downstream: false,
-                action: crate::cards::AnytimeActionKind::MoveCropBetweenFields {
-                    min_source_crops: 2,
-                },
-            })],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
         // A034 剪定ばさみ (Loppers): cost 1 wood, 0 printed points, prerequisite
         // 2 occupations (ledger condition column 「職業2」; spec
         // data/bga-card-specs/A034.json — `play.prerequisites` corrected to
@@ -1671,70 +1643,11 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // A010 板張りの小屋 (Wooden Shed): minor improvement, cost wood 2 +
-        // reed 1, 0 points, prerequisite 「まだ木の家」 (`HouseIs(Wood)`; the
-        // base ledger prerequisite column is the authoritative transcription,
-        // the same A044/A052 precedent for the spec JSON's empty
-        // play.prerequisites gap the housing-vocabulary audit recorded as
-        // D-1 §4.4/U-9). The printed body is two permanent passives plus a
-        // play-channel restriction:
-        // - the card itself houses 1 person — the D-4 `CardHousingLatch`
-        //   mechanism (+1 on `Player::card_housing_latches`, counted by
-        //   `Player::housing_capacity` without changing `rooms()` or room
-        //   scoring);
-        // - the owner may no longer renovate — the D-1 `ForbidRenovation`
-        //   rule at the shared renovation gate (room building stays allowed;
-        //   the same rule B033 暖炉 uses);
-        // - 「大きい進歩」アクションでだけ出せる — the play-channel restriction
-        //   rides `CardRequirement::PlayViaMajorImprovementOnly`, enforced at
-        //   the play dispatcher's Replace phase, which knows the space the
-        //   play resolved on. The pre-payment card-play validator defers
-        //   (documented on the variant); card-GRANTED improvement actions
-        //   (`played_on_space = None`) stay playable.
-        // Spec: data/bga-card-specs/A010.json, tests:
-        // data/bga-card-tests/A010.json, wiki: agricola.cloudfree.jp/?p=3415.
-        // Official/OSS consultation (same method as the split-1/2 housing
-        // contract, tests/a010_housing_renovation_contract.rs):
-        // - 2016 Lookout official rule book
-        //   (https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf):
-        //   rooms = family capacity and renovation is all-or-nothing —
-        //   adopted (the latch keeps capacity board-derived and `ForbidRenovation`
-        //   stays at the single shared renovation gate).
-        // - BGG rules thread #2848763
-        //   (https://boardgamegeek.com/thread/2848763/question-about-major-improvement-action-space-and):
-        //   the printed restriction reads on the "Major Improvement" ACTION,
-        //   not on the physical action space, so a granted improvement action
-        //   also qualifies — adopted as the `played_on_space = None`
-        //   (card-granted) reading.
-        // - Fan implementations github.com/titanxxh/open-agricola and
-        //   github.com/e2crawfo/agricola (cross-check only, NOT
-        //   authoritative): both derive housing capacity from the player
-        //   board rather than per-card latches. Same separation as this
-        //   repo's split-1/2 model; not adopted: their hand-coded per-card
-        //   play-channel checks (this repo keeps the restriction declarative
-        //   on the card definition so `CardSet::content_hash` covers it).
-        CardDefinition {
-            use_limit: None,
-            id: "A010".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![(Good::Wood, 2), (Good::Reed, 1)],
-            points: 0,
-            effects: vec![
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::PlayViaMajorImprovementOnly,
-                },
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::HouseIs(House::Wood),
-                },
-                CardEffect::Passive {
-                    rule: PassiveRule::CardHousingLatch,
-                },
-                CardEffect::Passive {
-                    rule: PassiveRule::ForbidRenovation,
-                },
-            ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
+        // A010 板張りの小屋 (Wooden Shed) moved to src/cards/per_card/A010.rs
+        // (Issue #2791); it rejoins this list through the build.rs-collected
+        // per-card definitions chained at the end of this function. The full
+        // printed-body and official-source consultation notes live on the
+        // per-card file.
         // A168 動物訓練士 (Animal Teacher): 4-player occupation, no cost, 0 points.
         // After using Lessons (including 3–4p ExtraLessons), optionally buy
         // 1 sheep/wild boar/cattle for 0/1/2 food. Does not trigger on the
@@ -2070,11 +1983,31 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A053 陶器パイプ (Claypipe): each returning-home phase, 2 food if the
+        // owner gained 7 or more building resources in this round's work
+        // phase. Resources already spent count, wherever they came from.
+        CardDefinition {
+            use_limit: None,
+            id: "A053".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Clay, 1)],
+            points: 0,
+            effects: vec![CardEffect::ReturningHomeGainIf {
+                condition: ReturningHomeGainCondition::WorkPhaseBuildingResourcesGained {
+                    at_least: 7,
+                },
+                good: Good::Food,
+                amount: 2,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
     // Per-card definitions (src/cards/per_card/*.rs, collected by build.rs)
-    // join the band-A output here: A099's definition lives in its own file
-    // since Issue #2772, and every band-A CardSet consumer (including the
-    // tests/a069_large_greenhouse.rs fixtures) must keep seeing it. The
+    // join the band-A output here: A099's (Issue #2772), A071's (Issue
+    // #2774), and A010's (Issue #2791) definitions live in their own files,
+    // and every band-A CardSet
+    // consumer (including the tests/a069_large_greenhouse.rs fixtures) must
+    // keep seeing them. The
     // registry groups cards by external ID before insertion, so the appended
     // position does not affect CardIds, pools, or the registry digest.
     .into_iter()
