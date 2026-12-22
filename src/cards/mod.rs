@@ -3254,6 +3254,7 @@ pub(crate) fn apply_on_play_effects_at_round(
                 | PassiveRule::ScopedMajorDiscount { .. }
                 | PassiveRule::OtherFieldGain(_)
                 | PassiveRule::OwnFieldGain(_)
+                | PassiveRule::ActionTiming(_)
                 | PassiveRule::BeforeOccupationCost(_)
                 | PassiveRule::BeforeOccupationCostCopyFoodCounter
                 | PassiveRule::BeforeImprovementCostGain { .. }

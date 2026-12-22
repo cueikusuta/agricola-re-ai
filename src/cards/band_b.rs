@@ -57,6 +57,27 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: PostPlayDestination::PlayedArea,
         },
+        // B092 靴下編み (Little Stick Knitter): occupation, no cost, 0 points.
+        // From round 5 on, each own use of the Sheep Market also grows the
+        // family by one, if there is room. A021's
+        // `AfterWorkerSpaceFamilyGrowth` has no round gate, so the definition
+        // carries the `ActionTimingRule` instead. The rule is not dispatched
+        // in real games yet: that wiring is split 2/2 of Issue #2197, and
+        // `registry.rs` keeps the card out of deals until then.
+        // Spec: data/bga-card-specs/B092.json; ledger row B092.
+        CardDefinition {
+            use_limit: None,
+            id: "B092".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::Passive {
+                rule: super::PassiveRule::ActionTiming(
+                    crate::action_timing_ops::ActionTimingRule::b092_little_stick_knitter(),
+                ),
+            }],
+            post_play: PostPlayDestination::PlayedArea,
+        },
         CardDefinition {
             use_limit: None,
             id: "B094".into(),
