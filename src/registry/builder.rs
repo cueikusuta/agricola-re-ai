@@ -1320,6 +1320,11 @@ impl CardRegistryBuilder {
                             reed_discount_per_room,
                             ..
                         } => *reed_discount_per_room,
+                        // A072 石灰肥料: the printed unit is one crop per
+                        // planted field per Quarry use, so the dynamic total
+                        // is state-dependent and the per-unit 1 bounds the
+                        // sanity check (twin of `cards::CardSet::validate`).
+                        | crate::cards::CardEffect::AfterWorkerSpaceAddCropToSingleCropTypeFields { .. }
                         | crate::cards::CardEffect::AfterWorkerSpaceImprovementAction { .. }
                         | crate::cards::CardEffect::AfterWorkerSpaceBakeBread { .. }
                         | crate::cards::CardEffect::GrantActionAfterSpace { .. } => 1,
