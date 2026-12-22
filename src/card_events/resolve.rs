@@ -414,6 +414,7 @@ pub(super) fn resolve_effect(
         | CardEffect::NonHarvestRoundEndFoodDebt
         | CardEffect::NonHarvestRoundEndTakeVegetableFromFieldExchange
         | CardEffect::RoundEndGainIfBoardWoodEmpty { .. }
+        | CardEffect::RoundEndGainFromVegetables { .. }
         | CardEffect::AfterFireplaceUpgradeGain { .. }
         | CardEffect::EndGameScoreFromCard { .. }
         | CardEffect::AfterCardPlayGainFromCard { .. }
@@ -2502,6 +2503,12 @@ fn resolve_misc_effects(
             food_rounds_1_4,
             food_round_5_plus,
         } => handle_round_end_gain_if_board_wood_empty(ctx, *food_rounds_1_4, *food_round_5_plus)?,
+        // D079 Carrot Museum: the condition scan (effect_condition_holds)
+        // already gated the round-end site and the printed round set, so
+        // the handler only reads the scaled field/supply counts.
+        CardEffect::RoundEndGainFromVegetables { .. } => {
+            handle_round_end_gain_from_vegetables(ctx)?
+        }
         CardEffect::AfterFireplaceUpgradeGain { wood, vegetable } => {
             handle_after_fireplace_upgrade_gain(ctx, *wood, *vegetable, trigger_data)?
         }
