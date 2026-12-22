@@ -173,27 +173,38 @@ fn b044_growth_policy_only_forwards_an_explicit_choice_when_it_selects_the_card(
         Detail::None
     ));
 
-    // Isolate the routing branch with a custom set observation: two known
-    // B075-style wood credits raise B044 above the unchanged threshold.
+    // B044 scores 7 for its scheduled food, minus 3 for its payment.
+    // Two B075-style wood credits still fall below the threshold (10);
+    // a third credit reaches 13, without changing policy priorities.
     let workshop = observation
         .card_definitions
         .iter()
         .find(|card| card.id == "B075")
         .expect("standard Wood Workshop definition")
         .clone();
-    for index in 0..2 {
+    for index in 0..3 {
         let mut credit = workshop.clone();
         credit.id = format!("B044_TEST_WOOD_CREDIT_{index}");
         observation.public.players[0]
             .played_cards
             .push(credit.id.clone());
         observation.card_definitions.push(credit);
+        if index == 1 {
+            assert!(matches!(
+                policy.produce(&observation, space).unwrap().detail,
+                Detail::None
+            ));
+        }
     }
     let chosen = policy.produce(&observation, space).unwrap();
-    assert!(matches!(
-        &chosen.detail,
-        Detail::PlayMinorChoice { card_id, option: 0 } if card_id == "B044"
-    ));
+    assert!(
+        matches!(
+            &chosen.detail,
+            Detail::PlayMinorChoice { card_id, option: 0 } if card_id == "B044"
+        ),
+        "unexpected policy detail: {:?}",
+        chosen.detail
+    );
     // The selected tender is also legal in the underlying ordinary game:
     // its real stock already contains the cost without the synthetic credits.
     let validated = dry_run_work_action(&game, &chosen);
