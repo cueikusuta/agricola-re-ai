@@ -1413,6 +1413,7 @@ impl Game {
                 return Err("there is no legal placement for your remaining person".into());
             }
             crate::validation::check_stock_protector_followup(&next, self, resume.space_applied)?;
+            next.public.round_placement_history.retained_work_turn_for = Some(player);
             *self = next;
             return Ok(Transition::Completed);
         }
@@ -3512,6 +3513,91 @@ impl Game {
                     .ok_or_else(|| "invalid spend_resource option index".to_string())?;
                 let player = &mut self.public.players[pending.player];
                 crate::card_events::apply_resolved_spend_option(player, option, &self.card_set)
+            }
+            (
+                PendingKind::AfterWorkerPlaceStoneBuildFences {
+                    source_card,
+                    trigger_space,
+                },
+                PendingResolution::AfterWorkerPlaceStoneBuildFences { detail },
+            ) => {
+                let detail = match detail {
+                    Some(detail) => detail,
+                    None => {
+                        // Declined: the printed "may" changes nothing.
+                        return Ok(());
+                    }
+                };
+                let player_idx = pending.player;
+                let owner = self
+                    .public
+                    .players
+                    .get(player_idx)
+                    .ok_or("E015 decision names an invalid player")?;
+                // Tamper/stale re-checks: the owner's own card must still be
+                // in play and the trigger must be one of the printed wood
+                // accumulation spaces (the definition's `spaces` list).
+                if !owner.played_cards.iter().any(|id| id == source_card) {
+                    return Err("E015 nail basket owner no longer holds the card".into());
+                }
+                if !matches!(trigger_space, Space::Forest | Space::Copse | Space::Grove) {
+                    return Err("E015 nail basket trigger is not a wood accumulation space".into());
+                }
+                // Split the accepted answer into the canonical fencing
+                // inputs (the decision only ever carries fencing details —
+                // `validate_resolution` already refused anything else).
+                let (regions, occupancy, substitution) = match detail {
+                    crate::engine::Detail::Fence { pastures } => (pastures.clone(), None, None),
+                    crate::engine::Detail::FenceDetailed {
+                        pastures,
+                        occupancy,
+                    } => (pastures.clone(), Some(occupancy.clone()), None),
+                    crate::engine::Detail::WithCostSubstitution { detail, plan } => {
+                        match detail.as_ref() {
+                            crate::engine::Detail::Fence { pastures } => {
+                                (pastures.clone(), None, Some(plan.clone()))
+                            }
+                            crate::engine::Detail::FenceDetailed {
+                                pastures,
+                                occupancy,
+                            } => (
+                                pastures.clone(),
+                                Some(occupancy.clone()),
+                                Some(plan.clone()),
+                            ),
+                            _ => return Err("E015 resolution must be a Build Fences detail".into()),
+                        }
+                    }
+                    _ => return Err("E015 resolution must be a Build Fences detail".into()),
+                };
+                // The `Game::apply_e015_nail_basket` equivalent body, run
+                // through the pending-resolution path so normal play and
+                // tests share ONE implementation. Every step executes
+                // against a clone and commits only when all steps
+                // succeeded: a rejected fence plan never keeps the stone
+                // payment, and a failed payment never half-builds a
+                // pasture. The stone lands in `space_extra_goods`
+                // (Issue #794), collected by the next visitor of the
+                // trigger space; the fencing goes through the same
+                // canonical builder as the Build Fences work action.
+                let mut next_public = self.public.clone();
+                crate::accum_hetero_ops::place_good_on_space(
+                    &mut next_public,
+                    self.config.players,
+                    *trigger_space,
+                    Good::Stone,
+                    1,
+                    crate::accum_hetero_ops::ItemSource::PlayerSupply(player_idx),
+                )?;
+                crate::engine::build_pastures_with_plan_on_space(
+                    &mut next_public.players[player_idx],
+                    &regions,
+                    occupancy.as_deref(),
+                    substitution.as_ref(),
+                    Some(Space::Fencing),
+                )?;
+                self.public = next_public;
+                Ok(())
             }
             _ => Err("resolution kind does not match pending decision kind".into()),
         }

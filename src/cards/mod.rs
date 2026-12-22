@@ -2865,6 +2865,28 @@ pub enum CardEffect {
         /// Bonus points per attributed newborn (A035 printed: 2).
         points_per_newborn: i32,
     },
+    /// E015 釘入れかご (Nail Basket): after the owner uses one of `spaces`
+    /// (printed: any wood accumulation space — Forest / Copse / Grove, the
+    /// `any_wood_accumulation` selector in `data/bga-card-specs/E015.json`),
+    /// the owner MAY place 1 stone from their supply onto that space (for
+    /// the next player to take; spec `spend_resource` with
+    /// `return_to: accumulation_space`) and take a Build Fences action
+    /// (spec `grant_action build_fences`, `optional: true`, frequency
+    /// `every_use`). The decision pauses through
+    /// `PendingKind::AfterWorkerPlaceStoneBuildFences` only when the owner
+    /// can pay the stone and the farm is fenceable, and declines on the
+    /// one-shot headless path (E115/B016 precedent). The accepted resolution
+    /// is the game-level body: the stone goes through
+    /// `accum_hetero_ops::place_good_on_space` into the Issue #794
+    /// `space_extra_goods` ledger (collected by the next visitor of that
+    /// space), and the fencing goes through the canonical
+    /// `engine::build_pastures_with_plan_on_space`, so the card effect and
+    /// the granted action can never disagree. Appended at the enum tail so
+    /// existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical for unaffected cards.
+    AfterWorkerSpacePlaceStoneBuildFences {
+        spaces: Vec<Space>,
+    },
     /// D080 レンガハンマー (Brick Hammer): each time the OWNER plays a minor
     /// improvement or builds a major improvement whose PRINTED cost contains
     /// at least `cost_min_amount` of `cost_good` (printed: 2 clay), the owner
@@ -3635,6 +3657,11 @@ pub(crate) fn apply_on_play_effects_at_round(
             // after-worker decision (`PendingKind::GrantedAction`), so the
             // on-play projection intentionally does nothing here.
             CardEffect::GrantActionAfterSpace { .. } => {}
+            // E015 釘入れかご: the stone placement and the granted Build
+            // Fences action are after-worker decisions
+            // (`PendingKind::AfterWorkerPlaceStoneBuildFences`), so the
+            // on-play projection intentionally does nothing here.
+            CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. } => {}
             // E026 日時計 (WorkPhaseEndOfferSow): not an on-play effect. The
             // printed end-of-work-phase sow offer is dispatched by the
             // work-phase-end dispatcher (`card_events` `EventKind::WorkPhaseEnd`
