@@ -15,9 +15,13 @@ fn before_last_worker(owner: usize, due: u8, mixed: bool) -> (Game, Space) {
     let mut cards = card_set_for_game(2, true);
     assert!(cards.definition("D091").is_some());
     if mixed {
-        assert!(cards.definition("E028").is_none());
+        // A stand-in reservation card for the mixed human/CPU scenario. E028
+        // しおり (Bookmark) is a real implemented minor improvement since
+        // PR #2805, so this fixture uses an id outside the printed E band
+        // that no future card can claim.
+        assert!(cards.definition("E999").is_none());
         cards.definitions.push(CardDefinition {
-            id: "E028".into(),
+            id: "E999".into(),
             kind: CardKind::Occupation,
             points: 0,
             cost: vec![],
@@ -36,13 +40,13 @@ fn before_last_worker(owner: usize, due: u8, mixed: bool) -> (Game, Space) {
     let mut hands = vec![Vec::<String>::new(); 2];
     hands[owner].push("D091".into());
     if mixed {
-        hands[1].push("E028".into());
+        hands[1].push("E999".into());
     }
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
         let mut deck = cards
             .definitions
             .iter()
-            .filter(|def| def.kind == kind && !["D091", "E028"].contains(&def.id.as_str()));
+            .filter(|def| def.kind == kind && !["D091", "E999"].contains(&def.id.as_str()));
         for (seat, hand) in hands.iter_mut().enumerate() {
             hand.extend(
                 deck.by_ref()
@@ -94,12 +98,12 @@ fn before_last_worker(owner: usize, due: u8, mixed: bool) -> (Game, Space) {
             && !game.public.players[1]
                 .played_cards
                 .iter()
-                .any(|id| id == "E028")
+                .any(|id| id == "E999")
         {
             game.apply(Action {
                 space: Space::Lessons,
                 detail: Detail::PlayOccupation {
-                    card_id: "E028".into(),
+                    card_id: "E999".into(),
                 },
             })
             .unwrap();
@@ -258,5 +262,5 @@ fn human_d091_answer_resumes_later_cpu_reservation_without_a_reload() {
             )
         })
         .collect();
-    assert_eq!(answers, [(Some(0), "D091"), (Some(1), "E028")]);
+    assert_eq!(answers, [(Some(0), "D091"), (Some(1), "E999")]);
 }
