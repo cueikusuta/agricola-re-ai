@@ -320,6 +320,9 @@ impl CardSet {
                         CardEffect::AfterOccupationBuildStableAtCounts { counts, .. } => {
                             counts.len().max(1) as u32
                         }
+                        // B025: the bake grant carries no good amount; the
+                        // sanity bound reports the neutral unit.
+                        CardEffect::AfterOccupationBakeBread => 1,
                         CardEffect::OnPlayBuildMajorImprovement { .. }
                         | CardEffect::OnPlayBuildFireplace
                         | CardEffect::OnPlaySiteManagerPurchase
@@ -571,6 +574,7 @@ impl CardSet {
                         CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 1,
                         CardEffect::AfterWorkerSpaceImprovementAction { .. }
                         | CardEffect::AfterWorkerSpaceBakeBread { .. }
+                        | CardEffect::AfterOccupationBakeBread
                         | CardEffect::GrantActionAfterSpace { .. }
                         | CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. } => 1,
                         CardEffect::AfterWorkerGainPerNewAnimal { amount, .. }

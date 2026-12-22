@@ -791,6 +791,10 @@ fn card_priority(
                                     // Additional bake action; value depends on grain/improvements
                                     horizon * 6
                                 }
+                                // B025 パン焼き棒: an extra Bake Bread action
+                                // after each occupation play; valued like the
+                                // sibling granted bake actions.
+                                CardEffect::AfterOccupationBakeBread => horizon * 6,
                                 // E115 Seed Servant: a granted Bake Bread or
                                 // Sow action after the matching seed space,
                                 // valued like the sibling granted actions.
