@@ -551,13 +551,24 @@ mod tests {
     }
 
     /// Replay the events between `before` and `after` as a loaded save does.
+    /// A mismatch names the offending event, its recorded hashes and the
+    /// hash the replay actually reached, so a divergence can be located from
+    /// the CI log alone (local Rust builds are disabled for workers).
     fn assert_replays(before: &Game, after: &Game) {
         let mut replayed = before.clone();
         let events = &after.log.events;
         for index in before.log.events.len()..events.len() {
-            replayed
-                .apply_recorded_at(events, index, after.has_pending())
-                .expect("recorded event replays");
+            let event = &events[index];
+            if let Err(err) = replayed.apply_recorded_at(events, index, after.has_pending()) {
+                panic!(
+                    "recorded event {index} (kind {}) does not replay: {err}; \
+                     recorded before {} recorded after {} replayed now {}",
+                    event.kind,
+                    event.before,
+                    event.after,
+                    replayed.state_hash()
+                );
+            }
         }
         assert_eq!(replayed.state_hash(), after.state_hash());
         assert_eq!(replayed.integrity_hash(), after.integrity_hash());
@@ -839,11 +850,15 @@ mod tests {
     #[test]
     fn only_a_field_with_exactly_three_grain_can_be_converted() {
         let mut game = game_with(&[]);
+        // Decoys stay inside the legal stack caps (3 grain, 2 vegetables):
+        // a 4-grain or 3-vegetable field cannot exist on a farm, and the
+        // post-placement validator rejects the fixture before the placement
+        // itself is checked.
         plant(&mut game, 1, 2);
-        plant(&mut game, 2, 4);
+        plant(&mut game, 2, 1);
         game.public.players[0].farm[3].tile = Tile::Field {
             crop: Some(Crop::Vegetable),
-            remaining: 3,
+            remaining: 2,
         };
         assert!(game.legal_anytime_actions(0).is_empty());
         let before = game.save_json().expect("save");
