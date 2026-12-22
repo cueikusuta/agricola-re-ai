@@ -107,7 +107,9 @@ mod tests {
     #[test]
     fn c010_normal_game_two_majors_four_rooms_and_fifth_family_member() {
         for players in [2, 3, 4] {
-            assert!(card_set_for_game(players, true).definition("C010").is_some());
+            assert!(card_set_for_game(players, true)
+                .definition("C010")
+                .is_some());
         }
         let set = card_set_for_game(2, true);
         let mut hands = vec![vec!["C010".to_owned()], Vec::new()];
@@ -119,7 +121,10 @@ mod tests {
             for (seat, hand) in hands.iter_mut().enumerate() {
                 let filled = usize::from(seat == 0 && kind == CardKind::MinorImprovement);
                 hand.extend(
-                    remaining.by_ref().take(7 - filled).map(|card| card.id.clone()),
+                    remaining
+                        .by_ref()
+                        .take(7 - filled)
+                        .map(|card| card.id.clone()),
                 );
             }
         }
@@ -140,9 +145,20 @@ mod tests {
         player.supply.wood = 1;
         player.improvements.push(Improvement::Fireplace2);
         player.played_cards.push(hands[0][1].clone());
-        assert!(!can_play(&set, set.definition("C010").unwrap(), &player, 5, 0));
+        assert!(!can_play(
+            &set,
+            set.definition("C010").unwrap(),
+            &player,
+            5,
+            0
+        ));
 
-        for space in [Space::ReedBank, Space::ClayPit, Space::ReedBank, Space::ReedBank] {
+        for space in [
+            Space::ReedBank,
+            Space::ClayPit,
+            Space::ReedBank,
+            Space::ReedBank,
+        ] {
             play_round(&mut game, vec![work(Space::Forest), work(space)], false);
         }
         play_round(
