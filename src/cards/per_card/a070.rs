@@ -56,8 +56,7 @@ pub fn card_definition() -> CardDefinition {
 mod tests {
     use super::card_definition;
     use crate::cards::{
-        can_play, card_set_for_game, CardDefinition, CardEffect, CardKind, CardRequirement,
-        CardSet, PostPlayDestination,
+        can_play, card_set_for_game, CardEffect, CardKind, CardRequirement, PostPlayDestination,
     };
     use crate::engine::{Action, Detail};
     use crate::model::{Config, Crop, Game, Good, Player, Space, Tile};
@@ -285,7 +284,7 @@ mod tests {
     /// A070, with only A070 in front of player 0 so the round-end delta is
     /// attributable to it alone.
     fn setup_game(seed: u64) -> Game {
-        let mut set = card_set_for_game(3, true);
+        let set = card_set_for_game(3, true);
         assert!(
             set.definition(CARD).is_some(),
             "A070 must join the default registry band pool"
