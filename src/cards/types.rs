@@ -1414,6 +1414,15 @@ pub enum CardRequirement {
     /// keep working. Appended at the enum tail so existing variants'
     /// serialized representation is unaffected.
     PlayViaMajorImprovementOnly,
+    /// At least `min` building materials (wood + clay + reed + stone, the
+    /// `docs/rule-decisions.md` reading the D022 労働許可証 prerequisite
+    /// 「自分のストックに建設資材1以上」 already records) in the owner's
+    /// stock. B018 草地鍬 prints the same 「ストックに建設資材1」 half
+    /// (agricola.cloudfree.jp ?p=3239, ledger prerequisite column), so the
+    /// shape is shared instead of a per-card special case. Appended at the
+    /// enum tail so existing variants' serialized representation is
+    /// unaffected.
+    MinimumBuildingMaterials(u8),
 }
 
 /// How a card-triggered `operation: renovate` pays for the renovation.
