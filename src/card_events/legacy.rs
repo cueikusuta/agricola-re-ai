@@ -347,6 +347,11 @@ pub fn apply_on_play_effects_legacy(
             // moves anything. Listed explicitly so the legacy coverage
             // guard sees the variant's disposition.
             CardEffect::NonHarvestRoundEndMoveFieldVegetableToSupply => {}
+            // A058: this exchange belongs to the returning-home round end
+            // (rounds 8/10/12); playing the card never resolves it. Listed
+            // explicitly so the legacy coverage guard sees the variant's
+            // disposition.
+            CardEffect::NonHarvestRoundEndTakeVegetableFromFieldExchange => {}
             _ => {}
         }
     }

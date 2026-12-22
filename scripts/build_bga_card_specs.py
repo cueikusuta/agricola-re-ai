@@ -4684,6 +4684,7 @@ CARDS = {
     },
     "A058": {
         "post": "played_area",
+        "implementation_status": "tested",
         "effects": [
             effect("round_end",
                    [special("take_vegetable_from_one_field"),

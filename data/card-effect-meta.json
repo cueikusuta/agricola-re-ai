@@ -937,6 +937,16 @@
       "tag": "non_harvest_round_end_food_debt"
     },
     {
+      "variant": "NonHarvestRoundEndMoveFieldVegetableToSupply",
+      "phase": "after",
+      "tag": "non_harvest_round_end_move_field_vegetable_to_supply"
+    },
+    {
+      "variant": "NonHarvestRoundEndTakeVegetableFromFieldExchange",
+      "phase": "after",
+      "tag": "non_harvest_round_end_take_vegetable_from_field_exchange"
+    },
+    {
       "variant": "OnAnyPlayerBuildingResourceConverterPlayed",
       "phase": "after",
       "tag": "on_any_player_building_resource_converter_played"
