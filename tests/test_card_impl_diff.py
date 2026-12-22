@@ -130,7 +130,9 @@ class RealTreeTests(unittest.TestCase):
         rows = self.report["cards"]
         self.assertEqual(self.report["counts"]["default_registry_cards"], len(rows) - len(off))
         self.assertEqual({r["card_id"] for r in rows if r["implemented"]} & off, basic)
-        self.assertTrue({"A036", "D009", "E033"} <= off - basic)
+        # A036 left the preset-only group when it migrated to per_card
+        # (Issue #2792); it is default-registered via verified_band_a_cards.
+        self.assertTrue({"D009", "E033"} <= off - basic)
         self.assertEqual(
             off,
             {row["card_id"] for row in self.report["cards"]
@@ -150,8 +152,9 @@ class RealTreeTests(unittest.TestCase):
     def test_migrated_per_cards_remain_registered(self):
         rows = {row["card_id"]: row for row in self.report["cards"]}
         for card_id, filename in (
-            ("A010", "A010.rs"), ("A071", "a071.rs"),
-            ("A099", "A099.rs"), ("B014", "B014.rs"),
+            ("A010", "A010.rs"), ("A036", "A036.rs"),
+            ("A071", "a071.rs"), ("A099", "A099.rs"),
+            ("B014", "B014.rs"),
         ):
             with self.subTest(card=card_id):
                 card = rows[card_id]
