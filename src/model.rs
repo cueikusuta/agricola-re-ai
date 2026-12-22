@@ -2194,6 +2194,12 @@ impl Game {
         {
             return Err("saved card fields differ from logged action replay".into());
         }
+        // Reconstruct the owner of the retained turn from the B094 answer.
+        // Older saves may omit placement history, which is not needed here.
+        result.public.round_placement_history.retained_work_turn_for = replayed
+            .public
+            .round_placement_history
+            .retained_work_turn_for;
         // Worker positions are omitted from the v5 hash. In sets where
         // positions determine whether a card can be played, check them against
         // the canonical replay, including the history used when workers move
