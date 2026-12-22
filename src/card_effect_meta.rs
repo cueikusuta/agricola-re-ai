@@ -509,6 +509,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterWorkerSpaceBakeBread { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_worker_space_bake_bread")
         }
+        CardEffect::AfterWorkerSpaceBuildFencesReplacement { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "after_worker_space_build_fences_replacement",
+        ),
         CardEffect::AfterWorkerSpaceBuildRooms { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_worker_space_build_rooms")
         }
