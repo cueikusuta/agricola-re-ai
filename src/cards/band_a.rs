@@ -2065,11 +2065,18 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
     // join the band-A output here: A099's definition lives in its own file
     // since Issue #2772 (A071 since Issue #2774), and every band-A CardSet
     // consumer (including the tests/a069_large_greenhouse.rs fixtures) must
-    // keep seeing them. The
-    // registry groups cards by external ID before insertion, so the appended
-    // position does not affect CardIds, pools, or the registry digest.
+    // keep seeing them. Only band-A ids are chained so per-card files of
+    // other bands keep their own pools (C069 joins band C since Issue #2777;
+    // the registry rejects a duplicated external id across the independent
+    // card arrays). The registry groups cards by external ID before
+    // insertion, so the appended position does not affect CardIds, pools, or
+    // the registry digest.
     .into_iter()
-    .chain(crate::cards::all_per_card_definitions())
+    .chain(
+        crate::cards::all_per_card_definitions()
+            .into_iter()
+            .filter(|card| card.id.starts_with('A')),
+    )
     .collect()
 }
 
