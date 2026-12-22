@@ -991,11 +991,19 @@ impl Player {
 
     /// D-3 (`docs/vocab-design/housing-and-renovation-exceptions.md`): single source of
     /// truth for person-housing capacity, combining built rooms, permanent bonuses
-    /// (`extra_housing`), live derived room bonuses (`homekeeper_extra_capacity`), and
-    /// active card-housing latches (`card_housing_latches`). Distinct from [`Self::rooms`],
-    /// which counts physical room tiles for renovation cost and end-game scoring.
+    /// (`extra_housing`), live room bonuses, and active card-housing latches
+    /// (`card_housing_latches`). Distinct from [`Self::rooms`], which counts physical
+    /// room tiles for renovation cost and end-game scoring.
     pub fn housing_capacity(&self) -> usize {
-        self.rooms()
+        let rooms = self.rooms();
+        // Bunk Beds turn four rooms into room for five people. A fifth
+        // physical room already provides that space; this is not a sixth bed.
+        let house_capacity = if rooms == 4 && self.played_cards.iter().any(|id| id == "C010") {
+            5
+        } else {
+            rooms
+        };
+        house_capacity
             + usize::from(self.extra_housing)
             + usize::from(self.homekeeper_extra_capacity())
             + self.card_housing_latches.len()

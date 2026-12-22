@@ -1112,6 +1112,9 @@ pub enum PassiveRule {
     /// of Issue #2197), and `registry.rs` keeps its cards out of deals until
     /// then. Appended at the enum tail for serde stability.
     ActionTiming(crate::action_timing_ops::ActionTimingRule),
+    /// C010: four physical rooms let the house fit five people. Derived from
+    /// the played area at the housing check, rather than copied into Player.
+    BunkBeds,
 }
 
 /// Single shared constant for the major improvements on the bottom row of the
@@ -1520,6 +1523,9 @@ pub enum CardRequirement {
     /// enum tail so existing variants' serialized representation is
     /// unaffected.
     MinimumBuildingMaterials(u8),
+    /// A minimum number of the large tiles the owner currently owns.
+    /// Small improvement cards in the played area do not count.
+    MinimumMajorImprovements(u8),
 }
 
 /// How a card-triggered `operation: renovate` pays for the renovation.
