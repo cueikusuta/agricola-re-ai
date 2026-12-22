@@ -313,6 +313,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AfterRenovationBuildStable { .. }
         | CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange { .. }
         | CardEffect::AfterRenovationPlaceOnRoundSpaces { .. }
+        | CardEffect::AfterRenovationPlaceOnRoundSpacesStacking { .. }
         | CardEffect::AfterRenovationPlaceOnRoundSpacesRepeating { .. } => {
             farm_and_other_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
@@ -1409,6 +1410,9 @@ fn farm_and_other_condition_holds(
         }
         CardEffect::AfterRenovationPlaceOnRoundSpacesRepeating { .. } => {
             renovation_qualifies(player, trigger) && player.house != House::Wood
+        }
+        CardEffect::AfterRenovationPlaceOnRoundSpacesStacking { .. } => {
+            renovation_qualifies(player, trigger)
         }
         CardEffect::AfterFireplaceUpgradeGain { .. } => {
             fireplace_upgrade_qualifies(player, trigger)

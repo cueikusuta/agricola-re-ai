@@ -38,6 +38,7 @@ pub use worker::{
 mod harvest;
 use harvest::*;
 mod round;
+pub(crate) use round::collect_round_deliveries;
 use round::*;
 mod counters;
 pub(crate) use counters::apply_room_build_counter;
