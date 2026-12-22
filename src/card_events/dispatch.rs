@@ -841,7 +841,7 @@ pub fn dispatch_play_with_accumulations_and_space<'a>(
         // action is mandatory: with candidates the owner cannot decline,
         // and with none the effect resolves without pausing (A023/A095
         // precedent).
-        let options = major_or_minor_improvement_options(
+        let options = super::worker::major_or_minor_improvement_options(
             card_set,
             &players[player],
             &cards.hands[player],
@@ -856,7 +856,7 @@ pub fn dispatch_play_with_accumulations_and_space<'a>(
             *pending = Some(PendingDecision::new(
                 0,
                 player,
-                PendingKind::MajorOrMinorImprovementAction {
+                crate::pending::PendingKind::MajorOrMinorImprovementAction {
                     source_card: new_card_id.to_string(),
                     options,
                     trigger_space,

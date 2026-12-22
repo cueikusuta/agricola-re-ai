@@ -4538,7 +4538,8 @@ mod c069_land_consolidation_tests {
                 card_id: "C072".into(),
             },
         };
-        game.validate_action(&action).expect("C072 play must be legal");
+        game.validate_action(&action)
+            .expect("C072 play must be legal");
         let transition = game
             .apply_with_decisions(action)
             .expect("playing C072 should yield fields and pause on the grant");
@@ -4596,9 +4597,9 @@ mod c069_land_consolidation_tests {
 
         // Declining is refused while candidates exist.
         assert!(
-            game.resolve_pending_and_resume(
-                PendingResolution::MajorOrMinorImprovementAction { option: None }
-            )
+            game.resolve_pending_and_resume(PendingResolution::MajorOrMinorImprovementAction {
+                option: None
+            })
             .is_err(),
             "a mandatory grant with candidates cannot be declined"
         );
@@ -4743,7 +4744,8 @@ mod c069_land_consolidation_tests {
             ));
         }
         let set = CardSet { definitions };
-        set.validate(2).expect("the C072 no-candidate set must be valid");
+        set.validate(2)
+            .expect("the C072 no-candidate set must be valid");
 
         let mut seat0 = vec!["C072".to_string()];
         seat0.extend((0..6).map(|index| format!("C072FXM{index}")));
@@ -4824,7 +4826,10 @@ mod c069_land_consolidation_tests {
                 card_id: "C072".into(),
             },
         });
-        assert!(result.is_err(), "the occupation prerequisite must gate the play");
+        assert!(
+            result.is_err(),
+            "the occupation prerequisite must gate the play"
+        );
         assert!(game.pending.is_none());
         let p = &game.public.players[0];
         assert_eq!(p.supply.food, 1, "a rejected play pays nothing");

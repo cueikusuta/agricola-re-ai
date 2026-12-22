@@ -607,9 +607,7 @@ fn resolve_on_play(
         // immediate field phase plus the pausing improvement grant cannot
         // run inside this Before-phase scan); dormant here so a stray
         // generic-scan reach resolves as a no-op instead of double-yielding.
-        CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement => {
-            EffectResult::Resolved
-        }
+        CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement => EffectResult::Resolved,
         // C135/E136: highest unstarted-rounds tier grants the resource and,
         // when configured, free pasture fences.
         CardEffect::OnPlayUnstartedRoundsWoodAndFence {
