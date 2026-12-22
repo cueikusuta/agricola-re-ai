@@ -3647,7 +3647,9 @@ impl Game {
                 // helper at fee 0 (the printed 「職業コストなし」).
                 let original = self.clone();
                 let result = (|| -> Result<(), String> {
-                    self.public.players[player_idx].supply.pay(Good::Wood, 2)?;
+                    // place_good_on_space pays the 2 wood from the player's
+                    // supply itself (ItemSource::PlayerSupply); no explicit
+                    // pay here or the wood would be deducted twice.
                     crate::accum_hetero_ops::place_good_on_space(
                         &mut self.public,
                         self.config.players,

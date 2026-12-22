@@ -82,7 +82,6 @@ mod tests {
                 players: 2,
                 seed,
                 additional_action_space_enabled: additional_spaces,
-                ..Config::default()
             },
             set,
             hands,
