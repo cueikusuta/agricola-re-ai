@@ -394,6 +394,44 @@ fn b061_prereq_and_three_field_conditions() {
     }
 }
 
+#[test]
+fn b061_three_field_rotation_includes_fields_declared_by_cards() {
+    use agricola_re_ai::card_field::{
+        register_card_field, sow_card_field, CardFieldCrop, CardFieldSpec,
+    };
+    for (declared_fields, marked_crop) in [
+        (1u32, Some(CardFieldCrop::Vegetable)),
+        (0, Some(CardFieldCrop::Vegetable)),
+        (1, None),
+        (0, None),
+    ] {
+        let mut scenario = Scenario::new(2);
+        scenario
+            .set_round(4)
+            .place_played_card(0, "B061")
+            .set_good(0, Good::Food, 4)
+            .set_good(1, Good::Food, 10)
+            .set_field(0, 2, Some((Crop::Grain, 2)))
+            .set_field(0, 3, marked_crop.is_none().then_some((Crop::Vegetable, 2)));
+        let owner = &mut scenario.game.public.players[0];
+        if declared_fields == 1 {
+            register_card_field(owner, CardFieldSpec::standard("TEST_B061_CARD_FIELD")).unwrap();
+            if let Some(crop) = marked_crop {
+                owner.supply.vegetable += 1;
+                sow_card_field(owner, "TEST_B061_CARD_FIELD", 0, crop, false).unwrap();
+            }
+        } else if marked_crop.is_some() {
+            // A vegetable in personal supply is not a vegetable field.
+            owner.supply.vegetable += 1;
+        }
+        scenario.must_apply(Space::Forest, Detail::None);
+        scenario.must_apply(Space::ClayPit, Detail::None);
+        scenario.must_apply(Space::ReedBank, Detail::None);
+        scenario.must_apply(Space::DayLaborer, Detail::None);
+        assert_eq!(scenario.good(0, Good::Food), 3 * declared_fields);
+    }
+}
+
 // ---------------------------------------------------------------------------
 // B062 フォーク型くわ (Pitchfork): after GrainSeeds when Farmland is occupied -> +3 food.
 // ---------------------------------------------------------------------------

@@ -39,13 +39,8 @@ body:
     id: verification
     attributes:
       label: 検証コマンド
-      description: ワーカーがローカル事前検査で実行すべきコマンドを記載してください（PR 全件テストは GitHub Actions で実行）。
-      placeholder: |
-        ```bash
-        cargo fmt --check
-        cargo clippy --all-targets --all-features --locked -- -D warnings
-        cargo test --lib <対象カードIDまたは変更モジュール>
-        ```
+      description: push 後の GitHub Actions で確認する対象を指定してください。
+      placeholder: CI required と対象テストの結果を PR の最新 HEAD で確認
       value: ""
     validations:
       required: true

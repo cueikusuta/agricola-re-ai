@@ -29,6 +29,37 @@
       "expected": {
         "vegetable_delta": 0
       }
+    },
+    {
+      "id": "A141-neither-occupied",
+      "scope": "effect_only",
+      "setup": {
+        "day_laborer_occupied": false,
+        "grain_seeds_occupied": false
+      },
+      "action": {
+        "run_round": true
+      },
+      "expected": {
+        "vegetable_delta": 0
+      }
+    },
+    {
+      "id": "A141-feed",
+      "scope": "effect_only",
+      "setup": {
+        "round": 4,
+        "day_laborer_occupied": true,
+        "grain_seeds_occupied": true
+      },
+      "action": {
+        "run_harvest": true,
+        "feed_vegetables_first": true
+      },
+      "expected": {
+        "preview_vegetables_delta": 1,
+        "vegetable_used_to_feed": 1
+      }
     }
   ]
 }

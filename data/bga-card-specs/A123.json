@@ -115,7 +115,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "The owner may pay 1 wood instead of exactly 2 clay or 2 stone due. This is not an exchange after construction. See the A123 erratum at https://hobbyjapan.games/agricola_re/ and the printed card at https://agricola.cloudfree.jp/wp-content/uploads/A123.jpg. Live BGA gameplay has not been checked."
   }
 }

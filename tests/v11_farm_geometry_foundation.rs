@@ -489,10 +489,10 @@ fn preserves_log_version_5_state_hash_and_verified_basic_card_set_invariance() {
     assert_eq!(game.state_hash(), hash_before);
     assert_eq!(serde_json::to_string(&game.public).unwrap(), json_before);
 
-    // verified_basic_card_set(2) remains unchanged from origin/main (59 cards)
+    // The 2p preset has 58 cards after the C141 eligibility correction (#2161)
     // and contains no newly registered needs_resolution V11 cards.
     let card_set = verified_basic_card_set(2).unwrap();
-    assert_eq!(card_set.definitions.len(), 59);
+    assert_eq!(card_set.definitions.len(), 58);
     for excluded in ["D001", "D008", "D070", "D071", "D167", "E070", "E159"] {
         assert!(
             !card_set.definitions.iter().any(|c| c.id == excluded),

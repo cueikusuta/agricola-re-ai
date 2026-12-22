@@ -85,7 +85,7 @@
             ],
             "cumulative": false
           },
-          "notes": "Non-cumulative: 1 fenced stable -> 1 sheep; 2 fenced stables -> 1 wild boar; 3 or more fenced stables -> 1 cattle."
+          "notes": "Non-cumulative: 1 fenced stable -> 1 sheep; 2 fenced stables -> 1 boar; 3 or more fenced stables -> 1 cattle."
         }
       ],
       "optional": false,
