@@ -21,7 +21,10 @@ mod verified_band_e_tests {
 
         // The penalty includes the goods granted by E124 itself if left unspent.
         player.played_cards.push("E124".into());
-        assert_eq!(end_game_bonus_for_definitions(&set.definitions, &player), -4);
+        assert_eq!(
+            end_game_bonus_for_definitions(&set.definitions, &player),
+            -4
+        );
     }
 
     #[test]
