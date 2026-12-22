@@ -5,14 +5,14 @@ use super::{
     PassiveRule, RenovateCost, RoundFilter, ScoreBonusRule,
 };
 use crate::model::{Animal, CostSubstitutionScope, Crop, Good, House, Improvement, Space};
-use crate::returning_home::ReturningHomeGainCondition;
 
 /// A-deck band 070-120 cards whose printed effects are fully expressible with
 /// the current typed effect vocabulary (BGA Agricola card wiki; A101 p=3324,
 /// A106 p=3319, A117 p=3308, A155 p=3270). Kept out of the A/B two-player
 /// preset, same as the C/D/E band pools. A099 (Issue #2772), A071 (Issue
-/// #2774), and A010 (Issue #2791) moved to per_card/ and rejoin this list
-/// through the build.rs-collected per-card definitions appended at the end.
+/// #2774), A010 (Issue #2791), and A053 (Issue #2825) moved to per_card/ and
+/// rejoin this list through the build.rs-collected per-card definitions
+/// appended at the end.
 pub fn verified_band_a_cards() -> Vec<CardDefinition> {
     let gain = |space: Space, good: Good, amount: u32| CardEffect::AfterWorkerGain {
         space,
@@ -1983,35 +1983,27 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // A053 陶器パイプ (Claypipe): each returning-home phase, 2 food if the
-        // owner gained 7 or more building resources in this round's work
-        // phase. Resources already spent count, wherever they came from.
-        CardDefinition {
-            use_limit: None,
-            id: "A053".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![(Good::Clay, 1)],
-            points: 0,
-            effects: vec![CardEffect::ReturningHomeGainIf {
-                condition: ReturningHomeGainCondition::WorkPhaseBuildingResourcesGained {
-                    at_least: 7,
-                },
-                good: Good::Food,
-                amount: 2,
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
     ]
     // Per-card definitions (src/cards/per_card/*.rs, collected by build.rs)
     // join the band-A output here: A099's (Issue #2772), A071's (Issue
-    // #2774), and A010's (Issue #2791) definitions live in their own files,
-    // and every band-A CardSet
+    // #2774), A010's (Issue #2791), and A053's (Issue #2825) definitions live
+    // in their own files, and every band-A CardSet
     // consumer (including the tests/a069_large_greenhouse.rs fixtures) must
-    // keep seeing them. The
-    // registry groups cards by external ID before insertion, so the appended
-    // position does not affect CardIds, pools, or the registry digest.
+    // keep seeing them. Since Issue #2798 the chain excludes D009 獲物の交換
+    // by exact id: that exchange card reaches its own consumer pool
+    // (verified_exchange_cards, like A036) instead, so the band-A output —
+    // and with it the default registry deal pool — keeps its composition.
+    // Every other per-card file (A099/A071/A010, and non-A files such as
+    // B014 from Issue #2793) still joins here, matching the pre-#2798
+    // behaviour their own auto-registration tests pin. The registry groups
+    // cards by external ID before insertion, so the appended position does
+    // not affect CardIds, pools, or the registry digest.
     .into_iter()
-    .chain(crate::cards::all_per_card_definitions())
+    .chain(
+        crate::cards::all_per_card_definitions()
+            .into_iter()
+            .filter(|card| card.id != "D009"),
+    )
     .collect()
 }
 
