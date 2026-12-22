@@ -5636,7 +5636,7 @@ mod a045_scenarios {
 
 #[cfg(test)]
 mod a069_scenarios {
-    use super::super::{verified_band_a_cards, CardKind};
+    use super::super::CardKind;
     use crate::card_events::{dispatch_play, dispatch_start_round};
     use crate::cards::{can_play, verified_basic_card_set, CardSet, CardState};
     use crate::engine::{Action, Detail};

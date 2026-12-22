@@ -1,5 +1,7 @@
-//! A099 放牧人 (Fellow Grazer) - per-card definition.
-//! Generated as part of the per-card migration (Issue #2772).
+// A099 放牧人 (Fellow Grazer) - per-card definition.
+// Generated as part of the per-card migration (Issue #2772).
+// Plain line comments only: this file is pulled in via `include!` inside a
+// generated `mod` block, where inner doc comments (`//!`) fail with E0753.
 
 use crate::cards::{CardDefinition, CardEffect, CardKind, ScoreBonusRule};
 
