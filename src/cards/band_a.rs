@@ -1989,11 +1989,21 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
     // #2774), A010's (Issue #2791), and A053's (Issue #2825) definitions live
     // in their own files, and every band-A CardSet
     // consumer (including the tests/a069_large_greenhouse.rs fixtures) must
-    // keep seeing them. The
-    // registry groups cards by external ID before insertion, so the appended
-    // position does not affect CardIds, pools, or the registry digest.
+    // keep seeing them. Since Issue #2798 the chain excludes D009 獲物の交換
+    // by exact id: that exchange card reaches its own consumer pool
+    // (verified_exchange_cards, like A036) instead, so the band-A output —
+    // and with it the default registry deal pool — keeps its composition.
+    // Every other per-card file (A099/A071/A010, and non-A files such as
+    // B014 from Issue #2793) still joins here, matching the pre-#2798
+    // behaviour their own auto-registration tests pin. The registry groups
+    // cards by external ID before insertion, so the appended position does
+    // not affect CardIds, pools, or the registry digest.
     .into_iter()
-    .chain(crate::cards::all_per_card_definitions())
+    .chain(
+        crate::cards::all_per_card_definitions()
+            .into_iter()
+            .filter(|card| card.id != "D009"),
+    )
     .collect()
 }
 
