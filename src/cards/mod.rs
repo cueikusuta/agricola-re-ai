@@ -3675,6 +3675,15 @@ pub(crate) fn apply_on_play_effects_at_round(
             // `engine::grant_after_improvement_printed_cost_gain`, so the
             // legacy on-play projection intentionally applies nothing here.
             CardEffect::AfterImprovementGainIfPrintedCost { .. } => {}
+            // A058 アスパラガスナイフ
+            // (NonHarvestRoundEndTakeVegetableFromFieldExchange): not an
+            // on-play effect. The optional take-1-vegetable-from-a-field and
+            // exchange-for-3-food-+-1-bonus-point offer opens at the
+            // return-home phase of rounds 8/10/12 and is resolved by the
+            // round-end dispatcher (`Game::dispatch_round_end` ->
+            // `field_crop_ops::apply_a058_asparagus_knife`), so the legacy
+            // on-play projection intentionally applies nothing here.
+            CardEffect::NonHarvestRoundEndTakeVegetableFromFieldExchange => {}
             _ => {}
         }
     }
