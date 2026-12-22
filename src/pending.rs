@@ -486,6 +486,21 @@ pub enum PendingKind {
         /// Whether the owner may decline the granted action.
         optional: bool,
     },
+    /// E015 釘入れかご (Nail Basket): after the owner uses one of the
+    /// printed wood accumulation spaces, the owner may pay 1 stone from
+    /// supply onto that space and take a Build Fences action
+    /// (`CardEffect::AfterWorkerSpacePlaceStoneBuildFences`). The handler
+    /// only opens this decision when the stone is payable and the farm is
+    /// fenceable; the owner answers with a Build Fences `Detail` or
+    /// declines (`detail: None` — the printed "may"). Appended at the
+    /// enum tail so pre-E015 saves keep loading.
+    AfterWorkerPlaceStoneBuildFences {
+        /// Source card ID that opened this decision (always `"E015"`).
+        source_card: String,
+        /// The wood accumulation space whose use triggered the decision;
+        /// the stone is placed onto this space.
+        trigger_space: crate::model::Space,
+    },
 }
 
 /// A single gain option.
@@ -711,6 +726,15 @@ pub enum PendingResolution {
     /// optional granted action, `Some(detail)` executes it through the
     /// canonical engine baking / sow helpers.
     GrantedAction {
+        detail: Option<crate::engine::Detail>,
+    },
+    /// Resolution for [`PendingKind::AfterWorkerPlaceStoneBuildFences`]:
+    /// `None` declines the optional effect (nothing is paid or built);
+    /// `Some(detail)` pays 1 stone onto the trigger space and executes the
+    /// Build Fences construction through the canonical fencing helpers.
+    AfterWorkerPlaceStoneBuildFences {
+        /// `None` declines; a `Detail::Fence` / `Detail::FenceDetailed`
+        /// (optionally wrapped in `Detail::WithCostSubstitution`) builds.
         detail: Option<crate::engine::Detail>,
     },
 }
@@ -989,6 +1013,14 @@ impl PendingKind {
             // `pending_resolution` event, so replay stays exact.
             Self::GrantedAction { optional: true, .. } => {
                 Some(PendingResolution::GrantedAction { detail: None })
+            }
+            // E015 釘入れかご: the printed "may" is DECLINED on the
+            // one-shot headless path (E115/B016 precedent), so simulations
+            // never pay stone or build fences without a decision. When a
+            // decision was opened interactively, the decline travels as a
+            // real `pending_resolution` event, so replay stays exact.
+            Self::AfterWorkerPlaceStoneBuildFences { .. } => {
+                Some(PendingResolution::AfterWorkerPlaceStoneBuildFences { detail: None })
             }
             // B016: the optional (printed "may") stable build is DECLINED on
             // the one-shot headless path, matching the pre-split
@@ -1604,6 +1636,31 @@ impl PendingDecision {
                 Some(i) if *i < options.len() => Ok(()),
                 Some(_) => Err("invalid spend_resource option index".into()),
             },
+            (
+                PendingKind::AfterWorkerPlaceStoneBuildFences { .. },
+                PendingResolution::AfterWorkerPlaceStoneBuildFences { detail },
+            ) => {
+                fn is_fencing(detail: &crate::engine::Detail) -> bool {
+                    match detail {
+                        crate::engine::Detail::Fence { .. }
+                        | crate::engine::Detail::FenceDetailed { .. } => true,
+                        crate::engine::Detail::WithCostSubstitution { detail, .. } => {
+                            is_fencing(detail)
+                        }
+                        _ => false,
+                    }
+                }
+                match detail {
+                    // Declining the printed "may" is always legal.
+                    None => Ok(()),
+                    // The accepted answer must be a Build Fences
+                    // construction; the exact regions/occupancy/cost are
+                    // re-checked by the canonical fencing builder at
+                    // resolution time.
+                    Some(detail) if is_fencing(detail) => Ok(()),
+                    Some(_) => Err("E015 resolution must be a Build Fences detail".into()),
+                }
+            }
             _ => Err("resolution kind does not match pending decision kind".into()),
         }
     }

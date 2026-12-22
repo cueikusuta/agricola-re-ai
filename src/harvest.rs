@@ -59,6 +59,16 @@ pub struct FeedingPlan {
     /// PR #385 review finding (c).
     #[serde(default)]
     pub a118_wood_buys: u32,
+    /// A061 箕 (Winnowing Fan): after the field phase of each harvest the
+    /// owner with a bread-marked (baking) improvement in play may exchange
+    /// exactly 1 grain for 2 food. `false` declines. The printed effect is a
+    /// single unit (「小麦1だけ」), so the plan carries no amount: at most one
+    /// such exchange resolves per harvest, and the exchange is skipped (no
+    /// partial payment) when the owner holds no baking improvement or no
+    /// grain. The conversion is NOT a Bake Bread action (printed
+    /// 「これは「パンを焼く」アクションとみなさない」). Default false.
+    #[serde(default)]
+    pub a061_bake: bool,
     /// A062 樽詰ビール (Beer Keg): during the feeding phase of each harvest
     /// the owner may exchange `a062_grain` grain (1..=3) for exactly 3 food
     /// and `grain - 1` bonus points. 0 declines. Validated: <= 3.
@@ -149,6 +159,14 @@ pub struct FeedingPlan {
     /// all indices distinct and `< FARM_CELLS`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub b165_grain_fields: Vec<usize>,
+    /// A059 じゃがいも畝立て機 (Potato Ridger): at the post-field-phase
+    /// window of a harvest that took at least one vegetable, the owner may
+    /// exchange exactly 1 vegetable for 6 food while the stock holds exactly
+    /// 3 vegetables (at 4+ the printed rule is mandatory and runs without
+    /// this flag). Executed by `apply_a059_potato_ridger_after_fields`; the
+    /// dispatcher scan stays dormant. Default `false` (= decline).
+    #[serde(default)]
+    pub a059_exchange: bool,
     /// Generic plan-driven choices for `CardEffect::SpendResource` cards at
     /// harvest triggers (`HarvestStart`, `HarvestFieldPhase`, `HarvestFeeding`):
     /// maps `card_id -> chosen option index`. Omitted entries decline.
@@ -163,6 +181,7 @@ impl Default for FeedingPlan {
             extra_crafting: vec![],
             c066_take_food_instead: false,
             a118_wood_buys: 0,
+            a061_bake: false,
             a062_grain: 0,
             c055_convert: None,
             c059_cook: false,
@@ -179,6 +198,7 @@ impl Default for FeedingPlan {
             d071_replants: vec![],
             d072_extra_harvest_fields: vec![],
             b165_grain_fields: vec![],
+            a059_exchange: false,
             spend_choices: BTreeMap::new(),
         }
     }
@@ -808,6 +828,13 @@ impl Game {
         feeding: &[FeedingPlan],
         c063_field_cell: &[Option<usize>],
     ) -> Result<()> {
+        // A061 箕 (Winnowing Fan): the printed window is after the field
+        // phase of each harvest (「各収穫の畑フェイズの後に」), so the
+        // plan-driven single-grain bake runs in this pre-feeding pass —
+        // before the feeding-phase exchanges and the meal payment — exactly
+        // once per harvest on every path that reaches the feeding phase (a
+        // fresh run and a post-pause replan alike both call this function).
+        apply_a061_winnowing_fan(&mut self.public.players, feeding, &self.card_set)?;
         execute_harvest_feeding_exchanges(
             &mut self.public.players,
             feeding,
@@ -1295,6 +1322,16 @@ impl Game {
                     c063_field_cell[id] = Some(cell_idx);
                 }
             }
+            // A059 じゃがいも畝立て機 (Potato Ridger) needs the pre-removal
+            // vegetable count of this field phase (the shared C106/B132
+            // `vegetable_yield` truth) to judge 「野菜1以上を収穫するたびに」
+            // after the fields have yielded.
+            let a059_harvested_vegetables: Vec<u32> = self
+                .public
+                .players
+                .iter()
+                .map(crate::cards::vegetable_yield)
+                .collect();
             self.harvest_fields_with_plan(feeding)?;
             // Reusable harvest-field-phase `SpendResource` cards run after the
             // fields yield and before the A118 exchanges.
@@ -1322,6 +1359,19 @@ impl Game {
                     p.supply.food -= 1;
                     p.supply.gain(Good::Wood, 1);
                 }
+            }
+            // A059 じゃがいも畝立て機 (Potato Ridger): the shared #591
+            // harvest-conversion foundation evaluated right after the field
+            // phase and before feeding: stock below 3 nothing, exactly 3
+            // optional (`FeedingPlan::a059_exchange` opt-in), 4+ mandatory
+            // (1 vegetable -> 6 food). Best-effort like the family above.
+            if self.card_set.enabled() {
+                apply_a059_potato_ridger_after_fields(
+                    &mut self.public.players,
+                    &a059_harvested_vegetables,
+                    feeding,
+                    &self.card_set.definitions,
+                )?;
             }
         }
 
@@ -1965,6 +2015,64 @@ fn apply_automatic_feeding_gains(player: &mut Player, definitions: &[CardDefinit
 /// secures 1 grain from a standing grain field before the fields yield.
 /// For C063 indivisible exchange: if supply grain is unavailable, the field
 /// grain is restored using the stored cell index on the current player.
+/// A059 じゃがいも畝立て機 (Potato Ridger): shared harvest-conversion
+/// foundation (#591) applied right after the field phase of each harvest
+/// that granted the owner at least one vegetable (「野菜1以上を収穫する
+/// たびに」). Stock below 3 vegetables does nothing, exactly 3 makes the
+/// exchange optional (`FeedingPlan::a059_exchange` opt-in, decided at the
+/// pre-harvest feeding plan like the A062/C055/C059/A118 family), and 4+
+/// makes it mandatory. The transfer amounts come from the card's dormant
+/// `HarvestFieldOptionalExchange` marker so the definition stays the
+/// vocabulary-level source of truth; best-effort like the family (an
+/// unaffordable exchange resolves to nothing).
+pub(crate) fn apply_a059_potato_ridger_after_fields(
+    players: &mut [Player],
+    harvested_vegetables: &[u32],
+    plans: &[FeedingPlan],
+    card_definitions: &[CardDefinition],
+) -> Result<()> {
+    for (id, player) in players.iter_mut().enumerate() {
+        // C108 居候: the skipped harvest has no field phase, so the
+        // post-field window never opens for the owner.
+        if player.c108_next_harvest_skip.armed || !player.played_cards.iter().any(|c| c == "A059") {
+            continue;
+        }
+        let Some((cost_good, cost_amount, gain_good, gain_amount)) = card_definitions
+            .iter()
+            .find(|definition| definition.id == "A059")
+            .and_then(|definition| {
+                definition.effects.iter().find_map(|effect| match effect {
+                    CardEffect::HarvestFieldOptionalExchange {
+                        cost,
+                        cost_amount,
+                        gain,
+                        gain_amount,
+                    } => Some((*cost, *cost_amount, *gain, *gain_amount)),
+                    _ => None,
+                })
+            })
+        else {
+            continue;
+        };
+        let execute = match crate::harvest_conversion_ops::evaluate_a059_potato_ridger(
+            harvested_vegetables.get(id).copied().unwrap_or(0),
+            player.supply.get(Good::Vegetable),
+        ) {
+            crate::harvest_conversion_ops::PotatoRidgerDecision::NotEligible => false,
+            crate::harvest_conversion_ops::PotatoRidgerDecision::Optional { .. } => {
+                plans.get(id).is_some_and(|plan| plan.a059_exchange)
+            }
+            crate::harvest_conversion_ops::PotatoRidgerDecision::Mandatory { .. } => true,
+        };
+        if !execute || player.supply.get(cost_good) < cost_amount {
+            continue;
+        }
+        player.supply.pay(cost_good, cost_amount)?;
+        player.supply.gain(gain_good, gain_amount);
+    }
+    Ok(())
+}
+
 fn execute_harvest_feeding_exchanges(
     players: &mut [Player],
     plans: &[FeedingPlan],
@@ -2216,6 +2324,70 @@ pub(crate) fn apply_c034_post_harvest_exchange(
             .bonus_points
             .checked_add(points)
             .ok_or("bonus points overflow")?;
+    }
+    Ok(())
+}
+
+/// Resolve A061 箕 (Winnowing Fan) after the field phase of each harvest: the
+/// owner may exchange exactly 1 grain for 2 food when a bread-marked (baking)
+/// improvement is in play. Plan-driven (`FeedingPlan::a061_bake`) and
+/// best-effort like the sibling harvest exchanges: a decline, a missing card,
+/// a missing definition parameter, no baking improvement, or no grain
+/// resolves to nothing, never a partial payment.
+///
+/// Parameters come from the played card's `HarvestFieldOptionalExchange`
+/// variant (the A118 樹木庭師 field-phase-exchange vocabulary) instead of
+/// hardcoded values, so the vocabulary stays the source of truth. The
+/// printed 「パンマーク進歩を使って」 gate reuses the engine's bake-action
+/// predicate (`engine::can_bake_bread`: grain in supply plus the
+/// fireplace/hearth/oven family — the same set the E067 穀物袋 handler
+/// counts). The conversion is deliberately NOT routed through the
+/// `engine::bake_bread*` helpers, so no `AfterBakeBread` trigger chain
+/// fires: the printed 「これは「パンを焼く」アクションとみなさない」
+/// (`harvest_conversion_ops` records the same `counts_as_bake_action =
+/// false` metadata for this card).
+fn apply_a061_winnowing_fan(
+    players: &mut [Player],
+    plans: &[FeedingPlan],
+    card_set: &CardSet,
+) -> Result<()> {
+    for (player, plan) in players.iter_mut().zip(plans.iter()) {
+        // C108 居候: the owner skips the whole harvest (field, feeding, and
+        // breeding phases), so the after-field-phase conversion has no window.
+        if !plan.a061_bake
+            || player.c108_next_harvest_skip.armed
+            || !player.played_cards.iter().any(|card| card == "A061")
+        {
+            continue;
+        }
+        let Some((pay_grain, gain_food)) = card_set.definition("A061").and_then(|def| {
+            def.effects.iter().find_map(|effect| match effect {
+                CardEffect::HarvestFieldOptionalExchange {
+                    cost,
+                    cost_amount,
+                    gain,
+                    gain_amount,
+                } if *cost == Good::Grain && *gain == Good::Food => {
+                    Some((*cost_amount, *gain_amount))
+                }
+                _ => None,
+            })
+        }) else {
+            continue;
+        };
+        // The bread-marked-improvement gate plus the grain the exchange
+        // pays. `can_bake_bread` is the engine's bake-action gate (grain in
+        // supply AND a fireplace/hearth/oven in play); the explicit grain
+        // check keeps the payment exact if the printed unit ever widens.
+        if !crate::engine::can_bake_bread(player) || player.supply.grain < pay_grain {
+            continue;
+        }
+        player.supply.grain -= pay_grain;
+        player.supply.food = player
+            .supply
+            .food
+            .checked_add(gain_food)
+            .ok_or("food overflow")?;
     }
     Ok(())
 }

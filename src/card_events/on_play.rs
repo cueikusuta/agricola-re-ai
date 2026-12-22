@@ -45,6 +45,11 @@ pub(super) fn handle_on_play_build_major_improvement(
             .expect("market presence checked above");
         ctx.improvement_market.remove(pos);
         ctx.player.improvements.push(item);
+        crate::engine::grant_after_improvement_printed_cost_gain(
+            ctx.player,
+            &ctx.card_set.definitions,
+            &item.cost(),
+        )?;
         crate::engine::schedule_after_major_improvement(
             ctx.player,
             &ctx.card_set.definitions,
@@ -959,7 +964,37 @@ pub(super) fn handle_on_play_place_on_round_spaces(
         return Err("round-space placement requires an explicit play-time selection".into());
     }
     let mut player = ctx.player.clone();
-    let rounds = targets.resolve(ctx.round, &player);
+    let rounds = {
+        // B018 草地鍬: the play transaction (printed cost payment +
+        // hand->played zone move) is applied before this Before-phase
+        // handler runs, so a stock-counting target counts the play-time
+        // stock — the committed stock plus the printed cost's building
+        // materials (「あなたのストックにある建設資材の数を、現在のラウンドに
+        // 足す」). The adjusted stock feeds ONLY the target resolution and
+        // is never committed (`*ctx.player = player` below keeps the
+        // post-payment supply). Cards without a printed building-material
+        // cost are unaffected.
+        let mut at_play = player.clone();
+        if matches!(
+            targets,
+            crate::cards::RoundSpaceTargets::ConstructionMaterialsInStock
+        ) {
+            if let Some(card) = ctx.card_set.definition(card_id) {
+                for &(good, amount) in &card.cost {
+                    if crate::predicate_expr::BUILDING_RESOURCES.contains(&good) {
+                        // `Supply::gain` panics on u32 overflow; the snapshot
+                        // only feeds the u64 target math in `resolve`, so a
+                        // saturated stock (u32::MAX fixture / hostile state)
+                        // must not abort the play — it just stays past round
+                        // 14 and schedules nothing.
+                        let next = at_play.supply.get(good).saturating_add(amount);
+                        at_play.supply.set(good, next);
+                    }
+                }
+            }
+        }
+        targets.resolve(ctx.round, &at_play)
+    };
     for (index, round) in rounds.into_iter().enumerate() {
         let Some(round) = round else { continue };
         let payload = if payloads.len() == 1 {
