@@ -190,6 +190,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterWorkerOptionalPayGoodGainAnimal { .. }
         | CardEffect::AfterWorkerOptionalMultiExchange { .. }
         | CardEffect::AfterWorkerOptionalPayForFoodPerPersonAndGood { .. }
+        | CardEffect::AfterWorkerOptionalDiscardForBuildingResource { .. }
         | CardEffect::AfterWorkerSpaceBuildStable { .. }
         | CardEffect::AfterWorkerSpacePlowFields { .. }
         | CardEffect::AfterWorkerSpaceFamilyGrowth { .. }
@@ -1067,6 +1068,7 @@ fn resolve_after_worker(
             animal_amount,
         } => handle_after_worker_spend_animal_exchange(
             ctx,
+            card_id,
             space,
             give,
             *give_amount,
@@ -1503,6 +1505,11 @@ fn resolve_after_worker(
             trigger_data,
             round_now,
         )?,
+        // B146 イリュージョニスト: `decide_hand_discard` answers the optional
+        // cost, so this effect never pauses the chain.
+        CardEffect::AfterWorkerOptionalDiscardForBuildingResource { amount } => {
+            resolve_discard_for_building_resource(ctx, *amount, trigger_data, decide_hand_discard)?
+        }
         _ => {
             return Err(format!(
                 "internal error: unexpected effect routed to resolve_after_worker: {effect:?}"

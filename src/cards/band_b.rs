@@ -925,6 +925,26 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B146 イリュージョニスト (Illusionist): occupation, no cost, 0 points.
+        // Each time the owner uses a building-resource accumulation space,
+        // they may discard one hand card to gain 1 more of the good that
+        // accumulates there (agricola.cloudfree.jp ?p=3111; spec
+        // data/bga-card-specs/B146.json). Only available at 3+ players (spec
+        // eligibility "2": "no" -> MinimumPlayers(3), as B142/B144/B147).
+        CardDefinition {
+            use_limit: None,
+            id: "B146".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::AfterWorkerOptionalDiscardForBuildingResource { amount: 1 },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // B147 緑衣の狩人 (Green Huntsman): occupation, no cost, 0 points.
         // Each time the owner uses a wood accumulation space (Forest / Copse /
         // Grove), they may pay 1 grain to gain 1 boar (agricola.cloudfree.jp

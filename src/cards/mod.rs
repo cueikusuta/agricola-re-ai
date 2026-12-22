@@ -2826,6 +2826,15 @@ pub enum CardEffect {
     /// existing serde variants, saved-game bytes and
     /// `CardSet::content_hash` stay byte-identical for unaffected cards.
     NextHarvestFamilyGrowthWithRoom,
+    /// B146 イリュージョニスト (Illusionist): after each use of a
+    /// building-resource accumulation space
+    /// ([`building_resource_accumulation_spaces`]), the owner may discard one
+    /// card from their hand to gain `amount` more of the good that
+    /// accumulates there. Without a card to discard it does not trigger.
+    /// Appended at the enum tail so existing serde variants are unchanged.
+    AfterWorkerOptionalDiscardForBuildingResource {
+        amount: u32,
+    },
     /// B079 荷揚げかご (Corf): each time any player (the owner included) takes
     /// at least `min_taken` stone from a quarry accumulation space, the card
     /// owner gains `amount` of `good` from the general supply. The taken

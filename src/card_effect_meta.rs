@@ -1072,6 +1072,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             TriggerPhase::After,
             "after_worker_gain_per_building_resource_taken",
         ),
+        CardEffect::AfterWorkerOptionalDiscardForBuildingResource { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "after_worker_optional_discard_for_building_resource",
+        ),
         CardEffect::CardStackLoad { .. } => {
             EffectMeta::new(TriggerPhase::Before, "card_stack_load")
         }
