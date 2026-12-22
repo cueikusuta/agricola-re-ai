@@ -562,17 +562,87 @@ mod tests {
             if let Err(err) = replayed.apply_recorded_at(events, index, after.has_pending()) {
                 panic!(
                     "recorded event {index} (kind {}) does not replay: {err}; \
-                     recorded before {} recorded after {} replayed now {}",
+                     recorded before {} recorded after {} replayed now {}; \
+                     recorded pending {} replayed pending {}; differs at {}",
                     event.kind,
                     event.before,
                     event.after,
-                    replayed.state_hash()
+                    replayed.state_hash(),
+                    pending_summary(after),
+                    pending_summary(&replayed),
+                    state_diff(after, &replayed)
                 );
             }
         }
         assert_eq!(replayed.state_hash(), after.state_hash());
         assert_eq!(replayed.integrity_hash(), after.integrity_hash());
         assert_eq!(replayed.pending(), after.pending());
+    }
+
+    /// Name the recorded pause compactly so a replay divergence can be read
+    /// from a CI log line.
+    fn pending_summary(game: &Game) -> String {
+        match game.pending() {
+            None => "none".to_owned(),
+            Some(pending) => {
+                let kind: String = format!("{:?}", pending.kind).chars().take(160).collect();
+                format!(
+                    "id {} player {} context {} kind {kind}",
+                    pending.id, pending.player, pending.context
+                )
+            }
+        }
+    }
+
+    /// Name the first serialized fields where two states differ. Local Rust
+    /// builds are disabled for workers, so the replay divergence has to be
+    /// visible from the GitHub Actions log.
+    fn state_diff(expected: &Game, actual: &Game) -> String {
+        fn walk(
+            path: &str,
+            expected: &serde_json::Value,
+            actual: &serde_json::Value,
+            out: &mut Vec<String>,
+        ) {
+            match (expected, actual) {
+                (serde_json::Value::Object(left), serde_json::Value::Object(right)) => {
+                    for key in left
+                        .keys()
+                        .chain(right.keys().filter(|key| !left.contains_key(*key)))
+                    {
+                        let next = format!("{path}.{key}");
+                        match (left.get(key), right.get(key)) {
+                            (Some(a), Some(b)) => walk(&next, a, b, out),
+                            (a, b) => out.push(format!("{next}: {a:?} != {b:?}")),
+                        }
+                    }
+                }
+                (serde_json::Value::Array(left), serde_json::Value::Array(right))
+                    if left.len() == right.len() =>
+                {
+                    for (index, (a, b)) in left.iter().zip(right).enumerate() {
+                        walk(&format!("{path}[{index}]"), a, b, out);
+                    }
+                }
+                _ if expected == actual => {}
+                _ => out.push(format!("{path}: {expected} != {actual}")),
+            }
+        }
+        let expected = serde_json::to_value(expected).expect("recorded state serializes");
+        let actual = serde_json::to_value(actual).expect("replayed state serializes");
+        let mut differences = Vec::new();
+        walk("", &expected, &actual, &mut differences);
+        if differences.is_empty() {
+            return "no serialized difference".to_owned();
+        }
+        let extra = differences.len().saturating_sub(16);
+        differences.truncate(16);
+        let joined = differences.join("; ");
+        if extra > 0 {
+            format!("{joined}; (+{extra} more differences)")
+        } else {
+            joined
+        }
     }
 
     fn assert_free_action_refused(game: &mut Game, player: usize) {
@@ -965,6 +1035,8 @@ mod tests {
         let before = game.clone();
         let first = paused(game.apply_with_decisions(simple(Space::Forest)));
         assert!(!first.is_c069_offer());
+        // The paused state itself must replay, and so must the pause it holds.
+        assert_replays(&before, &game);
         let second = paused(game.resolve_pending_and_resume(confirm(false)));
         assert!(second.is_c069_after_work_offer());
         assert_replays(&before, &game);
@@ -985,6 +1057,45 @@ mod tests {
         assert_eq!(tile(&automatic, FIELD), THREE_GRAIN);
         assert_eq!(automatic.public.workers_placed, vec![1, 0]);
         assert_replays(&before, &automatic);
+    }
+
+    /// Locates the replay divergence of
+    /// `the_window_waits_for_an_earlier_card_decision`: the same Forest
+    /// placement still pauses for A056's optional exchange, but C069 is not on
+    /// the table, so its answer completes the placement without any C069
+    /// offer. If this replays, the divergence needs C069's offer.
+    #[test]
+    fn an_earlier_card_decision_replays_without_c069() {
+        let mut game = game_with(&["A056"]);
+        game.public.players[0]
+            .played_cards
+            .retain(|id| id.as_str() != CARD);
+        plant(&mut game, FIELD, 3);
+        let before = game.clone();
+        let first = paused(game.apply_with_decisions(simple(Space::Forest)));
+        assert!(!first.is_c069_offer());
+        assert_eq!(
+            game.resolve_pending_and_resume(confirm(false)),
+            Ok(Transition::Completed)
+        );
+        assert_replays(&before, &game);
+    }
+
+    /// Locates the divergence with C069 on the table but no field holding
+    /// exactly 3 grain: A056's answer completes the placement without opening
+    /// C069's after-work offer.
+    #[test]
+    fn an_earlier_card_decision_replays_with_no_field_to_convert() {
+        let mut game = game_with(&["A056"]);
+        plant(&mut game, FIELD, 2);
+        let before = game.clone();
+        let first = paused(game.apply_with_decisions(simple(Space::Forest)));
+        assert!(!first.is_c069_offer());
+        assert_eq!(
+            game.resolve_pending_and_resume(confirm(false)),
+            Ok(Transition::Completed)
+        );
+        assert_replays(&before, &game);
     }
 
     #[test]
