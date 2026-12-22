@@ -327,6 +327,13 @@ pub fn apply_on_play_effects_legacy(
             // (`PendingKind::MajorOrMinorImprovementAction`, the A095
             // executor); the legacy play projection does nothing too.
             CardEffect::AfterWorkerBuildGrantNamedMajorImprovement { .. } => {}
+            // B026 耕地の垣根: the optional Build Fences replacement is an
+            // after-worker decision
+            // (`PendingKind::AfterWorkerBuildFencesReplacement`), so the
+            // legacy play projection intentionally does nothing here (the
+            // legacy `cards::play` helper never re-scans after-worker
+            // effects).
+            CardEffect::AfterWorkerSpaceBuildFencesReplacement { .. } => {}
             // `SpendResource` never resolves inside the legacy on-play loop:
             // work-phase triggers pause through the dispatcher and harvest
             // triggers run plan-driven in src/harvest.rs. Listed explicitly so

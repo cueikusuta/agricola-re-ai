@@ -588,11 +588,16 @@ impl CardSet {
                         | CardEffect::AfterWorkerSpaceBakeBread { .. }
                         | CardEffect::GrantActionAfterSpace { .. }
                         | CardEffect::AfterWorkerGrantSowIfFarmyardSpacesConverted { .. }
+                        | CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. }
                         // B027 工具箱: the build offer grants no good; the
                         // resource-amount sanity check has nothing to
                         // measure and reports the neutral unit.
                         | CardEffect::AfterWorkerBuildGrantNamedMajorImprovement { .. }
-                        | CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. } => 1,
+                        // B026 耕地の垣根: the granted Build Fences action
+                        // grants no good by itself (the fences' wood is paid
+                        // by the canonical builder), so the neutral unit
+                        // applies.
+                        | CardEffect::AfterWorkerSpaceBuildFencesReplacement { .. } => 1,
                         CardEffect::AfterWorkerGainPerNewAnimal { amount, .. }
                         | CardEffect::AfterWorkerSpaceIfOtherSpaceAccumulationGain {
                             amount, ..
