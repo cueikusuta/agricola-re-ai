@@ -334,7 +334,10 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::OnPlayBuildMajorImprovement { .. }
                 // E094 預言者: the granted normal-cost fence action fires
                 // when its card is played (spec effect `order: 1`).
-                | crate::cards::CardEffect::OnPlayBuildFences => {
+                | crate::cards::CardEffect::OnPlayBuildFences
+                // C072 収穫祭計画: the immediate field phase and granted
+                // improvement action fire when its card is played.
+                | crate::cards::CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement => {
                     EventKind::CardPlayed
                 }
                 crate::cards::CardEffect::AfterWorkerGainAnimal { .. }
@@ -1417,6 +1420,7 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::OtherPlayerInterruptCard { .. } => 1,
                         crate::cards::CardEffect::HardCluster2Card { .. } => 1,
                         crate::cards::CardEffect::OnPlayBuildFences => 1,
+                        crate::cards::CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement => 1,
                         crate::cards::CardEffect::OnPlayGainPerRemainingRound {
                             amount,
                             bonus_points,

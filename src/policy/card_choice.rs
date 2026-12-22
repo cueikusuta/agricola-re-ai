@@ -796,6 +796,13 @@ fn card_priority(
                                 CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction {
                                     ..
                                 } => horizon * 5,
+                                // C072 収穫祭計画: an immediate field phase (a
+                                // crop per planted field plus field-phase
+                                // bonuses) followed by the same granted
+                                // improvement action as A095 above.
+                                CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement => {
+                                    horizon * 5
+                                }
                                 // A115 森林官: a granted one-field sow. The
                                 // field's growth is worth a small conditional
                                 // action grant, valued like the sibling

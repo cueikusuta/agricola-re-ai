@@ -2839,6 +2839,8 @@ impl Game {
                         &mut self.pending,
                         true,
                         None,
+                        &self.public.accumulations,
+                        &mut self.public.card_stacks,
                     )?;
                     let num_players = self.public.players.len();
                     let card_set = self.card_set.clone();
@@ -2979,6 +2981,8 @@ impl Game {
                             &mut self.pending,
                             true, // a Major-or-Minor Improvement action
                             None, // no played_on_space: granted action from pause
+                            &self.public.accumulations,
+                            &mut self.public.card_stacks,
                         )?;
                         let num_players = self.public.players.len();
                         let card_set = self.card_set.clone();

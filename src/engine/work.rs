@@ -171,6 +171,8 @@ impl Game {
                             &mut self.pending,
                             false, // is_improvement_action: Minor-only grant, not Major or Minor
                             None,
+                            &self.public.accumulations,
+                            &mut self.public.card_stacks,
                         )?;
                         return Ok(());
                     }
@@ -535,6 +537,8 @@ impl Game {
             &mut self.pending,
             false, // is_improvement_action
             played_on_space,
+            &self.public.accumulations,
+            &mut self.public.card_stacks,
         )?;
         if let Some(opt) = chosen_option {
             if let Some(card) = self.card_set.definition(card_id) {
@@ -978,6 +982,8 @@ impl Game {
                             &mut self.pending,
                             false, // is_improvement_action
                             Some(space),
+                            &self.public.accumulations,
+                            &mut self.public.card_stacks,
                         )?;
                         self.apply_post_play_engine_effects(id, card_id)?;
                     }
@@ -1068,6 +1074,8 @@ impl Game {
                             &mut self.pending,
                             false,
                             Some(space),
+                            &self.public.accumulations,
+                            &mut self.public.card_stacks,
                         )?;
                         // Points were applied centrally by dispatch_play; do not
                         // apply them a second time on this choice-play path.
@@ -1471,6 +1479,8 @@ impl Game {
                         &mut self.pending,
                         false, // is_improvement_action
                         Some(space),
+                        &self.public.accumulations,
+                        &mut self.public.card_stacks,
                     )?;
                     self.apply_post_play_engine_effects(id, card_id)?;
                 } else if !matches!(detail, Detail::None) {
@@ -1686,6 +1696,8 @@ impl Game {
                         &mut self.pending,
                         major_or_minor_action, // is_improvement_action
                         Some(space),
+                        &self.public.accumulations,
+                        &mut self.public.card_stacks,
                     )?;
                     self.apply_post_play_engine_effects(id, card_id)?;
                 }
@@ -1782,6 +1794,8 @@ impl Game {
                         &mut self.pending,
                         major_or_minor_action, // is_improvement_action
                         Some(space),
+                        &self.public.accumulations,
+                        &mut self.public.card_stacks,
                     )?;
                     // Apply the chosen on-play gain or stable-return option
                     // (C007/E076), after any explicit alternative payment that

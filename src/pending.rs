@@ -418,7 +418,7 @@ pub enum PendingKind {
     /// without pausing (A023 precedent). Appended at the enum tail so
     /// pre-A095 saves keep loading.
     MajorOrMinorImprovementAction {
-        /// Source card ID (always `"A095"`).
+        /// Source card ID (`"A095"`, or `"C072"` for its play-time grant).
         source_card: String,
         /// Majors from the market and minors from the owner's hand, in offer
         /// order. The chosen position addresses this list; the entry itself
