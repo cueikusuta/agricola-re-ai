@@ -2436,9 +2436,8 @@ impl Game {
                         .get(&other_space)
                         .copied()
                         .unwrap_or(0);
-                    let destination_after = current
-                        .checked_add(1)
-                        .ok_or("E166 accumulation overflow")?;
+                    let destination_after =
+                        current.checked_add(1).ok_or("E166 accumulation overflow")?;
                     let mut updated = self.public.players[pending.player].clone();
                     updated.supply.pay(cost_good, cost_amount)?;
                     let plan = payload
@@ -2462,7 +2461,9 @@ impl Game {
                         &mut updated,
                     )?;
                     self.public.players[pending.player] = updated;
-                    self.public.accumulations.insert(other_space, destination_after);
+                    self.public
+                        .accumulations
+                        .insert(other_space, destination_after);
                     Ok(())
                 } else if matches!(
                     &pending.kind,

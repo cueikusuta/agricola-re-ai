@@ -1237,6 +1237,15 @@ pub(super) fn handle_after_worker_spend_animal_exchange(
             "space_return_amount": give_amount,
         })
     };
+    let context = if card_id == "E166" {
+        serde_json::json!({
+            "type": "e166_roastmaster",
+            "card": card_id,
+            "space": space,
+        })
+    } else {
+        serde_json::json!({})
+    };
     let decision = PendingDecision::new(
         0, // stamped by the engine
         ctx.card_owner,
@@ -1247,7 +1256,7 @@ pub(super) fn handle_after_worker_spend_animal_exchange(
             payload,
         },
         String::new(),
-        serde_json::json!({}),
+        context,
     );
     Ok(EffectResult::Pending(Box::new(decision)))
 }
