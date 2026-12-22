@@ -4340,7 +4340,8 @@ mod verified_band_c_tests {
 
     #[test]
     fn c072_definition_matches_printed_cost_prerequisite_and_effect() {
-        let card = set()
+        let cards = set();
+        let card = cards
             .definition("C072")
             .expect("C072 must be registered in verified_band_c_cards");
         assert_eq!(card.kind, CardKind::MinorImprovement);
@@ -4836,5 +4837,4 @@ mod c069_land_consolidation_tests {
         assert!(game.legal_anytime_actions(0).is_empty());
         assert!(game.apply_free(0, replace_action(2)).is_err());
     }
-
 }
