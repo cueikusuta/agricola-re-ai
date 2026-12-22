@@ -1497,6 +1497,23 @@ impl Session {
                         })?;
                     continue;
                 }
+                if pending.player != 0 && matches!(pending.kind, PendingKind::RoundSpace { .. }) {
+                    // A CPU reservation whose shape the web cannot present
+                    // (not registered in `live_web_round_space_entry`) must
+                    // not freeze the session behind a decision nobody can
+                    // answer. Consume it with the engine's deterministic
+                    // decline default; multi-entry rounds re-queue their
+                    // remaining entries and drain here one at a time.
+                    // Ordinary dealt cards never reach this fallback today —
+                    // A019/D091/E028 are registered above — so this only
+                    // closes the dangling-decision gap for reservation shapes
+                    // without a typed Web form.
+                    let default = pending
+                        .headless_default_resolution()
+                        .ok_or("CPU round-space reservation has no default resolution")?;
+                    self.game.resolve_pending_and_resume(default)?;
+                    continue;
+                }
                 if pending.player != 0
                     && (crate::returning_home::night_school_site_manager(pending).is_some()
                         || crate::returning_home::night_school_fireplace(pending).is_some())
