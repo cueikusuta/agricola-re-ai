@@ -1008,6 +1008,13 @@ pub enum PassiveRule {
     /// `ClayPlasterer`), so the passive handlers are no-ops. Appended at
     /// the enum tail for serde stability.
     ClaySupportsClayRoomCostOverride,
+    /// Typed action-space timing rule carried by the definition itself
+    /// (B092 靴下編み). Meant to be read from the played area, like
+    /// `BeforeOccupationCost`, never copied into `Player`, so the passive
+    /// handlers are no-ops. No live worker dispatch reads it yet (split 2/2
+    /// of Issue #2197), and `registry.rs` keeps its cards out of deals until
+    /// then. Appended at the enum tail for serde stability.
+    ActionTiming(crate::action_timing_ops::ActionTimingRule),
 }
 
 /// Single shared constant for the major improvements on the bottom row of the
