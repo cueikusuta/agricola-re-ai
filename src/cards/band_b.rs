@@ -95,6 +95,34 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: super::PostPlayDestination::PlayedArea,
         },
+        // B167 厩舎長 (Stable Sergeant): 4-player occupation, no cost, 0 points.
+        // Printed text: 「このカードを出したとき、食料2を払えば、羊1と猪1と牛1を
+        // 得る。ただし、3頭をすべて農場に飼えなければ得られない。」 On play the
+        // owner MAY pay 2 food to gain 1 sheep + 1 wild boar + 1 cattle, only
+        // when all three can be kept at the same time (all-or-nothing,
+        // per-species homes — not a total slot count). The optional decision
+        // is queued by the engine-side and resume-side post-work AfterCardPlay
+        // scans (the E138 pattern, Issue #2194) and resolves on a clone:
+        // payment + every placement + animal-acquisition bonuses, committed
+        // only when all of them succeed. Spec: data/bga-card-specs/B167.json;
+        // contract: data/bga-card-tests/B167.json; sources: third-party BGA
+        // wiki ?p=3090 + Unofficial Compendium v4.1 (wild_boar canonical name,
+        // docs/rule-decisions.md).
+        CardDefinition {
+            use_limit: None,
+            id: "B167".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite { rule: CardRequirement::MinimumPlayers(4) },
+                CardEffect::OnPlayOptionalPayFoodForThreeAnimals {
+                    food_cost: 2,
+                    gains: vec![(Animal::Sheep, 1), (Animal::Boar, 1), (Animal::Cattle, 1)],
+                },
+            ],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
         CardDefinition {
             use_limit: None,
             id: "B036".to_owned(),

@@ -10,6 +10,7 @@
 //! `data/bga-card-tests/`.
 
 mod card_scenarios {
+    mod b167_stable_sergeant;
     mod band_a;
     mod band_b;
     mod band_c;

@@ -668,6 +668,11 @@ pub(super) fn effect_condition_holds(
         CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => {
             on_play_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
+        // B167: the optional bundle offer is judged by the post-work
+        // AfterCardPlay scans (E138 pattern), never by the generic scan.
+        CardEffect::OnPlayOptionalPayFoodForThreeAnimals { .. } => {
+            on_play_condition_holds(effect, trigger, ctx, card_id, player_count)
+        }
         CardEffect::AfterClaySpacePlaceClayToPlow
         | CardEffect::AfterReedBankExchangeReedForVegetable
         | CardEffect::BeforeFinalHarvestCollectAllBoardGoods
@@ -1121,6 +1126,10 @@ fn on_play_condition_holds(
         }
         CardEffect::OnPlayGainBySpace { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => false,
+        // B167: the generic CardPlayed scan must never queue the optional
+        // bundle; the engine-side and resume-side AfterCardPlay scans own
+        // that decision (Issue #2194).
+        CardEffect::OnPlayOptionalPayFoodForThreeAnimals { .. } => false,
         _ => unreachable!("unexpected effect variant in on_play_condition_holds"),
     }
 }

@@ -661,6 +661,12 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => {
                     EventKind::CardPlayed
                 }
+                // B167: the optional bundle is part of the play's CardPlayed
+                // event (no immediate gain; the decision is queued post-work),
+                // mirroring E138.
+                crate::cards::CardEffect::OnPlayOptionalPayFoodForThreeAnimals { .. } => {
+                    EventKind::CardPlayed
+                }
                 crate::cards::CardEffect::BeforeHarvestDiscardFieldGrainForBoars { .. } => continue,
                 // D126 畑の耕作者: the stack is created when the card is
                 // played, so the event index treats it as a CardPlayed entry.
@@ -1444,7 +1450,8 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
                             ..
                         }
-                        | crate::cards::CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => 1,
+                        | crate::cards::CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. }
+                        | crate::cards::CardEffect::OnPlayOptionalPayFoodForThreeAnimals { .. } => 1,
                         // A095 釣り師 grants an action, not goods: the
                         // resource-amount sanity check reports the neutral
                         // unit like the sibling after-worker space effects.

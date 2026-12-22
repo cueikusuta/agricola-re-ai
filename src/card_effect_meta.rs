@@ -732,6 +732,13 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             TriggerPhase::Before,
             "on_play_choose_animal_double_if_round_at_most",
         ),
+        // B167 厩舎長: the optional bundle decision is queued by the
+        // post-work AfterCardPlay scans (E138 pattern); the generic
+        // dispatcher's Before chain evaluates its condition as false.
+        CardEffect::OnPlayOptionalPayFoodForThreeAnimals { .. } => EffectMeta::new(
+            TriggerPhase::Before,
+            "on_play_optional_pay_food_for_three_animals",
+        ),
         CardEffect::OnPlayDiscardGrainFieldForWood { .. } => {
             EffectMeta::new(TriggerPhase::Before, "on_play_discard_grain_field_for_wood")
         }
