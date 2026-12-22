@@ -324,11 +324,14 @@ mod tests {
         assert_eq!(player.supply.get(Good::Grain), 0, "3 + 1 + 3 grain paid");
         assert_eq!(player.supply.get(Good::Food), 4 + 3 + 4);
         // Bonus points per exchange, taken from the tier table: 1 + 0 + 1.
+        // The tier table counts in u32; `Player::bonus_points` is i32
+        // (mirroring the `outcome.bonus_points as i32` accumulation in
+        // `src/engine/anytime.rs`).
         assert_eq!(
             player.bonus_points,
-            kettle_tier_spec(KettleTier::ThreeGrain).2
-                + kettle_tier_spec(KettleTier::OneGrain).2
-                + kettle_tier_spec(KettleTier::ThreeGrain).2
+            i32::from(kettle_tier_spec(KettleTier::ThreeGrain).2)
+                + i32::from(kettle_tier_spec(KettleTier::OneGrain).2)
+                + i32::from(kettle_tier_spec(KettleTier::ThreeGrain).2)
         );
     }
 
