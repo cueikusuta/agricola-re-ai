@@ -2956,6 +2956,35 @@ pub enum CardEffect {
     /// bytes and `CardSet::content_hash` stay byte-identical for
     /// unaffected cards.
     NonHarvestRoundEndMoveFieldVegetableToSupply,
+    /// A073 農業用肥料 (Agricultural Fertilizers): each time ONE of the
+    /// owner's own worker actions converts at least `min_spaces`
+    /// previously-unused farmyard spaces into used ones (printed:
+    /// 「アクション1回で未使用の農場スペース2以上を使用済みにするたびに、
+    /// 追加で「種をまく」アクションを得る」, spec
+    /// `farmyard_unused_became_used` n>=2), grant one additional Sow
+    /// action — once per qualifying action (`frequency: every_use`), not
+    /// once per converted space. The conversion is judged per action from
+    /// the pre-action player snapshot the after-worker dispatcher threads
+    /// (`PhaseTriggerData::previous_player`, the A068/E140 pattern), using
+    /// the same used/unused boundary the engine already applies to A040
+    /// 陶工の中庭's clay collection: a cell is unused while it holds neither
+    /// a tile (room / field / pasture) nor a stable, and used once either
+    /// appears (plow / fence / room build / stable on an empty cell). A
+    /// missing snapshot fails closed (B015 guard). The granted action is
+    /// the shared `PendingKind::GrantedAction` sow decision (E115 種の下僕
+    /// executor): the grant itself is automatic (spec `optional: false`
+    /// gates the grant, `decision_owner: none`), while taking the offered
+    /// sow stays the owner's choice as with every granted action, so the
+    /// decision carries `optional: true` and the one-shot headless path
+    /// resolves without pausing (E115/B016 precedent).
+    /// Appended at the enum tail so existing serde variants, saved-game
+    /// bytes and `CardSet::content_hash` stay byte-identical for
+    /// unaffected cards.
+    AfterWorkerGrantSowIfFarmyardSpacesConverted {
+        /// Minimum farmyard spaces the single action must convert
+        /// (printed: 2).
+        min_spaces: u32,
+    },
     /// A074 厩の木 (Stable Tree): whenever the owner builds at least one
     /// stable during their own turn, place `amount` of `good` on each of the
     /// next `rounds` round spaces. Several stables built by one action still
@@ -3721,6 +3750,10 @@ pub(crate) fn apply_on_play_effects_at_round(
             // after-worker decision (`PendingKind::GrantedAction`), so the
             // on-play projection intentionally does nothing here.
             CardEffect::GrantActionAfterSpace { .. } => {}
+            // A073 農業用肥料: the extra Sow action is an after-worker
+            // decision (`PendingKind::GrantedAction`, the E115 executor),
+            // so the on-play projection intentionally does nothing here.
+            CardEffect::AfterWorkerGrantSowIfFarmyardSpacesConverted { .. } => {}
             // E015 釘入れかご: the stone placement and the granted Build
             // Fences action are after-worker decisions
             // (`PendingKind::AfterWorkerPlaceStoneBuildFences`), so the
@@ -3739,6 +3772,13 @@ pub(crate) fn apply_on_play_effects_at_round(
             // `engine::grant_after_improvement_printed_cost_gain`, so the
             // legacy on-play projection intentionally applies nothing here.
             CardEffect::AfterImprovementGainIfPrintedCost { .. } => {}
+            // A058 アスパラガスナイフ: not an on-play effect. The printed
+            // exchange is dispatched by the non-harvest round-end dispatcher
+            // (`card_events` resolve path), so both on-play projections
+            // intentionally apply nothing here. Keep the variant unhandled in
+            // this match and in `legacy.rs`: the coverage guard requires the
+            // UNHANDLED_ALLOWLIST entry to stay valid (an explicit no-op arm
+            // anywhere would make it stale).
             _ => {}
         }
     }
