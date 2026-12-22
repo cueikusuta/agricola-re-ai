@@ -167,7 +167,8 @@ fn ordinary_save_requires_the_same_returning_workers_and_home_progress_as_replay
     let reconstructed = Game::load_json(&without_ledger.to_string()).unwrap();
     assert_eq!(reconstructed.public.returning_home, *home);
 
-    let mutations: [(&str, fn(&mut Value)); 7] = [
+    type LedgerMutation = (&'static str, fn(&mut Value));
+    let mutations: [LedgerMutation; 7] = [
         ("owner", |home| {
             let owner = home["placements"][0]["owner"].as_u64().unwrap();
             home["placements"][0]["owner"] = json!(1 - owner);
