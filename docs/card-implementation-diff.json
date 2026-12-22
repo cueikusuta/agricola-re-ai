@@ -15,7 +15,7 @@
     "finding_counts": {
       "cost-differs-from-spec": 8,
       "cost-modelled-as-requirement": 2,
-      "effect-hook-differs-from-spec": 193,
+      "effect-hook-differs-from-spec": 194,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 1,
       "effect-wired-outside-definition": 2,
@@ -108,7 +108,6 @@
       "A093",
       "A095",
       "A096",
-      "A099",
       "A101",
       "A103",
       "A104",
@@ -425,6 +424,7 @@
       "D126",
       "D127",
       "D131",
+      "D132",
       "D135",
       "D136",
       "D140",
@@ -5292,58 +5292,6 @@
       "finding_class": {
         "hard": [],
         "informational": [],
-        "parser_gap": []
-      }
-    },
-    {
-      "card_id": "A099",
-      "name_ja": "放牧人",
-      "name_en": "Fellow Grazer",
-      "kind_code": "occupation",
-      "kind_ledger": "occupation",
-      "kind_spec": "occupation",
-      "cost_code": [],
-      "cost_spec": [],
-      "cost_spec_comparable": true,
-      "points_code": 0,
-      "points_spec": 0,
-      "hooks_code": [
-        "end_scoring"
-      ],
-      "effects_state": [
-        "resolved"
-      ],
-      "hooks_spec": [
-        "end_scoring"
-      ],
-      "players_code": null,
-      "players_spec": [
-        2,
-        3,
-        4
-      ],
-      "requirements": [],
-      "registered_pools": [
-        "verified_band_a_cards"
-      ],
-      "enclosing_functions": [
-        "verified_band_a_cards"
-      ],
-      "implemented": true,
-      "files": [
-        "src/cards/band_a.rs"
-      ],
-      "definitions": 1,
-      "declared": "未実装または未照合",
-      "review_status": "unverified",
-      "findings": [
-        "preliminary-says-unimplemented"
-      ],
-      "finding_class": {
-        "hard": [],
-        "informational": [
-          "preliminary-says-unimplemented"
-        ],
         "parser_gap": []
       }
     },
@@ -25537,6 +25485,65 @@
       }
     },
     {
+      "card_id": "D132",
+      "name_ja": "隠れ農夫",
+      "name_en": "Hide Farmer",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "end_scoring",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "passive"
+      ],
+      "players_code": [
+        3,
+        4
+      ],
+      "players_spec": [
+        3,
+        4
+      ],
+      "requirements": [
+        "MinimumPlayers"
+      ],
+      "registered_pools": [
+        "verified_band_d_three_plus_player_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_d_three_plus_player_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_d.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "D135",
       "name_ja": "園芸事務長",
       "name_en": "Gardening Head Official",
@@ -31839,6 +31846,7 @@
     "cards_dir": "src/cards/*.rs (test modules and comments removed)",
     "registry": "src/registry.rs build_default_registry",
     "registered_pool_functions": [
+      "all_per_card_definitions",
       "new_mechanism_card_definitions",
       "verified_after_worker_space_cards",
       "verified_animal_holding_cards",
@@ -31868,6 +31876,7 @@
       "verified_worker_bonus_cards"
     ],
     "reachable_pool_functions": [
+      "all_per_card_definitions",
       "card",
       "def",
       "minor",
