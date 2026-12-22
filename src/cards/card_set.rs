@@ -390,6 +390,7 @@ impl CardSet {
                         // non-resource effects.
                         CardEffect::AfterRenovationBuildStable { .. } => 1,
                         CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { amount, .. } => *amount,
+                        CardEffect::AfterStableBuildPlaceGoodOnRoundSpaces { amount, .. } => *amount,
                         CardEffect::BeforeBakeGainPerAccumulationWorker { amount, .. } => *amount,
                         CardEffect::BeforeBakeOptionalExchange { gain_amount, .. } => *gain_amount,
                         CardEffect::AfterHarvestChooseGainIfAtLeast {

@@ -1280,6 +1280,18 @@ fn card_priority(
                                         * i64::from(*rounds)
                                         / 2
                                 }
+                                // A074 厩の木: the same stable-gated future
+                                // placement as A043, parameterized by good.
+                                CardEffect::AfterStableBuildPlaceGoodOnRoundSpaces {
+                                    good,
+                                    amount,
+                                    rounds,
+                                } => {
+                                    card_good_value(*good)
+                                        * i64::from(*amount)
+                                        * i64::from(*rounds)
+                                        / 2
+                                }
                                 CardEffect::AfterTurnMultipleStablesGainAnimal {
                                     animal,
                                     amount,
