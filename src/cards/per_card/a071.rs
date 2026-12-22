@@ -189,6 +189,12 @@ mod tests {
         // still owns the turn without an open decision.
         game.public.work_quota[0] = 2;
         game.public.workers_placed[0] = 1;
+        // A placement already committed this round must leave its used-space
+        // record behind, or the placements invariant inside `apply_free`'s
+        // check_full rejects the crafted mid-turn state ("worker placements
+        // do not match used spaces"). DayLaborer is always available, so the
+        // used-set subset check stays satisfied.
+        game.public.used.insert(Space::DayLaborer);
         assert_eq!(
             game.current_action_window(0),
             ActionWindow::OwnTurnAfterWork
@@ -202,7 +208,23 @@ mod tests {
     #[test]
     fn a071_activates_after_worker_placement_in_b094_followup() {
         let mut game = game_with_a071_and_b094();
-        game.public.revealed = vec![RoundCard::Fencing];
+        // Reveal Fencing by swapping it with the dealt round card, keeping the
+        // round-deck invariants `Game::validate` enforces during the confirmed
+        // follow-up resume (`revealed.len() == round` and
+        // `revealed ∪ hidden_round_deck == RoundCard::ALL`). A blind overwrite
+        // drops the dealt card from both piles and fails validation with
+        // "round deck contains duplicate or missing cards".
+        if !game.public.revealed.contains(&RoundCard::Fencing) {
+            if let Some(pos) = game
+                .hidden_round_deck
+                .iter()
+                .position(|card| *card == RoundCard::Fencing)
+            {
+                let displaced = game.public.revealed[0];
+                game.public.revealed[0] = RoundCard::Fencing;
+                game.hidden_round_deck[pos] = displaced;
+            }
+        }
         // The B094 fencing follow-up offer pauses the placement decision.
         let step = game
             .apply_with_decisions(Action {
