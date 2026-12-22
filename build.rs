@@ -50,21 +50,20 @@ fn main() {
         ));
     }
 
-    // Generate the collection function
+    // Generate the collection function.
+    // `vec![...]` directly: `Vec::new()` + `push` triggers
+    // clippy::vec_init_then_push in the generated code.
     generated.push_str("/// Returns all per-card definitions.\n");
     generated
         .push_str("pub fn all_per_card_definitions() -> Vec<crate::cards::CardDefinition> {\n");
-    generated.push_str("    let mut cards = Vec::new();\n\n");
+    generated.push_str("    vec![\n");
 
     for card_id in &card_files {
         let mod_name = card_id.to_lowercase();
-        generated.push_str(&format!(
-            "    cards.push({}::card_definition());\n",
-            mod_name
-        ));
+        generated.push_str(&format!("        {}::card_definition(),\n", mod_name));
     }
 
-    generated.push_str("\n    cards\n");
+    generated.push_str("    ]\n");
     generated.push_str("}\n");
 
     fs::write(&dest_path, generated).expect("Failed to write generated file");
