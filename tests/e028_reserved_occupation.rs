@@ -54,11 +54,10 @@ fn e028_real_card_reserves_three_rounds_ahead_and_grants_an_occupation() {
     hands[0].push(occupation.clone());
     hands[0].push("E028".into());
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
-        let mut remaining = set.definitions.iter().filter(|card| {
-            card.kind == kind
-                && card.id != occupation
-                && card.id != "E028"
-        });
+        let mut remaining = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && card.id != occupation && card.id != "E028");
         for (seat, hand) in hands.iter_mut().enumerate() {
             let already = hand
                 .iter()
@@ -101,7 +100,14 @@ fn e028_real_card_reserves_three_rounds_ahead_and_grants_an_occupation() {
         },
     })
     .unwrap();
-    assert_eq!(game.public.players[0].round_space_deliveries.keys().copied().collect::<Vec<_>>(), [4]);
+    assert_eq!(
+        game.public.players[0]
+            .round_space_deliveries
+            .keys()
+            .copied()
+            .collect::<Vec<_>>(),
+        [4]
+    );
     assert_eq!(game.public.players[0].supply.wood, 2);
 
     // Finish round 1, then let the ordinary engine advance through R3.
