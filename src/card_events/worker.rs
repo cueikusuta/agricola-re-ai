@@ -225,6 +225,77 @@ pub(super) fn handle_after_worker_gain_per_building_resource_taken(
     Ok(EffectResult::Resolved)
 }
 
+/// B146 イリュージョニスト (Illusionist): the good that accumulates on the
+/// building-resource space the owner just used, and their hand if one of its
+/// cards may be discarded. The trigger and the resolution both ask this, so an
+/// empty hand or C035 ランタンの家 leaves the space use alone.
+pub(super) fn discard_for_building_resource_offer<'a>(
+    ctx: &'a DispatchContext<'_>,
+    trigger: &PhaseTriggerData,
+) -> Option<(Good, &'a [String])> {
+    let space = trigger.space?;
+    if trigger.site != EventKind::WorkerPlaced
+        || !crate::cards::building_resource_accumulation_spaces().contains(&space)
+        || ctx.player.prohibit_hand_discard
+    {
+        return None;
+    }
+    let (good, _) = space.accumulation()?;
+    let hand = ctx.cards.hands.get(ctx.card_owner)?;
+    (!hand.is_empty()).then_some((good, hand.as_slice()))
+}
+
+/// Default answer to an optional cost of one hand card: pay it with the first
+/// card in hand order. `None` declines. To ask the owner, or to let an AI
+/// policy weigh the cards, pass another function to
+/// [`resolve_discard_for_building_resource`].
+pub fn decide_hand_discard(hand: &[String]) -> Option<String> {
+    hand.first().cloned()
+}
+
+/// B146 イリュージョニスト: discard the hand card `decide` names and gain
+/// `amount` more of the used space's good. Declining changes nothing.
+///
+/// The use has already emptied the space, so the extra good goes straight to
+/// the owner's supply, as D146's does; the pile is never driven below zero.
+pub fn resolve_discard_for_building_resource(
+    ctx: &mut DispatchContext<'_>,
+    amount: u32,
+    trigger: &PhaseTriggerData,
+    decide: impl FnOnce(&[String]) -> Option<String>,
+) -> Result<EffectResult, String> {
+    let Some((good, hand)) = discard_for_building_resource_offer(ctx, trigger) else {
+        return Ok(EffectResult::Resolved);
+    };
+    let Some(card) = decide(hand) else {
+        return Ok(EffectResult::Resolved);
+    };
+    discard_owner_hand_card(ctx, &card)?;
+    gain_good(ctx, good, amount)
+}
+
+/// Discard one of the card owner's hand cards through the shared zone move.
+///
+/// `discard_from_hand` finds the hand and the `Player` by one seat number, but
+/// a handler borrows only the owner's `Player`. Put it at that index of a
+/// temporary table for the call; nothing reads the blank players before it.
+fn discard_owner_hand_card(ctx: &mut DispatchContext<'_>, card: &str) -> Result<(), String> {
+    let seat = ctx.card_owner;
+    let mut table: Vec<Player> = (0..=seat).map(|id| Player::new(id, 0)).collect();
+    std::mem::swap(ctx.player, &mut table[seat]);
+    let moved = crate::card_zones::discard_from_hand(
+        &mut CardMoveCtx {
+            cards: ctx.cards,
+            players: &mut table,
+            improvement_market: ctx.improvement_market,
+        },
+        seat,
+        card,
+    );
+    std::mem::swap(ctx.player, &mut table[seat]);
+    moved.map_err(String::from)
+}
+
 /// A161 菜園の世話人: one vegetable when the current accumulation-space
 /// goods kind has already been taken earlier in this work phase.
 pub(super) fn handle_after_worker_gain_same_good_accumulation(
