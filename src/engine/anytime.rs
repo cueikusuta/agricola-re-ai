@@ -17,6 +17,14 @@ impl Game {
     ///
     /// Deterministic and observation-independent: depends only on public phase,
     /// active player, and pending state.
+    ///
+    /// An active player without an open decision is in the turn-start window
+    /// (`OwnTurnBeforeWork`) until their first placement, and in the
+    /// after-placement window (`OwnTurnAfterWork`) once they have placed this
+    /// round while still holding the turn. The latter is reached by the
+    /// engine's own mid-turn continuations (B094 confirmed fencing follow-up,
+    /// extra-action returns); a full inter-placement stop for every turn
+    /// remains the V10 boundary issue #2636's scope.
     pub fn current_action_window(&self, player: usize) -> ActionWindow {
         if self.public.finished || player >= self.public.players.len() {
             return ActionWindow::Closed;
@@ -24,10 +32,13 @@ impl Game {
         if self.pending.is_some() {
             return ActionWindow::Closed;
         }
-        if self.public.active_player == player {
-            ActionWindow::OwnTurnBeforeWork
+        if self.public.active_player != player {
+            return ActionWindow::Closed;
+        }
+        if self.public.workers_placed[player] > 0 {
+            ActionWindow::OwnTurnAfterWork
         } else {
-            ActionWindow::Closed
+            ActionWindow::OwnTurnBeforeWork
         }
     }
 
