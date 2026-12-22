@@ -3555,10 +3555,12 @@ impl Game {
                             crate::engine::Detail::FenceDetailed {
                                 pastures,
                                 occupancy,
-                            } => (pastures.clone(), Some(occupancy.clone()), Some(plan.clone())),
-                            _ => {
-                                return Err("E015 resolution must be a Build Fences detail".into())
-                            }
+                            } => (
+                                pastures.clone(),
+                                Some(occupancy.clone()),
+                                Some(plan.clone()),
+                            ),
+                            _ => return Err("E015 resolution must be a Build Fences detail".into()),
                         }
                     }
                     _ => return Err("E015 resolution must be a Build Fences detail".into()),

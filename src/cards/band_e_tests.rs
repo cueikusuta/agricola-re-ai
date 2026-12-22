@@ -4132,10 +4132,7 @@ mod verified_band_e_tests {
         );
         assert!(!game.has_pending());
         assert!(game.public.space_extra_goods.is_empty());
-        assert!(matches!(
-            game.public.players[0].farm[4].tile,
-            Tile::Empty
-        ));
+        assert!(matches!(game.public.players[0].farm[4].tile, Tile::Empty));
     }
 
     /// One-shot headless `apply` never stalls on the optional decision and
@@ -4154,15 +4151,11 @@ mod verified_band_e_tests {
         .expect("headless play must never stall on E015");
         assert!(!game.has_pending());
         assert_eq!(
-            game.public.players[0].supply.stone,
-            1,
+            game.public.players[0].supply.stone, 1,
             "headless play never spends the stone without a decision"
         );
         assert!(game.public.space_extra_goods.is_empty());
-        assert!(matches!(
-            game.public.players[0].farm[4].tile,
-            Tile::Empty
-        ));
+        assert!(matches!(game.public.players[0].farm[4].tile, Tile::Empty));
     }
 
     /// Another seat's wood-space use never opens the owner's nail basket:
@@ -4193,15 +4186,11 @@ mod verified_band_e_tests {
         );
         assert!(!game.has_pending());
         assert_eq!(
-            game.public.players[0].supply.stone,
-            1,
+            game.public.players[0].supply.stone, 1,
             "the owner's stone is untouched"
         );
         assert!(game.public.space_extra_goods.is_empty());
-        assert!(matches!(
-            game.public.players[0].farm[4].tile,
-            Tile::Empty
-        ));
+        assert!(matches!(game.public.players[0].farm[4].tile, Tile::Empty));
     }
 
     /// A save taken mid-pause keeps the decision and its state hash, and
