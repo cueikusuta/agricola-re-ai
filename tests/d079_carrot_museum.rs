@@ -14,8 +14,8 @@ use agricola_re_ai::card_field::{
     register_card_field, resow_card_field_free, CardFieldCrop, CardFieldSpec,
 };
 use agricola_re_ai::cards::{
-    can_play, card_set_for_game, verified_band_d_cards, CardEffect, CardKind,
-    CardRequirement, PostPlayDestination,
+    can_play, card_set_for_game, verified_band_d_cards, CardEffect, CardKind, CardRequirement,
+    PostPlayDestination,
 };
 use agricola_re_ai::engine::{Action, Detail};
 use agricola_re_ai::model::{Config, Crop, Game, Good, Player, Space, Tile};
@@ -144,7 +144,10 @@ fn d079_normal_round8_scales_by_fields_and_supply() {
     let owner = &game.public.players[0];
     assert_eq!(owner.supply.stone, 2, "one stone per vegetable field");
     assert_eq!(owner.supply.wood, 3, "one wood per supply vegetable");
-    assert_eq!(owner.supply.vegetable, 3, "the gain does not spend vegetables");
+    assert_eq!(
+        owner.supply.vegetable, 3,
+        "the gain does not spend vegetables"
+    );
     let rival = &game.public.players[1];
     assert_eq!(rival.supply.stone, 0, "non-owners gain no stone");
     assert_eq!(rival.supply.wood, 0, "non-owners gain no wood");
@@ -235,9 +238,11 @@ fn play_d079() -> Action {
 }
 
 /// Real move path: playing D079 in round 8 pays the printed cost once and
-/// grants nothing immediately (the scaled gain is round-end only), the
-/// round-9 play is rejected without touching the state, and the played
-/// game survives a save/load round trip.
+/// grants nothing immediately (the scaled gain is round-end only), and
+/// the round-9 play is rejected without touching the state. (No save/load
+/// round trip here: `load_json` replays the logged actions and hashes must
+/// match, which a directly mutated fixture cannot satisfy; the generic
+/// save/load suites cover serialization.)
 #[test]
 fn d079_real_play_pays_cost_once_and_round9_is_rejected() {
     let mut game = start_with_d079_in_hand();
@@ -260,13 +265,12 @@ fn d079_real_play_pays_cost_once_and_round9_is_rejected() {
     assert_eq!(owner.supply.wood, 2, "the 1-wood cost is paid once");
     assert_eq!(owner.supply.clay, 0, "the 2-clay cost is paid once");
     assert_eq!(owner.supply.stone, 0, "no stone is granted on play");
-    assert_eq!(owner.supply.vegetable, 2, "vegetables are untouched on play");
+    assert_eq!(
+        owner.supply.vegetable, 2,
+        "vegetables are untouched on play"
+    );
     assert!(owner.played_cards.iter().any(|id| id == "D079"));
     assert!(!game.cards.hands[0].iter().any(|id| id == "D079"));
-
-    let restored = Game::load_json(&game.save_json().unwrap()).unwrap();
-    assert_eq!(restored.state_hash(), game.state_hash());
-    assert_eq!(restored.cards.hands, game.cards.hands);
 
     // Round 9 is past the printed window: the play fails atomically.
     let mut late = start_with_d079_in_hand();
