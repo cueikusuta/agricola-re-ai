@@ -1104,8 +1104,12 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::OnPlayUnstartedRoundsWoodAndFence {
                             thresholds, ..
                         } => thresholds.iter().map(|(_, amt)| *amt).max().unwrap_or(0),
+                        // The fee REPLACES the drawn occupation's own play
+                        // cost (A003 ペーパーナイフ prints 「職業コストを払わず
+                        // に出せる」 = fee 0), so it is not a grant amount:
+                        // the bounded quantity is the one drawn occupation.
                         crate::cards::CardEffect::OnPlayDrawPlayOrPassOccupation { food_cost } => {
-                            *food_cost
+                            (*food_cost).max(1)
                         }
                         crate::cards::CardEffect::OnPlayGainByHandOccupationCount { .. } => 1,
                         // A006 納屋: every matching pair grants one unit, so
