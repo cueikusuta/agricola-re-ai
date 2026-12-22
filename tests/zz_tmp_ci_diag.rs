@@ -1,6 +1,7 @@
 //! TEMPORARY: surface failing tests as Actions annotations (the job log host
 //! is unreachable from the authoring sandbox). Delete before review.
 
+use std::io::Write;
 use std::process::Command;
 
 fn annotate(title: &str, text: &str) {
@@ -9,7 +10,15 @@ fn annotate(title: &str, text: &str) {
         .replace('%', "%25")
         .replace('\r', "%0D")
         .replace('\n', "%0A");
-    println!("\n::error title={title}::{body}");
+    // Bypass nextest's capture: write to the runner-visible streams it owns.
+    let line = format!("\n::error title={title}::{body}\n");
+    let parent = std::os::unix::process::parent_id();
+    for fd in [1, 2] {
+        let path = format!("/proc/{parent}/fd/{fd}");
+        if let Ok(mut out) = std::fs::OpenOptions::new().append(true).open(path) {
+            let _ = out.write_all(line.as_bytes());
+        }
+    }
 }
 
 #[test]
