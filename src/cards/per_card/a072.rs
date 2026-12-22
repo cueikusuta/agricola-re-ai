@@ -176,8 +176,11 @@ mod tests {
     // ---------------- real-engine behaviour ----------------
 
     /// A two-player game with A072 already played in front of seat 0, the
-    /// Western Quarry round card revealed (round 11), and the quarry seeded
-    /// with 1 stone so the space's own grant is visible (D055 pattern).
+    /// round cards through the Eastern Quarry revealed (round 11, the D055
+    /// pattern), and the target quarry seeded with 1 stone so the space's own
+    /// grant is visible. Revealing exactly the first 11 round cards keeps
+    /// `game.validate()` exact: `revealed.len() == round`, and the hidden deck
+    /// retains precisely the 3 still-unrevealed rounds (no duplicate/missing).
     fn game_with_a072() -> Game {
         let mut set = verified_basic_card_set(2).expect("two-player base set");
         set.definitions.push(card_definition());
@@ -200,11 +203,22 @@ mod tests {
             RoundCard::FamilyGrowthWithRoom,
             RoundCard::HouseRedevelopment,
             RoundCard::WesternQuarry,
+            RoundCard::VegetableSeeds,
+            RoundCard::PigMarket,
+            RoundCard::CattleMarket,
+            RoundCard::EasternQuarry,
         ] {
             if !game.public.revealed.contains(&round_card) {
                 game.public.revealed.push(round_card);
             }
         }
+        // The Eastern Quarry is only placeable once its round card is
+        // revealed, and `game.validate()` demands `revealed.len() == round`
+        // plus an exact revealed/hidden partition of the 14 round cards, so
+        // drop the now-revealed cards out of the hidden deck.
+        let revealed = game.public.revealed.clone();
+        game.hidden_round_deck
+            .retain(|card| !revealed.contains(card));
         game.public.round = 11;
         game.public.accumulations.insert(Space::WesternQuarry, 1);
         game
