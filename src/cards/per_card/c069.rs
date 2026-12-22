@@ -395,7 +395,7 @@ impl Game {
 mod tests {
     use super::*;
     use crate::cards::{card_set_for_game, CardSet};
-    use crate::engine::{Action, AnytimePayload, Detail, FreeAction};
+    use crate::engine::{Action, AnytimePayload, Detail, FreeAction, Plant};
     use crate::harvest::{FeedSource, FeedingPlan, HarvestDetailPolicy, SimpleHarvestDetails};
     use crate::model::{Animal, Config, Observation, RoundCard, Space};
     use crate::pending::PendingResolution;
@@ -1086,9 +1086,13 @@ mod tests {
         );
     }
 
-    /// Seat 0 has played C069 from hand and plowed a field that now holds
-    /// exactly 3 grain. Only real placements, so the game can be saved and
-    /// loaded around the offer.
+    /// Seat 0 plays C069 from hand and then reaches a field holding exactly
+    /// 3 grain through recorded actions only: Grain Seeds for the seed,
+    /// Farmland for the field, and the Grain Utilization sow in round 4 —
+    /// that round space is always revealed by round 4 because its whole
+    /// stage deals into rounds 1-4. Keeping every step a real placement lets
+    /// the game be saved and loaded around the offer. Returns the Grain
+    /// Utilization sow whose placement opens the offer.
     fn about_to_place() -> (Game, Action) {
         let hand = |seat: usize| -> Vec<String> {
             fillers()
@@ -1118,18 +1122,36 @@ mod tests {
                 },
             },
             simple(Space::DayLaborer),
+            simple(Space::GrainSeeds),
             simple(Space::Forest),
-            simple(Space::Fishing),
             Action {
                 space: Space::Farmland,
                 detail: Detail::Plow { cell: FIELD },
             },
+            simple(Space::Fishing),
             simple(Space::DayLaborer),
+            simple(Space::ClayPit),
+            simple(Space::Forest),
+            simple(Space::ReedBank),
+            simple(Space::Fishing),
+            simple(Space::GrainSeeds),
         ] {
             game.apply(action).expect("scripted placement");
         }
-        plant(&mut game, FIELD, 3);
-        (game, simple(Space::Forest))
+        (
+            game,
+            Action {
+                space: Space::GrainUtilization,
+                detail: Detail::Sow {
+                    plantings: vec![Plant {
+                        cell: FIELD,
+                        crop: Crop::Grain,
+                        extra: false,
+                    }],
+                    bake: 0,
+                },
+            },
+        )
     }
 
     #[test]
