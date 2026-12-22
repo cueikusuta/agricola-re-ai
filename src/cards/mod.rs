@@ -2726,6 +2726,16 @@ pub enum AnytimeActionKind {
         #[serde(default)]
         allow_batch_quantity: bool,
     },
+    /// Pay 1 animal from the farm (chosen from `animal_choices`) and place
+    /// `payload` onto future round spaces selected by `targets` (e.g., `B157`).
+    PlaceOnFutureRoundSpacesAnimalCost {
+        /// Animals the player may choose to pay (e.g., Sheep, Boar, Cattle).
+        animal_choices: Vec<Animal>,
+        payload: RoundSpacePayload,
+        targets: RoundSpaceTargets,
+        #[serde(default)]
+        allow_batch_quantity: bool,
+    },
     /// Renovate the player's house directly to Stone at any time (e.g., `D013`).
     /// Standard renovation cost is `1 Reed + 1 Stone per room` plus any
     /// `extra_cost`.
