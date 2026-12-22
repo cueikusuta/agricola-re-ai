@@ -637,6 +637,11 @@
       "tag": "after_worker_space_place_on_round_spaces"
     },
     {
+      "variant": "AfterWorkerSpacePlaceStoneBuildFences",
+      "phase": "after",
+      "tag": "after_worker_space_place_stone_build_fences"
+    },
+    {
       "variant": "AfterWorkerSpacePlowFields",
       "phase": "after",
       "tag": "after_worker_space_plow_fields"

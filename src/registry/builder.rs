@@ -234,6 +234,12 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::GrantActionAfterSpace { .. } => {
                     EventKind::WorkerPlaced
                 }
+                // E015 釘入れかご: the stone placement and the granted
+                // Build Fences action follow the worker placement on the
+                // used wood accumulation space.
+                crate::cards::CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. } => {
+                    EventKind::WorkerPlaced
+                }
                 crate::cards::CardEffect::HarvestFieldGainIfNoMinorPlayed { .. } => {
                     EventKind::Harvest
                 }
@@ -452,11 +458,15 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. } => {
                     EventKind::WorkPhaseEnd
                 }
-                // C084 ライ麦飼料 family / B053 / D064: fires at the round-end dispatch.
+                // C084 ライ麦飼料 family / B053 / D064 / A070: fires at the
+                // round-end dispatch.
                 crate::cards::CardEffect::SpecialBreed { .. }
                 | crate::cards::CardEffect::NonHarvestRoundEndChooseExchange { .. }
                 | crate::cards::CardEffect::NonHarvestRoundEndBakeBread
-                | crate::cards::CardEffect::NonHarvestRoundEndFoodDebt => EventKind::RoundEnd,
+                | crate::cards::CardEffect::NonHarvestRoundEndFoodDebt
+                | crate::cards::CardEffect::NonHarvestRoundEndMoveFieldVegetableToSupply => {
+                    EventKind::RoundEnd
+                }
                 // B139 森林科学者: fires at the round-end dispatch in EVERY
                 // round (printed trigger: each round's Return Home phase,
                 // harvest rounds included).
@@ -1032,11 +1042,15 @@ impl CardRegistryBuilder {
                             gain_amount,
                             ..
                         } => *gain_amount,
-                        // C084 / B053 / D064: non-harvest round-end effects.
+                        // C084 / B053 / D064 / A070: non-harvest round-end
+                        // effects (A070 moves a printed single vegetable).
                         crate::cards::CardEffect::SpecialBreed { .. }
                         | crate::cards::CardEffect::NonHarvestRoundEndChooseExchange { .. }
                         | crate::cards::CardEffect::NonHarvestRoundEndBakeBread
-                        | crate::cards::CardEffect::NonHarvestRoundEndFoodDebt => 1,
+                        | crate::cards::CardEffect::NonHarvestRoundEndFoodDebt
+                        | crate::cards::CardEffect::NonHarvestRoundEndMoveFieldVegetableToSupply => {
+                            1
+                        }
                         // B134: the food amount bounds the resource gain; the
                         // bonus points are not a supply resource.
                         crate::cards::CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
@@ -1335,7 +1349,10 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterWorkerSpaceAddCropToSingleCropTypeFields { .. }
                         | crate::cards::CardEffect::AfterWorkerSpaceImprovementAction { .. }
                         | crate::cards::CardEffect::AfterWorkerSpaceBakeBread { .. }
-                        | crate::cards::CardEffect::GrantActionAfterSpace { .. } => 1,
+                        | crate::cards::CardEffect::GrantActionAfterSpace { .. }
+                        | crate::cards::CardEffect::AfterWorkerSpacePlaceStoneBuildFences {
+                            ..
+                        } => 1,
                                                 // Round-start / preparation-phase cards (B070/B110/A096/B116/B089/
                         // C103/E102) and the work-phase-start card (A076): fixed printed
                         // amounts, so the sanity check reports them directly.

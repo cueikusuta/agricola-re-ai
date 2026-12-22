@@ -318,6 +318,14 @@ fn card_priority(
                 CardEffect::NonHarvestRoundEndBakeBread => {
                     card_good_value(Good::Food) * horizon / 2
                 }
+                // A070 掘り取り機: the lifted vegetable already belongs to
+                // the owner (field -> supply relocation), so value one
+                // vegetable per remaining non-harvest round end for its
+                // feeding/flexibility utility, mirroring the other
+                // recurring round-end estimates.
+                CardEffect::NonHarvestRoundEndMoveFieldVegetableToSupply => {
+                    card_good_value(Good::Vegetable) * horizon / 2
+                }
                 CardEffect::NonHarvestRoundEndFoodDebt => {
                     let installments = (round..15)
                         .take(horizon as usize)
@@ -796,6 +804,12 @@ fn card_priority(
                                 // Sow action after the matching seed space,
                                 // valued like the sibling granted actions.
                                 CardEffect::GrantActionAfterSpace { .. } => horizon * 5,
+                                // E015 釘入れかご: a granted Build Fences
+                                // action after a wood space, net of the 1
+                                // stone paid onto the space.
+                                CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. } => {
+                                    (horizon * 5).saturating_sub(card_good_value(Good::Stone))
+                                }
                                 // A095 釣り師: a granted "Major or Minor
                                 // Improvement" action. It is worth an
                                 // improvement the owner still has to pay for,
