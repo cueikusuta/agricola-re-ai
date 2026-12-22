@@ -1654,6 +1654,24 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E112 穀物泥棒 (Grain Thief): occupation, no cost, 0 points, no
+        // CardEffect. The printed rule (ledger card_text: 「小麦畑から収穫をし
+        // ようとするたびに、小麦をその畑に残して共通のストックから小麦1を得る
+        // ことができる。」) is resolved entirely through the harvest field
+        // phase: the owner picks standing grain fields via
+        // `FeedingPlan::e112_leave_crop_fields`, each selected field keeps its
+        // grain token and grants 1 grain from the general supply instead
+        // (data/bga-card-specs/E112.json, per-field granularity confirmed by
+        // BGA bug #100442).
+        CardDefinition {
+            use_limit: None,
+            id: "E112".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

@@ -190,6 +190,14 @@ ENGINE_WIRED_EFFECTS = {
         "(src/card_zones.rs); the field phase awards one food only when that "
         "field yields a crop (src/harvest.rs; src/cards/band_e_tests.rs)"
     ),
+    "E112": (
+        "the owner's per-field grain retention choices ride "
+        "FeedingPlan::e112_leave_crop_fields, validated in "
+        "harvest_fields_with_plan and applied by the field-phase yield loop "
+        "in harvest_fields_for_plans, which keeps the grain token on each "
+        "selected standing grain field and grants 1 grain from the general "
+        "supply instead (src/harvest.rs; src/cards/band_e_tests.rs)"
+    ),
 }
 # Cards whose spec deliberately leaves printed points unrecorded because the
 # official printed source is still unconfirmed; the pending question is
