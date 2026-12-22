@@ -347,6 +347,10 @@ pub fn apply_on_play_effects_legacy(
             // moves anything. Listed explicitly so the legacy coverage
             // guard sees the variant's disposition.
             CardEffect::NonHarvestRoundEndMoveFieldVegetableToSupply => {}
+            // A058: this take/exchange belongs to the round-end dispatcher;
+            // playing the card never moves anything. Listed explicitly so
+            // the legacy coverage guard sees the variant's disposition.
+            CardEffect::NonHarvestRoundEndTakeVegetableFromFieldExchange => {}
             _ => {}
         }
     }
