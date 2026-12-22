@@ -2,31 +2,31 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 548,
-    "default_registry_cards": 536,
-    "code_definitions": 550,
+    "code_cards": 551,
+    "default_registry_cards": 534,
+    "code_definitions": 553,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 517,
+    "cards_with_findings": 520,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 504,
+    "cards_with_informational_findings_only": 507,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 8,
       "cost-modelled-as-requirement": 2,
-      "effect-hook-differs-from-spec": 195,
+      "effect-hook-differs-from-spec": 197,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 1,
       "effect-wired-outside-definition": 2,
       "kind-differs-from-audit-ledger": 1,
       "kind-differs-from-preliminary-ledger": 1,
       "kind-differs-from-spec": 1,
-      "not-in-default-registry": 12,
+      "not-in-default-registry": 17,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 496,
-      "spec-cost-not-comparable": 10,
+      "preliminary-says-unimplemented": 499,
+      "spec-cost-not-comparable": 11,
       "spec-points-pending-official-source": 1
     },
     "hard_finding_counts": {
@@ -173,6 +173,7 @@
       "B009",
       "B011",
       "B012",
+      "B014",
       "B016",
       "B017",
       "B020",
@@ -188,6 +189,7 @@
       "B040",
       "B041",
       "B043",
+      "B046",
       "B047",
       "B049",
       "B051",
@@ -214,6 +216,7 @@
       "B089",
       "B090",
       "B091",
+      "B092",
       "B094",
       "B097",
       "B100",
@@ -540,7 +543,12 @@
       "E166"
     ],
     "code_ids_not_in_default_registry": [
+      "A010",
       "A036",
+      "A071",
+      "A099",
+      "B014",
+      "B046",
       "B149",
       "C016",
       "C035",
@@ -1125,13 +1133,11 @@
         "HouseIs",
         "PlayViaMajorImprovementOnly"
       ],
-      "registered_pools": [
-        "verified_band_a_cards"
-      ],
+      "registered_pools": [],
       "enclosing_functions": [
         "per_card_a010"
       ],
-      "implemented": true,
+      "implemented": false,
       "files": [
         "src/cards/per_card/A010.rs"
       ],
@@ -1139,12 +1145,14 @@
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
-        "preliminary-says-unimplemented"
+        "preliminary-says-unimplemented",
+        "not-in-default-registry"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
-          "preliminary-says-unimplemented"
+          "preliminary-says-unimplemented",
+          "not-in-default-registry"
         ],
         "parser_gap": []
       }
@@ -4316,13 +4324,11 @@
         4
       ],
       "requirements": [],
-      "registered_pools": [
-        "verified_band_a_cards"
-      ],
+      "registered_pools": [],
       "enclosing_functions": [
         "per_card_a071"
       ],
-      "implemented": true,
+      "implemented": false,
       "files": [
         "src/cards/per_card/a071.rs"
       ],
@@ -4330,12 +4336,14 @@
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
-        "preliminary-says-unimplemented"
+        "preliminary-says-unimplemented",
+        "not-in-default-registry"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
-          "preliminary-says-unimplemented"
+          "preliminary-says-unimplemented",
+          "not-in-default-registry"
         ],
         "parser_gap": []
       }
@@ -5391,13 +5399,11 @@
         4
       ],
       "requirements": [],
-      "registered_pools": [
-        "verified_band_a_cards"
-      ],
+      "registered_pools": [],
       "enclosing_functions": [
         "per_card_a099"
       ],
-      "implemented": true,
+      "implemented": false,
       "files": [
         "src/cards/per_card/A099.rs"
       ],
@@ -5405,12 +5411,14 @@
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
-        "preliminary-says-unimplemented"
+        "preliminary-says-unimplemented",
+        "not-in-default-registry"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
-          "preliminary-says-unimplemented"
+          "preliminary-says-unimplemented",
+          "not-in-default-registry"
         ],
         "parser_gap": []
       }
@@ -9362,6 +9370,71 @@
       }
     },
     {
+      "card_id": "B014",
+      "name_ja": "鷹の塔",
+      "name_en": "Hawktower",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "clay",
+          "amount": 2
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "clay",
+          "amount": 2
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "on_play",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "on_play"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [
+        "RoundIn"
+      ],
+      "registered_pools": [],
+      "enclosing_functions": [
+        "per_card_b014"
+      ],
+      "implemented": false,
+      "files": [
+        "src/cards/per_card/B014.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "not-in-default-registry"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "not-in-default-registry"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "B016",
       "name_ja": "解体ハンマー",
       "name_en": "Mining Hammer",
@@ -10457,6 +10530,63 @@
         "hard": [],
         "informational": [
           "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "B046",
+      "name_ja": "会館",
+      "name_en": "Club House",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [],
+      "cost_spec": null,
+      "cost_spec_comparable": false,
+      "points_code": 1,
+      "points_spec": 1,
+      "hooks_code": [
+        "on_play",
+        "round_start"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "on_play"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [],
+      "enclosing_functions": [
+        "per_card_b046"
+      ],
+      "implemented": false,
+      "files": [
+        "src/cards/per_card/b046.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "not-in-default-registry",
+        "effect-hook-differs-from-spec",
+        "spec-cost-not-comparable"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "not-in-default-registry",
+          "effect-hook-differs-from-spec",
+          "spec-cost-not-comparable"
         ],
         "parser_gap": []
       }
@@ -12414,6 +12544,60 @@
       ],
       "enclosing_functions": [
         "verified_b_afterworker_simple_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_b.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "B092",
+      "name_ja": "靴下編み",
+      "name_en": "Little Stick Knitter",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "passive"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "on_action_space_use"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_b_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_b_cards"
       ],
       "implemented": true,
       "files": [
@@ -32227,15 +32411,11 @@
       "verified_worker_bonus_cards"
     ],
     "reachable_pool_functions": [
-      "all_per_card_definitions",
       "card",
       "def",
       "minor",
       "new_mechanism_card_definitions",
       "occupation",
-      "per_card_a010",
-      "per_card_a071",
-      "per_card_a099",
       "scoring",
       "verified_after_worker_space_cards",
       "verified_animal_holding_cards",
