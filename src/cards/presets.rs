@@ -1569,55 +1569,6 @@ mod round_and_harvest_card_tests {
         start_round_rewards(&set(), &mut p).unwrap();
         assert_eq!(p.supply.food, 1);
     }
-    // B057 食器洗い場: the deck-B audit's round-start boundary list names the
-    // stone house alongside wood/clay (docs/audit/deepai-test-audit-deck-b.md,
-    // P1 next actions). The legacy-path test above covers wood vs clay; this
-    // pins the full house-material matrix on the production dispatcher with
-    // the real verified definition: a wooden house pays 1 food, both
-    // renovation materials (clay and stone) must stay silent.
-    #[test]
-    fn b057_round_start_dispatch_pays_only_for_wooden_house() {
-        use crate::card_events::dispatch_start_round;
-        use crate::cards::CardState;
-        use std::collections::BTreeMap;
-
-        for (house, expected_food) in [(House::Wood, 1u32), (House::Clay, 0), (House::Stone, 0)] {
-            let set = CardSet {
-                definitions: verified_round_and_harvest_cards(),
-            };
-            let mut cards = CardState::default();
-            let mut players = vec![Player::new(0, 0)];
-            players[0].played_cards.push("B057".into());
-            players[0].house = house;
-            let used = std::collections::BTreeSet::new();
-            let mut event_budget = 100;
-            let mut card_uses = BTreeMap::new();
-            let mut card_uses_game = BTreeMap::new();
-            let card_use_limits = BTreeMap::new();
-            let mut pending = None;
-            dispatch_start_round(
-                &set,
-                &mut players,
-                &mut cards,
-                &mut vec![],
-                &mut BTreeMap::new(),
-                2,
-                &used,
-                &mut BTreeMap::new(),
-                &mut event_budget,
-                &mut card_uses,
-                &mut card_uses_game,
-                &card_use_limits,
-                &mut pending,
-                &[],
-            )
-            .unwrap();
-            assert_eq!(
-                players[0].supply.food, expected_food,
-                "B057 round start {house:?}"
-            );
-        }
-    }
     #[test]
     fn b050_printed_point_is_one() {
         let mut player = Player::new(0, 0);

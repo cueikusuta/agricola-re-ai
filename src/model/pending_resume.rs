@@ -2275,6 +2275,9 @@ impl Game {
                             // The first placement commit records its newborn
                             // delta. A later pause must record the birth here
                             // because placement will not be committed again.
+                            // placement.newborn@1: attribute it to the
+                            // already-committed placement through the single
+                            // update funnel, not by a second direct path.
                             if let crate::pending::Continuation::PostWork {
                                 resume:
                                     crate::pending::PostWorkResume {
@@ -2285,9 +2288,10 @@ impl Game {
                                 ..
                             } = &pending.continuation
                             {
-                                self.public.returning_home.record_newborn_placement(
+                                self.public.returning_home.attribute_newborns_to_placement(
                                     pending.player,
                                     completion.action.space,
+                                    1,
                                 );
                             }
                             crate::card_events::settle_own_family_growth(
