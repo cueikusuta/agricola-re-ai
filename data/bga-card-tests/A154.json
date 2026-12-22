@@ -140,6 +140,42 @@
         "points_delta": 0
       },
       "notes": "Sow is A132's trigger, not A154's."
+    },
+    {
+      "id": "A154-after-event-ordering",
+      "scope": "effect_only",
+      "setup": {
+        "grain": 1
+      },
+      "action": {
+        "other_player_uses": "fishing",
+        "give": true,
+        "space_reward_collected_first": true
+      },
+      "expected": {
+        "grain_delta": -1,
+        "other_grain_delta": 1,
+        "points_delta": 1
+      },
+      "notes": "snapshot: after_event: the space's own food is collected before the gift runs."
+    },
+    {
+      "id": "A154-every-use",
+      "scope": "effect_only",
+      "setup": {
+        "grain": 2
+      },
+      "action": {
+        "other_player_uses": "fishing",
+        "give": true,
+        "uses": 2
+      },
+      "expected": {
+        "grain_delta": -2,
+        "other_grain_delta": 2,
+        "points_delta": 2
+      },
+      "notes": "frequency: every_use: each successive use grants once."
     }
   ]
 }

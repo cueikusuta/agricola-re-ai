@@ -41,7 +41,7 @@ fn resolve(space: Space, played: &[&str]) -> Player {
 /// acting round: B112's pre-harvest predicate and D144's round-4 row read
 /// both.
 fn resolve_revealed(space: Space, played: &[&str], revealed: &[RoundCard], round: u8) -> Player {
-    let (transition, pending, player) = dispatch_raw(space, played, revealed, round);
+    let (transition, pending, player) = dispatch_raw(space, played, revealed, round, false);
     assert_eq!(transition, Transition::Completed);
     assert!(pending.is_none(), "simple gains must not pause");
     player
@@ -54,6 +54,7 @@ fn dispatch_raw(
     played: &[&str],
     revealed: &[RoundCard],
     round: u8,
+    offer_trigger_order: bool,
 ) -> (Transition, Option<PendingDecision>, Player) {
     let set = batch_set();
     let mut players = vec![Player::new(0, 0)];
@@ -89,7 +90,7 @@ fn dispatch_raw(
         &mut uses_game,
         &limits,
         &mut pending,
-        false,
+        offer_trigger_order,
         &mut well_schedule,
         None,
         None,
@@ -113,12 +114,45 @@ fn b040_fishing_and_reed_bank_pay_grain_and_wood() {
         let player = resolve(space, &["B040"]);
         assert_eq!(gain_of(&player, Good::Grain), 1, "{space:?} grain");
         assert_eq!(gain_of(&player, Good::Wood), 1, "{space:?} wood");
-        // Nothing else leaks from the four (space, good) rows.
+        // The paired payout gives only grain and wood.
         assert_eq!(gain_of(&player, Good::Food), 0);
         assert_eq!(gain_of(&player, Good::Clay), 0);
         assert_eq!(gain_of(&player, Good::Reed), 0);
         assert_eq!(gain_of(&player, Good::Stone), 0);
     }
+}
+
+#[test]
+fn b040_paired_gain_does_not_offer_a_fake_resolution_order() {
+    for space in [Space::Fishing, Space::ReedBank] {
+        let (transition, pending, owner) = dispatch_raw(space, &["B040"], &[], 13, true);
+        assert_eq!(
+            transition,
+            Transition::Completed,
+            "one printed effect on {space:?}"
+        );
+        assert!(pending.is_none());
+        assert_eq!((owner.supply.grain, owner.supply.wood), (1, 1));
+    }
+}
+
+#[test]
+fn b040_keeps_a_real_order_choice_with_another_printed_card() {
+    let (transition, _, _) = dispatch_raw(Space::Fishing, &["B040", "D144"], &[], 13, true);
+    let Transition::Paused(decision) = transition else {
+        panic!("two cards are two separate effects")
+    };
+    let agricola_re_ai::pending::PendingKind::ChooseTriggerOrder { triggers, .. } = &decision.kind
+    else {
+        panic!("expected optional order with D144")
+    };
+    assert_eq!(
+        triggers
+            .iter()
+            .map(|(card, _, _)| card.as_str())
+            .collect::<Vec<_>>(),
+        ["B040", "D144"]
+    );
 }
 
 #[test]
@@ -340,39 +374,121 @@ fn game_with_card_in_hand(id: &str) -> Game {
     .expect("game setup")
 }
 
-#[test]
-fn e2e_d141_play_grants_grain_then_seed_use_grants_again() {
-    let mut game = game_with_card_in_hand("D141");
+fn seed_seller_game(players: usize, set: CardSet) -> Game {
+    let choose = |kind| {
+        set.definitions
+            .iter()
+            .filter(|card| card.id != "D141" && card.kind == kind)
+            .map(|card| card.id.clone())
+            .collect::<Vec<_>>()
+    };
+    let mut occupations = choose(CardKind::Occupation);
+    occupations.insert(0, "D141".into());
+    let minors = choose(CardKind::MinorImprovement);
+    let hands = (0..players)
+        .map(|seat| {
+            let first = seat * 7;
+            occupations[first..first + 7]
+                .iter()
+                .chain(&minors[first..first + 7])
+                .cloned()
+                .collect()
+        })
+        .collect();
+    Game::with_cards_and_hands_with_start_player(
+        Config {
+            players,
+            seed: 7,
+            additional_action_space_enabled: false,
+        },
+        set,
+        hands,
+        0,
+    )
+    .unwrap()
+}
+
+fn play_seed_seller_and_use_seeds(mut game: Game) -> Game {
     let before = game.public.players[0].supply.grain;
     game.apply(Action {
         space: Space::Lessons,
         detail: Detail::PlayOccupation {
-            card_id: "D141".to_owned(),
+            card_id: "D141".into(),
         },
     })
-    .expect("D141 play");
-    assert_eq!(
-        game.public.players[0].supply.grain,
-        before + 1,
-        "on-play grant"
-    );
-    // Opponent acts, then the owner takes Grain Seeds: the space's own 1 grain
-    // plus D141's additional 1 grain.
-    game.apply(Action {
-        space: Space::DayLaborer,
-        detail: Detail::None,
-    })
-    .expect("opponent day laborer");
+    .unwrap();
+    assert_eq!(game.public.players[0].supply.grain, before + 1);
+    for space in [Space::DayLaborer, Space::Forest, Space::ReedBank]
+        .into_iter()
+        .take(game.public.players.len() - 1)
+    {
+        assert_ne!(game.public.active_player, 0);
+        game.apply(Action {
+            space,
+            detail: Detail::None,
+        })
+        .unwrap();
+    }
+    assert_eq!(game.public.active_player, 0);
     game.apply(Action {
         space: Space::GrainSeeds,
         detail: Detail::None,
     })
-    .expect("owner takes Grain Seeds");
-    assert_eq!(
-        game.public.players[0].supply.grain,
-        before + 1 + 2,
-        "space payout + card grant"
+    .unwrap();
+    assert_eq!(game.public.players[0].supply.grain, before + 3);
+    for other in &game.public.players[1..] {
+        assert_eq!(other.supply.grain, 0);
+    }
+    let saved = game.save_json().unwrap();
+    assert_eq!(Game::load_json(&saved).unwrap().save_json().unwrap(), saved);
+    game
+}
+
+#[test]
+fn e2e_d141_play_grants_grain_then_seed_use_grants_again() {
+    use agricola_re_ai::cards::card_set_for_game;
+    assert!(card_set_for_game(2, true).definition("D141").is_none());
+    assert!(verified_basic_card_set(2)
+        .unwrap()
+        .definition("D141")
+        .is_none());
+    let mut invalid = verified_basic_card_set(2).unwrap();
+    invalid.definitions.push(
+        card_set_for_game(3, true)
+            .definition("D141")
+            .unwrap()
+            .clone(),
     );
+    assert!(invalid.validate(2).unwrap_err().contains("card D141"));
+    for players in 3..=4 {
+        let set = card_set_for_game(players, true);
+        assert_eq!(
+            set.definitions
+                .iter()
+                .filter(|card| card.id == "D141")
+                .count(),
+            1
+        );
+        play_seed_seller_and_use_seeds(seed_seller_game(players, set));
+    }
+}
+
+#[test]
+fn e2e_d141_already_saved_two_player_games_keep_their_original_card_definition() {
+    // Old v5 logs include the original unguarded card definition. Preserve
+    // this existing 2p game without putting D141 into newly dealt 2p pools.
+    let mut set = verified_basic_card_set(2).unwrap();
+    let mut previous = batch_set().definition("D141").unwrap().clone();
+    previous.effects.retain(|effect| {
+        !matches!(
+            effect,
+            agricola_re_ai::cards::CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(_),
+            }
+        )
+    });
+    set.definitions.push(previous);
+    play_seed_seller_and_use_seeds(seed_seller_game(2, set));
 }
 
 #[test]
@@ -493,7 +609,7 @@ fn b112_follows_the_latest_completed_harvest() {
 
 #[test]
 fn b156_resource_market_pauses_with_clay_or_grain_choice() {
-    let (transition, _, _) = dispatch_raw(Space::ResourceMarket, &["B156"], &[], 1);
+    let (transition, _, _) = dispatch_raw(Space::ResourceMarket, &["B156"], &[], 1, false);
     let Transition::Paused(decision) = transition else {
         panic!("B156 must pause on the Resource Market, got {transition:?}");
     };
@@ -517,7 +633,7 @@ fn b156_resource_market_pauses_with_clay_or_grain_choice() {
 #[test]
 fn b156_other_spaces_do_not_pause() {
     for space in [Space::Fishing, Space::SheepMarket, Space::DayLaborer] {
-        let (transition, pending, player) = dispatch_raw(space, &["B156"], &[], 1);
+        let (transition, pending, player) = dispatch_raw(space, &["B156"], &[], 1, false);
         assert_eq!(transition, Transition::Completed, "{space:?}");
         assert!(pending.is_none(), "{space:?}");
         assert_eq!(gain_of(&player, Good::Clay), 0);

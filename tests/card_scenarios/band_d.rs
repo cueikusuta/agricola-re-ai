@@ -8,12 +8,20 @@ use agricola_re_ai::engine::{Action, Detail, Plant};
 use agricola_re_ai::harvest::FeedingPlan;
 use agricola_re_ai::model::{Animal, Config, Crop, Game, Good, RoundCard, Space, Tile};
 
+fn band_d_minor_scenario(id: &str) -> Scenario {
+    let definition = verified_band_d_cards()
+        .into_iter()
+        .find(|card| card.id == id)
+        .expect("scenario card must be registered in band D");
+    Scenario::with_extra_cards(2, vec![definition])
+}
+
 // ---------------------------------------------------------------------------
 // D005 畑の粘土 (Field Clay): cost 1 food; gain 1 clay per sown field; pass left.
 // ---------------------------------------------------------------------------
 
 #[test]
-fn d005_normal_sown_fields_and_pass_left() {
+fn d005_pays_one_food_and_gains_clay_per_cultivated_field() {
     let mut s = Scenario::new(2);
     s.set_good(0, Good::Food, 1)
         .set_good(0, Good::Clay, 0)
@@ -24,22 +32,145 @@ fn d005_normal_sown_fields_and_pass_left() {
 
     s.play_minor("D005").expect("D005 should play");
     assert_eq!(s.good(0, Good::Clay), 2);
-    // Note: D005's Rust definition currently uses PostPlayDestination::PlayedArea.
+    assert_eq!(s.good(0, Good::Food), 0);
+    // This issue leaves the separately tracked pass-left behavior unchanged.
     assert!(s.player(0).played_cards.iter().any(|id| id == "D005"));
 }
 
 #[test]
-fn d005_zero_sown_fields() {
+fn d005_rejects_play_with_only_empty_or_opponent_fields() {
     let mut s = Scenario::new(2);
     s.set_good(0, Good::Food, 1)
         .set_good(0, Good::Clay, 0)
         .set_field(0, 2, None)
+        .set_field(1, 2, Some((Crop::Grain, 2)))
         .give_hand_card(0, "D005");
 
-    s.play_minor("D005").expect("D005 should play");
+    assert!(s.play_minor("D005").is_err());
+    assert_eq!(s.good(0, Good::Food), 1);
     assert_eq!(s.good(0, Good::Clay), 0);
-    // Note: D005's Rust definition currently uses PostPlayDestination::PlayedArea.
-    assert!(s.player(0).played_cards.iter().any(|id| id == "D005"));
+    assert!(s.hand(0).iter().any(|id| id == "D005"));
+    assert!(!s.player(0).played_cards.iter().any(|id| id == "D005"));
+}
+
+#[test]
+fn d005_is_not_offered_until_the_owner_sows_a_field_and_replays_normally() {
+    let set = card_set_for_game(2, true);
+    let mut hands = vec![vec!["D005".to_owned()], Vec::new()];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut definitions = set
+            .definitions
+            .iter()
+            .filter(|d| d.kind == kind && d.id != "D005");
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let count = if seat == 0 && kind == CardKind::MinorImprovement {
+                6
+            } else {
+                7
+            };
+            hand.extend(definitions.by_ref().take(count).map(|d| d.id.clone()));
+        }
+    }
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        Config {
+            seed: 42,
+            players: 2,
+            additional_action_space_enabled: false,
+        },
+        set,
+        hands,
+        0,
+    )
+    .unwrap();
+    let play = Action {
+        space: Space::MeetingPlace,
+        detail: Detail::PlayMinor {
+            card_id: "D005".into(),
+        },
+    };
+    let before = game.save_json().unwrap();
+    assert!(game.public.players[0].supply.food >= 1);
+    assert!(!game
+        .detail_hints(Space::MeetingPlace)
+        .minors
+        .iter()
+        .any(|id| id == "D005"));
+    assert!(game.apply(play.clone()).is_err());
+    assert_eq!(game.save_json().unwrap(), before);
+
+    let mut field = None;
+    let mut sown = false;
+    for _ in 0..32 {
+        let available = game.available_spaces();
+        let owner = game.public.active_player == 0;
+        if owner && sown && available.contains(&Space::MeetingPlace) {
+            assert!(game
+                .detail_hints(Space::MeetingPlace)
+                .minors
+                .iter()
+                .any(|id| id == "D005"));
+            let prior = game.public.players[0].supply.clone();
+            game.apply(play).unwrap();
+            let p = &game.public.players[0];
+            assert_eq!(p.supply.clay, prior.clay + 1);
+            assert_eq!(p.supply.food, prior.food - 1);
+            let saved = game.save_json().unwrap();
+            assert_eq!(Game::load_json(&saved).unwrap().save_json().unwrap(), saved);
+            return;
+        }
+        let basic = |space| Action {
+            space,
+            detail: Detail::None,
+        };
+        let action = if owner && field.is_none() && available.contains(&Space::Farmland) {
+            let cell = game.detail_hints(Space::Farmland).plow_cells[0];
+            field = Some(cell);
+            Action {
+                space: Space::Farmland,
+                detail: Detail::Plow { cell },
+            }
+        } else if owner
+            && field.is_some()
+            && game.public.players[0].supply.grain == 0
+            && !sown
+            && available.contains(&Space::GrainSeeds)
+        {
+            basic(Space::GrainSeeds)
+        } else if let Some(cell) = field.filter(|_| {
+            owner
+                && !sown
+                && game.public.players[0].supply.grain > 0
+                && available.contains(&Space::GrainUtilization)
+        }) {
+            sown = true;
+            Action {
+                space: Space::GrainUtilization,
+                detail: Detail::Sow {
+                    plantings: vec![Plant {
+                        cell,
+                        crop: Crop::Grain,
+                        extra: false,
+                    }],
+                    bake: 0,
+                },
+            }
+        } else {
+            basic(
+                [
+                    Space::DayLaborer,
+                    Space::Fishing,
+                    Space::Forest,
+                    Space::ReedBank,
+                    Space::ClayPit,
+                ]
+                .into_iter()
+                .find(|space| available.contains(space))
+                .unwrap(),
+            )
+        };
+        game.apply(action).unwrap();
+    }
+    panic!("did not reach the first payable D005 with a cultivated field");
 }
 
 // ---------------------------------------------------------------------------
@@ -159,20 +290,20 @@ fn d109_sow_spaces_gain_food_and_non_sow_does_not() {
 fn d038_milking_stool_requires_two_occupations_and_scores_cattle() {
     // 0 occupations -> illegal.
     {
-        let mut s = Scenario::with_extra_cards(2, verified_band_d_cards());
+        let mut s = band_d_minor_scenario("D038");
         s.give_hand_card(0, "D038").set_good(0, Good::Wood, 1);
         assert!(s.play_minor("D038").is_err());
     }
     // 1 occupation -> still illegal.
     {
-        let mut s = Scenario::with_extra_cards(2, verified_band_d_cards());
+        let mut s = band_d_minor_scenario("D038");
         s.add_played_occupations(0, 1, &[])
             .give_hand_card(0, "D038")
             .set_good(0, Good::Wood, 1);
         assert!(s.play_minor("D038").is_err());
     }
     // 2 occupations -> legal, pays 1 wood, and grants +2 bonus points for 5 cattle.
-    let mut base = Scenario::with_extra_cards(2, verified_band_d_cards());
+    let mut base = band_d_minor_scenario("D038");
     base.add_played_occupations(0, 2, &[]).add_pasture(
         0,
         1,
@@ -182,7 +313,7 @@ fn d038_milking_stool_requires_two_occupations_and_scores_cattle() {
     );
     let base_total = base.score(0).total;
 
-    let mut with_d038 = Scenario::with_extra_cards(2, verified_band_d_cards());
+    let mut with_d038 = band_d_minor_scenario("D038");
     with_d038
         .add_played_occupations(0, 2, &[])
         .give_hand_card(0, "D038")
@@ -198,7 +329,7 @@ fn d038_milking_stool_requires_two_occupations_and_scores_cattle() {
 #[test]
 fn d038_milking_stool_harvest_cattle_thresholds_in_real_engine() {
     for (cattle, expected_bonus_food) in [(0u32, 0u32), (1, 1), (3, 2), (5, 3)] {
-        let mut s = Scenario::with_extra_cards(2, verified_band_d_cards());
+        let mut s = band_d_minor_scenario("D038");
         s.set_round(4)
             .place_played_card(0, "D038")
             .set_good(0, Good::Food, 10)
@@ -227,14 +358,14 @@ fn d038_milking_stool_harvest_cattle_thresholds_in_real_engine() {
 
 #[test]
 fn d070_play_requires_two_fields() {
-    let mut s_one = Scenario::with_extra_cards(2, verified_band_d_cards());
+    let mut s_one = band_d_minor_scenario("D070");
     s_one.set_field(0, 2, None).give_hand_card(0, "D070");
     assert!(
         s_one.play_minor("D070").is_err(),
         "D070 must require at least 2 fields"
     );
 
-    let mut s_two = Scenario::with_extra_cards(2, verified_band_d_cards());
+    let mut s_two = band_d_minor_scenario("D070");
     s_two
         .set_field(0, 2, Some((Crop::Vegetable, 1)))
         .set_field(0, 3, None)

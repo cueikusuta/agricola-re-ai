@@ -225,12 +225,19 @@ pub(super) fn handle_card_empty_trigger(
     }
     let current = get_card_counter(ctx.card_accumulations, ctx.card_owner, card_id, *good);
     if current == 0 {
-        // Execute the nested effect once: a one-time bookkeeping key marks the
-        // trigger as fired so the same card cannot grant its action twice.
-        let fired_key = format!("{}_empty_fired", card_id);
-        let fired = get_card_counter(ctx.card_accumulations, ctx.card_owner, &fired_key, *good);
-        if fired == 0 {
-            set_card_counter(ctx.card_accumulations, ctx.card_owner, &fired_key, *good, 1);
+        // Execute the nested effect once. The one-shot latch lives in
+        // `card_uses_game` under a composite key (the B134
+        // `{card_id}:after_renovation_in_rounds` pattern), NOT as a synthetic
+        // `{card_id}_empty_fired` resource entry in `card_accumulations`: the
+        // state validator requires every accumulation key to be a played card
+        // id, so a fired flag stored there made every state after the trigger
+        // illegal ("accumulation on unplayed card") and mixed bookkeeping into
+        // the resource map (F8, docs/vocab-design/card-storage-and-stacks.md
+        // §4.5). Keyed by good and owner so per-card/per-seat latches stay
+        // independent, exactly like the old per-(player, card, good) flag.
+        let fired_key = format!("{card_id}:empty_trigger:{:?}:{}", good, ctx.card_owner);
+        if ctx.card_uses_game.get(&fired_key).copied().unwrap_or(0) == 0 {
+            ctx.card_uses_game.insert(fired_key, 1);
             match effect {
                 CardEffect::OnPlayGain { good: g, amount } => {
                     let p = &mut ctx.player;
@@ -243,15 +250,16 @@ pub(super) fn handle_card_empty_trigger(
                 }
                 CardEffect::GrowFamilyNoRoom => {
                     // "家族を増やす。住む場所がなくてもよい" — the family cap (5)
-                    // still applies; only the room requirement is waived.
+                    // still applies; only the room requirement is waived. At the
+                    // cap the printed growth action is simply unusable, so the
+                    // trigger resolves as a no-op instead of failing the whole
+                    // carrier action: the family total never decreases, so the
+                    // once-marked trigger is never re-offered.
                     let p = &mut ctx.player;
-                    if p.family >= 5 {
-                        return Err(format!(
-                            "card {card_id}: family is already at the maximum of 5"
-                        ));
+                    if p.family < 5 {
+                        p.family += 1;
+                        p.newborns += 1;
                     }
-                    p.family += 1;
-                    p.newborns += 1;
                 }
                 other => {
                     return Err(format!(
@@ -594,6 +602,11 @@ pub(super) fn handle_major_improvement_free_from_card(
     else {
         return Err("Piggy Bank free build: the improvement market is empty".into());
     };
+    let supply =
+        crate::cards::payer_before_improvement_cost(&ctx.card_set.definitions, ctx.player)?
+            .supply
+            .clone();
+    ctx.player.supply = supply;
     let item = ctx.improvement_market.remove(index);
     remove_card_counter(
         ctx.card_accumulations,
@@ -603,6 +616,17 @@ pub(super) fn handle_major_improvement_free_from_card(
         food_amount,
     );
     ctx.player.improvements.push(item);
+    crate::engine::grant_after_improvement_printed_cost_gain(
+        ctx.player,
+        &ctx.card_set.definitions,
+        &item.cost(),
+    )?;
+    crate::engine::schedule_after_major_improvement(
+        ctx.player,
+        &ctx.card_set.definitions,
+        ctx.round,
+    );
+    crate::engine::grant_animals_after_major_improvement(ctx.player, &ctx.card_set.definitions)?;
     Ok(EffectResult::Resolved)
 }
 
@@ -622,17 +646,32 @@ pub(super) fn handle_after_room_build_place_on_card(
         return Ok(EffectResult::Resolved);
     }
     let rooms = room_count_in_detail(trigger_data.sow_detail.as_ref());
-    let total = rooms
-        .checked_mul(amount)
-        .ok_or("room-build card bonus overflow")?;
-    add_card_counter(
+    apply_room_build_counter(
         ctx.card_accumulations,
         ctx.card_owner,
         card_id,
         *good,
-        total,
-    );
+        amount,
+        rooms,
+    )?;
     Ok(EffectResult::Resolved)
+}
+
+/// The shared E052 counter payment: ordinary Farm Expansion keeps its
+/// historical dispatch order; a granted room can supply its real room count.
+pub(crate) fn apply_room_build_counter(
+    counters: &mut BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
+    owner: usize,
+    card_id: &str,
+    good: Good,
+    amount: u32,
+    rooms: u32,
+) -> Result<(), String> {
+    let total = rooms
+        .checked_mul(amount)
+        .ok_or("room-build card bonus overflow")?;
+    add_card_counter(counters, owner, card_id, good, total);
+    Ok(())
 }
 
 /// C075 薪 (Firewood): before a cooking improvement is built, move up to `max`
@@ -665,7 +704,7 @@ pub(super) fn handle_before_cooking_improvement_move_from_card(
             .wood
             .checked_add(moved)
             .ok_or("resource overflow")?;
-        p.supply.wood = next;
+        p.supply.set(Good::Wood, next);
     }
     Ok(EffectResult::Resolved)
 }

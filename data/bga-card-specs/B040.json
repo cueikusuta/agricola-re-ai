@@ -107,11 +107,17 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "B040-fishing",
-      "B040-reed"
+      "B040-reed",
+      "B040-prerequisite-and-free-play",
+      "B040-play-exactly-two-occupations",
+      "B040-normal-payout-before-bonus",
+      "B040-reed-bank-boundary",
+      "B040-outside-named-spaces",
+      "B040-not-retroactive"
     ],
     "checked_by": "Unofficial Compendium v4.1 + BGA bug report cross-check",
     "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Confirmed -1 printed VP, Req 2 occupations, and Fishing/Reed Bank trigger granting +1 grain and +1 wood using established vocabulary. See docs/rule-decisions.md."
   }
 }

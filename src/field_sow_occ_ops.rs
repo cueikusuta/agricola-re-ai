@@ -460,11 +460,14 @@ pub fn pay_animal_play_cost(
     remove_animals_from_any_location(player, cost.animal, cost.count)?;
     if food_gained > 0 {
         player.supply.gain(Good::Food, food_gained);
+        // D056 屠畜場 (Fatstock Stretcher): paying an animal play cost by
+        // cooking (e.g. D082 狩りの記念品) is a cooking conversion too.
+        crate::d_round_and_cooking_ops::apply_slaughterhouse_bonus(player, cost.animal, cost.count);
     }
     Ok(food_gained)
 }
 
-fn remove_animals_from_any_location(
+pub(crate) fn remove_animals_from_any_location(
     player: &mut Player,
     animal: Animal,
     count: u32,
@@ -758,6 +761,26 @@ impl FlexibleCostSubstitutionRule {
             to_units_per_payment: 1,
             max_from_units_per_good: Some(2),
             max_total_payments: Some(1),
+        }
+    }
+}
+
+/// Register D088 in both play entry points. Fences only cost wood, so the
+/// existing 1:1 fence rule covers hints, explicit payment and automatic payment.
+/// Other builds retain the multi-resource rule and its shared two-resource cap.
+pub(crate) fn register_millwright_substitutions(player: &mut Player) {
+    let fence_rule = crate::model::CostSubstitutionRule {
+        scope: CostSubstitutionScope::FenceBuilding,
+        material_from: Good::Wood,
+        material_to: Good::Grain,
+        max_per_action: Some(2),
+    };
+    if !player.cost_substitutions.contains(&fence_rule) {
+        player.cost_substitutions.push(fence_rule);
+    }
+    for rule in FlexibleCostSubstitutionRule::d088_millwright() {
+        if rule.scope != FlexibleCostScope::FenceBuilding {
+            register_flexible_cost_substitution(player, rule);
         }
     }
 }
@@ -1182,23 +1205,36 @@ pub(crate) fn settle_field_gains(
     if added.is_empty() {
         return Ok(());
     }
+    // Only a card in play before this placement can reward the gainer.
+    // Use the same physical-tile events as the other players' listeners.
+    let mut own_rewards = Vec::new();
     let mut rules = Vec::new();
-    for owner in players.iter().filter(|p| p.id != gainer) {
+    for owner in std::iter::once(before).chain(players.iter().filter(|p| p.id != gainer)) {
         for id in &owner.played_cards {
             let Some(card) = set.definition(id) else {
                 continue;
             };
             for effect in &card.effects {
-                if let CardEffect::Passive {
-                    rule: PassiveRule::OtherFieldGain(rule),
-                } = effect
-                {
-                    rules.push((owner.id, rule.clone()));
+                let CardEffect::Passive { rule } = effect else {
+                    continue;
+                };
+                match rule {
+                    PassiveRule::OwnFieldGain(rule) if owner.id == gainer => {
+                        own_rewards.extend(
+                            rule.per_field_rewards
+                                .iter()
+                                .map(|(&good, &n)| (gainer, good, n)),
+                        );
+                    }
+                    PassiveRule::OtherFieldGain(rule) if owner.id != gainer => {
+                        rules.push((owner.id, rule.clone()));
+                    }
+                    _ => {}
                 }
             }
         }
     }
-    if rules.is_empty() {
+    if rules.is_empty() && own_rewards.is_empty() {
         return Ok(());
     }
     // For simultaneous automatic deliveries the same deterministic selector is
@@ -1228,6 +1264,7 @@ pub(crate) fn settle_field_gains(
             is_plow: source.is_plow(),
             adjacent_to_existing_field: neighbors(cell).iter().any(|&i| existing[i]),
         };
+        rewards.extend_from_slice(&own_rewards);
         rewards.extend(collect_other_player_field_gain_rewards(
             players.len(),
             &event,

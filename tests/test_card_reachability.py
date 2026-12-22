@@ -1,0 +1,277 @@
+"""Tests for the card reachability audit (C4, Issue #2116)."""
+import contextlib
+import io
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from scripts.audit_card_reachability import (
+    collect_tree,
+    compare_runtime,
+    load_ledger,
+    main,
+    load_known,
+    scan,
+    unknown_conflicts,
+    _production,
+)
+
+ROOT = Path(__file__).resolve().parents[1]
+
+REGISTRY = """\
+use crate::cards::{verified_band_x_cards};
+
+pub fn build_default_registry() -> Vec<String> {
+    let mut out = vec![];
+    out.extend(crate::cards::verified_band_x_cards());
+    out.extend(crate::cards::verified_other_cards(2));
+    out
+}
+"""
+
+BAND = """\
+pub fn verified_band_x_cards() -> Vec<CardDefinition> {
+    vec![
+        CardDefinition {
+            id: "A001".to_owned(),
+            kind: CardKind::MinorImprovement,
+        },
+        CardDefinition {
+            id: "A002".to_owned(),
+            kind: CardKind::MinorImprovement,
+        },
+    ]
+}
+
+#[cfg(test)]
+mod tests {
+    fn helper() -> CardDefinition {
+        CardDefinition { id: "A099".to_owned(), kind: CardKind::MinorImprovement }
+    }
+}
+"""
+
+OTHER = """\
+pub fn verified_other_cards(players: usize) -> Vec<CardDefinition> {
+    let mut out = vec![];
+    match players {
+        2 => out.push(CardDefinition { id: "A003".to_owned(), kind: CardKind::Occupation }),
+        3 => out.push(CardDefinition { id: "A003".to_owned(), kind: CardKind::Occupation }),
+        _ => {}
+    }
+    out.extend(vec![
+        CardDefinition { id: "A004".to_owned(), kind: CardKind::Occupation },
+    ]);
+    out
+}
+
+pub fn a004_helper_definition() -> CardDefinition {
+    CardDefinition { id: "A004".to_owned(), kind: CardKind::Occupation }
+}
+"""
+
+ORPHAN = """\
+pub fn orphan_card() -> CardDefinition {
+    CardDefinition { id: "A005".to_owned(), kind: CardKind::MinorImprovement }
+}
+"""
+
+TEST_FILE = """\
+#[test]
+fn a001_is_played() {
+    let mut game = Game::with_cards(Config::default(), card_set).unwrap();
+    game.apply(Action { space: Space::MeetingPlace, detail: Detail::PlayMinor { card_id: "A001".into() } }).unwrap();
+}
+"""
+
+LEDGER = """\
+card_id,implementation_status
+A001,tested
+A002,not_started
+A003,implemented
+A004,not_started
+A005,not_started
+"""
+
+
+def build_tree(root: Path) -> Path:
+    files = {
+        "src/registry.rs": REGISTRY,
+        "src/cards/band_x.rs": BAND,
+        "src/cards/other.rs": OTHER,
+        "src/orphan_ops.rs": ORPHAN,
+        "tests/t_a001.rs": TEST_FILE,
+        "data/bga-card-base-ledger.csv": LEDGER,
+        "data/card-reachability-known-conflicts.json": json.dumps(
+            {"version": 1, "known": [{"id": "A004", "reason": "fixture"}]}
+        ),
+    }
+    for name, text in files.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    return root
+
+
+class ReachabilityFixtureTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = build_tree(Path(self.tmp.name))
+        sources, tests = collect_tree(self.root)
+        self.report = scan(
+            _production(sources),
+            tests,
+            {"A001": "tested", "A002": "not_started", "A003": "implemented", "A004": "not_started", "A005": "not_started"},
+        )
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_states(self):
+        ids = self.report["ids"]
+        self.assertEqual(ids["A001"]["state"], "defined")
+        self.assertEqual(ids["A002"]["state"], "defined")
+        self.assertEqual(ids["A003"]["state"], "defined")  # per-player-count arms are one site
+        self.assertEqual(ids["A005"]["state"], "orphan_definition")
+        self.assertNotIn("A099", ids)  # #[cfg(test)] definition is not production
+
+    def test_per_card_registration_follows_the_live_chain(self):
+        registry = REGISTRY.replace("verified_band_x_cards", "verified_band_a_cards")
+        chain = ".chain(crate::cards::all_per_card_definitions())"
+        band_a = "pub fn verified_band_a_cards() -> Vec<CardDefinition> {\n" + (
+            f"    vec![].into_iter(){chain}.collect()\n}}\n"
+        )
+        one_card = 'fn card_definition() -> CardDefinition {\n    CardDefinition { id: "A099" }\n}'
+        sources = {
+            "src/registry.rs": registry,
+            "src/cards/band_a.rs": band_a,
+            "src/cards/other.rs": OTHER,
+            "src/cards/per_card/A099.rs": one_card,
+            "src/cards/per_card/mod.rs": one_card.replace("A099", "A098"),
+            "src/cards/per_card/subdir/A097.rs": one_card.replace("A099", "A097"),
+            "src/cards/per_card/A096.rs": one_card.replace("A099", "A096").replace(
+                "card_definition", "helper_definition"
+            ),
+        }
+        report = scan(_production(sources), {}, {})
+        self.assertEqual(report["ids"]["A099"]["defined_in"], ["src/cards/per_card/A099.rs"])
+        for card_id in ("A096", "A097", "A098"):
+            self.assertEqual(report["ids"][card_id]["state"], "orphan_definition")
+
+        # A same-name call outside the registered band function is not a route.
+        sources["src/cards/band_a.rs"] = band_a.replace(chain, "") + (
+            f"fn helper() {{ vec![].into_iter(){chain}.collect(); }}\n"
+        )
+        self.assertEqual(scan(_production(sources), {}, {})["ids"]["A099"]["state"], "orphan_definition")
+
+        # A discarded temporary inside the correct function is not its return value.
+        sources["src/cards/band_a.rs"] = (
+            "pub fn verified_band_a_cards() -> Vec<CardDefinition> {\n"
+            f"    let _unused = vec![].into_iter(){chain}.collect();\n"
+            "    vec![]\n}\n"
+        )
+        self.assertEqual(scan(_production(sources), {}, {})["ids"]["A099"]["state"], "orphan_definition")
+
+    def test_per_card_registration_ignores_an_uncalled_registry_helper(self):
+        sources = {
+            "src/registry.rs": REGISTRY.replace(
+                "    out.extend(crate::cards::verified_band_x_cards());\n", ""
+            ) + "\nfn unused() { let _ = crate::cards::verified_band_a_cards(); }\n",
+            "src/cards/other.rs": OTHER,
+            "src/cards/band_a.rs": (
+                "pub fn verified_band_a_cards() -> Vec<CardDefinition> {\n"
+                "    vec![].into_iter().chain(crate::cards::all_per_card_definitions()).collect()\n}\n"
+            ),
+            "src/cards/per_card/A099.rs": (
+                'fn card_definition() -> CardDefinition {\n    CardDefinition { id: "A099" }\n}'
+            ),
+        }
+        report = scan(_production(sources), {}, {})
+        self.assertNotIn("verified_band_a_cards", report["registry_collectors"])
+        self.assertEqual(report["ids"]["A099"]["state"], "orphan_definition")
+
+    def test_per_player_count_definition_is_not_a_conflict(self):
+        self.assertNotIn("A003", self.report["conflicts"])
+
+    def test_duplicate_site_is_a_conflict(self):
+        self.assertIn("A004", self.report["conflicts"])
+        self.assertEqual(
+            sorted(self.report["conflicts"]["A004"]["sites"]),
+            ["src/cards/other.rs::a004_helper_definition", "src/cards/other.rs::verified_other_cards"],
+        )
+
+    def test_integration_tested_requires_a_production_driver(self):
+        self.assertTrue(self.report["ids"]["A001"]["integration_tested"])
+        self.assertFalse(self.report["ids"]["A002"]["integration_tested"])
+
+    def test_unknown_conflict_detection(self):
+        known = load_known(self.root / "data" / "card-reachability-known-conflicts.json")
+        self.assertEqual(unknown_conflicts(self.report, known), {})
+
+    def test_ledger_crosstab_counts_defined_only(self):
+        self.assertEqual(self.report["ledger_of_defined"], {"implemented": 1, "not_started": 2, "tested": 1})
+
+
+    def test_check_rejects_duplicate_in_unlisted_file(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(main(["--root", str(self.root), "--check"]), 0)
+        self.root.joinpath("src/second.rs").write_text(ORPHAN, encoding="utf-8")
+        diagnostics = io.StringIO()
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(diagnostics):
+            self.assertEqual(main(["--root", str(self.root), "--check"]), 1)
+        self.assertIn("unexpected duplicate definitions: A005", diagnostics.getvalue())
+
+    def test_m10_report_classifies_differences_without_failing_check(self):
+        runtime = self.root / "m10.json"
+        runtime.write_text(json.dumps({"defined_card_ids": ["A006", "A002", "A001"]}), encoding="utf-8")
+        stdout = io.StringIO()
+        markdown = self.root / "report.md"
+        with contextlib.redirect_stdout(stdout):
+            self.assertEqual(
+                main([
+                    "--root", str(self.root), "--check", "--json",
+                    "--runtime-report", str(runtime), "--markdown", str(markdown),
+                ]),
+                0,
+            )
+        self.assertEqual(json.loads(stdout.getvalue())["runtime_comparison"], {
+            "shared": 2, "static_only": ["A003", "A004"], "runtime_only": ["A006"],
+        })
+        self.assertIn("実行時のみ: A006", markdown.read_text(encoding="utf-8"))
+
+    def test_malformed_runtime_reports_are_rejected(self):
+        for payload in ({}, {"defined_card_ids": ["A001", "A001"]}, {"defined_card_ids": [1]}):
+            with self.subTest(payload=payload):
+                with self.assertRaisesRegex(ValueError, "defined_card_ids"):
+                    compare_runtime(self.report, payload)
+
+
+class ReachabilityRepositoryTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        sources, tests = collect_tree(ROOT)
+        cls.ledger = load_ledger(ROOT / "data" / "bga-card-base-ledger.csv")
+        cls.report = scan(_production(sources), tests, cls.ledger)
+
+    def test_every_ledger_id_is_classified(self):
+        self.assertLessEqual(set(self.ledger), set(self.report["ids"]))
+        states = {entry["state"] for entry in self.report["ids"].values()}
+        self.assertLessEqual(states, {"defined", "orphan_definition", "reference_only"})
+
+    def test_known_conflicts_only(self):
+        known = load_known()
+        self.assertEqual(unknown_conflicts(self.report, known), {})
+        self.assertLessEqual(set(self.report["conflicts"]), known)
+
+    def test_defined_is_a_strict_subset_of_all_ids(self):
+        counts = self.report["counts"]
+        self.assertEqual(
+            counts["defined"] + counts["orphan_definition"] + counts["reference_only"],
+            counts["total_ids"],
+        )
+        self.assertGreater(counts["defined"], 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

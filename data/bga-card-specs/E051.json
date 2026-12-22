@@ -79,7 +79,7 @@
       "decision_owner": "none"
     },
     {
-      "trigger": "on_play_occupation",
+      "trigger": "before_pay_occupation_cost",
       "conditions": [],
       "steps": [
         {
@@ -103,7 +103,7 @@
       "snapshot": "before_event",
       "order": 1,
       "decision_owner": "none",
-      "notes": "Gained each time before you play an occupation."
+      "notes": "Before paying for each occupation, gain food from the general supply equal to its counters. Leave every counter on the card."
     }
   ],
   "post_play": {
@@ -118,7 +118,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-04",
-    "implementation_status": "in_progress",
-    "notes": "Each Fishing use places 1 food from the general supply on this card; before playing an occupation you gain food equal to the amount on this card from the general supply (card food stays)."
+    "implementation_status": "tested",
+    "notes": "Fishing puts 1 food from the general supply here. Before the occupation fee, copy that count to the owner’s food without removing markers. The current E051 print supplies the timing and non-consumption; predecessor G44435 wording (compiled at https://agricola.no/wp-content/uploads/2024/07/compendium.pdf#page=260) expressly places the credit before payment. Rust: tests/e051_whale_oil.rs."
   }
 }
