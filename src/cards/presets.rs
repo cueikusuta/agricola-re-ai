@@ -3649,35 +3649,15 @@ mod m6_extra_passive_tests {
 /// A036's canonical definition lives in `src/cards/per_card/A036.rs` (Issue
 /// #2792): build.rs auto-collects it into `all_per_card_definitions()`, which
 /// `verified_band_a_cards()` chains into every band-A pool, the default
-/// registry and the deal pools. The literal below must stay value-identical
-/// to that file: protected `tests/` (ch06_onplay_exchange, card_scenarios,
+/// registry and the deal pools. This function reuses that definition instead
+/// of keeping a second literal — a second `id:` literal is a duplicate
+/// definition site that fails `scripts/audit_card_reachability.py --check`.
+/// Protected `tests/` (ch06_onplay_exchange, card_scenarios,
 /// pasture_animal_return) build their exchange dispatcher sets from this
 /// function, so it keeps carrying the A036 definition it historically owned.
 /// D009 remains test-only here (its definition lives in this function).
 pub fn verified_exchange_cards() -> Vec<CardDefinition> {
-    vec![
-        // A036 ファサード彫刻 (Facades Carving): on play, optionally exchange food for points,
-        // capped at the number of completed harvests. Cost: 2 clay.
-        // Test-only mirror of src/cards/per_card/A036.rs — keep the fields identical.
-        CardDefinition {
-            use_limit: None,
-            id: "A036".into(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![(Good::Clay, 2)],
-            points: 0,
-            effects: vec![CardEffect::OnPlayExchange {
-                give: vec![ExchangeResource::Good(Good::Food)],
-                receive: vec![ExchangeResource::Points],
-                give_is_cost: false,
-                optional: true,
-                // The cap is dynamic (completed harvests at play time), so it
-                // stays None here: the handler derives it from
-                // DispatchContext.round + model::HARVEST_ROUNDS
-                // (card_events::handle_on_play_exchange) — no new saved field.
-                cap: None,
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
+    let mut cards = vec![
         // D009 獲物の交換 (Game Trade): on play, exchange 2 sheep for 1 boar + 1 cattle.
         // Prerequisite: 2 sheep (cost is animal, not good).
         CardDefinition {
@@ -3709,7 +3689,18 @@ pub fn verified_exchange_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
         },
-    ]
+    ];
+    // A036 ファサード彫刻 (Facades Carving): on play, optionally exchange food for points,
+    // capped at the number of completed harvests. Cost: 2 clay. Single source
+    // of truth: the canonical definition in src/cards/per_card/A036.rs
+    // (auto-collected by build.rs); the cap stays None there and the handler
+    // derives it from DispatchContext.round + model::HARVEST_ROUNDS.
+    cards.extend(
+        crate::cards::all_per_card_definitions()
+            .into_iter()
+            .filter(|card| card.id == "A036"),
+    );
+    cards
 }
 
 #[cfg(test)]
@@ -3804,11 +3795,12 @@ mod verified_exchange_card_tests {
         assert!(verified_basic_card_set(3).is_err());
     }
 
-    /// The `verified_exchange_cards` A036 literal is a test-only mirror of the
-    /// canonical `src/cards/per_card/A036.rs` definition (Issue #2792). This
-    /// equality pin is the guard that keeps the two from drifting: the
-    /// protected `tests/` sets are built from this function, the deal pools
-    /// from the per_card file.
+    /// `verified_exchange_cards` sources its A036 from the canonical
+    /// `src/cards/per_card/A036.rs` definition (Issue #2792) — there is no
+    /// second literal (scripts/audit_card_reachability.py --check fails on
+    /// duplicate definition sites). This pin guards the protected-`tests/`
+    /// contract: the sets those tests build from this function keep carrying
+    /// the same A036 the deal pools get from the per_card file.
     #[test]
     fn a036_preset_mirror_matches_the_per_card_definition() {
         let mirror = verified_exchange_cards()

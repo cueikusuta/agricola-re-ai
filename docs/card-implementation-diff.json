@@ -2,15 +2,15 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 544,
+    "code_cards": 543,
     "default_registry_cards": 532,
-    "code_definitions": 546,
+    "code_definitions": 545,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 513,
+    "cards_with_findings": 512,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 500,
+    "cards_with_informational_findings_only": 499,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 8,
@@ -22,10 +22,10 @@
       "kind-differs-from-audit-ledger": 1,
       "kind-differs-from-preliminary-ledger": 1,
       "kind-differs-from-spec": 1,
-      "not-in-default-registry": 12,
+      "not-in-default-registry": 11,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 492,
+      "preliminary-says-unimplemented": 491,
       "spec-cost-not-comparable": 10,
       "spec-points-pending-official-source": 1
     },
@@ -70,7 +70,6 @@
       "A031",
       "A033",
       "A034",
-      "A036",
       "A037",
       "A040",
       "A041",
@@ -536,7 +535,6 @@
       "E165"
     ],
     "code_ids_not_in_default_registry": [
-      "A036",
       "B149",
       "C016",
       "C035",
@@ -2504,68 +2502,6 @@
         "informational": [
           "preliminary-says-unimplemented",
           "effect-hook-differs-from-spec"
-        ],
-        "parser_gap": []
-      }
-    },
-    {
-      "card_id": "A036",
-      "name_ja": "ファサード彫刻",
-      "name_en": "Facades Carving",
-      "kind_code": "minor_improvement",
-      "kind_ledger": "minor_improvement",
-      "kind_spec": "minor_improvement",
-      "cost_code": [
-        {
-          "good": "clay",
-          "amount": 2
-        }
-      ],
-      "cost_spec": [
-        {
-          "good": "clay",
-          "amount": 2
-        }
-      ],
-      "cost_spec_comparable": true,
-      "points_code": 0,
-      "points_spec": 0,
-      "hooks_code": [
-        "on_play"
-      ],
-      "effects_state": [
-        "resolved"
-      ],
-      "hooks_spec": [
-        "on_play"
-      ],
-      "players_code": null,
-      "players_spec": [
-        2,
-        3,
-        4
-      ],
-      "requirements": [],
-      "registered_pools": [],
-      "enclosing_functions": [
-        "verified_exchange_cards"
-      ],
-      "implemented": false,
-      "files": [
-        "src/cards/presets.rs"
-      ],
-      "definitions": 1,
-      "declared": "未実装または未照合",
-      "review_status": "unverified",
-      "findings": [
-        "preliminary-says-unimplemented",
-        "not-in-default-registry"
-      ],
-      "finding_class": {
-        "hard": [],
-        "informational": [
-          "preliminary-says-unimplemented",
-          "not-in-default-registry"
         ],
         "parser_gap": []
       }
