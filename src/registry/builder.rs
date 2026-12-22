@@ -616,6 +616,14 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::AfterImprovementChooseGain { .. } => {
                     EventKind::ClayConstruction
                 }
+                // D080 レンガハンマー: the owner's minor plays resolve inside
+                // `dispatch_play`'s after-play scan (EventKind::CardPlayed) and
+                // the owner's major builds at the engine's build sites, so the
+                // generic phase scan never owns it (`conditions.rs` returns
+                // false for the variant; a scan arm would double the stone).
+                crate::cards::CardEffect::AfterImprovementGainIfPrintedCost { .. } => {
+                    EventKind::CardPlayed
+                }
                 crate::cards::CardEffect::AfterFenceBuildStable { .. }
                 | crate::cards::CardEffect::AfterFenceBuildExchange { .. }
                 | crate::cards::CardEffect::AfterFencePlaceSheepOnLargePasture { .. }
@@ -1404,6 +1412,9 @@ impl CardRegistryBuilder {
                         }
                         | crate::cards::CardEffect::PlowField { amount, .. }
                         | crate::cards::CardEffect::AfterImprovementGain { amount, .. }
+                        | crate::cards::CardEffect::AfterImprovementGainIfPrintedCost {
+                            amount, ..
+                        }
                         | crate::cards::CardEffect::AfterFenceBuildStable { amount, .. } => *amount,
                         crate::cards::CardEffect::AfterImprovementChooseGain { options } => {
                             options.iter().map(|(_, a)| *a).max().unwrap_or(0)

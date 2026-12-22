@@ -204,6 +204,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             TriggerPhase::After,
             "after_improvement_gain_animal_if_major",
         ),
+        CardEffect::AfterImprovementGainIfPrintedCost { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "after_improvement_gain_if_printed_cost",
+        ),
         CardEffect::AfterImprovementPlayedGain { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_improvement_played_gain")
         }
