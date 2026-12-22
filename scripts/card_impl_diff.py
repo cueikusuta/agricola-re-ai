@@ -669,21 +669,24 @@ def function_call_graph(sources: dict[str, str], registry_code: str) -> set[str]
     return reachable
 
 
-def band_a_per_card_filter_prefix(sources: dict[str, str]) -> str | None:
-    """Id prefix the band-A pool filters the per-card chain by, if any.
+def band_a_per_card_filter(sources: dict[str, str]) -> tuple[str | None, set[str]]:
+    """Id prefix and exact-id exclusions of the band-A per-card chain filter.
 
     build.rs collects every src/cards/per_card/*.rs definition into
     all_per_card_definitions(), and verified_band_a_cards chains that
     collector into the band-A output. When that chain carries
-    ``.filter(|card| card.id.starts_with('X'))`` (Issue #2798), only
-    X-prefixed per-card definitions reach the registry — a distinction the
-    call graph above cannot see through, so the band-A body is inspected
-    directly. Non-matching per-card files (D009) keep their own consumer
-    pools and stay out of the default registry.
+    ``.filter(|card| card.id.starts_with('X'))`` or drops ids via
+    ``.filter(|card| card.id != "Ynnn")`` (Issue #2798), only the matching
+    per-card definitions reach the registry — a distinction the call graph
+    above cannot see through, so the band-A body is inspected directly.
+    Filtered-out per-card files (D009) keep their own consumer pools and
+    stay out of the default registry.
     """
     band_a = sources.get("src/cards/band_a.rs")
     if band_a is None:
-        return None
+        return None, set()
+    prefix = None
+    excluded: set[str] = set()
     for function in find_functions("src/cards/band_a.rs", band_a):
         if function.name != "verified_band_a_cards":
             continue
@@ -693,8 +696,14 @@ def band_a_per_card_filter_prefix(sources: dict[str, str]) -> str | None:
             re.S,
         )
         if match:
-            return match.group(1)
-    return None
+            prefix = match.group(1)
+        for exclusion in re.finditer(
+            r"all_per_card_definitions\(\)[^;{}]*?card\.id\s*!=\s*\"([^\"]+)\"",
+            function.body,
+            re.S,
+        ):
+            excluded.add(exclusion.group(1))
+    return prefix, excluded
 
 
 REGISTRY_USAGE = registry_usage()
@@ -1071,7 +1080,7 @@ def index_cards(sources: dict[str, str]) -> tuple[list[dict], dict]:
     definitions.sort(key=lambda item: (item["card_id"], item["file"], item["offset"]))
     registered = set(index.registered_names(REGISTRY_USAGE))
     reachable = function_call_graph(sources, REGISTRY_USAGE)
-    per_card_filter_prefix = band_a_per_card_filter_prefix(sources)
+    per_card_filter_prefix, per_card_excluded_ids = band_a_per_card_filter(sources)
     live = re.search(r"const\s+LIVE_MECHANISM_CARD_IDS\s*:[^=]+=(.*?);", REGISTRY_USAGE, re.S)
     live_ids = set(CARD_ID_RE.findall(live[1])) if live else None
     basic_only = basic_preset_builders(index)
@@ -1099,13 +1108,14 @@ def index_cards(sources: dict[str, str]) -> tuple[list[dict], dict]:
         in_registry = any(fn.name in reachable for fn in applicable)
         # per_card definitions reach the registry through the band-A pool,
         # which appends all_per_card_definitions(). When that chain filters
-        # by id prefix (Issue #2798), non-matching per-card definitions (D009)
-        # keep their own consumer pools and stay out of the registry.
+        # by id prefix or drops exact ids (Issue #2798), non-matching
+        # per-card definitions (D009) keep their own consumer pools and stay
+        # out of the registry.
         if in_registry and definition["file"].startswith("src/cards/per_card/"):
             if (
                 per_card_filter_prefix is not None
                 and not definition["card_id"].startswith(per_card_filter_prefix)
-            ):
+            ) or definition["card_id"] in per_card_excluded_ids:
                 in_registry = False
             else:
                 definition["registered_pools"] = ["verified_band_a_cards"]

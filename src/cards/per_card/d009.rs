@@ -130,7 +130,7 @@ mod tests {
         );
     }
 
-    // The band-A per-card chain filters by the `A` prefix, so the D-deck
+    // The band-A per-card chain excludes D009 by exact id, so the D-deck
     // definition must not leak into the band-A pool (and from there into the
     // default registry deal pool).
     #[test]
