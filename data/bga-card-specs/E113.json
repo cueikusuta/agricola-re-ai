@@ -12,22 +12,28 @@
     "ban_status": "none",
     "base_2016": "no",
     "eligibility": {
-      "2": "unknown",
-      "3": "unknown",
-      "4": "unknown"
+      "2": "yes",
+      "3": "yes",
+      "4": "yes"
     },
     "references": [
       {
         "url": "https://agricola.cloudfree.jp/?p=2640",
         "language": "ja",
-        "checked_on": "2026-11-24",
+        "checked_on": "2026-12-18",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-24",
-        "note": "English list page row used to cross-check the card id, name and effect text"
+        "checked_on": "2026-12-18",
+        "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/wp-content/uploads/E113.jpg",
+        "language": "ja",
+        "checked_on": "2026-12-18",
+        "note": "Japanese printed card face: 1+, mandatory vegetable after each own family-growth action."
       }
     ]
   },
@@ -39,15 +45,8 @@
   },
   "effects": [
     {
-      "trigger": "after_worker_space",
-      "conditions": [
-        {
-          "predicate": "worker_space_used",
-          "params": {
-            "space": "family_growth"
-          }
-        }
-      ],
+      "trigger": "after_family_growth",
+      "conditions": [],
       "steps": [
         {
           "operation": "gain_resource",
@@ -58,13 +57,13 @@
           }
         }
       ],
-      "optional": true,
+      "optional": false,
       "frequency": "every_use",
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "owner",
-      "notes": "Each time you use a Family Growth action space, gain 1 vegetable."
+      "decision_owner": "none",
+      "notes": "The card owner gains 1 vegetable for each own completed Family Growth action, even if another card provided the action."
     }
   ],
   "post_play": {
@@ -78,9 +77,9 @@
       "E113-multiple-family-growth",
       "E113-not-triggered-on-other-spaces"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-24",
-    "implementation_status": "not_started",
-    "notes": "Each time you take a Family Growth action, gain 1 vegetable. This includes both the standard Family Growth space and any card-provided Family Growth actions. Classified as implemented in classification doc (stage 3 per #375)."
+    "checked_by": "Japanese printed card face and actual engine actions",
+    "checked_on": "2026-12-18",
+    "implementation_status": "tested",
+    "notes": "The reward is once per actual own growth action, not tied to the space. Declining a granted action or another player's growth does not grant it."
   }
 }

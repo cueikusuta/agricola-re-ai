@@ -20,7 +20,7 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2758",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-14",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
@@ -32,8 +32,14 @@
       {
         "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
         "language": "en",
-        "checked_on": "2026-12-03",
-        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
+        "checked_on": "2026-12-14",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text \"Whenever another player renovates their house to stone or builds a stone room, gain 1 stone.\""
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Official 2016 Revised Edition Appendix; renovation and room construction rules"
       }
     ]
   },
@@ -43,22 +49,111 @@
     "prerequisites": [],
     "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "on_play",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "stone",
+            "amount": 2
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "once_per_play",
+      "duration": "instant",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "Playing this card immediately grants 2 stone (mandatory)."
+    },
+    {
+      "trigger": "after_renovation",
+      "conditions": [
+        {
+          "predicate": "other_player_only",
+          "params": {}
+        },
+        {
+          "predicate": "renovation_target_is",
+          "params": {
+            "house": "stone"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "stone",
+            "amount": 1
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "every_use",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 1,
+      "decision_owner": "none",
+      "notes": "Each time another player renovates to a stone house, the owner gains 1 stone once for that renovation (a direct wood -> stone renovation counts, per the C149 Compendium reading; the owner's own renovation and a clay renovation never fire)."
+    },
+    {
+      "trigger": "after_room_construction",
+      "conditions": [
+        {
+          "predicate": "other_player_only",
+          "params": {}
+        },
+        {
+          "predicate": "house_is",
+          "params": {
+            "house": "stone"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "stone",
+            "amount": 1,
+            "per_room": true
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "every_use",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 2,
+      "decision_owner": "none",
+      "notes": "Each time another player builds a stone room, the owner gains 1 stone per room built in that action (per-room reading: the Revised edition printed wording \"builds a stone room\", the same unit AfterRoomBuildGain applies to D123 改築準備's identical wording family)."
+    }
+  ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 他プレイヤーの石の家への改築または石の部屋建設トリガー（other_player_stone_renovation_or_room）が語彙・エンジンに未定義"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D163-on-play-stone",
-      "D163-other-player-stone-action"
+      "D163-other-player-stone-action",
+      "D163-other-player-stone-room",
+      "D163-other-player-two-stone-rooms",
+      "D163-other-player-clay-renovation-no-trigger",
+      "D163-own-stone-renovation-no-trigger"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1）: プレイ時に石2獲得。他プレイヤーが石の家に改築するか石の部屋を建てるたび石1を得る。残課題は他プレイヤー建設トリガーの基盤不足のみ。"
+    "checked_on": "2026-12-17",
+    "implementation_status": "tested",
+    "notes": "基本解釈確定（BGA wiki ?p=2758・Compendium v4.1 一致）: プレイ時に即座に石材2を獲得（強制・on_play）。他のプレイヤー（所有者は除く）が石の家へ改築するたび、または石の部屋を建設するたび、所有者は石材1を得る（レンガ改築・木/レンガ部屋では不発）。V01/V02 の他プレイヤー建設・改築トリガーは AfterOtherPlayerRenovationToHouseGain / AfterOtherPlayerRoomBuildGain（他プレイヤー clay-construction スキャン）として実装済み。1手で石の部屋を2室以上建設した場合は部屋ごとに石材1（案A）: 改訂版標準英文 \"builds a stone room\"（Compendium v4.1）が1部屋を1発火単位と読めること、同一文言族 D123 改築準備（「石の部屋を建設するたび」）が AfterRoomBuildGain で部屋ごと付与の既存決定（docs/rule-decisions.md 2026-12-14 D162-D166 バッチ、案A=有力）に従う。BGA実機での2室同時建設の追確認は非ブロッキングの傍証事項として notes に残す。"
   }
 }

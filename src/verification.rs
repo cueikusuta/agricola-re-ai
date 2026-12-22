@@ -22,8 +22,9 @@
 //!   exactly their own hand, and the serialised observation contains no hidden
 //!   key (`hidden_round_deck`, `undealt`, `rng`, `hands`). In the cardless modes
 //!   verified here every hand is empty, so this check is a **structural**
-//!   privacy check; non-empty hand secrecy is covered by the card-mode fixture
-//!   test in this module and by the card-mode tests (#108/#110).
+//!   privacy check; non-empty hand and discard secrecy are covered by
+//!   card-mode fixtures here. Discard IDs are private to the discarding seat;
+//!   the public counts must agree with each underlying discard pile (#2325).
 //! - `seed_reproducible`: the same config and policy produce the same final
 //!   state hash when the game is played again.
 //!
@@ -311,7 +312,66 @@ fn privacy_check(game: &Game) -> Result<(), String> {
     let observations = (0..game.public.players.len())
         .map(|viewer| game.observation(viewer))
         .collect::<Result<Vec<_>, _>>()?;
-    check_observations(&game.cards.hands, &observations)
+    check_observations(&game.cards.hands, &observations)?;
+    let discarded: Vec<_> = (0..game.public.players.len())
+        .map(|seat| game.cards.discarded_for(seat))
+        .collect();
+    check_discard_observations(&discarded, &observations)
+}
+
+fn check_discard_observations(
+    discarded: &[&[String]],
+    observations: &[Observation],
+) -> Result<(), String> {
+    if observations.len() != discarded.len() {
+        return Err("discard observations do not cover every seat".into());
+    }
+    let counts: Vec<usize> = if discarded.iter().any(|pile| !pile.is_empty()) {
+        discarded.iter().map(|pile| pile.len()).collect()
+    } else {
+        Vec::new()
+    };
+    for (viewer, observation) in observations.iter().enumerate() {
+        if observation.own_discarded != discarded[viewer] {
+            return Err(format!(
+                "viewer {viewer} sees a discard pile that is not their own"
+            ));
+        }
+        if observation.discard_counts != counts {
+            return Err(format!("viewer {viewer} sees wrong public discard counts"));
+        }
+        if counts.is_empty() {
+            continue;
+        }
+
+        let mut encoded = serde_json::to_value(observation).map_err(|e| format!("encode: {e}"))?;
+        let fields = encoded
+            .as_object_mut()
+            .ok_or("observation is not a JSON object")?;
+        // Card definitions publish every supported ID, not where one is
+        // located. Check all remaining JSON representations of live state.
+        fields.remove("card_definitions");
+        for (other, pile) in discarded.iter().enumerate() {
+            if viewer != other && pile.iter().any(|id| contains_card_id(&encoded, id)) {
+                return Err(format!(
+                    "viewer {viewer} sees another seat's discarded card"
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn contains_card_id(value: &serde_json::Value, id: &str) -> bool {
+    use serde_json::Value;
+    match value {
+        Value::String(text) => text == id,
+        Value::Array(items) => items.iter().any(|item| contains_card_id(item, id)),
+        Value::Object(fields) => fields
+            .iter()
+            .any(|(key, item)| key == id || contains_card_id(item, id)),
+        _ => false,
+    }
 }
 
 /// Structural privacy check, factored out so a card-mode fixture can exercise it
@@ -435,6 +495,68 @@ mod tests {
         let mut counts_leaked = observations.clone();
         counts_leaked[0].hand_counts = vec![hands[0].len() + 1, hands[1].len()];
         assert!(check_observations(&hands, &counts_leaked).is_err());
+    }
+
+    #[test]
+    fn discard_observation_checks_real_zones_and_non_vacuous_controls() {
+        use crate::card_zones::{move_card, CardMoveCtx, CardZone};
+
+        for players in 2..=4 {
+            let config = Config {
+                players,
+                seed: 42,
+                ..Config::default()
+            };
+            let set = crate::cards::card_set_for_game(players, true);
+            let mut game = Game::with_cards(config, set).unwrap();
+            privacy_check(&game).unwrap();
+            for seat in 0..players {
+                let ids = game.cards.hands[seat][..seat].to_vec();
+                for id in ids {
+                    let mut ctx = CardMoveCtx {
+                        cards: &mut game.cards,
+                        players: &mut game.public.players,
+                        improvement_market: &mut game.public.improvement_market,
+                    };
+                    move_card(
+                        &mut ctx,
+                        &id,
+                        CardZone::Hand { player: seat },
+                        CardZone::Discard { player: seat },
+                    )
+                    .unwrap();
+                }
+            }
+
+            privacy_check(&game).unwrap();
+            let discarded: Vec<_> = (0..players)
+                .map(|seat| game.cards.discarded_for(seat))
+                .collect();
+            let projected: Vec<_> = (0..players)
+                .map(|seat| game.observation(seat).unwrap())
+                .collect();
+            assert!(discarded[0].is_empty());
+            assert_eq!(discarded[1].len(), 1);
+            check_discard_observations(&discarded, &projected).unwrap();
+
+            let mut wrong_count = projected.clone();
+            wrong_count[0].discard_counts[1] += 1;
+            assert!(check_discard_observations(&discarded, &wrong_count)
+                .unwrap_err()
+                .contains("counts"));
+            let mut wrong_private_pile = projected.clone();
+            wrong_private_pile[0].own_discarded = discarded[1].to_vec();
+            assert!(check_discard_observations(&discarded, &wrong_private_pile)
+                .unwrap_err()
+                .contains("not their own"));
+            let mut wrong_public_projection = projected;
+            wrong_public_projection[0].public.players[1].played_cards = discarded[1].to_vec();
+            assert!(
+                check_discard_observations(&discarded, &wrong_public_projection)
+                    .unwrap_err()
+                    .contains("another seat's discarded card")
+            );
+        }
     }
 
     /// P2 review item: an overflowing seed range must be refused, not wrapped.

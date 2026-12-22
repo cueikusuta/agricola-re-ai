@@ -76,11 +76,19 @@
     "status": "bga_checked",
     "unresolved_fields": [],
     "test_case_ids": [
-      "B010-housing"
+      "B010-housing",
+      "B010-cost-paid",
+      "B010-cost-rejected-wood",
+      "B010-cost-rejected-food",
+      "B010-owner-only",
+      "B010-growth-boundary",
+      "B010-before-play-no-growth",
+      "B010-after-play-growth",
+      "B010-same-action-growth-order"
     ],
     "checked_by": "AI source comparison vs Rust CardDefinition",
     "checked_on": "2026-12-04",
-    "implementation_status": "implemented",
+    "implementation_status": "tested",
     "notes": "Verified against BGA wiki (?p=3247) and Rust CardDefinition (Passive HousingSpace(1))."
   }
 }

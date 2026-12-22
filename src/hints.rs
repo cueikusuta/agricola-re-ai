@@ -77,7 +77,10 @@ pub struct FeedingHints {
 
 /// Feeding options for one player, computed after the field phase.
 pub fn feeding_hints(p: &Player) -> FeedingHints {
-    let owed = u32::from(p.family - p.newborns) * 2 + u32::from(p.newborns);
+    let discount = p.feeding_discount_per_person;
+    let adult_cost = 2u32.saturating_sub(discount);
+    let newborn_cost = 1u32.saturating_sub(discount);
+    let owed = u32::from(p.family - p.newborns) * adult_cost + u32::from(p.newborns) * newborn_cost;
     let mut options = vec![FeedOptionHint {
         source: FeedSource::StoredFood,
         available: p.supply.food,
@@ -158,7 +161,12 @@ pub struct BreedingHints {
 pub fn breeding_hints(p: &Player) -> BreedingHints {
     let mut eligible = Vec::new();
     for species in [Animal::Sheep, Animal::Boar, Animal::Cattle] {
-        if p.animal_count(species) < 2 {
+        let threshold = if species == Animal::Sheep {
+            p.sheep_breeding_threshold()
+        } else {
+            2
+        };
+        if p.animal_count(species) < threshold {
             continue;
         }
         let mut destinations = Vec::new();
@@ -279,6 +287,7 @@ pub struct FenceProposal {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FenceHints {
     pub available_wood: u32,
+    pub available_clay: u32,
     pub free_fence_wood: u32,
     pub remaining_segments: usize,
     /// Empty cells adjacent to an existing pasture (extension targets).

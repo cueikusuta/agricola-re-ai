@@ -40,7 +40,7 @@ test("ローカルWeb UIを実ブラウザで検証", async (t) => {
   await scenario("two_player_card_start_and_action", async () => {
     await page.goto(baseUrl);
     await page.locator("#players").selectOption("2");
-    await page.locator("#cards").selectOption("verified");
+    await page.locator("#cards").selectOption("implemented");
     await page.locator("#new").click();
     await page.waitForFunction(() => document.querySelector("#summary")?.textContent.includes("2人戦")
       && document.querySelector("#summary")?.textContent.includes("カードあり"));

@@ -11,6 +11,11 @@ struct CounterCtx {
     public: PublicState,
     budget: u32,
     uses: BTreeMap<String, u32>,
+    /// The production engine threads one `PublicState::card_uses_game` map
+    /// through every action of a game, so once-per-game latches persist across
+    /// worker actions. The fixture mirrors that instead of handing each
+    /// dispatch a fresh map.
+    uses_game: BTreeMap<String, u32>,
     limits: BTreeMap<String, u32>,
 }
 
@@ -25,6 +30,7 @@ impl CounterCtx {
             public: game.public,
             budget: 100,
             uses: BTreeMap::new(),
+            uses_game: BTreeMap::new(),
             limits: BTreeMap::new(),
         }
     }
@@ -68,17 +74,29 @@ fn worker_action(
     detail: Option<crate::engine::Detail>,
     round: u8,
 ) {
+    worker_action_as(c, 0, space, detail, round);
+}
+
+/// Run one worker action for `actor` through the production dispatcher.
+/// `resolve_phase` walks only `ctx.player` (= the actor's) played cards, so
+/// dispatching as a different seat is how owner-only boundaries are exercised.
+fn worker_action_as(
+    c: &mut CounterCtx,
+    actor: usize,
+    space: Space,
+    detail: Option<crate::engine::Detail>,
+    round: u8,
+) {
     let set = counter_set();
     let mut market: Vec<crate::model::Improvement> = vec![];
     let mut delayed_well: BTreeMap<u8, Vec<usize>> = BTreeMap::new();
     let mut pending: Option<PendingDecision> = None;
     let mut acc = BTreeMap::new();
     let animal_acc = BTreeMap::new();
-    let mut card_uses_game = BTreeMap::new();
     let mut well_food_schedule = BTreeMap::new();
     dispatch_after_worker_with_accumulations(
         &set,
-        0,
+        actor,
         space,
         detail,
         &mut c.cards,
@@ -93,7 +111,7 @@ fn worker_action(
         &animal_acc,
         &mut c.budget,
         &mut c.uses,
-        &mut card_uses_game,
+        &mut c.uses_game,
         &c.limits,
         &mut pending,
         false,
@@ -217,6 +235,481 @@ fn b021_empty_food_trigger_grows_family_once_without_a_room() {
         c.players[0].family,
         family_before + 1,
         "the empty trigger fires once per game"
+    );
+}
+
+/// B021 干し草小屋 at the family cap: the empty-food trigger resolves as a
+/// no-op instead of failing the whole carrier action. The base rule caps the
+/// family at 5, so the printed growth action is simply unusable there; a
+/// hard error used to abort the entire Grain Utilization action (seen as the
+/// M7 seeded-benchmark failure "card B021: family is already at the maximum
+/// of 5").
+#[test]
+fn b021_empty_food_trigger_at_family_cap_is_a_no_op() {
+    let mut c = counter_ctx(&[]);
+    c.players[0].family = 5;
+    c.players[0].supply.grain = 4;
+    play_card(&mut c, "B021");
+    assert_eq!(
+        counter_of(&c, "B021", Good::Food),
+        4,
+        "4 food start on the card"
+    );
+    let family_before = c.players[0].family;
+
+    // Four grain utilisations drain the card's four food; the 0-reach fires
+    // the trigger, which can grant nothing at the cap.
+    for _ in 0..4 {
+        worker_action(&mut c, Space::GrainUtilization, None, 5);
+    }
+    assert_eq!(counter_of(&c, "B021", Good::Food), 0);
+    assert_eq!(
+        c.players[0].family, family_before,
+        "the growth is unusable at the cap: no member is added"
+    );
+    assert_eq!(c.players[0].newborns, 0, "no newborn is granted at the cap");
+
+    // Later actions still succeed and the trigger never re-fires.
+    worker_action(&mut c, Space::GrainUtilization, None, 5);
+    assert_eq!(c.players[0].family, family_before);
+}
+
+/// The empty-trigger one-shot latch must stay OUT of `card_accumulations`:
+/// the state validator rejects any accumulation key that is not a played card
+/// id, so the former synthetic `B021_empty_fired` entry made every state after
+/// the trigger illegal ("card_accumulations: … accumulation on unplayed card",
+/// PR #1945 M7 benchmark). The latch lives in `card_uses_game` under the B134
+/// composite-key pattern instead, and the resource map only ever carries real
+/// played-card keys.
+#[test]
+fn b021_empty_trigger_latch_lives_outside_the_resource_map() {
+    let mut c = counter_ctx(&[]);
+    c.players[0].supply.grain = 4;
+    play_card(&mut c, "B021");
+    for _ in 0..4 {
+        worker_action(&mut c, Space::GrainUtilization, None, 5);
+    }
+    assert_eq!(counter_of(&c, "B021", Good::Food), 0);
+
+    // The fired latch must never enter the resource map as a synthetic key.
+    if let Some(cards) = c.public.card_accumulations.get(&0) {
+        assert!(
+            !cards.keys().any(|key| key.ends_with("_empty_fired")),
+            "card_accumulations must not carry a synthetic fired key"
+        );
+    }
+    // Validator parity: every accumulation key of the owner is a played card.
+    let cards = c
+        .public
+        .card_accumulations
+        .get(&0)
+        .map(|cards| cards.keys().cloned().collect::<Vec<_>>())
+        .unwrap_or_default();
+    for key in cards {
+        assert!(
+            c.players[0].played_cards.contains(&key),
+            "card_accumulations must not carry the unplayed key {key}"
+        );
+    }
+
+    // The latch itself is recorded in the per-game use ledger.
+    assert!(
+        c.uses_game
+            .keys()
+            .any(|key| key.starts_with("B021:empty_trigger:")),
+        "the fired latch must live in card_uses_game"
+    );
+
+    // And the persisted latch still prevents a second firing.
+    let family_after_drain = c.players[0].family;
+    worker_action(&mut c, Space::GrainUtilization, None, 5);
+    assert_eq!(
+        c.players[0].family, family_after_drain,
+        "the latch persists across worker actions"
+    );
+}
+
+/// B021 発動条件を満たす場合: one Grain Utilization use (the engine stand-in
+/// for the printed 「小麦1以上を入庫するたびに」) takes exactly one food off
+/// the card and pays it to the card owner.
+#[test]
+fn b021_grain_utilization_use_takes_one_card_food_to_the_owner() {
+    let mut c = counter_ctx(&[]);
+    c.players[0].supply.grain = 4;
+    play_card(&mut c, "B021");
+    assert_eq!(
+        counter_of(&c, "B021", Good::Food),
+        4,
+        "the on-play placement starts the card at the printed 4 food"
+    );
+    let owner_food_before = c.players[0].supply.food;
+    let family_before = c.players[0].family;
+
+    worker_action(&mut c, Space::GrainUtilization, None, 5);
+
+    assert_eq!(
+        counter_of(&c, "B021", Good::Food),
+        3,
+        "one food leaves the card per qualifying use"
+    );
+    assert_eq!(
+        c.players[0].supply.food,
+        owner_food_before + 1,
+        "the taken food is granted to the owner"
+    );
+    assert_eq!(
+        c.players[0].family, family_before,
+        "family growth waits until the card is empty"
+    );
+}
+
+/// B021 発動条件を満たさない場合: a wood accumulation space use must not
+/// touch the card. Forest is the space the spec JSON's `after_wood_gain`
+/// reading would watch; the implemented definition (Grain Utilization
+/// stand-in for the printed 小麦の入庫) does not fire on it.
+#[test]
+fn b021_non_trigger_space_leaves_card_and_owner_supply_untouched() {
+    let mut c = counter_ctx(&[]);
+    c.players[0].supply.grain = 4;
+    play_card(&mut c, "B021");
+    let owner_food_before = c.players[0].supply.food;
+    let family_before = c.players[0].family;
+
+    worker_action(&mut c, Space::Forest, None, 5);
+
+    assert_eq!(
+        counter_of(&c, "B021", Good::Food),
+        4,
+        "a non-trigger space drains nothing"
+    );
+    assert_eq!(
+        c.players[0].supply.food, owner_food_before,
+        "no food is granted on a non-trigger space"
+    );
+    assert_eq!(
+        c.players[0].family, family_before,
+        "no family growth while food remains"
+    );
+}
+
+/// B021 対象範囲の境界とタイミング: the take is capped by the remaining card
+/// food, and the no-room family growth fires only on the take that crosses
+/// 1 -> 0 — after that take pays out, within the same worker action — and
+/// never again (once-per-game latch).
+#[test]
+fn b021_last_food_take_empties_the_card_then_grants_family_growth() {
+    let mut c = counter_ctx(&[]);
+    c.players[0].supply.grain = 4;
+    play_card(&mut c, "B021");
+    let owner_food_before = c.players[0].supply.food;
+    let family_before = c.players[0].family;
+
+    // Three takes stop at one food left: paid out, but no growth yet.
+    for taken in 1u32..=3 {
+        worker_action(&mut c, Space::GrainUtilization, None, 5);
+        assert_eq!(
+            counter_of(&c, "B021", Good::Food),
+            4 - taken,
+            "take {taken} drains exactly one food"
+        );
+        assert_eq!(
+            c.players[0].family, family_before,
+            "growth must wait while food remains"
+        );
+    }
+    assert_eq!(
+        counter_of(&c, "B021", Good::Food),
+        1,
+        "boundary: exactly one food left on the card"
+    );
+    assert_eq!(
+        c.players[0].supply.food,
+        owner_food_before + 3,
+        "three takes paid out three food"
+    );
+
+    // The fourth take crosses 1 -> 0: the owner is paid first, then the empty
+    // trigger grants the printed no-room family growth in the same action.
+    worker_action(&mut c, Space::GrainUtilization, None, 5);
+    assert_eq!(
+        counter_of(&c, "B021", Good::Food),
+        0,
+        "boundary: the last food empties the card"
+    );
+    assert_eq!(
+        c.players[0].supply.food,
+        owner_food_before + 4,
+        "the final food is still paid to the owner"
+    );
+    assert_eq!(
+        c.players[0].family,
+        family_before + 1,
+        "the emptying take grants the family growth"
+    );
+
+    // Empty: nothing left to take, and the latch keeps the growth one-shot.
+    worker_action(&mut c, Space::GrainUtilization, None, 5);
+    assert_eq!(
+        c.players[0].supply.food,
+        owner_food_before + 4,
+        "an empty card pays no further food"
+    );
+    assert_eq!(
+        c.players[0].family,
+        family_before + 1,
+        "the once-per-game latch prevents a second growth"
+    );
+}
+
+/// B021 対象範囲の境界（所有者限定）: another seat using the same space must
+/// not drain the owner's card — the dispatch resolves only the actor's own
+/// played cards for `AfterWorkerGainFromCard`.
+#[test]
+fn b021_other_players_grain_utilization_use_does_not_touch_the_card() {
+    let mut c = counter_ctx(&[]);
+    c.players[0].supply.grain = 4;
+    play_card(&mut c, "B021");
+    let owner_food_before = c.players[0].supply.food;
+    let other_food_before = c.players[1].supply.food;
+
+    worker_action_as(&mut c, 1, Space::GrainUtilization, None, 5);
+
+    assert_eq!(
+        counter_of(&c, "B021", Good::Food),
+        4,
+        "other players never drain the owner's card"
+    );
+    assert_eq!(
+        c.players[0].supply.food, owner_food_before,
+        "the owner is paid nothing for another seat's use"
+    );
+    assert_eq!(
+        c.players[1].supply.food, other_food_before,
+        "the other seat gains no card food either"
+    );
+}
+
+/// B021 タイミングの前後: a Grain Utilization use while B021 is still in
+/// hand must not retroactively take anything; playing the card afterwards
+/// starts the counter at the printed 4 food, and only then does a use pay.
+#[test]
+fn b021_grain_utilization_use_before_play_does_not_retroactively_trigger() {
+    let mut c = counter_ctx(&[]);
+    c.players[0].supply.grain = 4;
+    let owner_food_before = c.players[0].supply.food;
+
+    worker_action(&mut c, Space::GrainUtilization, None, 5);
+    assert_eq!(
+        c.players[0].supply.food, owner_food_before,
+        "no card in play means nothing to take"
+    );
+    assert_eq!(
+        counter_of(&c, "B021", Good::Food),
+        0,
+        "an unplayed card carries no counter"
+    );
+
+    play_card(&mut c, "B021");
+    assert_eq!(
+        counter_of(&c, "B021", Good::Food),
+        4,
+        "the on-play placement happens at play time, not before"
+    );
+    assert_eq!(
+        c.players[0].supply.food, owner_food_before,
+        "on-play moves food onto the card, not into the supply"
+    );
+
+    worker_action(&mut c, Space::GrainUtilization, None, 5);
+    assert_eq!(
+        counter_of(&c, "B021", Good::Food),
+        3,
+        "the first post-play use takes one food"
+    );
+    assert_eq!(
+        c.players[0].supply.food,
+        owner_food_before + 1,
+        "only post-play uses pay the owner"
+    );
+}
+
+/// B021 コストの支払い（定義レベル）: the printed cost is exactly wood 3 —
+/// wood 2 never pays even with reed to spare, and reed never appears in the
+/// payment map (spec `play.cost` wood 3 / ledger `cost` wood:3).
+#[test]
+fn b021_printed_cost_is_exactly_three_wood() {
+    let b021 = verified_band_b_counter_cards()
+        .into_iter()
+        .find(|card| card.id == "B021")
+        .expect("B021 must be defined in the band-b counter pool");
+    assert_eq!(
+        b021.cost,
+        vec![(Good::Wood, 3)],
+        "printed cost is wood 3 with no reed"
+    );
+
+    let mut c = counter_ctx(&[]);
+    c.players[0].supply.wood = 2;
+    c.players[0].supply.reed = 9;
+    assert!(
+        !crate::cards::affordable(&b021, &c.players[0], 0),
+        "wood 2 plus any number of reed must not pay wood 3"
+    );
+
+    c.players[0].supply.wood = 3;
+    assert!(
+        crate::cards::affordable(&b021, &c.players[0], 0),
+        "wood 3 pays the printed cost"
+    );
+    let costs = crate::cards::card_costs(&b021, &c.players[0], 0, None).expect("cost map");
+    assert_eq!(costs.get(&Good::Wood), Some(&3), "exactly wood 3 is due");
+    assert!(
+        !costs.contains_key(&Good::Reed),
+        "reed must not appear in the payment"
+    );
+}
+
+/// Build the two-seat set the real-game cost test plays from: the verified
+/// basic A/B pool plus B021 from the band-b counter pool (the basic pool
+/// itself does not carry the counter cards).
+fn b021_game_set() -> CardSet {
+    let mut set = crate::cards::verified_basic_card_set(2).expect("verified basic card set");
+    let b021 = verified_band_b_counter_cards()
+        .into_iter()
+        .find(|card| card.id == "B021")
+        .expect("B021 must be defined in the band-b counter pool");
+    set.definitions.push(b021);
+    set.validate(2).expect("extended set must validate");
+    set
+}
+
+/// Force B021 into seat 0's hand: `CardState::from_hands` requires exactly
+/// seven occupations and seven minor improvements per seat, drawn without
+/// duplicates from the set.
+fn b021_forced_hands(set: &CardSet) -> Vec<Vec<String>> {
+    let mut occs: Vec<String> = set
+        .definitions
+        .iter()
+        .filter(|card| card.kind == CardKind::Occupation)
+        .map(|card| card.id.clone())
+        .collect();
+    let mut minors: Vec<String> = set
+        .definitions
+        .iter()
+        .filter(|card| card.kind == CardKind::MinorImprovement)
+        .map(|card| card.id.clone())
+        .collect();
+    occs.sort();
+    minors.sort();
+    let b021_pos = minors
+        .iter()
+        .position(|id| id == "B021")
+        .expect("B021 must be part of the set");
+    minors.remove(b021_pos);
+    let mut seat0_minors = vec!["B021".to_string()];
+    seat0_minors.extend(minors.drain(0..6));
+    let seat1_minors = minors.drain(0..7).collect::<Vec<_>>();
+    let seat0_occs = occs.drain(0..7).collect::<Vec<_>>();
+    let seat1_occs = occs.drain(0..7).collect::<Vec<_>>();
+    vec![
+        [seat0_occs, seat0_minors].concat(),
+        [seat1_occs, seat1_minors].concat(),
+    ]
+}
+
+/// B021 コストの支払い（実ゲーム）: a real MeetingPlace minor-improvement
+/// play rejects wood 2 (even with reed to spare) before anything moves, and
+/// pays exactly three wood once held — reed untouched, the card in play, and
+/// the printed 4 food placed on it.
+#[test]
+fn b021_real_game_play_pays_exactly_three_wood() {
+    let set = b021_game_set();
+    let hands = b021_forced_hands(&set);
+    let mut game = crate::model::Game::with_cards_and_hands(
+        crate::model::Config {
+            players: 2,
+            seed: 1,
+            additional_action_space_enabled: false,
+        },
+        set,
+        hands,
+    )
+    .expect("the two-seat B021 game must set up");
+    assert!(
+        game.cards.hands[0].iter().any(|id| id == "B021"),
+        "B021 starts in seat 0's hand"
+    );
+    let play_b021 = || crate::engine::Action {
+        space: Space::MeetingPlace,
+        detail: crate::engine::Detail::PlayMinor {
+            card_id: "B021".to_string(),
+        },
+    };
+
+    // Wood 2 plus a stock of reed cannot pay the printed wood-3 cost.
+    game.public.players[0].supply.wood = 2;
+    game.public.players[0].supply.reed = 7;
+    game.public.active_player = 0;
+    assert!(
+        game.apply(play_b021()).is_err(),
+        "wood 2 + reed must be rejected before the wood-3 cost is paid"
+    );
+    assert_eq!(
+        game.public.players[0].supply.wood, 2,
+        "a rejected play pays nothing"
+    );
+    assert_eq!(
+        game.public.players[0].supply.reed, 7,
+        "reed is never part of B021's cost"
+    );
+    assert!(
+        game.cards.hands[0].iter().any(|id| id == "B021"),
+        "the card stays in hand after the rejection"
+    );
+    assert!(
+        !game.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == "B021"),
+        "nothing is played after the rejection"
+    );
+
+    // Exactly wood 3 pays: wood 3 -> 0, reed untouched, card in play, and
+    // the on-play placement puts the printed 4 food on the card.
+    game.public.players[0].supply.wood = 3;
+    game.public.active_player = 0;
+    game.apply(play_b021())
+        .expect("wood 3 pays the printed cost at the Meeting Place");
+    assert_eq!(
+        game.public.players[0].supply.wood, 0,
+        "all three wood are paid"
+    );
+    assert_eq!(
+        game.public.players[0].supply.reed, 7,
+        "reed stays untouched by the payment"
+    );
+    assert!(
+        !game.cards.hands[0].iter().any(|id| id == "B021"),
+        "the card leaves the hand"
+    );
+    assert!(
+        game.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == "B021"),
+        "the card lands in the played area"
+    );
+    let food_on_card = game
+        .public
+        .card_accumulations
+        .get(&0)
+        .and_then(|cards| cards.get("B021"))
+        .and_then(|goods| goods.get(&Good::Food))
+        .copied()
+        .unwrap_or(0);
+    assert_eq!(
+        food_on_card, 4,
+        "the on-play placement starts the card at 4 food"
     );
 }
 

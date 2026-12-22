@@ -131,7 +131,7 @@
     ],
     "checked_by": "AI source comparison vs Compendium v4.1, BGA wiki, and BGA Bug #76854",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Promoted to bga_checked: 1 clay cost confirmed (Issue #423), after_bake_bread fires only when >=1 grain is baked into bread (BGA Bug #76854), and core vocabulary (after_bake_bread + animal_count_at_least + gain_resource) covers both sheep and cattle bonuses without approximation. Not official Lookout verification."
   }
 }

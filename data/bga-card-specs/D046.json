@@ -56,21 +56,85 @@
     ],
     "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "anytime",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "spend_resource",
+          "target": "owner",
+          "params": {
+            "good": "reed",
+            "amount": 1
+          }
+        },
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "place_on_round_spaces",
+            "good": "food",
+            "amount": 1,
+            "rounds": 4
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "once_per_round",
+      "duration": "permanent",
+      "snapshot": "live_state",
+      "order": 0,
+      "decision_owner": "owner",
+      "notes": "各ラウンド1回まで、葦1を支払ってよい。そうしたなら以降の4ラウンドのスペース（上限ラウンド14）に食料1ずつを置く。"
+    },
+    {
+      "trigger": "round_start",
+      "conditions": [
+        {
+          "predicate": "round_space_has_placed_good",
+          "params": {
+            "good": "food"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "take_all_goods_from_round_space",
+            "good": "food",
+            "source": "this_card_round_markers",
+            "consume_markers": true,
+            "amount": "all"
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "every_round",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 1,
+      "decision_owner": "none",
+      "notes": "これらのラウンドのはじめに、このカードが置いた食料を得る。"
+    }
+  ],
   "post_play": {
-    "destination": "left_neighbor_hand"
+    "destination": "played_area",
+    "notes": "Not a traveling card: the official appendix allows the pass-left move only for the per-deck cards 001-009, so this card stays face-up in the owner's played area. Corrected from left_neighbor_hand on 2026-12-13 (Issue #715)."
   },
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 1ラウンド1回の任意タイミング発動（once_per_round_anytime）で葦1を支払い次4ラウンドスペースへ食料1を予約配置する操作が語彙・エンジンに未定義"
+      "timing: 印刷本文の「各ラウンド1回、葦1を支払ってよい」の受付窓 — 葦1の支払い・以降4ラウンドへの食料予約・ラウンド開始回収は V10 CardAnytime（once_per_round / PlaceOnFutureRoundSpaces）として実装済みだが、エンジンの ActionWindow は自手番の人物配置前のみ開放のため、作業後・収穫帯での発動は窓モデル拡張（PR #681 review P1-3, Issue #714）待ち"
     ],
     "test_case_ids": [
       "D046-cost-prereq"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1）: 各ラウンド1回までいつでも任意で葦1を支払い、次の4ラウンドスペースに食料1ずつ置ける。残課題は語彙・エンジン基盤不足のみ。"
+    "implementation_status": "tested",
+    "notes": "解釈確定（Compendium v4.1）: 各ラウンド1回までいつでも任意で葦1を支払い、次の4ラウンドスペースに食料1ずつ置ける。V10 anytime（once_per_round）として支払い・予約・ラウンド開始回収を実装（src/cards/band_d.rs）。残課題は受付窓の拡張のみ。 post_play.destination corrected from left_neighbor_hand to played_area (Issue #715, 2026-12-13): the pass-left move belongs only to the per-deck cards 001-009, so this card stays in front of its owner."
   }
 }
