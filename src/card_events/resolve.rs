@@ -415,6 +415,7 @@ pub(super) fn resolve_effect(
         | CardEffect::NonHarvestRoundEndChooseExchange { .. }
         | CardEffect::NonHarvestRoundEndBakeBread
         | CardEffect::NonHarvestRoundEndFoodDebt
+        | CardEffect::NonHarvestRoundEndTakeVegetableFromFieldExchange
         | CardEffect::NonHarvestRoundEndMoveFieldVegetableToSupply
         | CardEffect::RoundEndGainIfBoardWoodEmpty { .. }
         | CardEffect::RoundEndGainFromVegetables { .. }
@@ -2521,6 +2522,9 @@ fn resolve_misc_effects(
                     .ok_or("begging marker overflow")?;
             }
             EffectResult::Resolved
+        }
+        CardEffect::NonHarvestRoundEndTakeVegetableFromFieldExchange => {
+            handle_non_harvest_round_end_take_vegetable_from_field_exchange(ctx, trigger_data)?
         }
         // B139 森林科学者: the condition scan (effect_condition_holds) already
         // gated the round-end site and the empty-board-wood check, so the

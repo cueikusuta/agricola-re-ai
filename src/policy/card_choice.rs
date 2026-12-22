@@ -333,6 +333,15 @@ fn card_priority(
                         .count() as i64;
                     -card_good_value(Good::Food) * installments
                 }
+                // A058 アスパラガスナイフ: each firing trades one field
+                // vegetable for the printed 3 food + 1 bonus point (points
+                // valued like the sibling point arms); scale by half the
+                // horizon like B053's recurring round-end exchange.
+                CardEffect::NonHarvestRoundEndTakeVegetableFromFieldExchange => {
+                    (card_good_value(Good::Food) * 3 + 6 - card_good_value(Good::Vegetable))
+                        * horizon
+                        / 2
+                }
                                 // A140 ショベル運搬人: the food amount equals the OTHER
                                 // accumulation's current clay count, which this heuristic
                                 // cannot read; approximate with a typical mid-game
